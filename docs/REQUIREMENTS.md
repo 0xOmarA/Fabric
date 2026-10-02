@@ -78,6 +78,17 @@ Missing a message is a product failure, not a cosmetic bug.
   vodozemac primitives plus spec test vectors and is labelled as a weaker
   oracle.
 
+- Unsafe code: approved only in the eight island files listed in
+  `docs/architecture/00-backbone.md` section 1.6 (SQLite wrapper, store
+  executors, CommonCrypto shim, CryptoKit shared-secret bytes, Keychain calls,
+  host identity, Core Text bridge, synthetic test frames), enforced by lint
+  rule L2. Everything else compiles under strict memory safety.
+- Sync: classic `/v3/sync` only. Sliding sync (MSC4186, not in v1.19) is
+  revisited only if first-sync benchmarks on large accounts miss their budget.
+- Process: the revised architecture gets one more three-agent attack round
+  before implementation. Implementation runs one agent per work package, each
+  in its own git worktree, plus one verifier per wave.
+
 ## How research on other clients is used
 
 The research into Element's issue and PR history (`docs/research/`) exists
