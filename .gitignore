@@ -1,0 +1,9 @@
+.build/
+.tools/
+.swiftpm/
+*.xcodeproj/
+DerivedData/
+.DS_Store
+/build/
+/Benchmarks/
+/docs/design/ui-coherence-audit/
