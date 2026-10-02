@@ -64,6 +64,20 @@ Missing a message is a product failure, not a cosmetic bug.
   plain and encrypted messages, mentions, keywords and muted rooms, with
   neither gaps nor duplicates.
 
+## Owner decisions
+
+- Calls: bundle Google's WebRTC framework (native C++/Objective-C) for 1:1
+  voice and video calls. It is the only third-party code allowed in the app.
+  Call tests use aiortc (Python WebRTC) as the independent peer.
+- Test peers: no Element-made software is used in tests in any capacity. That
+  excludes matrix-rust-sdk, every Element app, Synapse and every other
+  element-hq project. Allowed third-party counterparts: tuwunel (homeserver),
+  matrix-nio (peer client), vodozemac (crypto reference) and aiortc (calls).
+  Where none of them can check a feature (nio lacks cross-signing, key backup,
+  secret storage and request/ready verification), the check is built from
+  vodozemac primitives plus spec test vectors and is labelled as a weaker
+  oracle.
+
 ## How research on other clients is used
 
 The research into Element's issue and PR history (`docs/research/`) exists
