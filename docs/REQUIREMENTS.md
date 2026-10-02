@@ -20,7 +20,49 @@ implementation decision must trace back to something here.
 8. Logging that lets us work out what caused an issue after the fact. It must
    keep the app performant and use Apple's native mechanism (see "Logging"
    below).
-9. Definition of done: all of the above are met.
+9. Notifications must arrive both while the app is open and while it is not
+   running. This is a hard requirement: the owner misses messages with other
+   clients and finds that unacceptable (see "Notifications" below).
+10. Definition of done: all of the above are met.
+
+## Notifications
+
+Missing a message is a product failure, not a cosmetic bug.
+
+- While Fabric is running, it posts native notifications (UserNotifications)
+  for every event that the user's push rules say should notify, including in
+  encrypted rooms (decrypt first, then evaluate rules), invites, mentions,
+  keywords, DMs, threads, and incoming calls.
+- While Fabric is not running, a background agent that ships inside the app
+  bundle delivers the same notifications. It is a minimal, UI-less app bundle
+  (so it can use UserNotifications) registered to launch at login and kept
+  alive by launchd (SMAppService). It syncs with a minimal filter, processes
+  to-device messages and room keys, decrypts, evaluates push rules locally and
+  posts notifications. Clicking a notification opens Fabric on that room or
+  event.
+- Exactly one process owns sync and the crypto store at any moment. The app
+  and the agent hand ownership over through a cross-process lock with leases,
+  sharing one store and one sync position. Two processes mutating Olm/Megolm
+  state at the same time corrupts sessions, and that must be impossible by
+  construction.
+- No missed notifications: every notify-worthy event that arrives while the
+  machine is awake produces exactly one notification, whichever process owned
+  sync at the time, including across app launch, quit, crash, sleep/wake and
+  network loss. After sleep or downtime the owner catches up and notifies for
+  what arrived in between, within sensible limits that avoid a flood.
+- No duplicate notifications, and none for the room the user is currently
+  looking at in the foreground app. Reading a message on another device
+  clears the notification here.
+- The agent must be light: small memory footprint, near-zero CPU while idle,
+  long-polling rather than busy loops.
+- Remote push through APNs is a possible later addition. It needs a paid Apple
+  Developer membership, entitlements and a push gateway, so the background
+  agent is the primary mechanism and must work without them.
+- Tests: with tuwunel and a matrix-nio peer, verify notifications are produced
+  (behind a protocol, so tests observe exactly what would be posted) when the
+  app is running, when only the agent is running, and across handovers, with
+  plain and encrypted messages, mentions, keywords and muted rooms, with
+  neither gaps nor duplicates.
 
 ## Logging
 
