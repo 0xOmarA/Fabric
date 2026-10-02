@@ -137,6 +137,11 @@ system and nothing else.
   The repo's test script wraps this.
 - The `.app` bundle has to be assembled by a script from the SwiftPM
   executable (Info.plist, icon, ad-hoc codesign).
+- System SQLite is 3.54.0, threadsafe, WAL by default, with FTS5 (both the
+  `unicode61` tokenizer with diacritic folding and the `trigram` tokenizer
+  work), FTS3/4, RTREE and the session extension.
+- ServiceManagement (SMAppService), UserNotifications, Security (Keychain),
+  Network and XPC-capable frameworks are present in the SDK.
 
 ## Third-party test counterparts (not written by us)
 
