@@ -64,6 +64,23 @@ Missing a message is a product failure, not a cosmetic bug.
   plain and encrypted messages, mentions, keywords and muted rooms, with
   neither gaps nor duplicates.
 
+## How research on other clients is used
+
+The research into Element's issue and PR history (`docs/research/`) exists
+so we know which failures happen and why. It is not a source of solutions.
+
+- Every Fabric mechanism is designed from first principles for Fabric's own
+  stack. Element's fixes are evidence of what was tried, and often of what did
+  not hold, never a template to copy.
+- For each failure mode, the design must explain why Fabric's mechanism
+  prevents it by construction. Where Element's fix failed or the problem kept
+  coming back, the design must say why Fabric's approach will not share that
+  fate.
+- Search is the canonical example. It is Element's least reliable feature
+  (slow, laggy, missing results, unusable in encrypted rooms) despite years of
+  fixes. Fabric's search is designed fresh and must be fast and reliable
+  across encrypted and unencrypted rooms.
+
 ## Logging
 
 Fabric is a fully native app, so it logs through Apple's unified logging
