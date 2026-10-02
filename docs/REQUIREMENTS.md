@@ -17,7 +17,39 @@ implementation decision must trace back to something here.
 6. Supports all of the functionality in Matrix (spec v1.19, the latest
    release).
 7. Type safety ingrained throughout.
-8. Definition of done: all of the above are met.
+8. Logging that lets us work out what caused an issue after the fact. It must
+   keep the app performant and use Apple's native mechanism (see "Logging"
+   below).
+9. Definition of done: all of the above are met.
+
+## Logging
+
+Fabric is a fully native app, so it logs through Apple's unified logging
+system and nothing else.
+
+- Use `os.Logger` with one subsystem (the app's bundle identifier) and one
+  category per area (for example network, sync, store, crypto, timeline,
+  media, auth, ui). No `print`, no `NSLog`, no custom file loggers.
+- Pick levels deliberately: `debug` for high-volume detail (not persisted by
+  default), `info` for useful context, `notice` for significant state
+  changes, `error` for failures, `fault` for bugs and broken invariants.
+- Privacy: user content, user IDs, room names and similar data are
+  interpolated with `privacy: .private` (or `.private(mask: .hash)` when
+  correlating entries matters). Secrets (access and refresh tokens, keys,
+  passphrases, recovery keys, decrypted message bodies) are never logged at
+  any level.
+- Performance: rely on `Logger`'s lazy interpolation so disabled levels cost
+  almost nothing; never build strings for logging on hot paths.
+- Instrumentation: mark performance-critical intervals (sync processing,
+  database transactions, decryption, timeline layout, image decoding, app
+  launch) with `OSSignposter` so they show up in Instruments and the Points of
+  Interest track.
+- Diagnostics: the app offers an "Export Logs…" action that uses `OSLogStore`
+  to collect Fabric's recent entries into a file for bug reports.
+- Developers read logs with Console.app or
+  `log stream --predicate 'subsystem == "<bundle id>"'`.
+- Tests check that error paths log, that export works, and that secrets never
+  appear in exported logs.
 
 ## Hard rules
 
