@@ -165,6 +165,8 @@ system and nothing else.
 - Peer client: matrix-nio 0.26 (Python) with E2EE via vodozemac, in
   `.tools/venv`. Used for interop scenarios (it sends, Fabric receives, and the
   reverse), including encrypted rooms and verification.
+- Calls peer: aiortc 1.15 (Python WebRTC) in `.tools/venv`, the independent
+  counterpart for 1:1 call tests.
 - Crypto reference: vodozemac 0.10 Python bindings (Account, Session,
   GroupSession, InboundGroupSession, Sas, PkEncryption, PkDecryption) in
   `.tools/venv`. Used to check Fabric's Olm, Megolm, SAS and backup crypto
