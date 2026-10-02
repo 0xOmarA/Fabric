@@ -1,0 +1,3341 @@
+# Fabric architecture 40: edge and surface
+
+Status: subsystem design (edge-and-surface, "ES"). Builds on
+`00-backbone.md`, which is binding; where this document needs a backbone change
+it says so in section 6 instead of diverging. Inputs: `docs/REQUIREMENTS.md`,
+`docs/research/FAILURE-MODES.md` and the ten domain reports in scope, the
+Matrix v1.19 spec in `.tools/matrix-spec`, tuwunel 1.9.3 source in
+`.tools/src/tuwunel`, the v1 archive (facts only), and the experiments of
+section 0.
+
+Scope: networking (one request coordinator, typed failures, offline launch),
+the edge of authentication and sessions, media, calls (signalling and bundled
+WebRTC), all UI (AppKit and SwiftUI surfaces, rendering, composer,
+accessibility, menus, window and dock), performance budgets and their
+benchmark harness, the ES side of observability, app bundle assembly, and the
+test infrastructure (tuwunel harness, peers, fault proxy, runner).
+
+Targets ES owns (backbone 1.1): `FabricAPI`, `FabricNet`, `FabricRichText`,
+`FabricTextLayout`, `FabricMedia`, `FabricVoIP`, `FabricCallMedia`,
+`FabricPresentation`, `FabricUI`, `Fabric`, `WebRTC`, `scripts/fetch-webrtc.sh`.
+Targets this document designs that the backbone assigns elsewhere are listed in
+6.1 with the ownership change requested.
+
+Contents
+
+0. Facts verified for this document
+1. Design
+   1.1 Component map and process placement
+   1.2 FabricAPI: endpoints, failures, authentication wire models, the media locator
+   1.3 FabricNet: the request coordinator
+   1.4 Authentication and session at the edge
+   1.5 Media
+   1.6 Calls
+   1.7 Rich text and text layout
+   1.8 UI
+   1.9 Launch and offline behaviour (ES side)
+   1.10 Performance budgets and the benchmark harness
+   1.11 Observability (ES side)
+   1.12 App bundle assembly
+   1.13 Test infrastructure
+2. Failure-mode defenses
+3. Spec coverage
+4. Test strategy
+5. Interfaces needed from other subsystems
+6. Backbone issues and requested changes
+
+---
+
+## 0. Facts verified for this document
+
+Experiments live in `.tools/experiments/edge/` (throwaway). Facts F1 to F18 of
+the backbone are not repeated.
+
+| # | Fact | How verified | Consequence |
+|---|------|--------------|-------------|
+| E1 | A Swift Testing target that depends on a library linking the WebRTC path binary target builds and runs under `swift test` with the CLT. The test bundle carries `@loader_path/../../..` and `@loader_path/../Frameworks` rpaths, so `.build/.../WebRTC.framework` loads without extra linker flags (F9 applies to executables only). | `edge/rtc` `MediaTests` | Call-media tests run in-process in `FabricInteropTests`; only the `Fabric` executable needs the F9 rpaths. |
+| E2 | Under the backbone's strict settings (F12), all WebRTC objects owned by one isolation domain compile with no `@unchecked Sendable`. A delegate bridge `final class X: NSObject, RTCPeerConnectionDelegate, Sendable` whose only stored property is an `AsyncStream.Continuation` compiles. Passing a WebRTC object (factory, source) across isolation is rejected ("sending 'source' risks causing data races"). | `edge/rtc` `Loopback.swift` | `FabricCallMedia` keeps every WebRTC object in one isolation domain (1.6.6). |
+| E3 | WebRTC's ObjC completion APIs import as `async` (`offer(for:)`, `answer(for:)`, `setLocalDescription`, `setRemoteDescription`, `add(_ candidate:)`, `statistics()`), their blocks as `@Sendable`. | same | No continuation plumbing; results are extracted as `Sendable` values inside the domain. |
+| E4 | `CVPixelBufferCreate` requires `unsafe` under strict memory safety (out-pointer). | same | One unsafe island for synthetic frames (6.4). |
+| E5 | In-process loopback with a synthetic video source and an audio transceiver set to `recvOnly`: ICE connects on host candidates, 298 frames encoded and decoded in 10 s. No local audio track exists, so WebRTC's audio device module never opens the microphone (no TCC prompt). | `loopbackDeliversSyntheticVideoFramesWithoutMicrophone` | Automated call tests never open the microphone; the microphone path is an opt-in suite (4.3). |
+| E6 | `RTCRtpReceiver.track` returns a fresh ObjC wrapper on each access; a renderer added to it stops receiving frames when that wrapper is released (frames decoded: 298, renderer calls: 0). Retaining the wrapper fixes it. | same, three iterations | The engine retains every remote track wrapper it renders for the lifetime of the session (1.6.6). |
+| E7 | Google WebRTC M154 (Fabric side) against aiortc 1.15 (Python side) on this machine: video flows both ways, aiortc's 440 Hz tone arrives with `audioLevel` 0.17, aiortc answers non-trickle with candidates embedded in the SDP; the first 10 frames arrive in under 1 s. aiortc needs `direction = "sendrecv"` set on transceivers created from a remote offer to send. | `aiortcPeerExchangesVideoBothWaysAndSendsAudio`, `peer/aiortc_peer.py` | aiortc is a working independent call peer; Fabric accepts SDP-embedded and trickled candidates. |
+| E8 | AppKit accessibility is queryable in-process in a test: a custom `NSView` element's role, label and custom action are found by walking `accessibilityChildren()` from the content view, and the action handler runs. A SwiftUI `NSHostingView`'s accessibility children are empty in-process, also with the window ordered front off-screen and the run loop turned. | `edge/ui` `accessibilityTreeExposesRowLabelAndCustomAction` | Custom and high-volume surfaces are AppKit and audited in-process; SwiftUI is limited to forms of standard controls (1.8.1, 4.2). |
+| E9 | `NSTextView` driven as an `NSTextInputClient` in a test process (no running app): `setMarkedText`, `hasMarkedText`, `insertText(_:replacementRange: markedRange())` behave as with a real input method. A direct `doCommand(by: insertNewline)` while text is marked is handled by `super` (it inserts a newline); the composer neither sends nor transforms. | `returnDuringMarkedTextCommitsAndDoesNotSend` | The IME rule of 1.8.6 is testable without XCTest UI testing. |
+| E10 | `URLSession` metrics separate "never sent" from "sent, then lost": connection refused gives `-1004` with `requestStartDate == nil`; a black-holed server gives `-1001` with `requestStartDate` and `requestEndDate` set and the body bytes counted. `URLRequest.timeoutInterval` acts as the first-byte and idle deadline. Plain HTTP to 127.0.0.1 works from an unbundled executable. | `edge/net/probe.swift` with `blackhole.py` | Classification of lost responses uses metrics, not guesses (1.3.4). |
+| E11 | tuwunel `/voip/turnServer` answers 404 when `turn_uris` is empty; with `turn_secret` it returns HMAC-SHA1 credentials, username `<expiry>:<user>`, `ttl` in seconds (default 86400). `/media/config` returns `m.upload.size = max_request_size` (default 24 MiB). Media downloads do not support HTTP `Range`. Only media `create`, OIDC, 3PID and rendezvous are rate limited, and only media `create` returns a retry delay. | `src/api/client/voip.rs`, `media.rs`, `service/media/mod.rs` | Real 429s come from the media limiter; other 429 shapes come from the fault proxy. Download resume is "restart" against tuwunel. |
+| E12 | tuwunel refresh tokens: `access_token_ttl` (default 604800 s) applies to refresh-capable clients; `refresh_token_reuse_grace` (default 15 s) gives a fresh access token for a spent refresh token presented again inside the window; outside it, reuse revokes the device when `refresh_token_reuse_revoke = true` (default); `refresh_token_hard_logout = false` answers an expired refresh token with `soft_logout: true`. | `src/core/config/mod.rs` | The spec says the old refresh token stays valid until the new pair is used; tuwunel narrows this to 15 s. Fabric's ordering (persist before use) and tests account for both (1.4.4). |
+| E13 | tuwunel dynamic client registration: `client_uri` must be `https` with a host; a native private-use redirect must be the reverse DNS of the `client_uri` host with no authority; loopback `http` without a port is allowed for native clients. `/authorize` defaults `response_mode` to `query` and accepts `query` or `fragment`. | `src/api/oidc/registration.rs`, `authorize.rs` | Fabric registers `client_uri = https://mac.fabric.app`, redirect `app.fabric.mac:/oauth/callback`, and sends `response_mode=query` (1.4.3). |
+| E14 | Spec counts: `data/api/client-server` holds 72 OpenAPI files with 166 operations (counted with the system Ruby); `content/client-server-api/modules` holds 44 module files plus `index.md`. `m.call.invite.lifetime` is in milliseconds; `Retry-After` is preferred over `retry_after_ms` since v1.10; the HTML allowlist and recommended thumbnail sizes (32x32 crop, 96x96 crop, 320x240, 640x480, 800x600 scale) are in `instant_messaging.md` and `content_repo.md`; the device authorisation grant (RFC 8628) is part of the v1.19 OAuth API. | `ruby -ryaml`, `grep` | Section 3 maps every file; constants below come from these sources. |
+| E15 | `iconutil`, `sips`, `codesign`, `plutil` exist under `/usr/bin`. The venv has aiortc 1.15, PyAV 17.1, aiohttp 3.14, matrix-nio 0.26, vodozemac 0.10, jsonschema 4.26; it has no numpy. | `which`, `pip` metadata | The bundle script needs no Xcode tool; the fault proxy uses aiohttp; peers use only installed packages. |
+| E16 | Every package linking WebRTC prints the linker warning "search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found"; `.treatAllWarnings(as: .error)` does not turn it into an error. | `edge/rtc` builds | `scripts/test.sh` must not fail on that line when scanning output. |
+
+---
+
+## 1. Design
+
+### 1.1 Component map and process placement
+
+Rule: the agent links only what it needs to sync, decrypt, evaluate and post
+(backbone G3). Every ES component below is marked with the processes that
+contain it, which bounds the agent's footprint by construction (C80).
+
+| Target (level) | Components | Isolation | App | Agent | Host (tests) |
+|----------------|-----------|-----------|-----|-------|--------------|
+| FabricAPI (3) | `Endpoint` and the 166 generated operations, `OperationID`, endpoint metadata (`EffectClass`, `RateClass`, `TimeoutProfile`), `MatrixErrorKind`, `NetworkFailure` (5.1), UIA model and planner, discovery machine, OAuth wire models and the one-shot `AuthorizationAttempt`, `ServerFacts`, `MediaLocator` (the only media URL builder), protocols `RequestSender`, `TransferSender`, `CredentialSource` | values; pure functions | yes | yes | yes |
+| FabricNet (4) | `RequestCoordinator`, `URLSessionTransport`, `FailureClassifier`, `SingleFlight`, `NegativeCache`, `RemoteServerBreakers`, `RateClassGate`, `ConnectivityModel`, `TransferEngine`, `TransferProgressBoard`, `ServerFactsJob` | actors | yes | yes (no transfer session) | yes |
+| FabricRichText (3) | `HTMLTokenizer`, `TreeBuilder`, `Sanitizer`, `RichDocument`, `PlainBodyParser`, `LinkScanner`, `ReplyFallback`, `PlainProjection`, `HTMLSerializer`, `MarkdownShortcuts`, `BidiIsolation`, `EmojiClassifier` | pure `@concurrent` functions | yes | yes (plain projection for notification bodies) | yes |
+| FabricTextLayout (4) | `StyleSheet`, `AttributedBuilder`, `TextLayoutEngine` (measure, prepare), `PreparedText`, `CoreTextBridge` (unsafe island) | `@concurrent` functions; results moved with `sending` | yes | no | no |
+| FabricMedia (4) | `MediaRepository`, `MediaFetch` state machine, `DiskMediaCache`, `DecodedImageCache`, `ImageDecoder`, `AnimatedImage`, `AttachmentReader`, `MediaPreparer`, `SafeFileName`, `PreviewPolicy` | actors; decode `@concurrent` | yes | no | no |
+| FabricVoIP (4) | `CallStateProjection` and `CallStateReader` (ring facts), `CallSessionRegistry`, `CallSession` machines, `GlareResolver`, `CandidateBatcher`, `TurnCredentialCache`, `CallMediaEngine` protocol | projection inside transactions; registry and sessions are actors | yes | projection and reader only | yes |
+| FabricCallMedia (5) | `WebRTCCallEngine`, `DelegateBridge`, `CaptureController`, `ScreenShareCapturer`, `SyntheticFrameSource` (unsafe island) | `@MainActor` (1.6.6) | yes | no | no |
+| FabricStrings (3, requested in 6.1) | `L10n` (generated typed strings), `L10nFormatter` | pure | yes | yes (notification titles and bodies) | yes |
+| FabricPresentation (8) | view models, item builders, `Destination`, date formatters, the `edge.mediaEviction` job | MainActor default; builders `@concurrent` | yes | no | no |
+| FabricUI (9) | windows, views, cells, composer and `ComposerSerializer`, menus, accessibility, `FrameScheduler` (display link), `AttentionPublisher` (the backbone's `AttentionFacts`), `SystemWebAuthenticator`, call window | MainActor default | yes | no | no |
+| Fabric (10) | `main`, composition root | MainActor | yes | no | no |
+
+### 1.2 FabricAPI
+
+#### 1.2.1 Endpoints
+
+Every one of the 166 operations is one `Endpoint` type whose stored properties
+are exactly its path, query and body parameters, so a request missing a
+required parameter does not compile. Types and metadata are generated once by
+`scripts/gen-endpoints.rb` (system Ruby, Psych) from the spec YAML and then
+owned by hand; a stamp test compares them with `Tests/Fixtures/spec/manifest.json`
+(generated by the same script and checked in), so a spec update shows up as a
+failing test, not a silent drift.
+
+```swift
+/// HTTP method of an operation.
+package enum HTTPMethod: String, Sendable, Hashable {
+    /// `GET`.
+    case get = "GET"
+    /// `PUT`.
+    case put = "PUT"
+    /// `POST`.
+    case post = "POST"
+    /// `DELETE`.
+    case delete = "DELETE"
+}
+
+/// Every Client-Server operation of v1.19; the raw value is the spec `operationId` (166 cases, generated).
+package enum OperationID: String, Sendable, Hashable, CaseIterable {
+    /// `GET /_matrix/client/v3/sync`.
+    case sync
+    /// `PUT /_matrix/client/v3/rooms/{roomId}/send/{eventType}/{txnId}`.
+    case sendMessage
+    // ... one case per operation, generated with its doc comment ...
+}
+
+/// What repeating a request does on the server. Drives classification of lost responses (backbone 5.1)
+/// and which requests the coordinator may retry or share.
+package enum EffectClass: Sendable, Hashable {
+    /// No server-side effect: every GET, and the POSTs the spec defines as queries
+    /// (`queryKeys`, `search`, `queryPublicRooms`, `searchUserDirectory`).
+    case read
+    /// Repeating has the same effect as doing it once: PUT with a transaction ID, value PUTs,
+    /// DELETEs, membership POSTs (backbone 4.5).
+    case idempotentWrite
+    /// Repeating may duplicate or alter the effect: `createRoom`, `register`, `login`, `refresh`,
+    /// `uploadContent`, `createContent`, `claimKeys`, `upgradeRoom`, `generateLoginToken`, `requestOpenIdToken`.
+    case nonIdempotentWrite
+}
+
+/// How an operation authenticates.
+package enum AuthRequirement: Sendable, Hashable {
+    /// No token is sent (`getVersions`, `getLoginFlows`, `getWellknown`, `getAuthMetadata`, registration UIA).
+    case none
+    /// A token is sent when the scope has one (`getPublicRooms`, `getUserProfile`).
+    case optionalToken
+    /// The access token is required.
+    case accessToken
+}
+
+/// The coordinator pool and pause domain a request belongs to (1.3.5); the classes DC's requests use
+/// (20-data-core 21.4) plus keys, media and authentication.
+package enum RateClass: Sendable, Hashable, CaseIterable {
+    /// The `/sync` long poll; one per account by construction (backbone 2.6).
+    case sync
+    /// Room-scoped side effects: event sends, receipts, typing, membership, state, account data, profile.
+    case send
+    /// Back- and forward-pagination, context, relations, threads.
+    case pagination
+    /// Reads by ID or key: events, state, members, hierarchy, profiles, summaries, directory, server facts.
+    case fetch
+    /// Device keys, claims, uploads, signatures, to-device, key backup (EI).
+    case keys
+    /// Bootstrap chunks, back-fill, server search, pruning.
+    case maintenance
+    /// Media and preview downloads.
+    case mediaDownload
+    /// Media uploads.
+    case mediaUpload
+    /// Discovery, login, registration, refresh, OAuth token and logout requests.
+    case authentication
+}
+
+/// How long a request may wait for bytes (E10: `URLRequest.timeoutInterval` is a first-byte and idle deadline).
+/// A first-byte deadline must cover what the server does before its first byte: waiting (long polls) or
+/// computing (tuwunel builds a whole `/sync` response before sending anything, backbone F21, attack P1).
+package enum TimeoutProfile: Sendable, Hashable {
+    /// First byte and idle deadline 30 s; no total limit.
+    case standard
+    /// Long poll that asks the server to wait: first-byte deadline is the server timeout plus 15 s (C52);
+    /// idle 60 s after the first byte; no total limit while bytes flow.
+    case longPoll(serverTimeout: Duration)
+    /// A request that makes the server compute a large response (`/sync` with `timeout=0`, the skeleton,
+    /// bootstrap chunks, `GET /state` of a large room): first-byte deadline 120 s × 2^attempt, capped at
+    /// 15 minutes, where `attempt` counts consecutive first-byte timeouts of the same request kind and resets
+    /// on any success; idle 60 s after the first byte; no total limit while bytes flow.
+    case computed(attempt: Int)
+    /// Uploads and downloads: idle deadline 60 s; no total limit while bytes flow (C82, C91).
+    case transfer
+    /// Discovery and login probes: 30 s first byte, cancellable by the user (A9).
+    case discovery
+}
+
+/// Path prefix families; the media locator is the only producer of the media cases.
+package enum APIBase: Sendable, Hashable {
+    /// `/_matrix/client` without version (`/versions`).
+    case clientUnversioned
+    /// `/_matrix/client/v1`.
+    case clientV1
+    /// `/_matrix/client/v3`.
+    case clientV3
+    /// `/_matrix/media/v1` (only `createContent`).
+    case mediaV1
+    /// `/_matrix/media/v3` (uploads, and legacy reads for pre-1.11 servers).
+    case mediaV3
+    /// `/.well-known/matrix`.
+    case wellKnown
+}
+
+/// A path of literal and percent-encoded parameter segments (RFC 3986 segment encoding, so `#`, `/`, `?`
+/// and non-ASCII characters in identifiers never alter the path).
+package struct EndpointPath: Sendable, Hashable {
+    /// Prefix family.
+    package let base: APIBase
+    /// Segments after the prefix.
+    package let segments: [PathSegment]
+}
+
+/// One path segment.
+package enum PathSegment: Sendable, Hashable {
+    /// A fixed segment from the spec.
+    case literal(String)
+    /// A parameter, percent-encoded at request build time.
+    case parameter(String)
+}
+
+/// Request bodies. JSON is encoded once by FabricJSON so retries send identical bytes (backbone 8.3).
+package enum RequestBody: Sendable, Hashable {
+    /// No body.
+    case none
+    /// Compact JSON bytes.
+    case json(EncodedJSON)
+    /// `application/x-www-form-urlencoded`, for OAuth token, revocation and device endpoints.
+    case form(FormBody)
+    /// A staged file streamed with a known `Content-Length` (uploads only; `TransferSender`).
+    case file(StagedFile)
+}
+
+/// A Client-Server or OAuth operation with typed request and response.
+package protocol Endpoint: Sendable {
+    /// Decoded success response.
+    associatedtype Response: Sendable
+    /// Spec operation.
+    static var operation: OperationID { get }
+    /// HTTP method.
+    static var method: HTTPMethod { get }
+    /// Authentication.
+    static var auth: AuthRequirement { get }
+    /// Server-side effect of repeating the request.
+    static var effect: EffectClass { get }
+    /// Coordinator pool.
+    static var rateClass: RateClass { get }
+    /// Path built from the stored parameters.
+    var path: EndpointPath { get }
+    /// Query items; numbers formatted by FabricJSON, never by locale-aware formatters (C105).
+    var query: [QueryItem] { get }
+    /// Body.
+    var body: RequestBody { get }
+    /// Byte deadlines.
+    var timeout: TimeoutProfile { get }
+    /// Decodes a 2xx response; called off the main actor (`@concurrent` for bodies over 64 KiB).
+    static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response
+}
+```
+
+OAuth endpoints that are not Client-Server operations (registration, token,
+revocation, device authorisation) conform to `Endpoint` with
+`OperationID` cases `oauthRegister`, `oauthToken`, `oauthRevoke`,
+`oauthDeviceAuthorization` (generated as additional cases, flagged
+`specOperation == false` in the manifest test) and an absolute `EndpointURL`
+taken from the persisted authorisation-server metadata instead of an
+`EndpointPath`. Their error bodies decode into `OAuthErrorCode`
+(`invalid_grant`, `invalid_client`, `authorization_pending`, `slow_down`,
+`expired_token`, `access_denied`, `unknown(String)`).
+
+Module layout: `Sources/FabricAPI/Endpoints/<SpecFile>/<OperationType>.swift`,
+`Sources/FabricAPI/Models/` (response models, spec-optional fields optional,
+absent collections empty only where the spec gives no other meaning, counters
+whose absence matters as `Knowledge`), `Sources/FabricAPI/Errors/`,
+`Sources/FabricAPI/Auth/`, `Sources/FabricAPI/Media/MediaLocator.swift`.
+
+#### 1.2.2 Error taxonomy
+
+`NetworkFailure`, `AuthenticationFailure` and `CredentialRecovery` are the
+backbone's (5.1); FabricAPI declares them. `MatrixErrorKind` has one case per
+code: the 52 `M_*` codes of v1.19 (generated from
+`Tests/Fixtures/spec/error-codes.json`, a unit test compares the sets), plus
+`unknownPos` (`M_UNKNOWN_POS`), plus `unrecognizedCode(ErrorCode)` for
+namespaced codes the spec does not define. Cases carry only the fields their
+code defines:
+
+```swift
+/// Matrix error codes with their payloads (generated; shown: the cases with payloads).
+package enum MatrixErrorKind: Sendable, Hashable {
+    /// `M_UNKNOWN_TOKEN`; `soft_logout` absent means `.hard` (spec default false).
+    case unknownToken(SoftLogout)
+    /// `M_LIMIT_EXCEEDED`; the delay comes from `Retry-After` first, then `retry_after_ms`.
+    case limitExceeded(retryAfter: RetryDelay)
+    /// `M_RESOURCE_LIMIT_EXCEEDED` with its required contact.
+    case resourceLimitExceeded(adminContact: UserText)
+    /// `M_INCOMPATIBLE_ROOM_VERSION`.
+    case incompatibleRoomVersion(RoomVersionId)
+    /// `M_WRONG_ROOM_KEYS_VERSION` with the current backup version.
+    case wrongRoomKeysVersion(current: BackupVersionID)
+    /// `M_USER_LOCKED` (`soft_logout` true per spec) and `M_USER_SUSPENDED`.
+    case userLocked, userSuspended
+    /// `M_TOO_LARGE`, `M_NOT_YET_UPLOADED`, `M_CANNOT_OVERWRITE_MEDIA` (media lifecycle, 1.5).
+    case tooLarge, notYetUploaded, cannotOverwriteMedia
+    /// `M_UNRECOGNIZED`, and 404/405 without a Matrix body (backbone 5.1).
+    case unrecognized
+    /// `M_UNKNOWN_POS` (MSC4186; recognised so a misrouted response classifies, never used by Fabric).
+    case unknownPos
+    /// A code the spec does not define, kept verbatim.
+    case unrecognizedCode(ErrorCode)
+    // ... the remaining 42 payload-free cases, generated ...
+}
+
+/// A server-requested delay; never zero by default.
+package enum RetryDelay: Sendable, Hashable {
+    /// From `Retry-After` (delta seconds, or an HTTP date converted against the response's own `Date` header).
+    case header(Duration)
+    /// From the deprecated `retry_after_ms`.
+    case body(Duration)
+    /// The server gave none; policy uses 5 s (backbone 4.6).
+    case notGiven
+}
+```
+
+The error's human-readable `error` string is `UserText`-like server text
+(`ServerMessage`, privacy `.private`, never shown raw in UI errors, which are
+built from the typed case, C63).
+
+#### 1.2.3 Interactive authentication model
+
+```swift
+/// A UIA stage type; open set (backbone 8.2).
+package enum AuthStageType: Sendable, Hashable {
+    /// `m.login.password`.
+    case password
+    /// `m.login.recaptcha`.
+    case recaptcha
+    /// `m.login.sso`.
+    case sso
+    /// `m.login.email.identity`.
+    case emailIdentity
+    /// `m.login.msisdn`.
+    case msisdn
+    /// `m.login.dummy`.
+    case dummy
+    /// `m.login.registration_token`.
+    case registrationToken
+    /// `m.login.terms`.
+    case terms
+    /// `m.oauth` (account-management URL; used by tuwunel for cross-signing reset).
+    case oauth
+    /// Anything else, kept verbatim and completed through the fallback page.
+    case unknown(String)
+}
+
+/// A 401 UIA response (`NetworkFailure.interactiveAuthRequired`).
+package struct UIAChallenge: Sendable, Hashable {
+    /// Server session; absent only when the server omitted the key.
+    package let session: UIASessionID?
+    /// Acceptable flows in server order.
+    package let flows: [UIAFlow]
+    /// Stages already completed in this session.
+    package let completed: [AuthStageType]
+    /// Per-stage parameters (terms policies, `m.oauth` URL, recaptcha public key).
+    package let params: UIAParams
+    /// The error of the last stage attempt, if the 401 carried one.
+    package let stageError: StageError
+}
+
+/// Whether the last stage attempt failed.
+package enum StageError: Sendable, Hashable {
+    /// No error in this response.
+    case none
+    /// The stage was attempted and rejected (wrong password, invalid token).
+    case rejected(MatrixErrorKind)
+}
+
+/// What the UI must collect next for a challenge. Pure output of `UIAPlanner.next(for:supported:)`.
+package enum UIANextStep: Sendable, Hashable {
+    /// Ask for the account password (identifier pre-filled with the session's user).
+    case collectPassword(UserIdentifier)
+    /// Show policies and require explicit acceptance.
+    case acceptTerms([TermsPolicy])
+    /// Ask for a registration token.
+    case collectRegistrationToken
+    /// Complete in the system browser, then resubmit with the session only.
+    case completeInBrowser(URL, BrowserStage)
+    /// An email validation is pending; poll by resubmitting after the user confirms.
+    case awaitEmailValidation(ThreePidValidation)
+    /// Submit `m.login.dummy` without asking.
+    case submitDummy
+    /// No offered flow can be completed by Fabric; the operation parks with this reason visible.
+    case unsupported([UIAFlow])
+}
+
+/// Why a browser stage opens: the `m.oauth` URL from params, or the spec fallback page
+/// `/_matrix/client/v3/auth/{type}/fallback/web?session=` for `sso`, `recaptcha` and unknown stages.
+package enum BrowserStage: Sendable, Hashable {
+    /// `m.oauth` account-management page.
+    case accountManagement
+    /// A fallback page for this stage type.
+    case fallback(AuthStageType)
+}
+```
+
+`UIAPlanner.next` chooses the first flow (server order) all of whose remaining
+stages Fabric supports, preferring a flow that extends `completed`. Browser
+stages cannot signal completion to a native app (the fallback page posts a
+message to a web opener), so after the browser sheet closes Fabric resubmits
+with `auth: {session}`; the server's answer (success, or a 401 whose
+`completed` grew) is the only completion signal. A UIA-guarded intent parks
+with `ParkReason.interactiveAuthRequired` and its `UIAProgress` (session,
+chosen flow, completed stages) in the payload, so a kill during UIA resumes at
+the same session or restarts the flow cleanly when the server expired it
+(A10).
+
+#### 1.2.4 Discovery and OAuth wire models
+
+```swift
+/// What the user typed on the sign-in screen.
+package enum DiscoveryInput: Sendable, Hashable {
+    /// `@user:server`; discovery starts from the server name.
+    case userId(UserId)
+    /// A bare server name.
+    case serverName(ServerName)
+    /// A homeserver URL entered directly (skips `.well-known`).
+    case url(HomeserverURL)
+}
+
+/// A homeserver base URL with its transport security decided once (N11).
+package enum HomeserverURL: Sendable, Hashable {
+    /// `https`.
+    case secure(URL)
+    /// `http` to a loopback, private-range or `.local` host; shown with a warning, allowed by
+    /// `NSAllowsLocalNetworking` in the bundle (1.12).
+    case insecureLocal(URL)
+}
+
+/// The spec's discovery outcomes (`FAIL_PROMPT`, `FAIL_ERROR`) plus success.
+package enum DiscoveryOutcome: Sendable {
+    /// Ready to offer sign-in methods.
+    case ready(HomeserverProfile)
+    /// Discovery data was unusable; the user may confirm or correct the URL.
+    case prompt(DiscoveryProblem)
+    /// The server is not a usable homeserver.
+    case failed(DiscoveryProblem)
+}
+
+/// Specific discovery problems; each maps to its own message (A9).
+package enum DiscoveryProblem: Sendable, Hashable {
+    /// `.well-known` was not JSON or lacked `m.homeserver`.
+    case wellKnownInvalid
+    /// `base_url` was not an absolute http(s) URL.
+    case baseURLInvalid
+    /// `/versions` failed with this classified failure.
+    case versionsUnreachable(NetworkFailure)
+    /// `/versions` answered but advertises no `v1.x` version (Fabric speaks v1.1 to v1.19; media endpoints
+    /// follow `MediaEndpointGeneration`).
+    case unsupportedVersions(SupportedVersions)
+    /// Plain http to a public host.
+    case insecurePublicHost
+    /// The user cancelled.
+    case cancelled
+}
+
+/// Everything sign-in needs, persisted at login so later starts need no network (C58).
+package struct HomeserverProfile: Sendable, Hashable, JSONCodable {
+    /// Base URL.
+    package let baseURL: HomeserverURL
+    /// Identity server from `.well-known`, when present.
+    package let identityServer: IdentityServerChoice
+    /// `/versions` result.
+    package let versions: SupportedVersions
+    /// Sign-in methods.
+    package let auth: AuthenticationOptions
+}
+
+/// Whether discovery found an identity server.
+package enum IdentityServerChoice: Sendable, Hashable, JSONCodable {
+    /// None declared.
+    case none
+    /// Declared and validated.
+    case declared(URL)
+}
+
+/// How the server lets clients sign in.
+package enum AuthenticationOptions: Sendable, Hashable, JSONCodable {
+    /// OAuth 2.0 (`/auth_metadata` answered); legacy flows when `/login` also answered.
+    case oauth(AuthServerMetadata, legacy: LegacyFlowsAvailability)
+    /// Legacy `/login` flows only (`/auth_metadata` answered 404 or `M_UNRECOGNIZED`).
+    case legacy(LoginFlows)
+}
+
+/// Whether legacy flows exist alongside OAuth.
+package enum LegacyFlowsAvailability: Sendable, Hashable, JSONCodable {
+    /// `/login` offered no flows or 404.
+    case none
+    /// These flows.
+    case flows(LoginFlows)
+}
+
+/// One OAuth authorisation code attempt. Not copyable: the code exchange consumes it, so a second
+/// callback (double click, duplicate redirect) can never exchange a code twice (A6).
+package struct AuthorizationAttempt: ~Copyable, Sendable {
+    /// Random `state`, 32 URL-safe characters.
+    package let state: OAuthState
+    /// PKCE verifier, 64 URL-safe characters; challenge is S256.
+    package let verifier: PKCEVerifier
+    /// Client-generated device ID carried in the `urn:matrix:client:device:` scope.
+    package let deviceId: DeviceId
+    /// The authorisation URL to open.
+    package let url: URL
+}
+
+/// The parsed redirect.
+package enum AuthorizationCallback: Sendable, Hashable {
+    /// A code for this attempt.
+    case code(AuthorizationCode)
+    /// The server or user denied.
+    case denied(OAuthErrorCode)
+    /// `state` differed from the attempt's; the callback is ignored.
+    case stateMismatch
+    /// Not a callback Fabric understands.
+    case malformed
+}
+```
+
+Fabric's client metadata (constant per `BuildIdentity`): `application_type:
+native`, `client_name: Fabric`, `client_uri: https://mac.fabric.app`,
+`redirect_uris: [<bundle id>:/oauth/callback]`, where the callback scheme is
+`BuildIdentity.bundleIdentifier` (`app.fabric.mac`, or `app.fabric.mac.dev`
+for PN's development channel); both are prefixed by `app.fabric.mac`, the
+reverse DNS of the `client_uri` host, as the spec and tuwunel require (E13), `response_types: [code]`,
+`grant_types: [authorization_code, refresh_token,
+urn:ietf:params:oauth:grant-type:device_code]`, `token_endpoint_auth_method:
+none` (E13). Scope: `urn:matrix:client:api:* urn:matrix:client:device:<id>`.
+No `openid` scope and no `id_token` validation, so the local clock is never
+consulted during sign-in (A6). `AccountManagementAction` has the six v1.19
+values (`org.matrix.profile`, `devices_list`, `device_view`, `device_delete`,
+`account_deactivate`, `cross_signing_reset`) plus `unknown(String)`.
+
+#### 1.2.5 Server facts
+
+```swift
+/// What Fabric knows about a homeserver's features. Persisted per account (requested `edge` module, 6.3);
+/// a failed refresh never overwrites a known value with a negative one (STARTUP-10).
+package struct ServerFacts: Sendable, Hashable, JSONCodable {
+    /// `/versions`.
+    package let versions: Knowledge<SupportedVersions>
+    /// `/capabilities`, all nine capability kinds plus unknown ones kept raw.
+    package let capabilities: Knowledge<ServerCapabilities>
+    /// `/media/config` (`m.upload.size`).
+    package let mediaConfig: Knowledge<MediaConfig>
+    /// `/auth_metadata`.
+    package let authMetadata: Knowledge<AuthServerMetadata>
+    /// Commit that last changed any field.
+    package let refreshedAt: CommitSeq
+}
+
+/// Which media endpoints to use; derived from `versions` (C92).
+package enum MediaEndpointGeneration: Sendable, Hashable {
+    /// The server advertises v1.11 or later: authenticated `/_matrix/client/v1/media/*` only.
+    case authenticated
+    /// The server advertises only versions before v1.11: legacy reads.
+    case legacy
+    /// `versions` is unknown (never fetched, offline first start): authenticated, and one legacy retry on
+    /// `unrecognized`, which also records the generation.
+    case unknown
+}
+```
+
+`ServerFactsJob` (a deferred job kind registered by the runtime, `DrainPolicy.anyOwner`)
+refreshes the four documents on ownership acquisition and on wake when the
+last refresh is older than 1 hour of awake time; the app additionally refreshes
+every 6 hours, the agent never on a timer (backbone 9.1 agent idle rule); the requests
+are idempotent reads, recorded by one fenced transaction. Readers in any
+process read the persisted row; nothing ever blocks on a refresh (C58, C81).
+
+#### 1.2.6 The media locator
+
+```swift
+/// The only code that turns an `mxc` URI into a request (C92). Lint rule ES1 (6.4) fails the build on the
+/// string `_matrix/media` anywhere else.
+package struct MediaLocator: Sendable {
+    /// Built from the persisted facts.
+    package init(generation: MediaEndpointGeneration)
+    /// The original bytes, with an optional download file name.
+    package func download(_ uri: MxcUri, name: DownloadName) -> MediaDownload
+    /// A server thumbnail in one of the spec's recommended sizes.
+    package func thumbnail(_ uri: MxcUri, _ bucket: ThumbnailBucket, _ animation: ThumbnailAnimation) -> MediaDownload
+    /// A URL preview (unencrypted rooms only; policy in `PreviewPolicy`, 1.5.8).
+    package func preview(_ url: PreviewURL) -> MediaDownload
+    /// `POST /_matrix/media/v1/create`.
+    package func create() -> CreateContent
+    /// `PUT /_matrix/media/v3/upload/{serverName}/{mediaId}` for a created URI.
+    package func upload(_ uri: MxcUri, _ file: StagedFile, _ name: DownloadName) -> UploadToCreated
+    /// `POST /_matrix/media/v3/upload`, used only when `create` is unrecognized by the server.
+    package func uploadDirect(_ file: StagedFile, _ name: DownloadName) -> UploadDirect
+}
+
+/// The spec's recommended thumbnail sizes; integers by construction, so a computed float can never reach
+/// the API (C93), and server-side caches hit.
+package enum ThumbnailBucket: Sendable, Hashable, CaseIterable {
+    /// 32x32 crop (small avatars).
+    case crop32
+    /// 96x96 crop (avatars).
+    case crop96
+    /// 320x240 scale.
+    case scale320x240
+    /// 640x480 scale.
+    case scale640x480
+    /// 800x600 scale.
+    case scale800x600
+}
+
+/// Whether to ask the server for an animated thumbnail (`animated=true`).
+package enum ThumbnailAnimation: Sendable, Hashable {
+    /// Static.
+    case still
+    /// Animated when the source is.
+    case animatedIfAvailable
+}
+```
+
+`MediaDownload` sets `allow_redirect=true` for authenticated endpoints, and
+the transport strips `Authorization` on any redirect to another origin
+(1.3.3). Media URLs with tokens never leave the process: Quick Look, drag-out
+and "Open With" receive local files written by FabricMedia (C92, C63).
+
+### 1.3 FabricNet: the request coordinator
+
+One `RequestCoordinator` actor per process sends every homeserver request
+(Law 13). `URLSession` exists only in FabricNet (and the test harness, G5), so
+no feature can grow its own HTTP path, retry loop or token handling.
+
+#### 1.3.1 Pipeline
+
+```
+caller (sync engine, intent step, media fetch, view model read)
+  │ send(endpoint, scope, SendOptions)        read(endpoint, scope, ReadOptions)
+  ▼
+admission ──────────────────────────────────────────────────────────────────────────────
+  1 connectivity gate      path unsatisfied: wait (cancellable) or fail at once per OfflineBehavior
+  2 rate-class gate        class paused by a 429: wait until the pause ends
+  3 remote breaker         RemoteDependency.remoteServer(s) and breaker open: wait or probe
+  4 negative cache         reads with a key: answer the cached failure until its backoff ends
+  5 single flight          identical in-flight read: join it
+  6 concurrency slot       per-class limit, priority order inside the class
+  ▼
+transport  build URLRequest (base URL, percent-encoded path, query, headers, body bytes)
+           Authorization from CredentialSource (generation g); URLSession task; metrics
+  ▼
+classify   FailureClassifier: status first, then errcode; metrics decide "sent or not" (E10)
+  ▼
+policy     2xx: decode (@concurrent above 64 KiB) ─▶ Received<Response>
+           429: pause the class; retry same bytes if the caller allowed (reads) or return
+           401 token: CredentialSource.tokenRejected(g) ─▶ resend once with the new generation,
+                      wait for the owner's refresh, retry later, or fail softLoggedOut / deviceRevoked
+           read + retryRead(profile): RetryPolicy.decide (backbone 4.6) ─▶ wait and retry
+           everything else: return the classified NetworkFailure to the caller
+  ▼
+record     breaker and negative-cache updates; connectivity model; one log line; signpost end
+```
+
+#### 1.3.2 API
+
+```swift
+/// Whose credentials and base URL a request uses.
+package enum RequestScope: Sendable, Hashable {
+    /// A signed-in account.
+    case account(AccountKey)
+    /// Before an account exists: discovery, login, registration, OAuth registration and token exchange.
+    case anonymous(HomeserverURL)
+}
+
+/// Ordering inside a rate class.
+package enum RequestPriority: Int, Sendable, Hashable, Comparable {
+    /// Back-fill, server facts, pruning.
+    case maintenance = 0
+    /// Speculative: prefetch beyond the viewport.
+    case prefetch = 1
+    /// Visible content: thumbnails and avatars on screen, open timeline pages.
+    case visible = 2
+    /// A user action is waiting.
+    case userInitiated = 3
+    /// Orders by raw value.
+    package static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+/// Which remote server a request's success depends on, for the per-server breakers.
+package enum RemoteDependency: Sendable, Hashable {
+    /// Only the user's homeserver.
+    case homeserverOnly
+    /// A federated server (remote media, a remote user's profile or keys).
+    case remoteServer(ServerName)
+}
+
+/// What to do while the network path is unsatisfied.
+package enum OfflineBehavior: Sendable, Hashable {
+    /// Wait for a satisfied path; attempts are not counted meanwhile (backbone 4.6).
+    case waitForPath
+    /// Fail with `.connectivity(.noPath)` at once (UI probes that must not hang, such as discovery).
+    case failImmediately
+}
+
+/// Options for any request; the caller owns retries.
+package struct SendOptions: Sendable, Hashable {
+    /// Priority inside the endpoint's rate class.
+    package let priority: RequestPriority
+    /// Remote dependency for the breakers.
+    package let dependency: RemoteDependency
+    /// Offline behaviour.
+    package let whenOffline: OfflineBehavior
+    /// Correlation with the caller's work (intent, sync request, view).
+    package let trace: TraceID
+}
+
+/// Whether the coordinator retries a read itself.
+package enum CoordinatorRetry: Sendable, Hashable {
+    /// Return the first failure; the caller decides.
+    case callerOwned
+    /// Retry under the central policy with this profile until success, a non-retryable class, or cancellation.
+    case retryRead(RetryProfile)
+}
+
+/// Whether failures of a read are remembered.
+package enum NegativeCaching: Sendable, Hashable {
+    /// Not cached.
+    case off
+    /// Cached under this key with backoff 1 min doubling to 6 h (backbone 4.6).
+    case key(NegativeCacheKey)
+}
+
+/// Remote resources whose failed lookups are cached.
+package enum NegativeCacheKey: Sendable, Hashable {
+    /// A user's profile.
+    case profile(UserId)
+    /// A media resource (original or a thumbnail bucket).
+    case media(MediaResourceKey)
+    /// A room summary or preview by ID or alias.
+    case roomSummary(RoomOrAlias)
+    /// A URL preview.
+    case urlPreview(PreviewKey)
+    /// A remote server's public room directory.
+    case publicRooms(ServerName)
+    /// A user's device keys (EI uses it for users whose servers keep failing).
+    case deviceKeys(UserId)
+    /// `.well-known/matrix/client` of a server name during discovery.
+    case wellKnown(ServerName)
+}
+
+/// Options for reads.
+package struct ReadOptions: Sendable, Hashable {
+    /// Common options.
+    package let base: SendOptions
+    /// Retry ownership.
+    package let retry: CoordinatorRetry
+    /// Negative caching.
+    package let negativeCaching: NegativeCaching
+}
+
+/// A response with the transport facts consumers need.
+package struct Received<Value: Sendable>: Sendable {
+    /// Decoded value.
+    package let value: Value
+    /// When the response finished arriving (observation windows, backbone 2.3).
+    package let receivedAt: ContinuousClock.Instant
+    /// The response's `Date` header (homeserver clock): converts `Retry-After` dates and is the source of
+    /// `ServerInstant` for persisted deadlines (backbone 3.7).
+    package let serverDate: Knowledge<ServerInstant>
+    /// This request's correlation ID.
+    package let trace: RequestTrace
+}
+
+/// Marker for operations whose effect is `.read`; generated conformances only.
+package protocol ReadEndpoint: Endpoint {}
+
+/// The coordinator's interface (declared in FabricAPI, implemented by FabricNet).
+package protocol RequestSender: Sendable {
+    /// Sends one request once. Side effects reach this only from intent steps, `/sync`, login before a
+    /// store exists, and logout journal steps (backbone 4.1).
+    func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions)
+        async throws(NetworkFailure) -> Received<E.Response>
+    /// Sends a read with single flight, negative caching and optional coordinator retries. Only
+    /// `ReadEndpoint`s compile here, so a side effect can never be deduplicated or silently retried.
+    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions)
+        async throws(NetworkFailure) -> Received<E.Response>
+}
+```
+
+#### 1.3.3 Transport
+
+Two `URLSession`s per process, created once, shared by all accounts:
+
+| Session | Rate classes | Configuration | Why |
+|---------|--------------|---------------|-----|
+| `api` | sync, send, pagination, fetch, keys, maintenance, authentication | `.ephemeral` base; `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`, `urlCredentialStorage = nil`, `requestCachePolicy = .reloadIgnoringLocalCacheData`, `waitsForConnectivity = false`, `httpMaximumConnectionsPerHost = 6`, `tlsMinimumSupportedProtocolVersion = .TLSv12`, `timeoutIntervalForResource = 7 days`, system proxy settings untouched (PAC, HTTP, SOCKS honoured, N11), `User-Agent: Fabric/<version> (macOS <version>)`. Per-request `timeoutInterval` from `TimeoutProfile` (E10). | No implicit caches or cookies, so memory is bounded (MEM-06, C80) and no state outlives a request. The coordinator gates connectivity itself, so URLSession never waits invisibly. |
+| `transfer` | mediaDownload, mediaUpload | same base; uploads stream from files (`uploadTask(with:fromFile:)` gives a known `Content-Length`, C91); downloads go to files; `httpMaximumConnectionsPerHost = 4`. Created lazily (the agent creates it only to resume an upload intent it inherited). | A 2 GB transfer never shares a connection with `/sync`, so it cannot delay the long poll. |
+
+A session delegate implements `willPerformHTTPRedirection`: redirects within
+the same origin keep headers; a redirect to another scheme, host or port
+removes `Authorization` (authenticated media with `allow_redirect=true`). The
+access token is inserted by exactly one function,
+`AuthorizationHeader.apply(_:to:)` in
+`Sources/FabricNet/Transport/AuthorizationHeader.swift`, the only FabricNet
+file on the reveal allowlist (backbone 7.3). No URL ever carries a token
+(lint ES2: the string `access_token=` is forbidden in `Sources/`).
+
+#### 1.3.4 Classification
+
+`FailureClassifier.classify(_ outcome: TransportOutcome, effect: EffectClass, generation: CredentialGeneration) -> NetworkFailure`
+is a pure function; every rule is a unit test with a recorded `TransportOutcome`.
+
+| Observation | Rule | `NetworkFailure` |
+|-------------|------|------------------|
+| The task was cancelled by Fabric | | `.cancelled` |
+| `URLError` and metrics show no request start (`requestStartDate == nil`, E10) | the server cannot have seen it, whatever the effect | `.connectivity(reason)`: `.noPath` (`notConnectedToInternet`, `dataNotAllowed`, `internationalRoamingOff`), `.dns` (`cannotFindHost`, `dnsLookupFailed`), `.refused` (`cannotConnectToHost`), `.tls(TLSFailure)` (`secureConnectionFailed`, certificate codes), `.connectTimeout` (`timedOut`) |
+| `URLError` after the request started (`timedOut`, `networkConnectionLost`, `badServerResponse`, `cannotParseResponse`) | effect `.read` | `.connectivity(.lostAfterSend)` |
+| same | effect `idempotentWrite` or `nonIdempotentWrite` | `.outcomeUnknown(.timedOutAfterSend` or `.connectionLostAfterSend` or `.truncatedResponse)` |
+| HTTP 429 with any body, or `M_LIMIT_EXCEEDED` with any status | `Retry-After` header (delta seconds, or HTTP date minus the response's `Date`), else `retry_after_ms`, else `.notGiven` | `.rateLimited(retryAfter:)` |
+| HTTP 500 to 599 except 501, any body (HTML proxy pages included) | status before body | `.serverUnavailable(status:)` |
+| HTTP 501, or 404/405 without a Matrix JSON body | endpoint not implemented | `.rejected(.unrecognized, status:)` |
+| HTTP 401 with `flows` | | `.interactiveAuthRequired(UIAChallenge)` |
+| HTTP 401 `M_UNKNOWN_TOKEN` | `soft_logout` absent is `.hard` | `.authentication(.tokenRejected(generation: g, softLogout:))` |
+| HTTP 401 without a Matrix body | backbone 5.1 | `.authentication(.tokenRejected(generation: g, softLogout: .hard))` |
+| `M_USER_LOCKED`, `M_USER_SUSPENDED` (any 4xx) | | `.authentication(.accountRestricted(.locked` or `.suspended))` |
+| OAuth token endpoint `invalid_grant` on a refresh grant | | `.authentication(.refreshRejected)` |
+| Other 4xx with an errcode | | `.rejected(kind, status:)` |
+| Other 4xx without a Matrix body | | `.rejected(.noMatrixBody, status:)` |
+| 2xx whose body does not decode; unexpected 3xx | | `.protocolViolation(ResponseDecodingError)` |
+
+Bodies are parsed only when the `Content-Type` is JSON or the body starts with
+`{`; an HTML page never reaches the JSON parser. The `ConnectivityModel`
+(1.3.7) is driven only by the `.connectivity` cases and the path monitor, never
+by storage, decoding or rejection failures, so a local fault never shows as
+"offline" (N2).
+
+#### 1.3.5 Admission algorithms
+
+Concurrency per account and process:
+
+| Rate class | Concurrent | Order inside the class |
+|------------|-----------|------------------------|
+| sync | 1 (DC's engine issues one at a time; the slot makes a second one wait, never run) | n/a |
+| send | 6 (room lanes already serialise each room) | priority, then FIFO |
+| pagination | 4 (DC keeps one per room and direction) | priority, then FIFO |
+| fetch | 6 | priority, then FIFO |
+| keys | 4 | priority, then FIFO |
+| maintenance | 2 | FIFO |
+| mediaDownload | 6 `visible` + `userInitiated`, plus 2 `prefetch` only while no visible request waits | priority, then most recent interest first (the newest scroll position wins) |
+| mediaUpload | 2 | room-lane order (DC's intent lanes) |
+| authentication | 1 per scope | FIFO |
+
+Single flight (reads only, by type): key = scope, operation, encoded path,
+canonical query, SHA-256 of the body. Joined callers share one URLSession
+task; each caller's cancellation detaches only that caller, and the task is
+cancelled when the last caller detaches. A read that a negative-cache entry
+covers is answered at once with the cached `NetworkFailure`.
+
+Negative cache: entries for `.rejected` (404, 403, `M_NOT_FOUND`,
+`M_FORBIDDEN`, `M_TOO_LARGE`), `.serverUnavailable` and `.protocolViolation`;
+never for `.connectivity`, `.rateLimited`, `.authentication`, `.cancelled`.
+Backoff 1 min doubling to 6 h per key; 4,096-entry LRU; in memory only (a
+restart is a fresh start). A network epoch change (1.3.7) drops entries whose
+failure was `.serverUnavailable`, so images re-arm on wake (MEDIA-03).
+
+Remote server breakers (backbone 4.6):
+
+```swift
+/// One remote server's breaker state; times on ContinuousClock.
+package enum BreakerState: Sendable, Equatable {
+    /// Requests flow; consecutive failures so far.
+    case closed(consecutiveFailures: Int)
+    /// Requests wait until the instant; `level` sets the next open period (30 s × 2^level, max 1 h).
+    case open(until: ContinuousClock.Instant, level: Int)
+    /// One probe request is admitted; its outcome closes or reopens at level + 1.
+    case halfOpen(level: Int)
+}
+
+/// The admission answer for one request.
+package enum BreakerAdmission: Sendable, Equatable {
+    /// Proceed.
+    case admitted
+    /// Proceed as the single probe.
+    case probe
+    /// Wait until the instant (cancellable), then ask again.
+    case blocked(until: ContinuousClock.Instant)
+}
+```
+
+Transitions: three consecutive `.connectivity`, `.serverUnavailable` or
+`.outcomeUnknown` failures of requests depending on the server open the
+breaker; a success closes it; a network epoch change moves `open` to
+`halfOpen`. EI reports per-server outcomes from the `failures` map of
+`/keys/query` and `/keys/claim` through `RemoteServerBreakers.record(_:)`, and
+asks `admission(for:)` before including a server's users in a batch, so a dead
+server never turns key queries into a loop (C51, C75).
+
+Rate-class gate: a 429 sets `pausedUntil[class] = max(current, now + delay)`
+with `delay = clamp(retryAfter ?? 5 s, 1 s, 1 h)`; every request of that class
+in the process waits; the other classes continue (backbone A16). One
+`net.rateLimited` signpost event and one `notice` line per pause, not per
+request.
+
+#### 1.3.6 Retries
+
+The coordinator retries only reads that ask for it (`retryRead(profile)`),
+under `RetryPolicy.decide` (backbone 4.6); side effects are retried by the
+intent engine with the same committed bytes, and `/sync` by DC's engine. The
+coordinator never chooses a delay of its own. Attempt counters reset on a
+network epoch change, on wake and on ownership acquisition, at most once per
+60 s (backbone 4.6).
+
+#### 1.3.7 Credentials, connectivity and network epochs
+
+Credentials: before each attempt the coordinator calls
+`CredentialSource.current(for:)`. `.token(t, g)` is attached;
+`.unavailable(reason)` (Keychain locked, sealing key not yet readable) makes
+the request wait for the next credential change, never fail into a sign-in
+prompt (C56, C99); `.notSignedIn(stage)` (EI's `CredentialRead`) fails the
+request with `.authentication(.notSignedIn)` (requested case, 6.3). A token
+rejection calls `tokenRejected(TokenRejection(account, generation: g,
+softLogout))` and acts on the returned `CredentialRecovery`: `.retry(with: g2)`
+resends the same bytes once with generation `g2 > g`; `.waitForOwner` waits
+(cancellable) for a generation above `g` and resends; `.retryLater(failure)`
+(requested case) returns the refresh's own transient failure, so the caller's
+policy retries later and the next 401 tries again; `.softLoggedOut` and
+`.deviceRevoked` (EI's split of the backbone's `.sessionEnded`, EI R1) return
+the failure, whose class `sessionEnded` parks work (backbone 5.1). The coordinator never
+refreshes, never deletes, and never treats a transport, 5xx or HTML failure of
+the token endpoint as a session end (C58).
+
+Connectivity (backbone enum `online`, `pathUnsatisfied`, `serverUnreachable`,
+`unknown`), per homeserver:
+
+| From | Input | To |
+|------|-------|----|
+| any | path unsatisfied | `pathUnsatisfied` |
+| `unknown`, `pathUnsatisfied`, `serverUnreachable` | any HTTP answer from the homeserver (2xx, 4xx, 5xx all prove reachability; a 5xx shows as server trouble, not offline) | `online` |
+| `online`, `unknown` | two consecutive `.connectivity` failures with the path satisfied | `serverUnreachable` |
+| `pathUnsatisfied` | path satisfied | `unknown` (not `online` until an answer arrives, STARTUP-10) |
+
+The model publishes only on change. The UI shows "offline" only after 3 s in a
+non-`online` state, so a single failed request never flashes a banner (N2).
+
+Network epochs (attack P11): `NetworkEpoch` increments on wake, on a path
+transition unsatisfied → satisfied, and on a change of the primary interface
+(Wi-Fi to Ethernet, a VPN becoming the default route), each debounced: a burst
+of path updates within 2 s (association, router advertisement, DNS change, VPN
+rekey) is one transition, and a path that returns to the same primary
+interface within the burst is no transition. On increment the coordinator
+cancels in-flight reads that have received no response byte (idle long polls,
+requests still waiting for their first byte, requests idle for more than 5 s);
+a read that is receiving bytes keeps running and fails on its own idle deadline
+if the path is really gone, so a 40 s download of a catch-up or a 500 MB file
+is never restarted by a VPN rekey. Cancelled reads that the coordinator retries
+restart at once; the sync engine receives `.connectivity(.networkChanged)` and
+reissues its long poll immediately. In-flight side effects are left alone
+(their outcome is decided by classification). The coordinator also calls
+`flush` on both sessions so new requests open new connections, moves open
+breakers to half-open, drops `.serverUnavailable` negative entries, and resets
+attempt counters at most once per 60 s (backbone 4.6). This is how a stale TCP
+connection after sleep is never waited on (C52, DESKTOP-03); the events come
+from PN's `SystemEvents` stream through the runtime.
+
+Stable-path hold: requests of `RateClass.authentication` that refresh tokens
+(`refresh`, the OAuth token endpoint with a refresh grant) are admitted only
+after the path has been satisfied continuously for 5 s, so a refresh is never
+sent into a network that is still associating (EI 1.10, attacks B11, P12).
+
+#### 1.3.8 Transfers
+
+```swift
+/// Uploads and downloads with progress (declared in FabricAPI, implemented by FabricNet).
+package protocol TransferSender: Sendable {
+    /// Streams a staged file to a created media ID; the caller is an intent step (backbone 4.5).
+    func upload(_ request: UploadRequest, progress: TransferID) async throws(NetworkFailure) -> UploadReceipt
+    /// Downloads into a file owned by the caller; resumes with HTTP Range when the server allows it.
+    func download(_ request: DownloadRequest, into target: DownloadTarget, progress: TransferID)
+        async throws(NetworkFailure) -> DownloadReceipt
+}
+```
+
+- Upload preflight: when `ServerFacts.mediaConfig` is `.known(limit)` and the
+  file is larger, the step fails locally with `.rejected(.tooLarge, status:
+  413)` and no byte is sent (C91 test); when unknown, the server's 413 gives the
+  same terminal failure.
+- `PUT /upload/{server}/{mediaId}` from the file with `Content-Length`;
+  inactivity deadline 60 s, no total limit; outcome unknown resends to the same
+  media ID, and `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done
+  (backbone 4.5). Servers that do not recognise `create` get `POST /upload`
+  (outcome unknown then may orphan one media object; the event references
+  exactly one URI).
+- Downloads: `URLSessionDownloadTask` into a temporary file in the caller's
+  directory, then atomic rename. When a response carries `Accept-Ranges: bytes`
+  and a validator, an interrupted download resumes from URLSession resume data;
+  otherwise it restarts (tuwunel has no Range support, E11).
+- Progress: `TransferProgressBoard` (a `Mutex`-guarded map plus
+  `bufferingNewest(1)` streams) publishes `TransferProgress` at most 10 times a
+  second per transfer, keyed by `TransferID` (intent ID plus part). The same
+  board publishes received-byte counts for every `/sync` request keyed by its
+  `RequestTrace`, which the sync engine forwards to the supervisor as liveness
+  (backbone 6.4, attack P2). Progress is never persisted; after a restart the
+  UI shows "resuming" until bytes flow.
+- Memory is O(chunk): URLSession streams from and to files (MEM-05).
+
+#### 1.3.9 Idle budget and logging
+
+- Steady state with no traffic: the owner has exactly one request in flight
+  (the long poll), a non-owner has none; FabricNet has no timer shorter than
+  60 s and makes no reachability probe (path state is local, N7).
+- One `info` line per completed request: `OperationID`, rate class, status or
+  failure case, duration, bytes in and out, `RequestTrace`, attempt number;
+  never the URL path (it contains identifiers) and never a header. Retry
+  decisions log transitions. `net.request` and `net.transfer` signpost
+  intervals carry the operation ID.
+
+### 1.4 Authentication and session at the edge
+
+#### 1.4.1 Division of labour
+
+The backbone puts credential custody, the refresher, the account registry and
+the login executor in FabricAccount (EI). This document fixes the protocol
+behaviour those components execute and builds the parts ES owns:
+
+| Piece | Target | Owner |
+|-------|--------|-------|
+| Wire models, `UIAPlanner`, discovery outcomes, `AuthorizationAttempt`, callback parsing, OAuth endpoints | FabricAPI | ES |
+| Coordinator side of rejected tokens, generation-tagged requests | FabricNet | ES |
+| `CredentialSource` protocol | FabricAPI | ES declares, EI implements |
+| Running discovery and sign-in, persisting tokens and profiles, `TokenRefresher`, registry, logout journal | FabricAccount | EI (requirements in 5.2) |
+| `WebAuthenticator` protocol | FabricAccount | EI declares, ES implements in FabricUI |
+| Sign-in, soft-logout, UIA, account-management and logout UI; `SessionPresentation` | FabricPresentation, FabricUI | ES |
+
+#### 1.4.2 Session as the UI sees it
+
+```swift
+/// An account's session state as rendered (derived from EI's credential state and registry stage).
+package enum SessionPresentation: Sendable, Equatable {
+    /// Signed in; the token works or is being refreshed.
+    case active
+    /// Secrets cannot be read now (Keychain locked, interaction not allowed). Waiting state with no sign-in
+    /// prompt; data untouched (C56, C99).
+    case credentialsUnavailable(Unavailability)
+    /// `soft_logout: true`, or a definitive refresh failure: re-authenticate as the same user and device,
+    /// every sign-in method offered, store and keys kept (A5).
+    case softLoggedOut
+    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`; work parks, nothing is deleted.
+    case restricted(AccountRestriction)
+    /// The server destroyed the device (`soft_logout: false`, `invalid_grant` confirmed by `whoami`, refresh
+    /// reuse revocation): EI's `retired(.deviceRevoked)`. The store is kept read-only and byte-identical;
+    /// "Sign in again" creates a new device whose store salvages the old inbound sessions (EI 1.11); removal
+    /// only through the explicit flow (DestructiveConsent).
+    case deviceRevoked
+    /// The logout journal is running (EI); local steps complete without the network.
+    case signingOut(LogoutProgress)
+}
+```
+
+Only `softLoggedOut` and `deviceRevoked` reflect definitive server statements; every transient
+condition maps to `active` (with a connectivity banner) or
+`credentialsUnavailable`. No state change ever deletes data; removal is a
+separate user action whose confirmation constructs the `DestructiveConsent`
+(backbone 5.4), never bound to dismissing a dialog (C59).
+
+#### 1.4.3 Sign-in flows
+
+All flows run in the app; the agent never signs in.
+
+Discovery (spec algorithm, `RateClass.authentication`, `TimeoutProfile.discovery`):
+
+1. Parse the input: user ID (server name), server name, or URL (skips step 2).
+2. `GET https://<server>/.well-known/matrix/client`: 404 or connection failure
+   means "no information" and continues with `https://<server>`; invalid JSON or
+   missing `m.homeserver` gives `.prompt(.wellKnownInvalid)`; an invalid
+   `base_url` gives `.failed(.baseURLInvalid)`.
+3. `GET /versions` on the base URL: failure gives `.failed(.versionsUnreachable)`;
+   no supported version gives `.failed(.unsupportedVersions)`.
+4. In parallel: `GET /auth_metadata` (404 or `M_UNRECOGNIZED`: legacy only)
+   and `GET /login`.
+5. Plain `http` to a public host gives `.failed(.insecurePublicHost)`; to
+   loopback, private ranges or `.local` it is `HomeserverURL.insecureLocal`
+   with a warning (N11).
+
+Only the user's homeserver, its declared identity server and its declared
+authorisation server are ever contacted (A9, STARTUP-04).
+
+| Method | Sequence |
+|--------|----------|
+| Password (legacy) | `POST /login` `{type: m.login.password, identifier: {type: m.id.user, user}, password, refresh_token: false, initial_device_display_name}` (legacy logins take no refresh token, EI 1.9). Response: `access_token`, `expires_in_ms` (optional), `device_id`. |
+| OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 (registration cached per issuer in the registry by EI). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
+| OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
+| Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback` (the same single scheme as OAuth; EI 1.9's `fabric://sso` becomes this, 6.1 O3); the callback's `loginToken` goes to `POST /login {type: m.login.token}`. |
+| Registration | OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages). |
+
+Store creation after the first successful sign-in is EI's and DC's (backbone
+2.6, Law 10); the UI shows the cached-room surface as soon as the store reports
+`initialized`.
+
+#### 1.4.4 Token refresh and rejected tokens
+
+The order EI's `TokenRefresher` follows (EI 1.10 is the contract; only the
+owner refreshes, backbone 3.4, so at most one refresh is in flight across
+processes). Tokens live only in the sealed `credentials` row of the account
+store and are rotated in one fenced transaction; nothing about tokens is ever
+written to the Keychain, so there is no two-store update to tear (attack
+IC-14):
+
+```
+coordinator: request with generation g ─▶ 401 M_UNKNOWN_TOKEN
+coordinator ─▶ CredentialSource.tokenRejected(g)
+  owner:
+    1. fenced read of the credentials row; generation > g ─▶ .retry(current)
+    2. commit refresh_state = inFlight; wait for a stable path (1.3.7); refresh:
+       POST /v3/refresh {refresh_token} or token endpoint grant_type=refresh_token (OAuth)
+         transport, 5xx, HTML ─▶ .retryLater(failure); session unchanged
+         outcome unknown ─▶ retry the same refresh token at once while the path stays satisfied
+         M_UNKNOWN_TOKEN soft_logout:true ─▶ .softLoggedOut (data kept)
+         invalid_grant, or M_UNKNOWN_TOKEN soft_logout:false, confirmed by whoami ─▶ .deviceRevoked (data kept)
+    3. new pair and generation g+1 and refresh_state = idle committed in one fenced, power-safe transaction
+    4. only now ─▶ .retry(g+1); the new access token is used for the first time after step 3
+  reader (not owner): ─▶ .waitForOwner; resumes when the generation changes
+  next owner after a crash, kill or yield with refresh_state = inFlight: replays step 2 first, before sync
+```
+
+Persisting before first use matters because the spec keeps the old refresh
+token valid until the new pair is used, so a crash between steps 2 and 3
+repeats the refresh harmlessly. tuwunel narrows that window to
+`refresh_token_reuse_grace` (15 s by default, E12); the persisted `inFlight`
+state makes the next owner replay within seconds, inside the window. A replay
+outside it is answered as a reused token and the device is revoked; Fabric then
+shows `deviceRevoked` with every byte of store and Keychain intact (the test
+runs with grace 0 to make this deterministic, 4.4). Proactive refresh happens
+at half the token's lifetime at a quiet moment, never as the first request
+after a wake or an acquisition and never around sleep or a path change (EI
+1.10).
+
+Offline start with an expired token: launch renders from the store and makes
+no request before the first frame; requests wait for a satisfied path; the
+first 401 after the network returns triggers one refresh after the stable-path
+hold; the session and the device ID are unchanged (C58 test).
+
+#### 1.4.5 Soft logout, restriction, UIA, account management
+
+- `softLoggedOut`: sync and intents park (`ParkReason.signedOut`); the banner
+  and the sheet offer every method the server supports (password, OAuth, SSO),
+  each constrained to the same user ID and device ID (legacy: `/login` with
+  `device_id`; OAuth: the scope token `urn:matrix:client:device:<same id>`).
+  Store, Olm account and sync position are reused, so old messages keep
+  decrypting and sync resumes from the stored `since` (A5); EI's continuity
+  check (own `/keys/query` lists this device with identical keys) runs before
+  parked work resumes (EI 1.11).
+- `restricted`: a banner names the restriction; `M_USER_LOCKED` cannot be
+  cleared by re-authentication (spec v1.12), so no sign-in is offered.
+- UIA in operations (device deletion, password change, deactivation, 3PID
+  changes, cross-signing upload): the parked intent's `UIAProgress` drives a
+  sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the
+  sheet never spins without a typed outcome (A10, Law 15).
+- Account management on OAuth servers: menu items open
+  `account_management_uri?action=<AccountManagementAction>[&device_id=]` in the
+  default browser (`NSWorkspace.open`); Fabric's own device-management actions
+  that the server reserves for account management are replaced by these links.
+
+#### 1.4.6 The web authenticator
+
+`SystemWebAuthenticator` (`@MainActor`, FabricUI) implements EI's
+`WebAuthenticator` with `ASWebAuthenticationSession(url:callback:
+.customScheme(<bundle id>))` for callback requests, the key window as
+presentation anchor and `prefersEphemeralWebBrowserSession = false`;
+`.userDismissal` requests (UIA fallback and `m.oauth` pages) use the same
+session and complete when the user closes it. A callback that reaches
+`application(_:open:)` instead (the scheme is also declared in the bundle) is
+handed to the pending session or ignored. One session at a time (a second
+request fails `.alreadyInProgress`); `canceledLogin` maps to
+`.cancelledByUser`; anything else maps to a typed failure shown in the sheet.
+`AuthenticationServices` is imported only here (G5). Its behaviour in the
+ad-hoc or self-signed bundle is acceptance test S1 of the bundle suite (4.3).
+
+### 1.5 Media
+
+#### 1.5.1 Flow
+
+```
+view (cell, avatar, gallery, notification attachment)
+  │ interest(key, consumer, priority, target pixel size)
+  ▼
+MediaRepository (actor, app only): one MediaFetch per MediaResourceKey, shared by every view
+  ├─ DecodedImageCache hit ───────────────────────────────▶ CGImage to the cell (layer.contents)
+  ├─ DiskMediaCache hit ──▶ AttachmentReader (verify, decrypt if encrypted) ──▶ ImageDecoder ──▶ cache
+  └─ miss ──▶ TransferSender.download (mediaDownload class, MediaLocator request, negative cache)
+              ──▶ DiskMediaCache (bytes exactly as served: ciphertext for encrypted attachments)
+              ──▶ AttachmentReader ──▶ ImageDecoder (@concurrent, ImageIO at display size) ──▶ caches
+```
+
+#### 1.5.2 Identity and the fetch state machine
+
+```swift
+/// One fetchable representation of a media object.
+package struct MediaResourceKey: Sendable, Hashable {
+    /// Where the bytes come from.
+    package let source: MediaSourceRef
+    /// Which representation.
+    package let variant: MediaVariant
+}
+
+/// The bytes' origin.
+package enum MediaSourceRef: Sendable, Hashable {
+    /// Plain `mxc` content.
+    case plain(MxcUri)
+    /// An encrypted attachment (`EncryptedFile` from decrypted content; key material held only in memory).
+    case encrypted(EncryptedFileRef)
+}
+
+/// The representation fetched.
+package enum MediaVariant: Sendable, Hashable {
+    /// Original bytes.
+    case original
+    /// Server thumbnail in a spec bucket (unencrypted media only).
+    case serverThumbnail(ThumbnailBucket, ThumbnailAnimation)
+    /// The sender's thumbnail (`thumbnail_url` or `thumbnail_file`).
+    case senderThumbnail
+}
+
+/// The shared state of one resource; every view observes the same value.
+package enum MediaFetchState: Sendable, Equatable {
+    /// Nobody wants it.
+    case idle
+    /// Waiting for a transfer slot.
+    case queued(RequestPriority)
+    /// Bytes arriving.
+    case downloading(TransferID)
+    /// Hash check and decryption.
+    case verifying
+    /// ImageIO decode at display size.
+    case decoding
+    /// Decoded and cached.
+    case ready(DecodedMediaRef)
+    /// Failed with a distinct reason and a retry rule.
+    case failed(MediaFailure, MediaRetry)
+}
+
+/// Distinct failure kinds, shown distinctly (MEDIA-03): a network error never reads as "decryption failed".
+package enum MediaFailure: Error, Sendable, Equatable {
+    /// The request failed; the classified failure says why.
+    case network(NetworkFailure)
+    /// The server refused the size (`M_TOO_LARGE`).
+    case tooLarge
+    /// The uploader has not finished; retried with `timeout_ms` (`M_NOT_YET_UPLOADED`).
+    case notYetUploaded
+    /// Ciphertext SHA-256 differs from the event's hash; the file is corrupted or substituted.
+    case hashMismatch
+    /// The attachment cannot be decrypted (unsupported `v`, malformed key).
+    case decryptionFailed(AttachmentDecryptionFailure)
+    /// ImageIO or AVFoundation cannot decode it; rendered as a file row with Quick Look.
+    case unsupportedFormat(DetectedType)
+    /// More pixels than the decode cap (200 MP); rendered as a file row.
+    case tooManyPixels
+    /// Above the automatic download limit; fetched only on user action.
+    case awaitingUserAction(ByteCount)
+    /// The cache directory failed (disk full, I/O); the image shows a placeholder and retries later.
+    case storage(MediaStorageFailure)
+}
+
+/// When a failed fetch may run again.
+package enum MediaRetry: Sendable, Equatable {
+    /// At this instant (backoff), counted against the hourly budget.
+    case at(ContinuousClock.Instant)
+    /// On the next network epoch (wake, path change).
+    case afterNetworkChange
+    /// Only on explicit user action (hash mismatch, unsupported format, too large).
+    case onUserAction
+}
+```
+
+Rules:
+
+- Interest is reference-counted per consumer. When it drops to zero, a running
+  download is cancelled after 2 s (scrolling back within 2 s keeps it); decoded
+  results stay cached.
+- At most 5 network attempts per resource per rolling hour of awake time; a
+  network epoch change re-arms resources in `.afterNetworkChange` and resets the
+  budget, so images that failed overnight load after wake without reopening the
+  room (MEDIA-03), and a thumbnail that answers 500 is requested at most 5 times
+  an hour (C75 test).
+- `M_NOT_YET_UPLOADED` retries with the spec's `timeout_ms` (20 s) up to the
+  budget.
+- Requests use `ReadOptions(retry: .callerOwned, negativeCaching: .key(.media(key)))`;
+  the fetch machine owns its schedule, the coordinator owns gating.
+
+#### 1.5.3 Caches and budgets
+
+Disk: `~/Library/Caches/Fabric/<AccountKey>/media/`, one file per resource
+named by the SHA-256 of the key's encoding, with an index in
+`media-index.sqlite` beside it (through FabricSQLite; requested dependency,
+6.3). The index is written only by the app's `MediaRepository` (holder of
+`app.lock`), is not fenced, and is never needed for correctness.
+
+```sql
+CREATE TABLE media_entry (
+  key         BLOB    PRIMARY KEY,   -- SHA-256 of the MediaResourceKey encoding
+  pool        INTEGER NOT NULL,      -- CachePool: 1 avatars, 2 thumbnails, 3 originals, 4 previews
+  bytes       INTEGER NOT NULL,
+  content     INTEGER NOT NULL,      -- CachedContent: 1 bytes as served (plain), 2 ciphertext as served
+  access_seq  INTEGER NOT NULL       -- monotonic counter: LRU order without any clock
+) STRICT, WITHOUT ROWID;
+CREATE INDEX media_lru ON media_entry (pool, access_seq);
+CREATE TABLE media_meta (
+  id        INTEGER PRIMARY KEY CHECK (id = 1),
+  next_seq  INTEGER NOT NULL
+) STRICT;
+```
+
+| Pool | Budget (default) | Evicted when | Purpose |
+|------|------------------|--------------|---------|
+| avatars (crop32, crop96) | 256 MiB | own pool over budget | Room list, member list and notification avatars available offline (MEDIA-12) |
+| thumbnails and sender thumbnails | 1 GiB | own pool over budget | Timeline display |
+| originals | 1 GiB | own pool over budget | Opened images, files, video, audio |
+| previews | 128 MiB | own pool over budget | URL preview images |
+
+Writes go to `tmp/<random>`, are renamed into place, then indexed; a launch
+sweep (after the first frame, off-main) deletes files without rows and rows
+without files, so a kill at any point leaves a consistent cache. Access
+sequence updates are batched in memory and flushed every 30 s. Eviction
+removes least-recently-used entries until the pool is at 80% of budget, 200
+rows per transaction, off-main. Budget eviction of re-downloadable bytes is
+not a destructive action in the sense of backbone 5.4 (6.2 F-5 asks to state this);
+"Clear media cache" in Settings is, and requires the confirmation that
+constructs `DestructiveConsent`. Redactions evict: DC's redaction application
+writes the redacted event's media URIs as durable work marks, which the
+`appOnly` job `edge.mediaEviction` (registered by the app's composition root,
+6.2 F-6) consumes, so a redacted image leaves the cache even if the app was not
+running when the redaction arrived (MEDIA-09).
+
+Memory: `DecodedImageCache` (actor) costs entries by decoded bytes
+(`bytesPerRow × height`), cap `min(256 MiB, physical memory / 32)` for content
+plus a 32 MiB avatar pool; purges to 25% on a memory-pressure warning
+(`DispatchSource.makeMemoryPressureSource`), to zero on critical, and to 50%
+when the app is hidden. Nothing caches full-resolution decodes for timeline
+display (MEM-11).
+
+#### 1.5.4 Decoding
+
+- `ImageDecoder.decode(_:target:)` is `@concurrent`: `CGImageSourceCreateWithData`
+  (or `WithURL` above 4 MiB), type from `CGImageSourceGetType` (content sniffing;
+  the event's mimetype is a hint only), pixel count from properties before
+  decoding (above 200 MP: `.tooManyPixels`), then
+  `CGImageSourceCreateThumbnailAtIndex` with `kCGImageSourceThumbnailMaxPixelSize`
+  = the target's longer side, `CreateThumbnailFromImageAlways`, `WithTransform`
+  (EXIF orientation applied) and `ShouldCacheImmediately` (decoded off-main). At
+  most 4 decodes run at once (`DecodeGate`, priority then recency). Signpost
+  `media.decode`.
+- Animation is decided after decoding (frame count above 1, MEDIA-11):
+  `AnimatedImage` (actor) keeps the image source and frame delays and decodes
+  frames on demand at display size, three frames buffered. A cell advances
+  frames from its window's display link only while `AnimationPolicy` allows:
+  autoplay setting on, Reduce Motion off, cell visible, window key, app active.
+  Otherwise the first frame shows with a play affordance.
+- Formats: whatever ImageIO and AVFoundation decode is displayed (JPEG, PNG,
+  GIF, HEIC, AVIF, WebP, APNG; H.264, HEVC, AAC, Opus in MP4/MOV/WebM where the
+  OS supports it); anything else is a file row with Quick Look (MEDIA-07).
+- Video: the poster is the sender thumbnail or, for unencrypted media, a server
+  thumbnail; playback in `AVPlayerView` from a local file (downloaded, and
+  decrypted for encrypted media). AVFoundation never receives an authenticated
+  URL (C92).
+- Audio: duration from validated `info.duration`, else measured from the local
+  file after the user plays it; a waveform is drawn only from data carried in
+  the event (validated: at most 1,024 integers in 0...1,024), never by decoding
+  the file (C78). Playback with `AVAudioPlayer` on demand.
+
+#### 1.5.5 Untrusted media metadata
+
+Event-supplied media metadata only reserves space; it never drives decoding or
+API parameters. DC's content decoding (FabricProtocol) produces these values
+(requested in 5.1):
+
+```swift
+/// Declared pixel size from `info.w`/`info.h` (and thumbnail info).
+package enum DeclaredSize: Sendable, Hashable {
+    /// Both integers in 1...32,768.
+    case valid(PixelSize)
+    /// Present but unusable: string, float, zero, negative, above range, or one side missing.
+    case invalid
+    /// Absent.
+    case absent
+}
+
+/// Declared byte size from `info.size`.
+package enum DeclaredByteCount: Sendable, Hashable {
+    /// An integer in 0...2^53 − 1.
+    case valid(ByteCount)
+    /// Present but not such an integer (a string `"123"` included).
+    case invalid
+    /// Absent.
+    case absent
+}
+
+/// Declared duration from `info.duration`.
+package enum DeclaredDuration: Sendable, Hashable {
+    /// Integer milliseconds in 0...86,400,000.
+    case valid(Duration)
+    /// Present but unusable.
+    case invalid
+    /// Absent.
+    case absent
+}
+
+/// Declared `info.mimetype`; a hint for choosing a cell before bytes exist, never for decoding or for
+/// deciding what to open (content sniffing decides, 1.5.4).
+package enum DeclaredMimeType: Sendable, Hashable {
+    /// A syntactically valid `type/subtype`.
+    case hint(MIMEType)
+    /// Present but not a MIME type.
+    case invalid
+    /// Absent.
+    case absent
+}
+```
+
+Layout reservation (FabricPresentation item builder): the display box is the
+declared size fitted into 400 × 320 pt, at least 48 × 48 pt, aspect ratio
+clamped to 1:4 ... 4:1 (extreme panoramas letterbox); `invalid` or `absent`
+reserves 320 × 240 pt. When the decoded image's orientation-normalised aspect
+differs from the reservation by more than 2%, the row height changes through
+the timeline's anchored update (1.8.5), so loading images never moves what the
+user is reading and cannot loop (C93). Fabric's own uploads write integer,
+post-orientation `w` and `h` for image and thumbnail.
+
+#### 1.5.6 Encrypted attachments
+
+- Download: ciphertext streams to the cache's temporary file while
+  `SHA256` (CryptoKit, incremental, 1 MiB chunks) runs over it; a mismatch with
+  `hashes.sha256` deletes the file and fails `.hashMismatch` before any
+  plaintext exists. Only `v: "v2"` attachments with an `A256CTR` JWK are
+  accepted.
+- Use: `AttachmentReader` decrypts with EI's streaming `AttachmentDecryptor`
+  (EI 1.29) and uses plaintext only after `finish()` reports `.hashMatches`: into memory for images up to 16 MiB (then decode), else
+  into `TMPDIR/Fabric-<pid>/<random>` with mode 0600 for decode, Quick Look,
+  AVFoundation, Open With and save. Temporary plaintext is deleted when its
+  consumer closes, at quit, and by the launch sweep. The cache itself holds
+  only ciphertext, so encrypted media is not at rest in plaintext.
+- Memory for any transfer or decryption is O(chunk) (MEM-05).
+- Automatic download (MEDIA-05): encrypted images show `thumbnail_file` when
+  present; the original is fetched when the user opens it, or automatically
+  when it is at most 1 MiB (setting); videos and files never auto-download.
+
+#### 1.5.7 Sending media
+
+The preparer is encryption-agnostic; the one encryption decision stays in
+DC's send intent through EI's `EncryptionService` (C94).
+
+```swift
+/// A user-chosen file made ready for a send command (FabricMedia; runs in the producing process before submit).
+/// DC's send command carries it (20-data-core 12.5 names it `MediaPlan`).
+package struct MediaPlan: Sendable, Equatable {
+    /// Plaintext bytes staged content-addressed under `accounts/<key>/staging/` (backbone 3.1).
+    package let content: StagedFile
+    /// Message kind from content sniffing.
+    package let kind: AttachmentKind
+    /// Sniffed MIME type.
+    package let mimeType: MIMEType
+    /// Exact byte count.
+    package let size: ByteCount
+    /// Post-orientation integer size for images and video.
+    package let geometry: AttachmentGeometry
+    /// Duration for audio and video.
+    package let duration: AttachmentDuration
+    /// Thumbnail, or why there is none; never changes `kind` (C91).
+    package let thumbnail: PreparedThumbnail
+    /// Safe leaf name.
+    package let name: SafeFileName
+}
+
+/// A thumbnail outcome.
+package enum PreparedThumbnail: Sendable, Equatable {
+    /// Staged JPEG with its integer size.
+    case staged(StagedFile, PixelSize)
+    /// Not generated; the message keeps its kind.
+    case unavailable(ThumbnailUnavailable)
+}
+```
+
+Preparation (`@concurrent`, off-main, before the command is submitted): copy
+the source into staging (temporary name, SHA-256, rename to the digest; the
+same file twice is one staged file); sniff the type; compute post-orientation
+dimensions; strip GPS metadata from still images with a lossless metadata
+rewrite (`CGImageDestinationCopyImageSource`, `kCGImageMetadataShouldExcludeGPS`);
+keep original bytes for animated formats (MEDIA-11); generate the thumbnail
+with ImageIO (images) or `AVAssetImageGenerator` (video) at most 800 × 600,
+JPEG quality 0.8, skipped when not smaller than the original; check the size
+against `ServerFacts.mediaConfig` so the composer shows "too large" before any
+command exists.
+
+The UI then submits DC's send command carrying the `MediaPlan`.
+DC's intent steps (backbone 4.5, 4.7): decide encryption (local; an unknown
+encryption state waits), encrypt the attachment and thumbnail into staged
+`.enc` files with fresh keys (local, owner only, keys sealed in the payload),
+`create` (remote), upload (remote, `TransferSender`), send the event (local
+encrypt, remote PUT). The intent survives restarts and handovers, is ordered
+in the room lane, and is cancellable at every stage (cancel removes the echo
+and aborts the transfer). Progress comes from `TransferProgressBoard` by
+intent ID.
+
+Local echo media (MEDIA-10): the echo renders from the staged file. After
+success DC keeps staged files until the media repository has imported them or
+10,000 commits have passed (20-data-core 16); on the first request
+for the uploaded URI, `MediaRepository` asks DC's `OutgoingMediaReader` for the
+staged file and imports it (the `.enc` ciphertext for encrypted rooms) into the
+cache, so neither the image nor its thumbnail is downloaded again.
+
+#### 1.5.8 URL previews
+
+`PreviewPolicy.decide(room: RoomEncryption, setting:, url:) -> PreviewDecision`
+is the only decision point:
+
+| Room encryption (DC enum) | Decision |
+|---------------------------|----------|
+| `encrypted` or `unknown` | never request (the URL would leak to the homeserver) |
+| `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off; first URL of the message only; never URLs inside code |
+
+Fetches use `preview_url` (authenticated), visible priority, negative caching;
+the preview block is inserted below the message through the anchored update;
+a failure renders nothing and never affects the message (MEDIA-08).
+
+#### 1.5.9 File names, saving, copying, dragging
+
+`SafeFileName(untrusted:)` is total: last path component after `/` and `\`;
+control characters, bidi controls (U+061C, U+200E, U+200F, U+202A to U+202E,
+U+2066 to U+2069) and leading dots and spaces removed; NFC; at most 200 bytes
+cut on a grapheme boundary keeping the extension; empty becomes `file` plus the
+sniffed extension. Saving uses `NSSavePanel`; drag-out uses
+`NSFilePromiseProvider` and writes the (decrypted) file at drop time; "Copy
+Image" writes the full-resolution image (DESKTOP-07, C61).
+
+### 1.6 Calls
+
+#### 1.6.1 Scope
+
+Fabric implements the v1.19 VoIP module: `m.call.invite`, `candidates`,
+`answer`, `select_answer`, `reject`, `negotiate`, `hangup`,
+`sdp_stream_metadata_changed`, `/voip/turnServer`, glare, party IDs, invitees,
+politeness, screen-share streams, DTMF reception. MatrixRTC (`m.rtc.*`,
+`m.call.member`, `m.call.notify`) is not in v1.19 (no occurrence in the spec
+source); such events decode as `unrecognized`, render a "call started in an
+unsupported app" tile, and do not ring. Calls are 1:1: placing a call is
+offered only in rooms with exactly two joined members, as the spec's security
+section advises.
+
+#### 1.6.2 WebRTC: obtaining and linking
+
+- `scripts/fetch-webrtc.sh` (backbone 1.4) downloads the stasel M154
+  XCFramework, verifies its SHA-256 and unpacks it to
+  `.tools/vendor/WebRTC.xcframework`; `scripts/test.sh` and `scripts/bundle.sh`
+  call it first. The manifest declares `.binaryTarget(name: "WebRTC", path:)`;
+  no URL binary target (F10).
+- Only `FabricCallMedia` imports WebRTC (G5); only the `Fabric` executable
+  needs the two rpaths of F9; test bundles already carry loader-relative rpaths
+  (E1).
+- `scripts/bundle.sh` copies `WebRTC.framework` into `Contents/Frameworks` and
+  signs it before the app (1.12). No hardened runtime, so library validation
+  does not reject the re-signed framework and no entitlement is needed for the
+  camera and microphone; the `Info.plist` usage strings are required (1.12).
+
+#### 1.6.3 Call state projection (both processes)
+
+`CallStateProjection` (backbone 2.3: stage `perRoom`, output `callState`)
+reduces each room's call events over the whole batch after decryption (Law 7).
+Schema module `voip` (ES):
+
+```sql
+CREATE TABLE call (
+  room_nid          INTEGER NOT NULL,
+  call_id           TEXT    NOT NULL,     -- opaque ID, byte comparison
+  direction         INTEGER NOT NULL,     -- CallDirection: 1 incoming, 2 outgoing (own user sent the invite)
+  caller_nid        INTEGER NOT NULL,
+  caller_party      TEXT,                 -- NULL only when the invite has no party_id (v0)
+  invite_event_nid  INTEGER NOT NULL,
+  invitee           INTEGER NOT NULL,     -- InviteeScope: 1 any member, 2 own user, 3 another user
+  media             INTEGER NOT NULL,     -- CallMedia: 1 voice, 2 video (offer has a sending video m-line)
+  lifetime_ms       INTEGER NOT NULL,
+  origin_ts         INTEGER NOT NULL,     -- invite origin_server_ts (server clock)
+  age_ms            INTEGER,              -- unsigned.age at receipt; NULL iff the server omitted it
+  phase             INTEGER NOT NULL,     -- CallRecordPhase
+  hangup_reason     TEXT,                 -- m.call.hangup reason raw value (open set); NULL iff phase <> 4
+  answer_origin     INTEGER NOT NULL,     -- AnswerOrigin: 1 none, 2 own user (any device), 3 other user
+  answer_party      TEXT,                 -- party of the selected (or first) answer; NULL iff answer_origin = 1
+  PRIMARY KEY (room_nid, call_id),
+  CHECK ((phase = 4) = (hangup_reason IS NOT NULL)),
+  CHECK ((answer_origin = 1) = (answer_party IS NULL))
+) STRICT;
+```
+
+`CallRecordPhase`: 1 invited, 2 answered, 3 rejected, 4 hung up, 5 other party
+left the room (spec: treated as hangup), 6 another answer was selected.
+Expiry is time, not an event, so it is never stored. Whether an invite can
+ring is decided by PN's ledger: only an invite that is a notification candidate
+(first placed after the room's horizon) classified `live` rings (PN 1.3.4, 1.9);
+records reached through history pagination, context or fetch before the horizon
+never ring.
+
+Inputs: `timeline`, `decryption`, `redactions`, `membership`, `roomState`
+(the backbone lists only the first three; 6.3). A late room key that decrypts
+a waiting invite marks `decryption` for that event in the key's transaction, so
+the projection and PN's ledger see the call then, within its lifetime (C87,
+C106).
+
+`CallStateReader` gives PN's ring decider (10-process-and-notifications 1.9,
+which owns `RingDecision`, ring deadlines, owner-change re-validation and
+presentation) the facts it needs, normalised across `version` variants (V11):
+
+```swift
+/// One call as committed, for PN's ring decider and the call UI (FabricVoIP, read inside transactions).
+package struct CallRecord: Sendable, Equatable {
+    /// Room and call.
+    package let call: CallKey
+    /// Incoming or outgoing for this account.
+    package let direction: CallDirection
+    /// Caller and the caller's party, when the invite named one.
+    package let caller: CallParty
+    /// Who the invite is for.
+    package let invitee: InviteeScope
+    /// Voice or video.
+    package let media: CallMedia
+    /// Declared lifetime.
+    package let lifetime: Duration
+    /// Clamped age at receipt (backbone 3.7), or `.unknown(.notReportedByServer)`; never zero by default.
+    /// Evidence only: tuwunel computes it from the sending server's clock (backbone F21).
+    package let ageAtReceipt: Knowledge<EventAge>
+    /// How the invite reached the store (diagnostic; PN's candidate classification decides ringing).
+    package let arrival: Arrival
+    /// Settlement so far.
+    package let phase: CallRecordPhase
+    /// Who answered, if anyone.
+    package let answer: AnswerState
+}
+
+/// Whether this account has a call in progress (PN shows a silent call-waiting alert then).
+package enum ActiveCallState: Sendable, Equatable {
+    /// No answered, unsettled call younger than 4 hours of server age.
+    case none
+    /// A call in this room is answered and not hung up.
+    case active(CallKey)
+}
+```
+
+`ActiveCallState` ignores answered calls older than 4 hours without a hangup
+(a peer that vanished mid-call), so a stale record cannot silence future rings
+forever.
+
+An undecryptable event cannot be recognised as a call before decryption, so no
+client can ring for it; to-device keys are applied before room events in the
+same transaction (backbone 2.2) and a late key re-runs the projection, so the
+ring starts the moment decryption succeeds within the lifetime (PN adds the
+encrypted-DM placeholder rule, its 1.9). While an incoming call is ringing the
+owner keeps long-polling as usual (V3, V10).
+
+#### 1.6.4 Call sessions (app only)
+
+`CallSessionRegistry` (actor) holds at most one session per room and at most
+one session in `connecting`, `connected` or `renegotiating` at a time; an
+incoming invite during an active call is presented as "call waiting" in the
+call window (the system notification is posted as usual), never dropped (V6).
+Views observe sessions and never own them; closing windows or switching rooms
+cannot create, mute or end a session (V4).
+
+```swift
+/// One call's lifecycle on this device. Every phase has a transition to `ended`.
+package enum CallSessionPhase: Sendable, Equatable {
+    /// Local media and the offer are being prepared. An incoming invite for the room now wins (glare rule 1).
+    case preparingInvite(CallSetup)
+    /// Invite sent; waiting for an answer until its lifetime ends.
+    case inviting(OutgoingInvite)
+    /// An incoming invite is presented; the user decides.
+    case incoming(IncomingInvite)
+    /// The user accepted; local media and the answer are being prepared.
+    case answering(IncomingInvite)
+    /// Offer and answer exchanged; ICE and DTLS in progress.
+    case connecting(ConnectedParty, since: ContinuousClock.Instant)
+    /// Media flowing.
+    case connected(ConnectedParty, MediaState)
+    /// `m.call.negotiate` in progress; this device is polite iff it is the callee (spec politeness).
+    case renegotiating(ConnectedParty, Negotiation)
+    /// Terminal; capture, power assertion and peer connection are released on entry.
+    case ended(CallEndReason)
+}
+```
+
+| Phase | Event | Action | Next |
+|-------|-------|--------|------|
+| none | user starts a call (2-member room) | `party_id` = 8 random alphanumerics; prepare engine | `preparingInvite` |
+| `preparingInvite` | offer ready | send invite (`version: "1"`, `lifetime: 90000`, `invitee`, offer with candidates gathered within 200 ms) | `inviting` |
+| `preparingInvite` | incoming invite for the room | abandon own offer, reuse local media, answer the incoming call | `answering` |
+| `inviting` | incoming invite for the room | compare call IDs bytewise; the lesser call survives; if it is the incoming one, hang up own and answer it | `answering` or unchanged |
+| `inviting` | first `m.call.answer` | send `select_answer` naming its party; accept answer | `connecting` |
+| `inviting` | later answers from other parties | ignore (those devices end on our `select_answer`) | unchanged |
+| `inviting` | `reject` | | `ended(.rejected)` |
+| `inviting` | lifetime elapsed | send hangup `invite_timeout` | `ended(.inviteTimeout)` |
+| `incoming` | user answers | prepare engine with the invite's offer | `answering` |
+| `incoming` | user declines | send `m.call.reject` | `ended(.declined)` |
+| `incoming` | caller hangup, own answer elsewhere, lifetime | | `ended(...)` |
+| `answering` | answer ready | send answer (candidates within 200 ms) | `connecting` |
+| `connecting`, `connected` | `select_answer` naming another party | send nothing | `ended(.answeredElsewhere)` |
+| `connecting` | ICE connected | begin power activity | `connected` |
+| `connecting` | 30 s without ICE connection | send hangup `ice_timeout` | `ended(.iceTimeout)` |
+| `connected` | ICE disconnected 5 s, or a network epoch change | ICE restart through `m.call.negotiate` (once) | `renegotiating` |
+| `renegotiating` | answer applied and ICE connected | | `connected` |
+| `renegotiating` | 15 s without recovery | send hangup `ice_failed` | `ended(.iceFailed)` |
+| any non-ended | user hangs up | send hangup `user_hangup` | `ended(.localHangup)` |
+| any non-ended | remote hangup, or the other party leaves the room | | `ended(.remoteHangup(reason))` |
+| any non-ended | capture or engine failure | send hangup `user_media_failed` | `ended(.mediaFailed(reason))` |
+| any non-ended | a signalling send whose transmit request has been attempted and has not succeeded within 10 s of its first attempt (time spent before the first transmit attempt, waiting for key shares or the once-per-boot identity gate, does not count, attack IC-12), or an invite or answer still unsent when the invite's lifetime ends | cancel pending signalling intents | `ended(.signallingFailed)` |
+
+Signalling sends are commands into DC's room-send intent kind (backbone 10.4)
+on a dedicated lane per call (`LaneKey.call(RoomId, CallID)`, requested, 6.3):
+invite, candidates and hangup stay ordered among themselves, and a parked text
+message at the head of the room's lane can never hold a call event back.
+Encryption in E2EE rooms is EncryptionService's, as for any event.
+
+Candidates (spec batching): candidates gathered within 200 ms are embedded in
+the invite or answer SDP; later ones are batched for 2 s after an invite or
+500 ms after an answer, the rest are sent when gathering completes, followed by
+the end-of-candidates marker (an empty `candidate`). Remote candidates for a
+party not yet known are buffered until its answer or `select_answer`. Peers
+that embed every candidate in the SDP (aiortc, E7) need nothing more.
+
+Interop (V11): `version` accepted as `"1"`, `1` or `0` (v0 invites without
+`party_id`, no `select_answer`); sent as `"1"`. Unknown hangup reasons are
+kept raw. `sdp_stream_metadata` absent means a single stream (spec
+compatibility rule).
+
+TURN: `TurnCredentialCache` (actor, app only) fetches `/voip/turnServer` at
+call setup when its entry is older than half its `ttl` (seconds), and when a
+ring arrives; 404 means `confirmedAbsent` (host and reflexive candidates only),
+rechecked after 6 hours. Each URI is validated alone (`stun`, `stuns`, `turn`,
+`turns`; host; port 1 to 65535; `transport=udp|tcp` only on `turn`/`turns`,
+stripped from `stun`); invalid URIs are dropped with a `notice` line and the
+call proceeds with the rest, because one invalid URI makes WebRTC reject the
+whole configuration (V8). This is an idempotent read with an in-memory cache,
+not an intent (6.2 F-6).
+
+#### 1.6.5 The media engine protocol
+
+```swift
+/// Media for one call session; implemented by FabricCallMedia over WebRTC, by a fake in unit tests.
+package protocol CallMediaEngine: Sendable {
+    /// Creates a peer connection with these ICE servers and capture plan.
+    func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID
+    /// Creates and applies a local offer (also for ICE restarts).
+    func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure) -> SessionDescription
+    /// Applies a remote offer and returns the applied local answer.
+    func answer(_ session: MediaSessionID, _ offer: SessionDescription) async throws(CallMediaFailure) -> SessionDescription
+    /// Applies a remote answer.
+    func accept(_ session: MediaSessionID, _ answer: SessionDescription) async throws(CallMediaFailure)
+    /// Adds remote candidates; the empty candidate ends remote gathering.
+    func addRemote(_ session: MediaSessionID, _ candidates: [IceCandidate]) async
+    /// Mutes or unmutes a local track.
+    func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async
+    /// Local candidates, gathering and connection states, remote stream changes, stats.
+    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent>
+    /// Closes the peer connection and releases capture.
+    func end(_ session: MediaSessionID) async
+}
+
+/// What to capture.
+package struct CapturePlan: Sendable, Hashable {
+    /// Audio source.
+    package let audio: AudioCapture
+    /// Video source.
+    package let video: VideoCapture
+}
+
+/// Audio source of a session.
+package enum AudioCapture: Sendable, Hashable {
+    /// The system default input (WebRTC's audio device module follows it).
+    case microphone
+    /// No sending audio track: the audio transceiver is `recvOnly` (E5). Used when microphone access is
+    /// denied (the user chose to answer listen-only) and in every automated test.
+    case receiveOnly
+}
+
+/// Video source of a session.
+package enum VideoCapture: Sendable, Hashable {
+    /// A camera, system default unless pinned.
+    case camera(CameraChoice)
+    /// A screen or window chosen in `SCContentSharingPicker`.
+    case screen(ScreenShareSelection)
+    /// Generated frames carrying a frame counter (tests and the host; unsafe island, 6.4).
+    case synthetic(SyntheticPattern)
+    /// No sending video: `recvOnly` when the remote offers video, absent otherwise. Voice calls always
+    /// use this; answering a video call never requires a camera (V7).
+    case none
+}
+
+/// Distinct media failures; a peer-connection or TURN problem never reads as a microphone problem (V8).
+package enum CallMediaFailure: Error, Sendable, Equatable {
+    /// The user denied this permission.
+    case permissionDenied(CaptureKind)
+    /// No such device.
+    case noDevice(CaptureKind)
+    /// The device is in use or failed to start.
+    case deviceUnavailable(CaptureKind)
+    /// WebRTC rejected a description (SDP) with this message.
+    case negotiationFailed(EngineMessage)
+    /// The ICE server configuration was rejected even after dropping invalid URIs.
+    case iceConfigurationRejected
+    /// The session ID is unknown (a Fabric bug).
+    case unknownSession
+}
+```
+
+#### 1.6.6 FabricCallMedia over WebRTC
+
+- Isolation: `WebRTCCallEngine` is `@MainActor`, and every WebRTC object
+  (factory, sources, capturers, peer connections, retained track wrappers)
+  lives in it, the single domain E2 requires. The main actor is chosen because
+  the remote view (`RTCMTLNSVideoView`, an `NSView`) must be added as a
+  renderer to a track wrapper, and both must live in one domain; WebRTC's ObjC
+  wrappers forward work to WebRTC's own signalling and worker threads, and
+  capture, encode, decode and network I/O never run on the main thread.
+  Delegate callbacks arrive through `DelegateBridge` (E2) as `Sendable` events
+  on an `AsyncStream`. Each engine call is a few dispatches; the main-thread
+  stall detector (1.10) covers them; the factory is created when the first
+  call is prepared or a ring arrives, never at launch.
+- Track wrappers: the engine stores every `RTCVideoTrack` it renders and
+  releases it only when the session ends (E6).
+- Capture authorisation (`CaptureAuthorizer`): status from
+  `AVCaptureDevice.authorizationStatus` (camera, microphone) and
+  `CGPreflightScreenCaptureAccess`; the app requests access before capture
+  (`AVCaptureDevice.requestAccess`, `CGRequestScreenCaptureAccess`); the
+  test host's policy is `neverRequest`, which yields `receiveOnly` audio and
+  `none` or `synthetic` video, so no automated test can trigger a TCC prompt
+  (E5).
+- Cameras: `RTCCameraVideoCapturer` with the system default unless pinned; a
+  pinned camera that disappears falls back to the default; device
+  connect/disconnect notifications re-evaluate. Audio input and output follow
+  the macOS defaults (WebRTC's audio device module).
+- Screen share: `SCStream` sample buffers → `CMSampleBufferGetImageBuffer` →
+  `RTCCVPixelBuffer` → the screen source; a second video track with
+  `sdp_stream_metadata` purpose `m.screenshare`, added through
+  `m.call.negotiate`.
+- Power: `ProcessInfo.beginActivity` with `.userInitiated`,
+  `.idleSystemSleepDisabled` (and `.idleDisplaySleepDisabled` for video) from
+  `connecting` until `ended` (V10); safe API, no IOKit.
+- Stats: `statistics()` every 2 s only while the call window is visible
+  (quality indicator).
+
+#### 1.6.7 Call UI
+
+AppKit `CallWindowController` (floating panel): remote video in
+`RTCMTLNSVideoView`, local preview from the camera capturer's
+`AVCaptureSession` (`AVCaptureVideoPreviewLayer`), labelled controls (mute,
+camera, screen share, hang up, device menu). The incoming-call alert is PN's
+system notification with Answer and Decline; Decline sends `m.call.reject`
+through a command from whichever process received the action; Answer
+activates the app with `Destination.call(account, room, call, .answer)`; Call
+Back on a missed-call notification opens `.callBack`, which starts a new call.
+When the app is frontmost an in-app panel mirrors the ring silently (the
+system ring is the only ringing sound, PN 1.9).
+
+### 1.7 Rich text and text layout
+
+#### 1.7.1 One content pipeline
+
+```
+decrypted content (DC: Decoded<RoomMessageContent>, edits already applied by the relations projection)
+  ├─ ReplyFallback.strip, once, when m.relates_to.m.in_reply_to is present (<mx-reply> and leading "> " lines)
+  ├─ format == org.matrix.custom.html ─▶ HTMLTokenizer ─▶ TreeBuilder ─▶ Sanitizer ─▶ RichDocument
+  └─ otherwise body ─▶ PlainBodyParser (paragraphs, line breaks, LinkScanner) ─▶ RichDocument
+RichDocument ─┬─▶ AttributedBuilder + TextLayoutEngine (timeline, composer, thread and search rows)
+              ├─▶ PlainProjection(.notification | .preview | .accessibility | .searchIndex | .export)
+              └─▶ HTMLSerializer (outgoing messages and edits)
+```
+
+No surface parses HTML or interprets text itself (Law 18, RENDER-06). The
+receiving side never interprets `body` as Markdown (RENDER-03).
+`NSAttributedString(html:)` and WebKit are never used (lint ES3).
+
+#### 1.7.2 The document
+
+```swift
+/// Sanitised rich content: the only representation of message text any surface consumes.
+package struct RichDocument: Sendable, Hashable {
+    /// Top-level blocks.
+    package let blocks: [RichBlock]
+}
+
+/// Block content.
+package indirect enum RichBlock: Sendable, Hashable {
+    /// A paragraph.
+    case paragraph([RichInline])
+    /// `h1` to `h6`.
+    case heading(HeadingLevel, [RichInline])
+    /// `blockquote`.
+    case quote([RichBlock])
+    /// `pre`/`code`; language from `class="language-*"`.
+    case codeBlock(CodeLanguage, UserText)
+    /// `ul` or `ol` with `start`.
+    case list(ListStyle, items: [[RichBlock]])
+    /// `table` with optional caption, header and body rows.
+    case table(RichTable)
+    /// `details`/`summary`, collapsed by default.
+    case details(summary: [RichInline], body: [RichBlock])
+    /// `hr`.
+    case rule
+    /// `div data-mx-maths`: LaTeX source shown in monospace with the HTML fallback available.
+    case maths(source: UserText, fallback: [RichBlock])
+}
+
+/// Inline content.
+package indirect enum RichInline: Sendable, Hashable {
+    /// Text, entities already decoded exactly once.
+    case text(UserText)
+    /// Bold, italic, underline, strike, superscript, subscript, inline code.
+    case styled(InlineStyle, [RichInline])
+    /// A web or Matrix link (allowlisted schemes only).
+    case link(LinkTarget, [RichInline])
+    /// A user, room or event mention (matrix.to or `matrix:` target); shown as a pill.
+    case mention(MentionTarget, [RichInline])
+    /// `data-mx-color` / `data-mx-bg-color` (`#RRGGBB` only).
+    case colored(TextColors, [RichInline])
+    /// `data-mx-spoiler` with its optional reason.
+    case spoiler(SpoilerReason, [RichInline])
+    /// `img` with an `mxc` source (custom emoji): drawn at most two line heights tall.
+    case inlineImage(MxcUri, alt: UserText, size: DeclaredSize)
+    /// `span data-mx-maths`.
+    case maths(source: UserText, fallback: [RichInline])
+    /// `br`.
+    case lineBreak
+}
+```
+
+#### 1.7.3 Parsing and sanitising
+
+- `HTMLTokenizer`: a byte-level state machine over UTF-8, O(n), no regular
+  expressions; quoted and unquoted attributes; comments, `script`, `style`,
+  `template`, `head`, `noscript` and `title` contents dropped; named entities
+  from the generated WHATWG table (G7), numeric references, invalid references
+  become U+FFFD; decoded once (RENDER-07, the `&amp;amp;` case).
+- `TreeBuilder`: open-element stack with implicit closes for `p`, `li`, `td`,
+  `th`, `tr`, `thead`, `tbody`; mis-nested inline elements closed to the
+  nearest match; void elements `br`, `hr`, `img`; elements deeper than 100 are
+  unwrapped into their text (spec limit).
+- `Sanitizer` keeps the spec allowlist: `del`, `h1`-`h6`, `blockquote`, `p`,
+  `a`, `ul`, `ol` (`start`), `sup`, `sub`, `li`, `b`, `i`, `u`, `strong`, `em`,
+  `s`, `code` (`class` with `language-` only), `hr`, `br`, `div`
+  (`data-mx-maths`), `table`, `thead`, `tbody`, `tr`, `th`, `td`, `caption`,
+  `pre`, `span` (`data-mx-color`, `data-mx-bg-color`, `data-mx-spoiler`,
+  `data-mx-maths`), `img` (`src` with `mxc://` only, `width`, `height`, `alt`,
+  `title`), `details`, `summary`; deprecated `font` maps to `span`. `a href`
+  accepts `https`, `http`, `ftp`, `mailto`, `magnet` (spec) and `matrix:`
+  URIs (the spec's own URI scheme, handled in-process). `mx-reply` is removed
+  with its content. Unknown elements are unwrapped keeping their text. An `img`
+  with a non-`mxc` source keeps only its `alt` text; no external fetch is ever
+  made (C61).
+- Whitespace follows HTML rules outside `pre`; `br` is a hard break and `p`
+  separates paragraphs, with no added blank lines (RENDER-12).
+- Events are at most 64 KiB (spec size limit), so parsing is bounded; the
+  budget is p50 20 µs for a typical message, 5 ms for a 64 KiB worst case.
+
+#### 1.7.4 Plain bodies, links and mentions
+
+- `PlainBodyParser`: `\n` is a line break, a blank line separates paragraphs;
+  no other interpretation.
+- `LinkScanner` (linear, deterministic, the same on every macOS version): web
+  URLs (`http`, `https`, `www.` as https), `mailto:`, `matrix:` URIs,
+  `matrix.to` permalinks (to mentions or event links), bare Matrix identifiers
+  (`@user:server`, `#alias:server`, `!room:server`) by the spec grammar;
+  trailing `.,:;!?` and unbalanced closing brackets and quotes trimmed; never
+  inside code. A link whose visible text is itself a URL with a different host
+  than its target gets a "destination differs" marker, and opening it confirms
+  the real target.
+- `MentionExtractor.mentions(in:)` returns the user and room mentions of a
+  document (for legacy events without `m.mentions`, and for the composer's
+  `m.mentions`), the extraction DC asks for (20-data-core 21.4).
+- Mentions render as pills whose names come from `MentionNames` (DC's member
+  store, synchronous lookup, no network); unknown members fall back to the
+  link text and update in place when known, without changing the row height
+  (pill width is reserved from the fallback text and remeasured off-main).
+- Display names are always plain text; a display name that looks like a pill
+  or HTML renders literally (RENDER-11); confusable disambiguation is DC's
+  (`DisplayName` carries the decision).
+
+#### 1.7.5 Projections and string rules
+
+| Purpose | Rules |
+|---------|-------|
+| `.notification` | one line, at most 240 grapheme clusters, mentions as display names, spoilers as "spoiler", images as their alt text, no markup or entities |
+| `.preview` | first two lines joined, at most 200 grapheme clusters |
+| `.accessibility` | full text with localised structure words (quote, code block, list item), spoilers announced as hidden |
+| `.searchIndex` | full text including spoiler text and code; mentions as name and ID |
+| `.export` | full text with block structure |
+
+The same document yields identical text in every surface except for length
+rules (RENDER-06 test). Truncation and every user-visible string operation work
+on `Character` (grapheme clusters); reaction keys are compared byte for byte
+(RENDER-08). Emoji-only messages (up to 10 clusters, each an emoji by Unicode
+properties: emoji presentation, emoji with VS16, ZWJ or tag sequences, keycaps)
+render large with the system emoji font. `BidiIsolation.isolate(_:)` wraps
+every user string inserted into a localised template in FSI…PDI; paragraphs
+use natural base direction detected per paragraph; copy returns the source text
+without added isolates (RENDER-09).
+
+#### 1.7.6 Outgoing content
+
+`ComposerSerializer.document(from:)` (main actor, O(length), composer text
+capped at 64 KiB) turns the composer's text storage into a `RichDocument`;
+`HTMLSerializer` emits only the allowlisted subset (no wrapping `p` for a single
+paragraph, `br` for newlines, `matrix.to` links for pills); `PlainProjection`
+gives `body` (pills as display names, quotes prefixed `> `, list items `- ` or
+`1. `). A document with no formatting omits `format` and `formatted_body`.
+`m.mentions` lists the pills' users and `room: true` for an `@room` pill. Fabric
+never sends reply fallbacks. A send-time check re-parses the produced HTML and
+requires its plain projection to equal the composer's visible text; on a
+mismatch the message is sent as plain text exactly as shown (C98). Editing
+parses the target's `formatted_body` back into the same model; Fabric's subset
+round-trips losslessly (property test: document → HTML → document is the
+identity), so editing never loses formatting (RENDER-04).
+
+#### 1.7.7 Markdown as visible shortcuts
+
+The composer is a rich-text editor; Markdown is an input shortcut applied
+visibly, never a hidden conversion at send (RENDER-03, C98):
+
+- Applied only when no text is marked, at the moment the trigger is typed, as
+  one undo group; one Undo restores the literal characters (I18N-06).
+- Block triggers at a paragraph start followed by a space: `- ` or `* ` bullet,
+  `1. ` numbered (start from the number), `> ` quote, triple backtick then
+  Return code block; `#` to `###` headings only with the "Markdown headings"
+  setting (off by default, because `#room` aliases start lines).
+- Inline triggers when the closing delimiter is typed, at word boundaries
+  only: `**x**` bold, `*x*` or `_x_` italic (never inside a word, so
+  `snake_case_name` and URLs with underscores stay literal), `~~x~~` strike,
+  `` `x` `` code, `[text](url)` link for allowlisted schemes.
+- URLs, Matrix identifiers, pills and code spans are opaque to the scanner.
+  Link-reference definitions, raw HTML, LaTeX delimiters and tables are never
+  interpreted; typed `<client>` stays text.
+- Paste: plain text is pasted literally; rich pasteboard HTML goes through the
+  same tokenizer and sanitiser, RTF through `NSAttributedString(rtf:)` mapped
+  onto the subset; "Paste as Formatted Markdown" (Edit menu) converts pasted
+  Markdown with the same block and inline subset and shows the result before
+  sending. The "Format as you type" setting turns all shortcuts off.
+
+#### 1.7.8 Text layout
+
+```swift
+/// Everything that fixes a layout result.
+package struct LayoutKey: Sendable, Hashable {
+    /// Timeline item (event ID or transaction ID for echoes, so the echo and the remote echo share it).
+    package let item: TimelineItemID
+    /// Bumped by edits, redactions, decryption and name changes of mentioned users.
+    package let content: ContentRevision
+    /// Column width rounded to whole points.
+    package let width: LayoutWidth
+    /// Font size and appearance settings.
+    package let style: StyleRevision
+}
+
+/// The `Sendable` result of measuring one item (computed in parallel).
+package struct TextMeasurement: Sendable, Hashable {
+    /// Height in points.
+    package let height: Double
+    /// Number of lines.
+    package let lineCount: Int
+    /// Link and mention hit regions with their targets.
+    package let interactiveRegions: [InteractiveRegion]
+}
+
+/// Core Text lines for one item; not `Sendable`. Created off-main and moved once to the main actor.
+package final class PreparedText {
+    /// Typeset lines with their origins and string ranges.
+    package let lines: [PreparedLine]
+}
+
+/// Core Text work, always off the main actor.
+package enum TextLayoutEngine {
+    /// Measures items in parallel (task group of `@concurrent` children).
+    @concurrent package static func measure(_ requests: [LayoutRequest]) async -> [TextMeasurement]
+    /// Typesets items serially and returns lines for the main actor's cache.
+    @concurrent package static func prepare(_ requests: [LayoutRequest]) async -> sending [PreparedText]
+}
+```
+
+`AttributedBuilder` builds the attributed string inside these functions
+(`NSAttributedString` never crosses isolation). Typesetting uses
+`CTTypesetterSuggestLineBreak` and `CTTypesetterCreateLine`; calls with
+out-pointers (`CTLineGetTypographicBounds`, `CTLineGetOffsetForStringIndex`)
+live in the backbone's `CoreTextBridge.swift` island. `PreparedTextCache` and
+`HeightCache` are `@MainActor` LRUs keyed by `LayoutKey` (open room plus four
+recent rooms for prepared text, ten for heights). Every range used for
+drawing, hit-testing and selection is computed from the same attributed string
+instance and snapped to grapheme clusters, so no text API ever receives an
+invalid range (C97). Budget: p50 60 µs per typical message.
+
+#### 1.7.9 Fault isolation
+
+Decoding (DC) is total; item building, parsing, layout and cell configuration
+are total functions in ES: any input that fails a stage becomes an
+`.unsupported(RawEventRef)` item rendering "Unsupported or invalid event" with
+View Source, and a `fault` line carries the hash-masked event ID. A failure in
+one row cannot affect another row or the process (C97). Fuzz targets in
+`FabricRichTextTests` and `FabricTextLayoutTests` run a seeded 10,000-input
+corpus (mutated real shapes, lone surrogates, 1,000-deep HTML, 64 KiB bodies,
+every RGI emoji sequence) through parse, sanitise, project and layout on every
+test run.
+
+### 1.8 UI
+
+#### 1.8.1 AppKit or SwiftUI, per surface
+
+Rule: a surface is AppKit when it is custom-drawn, high-volume, on the
+input path, or must be accessibility-audited in-process (E8); SwiftUI only for
+forms built entirely from standard controls, hosted in `NSHostingController`.
+
+| Surface | Framework | Why |
+|---------|-----------|-----|
+| App lifecycle, menus, windows, split view, toolbar | AppKit (`main.swift`, `NSApplicationDelegate`, menus in code) | Launch order under control, no SwiftUI scene graph on the launch path, no nibs under the CLT. |
+| Spaces rail, room list, member list, timeline, thread timeline, search results, gallery | AppKit (`NSTableView`, `NSCollectionView`, layer-backed cells, Core Text drawing) | Cell reuse, constant-time heights, anchored updates, in-process accessibility audit. |
+| Composer (main, thread, edit) | AppKit `NSTextView` (TextKit 2) | The platform text system: input methods, dictation, spell check, autocorrect, services, undo (Law 18). |
+| Quick switcher, autocomplete, emoji picker | AppKit (`NSPanel`, table) | Must take first responder synchronously (DESKTOP-05). |
+| Call window | AppKit with `RTCMTLNSVideoView` | WebRTC renderer is an `NSView`. |
+| Image viewer, files | Quick Look (`QLPreviewPanel`) over local files; `AVPlayerView` | System zoom, share, full screen; no tokens leave the process. |
+| Sign-in, registration, settings, notifications settings, sessions, security and recovery setup, verification sheets, room settings, create room, invite, directory, space explorer, report, log export | SwiftUI in `NSHostingController` | Forms of standard, inherently accessible controls; lint ES4 requires every `Button`, `Toggle`, `Image` and `TextField` in FabricUI's SwiftUI files to carry a text label or `.accessibilityLabel`. |
+| OAuth and SSO | `ASWebAuthenticationSession` | System browser; no embedded web view. |
+| Notifications | UserNotifications through PN's poster | System notification centre. |
+
+#### 1.8.2 Windows and navigation
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Toolbar: room avatar · name · topic │ call │ threads │ search │ inspector    │
+├──────┬───────────────────┬─────────────────────────────────┬─────────────────┤
+│Spaces│ Room list         │ Health banner (one at a time)   │ Inspector:      │
+│ rail │ filter field      │ Timeline (NSTableView)          │ thread, members,│
+│      │ (NSTableView)     │ typing row (fixed height)       │ room info,      │
+│      │                   │ Composer (NSTextView)           │ search results  │
+└──────┴───────────────────┴─────────────────────────────────┴─────────────────┘
+```
+
+`MainSplitViewController` (sidebar, content, inspector items, frame autosave
+names). Navigation is typed:
+
+```swift
+/// Where navigation goes: parsed from `matrix:` URIs, matrix.to links, notification activations,
+/// the dock menu and menus.
+package enum Destination: Sendable, Hashable {
+    /// A room by ID or alias, with routing servers.
+    case room(AccountKey, RoomOrAlias, via: [ServerName])
+    /// An event, in the main timeline or a thread.
+    case event(AccountKey, RoomId, EventId, ThreadSelection)
+    /// A user's profile.
+    case user(AccountKey, UserId)
+    /// A call action from a notification.
+    case call(AccountKey, RoomId, CallID, CallAction)
+    /// A settings pane (for example the background-delivery fix from a health banner).
+    case settings(SettingsPane)
+}
+```
+
+The app declares the `matrix` URL scheme (`CFBundleURLTypes`) for external
+links. Activations from PN's poster arrive as PN's private `x-fabric-open:`
+URLs opened with `NSWorkspace.open(_:withApplicationAt:)` (PN F-PN5: delivered
+to `application(_:open:)` on cold launch and while running, without scheme
+registration), decoded by PN's `ActivationURL` codec into a `Destination`; a
+destination that arrives before the UI is ready is queued and applied after
+the first frame (DESKTOP-10). Links Fabric does not handle open through
+`NSWorkspace` (http, https, mailto only), with failures shown.
+
+#### 1.8.3 View models and per-frame application
+
+- `@MainActor @Observable` view models in FabricPresentation own a
+  `ChangeSubscription` (backbone 2.5) and cancel it in an isolated `deinit`.
+- A wakeup marks the model dirty and asks FabricUI's `FrameScheduler` for a
+  frame; the scheduler runs from `NSView.displayLink(target:selector:)` on the
+  window and is paused whenever nothing is pending, so an idle app has no
+  running display link (PERF-05). FabricPresentation imports no AppKit (backbone
+  1.1); window facts reach it as values.
+- At a frame the model drains every pending record, and if a record touches
+  its scopes it starts one off-main job: one `ReaderPool.read` for the whole
+  page (never per row, PERF-07), then a `@concurrent` pure builder and differ.
+  The resulting diff is applied at a later frame. One application per model per
+  frame, so a catch-up of 300 commits is one update (backbone A8).
+- Every list and timeline model carries DC's `ViewFreshness` (`live`,
+  `catchingUp`, `offline`, `neverLoaded`) and renders it (STARTUP-06).
+
+#### 1.8.4 Room list
+
+- Data: DC's `RoomListPage` in `RoomListOrder` order, filtered by indexed
+  queries (space, people, unread, favourites). Launch reads DC's first page (60 rows, `RoomListRepository.firstPage`);
+  the rest load on the next frame.
+- View-based `NSTableView` with fixed row heights (52 pt comfortable, 32 pt
+  compact), cell reuse, names and previews pre-truncated off-main, avatars from
+  `MediaRepository` (crop96 or crop32, available offline).
+- Diffs by `RoomId` with moves inside one `beginUpdates`/`endUpdates`;
+  selection follows the room ID. While the pointer is over the list or a drag is
+  in progress, reorders wait up to 2 s. While the list or one of its rows has
+  keyboard focus or accessibility focus (`NSAccessibility` focused element
+  inside the table, VoiceOver cursor included), reorders are frozen: inserts,
+  removals and badge updates apply in place, moves wait until focus leaves the
+  list or the user asks for a refresh (VO action "Update list"), and one
+  announcement "Room list updated" is posted when they apply (attack P16).
+- Badges from DC's counts: `exact(n)` shows n, `atLeast(n)` shows "n+"; a
+  room in degraded health renders its last good summary with a repair marker
+  and never empties the list (C88).
+- The filter field queries DC's local room index off-main, cancelled per
+  keystroke, under one frame for 5,000 rooms (SEARCH-06/07).
+
+#### 1.8.5 Timeline
+
+- Window: DC's `TimelineWindow` (at most 400 materialised items, pages of 100
+  from the store, gap items explicit). The scroll anchor (item ID plus offset)
+  is stored in `ui.sqlite` per room for restoration without layout reads.
+- Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
+  location, call event, verification request, state-change summary, collapsed
+  runs of membership and hidden events, redacted, undecryptable (with EI's typed
+  reason), unsupported, gap (with fill state), day separator, read marker.
+- Heights are measured off-main before a row is inserted; `heightOfRow` is a
+  cache lookup; media rows use the reservation of 1.5.5. Cells are reused by
+  kind, layer-backed (`wantsUpdateLayer`), manually framed (no Auto Layout in
+  cells), and only assign precomputed values; `prepareForReuse` releases media
+  interest.
+- Live resize: the visible rows (about 20) are re-measured on the main thread
+  (about 2 ms); the rest off-main after `viewDidEndLiveResize`, applied in one
+  anchored update.
+- Anchored update: before a diff, record the first fully visible item and its
+  offset from the visible top, and the item that holds keyboard or accessibility
+  focus; apply inserts, removes and height changes; in the same run-loop pass,
+  scroll so the item keeps its offset, and if the focused item's row view was
+  replaced, move focus to the new row view of the same `TimelineItemID` and post
+  `focusedUIElementChanged` for it (attack P16). Prepends,
+  image-height corrections, preview insertions and pill re-measures therefore
+  never move what the user is reading (C93). At the live edge (within 2 pt) the
+  view stays pinned; otherwise a "new messages" pill appears.
+- Pagination: when the visible top comes within 1.5 screens of the window top
+  or of a gap, the model asks DC to paginate (one request per direction in
+  flight, DC). Gap rows show "Load missing messages" with progress; offline they
+  show "Offline", and because DC's request waits at the coordinator's gate, an
+  offline scroll issues no requests (C75 test).
+- Media prefetch: visible ± 2 screens; interest released beyond 4 screens.
+- Text: `MessageTextView` draws `PreparedText` with `CTLineDraw`, hit-tests,
+  selects within one message, copies plain and RTF, supports Look Up, Services,
+  link and pill clicks, spoiler reveal. Actions (reply, thread, react, edit,
+  copy, copy link, forward, pin, remove, report, view source, share) are in the
+  context menu, in the hover bar, as keyboard commands and as accessibility
+  actions; no action is hover-only (C102).
+- Receipts and typing never re-lay out message rows: receipt avatars occupy a
+  fixed trailing area, and typing is a fixed-height row outside the table
+  (PERF-15).
+- Room switch: the click is acknowledged in the same frame (selection and
+  header from the summary); a warm room (items and layouts for 5 rooms, heights
+  for 10) shows at once; a cold room shows after one reader query and off-main
+  layout of the visible rows (PERF-14).
+
+#### 1.8.6 Composer
+
+`ComposerTextView` is an `NSTextView` subclass; its `NSTextStorage` is the
+single source of truth (DESKTOP-06). Rules, each a unit test driven through
+`NSTextInputClient` (E9):
+
+1. While `hasMarkedText()` is true, the composer interprets no command and
+   mutates no text: Return, Tab and Escape go to `super` and the input context;
+   autocomplete, shortcuts, pill conversion and draft restore are suspended
+   (C103).
+2. Return (no marked text, no modifier) sends; Shift-Return and Option-Return
+   insert a newline (setting can swap). Up in an empty composer edits the last
+   own message; Escape cancels reply or edit.
+3. Reactions to typing (autocomplete query, Markdown shortcuts) run in
+   `textDidChange` after a commit, synchronously with the input event, using
+   `shouldChangeText(in:replacementString:)`, `replaceCharacters` and
+   `didChangeText` in one undo group, preserving selection.
+4. The keystroke path does no store access, crypto or network and nothing
+   proportional to room size; autocomplete (`@` members from DC's name index,
+   `#` rooms, `:` emoji from the generated table and image packs, `/` commands)
+   runs off-main, is cancelled by the next keystroke and returns at most 50
+   results (PERF-04). The popup never takes key status; arrows, Tab, Return and
+   Escape reach it through `doCommand(by:)` only while it is visible
+   (I18N-03).
+5. Pills are `PillAttachment: NSTextAttachment` conforming to `NSSecureCoding`
+   (target ID and display text encoded), drawn by an attachment view provider;
+   their plain-text fallback for the pasteboard and Services is the display name
+   (RENDER-10). Copy inside Fabric uses a private pasteboard type that keeps
+   pills.
+6. Spell check, grammar, autocorrect, text replacement, dictation and Writing
+   Tools are enabled; smart quotes and dashes default off (they corrupt code).
+7. Paste reads the richest supported type (files and images become attachment
+   chips, idempotent per pasteboard change count); plain text above 64 KiB opens
+   "Send as file?" instead of inserting (DESKTOP-07).
+8. Drafts per room and thread are saved 2 s after the last change by
+   `DraftStore` (actor over the crash-safe `ui.sqlite`, backbone 2.4), capped at
+   256 KiB.
+9. Send: `ComposerSerializer` → `CommandSubmitter.submit` (backbone 4.2). The
+   echo renders from the in-memory submission in the same frame (p95 16 ms even
+   under parallel disk load, attack P7); the composer clears at once and the
+   submission keeps the document in memory until the power-safe inbox commit
+   returns; on `CommandSubmitFailure.diskFull` (or any failure) the document is
+   restored into the composer with a banner (backbone 5.2), and the echo is
+   removed.
+10. Slash commands are recognised only at the message start: `/me`, `/shrug`,
+    `/plain` (sends the literal text), `/spoiler`, `/myroomnick`, `/topic`,
+    `/invite`, `/join`, `/leave`, `/ban`, `/kick`; an unknown command asks
+    whether to send it as text.
+11. Typing notifications start on the first committed keystroke, refresh every
+    20 s and stop on send or clear (a best-effort DC command, at most one per
+    4 s). "Started composing in room R" is one debounced signal per room per
+    30 s to EI for key pre-sharing, never per key event (PERF-04).
+
+```swift
+/// What the composer will send.
+package enum ComposerMode: Sendable, Equatable {
+    /// A new message in the main timeline.
+    case new
+    /// A reply, optionally inside a thread.
+    case reply(to: EventId, ThreadSelection)
+    /// An edit of an own message, loaded from its content.
+    case edit(EventId)
+    /// A new message in a thread.
+    case thread(root: EventId)
+}
+```
+
+#### 1.8.7 Focus
+
+```swift
+/// The field that owns keyboard focus in a window (DESKTOP-05).
+package enum FocusOwner: Sendable, Hashable {
+    /// A room's main composer.
+    case mainComposer(RoomId)
+    /// A thread composer in the inspector.
+    case threadComposer(RoomId, root: EventId)
+    /// The inline edit composer.
+    case editComposer(RoomId, EventId)
+    /// The room list filter.
+    case roomFilter
+    /// The quick switcher.
+    case quickSwitcher
+    /// The search field.
+    case searchField
+    /// A sheet or popover.
+    case transient(TransientSurface)
+    /// The timeline (selection mode).
+    case timeline(RoomId)
+}
+```
+
+`FocusCoordinator` (one per window) keeps a stack of owners. Transient
+surfaces push and restore the previous owner on dismissal; a panel opened by a
+shortcut becomes first responder inside the shortcut handler before it returns,
+so every following key event reaches it in order (no timing); typing while the
+timeline has focus forwards the event, first character included, to the active
+composer; Escape returns to the previous owner.
+
+#### 1.8.8 Menus and shortcuts
+
+Every command is an `NSMenuItem` with a character key equivalent (layout
+independent, localised, discoverable); no `keyDown` handler intercepts keys
+owned by menus or the text system, and no macOS reserved combination is reused
+(DESKTOP-04).
+
+| Menu | Command | Key |
+|------|---------|-----|
+| Fabric | Settings | ⌘, |
+| File | New Message, New Room, Join Room, Close Window | ⌘N, ⇧⌘N, ⌘J, ⌘W |
+| Edit | Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Paste as Formatted Markdown, Select All, Find (Find in Room, Use Selection for Find), Search All Rooms, Spelling and Grammar, Substitutions, Speech | standard text-system equivalents (⌥⇧⌘V match style, ⌘F, ⌘E), ⇧⌘F |
+| Format | Bold, Italic, Underline, Strikethrough, Link, Inline Code, Quote, Bulleted List, Numbered List, Code Block | ⌘B, ⌘I, ⌘U, ⇧⌘X, ⇧⌘K, ⌥⌘K, none for blocks |
+| View | Toggle Sidebar, Toggle Inspector, Threads, Members, Bigger, Smaller, Actual Size | ⌃⌘S, ⌥⌘0, ⇧⌘T, ⇧⌘M, ⌘+, ⌘−, ⌘0 |
+| Go | Quick Switcher, Back, Forward, Previous Room, Next Room, Previous Unread, Next Unread, Jump to Latest, Jump to First Unread, Spaces 1 to 9 | ⌘K, ⌘[, ⌘], ⌥↑, ⌥↓, ⌥⇧↑, ⌥⇧↓, ⌘↓, ⇧PageUp, ⌘1 to ⌘9 |
+| Room | Reply, Reply in Thread, React, Mark as Read, Room Info, Start Voice Call, Start Video Call, Leave (editing the last message is Up in an empty composer) | ⌘R, ⇧⌘R, ⌥⌘R, ⇧⌘U, ⌥⌘I, none, none, none |
+| Window | Minimize, Zoom, Bring All to Front, Fabric Main Window, Call Window | ⌘M (system), none |
+| Help | Fabric Help, Export Logs…, Report a Problem (opens the export plus instructions) | none |
+
+A test enumerates `NSApp.mainMenu`: key equivalents unique, none in the
+reserved list (⌘`, ⇧⌘`, ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌥⌘H, ⌘M as minimise only), the
+text system's standard equivalents (⌘B, ⌘I, ⌘U, ⌘E, ⌘F, ⌘G, ⌘Z) bound only to
+their standard actions, every item with an action reachable in the responder
+chain.
+
+#### 1.8.9 Accessibility
+
+- Timeline rows: one element per row, role `.group`, label "sender, time,
+  plain body projection (accessibility purpose), edited, reactions summary,
+  thread summary"; children for links (role link) so they can be activated;
+  custom actions Reply, React, Reply in Thread, Edit, Copy, Copy Link, Delete,
+  View Source; custom rotors for links, mentions and unread messages.
+- Read receipts and decorative avatars are summarised in the row label ("read
+  by Alice and 2 others") and are not separate elements; timestamps are not
+  live regions.
+- New messages in the focused room are announced with
+  `NSAccessibility.post(element:notification: .announcementRequested)` only
+  when VoiceOver runs, at most once per 5 s, a count for bursts ("3 new
+  messages from Alice").
+- Room rows read name, unread and mention counts and the preview; every control
+  has a label; all panes are in the key-view loop; lists support arrows and
+  type-select; colours are semantic dynamic `NSColor`s with Increase Contrast
+  variants meeting WCAG AA (checked by test against both appearances);
+  information is never colour-only; Reduce Motion and Reduce Transparency are
+  honoured; layouts scroll rather than clip at the largest text size (I18N-08).
+- `AccessibilityAudit` (FabricUITests, in-process, E8) walks the window's
+  accessibility tree with seeded models: every interactive element has a role
+  and non-empty label, rows carry expected labels and actions, performing Reply
+  opens the reply composer, a 100-message flood stays within the announcement
+  limit (C102).
+
+#### 1.8.10 Window, dock, badge, appearance
+
+- The first window is created with the effective appearance and background
+  before content appears (no white flash); colours are dynamic and resolved at
+  draw time; windows and splits use frame autosave names; a window whose screen
+  disappeared is moved onto a visible screen; font size is a setting
+  independent of appearance (DESKTOP-08).
+- Dock badge: the total notification count over all accounts from DC's
+  `UnreadCounts` (the same local push evaluation PN uses for notifications),
+  "99+" above 99, updated at most once a second; the dock menu lists rooms with
+  highlights, opening `Destination.room` (DESKTOP-09). While the app is not
+  running the agent posts notifications but has no dock tile; the badge
+  reappears at launch from the store.
+- The app is a single instance (backbone 3.3 `app.lock`); a second launch
+  activates the first and forwards its URL.
+
+#### 1.8.11 Health, settings and security surfaces
+
+One banner area (highest severity first, one visible) renders, each with one
+action: storage (`StorageHealth`: disk full with "Show storage", corrupt with
+the salvage flow, read-only for a newer schema), session
+(`SessionPresentation`), background delivery (PN's `DeliveryHealth` and agent
+registration: requires approval, not registered, notifications denied for the
+agent, with buttons that open the right System Settings pane through PN's
+platform API), connectivity (after 3 s offline), ownership blocked, sealing key
+waiting, identity changes (EI); PN's quit sheet, its "waiting for helper"
+state and the Login Items button are views over PN's models. Settings panes: accounts and sessions (devices,
+OAuth account management links), notifications (agent status, per-room
+rules, keywords, sounds), security (recovery, backup, cross-signing,
+verification, key export and import), appearance, media and previews (cache
+use and Clear Media Cache, auto-download limit, link previews), calls
+(devices, permissions), advanced (Export Logs…, developer: view source
+toggle). Verification sheets (SAS emoji with the generated localised table, QR
+display and scan via camera) and recovery setup are SwiftUI forms over EI's
+models. Search UI: one field, local results first with coverage labels (DC's
+coverage per room), server results for unencrypted history merged by event ID
+and labelled; queries carry sequence numbers and only current results apply;
+opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09).
+
+#### 1.8.12 Attention publication
+
+PN's `ReceiptGate` (10-process-and-notifications 1.11.3) decides when a
+receipt may be sent and builds the `ReadEvidence`; PN's focus predicate (its
+1.7.9) decides suppression. ES supplies their inputs as raw facts: FabricUI's
+`AttentionPublisher` (main actor) maintains the backbone's `AttentionFacts`
+(backbone 2.3) and writes it into the process's `Mutex` source on every change,
+at most once per frame:
+
+- `window` from `NSApp.isActive`, the key window and `occlusionState`
+  (miniaturised counts as not attended);
+- `session` from PN's `SystemEvents` session-lock events;
+- `lastInput`: the `ContinuousClock` instant of the last input event in
+  Fabric's windows (an `NSEvent` local monitor, no global monitoring). The
+  publisher never converts it into "recent" or "idle": consumers judge recency
+  against their own clock, so a user who walks away is idle 60 s later even
+  though no event and no frame happens (attack B2);
+- `timeline`: the account, room and thread shown, whether the newest row is
+  visible, and each row that is at least 50% visible with the instant it became
+  so (`visibleSince`, kept while it stays visible) and whether the user sent it.
+  Thread rows are reported only from an open thread view.
+
+The timeline controller computes visibility from the table's visible rect and
+row frames during the frame update it already performs, so publication adds no
+layout pass; because `visibleSince` is an instant, a row that stays visible
+needs no further frames for the gate's 1 s dwell to complete (the gate's driver
+has its own timer). A message scrolled past while the window is occluded is
+never reported as visible, so it can never be marked read (C5).
+
+#### 1.8.13 Localisation
+
+- No asset catalogs or string catalogs exist under the CLT. Base strings live
+  in `Localization/en.strings`; `scripts/gen-strings.rb` generates `L10n`, one
+  function per key with typed positional parameters (`L10n.memberJoined(name:
+  UserText)`), so base formats and arguments cannot disagree. Other languages
+  are `Localization/<lang>.lproj/Localizable.strings`, copied into both bundles
+  by `scripts/bundle.sh` (not SwiftPM resources, G7).
+- `L10nFormatter` is a single-pass positional formatter over `%1$@`, `%1$d`
+  placeholders; arguments are inserted, never re-scanned (C98); a template whose
+  placeholders differ from the base yields the base string and a `fault` line,
+  never a throw (C104). User content is only ever an argument, bidi-isolated.
+- `L10n` and the formatter live in a new ES target `FabricStrings` (level 3)
+  linked by FabricNotify, so notification titles and bodies in the agent use the
+  same checked strings and have a non-localised fallback (requested, 6.1).
+- Dates and times use `Date.FormatStyle` with the autoupdating locale in
+  FabricPresentation only, refreshed on `NSSystemTimeZoneDidChange`,
+  `NSCurrentLocaleDidChange` and `NSCalendarDayChanged` (I18N-07).
+
+#### 1.8.14 UI state store
+
+`ui.sqlite` (backbone 3.1: single writer, the app holding `app.lock`;
+crash-safe, backbone 2.4) holds UI state only: drafts, scroll anchors and the
+selection. No decision that changes behaviour lives here (the
+background-delivery preference and the registration stamp are in
+`registry.sqlite`, PN 1.2.3), so losing this file can never turn background
+syncing back on (attack IC-15). A missing file is created empty. A corrupt
+file is renamed aside to `ui.sqlite.damaged-<n>` (never deleted, backbone 5.4)
+and a new one is created, so the UI starts with defaults (STARTUP-04); Settings
+→ Storage lists the damaged file, offers "Recover drafts" (read-only open of the
+renamed file, sealed drafts unsealed with the account key) and "Remove damaged
+UI data", whose confirmation constructs the `DestructiveConsent`.
+
+```sql
+CREATE TABLE draft (
+  account     BLOB    NOT NULL,      -- AccountKey
+  room_id     TEXT    NOT NULL,
+  thread      TEXT    NOT NULL,      -- ThreadSelection encoding: `main` or `thread:<root event ID>`
+  document    BLOB    NOT NULL,      -- sealed RichDocument plus pill targets (<= 256 KiB)
+  PRIMARY KEY (account, room_id, thread)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE scroll_anchor (
+  account    BLOB    NOT NULL,
+  room_id    TEXT    NOT NULL,
+  anchor     INTEGER NOT NULL,       -- AnchorKind: 1 live edge, 2 item
+  item_id    TEXT,                   -- event or transaction ID; NULL iff anchor = 1
+  offset_pt  REAL,                   -- NULL iff anchor = 1
+  PRIMARY KEY (account, room_id),
+  CHECK ((anchor = 1) = (item_id IS NULL)),
+  CHECK ((item_id IS NULL) = (offset_pt IS NULL))
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE selection (
+  id       INTEGER PRIMARY KEY CHECK (id = 1),
+  account  BLOB    NOT NULL,
+  room_id  TEXT    NOT NULL
+) STRICT;
+```
+
+Drafts are sealed with the account's sealing key (they are user text). A
+missing row for `selection` means "no room selected"; window frames and split
+positions use AppKit's frame autosave.
+
+### 1.9 Launch and offline behaviour (ES side)
+
+PN owns the startup state machine; ES guarantees the UI side:
+
+1. `main.swift`: `NSApplication.shared`, delegate, `run()`. No SwiftUI scene,
+   nib or resource bundle is loaded.
+2. `applicationWillFinishLaunching`: the window shell with the correct
+   appearance and restored frame.
+3. Off-main, in parallel: open the `ReaderPool` (query-only) and read
+   the first `RoomListPage` (60 rows), the last selection from `ui.sqlite`, and the
+   selected room's cached `TimelineWindow` (last 50 items) with visible-row
+   layout; avatars only from the disk cache.
+4. Apply; `launch.firstFrame` ends at the first display-link callback with the
+   room list populated. No request, decryption, Keychain prompt, WebRTC factory
+   or SwiftUI view precedes it (C83). The sealing-key read runs off-main with
+   PN's and EI's 50 ms budget; rows needing it show placeholders until it
+   arrives.
+5. After the first frame: runtime start (ownership, sync), launch sweep of the
+   media cache, server-facts job, prefetch of visible avatars.
+
+Offline launch is the same sequence: the coordinator's gate holds requests;
+connectivity starts `unknown` and becomes `online` only after an answer; the
+UI, cached timelines, media from the disk cache and local search work; no
+server-derived fact flips to a negative value on failure (STARTUP-10). A store
+that cannot be opened is a visible error state with its actions, never an empty
+or memory-only UI (C81).
+
+### 1.10 Performance budgets and the benchmark harness
+
+Release builds on this machine (backbone 0.3 environment). Budgets may only be
+tightened (backbone 9.1); each has a scenario that fails the build when missed
+or regressed by more than 10% against its committed baseline (Law 22).
+
+| ID | Metric | Budget | Scenario |
+|----|--------|--------|----------|
+| B1 | Cold launch to first frame, 2,000 cached rooms, network blocked | p50 250 ms, p95 350 ms; zero requests and zero decryptions before the paint | `app.coldLaunch` |
+| B2 | Room switch, warm room | p95 16 ms from click to first timeline frame | `app.roomSwitchWarm` |
+| B3 | Room switch, cold room with 100,000 events | p95 60 ms | `app.roomSwitchCold` |
+| B4 | Scrolling 10,000 mixed messages at 120 Hz | frame time p99 under 8.3 ms, none over 16.7 ms; main-thread work per frame p99 under 4 ms | `app.scroll10k` |
+| B5 | Typing at 30 keys/s in a room with 10,000 members while 50 events/s arrive elsewhere | main-thread time per keystroke p99 under 8 ms; no store, crypto or network signpost interval starts on the main thread | `app.typing` |
+| B6 | Send to echo visible | p95 16 ms (backbone) | `app.sendEcho` |
+| B7 | HTML to `RichDocument` | p50 20 µs typical; 64 KiB worst case under 5 ms | `richtext.parse` |
+| B8 | Measuring a typical message at 600 pt | p50 60 µs | `layout.measure` |
+| B9 | 4000 × 3000 JPEG decoded to 400 px | under 15 ms | `media.decode` |
+| B10 | Coordinator overhead per request (admission, classification; fake transport) | p99 under 50 µs | `net.coordinator` |
+| B11 | App idle CPU with 1,000 rooms, receipts and typing streaming into another room: window frontmost and static / occluded / minimised | under 2% / 0.5% / 0.5%; no Core Animation animation on a layer outside the visible bounds | `app.idleCPU` |
+| B12 | Requests in 10 idle minutes (counting proxy) | owner: long polls only (at most 21 with 30 s polls); non-owner: none | `idleProcessesMakeOnlyLongPolls` (2.1) |
+| B13 | App memory, 1,000 rooms, 100,000 cached events, one room open, idle | physical footprint under 200 MB, decoded images extra within their cap | `app.memory` |
+| B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | `app.mediaScroll` |
+| B15 | Upload and download of a 4 GB encrypted file | footprint delta under 64 MB; decrypted file equals the source | `media.transfer4G` (long suite) |
+| B16 | Catch-up of 300 updated rooms | one UI application per frame; no main-thread interval over 50 ms | backbone A8 |
+| B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | `call.setup` |
+
+Harness:
+
+- Library scenarios (`richtext.*`, `layout.*`, `media.*`, `net.*`) live in
+  `Sources/FabricBench/EdgeAndSurface/` (FabricBench is DC's framework, one
+  folder per owner): 3 warm-ups, N measured runs on `ContinuousClock`, median,
+  p95, p99 to JSON.
+- App scenarios (`app.*`) launch the bundled app with `--perf-scenario <name>
+  --perf-root <seeded root>` (a debug-only argument set compiled into release
+  bench builds through `BuildIdentity.benchmarks`); the app loads a store seeded
+  by DC's `SyntheticTimeline`, drives the UI in code (selects rooms, scrolls by
+  moving the clip view each display-link tick at a fixed speed, types through
+  `NSTextInputClient`), records frame timestamps from the display link and the
+  signpost intervals of interest, writes JSON and exits. Cold launch is measured
+  between the launcher's and the app's reads of
+  `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)`. Footprint comes from
+  `/usr/bin/footprint -j`, CPU from `ps -o time=` deltas, so no measurement code
+  needs `unsafe`.
+- `scripts/bench.sh --compare` runs each scenario five times, compares medians
+  with `.build/benchmarks/baselines/<host>.json` and fails on a miss; `--record`
+  updates baselines in a reviewed diff. `app.*` scenarios need the logged-in GUI
+  session and run in `scripts/test.sh gui`.
+- Always-on guards in every test: the backbone's main run-loop observer (an
+  interval over 100 ms fails the test; over 16 ms emits a `ui.mainThreadStall`
+  signpost event) and, in system tests, the fault proxy's request counters.
+
+### 1.11 Observability (ES side)
+
+- Categories (backbone 7.1): `launch`, `network`, `media`, `voip`, `ui`.
+  `notice` for state transitions worth reading later: connectivity changes,
+  breaker open and close, rate-class pauses, session presentation changes, call
+  phase changes, cache budget evictions; `error` for classified failures after
+  policy (a give-up, a terminal media failure); `fault` for impossible
+  classifications, unsupported-item fallbacks, invariant breaks.
+- Correlation: `RequestTrace` (the caller's `TraceID` plus attempt number) on
+  every request line; a random public `CallTrace` on every `voip` line with the
+  hash-masked call ID; media lines carry the hash-masked `mxc`.
+- What is never logged: URLs and paths (they contain identifiers; lines carry
+  the `OperationID`), headers, request and response bodies, SDP and ICE
+  candidates (the SDP's `ice-pwd` is a credential), TURN passwords, composer
+  text. `SignallingPayload` (SDP, candidates) and `IceCredential` (TURN
+  username and password) are unloggable wrappers in FabricVoIP under backbone
+  7.3 rules, added to `scripts/check-unloggable.sh` (6.4).
+- Signposts used (backbone 7.5): `launch.firstFrame`, `ui.apply`,
+  `timeline.window`, `timeline.layout`, `media.decode`, `net.request`,
+  `net.transfer`; requested additions: `ui.roomSwitch`, `ui.keystroke`,
+  `media.fetch`, `call.setup`, `richtext.parse`, and events `net.breakerOpened`,
+  `ui.mainThreadStall` (6.4).
+- Export Logs… (Help menu, and Settings → Advanced): a SwiftUI sheet states
+  what is included and that private values are redacted; `NSSavePanel`; PN's
+  exporter writes the file off-main from `OSLogStore.local()`, which includes
+  earlier and crashed instances of the app and the agent for admin users, and
+  falls back to the running processes' stores with a note otherwise (backbone
+  7.6). ES tests: `exportLogsAfterAppCrashContainsCrashedInstanceEntries`
+  (system suite: the app host logs a marker, is killed with SIGKILL, relaunches
+  and exports; the marker must be in the file) and the audit run below.
+- The secrets audit (backbone A17) can fail because it runs from an audit
+  bundle whose `OSLogPreferences` persist debug entries and private values, and
+  a canary logged at `debug` with `.private` must be found. ES adds to the run:
+  distinctive access and refresh tokens through login, refresh and OAuth code
+  exchange; a TURN password and an SDP `ice-pwd` through a call with aiortc;
+  attachment keys through an encrypted image send; a marker body through the
+  composer. None may appear in any entry, in the exported file, or in the text
+  of any error banner rendered by the UI tests.
+
+### 1.12 App bundle assembly
+
+PN's `scripts/bundle.sh` (10-process-and-notifications 1.2) sources ES's
+`scripts/bundle-app.sh` for the app-side steps marked ES below (6.1 O2):
+
+1. ES: `scripts/fetch-webrtc.sh` (no-op when present).
+2. `swift build -c <config> --product Fabric --product FabricAgent
+   --cache-path .tools/swiftpm-cache`.
+3. ES (app keys) and PN (agent keys, build ID): render the `Info.plist` files
+   from `Packaging/Identity.plist` (bundle ID, display name, version) and the
+   app and agent templates with `plutil -replace`, then `plutil -lint`.
+4. ES: icon from the checked-in master `Packaging/AppIcon-1024.png`, scaled
+   with `sips -z` to 16, 32, 128, 256, 512 at 1x and 2x into
+   `AppIcon.iconset`, compiled with `iconutil -c icns` into
+   `Contents/Resources/AppIcon.icns` of the app and of the agent (E15).
+5. Layout (backbone 1.4, PN 1.2.1): `Contents/MacOS/Fabric`,
+   `Contents/Frameworks/WebRTC.framework` (ES, from the build products),
+   `Contents/Resources/AppIcon.icns`,
+   `Contents/Resources/<lang>.lproj/Localizable.strings` (ES, 1.8.13),
+   `Contents/Resources/Sounds/fabric-ring.caf` (PN),
+   `Contents/Library/LaunchAgents/<bundle id>.agent.plist` (PN),
+   `Contents/Library/LoginItems/FabricAgent.app/` with its own `Info.plist`,
+   executable, icon, sound and `.lproj` strings.
+6. ES: verify linkage: `otool -L Contents/MacOS/Fabric` lists
+   `@rpath/WebRTC.framework/...` and `otool -l` lists the
+   `@executable_path/../Frameworks` rpath; the agent links no WebRTC.
+7. Sign inside out: `WebRTC.framework`, then the agent app, then the app
+   (`codesign --force --sign <identity> --identifier <bundle id>
+   --timestamp=none`, one code-signing identifier for app and agent), no
+   hardened runtime (backbone 1.4). The identity is always the stable
+   self-signed one created on first use under `.tools/signing/` (EI R3: ad-hoc
+   signing makes the sealing key unreadable after each rebuild); ad-hoc only for
+   test bundles that use `EphemeralSecretStore`.
+8. ES: check `codesign --verify --deep --strict`; the production `Info.plist`
+   contains no `OSLogPreferences`; `--audit` builds a separate
+   `build/FabricAudit.app` with `OSLogPreferences` (debug and private data
+   persisted) for the secrets audit only.
+
+App `Info.plist` keys:
+
+| Key | Value | Why |
+|-----|-------|-----|
+| `CFBundleIdentifier`, `CFBundleName`, `CFBundleExecutable`, `CFBundleShortVersionString`, `CFBundleVersion`, `CFBundleIconFile` | from `Identity.plist` | identity, logging subsystem (backbone 7.1) |
+| `LSMinimumSystemVersion` | `26.0` | matches `platforms: [.macOS(.v26)]` (DESKTOP-11) |
+| `NSPrincipalClass` | `NSApplication` | |
+| `NSHighResolutionCapable` | true | |
+| `NSSupportsAutomaticTermination`, `NSSupportsSuddenTermination` | false | the app owns sync while running; quitting yields ownership through `applicationShouldTerminate` (backbone 3.3) |
+| `CFBundleURLTypes` | `matrix`, and the bundle identifier as OAuth and SSO callback scheme | external links (1.8.2); a backstop route for callbacks (1.4.6) |
+| `NSMicrophoneUsageDescription`, `NSCameraUsageDescription` | localised purpose strings | required before AVFoundation capture |
+| `NSAppTransportSecurity` | `NSAllowsLocalNetworking = true` | `insecureLocal` homeservers only (1.2.4) |
+| `LSApplicationCategoryType` | `public.app-category.social-networking` | |
+| `CFBundleDevelopmentRegion`, `CFBundleLocalizations` | `en` plus shipped locales | localisation (1.8.13) |
+
+### 1.13 Test infrastructure
+
+The task assigns the harness to ES and 20-data-core also designs it; this
+section uses DC's type names (`TuwunelInstance`, `NioPeer`, `FaultProxy`,
+`ProxyProfile`) so one implementation serves both (6.1 O1). The backbone's
+per-owner folders stay, so each subsystem adds its own peer commands and
+suites.
+
+#### 1.13.1 tuwunel harness
+
+```swift
+/// A running tuwunel process (FabricTestHarness; imports nothing above FabricCore).
+package actor TuwunelInstance {
+    /// Base URL, `http://127.0.0.1:<port>`.
+    package nonisolated let baseURL: URL
+    /// Server name of the instance.
+    package nonisolated let serverName: String
+    /// Starts an instance of the variant; waits until it answers `/versions`.
+    package static func start(_ variant: InstanceVariant) async throws(HarnessFailure) -> TuwunelInstance
+    /// Registers a user by raw two-step UIA with the instance's registration token (never through FabricAPI).
+    package func registerUser(prefix: String) async throws(HarnessFailure) -> TestAccount
+    /// The first registered user of an admin-room variant.
+    package func admin() async throws(HarnessFailure) -> TestAccount
+    /// Raw admin request as the admin user.
+    package func adminRequest(_ request: RawAdminRequest) async throws(HarnessFailure) -> RawJSONResponse
+    /// Last lines of the server log, attached to failing tests.
+    package func logTail(lines: Int) -> String
+    /// SIGINT, then SIGKILL after 2 s; deletes the instance directory unless the test failed.
+    package func stop() async
+}
+```
+
+Base configuration (`.tools/run/<run-id>/<suite>/<n>/tuwunel.toml`):
+
+```toml
+[global]
+server_name = "fabric.test"
+database_path = "{dir}/db"
+address = ["127.0.0.1"]
+port = {port}                       # 0 in ephemeral mode
+allow_registration = true
+registration_token = "{random}"
+allow_federation = false
+allow_encryption = true
+allow_legacy_media = false          # every media test proves authenticated media (C92)
+create_admin_room = {true|false}    # per template (admin status needs the admin room)
+grant_admin_to_first_user = true
+admin_room_notices = false
+startup_netburst = false
+media_startup_check = false
+rocksdb_direct_io = false
+client_sync_timeout_min = 0         # tuwunel clamps timeout=0 up to 5000 ms by default
+argon2_m_cost = 8                   # cheap password hashing for tests
+argon2_t_cost = 1
+db_pool_workers = 4                 # about 36 threads instead of about 1,000
+db_pool_max_workers = 8
+rocksdb_parallelism_threads = 2
+trusted_servers = []
+log = "warn,tuwunel_router::serve=info"
+log_colors = false
+```
+
+| Variant field | Keys added | Used by |
+|---------------|-----------|---------|
+| `listening: .ephemeral` (default) | `port = 0`; the port is parsed from the line `Listening on ["tcp:127.0.0.1:PORT"]` only (the config dump also contains `127.0.0.1:0`) | everything else |
+| `listening: .reserved` | Network.framework binds port 0, closes it, passes the port; up to 3 retries on a bind error in the log | variants that must know their URL before start (OAuth) |
+| `oauth: .native` | `oidc_native_auth = true`, `[global.well_known] client = "{baseURL}"` (required by tuwunel's OAuth server) | OAuth suites |
+| `sso: .upstream(server)` | `[[global.identity_provider]]` pointing at a second instance with `oidc_native_auth` | legacy SSO |
+| `tokens: .shortLived(access:, refresh:, grace:)` | `access_token_ttl`, `refresh_token_ttl` (an expired refresh token yields `soft_logout: true`), `refresh_token_reuse_grace` (0 for the strict variant), `refresh_token_hard_logout` | refresh and soft-logout suites (E12) |
+| `turn: .configured(ttl:)` | `turn_uris` (one valid, one `stun:host:3478?transport=udp`), `turn_secret`, `turn_ttl` | TURN suite (E11, V8) |
+| `media: .uploadLimit(bytes)` | `max_request_size` | C91 size check |
+| `media: .createRateLimited` | `media_rc_create_per_second = 1`, `media_rc_create_burst_count = 1` | real 429 with retry delay (E11) |
+| `previews: .localFixtures` | `ip_range_denylist = []`, `url_preview_domain_explicit_allowlist = ["127.0.0.1"]` | URL preview suite |
+| `bundling: .editsAndReferences` | `bundle_edit_relations`, `bundle_reference_relations` | relations (DC) |
+
+Lifecycle: `HarnessPool` caps concurrent instances at `FABRIC_MAX_SERVERS`
+(default 8); per (server name, admin room) a template database is created once
+per run and each instance starts from an APFS clone (`cp -c -R`); every process
+the harness starts runs under the stdin lifeline wrapper
+(`/bin/sh -c '"$BIN" "$@" & pid=$!; cat >/dev/null; kill -INT $pid; wait $pid'`),
+so a crashed test process leaves no server or peer behind. Readiness: the
+listening line within 10 s, then `GET /_matrix/client/versions`.
+
+#### 1.13.2 Peers over JSON lines
+
+One protocol for every peer process (stdin requests, stdout responses and
+events, stderr logs), events buffered from launch so no test misses an early
+one:
+
+```
+→ {"id": 7, "cmd": "send_text", "args": {"room": "!r:fabric.test", "body": "hi"}}
+← {"id": 7, "ok": true, "result": {"event_id": "$e"}}
+← {"id": 8, "ok": false, "error": {"kind": "matrix", "errcode": "M_FORBIDDEN", "status": 403}}
+← {"event": "room_message", "data": {...}}
+```
+
+| Peer | Process | Built from | Commands (ES-owned modules; other owners add `ext_<owner>_*.py`) |
+|------|---------|-----------|------------------------------------------------------------------|
+| nio | `Tests/Peers/nio/peer.py` | matrix-nio 0.26 (vodozemac crypto) | login (users registered by the harness with raw UIA, because nio's `register_with_token` fails on tuwunel), `sync_once` followed by key upload, query and claim (nio's plain sync does none of them), create and join rooms, send text, HTML, encrypted and plain media (with info fields, including the malformed corpus of C93), reactions, edits, redactions, replies with and without legacy fallbacks, display-name changes, `m.call.*` events with arbitrary content (version variants), raw events from a corpus file |
+| aiortc call peer | `Tests/Peers/calls/call_peer.py` | aiortc 1.15 + matrix-nio | a complete independent 1:1 caller and callee: signalling through nio (`m.call.invite`, `answer`, `candidates`, `select_answer`, `reject`, `hangup`, `negotiate`), media through aiortc (440 Hz tone, video frames carrying a frame counter), `expect_video_frames(n)` decoding the counter, `stats`, `glare_invite(at:)` |
+| vodozemac oracle | `Tests/Peers/vodozemac/oracle.py` | vodozemac 0.10, pycryptodome | EI-owned; ES uses `attachment_encrypt` and `attachment_decrypt` (AES-CTR plus SHA-256 per spec) for the encrypted-media checks |
+
+#### 1.13.3 Fault proxy
+
+`FaultProxy` (FabricTestHarness, the type DC's tests use, 20-data-core 20.3)
+controls `Tests/Peers/proxy/fault_proxy.py`, an aiohttp reverse proxy between
+Fabric and tuwunel, one per test that needs it, over JSON lines. The catalogue
+is DC's (delay, black hole, drop after forwarding, status and body
+replacement including 200 HTML, throttle, duplicate responses, JSON rewrites,
+counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
+`ProxyProfile`) plus these ES faults:
+
+| Fault | Behaviour |
+|-------|-----------|
+| `rate_limit(path, every_n, retry_after, as_html)` | 429 with `Retry-After` seconds or HTTP date, or `retry_after_ms`, or an HTML body |
+| `server_error(path, status, body: json|html|empty)` | 500, 502, 503, 504 |
+| `drop_response(path)` | forwards the request, then closes the connection without answering (outcome unknown) |
+| `black_hole(path)` | accepts and never answers, never resets (stale connection after sleep) |
+| `refuse()` | closes the listening socket (connectivity before send) |
+| `delay(path, seconds)`, `throttle(bytes_per_second)` | slow servers and links (C82, C91) |
+| `truncate(path, at_byte)` | cut a response body |
+| `inject(path, corpus)` | splice malformed events into `/sync` bodies (C47, C97) |
+| `rewrite(path, jq_like_rules)` | strip `unsigned.age`, shift the `Date` header, remove `failures`, flip `limited`, remove capabilities |
+| `profile("spec-minimum")` | remove every optional field, turn empty arrays into absent keys, omit `end` at the room start and one-time key counts (C46) |
+| `serve_ranges(path)` | answer `Range` requests from its own buffered copy (resume oracle; weaker, 4.2) |
+| `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, B12) |
+
+#### 1.13.4 Browser stand-in for OAuth and SSO
+
+`HeadlessBrowser` (harness) follows redirects with a cookie jar, parses and
+submits tuwunel's native OAuth login, registration and approval forms, and
+captures the redirect to `app.fabric.mac:/oauth/callback`; `TestBrowser`
+(FabricTestDoubles) adapts it to `WebAuthenticator`. The legacy SSO suite runs
+two instances (one as the identity provider). The production
+`SystemWebAuthenticator` is exercised by bundle acceptance test S1 (4.3).
+
+#### 1.13.5 Other helpers
+
+`DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests;
+`FixtureHTTP` (Python) serving OpenGraph pages for URL previews; a `Process`
+controller in the harness for SIGKILL, SIGSTOP and SIGCONT of hosts at named
+crash points (backbone `CrashPoint`).
+
+#### 1.13.6 The runner
+
+`scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
+`unit`, `integration`, `interop`, `calls`, `system`, `ui`, `locale`,
+`keychain` (opt-in, deletes what it creates), `gui` (bundled app and app
+benchmarks, needs the logged-in session), `long` (4 GB transfers, soak), `bench`,
+`all` (everything except `keychain`, `gui`, `long`):
+
+1. Preflight: `.tools/bin/tuwunel` runs; the venv imports `nio`, `vodozemac`,
+   `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; `scripts/lint.sh`
+   passes. A missing tool fails the run with its name; suites are never skipped
+   silently.
+2. Exports `FABRIC_REPO_ROOT`, `FABRIC_TUWUNEL`, `FABRIC_PYTHON`,
+   `FABRIC_RUN_DIR=.tools/run/<timestamp>`, `FABRIC_MAX_SERVERS`,
+   `FABRIC_HOST_BIN`.
+3. `swift build --build-tests --cache-path .tools/swiftpm-cache -Xswiftc
+   -load-plugin-library -Xswiftc
+   /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib`
+   (F16), ignoring the known linker search-path warning (E16).
+4. `swift test --skip-build --filter <suite regex>` with the same flags; the
+   `locale` suite reruns the interop wire-bytes test with hosts under `tr_TR`,
+   `ar_EG`, `fa_IR` (C105).
+5. Afterwards: kill any process still holding a lifeline of this run; prune run
+   directories older than a day unless `FABRIC_KEEP_RUN_DIRS=1`.
+
+Conventions: polling only through `eventually(timeout:)` (no sleeps);
+`// Arrange`, `// Act`, `// Assert`; failing tests attach the last 200 lines of
+every server and peer log.
+
+---
+
+## 2. Failure-mode defenses
+
+### 2.1 Critical modes in scope
+
+Tests named here are Swift Testing functions in the target shown (I
+integration, X interop, S system, U unit or UI, B benchmark gate); counterparts
+in section 4.
+
+| Mode | Failure | Fabric mechanism (impossible by construction because ...) | Why Element's fix did not hold, and why this does | Regression test |
+|------|---------|-----------------------------------------------------------|---------------------------------------------------|-----------------|
+| C51 | Must-succeed work not retried; never-succeed work loops | Side effects are reachable only from intent steps (backbone 4.1); `RequestSender.read` accepts only `ReadEndpoint`, so dedup and coordinator retries cannot apply to side effects; per-server breakers and the negative cache sit in front of every request, and EI asks the breaker before batching a server's users. | Element chose retry behaviour per feature and fixed storms one by one (persistent to-device queue on web only, loop suppression in rust-sdk). Here no request path exists outside the coordinator and the intent engine, and the breaker is in the admission path, not in a feature. | X `deadRemoteServerYieldsAtMostTwoKeyQueriesPerTenMinutes` (proxy fails one server in `failures`); I `thumbnailAnswering500IsRequestedAtMostFiveTimesPerHour`; DC/EI's `sendToDeviceRetriesWithSameTransactionId` |
+| C52 | Sync loop stalls silently | Every long poll has a first-byte deadline of timeout + 15 s and every computed request one that covers server compute (`TimeoutProfile.longPoll`, `.computed`, E10); wake and real path transitions bump the network epoch, which cancels idle polls and flushes connections but never a response that is arriving; received bytes are reported as liveness; every outcome is a typed `NetworkFailure` handed back to the supervised loop (backbone 6.4); connectivity UI is driven only by connectivity failures and the path. | Element added keep-alives and restart-on-foreground, but had no deadline and no epoch, and a misclassified error could end the loop. Here no request can wait longer than its profile, no failure type ends a loop, and nothing cuts a flowing response. | S backbone A21, A24; I `wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond`; I `errorSequence503HtmlRateLimitMalformedJsonKeepsSyncing`; I `vpnRekeyEveryMinuteNeverRestartsFlowingDownload` |
+| C53 | Catch-up after sleep loses or garbles history | ES side: catch-up commits are applied once per frame (backbone A8); gap items are explicit timeline rows with fill state; view freshness shows `catchingUp`; reads re-arm on the wake epoch. DC owns gaps and positions. | Element's accumulator concatenated across gaps and UIs replayed per event. Here the UI renders DC's persisted gaps and cannot concatenate, and catch-up is one coalesced application. | I `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (with DC) |
+| C54 | Offline queue loses, duplicates, reorders | ES side: echoes render from the in-memory submission, then the inbox row, then the outgoing projection under one transaction-ID identity; the composer's document is retained in memory until the inbox commit returns and restored on failure; a parked head renders Retry and Cancel. DC owns lanes, txn IDs and the import tombstone. | Element kept pending events in view memory and cleared the composer at submit without a durable row behind it. Here the text exists in the composer, in the submission awaiting its commit, or in a power-safe row at every instant. | S backbone A11; I A15; U `composerKeepsTextWhenInboxReportsDiskFull` |
+| C55 | Probes and parallel connections consume the device stream | Capability detection uses only `getVersions`, `getCapabilities`, `getAuthMetadata`, `getConfigAuthed` (reads with no stream effect); the sync rate class admits one request per account and only the owner's `SyncEngine` (constructible only from a writer) issues `/sync`. | Element's feature probe started a proxy sync; locks were added per platform. Here there is no code path that sends `/sync` without ownership. | S backbone A6; S `nonOwnerProcessIssuesNoSyncRequests` (proxy counts per token) |
+| C56 | Secure storage unreadable treated as logged out | `CredentialRead.unavailable` makes requests wait and the UI shows `credentialsUnavailable` with no sign-in action; only EI's definitive states reach `softLoggedOut` or `deviceRevoked`. | Element mapped a locked keyring to "no session". Here "unavailable" is a distinct case all the way to the view model. | U `keychainUnavailableShowsWaitingStateWithoutSignIn` (EphemeralSecretStore: interaction not allowed, then present); EI's tests |
+| C57 | Refresh races reuse a consumed refresh token | Requests carry the credential generation; only the owner refreshes; a 401 for an older generation retries with the current token without refreshing; `inFlight` committed before the refresh and replayed first by the next owner; the new pair is persisted in the account store before first use; refresh requests wait for a stable path (1.3.7, 1.4.4). | rust-sdk added a cross-process lock and token hash after the fact; idle processes still missed rotations. Here a reader cannot refresh at all, the coordinator cannot reuse a stale token because the generation travels with the request, and a refresh interrupted by a kill is replayed inside the grace window. | S `concurrentTokenRejectionsInAppAndAgentCauseOneRefresh` (OAuth, short TTL, 20 cycles, injected 503 and dropped refresh response); S `killBetweenTokenResponseAndPersistNeverDeletesData` (grace 15 s and 0) |
+| C58 | Transient failures end the session; startup needs auth metadata | The classifier maps transport, timeout, 5xx and HTML failures of the token endpoint to transient classes and `retryLater`; only `invalid_grant` or `M_UNKNOWN_TOKEN` after a re-read, a refresh attempt and EI's `whoami` confirmation ends a session; `HomeserverProfile` and auth metadata are persisted; launch makes no request before the first frame. | Element patched each path (lazy refresher, offline startup) with no classification layer, so each new path regressed. Here classification is one pure function every request passes through. | S `offlineLaunchPastTokenLifetimeKeepsSessionAndDevice`; I `tokenEndpoint503Html502AndResetNeverEndSession`; I `softLogoutTrueShowsReauthenticationWithDataKept` |
+| C59 | Destructive auto-recovery | `SessionPresentation` has no state that deletes; removal and "Clear Media Cache" are separate confirmed actions, the only constructors of `DestructiveConsent` in ES (lint L5); dismissing a sheet constructs nothing. | Element wiped by default because it had no per-component repair. Here deletion cannot be reached without the type. | S backbone A10; U `dismissingDeviceRevokedSheetDeletesNothing` (store and secret bytes identical) |
+| C74 | Decryption storms on the wrong thread | ES never decrypts: view models read decrypted rows persisted by the owner (backbone 3.4); pages are one query per view update; the first frame performs no decryption; bulk re-decryption reaches the UI as coalesced change records. EI owns decryption order and the session index. | Element decrypted in UI-adjacent code at launch to build previews. Here decryption APIs take `inout WriteTransaction`, which no UI type can obtain (backbone 3.4), and previews are persisted summaries. | I `firstFrameMakesZeroDecryptCalls` (decrypt counter in the host); B5 with 5,000 encrypted messages from nio |
+| C75 | Request storms and feedback loops | Single flight, negative cache, breakers, rate-class pauses and the connectivity gate are admission steps every request passes; observable models publish only on change; offline pagination waits at the gate; media retries are budgeted per resource. | Element fixed each storm locally (no-op emits, server-side restoration of `failures`). Here the defenses are properties of the only request path. | S `idleProcessesMakeOnlyLongPolls` (B12); I `offlineScrollIssuesNoPaginationRequests`; I thumbnail and key-query tests of C51 |
+| C76 | Stop-the-world snapshot saves | The main actor never persists; ES's only writes are drafts and scroll anchors (small rows, debounced, off-main, `ui.sqlite`); DC persists each batch in one transaction. | Element serialised whole-account blobs on the main thread. Here no ES type can reach SQLite from the main actor (G5, actor APIs). | B4, B5 with the stall detector; backbone A8 |
+| C77 | Memory proportional to the account | View models hold pages (room summaries of about 1 KB each, timeline windows of at most 400 items); caches are byte-capped LRUs; no per-room model objects exist. | Element kept a replica of the account in memory; lazy loading never bounded the working set. Here the database is the model (B1) and every in-memory structure has a cap. | B13; U `openingAndClosing100RoomsReturnsToBaselineFootprint` |
+| C78 | Timeline and media work proportional to history | Rows are O(visible) with cell reuse; media interest is released beyond 4 screens; images decode at display size; waveforms come only from event data. | Element decoded every voice tile and kept loaded timelines. Here a row that is not near the viewport has no media interest at all. | B14 `app.mediaScroll` (2,000 voice messages and 2,000 photos from nio) |
+| C79 | Disk full fatal, silent or destructive | ES side: an inbox write failure keeps composer text; media-cache write failures are `MediaFailure.storage` placeholders isolated from the store; the storage banner renders `StorageHealth`. | Element's write failures were swallowed or wiped data. Here the cache is separate from the store and its failures are typed. | S backbone A10; I `mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact` (64 MB image) |
+| C80 | Notification process leaks until killed | The agent links no ES UI, layout, media or WebRTC target (G3, manifest-checked); in the agent FabricNet holds no URL cache, creates no transfer session unless it resumes an upload, and its maps are bounded (4,096-entry negative cache; single-flight entries die with their requests). | Element's extensions shared app SDK code and leaked per push. Here the agent's code is a strict subset chosen by the manifest. | backbone A20; PN's agent soak S28 (1,000,000 events, under 40 MB at every hourly sample, backbone 9.1) |
+| C81 | Startup hangs with no escape | The UI never waits on the network or on ownership; launch states are rendered with actions; a store that cannot open is an error state; no host other than the account's homeserver, identity server and issuer is contacted. | Element's linear startup waited on default servers and swallowed errors. Here the first frame depends on a local query only. | S PN's launch fault matrix; ES asserts the rendered surface in each case |
+| C82 | Initial sync killed by total-duration timeouts | `TimeoutProfile` has no total deadline: long polls bound the first byte by the server timeout, computed requests by a deadline that covers server compute (120 s doubling to 15 minutes), transfers bound idle time; the watchdog counts received bytes; DC commits initial sync in chunks and segments. | Element's SDK aborted responses mid-download, and its deadlines assumed the server answers fast. Here a response that is computing or flowing is never cut by Fabric. | I `throttledInitialSyncCompletesWithNoAbortedRequest` (proxy at 20 KB/s, 5 MB body); A24 (first byte after 90 s) |
+| C83 | Cold launch does O(account) work | The first frame is one reader query of 200 summary rows plus the selected room's cached window; no request, decryption, Keychain prompt, WebRTC factory or SwiftUI view precedes it. | Element replayed whole-account state. Here the launch path is fixed by 1.9 and gated by B1. | B1 `app.coldLaunch`; I `firstFrameMakesZeroRequestsAndZeroDecryptCalls` |
+| C84 | Blocking migrations at launch | ES renders DC's deferred-job progress in Settings and a non-blocking banner; the app stays interactive. DC owns the schema steps. | Element ran migrations before UI. Here migrations are jobs after the first frame. | I `uiStaysInteractiveDuringDeferredMigrationJob` |
+| C91 | Uploads outside the durable queue | `MediaPreparer` stages files before the command; upload stages are DC intent steps using `TransferSender` with known `Content-Length`, idle-only timeouts, size preflight and progress; cancellation at every stage; thumbnail failure never changes the kind. | Element's uploads were owned by views and timed out by duration; the Content-Length bug recurred in 2026. Here the upload path has one implementation and it streams from a file. | I `killDuringEncryptedVideoUploadSendsExactlyOnce` (50 MB, 20 KB/s, 5% drops, kill at 30%); I `cancelMidUploadSendsNoEventAndEmptiesQueue`; I `fileAboveUploadLimitFailsBeforeAnyTransfer` |
+| C92 | Several media URL builders | `MediaLocator` is the only builder (lint ES1); it chooses authenticated endpoints when the server advertises v1.11 or later; tokens go only into the header; cross-origin redirects drop the header; other processes receive local files. | Element migrated each surface separately and relied on a service worker. Here there is one file to migrate. | I `everyMediaSurfaceUsesAuthenticatedEndpoints` (tuwunel with legacy media disabled; proxy sees no `/_matrix/media/v3` or `r0` read; timeline, gallery, avatars, Quick Look, drag-out, previews) |
+| C93 | Untrusted metadata crashes or breaks layout | `DeclaredSize`, `DeclaredByteCount`, `DeclaredDuration` keep invalid apart from valid; layout reserves clamped space; thumbnail sizes are enum buckets; height corrections use the anchored update. | Element validated per crash and its space reservation regressed. Here no numeric field reaches layout or the API unvalidated, by type. | I `malformedMediaInfoCorpusRendersWithoutCrashAndKeepsAnchor` (nio corpus: string size, 100000 width, negative, float, missing, zero, swapped, contradicting thumbnail) |
+| C94 | Media path decides encryption separately | The preparer never decides encryption; DC's single send kind asks EI's `EncryptionService`, which waits on unknown state. | Element's image path read the algorithm before it was stored. Here there is one decision for every content type. | I `imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted` (proxy sees only `m.room.encrypted`) |
+| C97 | Poison events crash the room | Decoding (DC) and every ES stage are total; failures become unsupported rows; ranges are grapheme-snapped on one string instance; fuzzing runs on every test run. | Element shipped a hotfix per crash. Here the row pipeline has no partial function. | U fuzz targets (1.7.9); I `fuzzCorpusOf10000EventsRendersEveryRow` (nio sends, UI test scrolls end to end) |
+| C98 | User text re-scanned by templates or Markdown | `L10nFormatter` is single-pass; no backtracking regex on user text; Markdown applies visibly as shortcuts; a send-time check falls back to the literal text when the produced HTML's visible text differs. | Element patched each engine. Here no engine re-scans user text, and what is sent is what is shown. | U `adversarialComposerCorpusSendsVisibleText` (nio verifies `body`: `%(message)s`, `[a]:[b]`, `<client>`, `$5 and $10`, `$$x$$`, 100 KB of `((((`) |
+| C99 | OS secret-store failures read as no secret | Same mechanism as C56; the agent backs off on `denied`. | As C56. | U `keychainDeniedInAgentBacksOffWithoutPrompting` |
+| C100 | Single-instance and ownership locks hang or race | ES renders `OwnershipState`; the second app instance activates the first and forwards its URL (backbone 3.3). | Element used wall-clock leases. Here the kernel lock and fence are the backbone's. | S backbone A2, A3; S `secondAppLaunchActivatesFirstAndForwardsURL` |
+| C101 | Credentials and crypto split | EI binds them; ES's sign-in flow offers a new login without reusing the old device ID when EI reports an orphan. | As EI. | EI's tests; U `orphanedStoreOffersFreshSignIn` |
+| C102 | Screen readers cannot use the timeline | AppKit row elements with labels, link children, custom actions and rotors; summarised receipts; rate-limited announcements; list reorders frozen while the list has keyboard or accessibility focus; accessibility focus re-posted to the same item after window shifts; SwiftUI limited to standard controls with labels (lint ES4); in-process audit (E8) that also mutates data while focus is set. | Element fixed views after reports and regressed on refactors. Here the audit runs on every test run over real views, including under live updates. | U `accessibilityAuditFindsLabelsAndActionsOnEveryRow`; U `messageFloodStaysWithinAnnouncementLimit`; U `focusedRowSurvivesReorderAndWindowShift` |
+| C103 | IME composition broken | Composer rule 1: while text is marked, no command is interpreted and no text mutated; reactions run after commit. | Every Element composer rewrite reintroduced IME bugs because the editor owned the document. Here `NSTextStorage` is the document. | U `imeCompositionIsNeverSentOrTransformed` (Japanese, Korean jamo ending with Return, pinyin candidates, dead-key acute plus e, accent-picker replacement range) |
+| C104 | Broken translations crash features | Typed `L10n` per key, base fallback, a formatter that cannot throw, placeholder checks for every locale, the same strings in the agent through `FabricStrings`. | Element accepted translations without validation. Here a bad translation degrades to the base string, never to a missing notification. | U `everyLocaleFormatsEveryKeyWithMatchingPlaceholders`; U `notificationStringsAreNonEmptyInEveryLocale` |
+| C105 | Locale-sensitive operations on protocol data | Endpoint paths and queries are built by FabricAPI with FabricJSON number formatting; locale APIs are forbidden outside Presentation and UI (L4). | Element fixed per bug. Here wire bytes cannot depend on the locale. | X backbone A18 under `tr_TR`, `ar_EG`, `fa_IR` |
+| C106 | Incoming call ring missed or late | The call projection reduces the whole batch after decryption; to-device keys apply before room events; a late key re-runs the projection in its transaction; the records carry server age so PN's ring decider measures the lifetime in server time; per-item decoding and per-room savepoints keep other events' failures away from the call; PN posts the ring with Answer and Decline from whichever process owns sync. | Element rang from per-event handlers, missed context, dropped whole batches on one bad event, and depended on push timing. Here the ring is a projection of committed state, so it cannot be missed or ghosted by event order. | S `encryptedDmInviteRingsWithinSixSecondsDespiteHeldKeyAndPoisonEvent`; S `invitePlusHangupDeliveredTogetherNeverRings`; S `ringStopsWhenAnsweredOnAnotherOwnDevice`; S `inviteVersionVariantsEachRingOnce` |
+
+### 2.2 Laws in scope
+
+| Law | ES mechanism | Test |
+|-----|--------------|------|
+| 8 Explicit uncertainty, never destructive | `Knowledge` in `ServerFacts`; `Declared*` media metadata; `MediaEndpointGeneration.unknown`; connectivity `unknown` until an answer; `CallRecord.ageAtReceipt` as `Knowledge` (a missing age is never zero); `SessionPresentation` without destructive states | U `failedFactsRefreshNeverOverwritesKnownValues`; C59 tests |
+| 9 Lenient, isolated parsing | Spec-optional response fields; error bodies parsed only when JSON; total rich-text pipeline; unsupported rows | U classification table tests; C97 tests |
+| 11 Cost scales with the visible | O(visible) rows, bounded windows, page queries, display-size decoding, per-frame application | B4, B13, B14 |
+| 12 Main thread only draws | Builders, decoding, layout, parsing and network are `@concurrent` or actor-isolated; WebRTC work runs on its own threads; the stall detector fails tests | stall detector in every test; B4, B5 |
+| 13 One request coordinator | `URLSession` only in FabricNet (G5); all requests through `RequestSender` | lint L1, L4; C51 and C75 tests |
+| 14 Monotonic time, server freshness | Breakers, pauses, deadlines, media retries on `ContinuousClock`; `Retry-After` dates against the response's `Date`; `Received.serverDate` is the source of `ServerInstant`; call records carry clamped age as evidence only; no `Date()` outside Presentation and UI (L4) | S `skewedAgeLiveInviteRingsWithinBounds` (with PN); I `retryAfterHttpDateUsesServerDate` |
+| 15 Surface every failure | `SessionPresentation`, health banners, typed media failures, call end reasons, `UIANextStep.unsupported` | U banner tests per health case |
+| 18 Platform, one path per concern | `NSTextView`, `NSAccessibility`, `ASWebAuthenticationSession`, ImageIO, AVFoundation; one renderer, one locator, one coordinator, one preview policy | lint ES1 to ES4 |
+| 19 Cancel stale work | Media interest cancellation; search sequence numbers; view-model jobs discarded when a newer `StoreVersion` arrived | U `staleQueryResultIsDiscarded` |
+| 20 Every resource has an owner | View models own subscriptions (isolated `deinit`); media interest reference counts; call sessions own capture, power activity and track wrappers | U `endedCallReleasesCaptureAndPowerActivity` (fake engine and capture) |
+| 21 Coalesce | `FrameScheduler`; fixed-size receipt and typing elements; progress at 10 Hz; badge at 1 Hz | backbone A8; U `receiptStreamDoesNotRelayoutRows` |
+| 22 Budgets enforced | 1.10 | `scripts/bench.sh --compare` |
+| 23 Observability without secrets | 1.11 | backbone A17 with ES additions |
+| 24 Safe strings and locales | `FabricStrings`, positional formatting, bidi isolation, L4 | C104, C105 tests |
+
+### 2.3 Major modes of the ES domains
+
+| Mode | Fabric mechanism | Test |
+|------|------------------|------|
+| N2 error misclassification | Classifier (1.3.4); connectivity model fed only by connectivity failures and the path; 3 s banner hysteresis | I `storageFaultDuringSyncKeepsConnectivityOnline`; I `html502ShowsServerErrorNotOffline` |
+| N4 rate limits per call site | Rate-class gate for every request; HTML 429 classified by status | I backbone A16; I `mediaCreateRateLimitedByTuwunelHonoursRetryAfter` |
+| N6 slow or captive links | Idle and first-byte deadlines only; 504 and 524 are `serverUnavailable`, retried | C82 test |
+| N7 busy loops, wakeups | No sub-minute timers; one long poll per owner; backoff floor 1 s (backbone) | B11, B12 |
+| N10 startup blocked on network | 1.9 | C83 tests |
+| N11 network environment | System proxy settings, default TLS, `insecureLocal` only for local hosts, URLError codes preserved in `ConnectivityFailure` | I `integrationSuiteRunsThroughLocalHttpProxy`; U `publicHttpHomeserverIsRefused` |
+| N12 server delivery failures | Missing optional fields tolerated (spec-minimum profile); `failures` absence handled by breakers; every request logged with status and timing | I spec-minimum profile run; C51 test |
+| A5 soft logout broken | `softLoggedOut` offers every method for the same user and device; store and crypto reused | I `reauthenticationAfterSoftLogoutKeepsDeviceAndDecryptsHistory` (nio checks keys unchanged) |
+| A6 OAuth fragility | Spec OAuth only; issuer opaque; no `openid`, no local-clock checks; `~Copyable` attempt; typed errors per stage | I `oauthLoginWithSkewedClockSucceeds`; I `duplicateCallbackExchangesCodeOnce`; I `authMetadata404FallsBackToPasswordFlow` |
+| A7 post-login setup not retried | ES renders EI's persisted bootstrap checklist and agent registration state in Settings and banners | EI's tests; U banner tests |
+| A8 logout incomplete | ES renders EI's journal progress; local completion without network; after logout no view model references the account (weak-reference check) | S `logoutWhileServerUnreachableCompletesLocally` (with EI) |
+| A9 discovery failures | Spec discovery with typed problems, 30 s cancellable deadlines, no foreign hosts | I `wellKnownOnOtherPortIsFollowed`; I `slowVersionsWaitsAndSucceeds` |
+| A10 UIA dead ends | `UIAPlanner` over every stage type with fallback pages; parked intents with `UIAProgress`; typed outcome | I `crossSigningResetUiaSurvivesKillAndCompletes` (with EI) |
+| A11 tokens in logs or URLs | Header-only tokens (one file), lint ES2, unloggable types, audit | backbone A17 |
+| A12 requests bypassing the client | `URLSession` only in FabricNet; media, TURN, OAuth through the coordinator | I `everyRequestToTuwunelCarriesAuthorizationExceptAllowlist` (proxy) |
+| PERF-04 keystroke path | Composer rule 4 | B5 |
+| PERF-05 idle CPU | Display link only while pending; animation policy; no backdrop blur over scrolling content | B11 |
+| PERF-06 per-event UI fan-out | Per-frame application of coalesced records with stable-ID diffs | backbone A8 |
+| PERF-07 N+1 queries | One reader hop per view-model update; DC's plan checks | U `viewModelUpdateUsesOneReaderTransaction` |
+| PERF-08 hidden-event floods | Collapsed runs as single items; pagination targets visible items (DC) | I `roomWith5000HiddenEventsOpensWithinColdBudget` |
+| PERF-09 crypto head-of-line | EI; ES sends never wait on other rooms (lanes) | EI's tests |
+| PERF-10 blocking platform calls | No file, database, network, Keychain or UserNotifications call on the main actor | stall detector |
+| PERF-11 logging cost | Lazy `Logger` interpolation; one line per request; transitions only | U `retryLoopLogsTransitionsNotAttempts` |
+| PERF-12 slow servers as frozen UI | Long operations are intents or jobs with progress; UI never awaits a request | I `slowJoinShowsProgressAndUiStaysResponsive` |
+| PERF-13 unmeasured regressions | 1.10 | `scripts/bench.sh --compare` |
+| PERF-14 slow room switching | Same-frame acknowledgement, warm LRU, cold budget, stored anchors | B2, B3 |
+| PERF-15 ephemeral data | Fixed-size receipt and typing elements; DC's latest-value maps | U `receiptStreamDoesNotRelayoutRows` |
+| MEM-03 leaks over uptime | Owned subscriptions, interest reference counts, sessions released on `ended` | U `closedRoomReleasesViewModelAndSubscriptions` (weak references) |
+| MEM-05 whole files in memory | Streaming transfers and chunked decryption | B15 |
+| MEM-06 unbounded disk | Pool budgets, LRU eviction, separate cache directory, Clear Media Cache | I `mediaCacheStaysWithinBudgetAfterEviction` |
+| MEM-07 unbounded catch-up memory | Per-frame application; pages, not batches, reach the UI | backbone A8 |
+| MEM-09 rare-path allocations | Log export streams (PN); paste above 64 KiB offered as a file | U `largePasteOffersFileInsteadOfInserting` |
+| MEM-11 uncosted decoded caches | Byte-costed caches with pressure purges; no full-resolution timeline decodes | U `memoryPressureWarningPurgesDecodedCache` |
+| STARTUP-03 critical path contended | First frame before runtime start; prefetch after | B1 |
+| STARTUP-05 unexpected full resyncs | DC; ES never asks for one | DC's tests |
+| STARTUP-06 stale data shown as current | `ViewFreshness` rendered per list and timeline | U `catchingUpStateIsRendered` |
+| STARTUP-07 new-device history work blocks | UI interactive throughout; backup and decryption progress in Settings (EI) | EI's tests; stall detector |
+| STARTUP-09 partial data read as absent | Presentation consumes DC's `Completeness` and `Knowledge`; partial member lists label as such | U `partialMemberListIsLabelledPartial` |
+| STARTUP-10 offline launch | 1.9 | S `offlineLaunchShowsCachedRoomsTimelineAndSearch` |
+| MEDIA-03 fetch without state machine | 1.5.2 | I `imageLoadsAfterWakeWithoutReopeningRoom`; I `scrolledAwayDownloadIsCancelled`; I `corruptedAttachmentShowsHashMismatch` |
+| MEDIA-05 encrypted media costs | `thumbnail_file` first; auto-download limit; ImageIO thumbnails | I `encryptedImageDownloadsOnlyThumbnailUntilOpened` |
+| MEDIA-07 audio and formats | Metadata durations and waveforms; content sniffing; Quick Look fallback; byte-exact downloads | I `formatCorpusRendersAndDownloadsByteExact` |
+| MEDIA-08 URL previews | `PreviewPolicy` | I `encryptedRoomMakesNoPreviewRequests`; I `previewFailureLeavesMessageRendered` |
+| MEDIA-09 galleries inconsistent | DC query plus durable redaction eviction marks | I `galleryShowsExactlyUnredactedFilesAndEvictsRedacted` |
+| MEDIA-10 local echo re-downloaded | Staged-file import into the cache | I `sentImageIsNotDownloadedAgainAfterRoomSwitch` |
+| MEDIA-11 animated images | Animation after decoding, one policy, original bytes on send | U `animationPolicyHonoursAutoplayAndReduceMotion`; I `pastedGifIsSentByteIdentical` |
+| MEDIA-12 avatars | Avatar pool offline; DC's avatar derivation | S `offlineLaunchRendersAllRoomListAvatarsFromCache` |
+| RENDER-03 Markdown surprises | Receiver never interprets `body`; visible shortcuts; no `formatted_body` for plain messages | U golden composer corpus |
+| RENDER-04 edits lose formatting | Lossless round trip of the subset | U round-trip property test |
+| RENDER-05 reply fallbacks | One strip step before every surface; never sent | I `legacyReplyFallbacksAppearInNoSurface` |
+| RENDER-06 divergent paths | One parser, projections | U `plainProjectionIsIdenticalAcrossSurfaces` |
+| RENDER-07 HTML subset | Allowlist sanitiser, depth cap, single entity decode, no external images | U HTML corpus tests |
+| RENDER-08 emoji and graphemes | Grapheme operations, system emoji font, byte-exact reaction keys | U Unicode emoji corpus; X `reactionKeysRoundTripByteIdentical` |
+| RENDER-09 bidi | FSI…PDI in templates; per-paragraph direction; copy exact | U bidi snapshot tests |
+| RENDER-10 pills | `NSSecureCoding` attachments; `m.mentions`; local name resolution | U `pillSurvivesServicesAndPasteboardRoundTrip`; X `sentMentionHasMentionsAndMatrixToLink` |
+| RENDER-11 sender identity | Plain-text names; DC's disambiguation decision rendered with the ID | U `pillLookingDisplayNameRendersLiterally` |
+| RENDER-12 line breaks | One newline semantics | U golden line-structure tests |
+| DESKTOP-03 sleep and network changes | Network epochs; media re-arm; PN coalesces catch-up notifications | I C52 wake test |
+| DESKTOP-04 shortcuts | Menu key equivalents only | U menu enumeration test |
+| DESKTOP-05 focus | `FocusCoordinator` | U `twentyFastKeysAfterQuickSwitcherAllReachIt` |
+| DESKTOP-06 native text features | `NSTextStorage` as the document | U `autocorrectReplacementAndDictationAreSentAsShown` |
+| DESKTOP-07 copy, paste, drag | Richest type, thresholds, idempotent paste, file promises | U pasteboard harness tests |
+| DESKTOP-08 appearance and windows | Dynamic colours, autosave, first-window appearance | U `appearanceSwitchResolvesColours` |
+| DESKTOP-09 background presence | Banners render PN's registration and delivery health with fix actions; badge from local counts | U banner tests per status |
+| DESKTOP-10 links and activation | `Destination`; `matrix` scheme; activation with or without a running app | S `notificationActivationOpensThreadWhenAppWasNotRunning` (with PN) |
+| DESKTOP-11 platform dependencies | No private API; minimum version declared; availability checked by the compiler | lint (symbol scan of the binary for private frameworks) |
+| I18N-03 keyboard navigation | Key-view loop, type-select, autocomplete through `doCommand` | U `tabCycleVisitsListTimelineComposerInspector` |
+| I18N-05 runtime translations | Strings compiled into the bundles, base fallback | U `missingLocaleFallsBackToBase` |
+| I18N-06 composer transformations | Word-boundary shortcuts, one undo, off during composition | U shortcut tests |
+| I18N-07 dates and time zones | `Date.FormatStyle`, refresh on change notifications | U `timeZoneChangeRefreshesTimestamps` |
+| I18N-08 visual accessibility | Contrast test, no colour-only cues, motion and transparency settings | U `textColoursMeetContrastInBothAppearances` |
+| I18N-10 fonts and expansion | System fonts; pseudo-locale snapshots | U pseudo-locale snapshot tests |
+| V2 ghost rings | Whole-batch projection with every settlement recorded; `Arrival` and `Knowledge` age handed to PN's decider (server time, history never rings) | C106 tests; S `oldInviteWithoutAgeDeliveredByPaginationNeverRings` (with PN) |
+| V3 ring does not stop | Settlements from any own device, the caller or a leave reach the projection in the batch that carries them; PN stops and replaces the ring | C106 tests |
+| V4 call tied to UI | Registry outside UI; phases all reach `ended` | U `randomCallEventSequencesAlwaysEndWithEverythingReleased` (1,000 sequences, fake engine) |
+| V5 alert in a widget | PN system notification with actions from the sync owner | S `agentOnlyDeclineSendsRejectWithoutOpeningApp` (with PN) |
+| V6 glare and multi-device | Spec glare rule, `select_answer`, call waiting | X `simultaneousInvitesConvergeOnLesserCallWithTwoWayMedia` (aiortc) |
+| V7 capture lifecycle | `CaptureAuthorizer`, `receiveOnly`/`none` answers, release on `ended` | X `videoInviteAnsweredWithoutCameraHasRecvOnlyVideo` (aiortc) |
+| V8 TURN | TTL cache, per-URI validation, typed errors | I `invalidTurnUriIsDroppedAndCallProceeds` |
+| V9 MatrixRTC | Out of scope (not in v1.19); unrecognized tile | U `rtcNotificationRendersUnsupportedTile` |
+| V10 calls keep the machine awake | Power activity only while connecting or connected | U `endedCallReleasesCaptureAndPowerActivity` |
+| V11 signalling interop | Version variants, raw reasons, stream metadata compatibility | S `inviteVersionVariantsEachRingOnce` |
+
+---
+
+## 3. Spec coverage
+
+### 3.1 Client-Server OpenAPI files
+
+FabricAPI implements every one of the 166 operations in the 72 files as an
+`Endpoint` type (1.2.1); the manifest test proves the set, and every request
+and response example in the YAML decodes and re-encodes equal. The table maps
+each file to its effect and rate class and to the component that uses it.
+"tuwunel ✗" marks operations tuwunel 1.9.3 does not serve (v1 inventory,
+re-checked against `src/api/router`); those are covered by spec-example decode
+tests and typed-error tests (weaker oracle, 4.2).
+
+| File | Ops | Effect (rate class) | Used by (owner) |
+|------|-----|---------------------|-----------------|
+| `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC); ES settings for ignored users, recent emoji, image packs, invite permissions |
+| `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Account (ES UI), journal (EI) |
+| `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES), intent kind `edge.adminModeration` (ES) |
+| `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send) | Settings → Email and phone (ES), intent kind `edge.threePid` (ES); `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |
+| `appservice_ping.yaml` | 1 | nonIdempotent (send) | Appservice-token operation; implemented, not used by a user client |
+| `appservice_room_directory.yaml` | 1 | idempotentWrite (send) | Appservice-token operation; implemented, not used; tuwunel ✗ |
+| `authed-content-repo.yaml` | 5 | read (mediaDownload; `getConfigAuthed` fetch) | `MediaLocator` and `MediaRepository` (ES); `getConfigAuthed` in `ServerFactsJob` |
+| `banning.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); member actions UI (ES) |
+| `capabilities.yaml` | 1 | read (fetch) | `ServerFactsJob` (ES); gates change-password, profile fields, room versions, moderation UI |
+| `content-repo.yaml` | 8 | `createContent`, `uploadContent` nonIdempotent, `uploadContentToMXC` idempotentWrite (mediaUpload); deprecated legacy reads (mediaDownload) | `MediaLocator`, `TransferSender` (ES) inside DC's send intent; legacy reads only for servers below v1.11 |
+| `create_room.yaml` | 1 | nonIdempotent (send) | Room creation intent with idempotency key (DC); create-room and new-DM sheets (ES) |
+| `cross_signing.yaml` | 2 | idempotentWrite + UIA (keys) | EI; reset UI and UIA sheet (ES) |
+| `device_management.yaml` | 5 | read (fetch); idempotentWrite, UIA for deletion (send) | Settings → Sessions (ES), intent kind `edge.deviceManagement` (ES); own-device sign-out is EI's journal |
+| `directory.yaml` | 4 | read (fetch), idempotentWrite (send) | Room alias intents (DC); room settings UI (ES) |
+| `event_context.yaml` | 1 | read (pagination) | Event-focused timelines (DC); jump to event, search results (ES) |
+| `filter.yaml` | 2 | `defineFilter` nonIdempotent, `getFilter` read (fetch) | Sync engine (DC) |
+| `inviting.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); invite sheet (ES) |
+| `joining.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); join actions, deep links (ES) |
+| `key_backup.yaml` | 14 | read, idempotentWrite (keys) | EI; recovery UI (ES) |
+| `keys.yaml` | 4 | `queryKeys`, `getKeysChanges` read; `uploadKeys` idempotentWrite; `claimKeys` nonIdempotent (keys) | EI, with ES's per-server breakers |
+| `kicking.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); member actions (ES) |
+| `knocking.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); knock UI (ES) |
+| `leaving.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); leave and forget actions (ES) |
+| `list_joined_rooms.yaml` | 1 | read (maintenance) | Repair (DC) |
+| `list_public_rooms.yaml` | 4 | read (fetch), idempotentWrite (send) | Directory browser with per-server negative cache (ES); visibility in room settings (DC intent, ES UI) |
+| `login.yaml` | 2 | `getLoginFlows` read, `login` nonIdempotent (authentication) | Sign-in flows (ES design, EI executor) |
+| `login_token.yaml` | 1 | nonIdempotent + UIA (send) | "Sign in another device" sheet showing the token (ES) |
+| `logout.yaml` | 2 | idempotentWrite (authentication) | Logout journal (EI) |
+| `message_pagination.yaml` | 1 | read (pagination) | Pagination and back-fill (DC) |
+| `mutual_rooms.yaml` | 1 | read (fetch) | User profile "rooms in common" (ES) |
+| `notifications.yaml` | 1 | read (fetch) | Not used for UI (local ledger is authoritative, Law 17); differential oracle in DC and PN tests for unencrypted rooms |
+| `oauth_server_metadata.yaml` | 1 | read (authentication) | Discovery and `ServerFactsJob` (ES) |
+| `old_sync.yaml` | 3 | read, deprecated (fetch) | Implemented, never sent; tuwunel ✗ `initialSync`, `getOneEvent` |
+| `openid.yaml` | 1 | nonIdempotent (send) | Implemented and integration-tested; no v1.19 feature of Fabric needs it (no widgets) |
+| `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA; token requests nonIdempotent (authentication) | Settings → Password and sign-in "Forgot password" (ES UI); tuwunel ✗ MSISDN |
+| `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
+| `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); tuwunel ✗ |
+| `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES) |
+| `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
+| `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings lists existing pushers; Fabric registers none (the agent is the delivery path) |
+| `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |
+| `read_markers.yaml` | 1 | idempotentWrite (send) | Receipt intents (DC) from PN's `ReceiptGate` over ES's `AttentionFacts` |
+| `receipts.yaml` | 1 | idempotentWrite (send) | Same |
+| `redaction.yaml` | 1 | idempotentWrite (send) | Send intents (DC); remove action (ES) |
+| `refresh.yaml` | 1 | nonIdempotent (authentication) | `TokenRefresher` (EI) under 1.4.4 |
+| `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); tuwunel ✗ MSISDN token |
+| `registration_tokens.yaml` | 1 | read (authentication) | Sign-up form validation (ES) |
+| `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC) |
+| `report_content.yaml` | 3 | nonIdempotent (send) | Intent kind `edge.report` and report sheets (ES) |
+| `room_event_by_timestamp.yaml` | 1 | read (fetch) | "Jump to date" (ES) over event-focused timelines (DC) |
+| `room_initial_sync.yaml` | 1 | read (fetch) | Implemented, not used (DC uses state and messages) |
+| `room_send.yaml` | 1 | idempotentWrite (send) | Send intents (DC), including call signalling on call lanes (ES) |
+| `room_state.yaml` | 1 | idempotentWrite (send) | State intents (DC); room settings (ES) |
+| `room_summary.yaml` | 1 | read with negative cache (fetch) | Invite and link previews, space explorer (ES) |
+| `room_upgrades.yaml` | 1 | nonIdempotent (send) | Upgrade intent (DC); tombstone banner and upgrade UI (ES) |
+| `rooms.yaml` | 5 | read (fetch) | State, members, single events (DC) |
+| `search.yaml` | 1 | read (maintenance) | Server search for unencrypted history (DC FabricSearch); merged results UI (ES) |
+| `space_hierarchy.yaml` | 1 | read (fetch) | Space graph and explorer (DC, ES UI) |
+| `sso_login_redirect.yaml` | 2 | browser navigation, never sent by the coordinator | `SSORedirectLocator` (FabricAPI) builds the URL for `ASWebAuthenticationSession` (ES) |
+| `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES) |
+| `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC) |
+| `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC); favourites and low priority (ES) |
+| `third_party_lookup.yaml` | 6 | read (fetch) | Directory protocol browser (ES); tested with an appservice registration served by `FixtureHTTP` |
+| `third_party_membership.yaml` | 1 | idempotentWrite (send) | Invite by email (DC intent, ES sheet); tuwunel rejects third-party invites (typed-error test) |
+| `threads_list.yaml` | 1 | read (pagination) | Threads panel (DC, ES UI) |
+| `to_device.yaml` | 1 | idempotentWrite (keys) | EI |
+| `typing.yaml` | 1 | idempotentWrite (send) | Best-effort typing (DC) from the composer (ES) |
+| `users.yaml` | 1 | read (fetch) | People search and invite sheet merged with local members (ES) |
+| `versions.yaml` | 1 | read (authentication during discovery, fetch afterwards) | Discovery, `ServerFactsJob` (ES) |
+| `voip.yaml` | 1 | read (fetch) | `TurnCredentialCache` (ES) |
+| `wellknown.yaml` | 1 | read (authentication) | Discovery (ES) |
+| `whoami.yaml` | 1 | read (authentication) | Post-login device confirmation (EI) |
+
+The four OAuth server endpoints (registration, token, revocation, device
+authorisation) are additional `Endpoint` types with absolute URLs from the
+persisted metadata (1.2.1).
+
+### 3.2 Modules
+
+| Module | ES component | Other owners |
+|--------|--------------|--------------|
+| `account_data.md` | Settings surfaces that edit account data | DC shared-document editor |
+| `admin.md` | Admin UI, `edge.adminModeration` | |
+| `content_repo.md` | `MediaLocator`, `MediaRepository`, `TransferSender`, `MediaPreparer`, thumbnails, previews, `SafeFileName` | DC upload steps |
+| `device_management.md` | Sessions UI, `edge.deviceManagement` | EI own device |
+| `dm.md` | New DM sheet, DM presentation | DC `m.direct` and DM detection |
+| `end_to_end_encryption.md` | Encrypted attachment I/O (1.5.6), shields, verification and recovery UI | EI everything else |
+| `event_annotations.md` | Reaction picker and rendering, byte-exact keys | DC aggregation |
+| `event_context.md` | Jump to event | DC |
+| `event_replacements.md` | Edit composer, lossless round trip | DC applies edits |
+| `guest_access.md` | Guest sign-in when the server allows guest registration; room settings | DC, EI |
+| `history_visibility.md` | Room settings; "history may be shared" indicator | DC, EI |
+| `ignore_users.md` | Ignore actions and hidden rendering | DC |
+| `image_packs.md` | Composer autocomplete and sticker picker from packs; inline `img` rendering | DC account and room data |
+| `instant_messaging.md` | `FabricRichText` (HTML subset, spoilers, maths fallback, captions), msgtype cells, Markdown shortcuts | DC content model |
+| `invite_permission.md` | Settings UI for `m.invite_permission_config` | DC enforcement in invites |
+| `mentions.md` | Composer pills and `m.mentions` | DC/PN highlight evaluation |
+| `moderation_policies.md` | Policy events rendered as state tiles | DC |
+| `mutual_rooms.md` | Profile "rooms in common" | |
+| `openid.md` | Endpoint only | |
+| `policy_servers.md` | Endpoint only | DC renders related state |
+| `presence.md` | Presence indicators, own presence setting | DC latest-value map |
+| `push.md` | Notification settings UI | PN evaluator and ledger, DC rules editor |
+| `read_markers.md` | Read-marker line, `AttentionFacts` publication | DC, PN `ReceiptGate` |
+| `receipts.md` | `AttentionFacts` publication, receipt summaries in rows | DC, PN `ReceiptGate` |
+| `recent_emoji.md` | Emoji picker ordering | DC account data |
+| `reference_relations.md` | Reference rendering | DC |
+| `report_content.md` | Report sheets, `edge.report` | |
+| `rich_replies.md` | Reply rendering, fallback stripping, reply composer (no fallbacks sent) | DC relation |
+| `room_previews.md` | Room preview UI | DC peeking |
+| `room_upgrades.md` | Tombstone banner, upgrade UI | DC |
+| `search.md` | Search UI | DC FabricSearch |
+| `secrets.md` | Recovery UI | EI |
+| `send_to_device.md` | | EI, DC |
+| `server_acls.md` | Room settings display | DC |
+| `server_notices.md` | Server notice room presentation | DC |
+| `spaces.md` | Spaces rail, explorer, child ordering display | DC space graph |
+| `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
+| `stickers.md` | Sticker cells and sending from image packs | DC send |
+| `tags.md` | Favourites and low-priority sections | DC |
+| `third_party_invites.md` | Invite-by-email sheet (identity server from discovery) | DC |
+| `third_party_networks.md` | Directory protocol browser | |
+| `threading.md` | Thread panel and thread composer | DC |
+| `typing_notifications.md` | Composer typing signals, fixed typing row | DC |
+| `voip_events.md` | FabricVoIP and FabricCallMedia (1.6) | DC sends, PN rings |
+
+---
+
+## 4. Test strategy
+
+### 4.1 Counterparts per component
+
+| Component | Counterpart (never Fabric against itself) | What the counterpart proves | Suite |
+|-----------|-------------------------------------------|-----------------------------|-------|
+| FabricAPI endpoints | tuwunel; spec YAML examples | Every served operation is exercised by at least one behaviour test per spec file against tuwunel (`<file>BehavesAgainstTuwunel`); unserved ones by spec-example decoding and typed-error tests | unit, integration |
+| `FailureClassifier` | fault proxy in front of tuwunel; tuwunel's media limiter | Real wire shapes: HTML 429 and 502, dropped and black-holed responses, refused connections, a genuine `M_LIMIT_EXCEEDED` with delay | unit (recorded outcomes), integration |
+| `RequestCoordinator` | fault proxy counters in front of tuwunel | Single flight, negative caching, breakers, pauses, epochs observed as request counts and timings on the wire | integration, system |
+| Sign-in, refresh, soft logout, UIA | tuwunel (password, short-lived tokens, strict reuse grace, UIA stages, native OAuth, device grant, SSO through a second instance); nio | tuwunel accepts or rejects each step; nio confirms the device ID and identity keys are unchanged after re-authentication | integration, system |
+| Media fetch, cache, decoding | tuwunel (authenticated media only, thumbnails, previews with `FixtureHTTP`), nio (plain and encrypted attachments) | Authenticated endpoints only; thumbnails at bucket sizes; nio-encrypted attachments decrypt and hash-verify; ImageIO decodes generated corpora | integration, interop, unit |
+| Media sending | tuwunel, nio, vodozemac oracle | nio downloads, decrypts and hashes Fabric's encrypted uploads; vodozemac oracle `attachment_decrypt` cross-checks; exactly one event after kills | interop |
+| Call signalling | nio (raw `m.call.*`, version variants), aiortc call peer | Spec-conformant events accepted by an independent caller and callee; glare converges; rejects and hangups end the other side | interop, system |
+| Call media | aiortc call peer | Two-way video with frame counters decoded on both sides, aiortc's tone received with audio level above zero, `recvOnly` answers (E7) | calls |
+| Ring decisions | tuwunel, nio, PN's `RecordingPresenter` | Rings, withdrawals and missed-call replacements exactly as committed state implies | system |
+| Rich text in | nio (sends the HTML corpus as real events) | Wire round trip; rendering goldens are spec-derived (weaker, 4.2) | integration, unit |
+| Rich text out, Markdown shortcuts, mentions | nio; the spec event schemas (jsonschema in the venv) | nio receives exactly the visible text, `m.mentions` and `matrix.to` links; content validates against the spec schema | interop |
+| Composer, focus, menus, accessibility | AppKit itself (in-process, E8, E9); nio for wire effects | Input methods through `NSTextInputClient`, the accessibility tree, the responder chain | ui |
+| Attention publication | AppKit itself (a real window, table and `AttentionPublisher` in-process) with PN's predicates and a `TestTimeSource` | `idleUserIsNotFocusedThroughRealPublisher`: the room is shown, input stops, the test clock advances 61 s with no event and no frame: the writer's predicate says not focused; a row inserted into the visible table yields `seen` 1 s later with no further frame (attack B2) | ui |
+| Localisation | the `en_US_POSIX` wire bytes (A18) | Requests byte-identical under `tr_TR`, `ar_EG`, `fa_IR` | locale |
+| Budgets | OS tools (`footprint`, `ps`, display link, signposts) | Measured, not self-reported, numbers | bench, gui |
+| Logging | `OSLogStore` with the audit bundle; the compiler | No secret or marker in any entry; wrappers fail to compile in a logger | system |
+
+### 4.2 Weaker oracles (labelled in each test's documentation comment)
+
+| Area | Why no counterpart can check it | Oracle used |
+|------|---------------------------------|-------------|
+| HTML rendering into a `RichDocument` | nio and tuwunel do not render | Goldens derived from the spec allowlist and HTML parsing rules, plus fuzzing for totality |
+| Download resume with `Range` | tuwunel has no `Range` support (E11) | The fault proxy's `serve_ranges` from its own buffer |
+| TURN relay | No TURN server among the counterparts | tuwunel issues real TURN credentials; tests assert fetch, TTL refresh, validation and the engine's ICE server configuration; relayed media is not tested |
+| Microphone and camera capture | Automated runs must not trigger TCC prompts (E5) | Opt-in `calls-mic` suite on a machine where the test bundle was granted access once; aiortc verifies received audio energy |
+| `ASWebAuthenticationSession` (S1) | It drives Safari and needs a click | Owner-run acceptance step in the `gui` checklist; the protocol itself is covered by `HeadlessBrowser` |
+| SwiftUI forms' accessibility | SwiftUI builds no accessibility tree in-process (E8) | Lint ES4; opt-in `ax` suite with an out-of-process `AXUIElement` client when the runner has Accessibility permission |
+| Localisation placeholders | No counterpart has Fabric's strings | Self-consistency against the base strings |
+| Coordinator internals (breaker transitions, epochs) | Internal state | Unit tests with a fake transport, confirmed end to end by proxy counters |
+
+### 4.3 Bundle and GUI acceptance (`scripts/test.sh gui`)
+
+| ID | Check |
+|----|-------|
+| S1 | OAuth sign-in against tuwunel (`oauth: .native`) completes through `ASWebAuthenticationSession` in the bundled app (owner clicks Continue); the device ID equals the one in the scope |
+| S2 | `Fabric --self-test webrtc` in the bundle creates an `RTCPeerConnectionFactory` and a peer connection (proves rpath and signing of `Contents/Frameworks/WebRTC.framework`) |
+| S3 | `Info.plist` keys of 1.12 present; no `OSLogPreferences` in the production bundle; icon present; `codesign --verify --deep --strict` passes; the agent bundle links no WebRTC |
+| S4 | `app.*` benchmarks (B1 to B6, B11, B13, B14) within budget |
+| S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
+
+### 4.4 Fault-injection tests
+
+| Test | Fault | Assertion |
+|------|-------|-----------|
+| A21 (backbone) | black-holed long poll 10 min, then 500, HTML 429, malformed JSON | restart after timeout + 15 s; nio's message within two polls after the fault clears |
+| `wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond` | stale connection (no reset) plus a synthetic wake | new `/sync` within 1 s |
+| A15, A19 (backbone) | response dropped after forwarding `/send`, `createRoom` | one event, one room |
+| A16 (backbone) and `mediaCreateRateLimitedByTuwunelHonoursRetryAfter` | HTML 429 every third request; real media-create limiter | no request of the paused class before the delay; other classes continue |
+| `offlineLaunchPastTokenLifetimeKeepsSessionAndDevice` | proxy refuses all connections at launch, token expired | cached UI, session kept; after reconnect one refresh and the same device |
+| `tokenEndpoint503Html502AndResetNeverEndSession` | token endpoint faults | session unchanged; refresh retried |
+| `killBetweenTokenResponseAndPersistNeverDeletesData` | SIGKILL at the crash point after the token response, grace 15 s and 0 | grace 15 s: continues; grace 0: `deviceRevoked`, store and Keychain bytes identical |
+| `throttledInitialSyncCompletesWithNoAbortedRequest` | 20 KB/s | no request aborted by Fabric while bytes flow |
+| `killDuringEncryptedVideoUploadSendsExactlyOnce` | 20 KB/s, 5% drops, SIGKILL at 30% | nio sees one event whose file decrypts and hashes correctly |
+| `fileAboveUploadLimitFailsBeforeAnyTransfer` | `max_request_size = 10 MiB`, 20 MiB file | immediate visible error; proxy sees no upload bytes |
+| `thumbnailAnswering500IsRequestedAtMostFiveTimesPerHour`, `imageLoadsAfterWakeWithoutReopeningRoom` | thumbnail 500, then recovery plus wake | at most 5 requests per hour; loads after wake |
+| `corruptedAttachmentShowsHashMismatch` | proxy flips a byte of an encrypted download | "file is corrupted" shown, no plaintext written |
+| `malformedMediaInfoCorpusRendersWithoutCrashAndKeepsAnchor` | nio corpus | no crash; integer thumbnail requests only; anchor unmoved |
+| `fuzzCorpusOf10000EventsRendersEveryRow` | injected poison events | every row renders; unsupported rows for invalid ones |
+| spec-minimum run | `profile("spec-minimum")` | the integration suite passes |
+| `skewedAgeLiveInviteRingsWithinBounds`, `oldInviteWithoutAgeDeliveredByPaginationNeverRings` | `skewed-age` profile (+70 s, −300 s), `unsigned.age` stripped | live invite rings 50 s and 60 s; paginated one never does |
+| `encryptedDmInviteRingsWithinSixSecondsDespiteHeldKeyAndPoisonEvent` | room key held 5 s, malformed event in the batch | ring within 6 s, lasting until the lifetime deadline |
+| `invitePlusHangupDeliveredTogetherNeverRings` | network blocked while nio invites and hangs up | no ring, one missed-call notification |
+| `networkDropDuringRingEndsAtLifetimeDeadline` | proxy refuses after the invite | ring withdrawn at the deadline |
+| `appKilledDuringCallLeavesNoSessionAfterRelaunch` | SIGKILL during a connected call with aiortc | relaunch shows no active session; aiortc observes ICE failure or Fabric's hangup after recovery |
+| `deadRemoteServerYieldsAtMostTwoKeyQueriesPerTenMinutes` | `failures` names one server, or is removed | bounded key queries |
+| `mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact` | 64 MB disk image filled | placeholder; store bytes unchanged; resumes after freeing space |
+| A18 (backbone) | locale runs | byte-identical requests |
+| `vpnRekeyEveryMinuteNeverRestartsFlowingDownload` | path flaps (interface change every 60 s) during a 5 MB catch-up at 20 KB/s and a 200 MB download | neither request is restarted; idle long polls are reissued at once |
+| `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` | byte-flipped `ui.sqlite` with background delivery off | the agent stays unregistered; the damaged file is renamed aside; drafts recoverable |
+
+---
+
+## 5. Interfaces needed from other subsystems
+
+### 5.1 From data-core (DC)
+
+| Interface | Shape | Used by |
+|-----------|-------|---------|
+| Repositories (readers) | `RoomListPage` (ordered, filtered pages), `TimelineWindow` (stable `TimelineItemID` that is the transaction ID for echoes and the event ID after, `ContentRevision` per item, explicit gap items with fill state, `ViewFreshness`), `RoomSummary`, `UnreadCounts` per room (`exact`/`atLeast`), `MemberNameIndex.prefix(_:limit:)`, `MentionNames` (user and room display names), `RoomEncryption`, member `Completeness`, gallery query by msgtype, search query and coverage, outgoing echo states with park reasons | view models, `PreviewPolicy`, badge, composer |
+| Commands ES submits | send (text as `RichDocument` serialised by ES, media with `MediaPlan`, relations), edit, react, redact, retry and cancel, mark read (public or private), typing (best effort), call signalling sends on `LaneKey.call`, membership, room creation and DM, state and alias changes, tags, ignore, push-rule edits, account-data edits, event-focused timeline and jump-to-date requests | composer, menus, call sessions |
+| Content model (FabricProtocol) | `DeclaredSize`, `DeclaredByteCount`, `DeclaredDuration`, `DeclaredMimeType` for media info and thumbnail info (1.5.5); `EncryptedFile` with `v`; `m.call.*` contents accepting `version` as string or number and invites without `party_id`; `m.mentions`; media captions | FabricMedia, FabricVoIP, item builders |
+| Media hooks | staged files of a successful send kept until imported or 10,000 commits later (20-data-core 16); `OutgoingMediaReader.stagedFile(for: MxcUri) -> Knowledge<StagedFile>` and `markImported(_:)` implemented by DC for the protocol declared in FabricMedia; redaction application writes durable redacted-media marks drained by ES's app-registered `edge.mediaEviction` job | MediaRepository |
+| Benchmarks | FabricBench scenario registration per owner folder; `SyntheticTimeline` seeding a store for app scenarios | 1.10 |
+| Test harness hand-over | the existing per-owner peer command folders and `CrashPoint` driver keep working after the harness moves to ES (6.1) | 1.13 |
+
+### 5.2 From e2ee-and-identity (EI)
+
+| Interface | Shape | Used by |
+|-----------|-------|---------|
+| `CredentialSource` (declared in FabricAPI) | `current(for:) -> CredentialRead` (EI 1.10: `token(AccessToken, CredentialGeneration)`, `unavailable(Unavailability)`, `notSignedIn(AccountStage)`); `tokenRejected(_:) -> CredentialRecovery` with cases `retry(with:)`, `waitForOwner`, `retryLater(NetworkFailure)`, `softLoggedOut`, `deviceRevoked`; `generationChanges(_:) -> AsyncStream<CredentialGeneration>` | coordinator (1.3.7) |
+| `TokenRefresher` behaviour | the order of 1.4.4 and EI 1.10: re-read, `inFlight` committed, refresh after a stable path, new pair and generation committed power-safe in the account store (no Keychain write), then first use; replay of an `inFlight` refresh first by the next owner; proactive refresh at half-life at a quiet moment; transient failures never end a session | C57, C58 |
+| Sign-in executor | runs the FabricAPI discovery outcomes, `AuthorizationAttempt`, device grant polling and UIA plans; persists `HomeserverProfile`, OAuth client registration per issuer, auth metadata | sign-in UI |
+| `WebAuthenticator` | `authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult`; `WebAuthRequest { url, completion }` with `WebAuthCompletion.callback(scheme:)` (OAuth, SSO) or `.userDismissal` (UIA fallback and `m.oauth` pages, which never redirect: closing the sheet is the completion and the caller resubmits); `WebAuthResult.callback(URL)` or `.dismissed` | `SystemWebAuthenticator` |
+| Attachment cipher (FabricCrypto, EI 1.29) | `AttachmentDecryptor` streaming over chunks, hashing ciphertext as it goes, with `finish()` reporting `.hashMatches` or a mismatch, and a memory sink as well as a staging-file sink; `AttachmentCipher` for DC's encrypt step | 1.5.6 |
+| Session facts | credential state, registry stage, soft-logout flag, restriction, logout journal progress, orphaned-store detection, bootstrap checklist | `SessionPresentation`, banners |
+| Breaker reports | per-server outcomes of `/keys/query` and `/keys/claim` through `RemoteServerBreakers.record(_:)`, and `admission(for:)` before batching | C51 |
+| UI models | trust and shield readers, verification state machines, SAS emoji table (generated, localised), recovery and backup progress | security UI |
+
+### 5.3 From process-and-notifications (PN)
+
+| Interface | Shape | Used by |
+|-----------|-------|---------|
+| `SystemEvents` | wake, sleep, path changes, session lock as an async stream, wired by the runtime into the coordinator (network epochs) and `AttentionPublisher` | 1.3.7, 1.8.12 |
+| Focus and attention | PN's `Mutex` source for the backbone's `AttentionFacts` (raw facts with instants, account included), carried into each account's `CommitContext` and PN's `ReceiptGateDriver` | ledger suppression, receipts (C5) |
+| Ring decisions and presentation | PN's ring decider over `CallStateReader` facts (`CallRecord`, `ActiveCallState`), Answer and Decline actions, deadlines, missed-call replacement, Decline submitting `m.call.reject` through a DC send command on the call lane | C106 |
+| Activation | `x-fabric-open:` URLs (PN's `ActivationURL` codec) delivered to `application(_:open:)`, decoded into `Destination` (account, room, event, thread, call action) | `Destination` |
+| Notification text | bodies from `PlainProjection(.notification)`, titles from `FabricStrings` with base fallback | C104 |
+| Health and lifecycle | startup states for the launch surface, `DeliveryHealth`, agent registration status and the actions that open System Settings | banners |
+| Log export | `LogExporter.export(to: URL) async throws(LogExportFailure) -> LogExportSummary` with progress | Export Logs… |
+| Bundle | the agent's launch plist and `Info.plist` content for `scripts/bundle.sh` | 1.12 |
+
+---
+
+## 6. Backbone issues and requested changes
+
+Every request below was decided in the integration revision and applied to the
+backbone in place.
+
+### 6.1 Ownership and file layout
+
+| # | Request | Decision |
+|---|---------|----------|
+| O1 | Test infrastructure ownership | Accepted: DC keeps the harness core, the FabricBench framework, `SyntheticTimeline` and `scripts/lint.sh`; ES owns `scripts/test.sh` and the `Calls/`, `Auth/`, `Media/` harness folders (backbone 1.1, 1.5, 10.1). |
+| O2 | Bundle assembly | Accepted: PN's `scripts/bundle.sh` sources ES's `scripts/bundle-app.sh`; one signing rule (backbone 1.4). |
+| O3 | Authentication split and one callback scheme | Accepted (1.4.1); EI's `fabric://sso` is replaced by the bundle-identifier scheme. |
+| O4 | `FabricStrings` target | Accepted (backbone 1.1, level 3). |
+| O5 | Document names | Accepted (backbone header). |
+| O6 | The receipt gate is PN's | Accepted (backbone 10.1); ES publishes `AttentionFacts` (1.8.12). |
+
+### 6.2 Flaws found and fixes
+
+| # | Flaw | Decision |
+|---|------|----------|
+| F-1 | Call signalling behind a parked room message | Accepted: `LaneKey.call(RoomId, CallID)` (backbone 4.3); the two lanes share the room's outbound session safely because `encrypt` takes the prepared session reference (EI 1.17, attack IC-06). |
+| F-2 | `CallState` inputs | Accepted: `membership`, `roomState` added (backbone 2.3). |
+| F-3 | `CredentialRecovery.retryLater`, `AuthenticationFailure.notSignedIn` | Accepted (backbone 5.1). |
+| F-4 | Focus without an account | Accepted, folded into `AttentionFacts` (`VisibleTimeline.account`, backbone 2.3). |
+| F-5 | Cache eviction is not destruction | Accepted (backbone 5.4). |
+| F-6 | TURN refresh is not an intent; ES intent kinds | Accepted (backbone 4.7). |
+| F-7 | `WebRTCCallEngine` on the main actor | Accepted as a declared exception (backbone 6.1). |
+| F-8 | FabricMedia needs FabricSQLite; `OutgoingMediaReader` | Accepted (backbone 1.1, 10.2). |
+
+### 6.3 Contract additions
+
+All applied: schema modules `edge` and `voip`; `LaneKey.call`; `CallState`
+inputs; the FabricAPI cases of F-3 plus `MatrixErrorKind.noMatrixBody` and
+`.oauth(OAuthErrorCode)`; `AttentionFacts` with the account; `FabricStrings`
+and FabricMedia's FabricSQLite edge; the framework lists per target (backbone
+1.1).
+
+### 6.4 Lint, allowlists and observability names
+
+All applied: ES1 to ES4 as backbone lint L14; the `SyntheticFrameSource.swift`
+island (backbone 1.6); the reveal-allowlist entries; the task roots; the
+`SignallingPayload` and `IceCredential` unloggable wrappers; the signposts
+(backbone 7.5).
