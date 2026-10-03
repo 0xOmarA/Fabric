@@ -1,0 +1,203 @@
+internal import FabricCore
+internal import FabricJSON
+package import FabricStore
+
+/// User-driven operations on intents: cancel, retry after a park or failure, and edit (backbone 4.4, DC 12.7).
+///
+/// The dividing line is persisted, never in memory (attack R2-INTEGRITY-09): a cancel or edit applies in place
+/// only while the kind's `editability` at the intent's current step is `.inPlace`, that is while no committed
+/// bytes of a request exist. Once bytes are frozen the operation reports `bytesFrozen` and the kind decides the
+/// compensating action (an `m.replace`, a redaction with consent). Every operation runs inside a fenced
+/// transaction, so it is serialised with the engine's own steps: an edit that commits first is what a freezing
+/// step reads, and a freeze that commits first turns the edit into `bytesFrozen`. Command handlers call these
+/// inside the import transaction; `IntentEngine` offers the same operations in their own transactions.
+package struct IntentControl: Sendable {
+    /// The registered kinds.
+    private let kinds: IntentKindRegistry
+
+    /// Control over the runtime's kinds.
+    package init(kinds: IntentKindRegistry) {
+        self.kinds = kinds
+    }
+
+    /// Cancels an intent that has no frozen bytes (a failed intent is always dismissed); its `mustSucceedFirst`
+    /// dependents park with `dependencyFailed`.
+    package func cancel(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> CancelOutcome {
+        guard case .found(let header) = try IntentRecords.header(of: id, in: txn) else {
+            return .noRow
+        }
+        guard case .known(let registered, _) = kinds.compatibility(of: header) else {
+            return .notThisBuild
+        }
+        switch header.state {
+        case .succeeded, .cancelled:
+            return .alreadySettled
+        case .awaitingObservation:
+            return .bytesFrozen
+        case .pending, .parked:
+            guard case .inPlace = registered.behaviour.editability(atStep: header.step) else {
+                return .bytesFrozen
+            }
+        case .failed:
+            break
+        }
+        try IntentWrites.delete(header, kinds: kinds, in: &txn)
+        return .cancelled
+    }
+
+    /// Puts a parked or failed intent back to pending with its attempts reset (the user's "retry").
+    package func reopen(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> ReopenOutcome {
+        guard case .found(let header) = try IntentRecords.header(of: id, in: txn) else {
+            return .noRow
+        }
+        guard case .known = kinds.compatibility(of: header) else {
+            return .notThisBuild
+        }
+        switch header.state {
+        case .pending, .awaitingObservation, .succeeded, .cancelled:
+            return .notWaitingForTheUser
+        case .failed:
+            if let holder = try txn.query(IntentLiveKeyQuery.holder, header.key.bytes).first,
+                holder != header.id.bytes
+            {
+                return .supersededBySuccessor(try Self.storedID(holder))
+            }
+        case .parked:
+            break
+        }
+        try txn.execute(IntentStateStatement.reopen, id.bytes, effect: IntentWrites.visibleEffect(header.lane))
+        return .reopened
+    }
+
+    /// Rewrites the payload of an intent that has no frozen bytes; the lane cannot change.
+    package func amend<Kind: IntentKind>(
+        _ id: IntentID, as kind: Kind.Type, in txn: inout WriteTransaction,
+        _ change: (Kind.Payload) -> Kind.Payload
+    ) throws(StoreFailure) -> AmendOutcome {
+        guard let loaded = try IntentRecords.load(id, in: txn) else {
+            return .noRow
+        }
+        let header = loaded.header
+        guard case .known(let registered, _) = kinds.compatibility(of: header), header.kind == Kind.id else {
+            return .notThisBuild
+        }
+        switch header.state {
+        case .succeeded, .cancelled, .failed:
+            return .alreadySettled
+        case .awaitingObservation:
+            return .bytesFrozen
+        case .pending, .parked:
+            guard case .inPlace = registered.behaviour.editability(atStep: header.step) else {
+                return .bytesFrozen
+            }
+        }
+        let current: Kind.Payload
+        do {
+            current = try Kind.decodePayload(loaded.state, version: header.payloadVersion)
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent.payload", defect: .undecodableJSON))
+        }
+        let edited = change(current)
+        guard
+            try registered.behaviour.lane(of: ErasedPayload(value: edited))
+                == registered.behaviour.lane(of: ErasedPayload(value: current))
+        else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "an edit of \(Kind.id) changed its lane"))
+        }
+        let sealed = try IntentWrites.seal(source: loaded.source, payload: edited.jsonValue(), for: id, in: txn)
+        try txn.execute(
+            IntentPayloadStatement.rewrite, Parameters(registered.versions.current.value, sealed, id.bytes),
+            effect: IntentWrites.visibleEffect(header.lane))
+        return .applied
+    }
+
+    /// Validates stored intent ID bytes.
+    private static func storedID(_ bytes: [UInt8]) throws(StoreFailure) -> IntentID {
+        do {
+            return try IntentID(bytes: bytes)
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent_id", defect: .outOfRange))
+        }
+    }
+}
+
+/// The engine's own transactions for the control operations; each wakes the loop afterwards.
+extension IntentEngine {
+    /// Cancels an intent (see `IntentControl.cancel`); handles of a cancelled intent resolve `cancelled`.
+    package func cancel(_ id: IntentID) async throws(StoreFailure) -> CancelOutcome {
+        let control = IntentControl(kinds: kinds)
+        beginControl(of: id)
+        defer { endControl(of: id) }
+        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context()) {
+            txn throws(StoreFailure) in try control.cancel(id, in: &txn)
+        }.value
+        if case .cancelled = outcome {
+            resolveCancelled(id)
+        }
+        return outcome
+    }
+
+    /// Reopens a parked or failed intent (see `IntentControl.reopen`).
+    package func reopen(_ id: IntentID) async throws(StoreFailure) -> ReopenOutcome {
+        let control = IntentControl(kinds: kinds)
+        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context()) {
+            txn throws(StoreFailure) in try control.reopen(id, in: &txn)
+        }.value
+        poke()
+        return outcome
+    }
+
+    /// Edits an intent's payload in place (see `IntentControl.amend`).
+    package func amend<Kind: IntentKind>(
+        _ id: IntentID, as kind: Kind.Type, _ change: @escaping @Sendable (Kind.Payload) -> Kind.Payload
+    ) async throws(StoreFailure) -> AmendOutcome {
+        let control = IntentControl(kinds: kinds)
+        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context()) {
+            txn throws(StoreFailure) in try control.amend(id, as: kind, in: &txn, change)
+        }.value
+        poke()
+        return outcome
+    }
+}
+
+/// What a cancel did.
+package enum CancelOutcome: Sendable, Equatable {
+    /// The intent was deleted.
+    case cancelled
+    /// Committed bytes exist and count as possibly delivered; the kind decides the compensating action.
+    case bytesFrozen
+    /// The intent already succeeded or was cancelled.
+    case alreadySettled
+    /// The row belongs to a newer build's kind, step or version; this build does not touch it.
+    case notThisBuild
+    /// No such intent.
+    case noRow
+}
+
+/// What a reopen did.
+package enum ReopenOutcome: Sendable, Equatable {
+    /// The intent is pending again with its attempts reset.
+    case reopened
+    /// A newer intent with the same key is live; the failed one stays as it is.
+    case supersededBySuccessor(IntentID)
+    /// The intent is not parked or failed.
+    case notWaitingForTheUser
+    /// The row belongs to a newer build; this build does not touch it.
+    case notThisBuild
+    /// No such intent.
+    case noRow
+}
+
+/// What an edit did.
+package enum AmendOutcome: Sendable, Equatable {
+    /// The payload was rewritten in place.
+    case applied
+    /// Committed bytes exist; the kind decides the compensating action (DC 12.7).
+    case bytesFrozen
+    /// The intent already succeeded, failed or was cancelled.
+    case alreadySettled
+    /// The row belongs to a newer build, or to another kind.
+    case notThisBuild
+    /// No such intent.
+    case noRow
+}

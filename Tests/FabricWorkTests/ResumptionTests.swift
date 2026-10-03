@@ -1,0 +1,100 @@
+import FabricCore
+import FabricStore
+import FabricWork
+import Testing
+
+/// Where interrupted remote steps resume (backbone 4.3 `Resumption`, 4.4; attacks R1-IC-07, R2-INTEGRITY-10;
+/// C32 engine part).
+struct ResumptionTests {
+    /// A shared-document PUT whose response was lost is never resent after a restart: the next owner rebases
+    /// from `fetchLatest`, finds its patch already in the latest copy (which another device has edited since)
+    /// and succeeds without a second PUT, so the other device's entry survives.
+    @Test func rebaseKindNeverResendsAfterRestart() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.putDocument, [.deliverAndDropResponse])
+        let clock = ManualClock()
+        let edit = newIntent(DocumentKind.self, DocumentPayload(patch: "X"))
+        let first = try EngineHarness(owner: try await fixture.owner(), server: server, time: .manual(clock))
+        _ = try await first.insert(edit)
+        let firstRun = first.startEngine()
+        try await eventually("the lost PUT recorded") { try await first.owner.header(edit.id).attempts == 1 }
+        await firstRun.stop()
+        await first.owner.release()
+        await server.editDocument("base,X,Y")
+        let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: .manual(clock))
+
+        // Act
+        let secondRun = second.startEngine()
+        try await eventually("the edit settles") { try await second.owner.header(edit.id) == .noRow }
+        await secondRun.stop()
+
+        // Assert
+        #expect(await server.requests(of: .putDocument).map(\.body) == ["base,X"])
+        #expect(await server.requests(of: .fetchDocument).count == 2)
+        #expect(await server.document == "base,X,Y")
+    }
+
+    /// A kind whose write resumes from its check step re-runs the check after a lost response: another device
+    /// changed the value meanwhile, so the check fails and the write is never sent again (attack
+    /// R2-INTEGRITY-10).
+    @Test func rebaseToCheckStepRerunsTheCheckAfterLostResponse() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.write, [.deliverAndDropResponse])
+        let clock = ManualClock()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: .manual(clock))
+        let write = newIntent(CheckedWriteKind.self, CheckedPayload(expected: "A", newValue: "B"))
+        _ = try await harness.insert(write)
+        let running = harness.startEngine()
+        try await eventually("the write rebased to its check after the lost response") {
+            let row = try await harness.owner.header(write.id)
+            return row.step == CheckedStep.check.rawValue && row.attempts == 1 && clock.sleeperCount == 1
+        }
+        await server.setCheckedValue("Z")
+
+        // Act
+        clock.advance(by: .seconds(2))
+        try await eventually("the intent fails its check") { try await harness.owner.header(write.id).state == .failed }
+        await running.stop()
+
+        // Assert
+        #expect(await server.requests.map(\.operation) == [.check, .write, .check])
+        let failed = try await harness.owner.header(write.id)
+        #expect(failed.terminalReason == .known(.rejected(try ErrorCode("M_CONFLICT"))))
+        #expect(await server.checkedValue == "Z")
+    }
+
+    /// Three sends queued offline survive their owner's end: the next owner sends all three once, in queue
+    /// order, with their original transaction IDs (C32 engine part).
+    @Test func offlineSendsSurviveOwnerChangeInOrderWithTheirTransactionIds() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        let room = try TestRooms.r()
+        let sends = (1...3).map { newIntent(SendKind.self, SendPayload(room: room, body: "message \($0)", txnId: .generate())) }
+        let offline = try EngineHarness(
+            owner: try await fixture.owner(), server: server, conditions: TestConditions(path: .unsatisfied))
+        for send in sends {
+            _ = try await offline.insert(send)
+        }
+        let offlineRun = offline.startEngine()
+        try await eventually("the head composed") {
+            try await offline.owner.header(sends[0].id).step == SendStep.freeze.rawValue
+        }
+        await offlineRun.stop()
+        await offline.owner.release()
+        let online = try EngineHarness(owner: try await fixture.owner(role: .host), server: server)
+
+        // Act
+        let onlineRun = online.startEngine()
+        try await eventually("three sends delivered") { await server.timeline.count == 3 }
+        await onlineRun.stop()
+
+        // Assert
+        #expect(await server.timeline == ["message 1", "message 2", "message 3"])
+        #expect(await server.requests(of: .send).map(\.key) == sends.map(\.payload.txnId.rawValue))
+    }
+}

@@ -1,0 +1,155 @@
+internal import FabricCore
+internal import FabricStore
+internal import os
+
+/// Failure handling of `StepRunner`: one `RetryPolicy.decide` per classified failure (backbone 4.6, B5).
+extension StepRunner {
+    /// Applies the decision for a remote step's failure.
+    ///
+    /// Attempts and the failure class are written in a bookkeeping transaction, together with the step to
+    /// resume at (the rebase step of a `.rebaseFrom` kind, so its frozen bytes are never resent); decisions that
+    /// change visible state (park, fail, success through `interpret`) are normal transactions (DC 5.3).
+    func handleFailure(
+        _ failure: RemoteFailure, plan: StepPlan, idempotency: RequestIdempotency, epoch: CredentialEpoch,
+        then action: RetryAction
+    ) async throws(StoreFailure) -> StepCompletion {
+        let failureClass: FailureClass
+        switch failure {
+        case .rejected(let code):
+            return try await interpret(code, plan: plan)
+        case .needsUser(let reason):
+            return try await settle(plan, .park(reason))
+        case .classified(.permanent):
+            return try await interpretWithoutCode(plan: plan)
+        case .classified(.needsUser):
+            return try await settle(plan, .park(.interactiveAuthRequired))
+        case .classified(let other):
+            failureClass = other
+        }
+        let header = plan.header
+        let attempt = (try? RetryAttempt(Int(header.attempts) + 1)) ?? .first
+        let decision = RetryPolicy.decide(
+            failureClass, profile: plan.kind.behaviour.profile, attempt: attempt, idempotency: idempotency,
+            jitter: jitter.next())
+        let resumeStep = resumeStep(for: plan, after: action)
+        Log.intents.info(
+            "intent \(header.id.description, privacy: .public) step \(header.step, privacy: .public) failed: \(failureClass.name.rawValue, privacy: .public)")
+        switch decision {
+        case .retry(let delay):
+            let counted: RetryAttempt? =
+                switch failureClass {
+                case .rateLimited: nil
+                default: attempt
+                }
+            return try await recordAttempt(
+                plan, count: counted, failure: failureClass, resumeAt: resumeStep, then: .retry(after: delay, then: action))
+        case .verifyThenRetry(let delay):
+            return try await recordAttempt(
+                plan, count: attempt, failure: failureClass, resumeAt: header.step,
+                then: .retry(after: delay, then: .verifyStep))
+        case .waitForConnectivity:
+            return try await recordAttempt(
+                plan, count: nil, failure: failureClass, resumeAt: resumeStep, then: .waitForPath(then: action))
+        case .waitForCredentials:
+            return try await recordAttempt(
+                plan, count: nil, failure: failureClass, resumeAt: resumeStep,
+                then: .waitForCredentials(after: epoch, then: action))
+        case .park(let cause):
+            return try await settle(plan, .park(Self.reason(for: cause)))
+        case .interpretRejection:
+            return try await interpretWithoutCode(plan: plan)
+        case .abandonOwnership:
+            return .ownershipLost
+        case .failAsLocalFault:
+            Log.intents.fault("intent \(header.id.description, privacy: .public) failed with a local fault")
+            return try await settle(plan, .failed(.localFault))
+        case .giveUp:
+            return try await settle(plan, .failed(.gaveUp))
+        }
+    }
+
+    /// Applies a terminal or parking transition in a guarded transaction.
+    func settle(_ plan: StepPlan, _ transition: StepTransition) async throws(StoreFailure) -> StepCompletion {
+        let kind = plan.kind
+        let applied = try await writeGuarded(plan) { loaded, txn throws(StoreFailure) in
+            try IntentWrites.apply(transition, to: loaded, kind: kind, kinds: kinds, in: &txn)
+        }
+        return completion(of: applied)
+    }
+
+    /// Storage trouble during a plan: fenced stops the engine, a Fabric bug fails the intent, an unwritable
+    /// store parks it, anything transient retries after the local backoff (backbone 5.2).
+    func storeTrouble(_ failure: StoreFailure, plan: StepPlan) async -> StepCompletion {
+        let header = plan.header
+        switch failure.failureClass(under: .salvageReadOnly) {
+        case .ownershipLost:
+            return .ownershipLost
+        case .localFault:
+            Log.intents.fault(
+                "intent \(header.id.description, privacy: .public) hit a local fault: \(String(describing: failure), privacy: .public)")
+            return (try? await settle(plan, .failed(.localFault))) ?? .localRetry
+        case .storageFatal:
+            return (try? await settle(plan, .park(.storageUnavailable))) ?? .localRetry
+        case .connectivity, .outcomeUnknown, .rateLimited, .serverTransient, .protocolViolation, .storageTransient,
+            .storageFull, .credentialsRejected, .sessionEnded, .needsUser, .permanent:
+            Log.intents.error(
+                "intent \(header.id.description, privacy: .public) waits for storage: \(String(describing: failure), privacy: .public)")
+            return .localRetry
+        }
+    }
+
+    /// `interpret` for a permanent failure that carried no code, read as `M_UNKNOWN`.
+    private func interpretWithoutCode(plan: StepPlan) async throws(StoreFailure) -> StepCompletion {
+        let code: ErrorCode
+        do {
+            code = try ErrorCode("M_UNKNOWN")
+        } catch {
+            return try await settle(plan, .failed(.localFault))
+        }
+        return try await interpret(code, plan: plan)
+    }
+
+    /// `interpret`: an effect that already exists succeeds, anything else fails with the code.
+    private func interpret(_ code: ErrorCode, plan: StepPlan) async throws(StoreFailure) -> StepCompletion {
+        switch plan.kind.behaviour.interpret(code, atStep: plan.header.step) {
+        case .alreadyDone: try await settle(plan, .succeeded)
+        case .failure: try await settle(plan, .failed(.rejected(code)))
+        }
+    }
+
+    /// Writes a failed attempt and returns the completion when the row was still as planned; `count` nil
+    /// leaves the attempt count as it is (backbone 4.6: no counting while the path is unsatisfied, for a
+    /// credential wait, or for a rate limit).
+    private func recordAttempt(
+        _ plan: StepPlan, count: RetryAttempt?, failure: FailureClass, resumeAt step: String,
+        then completion: StepCompletion
+    ) async throws(StoreFailure) -> StepCompletion {
+        let header = plan.header
+        let attempts = count.map { Int64($0.ordinal) } ?? header.attempts
+        let written = try await writeGuarded(plan) { loaded, txn throws(StoreFailure) in
+            try IntentWrites.recordAttempt(loaded.header, attempts: attempts, failure: failure, resumeAt: step, in: &txn)
+            return AppliedTransition.entered(step: step)
+        }
+        return written.completion(whenApplied: completion)
+    }
+
+    /// The step a failed action resumes at: a remote step's rebase step for `.rebaseFrom` kinds, otherwise the
+    /// step itself (a read-back keeps reading back at its own step).
+    private func resumeStep(for plan: StepPlan, after action: RetryAction) -> String {
+        let step = plan.header.step
+        switch (action, plan.kind.behaviour.resumption(ofStep: step)) {
+        case (.runStep, .rebaseFrom(let target)): return target
+        case (.runStep, .resendCommittedBytes), (.runStep, .none), (.verifyStep, _), (.readBackObservation, _):
+            return step
+        }
+    }
+
+    /// The park reason of a policy park.
+    private static func reason(for cause: ParkCause) -> ParkReason {
+        switch cause {
+        case .sessionEnded: .signedOut
+        case .needsUser: .interactiveAuthRequired
+        case .storageUnavailable: .storageUnavailable
+        }
+    }
+}

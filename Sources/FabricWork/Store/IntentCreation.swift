@@ -1,0 +1,177 @@
+package import FabricCore
+internal import FabricJSON
+package import FabricStore
+
+/// Creates intents inside a fenced transaction: command handlers at import, projections in a batch, and kinds
+/// that start other kinds (backbone 4.1, 4.2).
+///
+/// Creation is idempotent: a row with the same intent ID, or a live row (not failed or cancelled) with the same
+/// idempotency key, makes it a no-op that reports the existing row, so the same live work is never queued twice
+/// while a terminal row never blocks its successor (`intent_live_key`, attack R3-INTEGRITY-06).
+///
+/// ```swift
+/// let creator = IntentCreator(kinds: registry)
+/// let created = try creator.insert(NewIntent<SendKind>(command: imported, payload: payload), in: &txn)
+/// ```
+package struct IntentCreator: Sendable {
+    /// The registered kinds; only registered kinds can be created.
+    private let kinds: IntentKindRegistry
+
+    /// A creator over the runtime's registry.
+    package init(kinds: IntentKindRegistry) {
+        self.kinds = kinds
+    }
+
+    /// Inserts a new intent unless the same work is already live.
+    package func insert<Kind: IntentKind>(_ new: NewIntent<Kind>, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> IntentInsertion
+    {
+        guard let registered = kinds.kind(Kind.id) else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "intent kind \(Kind.id) is not registered"))
+        }
+        if case .found = try IntentRecords.header(of: new.id, in: txn) {
+            return .alreadyPresent(new.id)
+        }
+        if let holder = try txn.query(IntentLiveKeyQuery.holder, new.key.bytes).first {
+            return .alreadyLive(try Self.intentID(holder))
+        }
+        let lane = try registered.behaviour.lane(of: ErasedPayload(value: new.payload))
+        guard Kind.permittedLanes.contains(lane.kind) else {
+            throw .constraint(
+                ConstraintName(kind: .storeInvariant, detail: "intent kind \(Kind.id) used an undeclared lane"))
+        }
+        let position: Int64? =
+            switch lane {
+            case .independent: nil
+            case .serial(let key): try Self.tail(of: key.encoded, in: txn) + 1
+            }
+        let initialPark = try writeDependencies(new, in: &txn)
+        let sealed = try IntentWrites.seal(source: new.source, payload: new.payload.jsonValue(), for: new.id, in: txn)
+        let storedLane: StoredLane =
+            switch (lane.storedText, position) {
+            case (.some(let text), .some(let seq)): .serial(text: text, position: seq)
+            default: .independent
+            }
+        try txn.execute(
+            IntentInsertStatement.insert,
+            Parameters(
+                new.id.bytes, Kind.id.rawValue, new.key.bytes, lane.storedText, position,
+                initialPark.map { _ in IntentState.parked } ?? .pending, Kind.initialStep.rawValue,
+                registered.versions.current.value, sealed, initialPark.map { StoredReasonText.text($0.jsonValue()) },
+                new.trace),
+            effect: IntentWrites.visibleEffect(storedLane))
+        return .inserted(new.id)
+    }
+
+    /// Writes the dependency rows; returns the park reason when a `mustSucceedFirst` target already failed.
+    /// A target with no row has finished (succeeded and deleted, or cancelled) and needs no row, as does a
+    /// target that already completed what the dependency waits for.
+    private func writeDependencies<Kind: IntentKind>(_ new: NewIntent<Kind>, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> ParkReason?
+    {
+        let waits = try new.dependencies.map { dependency throws(StoreFailure) -> PendingDependency? in
+            guard case .found(let target) = try IntentRecords.header(of: dependency.target, in: txn) else {
+                return nil
+            }
+            switch (target.state, dependency.kind) {
+            case (.succeeded, _), (.cancelled, _), (.failed, .mustAttemptFirst):
+                return nil
+            case (.failed, .mustSucceedFirst), (.pending, _), (.awaitingObservation, _), (.parked, _):
+                return PendingDependency(dependency: dependency, targetState: target.state)
+            }
+        }.compactMap { $0 }
+        for wait in waits {
+            try txn.execute(
+                DependencyInsertStatement.insert,
+                Parameters(new.id.bytes, wait.dependency.target.bytes, wait.dependency.kind), effect: .bookkeeping)
+        }
+        return waits.first { $0.targetState == .failed }.map { ParkReason.dependencyFailed($0.dependency.target) }
+    }
+
+    /// The highest position in use in a lane.
+    private static func tail(of lane: String, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64 {
+        try txn.query(IntentLaneTailQuery.tail, lane).first ?? 0
+    }
+
+    /// Validates stored intent ID bytes.
+    private static func intentID(_ bytes: [UInt8]) throws(StoreFailure) -> IntentID {
+        do {
+            return try IntentID(bytes: bytes)
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent_id", defect: .outOfRange))
+        }
+    }
+}
+
+/// A new intent of one kind (backbone 4.2).
+package struct NewIntent<Kind: IntentKind>: Sendable {
+    /// The intent's identity.
+    package let id: IntentID
+    /// The first payload.
+    package let payload: Kind.Payload
+    /// The kind-scoped natural key.
+    package let key: IdempotencyKey
+    /// Where the intent comes from.
+    package let source: IntentSource
+    /// The intents it waits for.
+    package let dependencies: [IntentDependency]
+    /// The trace carried by its commits and requests.
+    package let trace: TraceID
+
+    /// A new intent from its parts.
+    package init(
+        id: IntentID, payload: Kind.Payload, key: IdempotencyKey, source: IntentSource,
+        dependencies: [IntentDependency], trace: TraceID
+    ) {
+        self.id = id
+        self.payload = payload
+        self.key = key
+        self.source = source
+        self.dependencies = dependencies
+        self.trace = trace
+    }
+
+    /// The intent a command handler creates for an imported command: it takes the command's ID and trace, keeps
+    /// its origin as the intent's source (backbone 4.3), and uses the command ID as its natural key unless the
+    /// kind coalesces by another key.
+    package init(
+        command: ImportedCommandContext, payload: Kind.Payload, key: IdempotencyKey? = nil,
+        dependencies: [IntentDependency] = []
+    ) {
+        self.init(
+            id: IntentID(command.id), payload: payload, key: key ?? IdempotencyKey(kind: Kind.id, command: command.id),
+            source: .command(command.origin), dependencies: dependencies, trace: command.trace)
+    }
+}
+
+/// One intent another waits for.
+package struct IntentDependency: Sendable, Hashable {
+    /// The intent waited for.
+    package let target: IntentID
+    /// How.
+    package let kind: DependencyKind
+
+    /// A dependency.
+    package init(target: IntentID, kind: DependencyKind) {
+        self.target = target
+        self.kind = kind
+    }
+}
+
+/// A dependency whose target still has to complete, with the target's state at creation.
+private struct PendingDependency {
+    /// The dependency.
+    let dependency: IntentDependency
+    /// The target's state.
+    let targetState: IntentState
+}
+
+/// What an insertion did.
+package enum IntentInsertion: Sendable, Equatable {
+    /// A new row with this ID.
+    case inserted(IntentID)
+    /// A row with this intent ID already exists; nothing was written.
+    case alreadyPresent(IntentID)
+    /// A live row holds the idempotency key; nothing was written.
+    case alreadyLive(IntentID)
+}

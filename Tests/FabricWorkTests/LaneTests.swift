@@ -1,0 +1,101 @@
+import FabricCore
+import FabricStore
+import FabricWork
+import Testing
+
+/// Lanes, the L13 registration check and the live idempotency key (backbone 4.2, 4.3; C54; attacks R1-IC-02,
+/// R3-INTEGRITY-06).
+struct LaneTests {
+    /// A kind that may park on the user cannot be registered with an automatic lane (the identity gate), so
+    /// nothing every outbound operation waits for can sit behind a dismissed prompt (R1-IC-02 part, lint L13).
+    @Test func mayParkKindOnAutomaticLaneFailsRegistration() throws {
+        // Arrange
+        var kinds = IntentKindRegistry()
+
+        // Act
+        let refusal = #expect(throws: IntentRegistrationError.self) {
+            try kinds.register(ParkingIdentityGateKind())
+        }
+
+        // Assert
+        #expect(refusal == .mayParkKindOnAutomaticLane(ParkingIdentityGateKind.id, .identityGate))
+        #expect(kinds.registeredKinds.isEmpty)
+    }
+
+    /// A parking kind confined to user-interactive lanes registers: the check refuses only automatic lanes.
+    @Test func mayParkKindOnUserInteractiveLaneRegisters() throws {
+        // Arrange
+        var kinds = IntentKindRegistry()
+
+        // Act
+        try kinds.register(PolicyKind())
+
+        // Assert
+        #expect(kinds.registeredKinds == [PolicyKind.id])
+    }
+
+    /// A parked head blocks its own room's lane only: the send queued behind it in room R never starts, while
+    /// the send in room S goes out (C54).
+    @Test func parkedHeadBlocksOnlyItsLane() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server)
+        let roomR = try TestRooms.r()
+        let roomS = try TestRooms.s()
+        let policy = newIntent(PolicyKind.self, RoomPayload(room: roomR))
+        let behind = newIntent(SendKind.self, SendPayload(room: roomR, body: "behind", txnId: .generate()))
+        let other = newIntent(SendKind.self, SendPayload(room: roomS, body: "other room", txnId: .generate()))
+        for insertion in [try await harness.insert(policy), try await harness.insert(behind), try await harness.insert(other)] {
+            #expect(insertion.isInserted)
+        }
+
+        // Act
+        let running = harness.startEngine()
+        try await eventually("the other room's send and the park") {
+            let parked = try await harness.owner.header(policy.id).state == .parked
+            return await server.timeline == ["other room"] && parked
+        }
+        await running.stop()
+
+        // Assert
+        let policyRow = try await harness.owner.header(policy.id)
+        #expect(policyRow.parkReason == .known(.blockedByPolicy))
+        let behindRow = try await harness.owner.header(behind.id)
+        #expect(behindRow.state == .pending)
+        #expect(behindRow.step == SendStep.compose.rawValue)
+        #expect(await server.requests(of: .send).map(\.body) == ["other room"])
+        #expect(try await harness.owner.header(other.id) == .noRow)
+    }
+
+    /// A failed intent keeps its row for display but no longer holds its idempotency key: while it was live a
+    /// duplicate was refused, and after it failed a successor with the same key is created and succeeds
+    /// (`intent_live_key`, attack R3-INTEGRITY-06).
+    @Test func failedIntentDoesNotBlockSuccessorWithSameKey() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.createRoom, [.reject("M_FORBIDDEN")])
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server)
+        let first = newIntent(CreateRoomKind.self, KeyPayload(key: "room-key"), key: "same")
+        let duplicate = newIntent(CreateRoomKind.self, KeyPayload(key: "room-key"), key: "same")
+        let successor = newIntent(CreateRoomKind.self, KeyPayload(key: "room-key"), key: "same")
+        _ = try await harness.insert(first)
+        let duplicateInsertion = try await harness.insert(duplicate)
+        let running = harness.startEngine()
+        try await eventually("the first creation fails") { try await harness.owner.header(first.id).state == .failed }
+
+        // Act
+        let successorInsertion = try await harness.insert(successor)
+        try await eventually("the successor succeeds") { try await harness.owner.header(successor.id) == .noRow }
+        await running.stop()
+
+        // Assert
+        #expect(duplicateInsertion == .alreadyLive(first.id))
+        #expect(successorInsertion == .inserted(successor.id))
+        let failed = try await harness.owner.header(first.id)
+        #expect(failed.terminalReason == .known(.rejected(try ErrorCode("M_FORBIDDEN"))))
+        #expect(await server.rooms == ["room-key"])
+        #expect(await server.requests(of: .createRoom).count == 2)
+    }
+}

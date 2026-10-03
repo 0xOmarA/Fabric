@@ -1,0 +1,193 @@
+internal import FabricCore
+internal import FabricJSON
+internal import FabricStore
+internal import os
+
+/// The writes of intent rows shared by creation, the engine and the control operations, so every state
+/// change keeps dependencies, watches and change-feed marks consistent (backbone 4.2, DC 5.1, 5.3).
+///
+/// Visible changes (state, park, failure, success, a new step) mark `outgoing` at the lane's room, or at the
+/// account for other lanes, because the outgoing list and "needs your attention" render from intent state;
+/// attempt counts, rebases and watches are bookkeeping no projection reads (DC 5.3).
+enum IntentWrites {
+    /// The change-feed marks of a visible change to an intent in `lane`.
+    static func visibleEffect(_ lane: StoredLane) -> StatementEffect {
+        .changes([.outgoing: [scope(of: lane)]])
+    }
+
+    /// Applies a step's transition to a loaded row and reports what the row became.
+    static func apply(
+        _ transition: StepTransition, to loaded: LoadedIntent, kind: RegisteredKind, kinds: IntentKindRegistry,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> AppliedTransition {
+        let header = loaded.header
+        switch transition {
+        case .next(let step, let payload):
+            try advance(header, source: loaded.source, step: step, payload: payload, state: .pending, kind: kind, in: &txn)
+            try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+            return .entered(step: step)
+        case .awaitObservation(let step, let payload, let watch):
+            try advance(
+                header, source: loaded.source, step: step, payload: payload, state: .awaitingObservation, kind: kind,
+                in: &txn)
+            try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+            try writeWatch(watch, for: header.id, in: &txn)
+            return .awaitingObservation
+        case .succeeded:
+            try succeed(header, retention: kind.behaviour.succeededRetention, in: &txn)
+            return .settled(.succeeded)
+        case .park(let reason):
+            if reason.waitsForUser, case .never = kind.behaviour.userParking {
+                Log.intents.fault(
+                    "intent \(header.id.description, privacy: .public) of a kind that never parks on the user parked for the user")
+            }
+            try park(header, reason: reason, in: &txn)
+            return .settled(.parked(reason))
+        case .failed(let reason):
+            try fail(header, reason: reason, kinds: kinds, in: &txn)
+            return .settled(.failed(reason))
+        }
+    }
+
+    /// Records success: deletes the row (or keeps it for display) and releases every dependent.
+    static func succeed(_ header: IntentHeader, retention: SucceededRetention, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        switch retention {
+        case .delete:
+            try txn.execute(IntentRowStatement.delete, header.id.bytes, effect: visibleEffect(header.lane))
+            try txn.execute(DependencyDeleteStatement.ofDependent, header.id.bytes, effect: .bookkeeping)
+        case .keepForDisplay:
+            try txn.execute(IntentStateStatement.succeeded, header.id.bytes, effect: visibleEffect(header.lane))
+        }
+        try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try txn.execute(DependencyDeleteStatement.onTarget, header.id.bytes, effect: .bookkeeping)
+    }
+
+    /// Parks an intent.
+    static func park(_ header: IntentHeader, reason: ParkReason, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(
+            IntentParkStatement.park, Parameters(StoredReasonText.text(reason.jsonValue()), header.id.bytes),
+            effect: visibleEffect(header.lane))
+        try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+    }
+
+    /// Fails an intent for good and parks its `mustSucceedFirst` dependents (DC 5.1).
+    static func fail(
+        _ header: IntentHeader, reason: TerminalReason, kinds: IntentKindRegistry, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        try txn.execute(
+            IntentFailStatement.fail, Parameters(StoredReasonText.text(reason.jsonValue()), header.id.bytes),
+            effect: visibleEffect(header.lane))
+        try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try parkDependents(of: header.id, kinds: kinds, in: &txn)
+    }
+
+    /// Deletes a cancelled intent and parks its `mustSucceedFirst` dependents (DC 5.1, 12.5).
+    static func delete(_ header: IntentHeader, kinds: IntentKindRegistry, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        try txn.execute(IntentRowStatement.delete, header.id.bytes, effect: visibleEffect(header.lane))
+        try txn.execute(DependencyDeleteStatement.ofDependent, header.id.bytes, effect: .bookkeeping)
+        try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try parkDependents(of: header.id, kinds: kinds, in: &txn)
+    }
+
+    /// Records a failed attempt: the attempt count, the failure class and the step the intent resumes at; one
+    /// attempt is now complete, so `mustAttemptFirst` dependents may run (C31).
+    static func recordAttempt(
+        _ header: IntentHeader, attempts: Int64, failure: FailureClass, resumeAt step: String,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        try txn.execute(
+            IntentAttemptStatement.record, Parameters(attempts, failure.name.rawValue, step, header.id.bytes),
+            effect: .bookkeeping)
+        try releaseAttemptDependents(of: header.id, in: &txn)
+    }
+
+    /// Lets `mustAttemptFirst` dependents of an intent run.
+    static func releaseAttemptDependents(of id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(
+            DependencyDeleteKindStatement.onTarget, Parameters(id.bytes, DependencyKind.mustAttemptFirst),
+            effect: .bookkeeping)
+    }
+
+    /// Parks every live `mustSucceedFirst` dependent of a failed or cancelled intent with `dependencyFailed`
+    /// and releases its `mustAttemptFirst` dependents. A dependent this build does not know is left as it is
+    /// (attack R3-INTEGRITY-10); the build that knows it sees the failed dependency.
+    static func parkDependents(of id: IntentID, kinds: IntentKindRegistry, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        for row in try txn.query(DependentsQuery.of, id.bytes) where row.kind == .mustSucceedFirst {
+            guard case .found(let dependent) = try IntentRecords.header(of: row.dependent, in: txn),
+                case .known = kinds.compatibility(of: dependent)
+            else {
+                continue
+            }
+            switch dependent.state {
+            case .pending, .awaitingObservation:
+                try park(dependent, reason: .dependencyFailed(id), in: &txn)
+            case .parked, .succeeded, .failed, .cancelled:
+                continue
+            }
+        }
+        try releaseAttemptDependents(of: id, in: &txn)
+    }
+
+    /// Seals a payload envelope for one intent's row.
+    static func seal(source: IntentSource, payload: JSONValue, for id: IntentID, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> SealedBlob
+    {
+        try txn.seal(
+            IntentEnvelope(source: source, state: payload).encoded(), column: WorkModule.payloadColumn, rowKey: id.bytes)
+    }
+
+    /// Moves a row to a new step and payload at the kind's current version.
+    private static func advance(
+        _ header: IntentHeader, source: IntentSource, step: String, payload: JSONValue, state: IntentState,
+        kind: RegisteredKind, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        let sealed = try seal(source: source, payload: payload, for: header.id, in: txn)
+        try txn.execute(
+            IntentAdvanceStatement.advance,
+            Parameters(state, step, kind.versions.current.value, sealed, header.id.bytes),
+            effect: visibleEffect(header.lane))
+    }
+
+    /// Writes the watch rows of an observation (`*` for every commit).
+    private static func writeWatch(_ watch: ObservationWatch, for id: IntentID, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        switch watch {
+        case .everyCommit:
+            try txn.execute(WatchStatement.insert, Parameters(id.bytes, "*", "*"), effect: .bookkeeping)
+        case .changes(let changes):
+            for change in changes {
+                try txn.execute(
+                    WatchStatement.insert,
+                    Parameters(id.bytes, change.scope.encoded, String(describing: change.kind)), effect: .bookkeeping)
+            }
+        }
+    }
+
+    /// The scope a lane's visible changes are marked at.
+    private static func scope(of lane: StoredLane) -> DirtyScope {
+        guard case .serial(let text, _) = lane, let key = try? LaneKey(encoded: text) else {
+            return .account
+        }
+        switch key {
+        case .room(let room), .call(let room, _): return .room(room)
+        case .sharedDocument, .accountSecurity, .identityGate, .signatureUploads: return .account
+        }
+    }
+}
+
+/// What a row became after a transition.
+enum AppliedTransition: Sendable, Equatable {
+    /// Pending at this step.
+    case entered(step: String)
+    /// Awaiting observation.
+    case awaitingObservation
+    /// Done, parked or failed.
+    case settled(IntentOutcome)
+}
