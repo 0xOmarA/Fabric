@@ -15,9 +15,15 @@ final class InFlightTable: Sendable {
     /// An empty table.
     init() {}
 
-    /// The shareable exchange of `key`, if one is in flight.
-    func shared(_ key: SingleFlightKey) -> Exchange? {
-        state.withLock { state in state.byKey[key].flatMap { state.exchanges[$0] } }
+    /// Joins the shareable exchange of `key`, if one is in flight and still takes callers; `nil` sends the
+    /// caller to start its own exchange. An exchange whose cancellation is decided stays listed until the
+    /// transport completes it, so the refusal is made by the exchange under its own lock, where it cannot
+    /// race the detach of its last caller.
+    func join(_ key: SingleFlightKey) -> ExchangeAttachment? {
+        let shared = state.withLock { state in state.byKey[key].flatMap { state.exchanges[$0] } }
+        return shared.flatMap { exchange in
+            exchange.join().map { ExchangeAttachment(exchange: exchange, ticket: $0) }
+        }
     }
 
     /// Adds an exchange, shareable under `key` when given.
@@ -53,6 +59,14 @@ final class InFlightTable: Sendable {
             return state.lastID
         }
     }
+}
+
+/// A caller attached to an exchange: the exchange and the ticket that names the caller in it.
+struct ExchangeAttachment: Sendable {
+    /// The exchange.
+    let exchange: Exchange
+    /// The caller's ticket, for `Exchange.outcome(for:)` and `Exchange.detach(_:)`.
+    let ticket: Int
 }
 
 /// The identity of a shareable read: scope, operation, encoded path and canonical query, and the SHA-256 of

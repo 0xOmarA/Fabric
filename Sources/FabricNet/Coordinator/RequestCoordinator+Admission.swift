@@ -6,19 +6,20 @@ extension RequestCoordinator {
     /// Waits until `request` passes the connectivity gate, the stable-path hold, its operation's pause and its
     /// remote server's breaker, then answers it from the negative cache when a remembered failure covers it.
     /// Throws `.cancelled` when the caller is cancelled while waiting, and `.connectivity(.noPath)` at once
-    /// for requests that must not wait offline.
-    func admit(_ request: PreparedRequest) async throws(NetworkFailure) {
+    /// for requests that must not wait offline. Returns how the request passed its breaker, which the
+    /// exchange it starts reports with its outcome.
+    func admit(_ request: PreparedRequest) async throws(NetworkFailure) -> BreakerClearance {
         while true {
             guard !Task.isCancelled else {
                 throw .cancelled
             }
             let generation = signal.generation
             switch gate(request, now: clock.now) {
-            case .admitted:
+            case .admitted(let clearance):
                 if let key = request.negativeKey, let cached = negativeCache.cachedFailure(for: key, now: clock.now) {
                     throw cached
                 }
-                return
+                return clearance
             case .fail(let failure):
                 throw failure
             case .wait(let until):
@@ -49,10 +50,11 @@ extension RequestCoordinator {
         }
         switch request.options.dependency {
         case .homeserverOnly:
-            return .admitted
+            return .admitted(.homeserverOnly)
         case .remoteServer(let server):
             switch breakers.admission(for: server) {
-            case .admitted, .probe: return .admitted
+            case .admitted: return .admitted(.remoteServer(server, .regular))
+            case .probe: return .admitted(.remoteServer(server, .probe))
             case .blocked(let until): return .wait(until: until)
             }
         }
@@ -76,10 +78,19 @@ extension RequestCoordinator {
     static let stablePathHold: Duration = .seconds(5)
 }
 
+/// How an admitted request passed the remote-server breaker, kept with the exchange it starts so the outcome
+/// of that exchange reaches the breaker once, with the pass it was admitted on (ES 1.3.5).
+enum BreakerClearance: Sendable {
+    /// The request depends on the homeserver only; no breaker hears its outcome.
+    case homeserverOnly
+    /// The request depends on the server and passed its breaker as a regular request or as the probe.
+    case remoteServer(ServerName, BreakerPass)
+}
+
 /// What the gates say about a request now.
 private enum GateVerdict {
-    /// Every gate is open.
-    case admitted
+    /// Every gate is open; the request passed the breaker as described.
+    case admitted(BreakerClearance)
     /// The request fails at once.
     case fail(NetworkFailure)
     /// The request waits for a state change, or until the instant when one is known.

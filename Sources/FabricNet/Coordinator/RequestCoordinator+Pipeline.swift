@@ -43,8 +43,9 @@ extension RequestCoordinator: RequestSender {
             value = try await Self.decodeAnswer(E.self, answer.response)
         } catch {
             let failure = NetworkFailure.protocolViolation(error)
-            if let key = request.negativeKey {
-                negativeCache.record(.failed(failure), for: key, now: clock.now)
+            switch (answer.duty, request.negativeKey) {
+            case (.records, .some(let key)): negativeCache.record(.failed(failure), for: key, now: clock.now)
+            case (.records, .none), (.logsOnly, _): break
             }
             throw failure
         }
@@ -59,16 +60,17 @@ extension RequestCoordinator: RequestSender {
         let homeserver = try await homeserver(of: request.scope)
         var credentialAttempt = CredentialAttempt.first
         while true {
-            try await admit(request)
+            let breaker = try await admit(request)
             let authorization = try await authorization(for: request)
-            let wire = try await exchange(request, on: homeserver, authorization: authorization, attempt: attempt)
+            let wire = try await exchange(
+                request, on: homeserver, authorization: authorization, attempt: attempt, breaker: breaker)
             let verdict = FailureClassifier.classify(
                 wire.outcome,
                 context: ClassificationContext(effect: request.effect, authorization: authorization.used, family: request.family))
             record(verdict, of: request, on: homeserver, wire: wire)
             switch verdict {
             case .success(let response):
-                return SuccessAnswer(response: response, trace: wire.trace)
+                return SuccessAnswer(response: response, trace: wire.trace, duty: wire.duty)
             case .failure(.authentication(.tokenRejected(let generation, let softLogout))):
                 guard case .account(let account) = request.scope else {
                     throw .authentication(.tokenRejected(generation: generation, softLogout: softLogout))
@@ -82,8 +84,19 @@ extension RequestCoordinator: RequestSender {
         }
     }
 
-    /// Updates connectivity, breakers, the negative cache and pauses from a verdict, and logs the request.
+    /// Logs the request and, when this caller holds its exchange's recording duty, applies the verdict to
+    /// connectivity, breakers, the negative cache and pauses: once per wire exchange however many callers
+    /// single flight joined to it (ES 1.3.5, C51).
     private func record(_ verdict: Classified, of request: PreparedRequest, on homeserver: HomeserverURL, wire: WireResult) {
+        switch wire.duty {
+        case .records: apply(verdict, of: request, on: homeserver, wire: wire)
+        case .logsOnly: break
+        }
+        RequestLog.completed(request, verdict: verdict, wire: wire)
+    }
+
+    /// Updates connectivity, breakers, the negative cache and pauses from the verdict of one exchange.
+    private func apply(_ verdict: Classified, of request: PreparedRequest, on homeserver: HomeserverURL, wire: WireResult) {
         let now = clock.now
         let failure: NetworkFailure? =
             switch verdict {
@@ -91,8 +104,8 @@ extension RequestCoordinator: RequestSender {
             case .failure(let failure): failure
             }
         recordConnectivity(wire.outcome, failure: failure, request: request, homeserver: homeserver)
-        if case .remoteServer(let server) = request.options.dependency, let result = Self.remoteResult(of: failure) {
-            breakers.record(RemoteServerOutcome(server: server, result: result))
+        if case .remoteServer(let server, let pass) = wire.breaker, let result = Self.remoteResult(of: failure) {
+            breakers.record(RemoteServerOutcome(server: server, result: result, pass: pass))
             signal.notify()
         }
         if let key = request.negativeKey {
@@ -111,7 +124,6 @@ extension RequestCoordinator: RequestSender {
                 )
             }
         }
-        RequestLog.completed(request, verdict: verdict, wire: wire)
     }
 
     /// Feeds the connectivity model: answers from the homeserver prove reachability, connectivity failures
@@ -192,6 +204,8 @@ struct SuccessAnswer: Sendable {
     let response: TransportResponse
     /// The exchange's trace.
     let trace: RequestTrace
+    /// Whether this caller records the exchange's effects, which a decoding failure of the body adds to.
+    let duty: OutcomeDuty
 }
 
 /// Connectivity case names for logs.

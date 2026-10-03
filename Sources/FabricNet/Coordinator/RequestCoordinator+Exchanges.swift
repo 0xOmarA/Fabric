@@ -6,9 +6,11 @@ import Foundation
 /// slot, start the exchange, and wait for it under its deadlines.
 extension RequestCoordinator {
     /// Runs one exchange of `request` with `authorization` as attempt `attempt`, returning what happened on
-    /// the wire and how long it took.
+    /// the wire, how long it took and whether this caller records it. `breaker` is how the request passed
+    /// admission; an exchange the request starts keeps it for the record of its outcome.
     func exchange(
-        _ request: PreparedRequest, on homeserver: HomeserverURL, authorization: GrantedAuthorization, attempt: Int
+        _ request: PreparedRequest, on homeserver: HomeserverURL, authorization: GrantedAuthorization, attempt: Int,
+        breaker: BreakerClearance
     ) async throws(NetworkFailure) -> WireResult {
         let url: URL
         do {
@@ -17,8 +19,8 @@ extension RequestCoordinator {
             throw .localFault(.unbuildableRequest(error))
         }
         let trace = RequestTrace(id: request.options.trace, attempt: attempt)
-        if case .singleFlight(let key) = request.sharing, let shared = inFlight.shared(key) {
-            return await wait(on: shared, joined: .joined)
+        if case .singleFlight(let key) = request.sharing, let joined = inFlight.join(key) {
+            return await wait(on: joined, role: .joined)
         }
         let grant: SlotGrant
         do {
@@ -30,21 +32,22 @@ extension RequestCoordinator {
             slots.release(grant)
             throw .cancelled
         }
-        if case .singleFlight(let key) = request.sharing, let shared = inFlight.shared(key) {
+        if case .singleFlight(let key) = request.sharing, let joined = inFlight.join(key) {
             slots.release(grant)
-            return await wait(on: shared, joined: .joined)
+            return await wait(on: joined, role: .joined)
         }
-        let exchange = start(request, url: url, authorization: authorization, trace: trace, grant: grant)
-        return await wait(on: exchange, joined: .leader)
+        let exchange = start(request, url: url, authorization: authorization, trace: trace, grant: grant, breaker: breaker)
+        return await wait(on: ExchangeAttachment(exchange: exchange, ticket: exchange.attach()), role: .leader)
     }
 
     /// Creates, registers and starts the exchange of `request`.
     private func start(
-        _ request: PreparedRequest, url: URL, authorization: GrantedAuthorization, trace: RequestTrace, grant: SlotGrant
+        _ request: PreparedRequest, url: URL, authorization: GrantedAuthorization, trace: RequestTrace, grant: SlotGrant,
+        breaker: BreakerClearance
     ) -> Exchange {
         let facts = ExchangeFacts(
             scope: request.scope, operation: request.operation, rateClass: request.rateClass, effect: request.effect,
-            profile: request.profile, epoch: epoch, trace: trace, transfer: request.transfer)
+            profile: request.profile, epoch: epoch, trace: trace, transfer: request.transfer, breaker: breaker)
         let table = inFlight
         let slots = slots
         let signpost = Signposts.begin(request.transfer == nil ? .netRequest : .netTransfer)
@@ -68,21 +71,22 @@ extension RequestCoordinator {
         return exchange
     }
 
-    /// Waits for `exchange` under its deadline watch.
-    private func wait(on exchange: Exchange, joined: ExchangeRole) async -> WireResult {
-        let ticket = exchange.attach()
-        let outcome = await Self.outcome(of: exchange, ticket: ticket)
+    /// Waits for the attached exchange under its deadline watch.
+    private func wait(on attachment: ExchangeAttachment, role: ExchangeRole) async -> WireResult {
+        let exchange = attachment.exchange
+        let received = await Self.outcome(of: attachment)
         let activity = exchange.activity
         return WireResult(
-            outcome: outcome, role: joined, duration: activity.startedAt.duration(to: clock.now),
-            receivedBytes: activity.receivedBytes, trace: exchange.facts.trace)
+            outcome: received.outcome, role: role, duty: received.duty, breaker: exchange.facts.breaker,
+            duration: activity.startedAt.duration(to: clock.now), receivedBytes: activity.receivedBytes,
+            trace: exchange.facts.trace)
     }
 
-    /// Waits for the outcome of `exchange` while its deadline watch runs beside it as a child task; leaving
-    /// the scope cancels the watch.
-    private static func outcome(of exchange: Exchange, ticket: Int) async -> TransportOutcome {
-        async let _ = exchange.watchDeadlines()
-        return await exchange.outcome(for: ticket)
+    /// Waits for the outcome of the attached exchange while its deadline watch runs beside it as a child
+    /// task; leaving the scope cancels the watch.
+    private static func outcome(of attachment: ExchangeAttachment) async -> CallerOutcome {
+        async let _ = attachment.exchange.watchDeadlines()
+        return await attachment.exchange.outcome(for: attachment.ticket)
     }
 
     /// The request headers other than `Authorization`.
@@ -119,6 +123,10 @@ struct WireResult: Sendable {
     let outcome: TransportOutcome
     /// Whether this caller started the exchange or joined it.
     let role: ExchangeRole
+    /// Whether this caller records the exchange's effects; one caller per exchange does.
+    let duty: OutcomeDuty
+    /// How the request that started the exchange passed its breaker.
+    let breaker: BreakerClearance
     /// From the exchange's start to its end.
     let duration: Duration
     /// Response body bytes.

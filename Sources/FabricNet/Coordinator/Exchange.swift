@@ -6,9 +6,12 @@ internal import Synchronization
 ///
 /// The exchange outlives any one caller: each caller attaches, waits and may detach; the exchange is
 /// cancelled only when its last caller detaches, by a network epoch or a yield while it has no response
-/// byte, or by its own first-byte or idle deadline. It records when bytes arrive, which is all the deadline
-/// watch and the epoch rule need, and reports counts to the progress board. When the transport completes it,
-/// `settled` runs once, from whatever thread completed it, to return the slot and leave the in-flight table.
+/// byte, or by its own first-byte or idle deadline. Once its cancellation is decided it takes no new caller,
+/// so a read arriving in that window starts an exchange of its own instead of inheriting a cancellation it
+/// never asked for. It records when bytes arrive, which is all the deadline watch and the epoch rule need,
+/// and reports counts to the progress board. When the transport completes it, `settled` runs once, from
+/// whatever thread completed it, to return the slot and leave the in-flight table; the first caller to
+/// receive the settled outcome is the one that records its effects (`OutcomeDuty`).
 final class Exchange: TransportObserver, Sendable {
     /// The identity in the in-flight table.
     let id: Int
@@ -50,25 +53,34 @@ final class Exchange: TransportObserver, Sendable {
         }
     }
 
-    /// A new caller; its ticket names it in `outcome` and `detach`.
+    /// The caller that started the exchange; its ticket names it in `outcome` and `detach`. The starter is
+    /// always attached, even when an epoch cancelled the exchange before it got here, so it learns why.
     func attach() -> Int {
+        state.withLock { state in state.issueTicket() }
+    }
+
+    /// A caller joining through single flight, or `nil` when the exchange's cancellation is already decided
+    /// (its last caller left, an epoch, a yield or a deadline), so the caller must start its own exchange.
+    func join() -> Int? {
         state.withLock { state in
-            state.nextTicket += 1
-            state.attached.insert(state.nextTicket)
-            return state.nextTicket
+            guard state.cancellation == nil else {
+                return nil
+            }
+            return state.issueTicket()
         }
     }
 
-    /// Waits for the outcome; the caller's cancellation detaches it and answers `.cancelledByFabric(.caller)`.
-    func outcome(for ticket: Int) async -> TransportOutcome {
+    /// Waits for the outcome; the caller's cancellation detaches it and answers `.cancelledByFabric(.caller)`
+    /// with nothing to record.
+    func outcome(for ticket: Int) async -> CallerOutcome {
         await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<TransportOutcome, Never>) in
-                let immediate = state.withLock { state -> TransportOutcome? in
+            await withCheckedContinuation { (continuation: CheckedContinuation<CallerOutcome, Never>) in
+                let immediate = state.withLock { state -> CallerOutcome? in
                     if let outcome = state.outcome {
-                        return outcome
+                        return CallerOutcome(outcome: outcome, duty: state.claimDuty())
                     }
                     guard state.attached.contains(ticket) else {
-                        return .cancelledByFabric(.caller)
+                        return CallerOutcome(outcome: .cancelledByFabric(.caller), duty: .logsOnly)
                     }
                     state.waiters[ticket] = continuation
                     return nil
@@ -93,7 +105,7 @@ final class Exchange: TransportObserver, Sendable {
             state.cancellation = .caller
             return DetachEffects(waiter: waiter, handle: state.handle)
         }
-        effects.waiter?.resume(returning: .cancelledByFabric(.caller))
+        effects.waiter?.resume(returning: CallerOutcome(outcome: .cancelledByFabric(.caller), duty: .logsOnly))
         effects.handle?.cancel()
     }
 
@@ -207,9 +219,11 @@ final class Exchange: TransportObserver, Sendable {
             let outcome = Self.outcome(of: completion, cancellation: state.cancellation)
             state.outcome = outcome
             state.handle = nil
-            let waiters = Array(state.waiters.values)
+            let waiters = state.waiters.values.map { waiter in
+                SettledWaiter(continuation: waiter, outcome: CallerOutcome(outcome: outcome, duty: state.claimDuty()))
+            }
             state.waiters = [:]
-            return Settlement(outcome: outcome, waiters: waiters, receivedBytes: state.receivedBytes)
+            return Settlement(waiters: waiters, receivedBytes: state.receivedBytes)
         }
         guard let settlement else {
             return
@@ -217,7 +231,7 @@ final class Exchange: TransportObserver, Sendable {
         board.recordReceived(settlement.receivedBytes, trace: facts.trace, publication: .final)
         board.endReceived(trace: facts.trace.id)
         settled(self)
-        settlement.waiters.forEach { $0.resume(returning: settlement.outcome) }
+        settlement.waiters.forEach { $0.continuation.resume(returning: $0.outcome) }
     }
 
     /// The outcome a completion stands for, given why Fabric cancelled the exchange, if it did.
@@ -244,7 +258,7 @@ private struct ExchangeState {
     /// Attached callers.
     var attached: Set<Int> = []
     /// Callers waiting for the outcome.
-    var waiters: [Int: CheckedContinuation<TransportOutcome, Never>] = [:]
+    var waiters: [Int: CheckedContinuation<CallerOutcome, Never>] = [:]
     /// The last ticket issued.
     var nextTicket = 0
     /// Why Fabric is cancelling it, once decided.
@@ -259,17 +273,45 @@ private struct ExchangeState {
     var lastByteAt: NetInstant?
     /// Response body bytes so far.
     var receivedBytes = 0
+    /// Whether a caller already took the duty of recording the settled outcome.
+    var duty = DutyClaim.unclaimed
 
     /// A state starting at `startedAt`.
     init(startedAt: NetInstant) {
         self.startedAt = startedAt
     }
+
+    /// Attaches a new caller and returns its ticket.
+    mutating func issueTicket() -> Int {
+        nextTicket += 1
+        attached.insert(nextTicket)
+        return nextTicket
+    }
+
+    /// The duty of a caller receiving the settled outcome: the first one records, every later one logs.
+    mutating func claimDuty() -> OutcomeDuty {
+        switch duty {
+        case .unclaimed:
+            duty = .claimed
+            return .records
+        case .claimed:
+            return .logsOnly
+        }
+    }
+}
+
+/// Whether the settled outcome's recording duty has been handed out.
+private enum DutyClaim {
+    /// No caller has received the settled outcome yet.
+    case unclaimed
+    /// One caller received it and records its effects.
+    case claimed
 }
 
 /// What a detach must do outside the lock.
 private struct DetachEffects {
     /// The caller's continuation to answer.
-    let waiter: CheckedContinuation<TransportOutcome, Never>?
+    let waiter: CheckedContinuation<CallerOutcome, Never>?
     /// The handle to cancel when the last caller left.
     let handle: (any TransportHandle)?
 }
@@ -284,10 +326,16 @@ private enum CancelDecision {
 
 /// What completion hands out.
 private struct Settlement {
-    /// The outcome.
-    let outcome: TransportOutcome
-    /// The callers to resume.
-    let waiters: [CheckedContinuation<TransportOutcome, Never>]
+    /// The callers to resume, each with its duty.
+    let waiters: [SettledWaiter]
     /// The final received count.
     let receivedBytes: Int
+}
+
+/// A waiting caller and what it receives at settlement.
+private struct SettledWaiter {
+    /// The caller's continuation.
+    let continuation: CheckedContinuation<CallerOutcome, Never>
+    /// The outcome with this caller's duty.
+    let outcome: CallerOutcome
 }

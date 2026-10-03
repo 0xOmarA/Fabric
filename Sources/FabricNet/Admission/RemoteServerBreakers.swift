@@ -7,18 +7,22 @@ internal import os
 /// Three consecutive `.connectivity`, `.serverUnavailable` or `.outcomeUnknown` failures of requests that
 /// depend on a server open its breaker for 30 s × 2^level (at most 1 h); when the period ends one probe is
 /// admitted, whose success closes the breaker and whose failure reopens it one level higher; a network epoch
-/// moves every open breaker to half-open. The coordinator asks before every request with a
-/// `RemoteDependency.remoteServer`, and EI asks `admission(for:)` before putting a server's users into a
-/// `/keys/query` or `/keys/claim` batch and reports the per-server `failures` through `record(_:)`, so a dead
-/// server never turns key queries into a loop.
+/// moves every open breaker to half-open. Only the probe's failure moves the level: requests admitted while
+/// the breaker was closed that fail after it opened are late news of the same outage and change nothing,
+/// which is why every outcome carries the `BreakerPass` its request was admitted with. The coordinator asks
+/// before every request with a `RemoteDependency.remoteServer` and records once per wire exchange, and EI
+/// asks `admission(for:)` before putting a server's users into a `/keys/query` or `/keys/claim` batch and
+/// reports the per-server `failures` through `record(_:)` with the admission's `pass`, so a dead server
+/// never turns key queries into a loop.
 ///
 /// A `Mutex`-guarded class rather than actor state: EI calls it synchronously while it builds a batch, and
 /// the coordinator records outcomes from wherever classification runs.
 ///
 /// ```swift
-/// switch coordinator.breakers.admission(for: server) {
-/// case .admitted, .probe: include(server)
-/// case .blocked: skip(server)
+/// let admission = coordinator.breakers.admission(for: server)
+/// if let pass = admission.pass {
+///     let failed = try await queryKeys(including: server)
+///     coordinator.breakers.record(RemoteServerOutcome(server: server, result: failed ? .failed : .succeeded, pass: pass))
 /// }
 /// ```
 package final class RemoteServerBreakers: Sendable {
@@ -67,16 +71,23 @@ package final class RemoteServerBreakers: Sendable {
     }
 
     /// Records the outcome of a request (or of a server's entry in a key batch) that depended on a server.
+    ///
+    /// A failure of a request that was not the probe leaves an open or half-open breaker as it is (its
+    /// probe deadline included); a success from any request closes it.
     package func record(_ outcome: RemoteServerOutcome) {
         let now = clock.now
         let opened = states.withLock { states -> BreakerOpening? in
             let current = states[outcome.server]?.state ?? .closed(consecutiveFailures: 0)
-            let next = Self.transition(current, on: outcome.result, now: now)
-            states[outcome.server] = BreakerEntry(state: next, probeDeadline: nil)
-            guard case .open(let until, let level) = next, !Self.isOpen(current) else {
+            switch Self.transition(current, on: outcome.result, pass: outcome.pass, now: now) {
+            case .unchanged:
                 return nil
+            case .moved(let next):
+                states[outcome.server] = BreakerEntry(state: next, probeDeadline: nil)
+                guard case .open(let until, let level) = next, !Self.isOpen(current) else {
+                    return nil
+                }
+                return BreakerOpening(period: now.duration(to: until), level: level)
             }
-            return BreakerOpening(period: now.duration(to: until), level: level)
         }
         if let opened {
             Signposts.emit(.netBreakerOpened)
@@ -103,17 +114,24 @@ package final class RemoteServerBreakers: Sendable {
         states.withLock { $0[server]?.state ?? .closed(consecutiveFailures: 0) }
     }
 
-    /// The next state of a breaker after a result.
-    private static func transition(_ state: BreakerState, on result: RemoteResult, now: NetInstant) -> BreakerState {
-        switch (state, result) {
-        case (_, .succeeded):
-            return .closed(consecutiveFailures: 0)
-        case (.closed(let failures), .failed):
+    /// What a result does to a breaker. In an open breaker even a probe's failure changes nothing: the
+    /// breaker already reopened, so the failure comes from a probe that was given up as lost and replaced.
+    private static func transition(
+        _ state: BreakerState, on result: RemoteResult, pass: BreakerPass, now: NetInstant
+    ) -> BreakerTransition {
+        switch (state, result, pass) {
+        case (_, .succeeded, _):
+            return .moved(.closed(consecutiveFailures: 0))
+        case (.closed(let failures), .failed, _):
             let count = failures + 1
-            return count >= failuresToOpen ? .open(until: now.advanced(by: period(level: 0)), level: 0) : .closed(consecutiveFailures: count)
-        case (.halfOpen(let level), .failed), (.open(_, let level), .failed):
+            return .moved(
+                count >= failuresToOpen
+                    ? .open(until: now.advanced(by: period(level: 0)), level: 0) : .closed(consecutiveFailures: count))
+        case (.halfOpen(let level), .failed, .probe):
             let next = min(level + 1, 16)
-            return .open(until: now.advanced(by: period(level: next)), level: next)
+            return .moved(.open(until: now.advanced(by: period(level: next)), level: next))
+        case (.halfOpen, .failed, .regular), (.open, .failed, .regular), (.open, .failed, .probe):
+            return .unchanged
         }
     }
 
@@ -151,17 +169,41 @@ package enum BreakerAdmission: Sendable, Equatable {
     case blocked(until: NetInstant)
 }
 
+extension BreakerAdmission {
+    /// The pass to report with the outcome of what this admission let through; `nil` when it blocked, so
+    /// there is nothing to report.
+    package var pass: BreakerPass? {
+        switch self {
+        case .admitted: .regular
+        case .probe: .probe
+        case .blocked: nil
+        }
+    }
+}
+
+/// How a request got past its server's breaker, reported back with its outcome so the breaker can tell
+/// the probe's verdict from the late failures of requests admitted before it opened (ES 1.3.5).
+package enum BreakerPass: Sendable, Hashable {
+    /// Admitted by a closed breaker; its failure counts towards opening, never towards the level.
+    case regular
+    /// Admitted as the single probe of an expired open breaker; its failure reopens one level higher.
+    case probe
+}
+
 /// The outcome of a request that depended on a remote server.
 package struct RemoteServerOutcome: Sendable, Hashable {
     /// The server.
     package let server: ServerName
     /// What happened.
     package let result: RemoteResult
+    /// How the request was admitted; only a probe's failure reopens an open breaker at a higher level.
+    package let pass: BreakerPass
 
-    /// An outcome for `server`.
-    package init(server: ServerName, result: RemoteResult) {
+    /// An outcome for `server` of a request admitted with `pass` (the `BreakerAdmission.pass` it received).
+    package init(server: ServerName, result: RemoteResult, pass: BreakerPass) {
         self.server = server
         self.result = result
+        self.pass = pass
     }
 }
 
@@ -179,6 +221,14 @@ private struct BreakerEntry: Sendable {
     let state: BreakerState
     /// When a half-open breaker's admitted probe counts as lost; `nil` when no probe is outstanding.
     let probeDeadline: NetInstant?
+}
+
+/// What one recorded result does to a breaker.
+private enum BreakerTransition {
+    /// The breaker stays exactly as it is, outstanding probe included.
+    case unchanged
+    /// The breaker takes this state, and any outstanding probe is settled.
+    case moved(BreakerState)
 }
 
 /// The facts of a breaker that just opened, for its log line.

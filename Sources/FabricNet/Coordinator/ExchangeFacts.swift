@@ -19,6 +19,9 @@ struct ExchangeFacts: Sendable {
     let trace: RequestTrace
     /// The transfer it reports progress for, if it is one.
     let transfer: TransferTarget?
+    /// How the request that started it passed its remote server's breaker; the exchange's one recorded
+    /// outcome goes to that breaker with this pass, whoever of the joined callers records it.
+    let breaker: BreakerClearance
 }
 
 /// The transfer an exchange moves.
@@ -27,6 +30,27 @@ struct TransferTarget: Sendable {
     let id: TransferID
     /// The size when known.
     let expected: Knowledge<Int64>
+}
+
+/// What one caller of an exchange receives: the outcome, and whether this caller is the one that applies it.
+struct CallerOutcome: Sendable {
+    /// The exchange's outcome, or `.cancelledByFabric(.caller)` for a caller that detached.
+    let outcome: TransportOutcome
+    /// Whether this caller feeds the outcome to connectivity, breakers, the negative cache and pauses.
+    let duty: OutcomeDuty
+}
+
+/// Whether a caller applies its exchange's outcome to the admission state (ES 1.3.5).
+///
+/// Single flight joins many callers to one wire exchange, and the exchange is one piece of evidence: three
+/// callers of one 503 are one failure for the breaker, one backoff step for the negative cache and one
+/// connectivity failure. Exactly one caller that receives the settled outcome records it; a caller that
+/// detached first has seen no outcome and records nothing.
+enum OutcomeDuty: Sendable, Equatable {
+    /// This caller records the outcome's effects and logs its request.
+    case records
+    /// This caller only logs its request.
+    case logsOnly
 }
 
 /// Why Fabric cancels an exchange.

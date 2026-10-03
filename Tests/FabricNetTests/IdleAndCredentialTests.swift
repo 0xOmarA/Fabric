@@ -75,6 +75,7 @@ struct IdleAndCredentialTests {
             try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
         }
         await fixture.transport.next().respond(status: 401, body: #"{"errcode":"M_UNKNOWN_TOKEN","soft_logout":true}"#)
+        await fixture.credentials.waitForRejections(atLeast: 1)
         await settle()
         let sentWhileWaiting = fixture.transport.requests.count
 
@@ -117,7 +118,7 @@ struct IdleAndCredentialTests {
     /// the request sends nothing and reads the credentials a bounded number of times instead of
     /// re-subscribing and re-reading in a loop; the unlock makes the same generation readable again and the
     /// request goes out exactly once with that token (ES 1.3.9, C56, C99).
-    @Test func lockedKeychainWithReplayingSourceNeverSpinsAndUnlockAtSameGenerationSendsOnce() async throws {
+    @Test func lockedSealingKeyWithReplayingSourceNeverSpinsAndUnlockAtSameGenerationSendsOnce() async throws {
         // Arrange
         let credentials = ScriptedCredentials(subscription: .replaysLastGeneration)
         let fixture = try CoordinatorFixture(credentials: credentials)
@@ -125,7 +126,7 @@ struct IdleAndCredentialTests {
         async let read = outcome { () throws(NetworkFailure) in
             try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
         }
-        await settle()
+        await credentials.waitForReads(atLeast: 2)
         let readsWhileLocked = credentials.reads
         await settle(turns: 2_000)
         let readsAfterWaiting = credentials.reads

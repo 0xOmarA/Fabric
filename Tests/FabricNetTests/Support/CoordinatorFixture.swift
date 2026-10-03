@@ -19,13 +19,15 @@ struct CoordinatorFixture: Sendable {
     /// Its homeserver.
     let homeserver: HomeserverURL
 
-    /// A fixture reading tokens from `credentials` whose transport answers through `responder`.
+    /// A fixture reading tokens from `credentials` whose transport answers through `responder` and completes
+    /// cancellations as `cancellation` says.
     init(
         credentials: ScriptedCredentials = ScriptedCredentials(),
+        cancellation: CancellationTiming = .atOnce,
         responder: @escaping @Sendable (TransportRequest) -> ScriptedReply? = { _ in nil }
     ) throws {
         clock = ManualClock()
-        transport = ScriptedTransport(responder: responder)
+        transport = ScriptedTransport(cancellation: cancellation, responder: responder)
         self.credentials = credentials
         account = try AccountKey("0123456789abcdef0123456789abcdef")
         homeserver = try HomeserverURL(validating: "https://matrix.fabric.test")
@@ -129,6 +131,23 @@ final class ScriptedCredentials: CredentialSource, Sendable {
     /// How many times `current(for:)` was called.
     var reads: Int {
         state.withLock { $0.reads }
+    }
+
+    /// Waits until at least `count` rejections were reported, giving up after a bounded number of turns. The
+    /// coordinator subscribes to generation changes before it reports a rejection, so once a rejection is
+    /// seen a credential change can no longer be missed.
+    func waitForRejections(atLeast count: Int) async {
+        for _ in 0..<100_000 where rejections.count < count {
+            await Task.yield()
+        }
+    }
+
+    /// Waits until `current(for:)` was called at least `count` times, giving up after a bounded number of
+    /// turns.
+    func waitForReads(atLeast count: Int) async {
+        for _ in 0..<100_000 where reads < count {
+            await Task.yield()
+        }
     }
 }
 

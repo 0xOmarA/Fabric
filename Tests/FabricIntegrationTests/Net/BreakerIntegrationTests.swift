@@ -124,12 +124,8 @@ struct KeyTracker: Sendable {
         var batches: [KeyBatch] = []
         for _ in 0..<ticks {
             let minute = Int(fixture.clocks.continuous.now.offset.components.seconds / 60)
-            let admitted: Bool =
-                switch fixture.coordinator.breakers.admission(for: dead) {
-                case .admitted, .probe: true
-                case .blocked: false
-                }
-            let users = [fixture.alice.userID.rawValue] + (admitted ? [deadUser] : [])
+            let pass = fixture.coordinator.breakers.admission(for: dead).pass
+            let users = [fixture.alice.userID.rawValue] + (pass == nil ? [] : [deadUser])
             let query = QueryKeys(
                 request: QueryKeysRequest(deviceKeys: JSONMap(Dictionary(uniqueKeysWithValues: users.map { (JSONKey($0), [String]()) }))))
             let answer = await netOutcome { () throws(NetworkFailure) in
@@ -137,12 +133,12 @@ struct KeyTracker: Sendable {
             }
             let response = try answer.get().value
             let deadFailed = response.failures?.entries[JSONKey(dead.rawValue)] != nil
-            if admitted {
-                fixture.coordinator.breakers.record(RemoteServerOutcome(server: dead, result: deadFailed ? .failed : .succeeded))
+            if let pass {
+                fixture.coordinator.breakers.record(RemoteServerOutcome(server: dead, result: deadFailed ? .failed : .succeeded, pass: pass))
             }
             batches.append(
                 KeyBatch(
-                    minute: minute, includedDead: admitted, deadFailed: deadFailed, liveUserQueried: users.contains(fixture.alice.userID.rawValue)))
+                    minute: minute, includedDead: pass != nil, deadFailed: deadFailed, liveUserQueried: users.contains(fixture.alice.userID.rawValue)))
             fixture.clocks.advanceAwake(by: .seconds(30))
         }
         return batches
