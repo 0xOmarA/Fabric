@@ -19,6 +19,9 @@ struct LatestEventScanTests {
         try await far.fixture.deliver([.redaction("r", of: "b", sender: SummaryFixture.bob)], in: far.room)
         try await near.fixture.deliver([.redaction("r", of: "b", sender: SummaryFixture.bob)], in: near.room)
         let farAfterRedaction = try await far.fixture.summary(far.room)
+        let farFullSelection = try await far.fixture.read { [plaintexts = far.fixture.plaintexts, room = far.room] snapshot throws(StoreFailure) in
+            try LatestEvent.select(room: room, ownUser: SummaryFixture.me, plaintext: plaintexts, words: SummaryFixture.words, in: snapshot)
+        }
         let nearAfterRedaction = try await near.fixture.summary(near.room)
         let farChunks = try await far.fixture.drainScans()
         let nearChunks = try await near.fixture.drainScans()
@@ -28,6 +31,8 @@ struct LatestEventScanTests {
         // Assert
         #expect(farAfterRedaction?.latest == LatestItemRecord.none)
         #expect(farAfterRedaction?.preview == SummaryPreview.none)
+        #expect(farFullSelection.latest == .event(EventID.make("a")))
+        #expect(farFullSelection.preview == .text(UserText("first")))
         #expect(farChunks == 1)
         #expect(farAfterScan?.latest == .event(EventID.make("a")))
         #expect(farAfterScan?.preview == .text(UserText("first")))
