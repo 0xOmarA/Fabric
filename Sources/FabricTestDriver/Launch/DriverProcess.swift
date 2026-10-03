@@ -38,7 +38,7 @@ enum DriverProcess {
         let bundleURL = Bundle.main.bundleURL
         let channel = DriverChannel(
             folder: folder,
-            executor: CommandExecutor(bundleURL: bundleURL, journal: SettingsJournal(bundleURL: bundleURL)))
+            executor: CommandExecutor(bundleURL: bundleURL, journal: .machineWide))
         do {
             try channel.start()
         } catch {

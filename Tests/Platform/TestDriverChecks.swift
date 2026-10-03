@@ -82,6 +82,22 @@ import Testing
         #expect(status.pid == driver.status.pid)
     }
 
+    /// Every driver launch reports the one machine-wide settings journal (`PlatformState.journal`, under Application
+    /// Support), never a file inside a checkout, so a run in any worktree or clone sees what a crashed run elsewhere
+    /// left changed and deleting `build/` cannot lose it; `scripts/test.sh` refuses a driver that reports another file.
+    @Test func driverJournalsSettingsInTheMachineWideFileOutsideTheCheckout() throws {
+        // Arrange
+        let expected = PlatformState.journal.path(percentEncoded: false)
+        let checkout = Repository.root.standardizedFileURL.path(percentEncoded: false)
+
+        // Act
+        let status = try driver.currentStatus()
+
+        // Assert
+        #expect(status.journalPath == expected)
+        #expect(!status.journalPath.hasPrefix(checkout))
+    }
+
     /// The programmatic presence sources need no grant: Finder is one regular process (an app-switcher entry) that
     /// LaunchServices types as Foreground; its Dock tile is counted with the grant and reported as not observable
     /// without it.

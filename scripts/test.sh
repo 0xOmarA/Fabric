@@ -23,6 +23,9 @@
 #                go through build/Fabric Test Driver.app (scripts/bundle-test-driver.sh, PN 4.2), which needs a
 #                one-time Accessibility grant; without it the run stops before any test with the exact step.
 #                Settings it changes are restored; a setting that cannot be restored fails the run, naming it.
+#                Those settings belong to the whole Mac, so the settings journal, PN-M8's once-per-machine record
+#                and a run lock live in ~/Library/Application Support/Fabric Test Driver/, and a second platform
+#                run (any worktree or clone) is refused while the lock's run is alive.
 #                Every recorded fact and each check's pass, fail or skip end up in
 #                <run>/platform-facts/summary.json and build/platform-facts-summary.json
 #   gui          the bundled app and app benchmarks; needs the owner at the machine
@@ -128,7 +131,58 @@ export FABRIC_REPO_ROOT="$REPO_ROOT" FABRIC_TUWUNEL FABRIC_PYTHON FABRIC_RUN_DIR
 # pid once it said hello.
 DRIVER_CHANNEL=""
 DRIVER_PID=""
-DRIVER_JOURNAL="$REPO_ROOT/build/Fabric Test Driver.journal.jsonl"
+
+# The platform suite's machine-wide state (Tests/Platform/Support/PlatformState.swift): the driver's settings
+# journal, PN-M8's record and the run lock, a symbolic link whose target is the pid of the runner that holds it.
+# Focus, Login Items and notification settings belong to the Mac, not to a checkout, so none of these may live
+# under build/, which every worktree and clone has its own copy of.
+PLATFORM_STATE="$HOME/Library/Application Support/Fabric Test Driver"
+DRIVER_JOURNAL="$PLATFORM_STATE/settings-journal.jsonl"
+PLATFORM_LOCK="$PLATFORM_STATE/platform-run.lock"
+PLATFORM_RECORD="$PLATFORM_STATE/platform-facts-PN-M8.json"
+PLATFORM_LOCKED=0
+
+# platform_lock: takes the machine-wide run lock for this runner ($$) or refuses the run, naming the live run that
+# holds it. A lock whose runner is dead (a crashed or killed run) is moved aside and taken over; the move is checked,
+# so a lock another run took in the meantime is put back instead of removed.
+platform_lock() {
+    local attempt holder aside="$PLATFORM_LOCK.stale-$$"
+    mkdir -p "$PLATFORM_STATE" || fail "cannot create $PLATFORM_STATE"
+    for attempt in 1 2 3; do
+        if ln -s "$$" "$PLATFORM_LOCK" 2>/dev/null; then
+            PLATFORM_LOCKED=1
+            export FABRIC_PLATFORM_LOCK_HOLDER="$$"
+            return 0
+        fi
+        holder="$(readlink "$PLATFORM_LOCK" 2>/dev/null)" || continue
+        if [[ "$holder" =~ ^[0-9]+$ ]] && kill -0 "$holder" 2>/dev/null; then
+            fail "another platform run holds $PLATFORM_LOCK (pid $holder: $(ps -o command= -p "$holder" 2>/dev/null))." \
+                "The settings it changes belong to the whole Mac, so only one platform run at a time; wait for it to end," \
+                "or delete the lock if that process is no platform run"
+        fi
+        if mv "$PLATFORM_LOCK" "$aside" 2>/dev/null; then
+            if [[ "$(readlink "$aside" 2>/dev/null)" == "$holder" ]]; then
+                rm -f "$aside"
+                echo "test.sh: NOTICE took over the platform run lock of pid $holder, which is no longer running" >&2
+            else
+                mv -n "$aside" "$PLATFORM_LOCK" 2>/dev/null || rm -f "$aside"
+            fi
+        fi
+    done
+    fail "cannot take the platform run lock $PLATFORM_LOCK"
+}
+
+# platform_unlock: releases the run lock if this runner holds it; fails, loudly, when the lock no longer names it.
+platform_unlock() {
+    [[ $PLATFORM_LOCKED -eq 1 ]] || return 0
+    PLATFORM_LOCKED=0
+    if [[ "$(readlink "$PLATFORM_LOCK" 2>/dev/null)" == "$$" ]]; then
+        rm -f "$PLATFORM_LOCK"
+        return 0
+    fi
+    echo "test.sh: FAILURE the platform run lock $PLATFORM_LOCK no longer names this run (pid $$)" >&2
+    return 1
+}
 
 # driver_await ID SECONDS: prints the driver's response line with ID once it appears; fails after SECONDS, or at
 # once when the driver that said hello has exited.
@@ -197,11 +251,30 @@ driver_restore() {
     return 1
 }
 
-# driver_start: assembles and starts the driver, refuses the run with the owner's one-time step when it is not
-# trusted for Accessibility, restores whatever an earlier run left changed (refusing the run, with every setting
-# named, when that is impossible), and exports the channel for the tests.
+# driver_journal_failures HELLO: names, as failures, every setting the hello status still lists in the journal (or
+# why the journal cannot be read); used when the driver cannot restore them, so they are never passed over silently.
+driver_journal_failures() {
+    jq -r --arg file "$DRIVER_JOURNAL" '.result.status.report.journal
+        | if has("entries") then
+            .entries.settings[]
+            | "test.sh: FAILURE a setting an earlier run changed stays changed and cannot be restored without the grant: \(tojson)"
+          else
+            "test.sh: FAILURE the settings journal \($file) cannot be read: \(.unreadable.reason)"
+          end' <<<"$1" >&2
+    if ! jq -e '.result.status.report.journal.entries.settings | length == 0' <<<"$1" >/dev/null 2>&1; then
+        echo "test.sh: they stay journaled in $DRIVER_JOURNAL; the first run with the grant restores them before any check," \
+            "or put each back in System Settings or Control Center and delete its line there" >&2
+    fi
+}
+
+# driver_start: takes the machine-wide run lock (before the bundle is replaced, so a second run of the same checkout
+# never deletes the running driver), assembles and starts the driver, refuses a driver that journals anywhere but
+# beside the lock, refuses the run with the owner's one-time step (and every setting an earlier run left changed)
+# when it is not trusted for Accessibility, restores whatever an earlier run left changed (refusing the run, with
+# every setting named, when that is impossible), and exports the channel for the tests.
 driver_start() {
-    local app hello trust
+    local app hello trust journal
+    platform_lock
     app="$("$SCRIPT_DIR/bundle-test-driver.sh" --scratch-path "$REPO_ROOT/build/platform-swiftpm" | tail -n 1)" \
         || fail "the test driver could not be assembled (scripts/bundle-test-driver.sh)"
     DRIVER_CHANNEL="$FABRIC_RUN_DIR/driver"
@@ -215,7 +288,13 @@ driver_start() {
     fi
     DRIVER_PID="$(jq -r '.result.status.report.pid' <<<"$hello")"
     trust="$(jq -r '.result.status.report.accessibility' <<<"$hello")"
+    journal="$(jq -r '.result.status.report.journalPath' <<<"$hello")"
+    if [[ "$journal" != "$DRIVER_JOURNAL" ]]; then
+        driver_quit
+        fail "the test driver journals settings in $journal, not in $DRIVER_JOURNAL beside the run lock"
+    fi
     if [[ "$trust" != granted ]]; then
+        driver_journal_failures "$hello"
         driver_quit
         fail "Accessibility is not granted to the test driver, so the platform suite cannot run unattended. $(jq -r '.result.status.report.instruction' <<<"$hello") Then run scripts/test.sh platform --opt-in again."
     fi
@@ -226,13 +305,15 @@ driver_start() {
     export FABRIC_TEST_DRIVER_CHANNEL="$DRIVER_CHANNEL"
 }
 
-# driver_stop: restores every setting the tests changed and quits the driver (runs after the suite and on every
-# exit); fails when a setting stays changed.
+# driver_stop: restores every setting the tests changed, quits the driver and only then releases the run lock (runs
+# after the suite and on every exit); fails when a setting stays changed.
 driver_stop() {
     local status=0
-    [[ -n "$DRIVER_CHANNEL" ]] || return 0
-    driver_restore || status=1
-    driver_quit
+    if [[ -n "$DRIVER_CHANNEL" ]]; then
+        driver_restore || status=1
+        driver_quit
+    fi
+    platform_unlock || status=1
     return $status
 }
 
@@ -259,10 +340,10 @@ PYTHON
 # platform_summary STATUS RESTORE: merges every recorded platform fact into <run>/platform-facts/summary.json
 # (one key per check; `_run` with the outcome and whether the final restore was complete; `_checks` with each
 # test's pass, fail or skip from the xunit report) and copies it to build/platform-facts-summary.json. PN-M8 runs
-# once per machine, so its record under build/ stands in for it when this run skipped it.
+# once per machine, so its machine-wide record stands in for it when this run skipped it.
 platform_summary() {
     local facts="$FABRIC_RUN_DIR/platform-facts" outcome=passed file checks
-    local xunit="$FABRIC_RUN_DIR/platform-xunit-swift-testing.xml" once="$REPO_ROOT/build/platform-facts-PN-M8.json"
+    local xunit="$FABRIC_RUN_DIR/platform-xunit-swift-testing.xml" once="$PLATFORM_RECORD"
     [[ "$1" -eq 0 ]] || outcome=failed
     mkdir -p "$facts" || return 1
     if [[ -f "$xunit" ]]; then

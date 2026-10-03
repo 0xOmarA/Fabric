@@ -208,6 +208,8 @@ struct DriverStatus: Codable, Equatable {
     let instruction: String
     /// The driver's bundle folder.
     let bundlePath: String
+    /// The machine-wide settings journal file, so the runner can check it is the one its lock covers and name it.
+    let journalPath: String
     /// The settings journal now: what the driver changed and has not restored yet.
     let journal: JournalContents
 }

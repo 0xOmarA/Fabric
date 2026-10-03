@@ -2,19 +2,22 @@ internal import Foundation
 
 /// The settings the driver changed, with the value each had before, so `restoreAll` can put them back.
 ///
-/// The journal is a JSON-lines file beside the driver bundle (`Fabric Test Driver.journal.jsonl`), not in a run's
-/// folder, so a run that crashed after changing a setting is restored by the next run's `restoreAll` (which
-/// `scripts/test.sh platform` sends before and after the suite). Only the first change of each setting is kept: its
-/// previous value is the one to restore.
+/// The journal is one JSON-lines file per Mac (`machineWide`: `settings-journal.jsonl` in `stateFolder`), because
+/// Focus, Login Items and notification settings belong to the whole machine: a run that crashed after changing a
+/// setting is restored by the next run's `restoreAll` (which `scripts/test.sh platform` sends before and after the
+/// suite) from whichever worktree or clone it starts, and deleting a checkout's `build/` folder never loses it.
+/// `scripts/test.sh` holds the machine-wide run lock beside it, so one platform run at a time writes it. Only the first
+/// change of each setting is kept: its previous value is the one to restore.
 struct SettingsJournal {
     /// The journal file.
     let file: URL
 
-    /// The journal of the driver bundle at `bundleURL`.
-    init(bundleURL: URL) {
-        let name = bundleURL.deletingPathExtension().lastPathComponent
-        file = bundleURL.deletingLastPathComponent().appending(path: "\(name).journal.jsonl")
-    }
+    /// The folder of the driver's machine-wide state (`Fabric Test Driver` under the user's Application Support), also
+    /// holding the runner's lock and PN-M8's record.
+    static let stateFolder = URL.applicationSupportDirectory.appending(path: "Fabric Test Driver", directoryHint: .isDirectory)
+
+    /// The one journal of this Mac, used by every driver launch whatever bundle it was started from.
+    static let machineWide = SettingsJournal(file: stateFolder.appending(path: "settings-journal.jsonl"))
 
     /// The journaled previous values, oldest first; none when the file does not exist. A line that does not decode
     /// (written by another version of the driver) is an error, never skipped, because skipping it would let the next
@@ -43,6 +46,7 @@ struct SettingsJournal {
         guard try !entries().contains(where: { $0.isSameSetting(as: previous) }) else {
             return
         }
+        try createFolder()
         do {
             let line = try JSONEncoder().encode(previous) + Data("\n".utf8)
             if !FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
@@ -59,9 +63,19 @@ struct SettingsJournal {
 
     /// Replaces the journal with `remaining` (the entries a restore could not put back).
     func replace(with remaining: [SettingValue]) throws(JournalError) {
+        try createFolder()
         do {
             let lines = try remaining.map { try JSONEncoder().encode($0) + Data("\n".utf8) }
             try lines.reduce(Data(), +).write(to: file, options: .atomic)
+        } catch {
+            throw .unwritable(String(describing: error))
+        }
+    }
+
+    /// Creates the journal's folder when it does not exist yet (the first change on this Mac).
+    private func createFolder() throws(JournalError) {
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         } catch {
             throw .unwritable(String(describing: error))
         }

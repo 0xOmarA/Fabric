@@ -36,8 +36,9 @@ enum PlatformSuite {
     }
 }
 
-/// The scope of every platform check: it refuses to start while the driver's journal still lists a changed setting that
-/// cannot be restored, and after the check (whether it passed, failed or threw) it restores whatever is still journaled
+/// The scope of every platform check: it refuses to start outside the platform run that holds the machine-wide lock
+/// (`PlatformState.requireRunLock()`) and while the driver's journal still lists a changed setting that cannot be
+/// restored, and after the check (whether it passed, failed or threw) it restores whatever is still journaled
 /// and records an issue naming every setting that stays changed. So no check runs on settings an earlier check left
 /// changed, and no check ends with a setting changed without failing.
 struct SettingsGuard: SuiteTrait, TestTrait, TestScoping {
@@ -48,6 +49,7 @@ struct SettingsGuard: SuiteTrait, TestTrait, TestScoping {
     @concurrent func provideScope(
         for test: Test, testCase: Test.Case?, performing function: @concurrent @Sendable () async throws -> Void
     ) async throws {
+        try PlatformState.requireRunLock()
         let driver = try TestDriver.connect()
         try Self.requireNothingChanged(driver, before: test.name)
         do {
@@ -105,7 +107,7 @@ extension Trait where Self == SettingsGuard {
 /// that throws half-way still leaves what it saw; `_record` says whether the check reached `finish()`.
 ///
 /// `scripts/test.sh` merges the files into `summary.json` beside each check's pass or fail. A record may also be
-/// mirrored to a second file that outlives the run (PN-M8's once-per-machine record under `build/`).
+/// mirrored to a second file that outlives the run (PN-M8's once-per-machine record, `PlatformState.permissionRecord`).
 final class FactRecord {
     /// The run's file of this check.
     private let file: URL

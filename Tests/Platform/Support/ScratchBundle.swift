@@ -199,6 +199,11 @@ struct ScratchBundle {
     /// Authorises notifications for the bundle without the owner: nothing when they already are; the UI role's
     /// request answered "Allow" by `FabricTestDriver` while undecided; "Allow notifications" switched on in System
     /// Settings (journaled, so `restoreAll` switches it off again) while denied.
+    ///
+    /// The "Allow" answer is one of the suite's two permanent changes (PN 4.2, `Tests/Platform/ManualChecks.md`): macOS
+    /// cannot forget a decided permission, so the first platform run on a Mac leaves `app.fabric.mac.platformtest`
+    /// authorised with its System Settings > Notifications entry, and every later run finds it authorised. It is kept
+    /// on purpose, because every check that posts needs it; PN-M8's identifier is the other permanent change.
     func ensureNotificationsAuthorized() async throws(PlatformCheckError) {
         let current = try await perform("authorization", on: .app).value("authorization")
         switch current {

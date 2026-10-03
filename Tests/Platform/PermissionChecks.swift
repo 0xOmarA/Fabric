@@ -26,11 +26,11 @@ extension PlatformChecks {
         /// first and whether a prompt appears for it is recorded (designed: none, the request fails, PN 1.8.1), with
         /// its decision and the outcome of a post; then the UI role's request shows the prompt, the driver allows it,
         /// and the headless role reads the shared permission as authorised. macOS cannot forget a decision, so the
-        /// check uses its own fixed identifier (`ScratchIdentity.permission`) and runs only while its record
-        /// `build/platform-facts-PN-M8.json` is absent; the record is written before the first request, so the
-        /// identifier is never asked twice and leaves at most one Notifications entry, which the check finally asks the
-        /// driver to remove.
-        @Test(.enabled(if: PermissionCheckRecord.isPending, "PN-M8 has run on this machine; see build/platform-facts-PN-M8.json"))
+        /// check uses its own fixed identifier (`ScratchIdentity.permission`) and runs only while its machine-wide
+        /// record (`PlatformState.permissionRecord`, shared by every worktree and clone) is absent; the record is
+        /// written before the first request, so the identifier is never asked twice and leaves at most one
+        /// Notifications entry, which the check finally asks the driver to remove.
+        @Test(.enabled(if: PermissionCheckRecord.isPending, "PN-M8 has run on this machine; see \(PermissionCheckRecord.path)"))
         func onlyTheInterfaceRolesRequestNeedsToPromptAndTheHeadlessRoleSharesTheAnswer() async throws {
             // Arrange
             let bundle = try assembled.add(ScratchBundle.assemble(.permission))
@@ -103,18 +103,25 @@ extension PlatformChecks {
     }
 }
 
-/// PN-M8's once-per-machine record: the check's facts, mirrored to `build/platform-facts-PN-M8.json` from just before
-/// the first permission request on `ScratchIdentity.permission`. While the file exists PN-M8 is skipped, because that
+/// PN-M8's once-per-machine record: the check's facts, mirrored to `PlatformState.permissionRecord`
+/// (`~/Library/Application Support/Fabric Test Driver/platform-facts-PN-M8.json`) from just before the first permission
+/// request on `ScratchIdentity.permission`. The decision belongs to the Mac, so the record does too: no worktree, fresh
+/// clone or deleted `build/` folder makes PN-M8 pending again. While the file exists PN-M8 is skipped, because that
 /// identifier's permission has been decided and macOS cannot forget it; `scripts/test.sh platform` merges the file into
 /// every later run's summary. Deleting it re-enables PN-M8, which then fails its `notDetermined` precondition unless
 /// the identifier's Notifications entry is gone.
 enum PermissionCheckRecord {
     /// The record's file.
-    static let file = Repository.root.appending(path: "build/platform-facts-PN-M8.json")
+    static let file = PlatformState.permissionRecord
+
+    /// The record's path, as the skip reason names it.
+    static var path: String {
+        file.path(percentEncoded: false)
+    }
 
     /// Whether PN-M8 has never recorded on this machine.
     static var isPending: Bool {
-        !FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
+        !FileManager.default.fileExists(atPath: path)
     }
 }
 

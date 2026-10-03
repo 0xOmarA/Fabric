@@ -2765,20 +2765,35 @@ instead of recording "suppressed". Notification identifiers carry a tag unique
 to the run and every check starts by removing the bundle's delivered
 notifications, so nothing an earlier run left can be found or clicked.
 
-Exception to "every changed setting restored" (owner decision): a notification
-permission, once decided, cannot be forgotten through any interface macOS
-offers, so PN-M8 cannot leave System Settings as it found it. It therefore runs
-once per machine, on one fixed scratch identifier,
+Exceptions to "every changed setting restored" (owner decision): a
+notification permission, once decided, cannot be forgotten through any
+interface macOS offers, so two decisions outlive every run. (1) The scratch
+identifier `app.fabric.mac.platformtest`: the first run on a Mac finds its
+permission undecided and the driver answers the UI role's prompt with Allow,
+because every check that posts needs it; its Notifications entry stays,
+authorised, and later runs find it so (a run that finds it denied switches
+"Allow notifications" on through the journal, which restores it). (2) PN-M8 runs
+once per machine, on one fixed scratch identifier of its own,
 `app.fabric.mac.platformtest.permission`: skipped by default, it runs only while
-its record `build/platform-facts-PN-M8.json` is absent, writes that record
-before its first permission request, and is skipped from then on
-(`scripts/test.sh` merges the record into every later summary). At most one
-Notifications entry, for that identifier, can ever exist; PN-M8 finally asks
-the driver to remove it (`removeNotificationSettings` presses only a removal
-button on that application's confirmed page, confirms it and verifies that the
-entry is gone) and records whether macOS allowed it. Deleting the record
+its record `~/Library/Application Support/Fabric Test Driver/platform-facts-PN-M8.json`
+is absent, writes that record before its first permission request, and is
+skipped from then on by every worktree and clone (`scripts/test.sh` merges the
+record into every later summary). PN-M8 finally asks the driver to remove its
+identifier's entry (`removeNotificationSettings` presses only a removal button
+on that application's confirmed page, confirms it and verifies that the entry is
+gone) and records whether macOS allowed it. So at most two Notifications
+entries, one per scratch identifier, can ever exist. Deleting the record
 re-enables PN-M8, which then fails its `.notDetermined` precondition unless the
 entry is gone.
+
+The settings the driver changes belong to the Mac, so its journal, PN-M8's
+record and the run lock live in `~/Library/Application Support/Fabric Test
+Driver/`, never in a checkout's `build/`: a run from any worktree or clone
+restores what a crashed run elsewhere left changed, and `scripts/test.sh` holds
+the machine-wide run lock from before it assembles the driver until the driver
+has quit, so a second platform run is refused instead of undoing the first
+one's settings mid-check (a lock whose runner is gone is taken over; a platform
+check started outside the lock's run does not start).
 
 | # | Test | Asserts and records |
 |---|------|---------------------|

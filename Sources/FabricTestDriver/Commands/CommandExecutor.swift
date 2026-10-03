@@ -33,7 +33,8 @@ struct CommandExecutor {
         }
         return DriverStatus(
             pid: ProcessInfo.processInfo.processIdentifier, accessibility: AccessibilityTrustCheck.current(),
-            instruction: instruction, bundlePath: bundlePath, journal: contents)
+            instruction: instruction, bundlePath: bundlePath, journalPath: journal.file.path(percentEncoded: false),
+            journal: contents)
     }
 
     /// Performs `request` within its deadline.
