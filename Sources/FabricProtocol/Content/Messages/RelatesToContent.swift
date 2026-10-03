@@ -5,8 +5,8 @@ package import FabricJSON
 /// relationships", `threading.md`, `rich_replies.md`, `event_annotations.md`).
 ///
 /// `rel_type` and `event_id` are optional because a rich reply relates through `m.in_reply_to` alone.
-/// This is the content-side view of the relation; the relation rows the sync engine indexes are derived
-/// from it elsewhere.
+/// This is the one decoder of `m.relates_to`: `RelatesTo`, the strict reading the relations index uses,
+/// is derived from it, and `RelationType` is the one open `rel_type` enum for both.
 package struct RelatesToContent: JSONCodable, Sendable, Hashable {
     /// The `rel_type`, when given.
     package var relationType: RelationType?
