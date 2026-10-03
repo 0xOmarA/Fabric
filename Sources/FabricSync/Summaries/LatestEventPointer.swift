@@ -7,6 +7,8 @@ internal import FabricStore
 /// qualifying (redacted, edited into a hidden form, decrypted to a hidden type, moved out of the main sequence)
 /// does the pointer scan backwards from it, at most `scanBound` items; if none qualifies within the bound the
 /// room shows no latest item and `LatestEventScanJob` continues the scan in chunks below the last item read.
+/// While such a scan is unfinished a changed candidate replaces the pointer only when it lies above the last
+/// item read: one further back could hide a newer candidate nobody has read, which the job then finds.
 /// An outgoing message, media item, sticker, poll or location always follows every placed event, so the newest
 /// one is the latest item while it exists.
 ///
@@ -31,21 +33,24 @@ struct LatestEventPointer {
         guard let main = try store.query(MainSequenceQuery.ofRoom, room).first?.sequence else {
             return LatestResolution(item: .none, preview: .none, scan: .complete)
         }
-        let fromPointer = try fromPointer(old, main: main, in: store)
-        let base: FoundCandidate? =
-            switch fromPointer {
-            case .found(let found): found
-            case .reachedStart, .stopped: nil
-            }
-        if let newest = try newestCandidate(among: changed, in: main, above: base?.order, in: store) ?? base {
+        switch try fromPointer(old, main: main, in: store) {
+        case .found(let found):
+            let newest = try newestCandidate(among: changed, in: main, above: found.order, in: store) ?? found
             return LatestResolution(item: .event(newest.event), preview: newest.preview, scan: .complete)
+        case .reachedStart:
+            return try resolution(newest: newestCandidate(among: changed, in: main, above: nil, in: store), otherwise: .complete)
+        case .stopped(let last):
+            // Items below `last` were never read, so a changed candidate there may hide a newer unread one.
+            return try resolution(newest: newestCandidate(among: changed, in: main, above: last, in: store), otherwise: .continueBelow(last))
         }
-        let scan: ScanState =
-            switch fromPointer {
-            case .stopped(let last): .continueBelow(last)
-            case .found, .reachedStart: .complete
-            }
-        return LatestResolution(item: .none, preview: .none, scan: scan)
+    }
+
+    /// The pointer at `newest` when a changed event qualifies, else no latest item with `scan` left to do.
+    private func resolution(newest: FoundCandidate?, otherwise scan: ScanState) -> LatestResolution {
+        guard let newest else {
+            return LatestResolution(item: .none, preview: .none, scan: scan)
+        }
+        return LatestResolution(item: .event(newest.event), preview: newest.preview, scan: .complete)
     }
 
     /// The candidate the stored pointer leads to: the pointed event while it still qualifies, else the first

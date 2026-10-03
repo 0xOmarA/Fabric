@@ -72,10 +72,16 @@ struct SummaryFixture {
         try await apply(try RoomEvents.delta(.invite(StrippedRoomState(events: events)), RoomEvents.after([]), in: room))
     }
 
-    /// Stores `events` and places them at the live end of `room`'s main sequence in one commit.
+    /// Stores `events` and places them at the live end of `room`'s main sequence in one commit, recording
+    /// the `decrypting` payloads of earlier events in the same commit.
     @discardableResult
-    func deliver(_ events: [TestEvent], in room: RoomId, origin: SummaryDelivery = .sync) async throws -> CommitRecord {
+    func deliver(
+        _ events: [TestEvent], in room: RoomId, origin: SummaryDelivery = .sync, decrypting: [TestDecryption] = []
+    ) async throws -> CommitRecord {
         let majors = keys.reserve(events.count, in: room)
+        for decryption in decrypting {
+            plaintexts.set(decryption.event, decryption.payload)
+        }
         return try await writer.write(origin.commitOrigin(room), context: SchemaFixture.context) { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
             try txn.execute(SummaryTestSequence.main, roomNid, effect: .bookkeeping)
@@ -91,12 +97,16 @@ struct SummaryFixture {
             }
             _ = try RedactionCascade(eraser: NoStoredPayloads()).settle(
                 stored: events.map(\.id), room: room, rules: KnownRoomVersion.v11.rules, in: &txn)
+            for decryption in decrypting {
+                try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([.decryption: [.event(room, decryption.event)]]))
+            }
         }.record
     }
 
     /// Records `content` as the decrypted payload of `event` and marks `decryption` at it.
     func decrypt(_ event: EventId, in room: RoomId, type: String, content: JSONValue) async throws {
-        plaintexts.set(event, DecryptedRelationContent(type: type, content: RawJSON(bytes: content.encoded()), version: [1]))
+        let decryption = TestDecryption(event: event, type: type, content: content)
+        plaintexts.set(decryption.event, decryption.payload)
         try await touch(.decryption, scope: .event(room, event))
     }
 
@@ -202,6 +212,21 @@ struct SummaryFixture {
             try body(&txn, nid)
             try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([kind: [.room(room)]]))
         }
+    }
+}
+
+/// A decrypted payload a test commit records for an event already in the store.
+struct TestDecryption: Sendable {
+    /// The encrypted event.
+    let event: EventId
+    /// The decrypted event type.
+    let type: String
+    /// The decrypted content.
+    let content: JSONValue
+
+    /// The payload the plaintext source serves for the event.
+    var payload: DecryptedRelationContent {
+        DecryptedRelationContent(type: type, content: RawJSON(bytes: content.encoded()), version: [1])
     }
 }
 

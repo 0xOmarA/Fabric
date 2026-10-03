@@ -1,4 +1,5 @@
 import FabricCore
+import FabricJSON
 import FabricStore
 import FabricSync
 import Foundation
@@ -41,11 +42,41 @@ struct LatestEventScanTests {
         #expect(audit.isEmpty, "\(audit)")
     }
 
-    /// A joined room holding a message, `count` reactions to it, and a newer message `b`, which is the latest.
-    private static func roomWithReactions(_ count: Int) async throws -> ScanRoom {
+    /// When the latest message is redacted with 300 reactions below it and an undecryptable event `d` older
+    /// than the previous message `a` decrypts to a message, in the same commit or while the scan job is still
+    /// pending, the summary shows no latest item rather than `d` (items between the scan's last read and `d`
+    /// are unread), and the scan job then finds `a`, the item a rebuild selects.
+    @Test(arguments: OldEventChange.allCases)
+    func oldEventChangedBelowUnfinishedScanLeavesLatestToScanJob(_ change: OldEventChange) async throws {
+        // Arrange
+        let scan = try await Self.roomWithReactions(300, below: [LatestEventCase.encrypted("d", timestamp: 500)])
+        let decryption = TestDecryption(event: EventID.make("d"), type: "m.room.message", content: ["msgtype": "m.text", "body": "old secret"])
+
+        // Act
+        try await change.apply(decryption, redacting: "b", in: scan)
+        let afterChange = try await scan.fixture.summary(scan.room)
+        let chunks = try await scan.fixture.drainScans()
+        let afterScan = try await scan.fixture.summary(scan.room)
+        let audit = try await scan.fixture.audit([scan.room])
+
+        // Assert
+        #expect(afterChange?.latest == LatestItemRecord.none, "\(change)")
+        #expect(afterChange?.preview == SummaryPreview.none, "\(change)")
+        #expect(chunks == 1, "\(change)")
+        #expect(afterScan?.latest == .event(EventID.make("a")), "\(change)")
+        #expect(afterScan?.preview == .text(UserText("first")), "\(change)")
+        #expect(audit.isEmpty, "\(change): \(audit)")
+    }
+
+    /// A joined room holding the `below` events, a message, `count` reactions to it, and a newer message `b`,
+    /// which is the latest.
+    private static func roomWithReactions(_ count: Int, below: [TestEvent] = []) async throws -> ScanRoom {
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("scan\(count)")
         try await fixture.join(room, state: try SummaryState.room(room))
+        if !below.isEmpty {
+            try await fixture.deliver(below, in: room)
+        }
         try await fixture.deliver([.message("a", "first", sender: SummaryFixture.bob)], in: room)
         try await fixture.deliver(
             (0..<count).map { .reaction("re\($0)", to: "a", key: "k\($0)", sender: SummaryFixture.bob) }, in: room)
@@ -60,4 +91,27 @@ private struct ScanRoom {
     let fixture: SummaryFixture
     /// The room.
     let room: RoomId
+}
+
+/// When an old event changes relative to the redaction of the latest message.
+enum OldEventChange: String, CaseIterable, Sendable, CustomStringConvertible {
+    /// The old event decrypts in the commit that redacts the latest message.
+    case inRedactingCommit
+    /// The old event decrypts in a later commit, while the redaction's scan mark is pending.
+    case whileScanPending
+
+    /// The case's name.
+    var description: String { rawValue }
+
+    /// Redacts `redacted` in `scan`'s room and records `decryption` in the commits this case prescribes.
+    fileprivate func apply(_ decryption: TestDecryption, redacting redacted: String, in scan: ScanRoom) async throws {
+        let redaction = TestEvent.redaction("r", of: redacted, sender: SummaryFixture.bob)
+        switch self {
+        case .inRedactingCommit:
+            try await scan.fixture.deliver([redaction], in: scan.room, decrypting: [decryption])
+        case .whileScanPending:
+            try await scan.fixture.deliver([redaction], in: scan.room)
+            try await scan.fixture.decrypt(decryption.event, in: scan.room, type: decryption.type, content: decryption.content)
+        }
+    }
 }
