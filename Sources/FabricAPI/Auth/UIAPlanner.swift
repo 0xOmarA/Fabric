@@ -1,0 +1,162 @@
+package import Foundation
+
+/// What the UI must collect next for a challenge. The pure output of `UIAPlanner.next`.
+package enum UIANextStep: Sendable, Hashable {
+    /// Ask for the account password (the identifier is the session's user).
+    case collectPassword(UserIdentifier)
+    /// Show policies and require explicit acceptance.
+    case acceptTerms([TermsPolicy])
+    /// Ask for a registration token.
+    case collectRegistrationToken
+    /// Ask for the email address to validate, then request a token for it.
+    case collectEmailAddress
+    /// Complete in the system browser, then resubmit with the session only.
+    case completeInBrowser(URL, BrowserStage)
+    /// An email validation is pending; poll by resubmitting after the user confirms.
+    case awaitEmailValidation(ThreePidValidation)
+    /// Submit `m.login.dummy` without asking.
+    case submitDummy
+    /// No offered flow can be completed by Fabric; the operation parks with this reason visible.
+    case unsupported([UIAFlow])
+}
+
+/// Why a browser stage opens: the `m.oauth` URL from params, or the spec fallback page
+/// `/_matrix/client/v3/auth/{type}/fallback/web?session=` for `sso`, `recaptcha` and unknown stages.
+package enum BrowserStage: Sendable, Hashable {
+    /// `m.oauth` account-management page.
+    case accountManagement
+    /// A fallback page for this stage type.
+    case fallback(AuthStageType)
+}
+
+/// A third-party validation the executor already started: the session whose link the user must click.
+package struct ThreePidValidation: Sendable, Hashable {
+    /// The session ID the identity server (or homeserver) returned for the token request.
+    package let sid: String
+    /// The client secret sent with the token request.
+    package let clientSecret: String
+
+    /// A pending validation.
+    package init(sid: String, clientSecret: String) {
+        self.sid = sid
+        self.clientSecret = clientSecret
+    }
+}
+
+/// What the planner needs to know besides the challenge.
+package struct UIAContext: Sendable, Hashable {
+    /// The homeserver the fallback pages belong to.
+    package let homeserver: HomeserverURL
+    /// Who the user is, pre-filling the password stage.
+    package let user: UserIdentifier
+    /// A pending email validation, if the executor started one.
+    package let pendingEmail: ThreePidValidation?
+
+    /// A context.
+    package init(homeserver: HomeserverURL, user: UserIdentifier, pendingEmail: ThreePidValidation? = nil) {
+        self.homeserver = homeserver
+        self.user = user
+        self.pendingEmail = pendingEmail
+    }
+}
+
+/// The stage types Fabric can complete itself or through a browser page.
+package struct SupportedAuthStages: Sendable, Hashable {
+    /// The supported stage types; an unknown type is supported through the fallback page.
+    package let types: Set<AuthStageType>
+    /// Whether unknown stage types count as supported (completed in the fallback page).
+    package let unknownThroughFallback: Bool
+
+    /// A set of supported stages.
+    package init(types: Set<AuthStageType>, unknownThroughFallback: Bool) {
+        self.types = types
+        self.unknownThroughFallback = unknownThroughFallback
+    }
+
+    /// What Fabric implements: password, terms, registration token, dummy, `m.oauth`, `m.login.sso`,
+    /// reCAPTCHA and email identity, plus the fallback page for unknown types; not MSISDN.
+    package static let fabric = SupportedAuthStages(
+        types: [.password, .terms, .registrationToken, .dummy, .oauth, .sso, .recaptcha, .emailIdentity],
+        unknownThroughFallback: true)
+
+    /// Whether `stage` can be completed.
+    package func supports(_ stage: AuthStageType) -> Bool {
+        switch stage {
+        case .unknown: unknownThroughFallback
+        case .password, .recaptcha, .sso, .emailIdentity, .msisdn, .dummy, .registrationToken, .terms, .oauth:
+            types.contains(stage)
+        }
+    }
+}
+
+/// Chooses what to do with a UIA challenge. Pure: the same challenge and context always give the same step.
+///
+/// The planner picks the first flow (server order) all of whose remaining stages Fabric supports,
+/// preferring a flow that extends the stages already completed, and answers with the first remaining stage
+/// of that flow. Browser stages cannot signal completion to a native app (the fallback page posts a message
+/// to a web opener), so after the browser sheet closes Fabric resubmits with `auth: {session}`; the
+/// server's answer is the only completion signal.
+package enum UIAPlanner {
+    /// The next step for `challenge`.
+    package static func next(
+        for challenge: UIAChallenge, supported: SupportedAuthStages, context: UIAContext
+    ) -> UIANextStep {
+        guard let flow = chosenFlow(of: challenge, supported: supported),
+            let stage = flow.stages.first(where: { !challenge.completed.contains($0) })
+        else {
+            return .unsupported(challenge.flows)
+        }
+        return step(for: stage, challenge: challenge, context: context) ?? .unsupported(challenge.flows)
+    }
+
+    /// The flow the planner works on, or `nil` when none can be completed.
+    package static func chosenFlow(of challenge: UIAChallenge, supported: SupportedAuthStages) -> UIAFlow? {
+        let completable = challenge.flows.filter { flow in
+            flow.stages.filter { !challenge.completed.contains($0) }.allSatisfy(supported.supports)
+        }
+        let extending = completable.first { flow in challenge.completed.allSatisfy(flow.stages.contains) }
+        return extending ?? completable.first
+    }
+
+    /// The step that answers `stage`, or `nil` when the stage cannot be answered with what the challenge and
+    /// context hold (a browser stage without a session, `m.oauth` without a URL).
+    private static func step(for stage: AuthStageType, challenge: UIAChallenge, context: UIAContext) -> UIANextStep? {
+        switch stage {
+        case .password:
+            return .collectPassword(context.user)
+        case .terms:
+            return .acceptTerms(challenge.params.termsPolicies)
+        case .registrationToken:
+            return .collectRegistrationToken
+        case .dummy:
+            return .submitDummy
+        case .emailIdentity:
+            return context.pendingEmail.map(UIANextStep.awaitEmailValidation) ?? .collectEmailAddress
+        case .oauth:
+            guard let text = challenge.params.accountManagementURL, let url = URL(string: text) else {
+                return nil
+            }
+            return .completeInBrowser(url, .accountManagement)
+        case .sso, .recaptcha, .unknown:
+            guard let session = challenge.session,
+                let url = FallbackPage.url(for: stage, session: session, homeserver: context.homeserver)
+            else {
+                return nil
+            }
+            return .completeInBrowser(url, .fallback(stage))
+        case .msisdn:
+            return nil
+        }
+    }
+}
+
+/// The spec's fallback pages: `GET /_matrix/client/v3/auth/{type}/fallback/web?session=`.
+package enum FallbackPage {
+    /// The URL of the page for `stage` in `session`, with both percent-encoded.
+    package static func url(for stage: AuthStageType, session: UIASessionID, homeserver: HomeserverURL) -> URL? {
+        let path = EndpointPath(
+            base: .clientV3, segments: [.literal("auth"), .parameter(stage.wireValue), .literal("fallback"), .literal("web")])
+        let query = QueryItem(name: "session", value: session.rawValue)
+        return URL(string: homeserver.baseText + path.encoded + "?" + query.encoded)
+    }
+}

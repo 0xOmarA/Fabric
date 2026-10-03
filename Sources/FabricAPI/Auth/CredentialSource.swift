@@ -1,0 +1,96 @@
+package import FabricCore
+
+/// The generation of an account's stored token pair: +1 in the transaction that stores new tokens (EI 1.10).
+/// Requests carry the generation they were sent with, so a 401 for an older generation re-reads the
+/// credentials instead of refreshing a token that was already replaced (C57).
+package struct CredentialGeneration: Sendable, Hashable, Comparable, CustomStringConvertible {
+    /// The counter value, never negative.
+    package let value: Int64
+
+    /// Validates a generation read from storage; negative values are refused.
+    package init(_ value: Int64) throws(CounterError) {
+        guard value >= 0 else {
+            throw .negative(value)
+        }
+        self.value = value
+    }
+
+    /// The generation of a token pair that was never rotated.
+    package static let initial = CredentialGeneration(validated: 0)
+
+    /// The generation after one more token rotation.
+    package func next() throws(CounterError) -> CredentialGeneration {
+        guard value < Int64.max else {
+            throw .exhausted
+        }
+        return CredentialGeneration(validated: value + 1)
+    }
+
+    /// Orders by value.
+    package static func < (lhs: CredentialGeneration, rhs: CredentialGeneration) -> Bool { lhs.value < rhs.value }
+
+    /// The decimal value.
+    package var description: String { String(value) }
+
+    /// Wraps a value known to be valid.
+    private init(validated value: Int64) {
+        self.value = value
+    }
+}
+
+/// What a requester can use now (EI 1.10).
+package enum CredentialRead: Sendable {
+    /// A token with the generation it belongs to; requests carry the generation.
+    case token(AccessToken, CredentialGeneration)
+    /// The sealing key is not available, so the sealed token cannot be read; requests wait for the next
+    /// credential change and never fail into a sign-in prompt (C56, C99).
+    case unavailable(Unavailability)
+    /// No token can be attached because of the account's stage.
+    case notSignedIn(SignedOutReason)
+}
+
+/// Why an account has no usable token. EI maps its `AccountStage` onto these cases, because FabricAccount
+/// sits above FabricAPI and the transport only needs to know that nothing can be sent.
+package enum SignedOutReason: Sendable, Hashable {
+    /// Login is still creating the store.
+    case creating
+    /// The server asked for re-authentication on the same device (`soft_logout`).
+    case softLoggedOut
+    /// The store is retired: the device was revoked or the keys are gone.
+    case retired
+    /// The user chose to sign out; the journal runs.
+    case loggingOut
+    /// A stage this build does not know, written by a newer build (backbone 3.8).
+    case unrecognizedStage
+}
+
+/// A token the server rejected, with what the coordinator knows about it.
+package struct TokenRejection: Sendable, Hashable {
+    /// The account whose token was rejected.
+    package let account: AccountKey
+    /// The generation of the rejected token.
+    package let generation: CredentialGeneration
+    /// The `soft_logout` flag of the rejection.
+    package let softLogout: SoftLogout
+
+    /// A rejection of `generation` of `account`.
+    package init(account: AccountKey, generation: CredentialGeneration, softLogout: SoftLogout) {
+        self.account = account
+        self.generation = generation
+        self.softLogout = softLogout
+    }
+}
+
+/// Where the coordinator reads tokens and who it tells about rejected ones: declared here, implemented by
+/// `CredentialStore` in FabricAccount (EI 1.10). The coordinator never refreshes and never deletes; it only
+/// asks and acts on the answer.
+package protocol CredentialSource: Sendable {
+    /// The credentials the account can use now.
+    func current(for account: AccountKey) async -> CredentialRead
+    /// Reports a rejected token and returns what to do about it: the owner re-reads and refreshes once, a
+    /// reader waits for the owner.
+    func tokenRejected(_ rejection: TokenRejection) async -> CredentialRecovery
+    /// The generations of the account's credentials as they change, so a request waiting for a token (or
+    /// for the owner's refresh) resumes on the change.
+    func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration>
+}
