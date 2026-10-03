@@ -20,7 +20,8 @@ package enum CommandOrigin: Sendable, Hashable, JSONCodable {
     package func jsonValue() -> JSONValue {
         switch self {
         case .ui: ["type": "ui"]
-        case .notificationResponse(let identifier): ["type": "notificationResponse", "identifier": identifier.jsonValue()]
+        case .notificationResponse(let identifier):
+            ["type": "notificationResponse", "identifier": identifier.jsonValue()]
         case .agent: ["type": "agent"]
         }
     }
@@ -29,9 +30,12 @@ package enum CommandOrigin: Sendable, Hashable, JSONCodable {
     package init(json: JSONView) throws(JSONDecodingError) {
         switch try json.decode(String.self, at: "type") {
         case "ui": self = .ui
-        case "notificationResponse": self = .notificationResponse(try json.decode(NotificationIdentifier.self, at: "identifier"))
+        case "notificationResponse":
+            self = .notificationResponse(try json.decode(NotificationIdentifier.self, at: "identifier"))
         case "agent": self = .agent
-        default: throw JSONDecodingError(path: [.key("type")], failure: .constraint(JSONConstraintViolation(rule: "work.commandOrigin.type")))
+        default:
+            throw JSONDecodingError(
+                path: [.key("type")], failure: .constraint(JSONConstraintViolation(rule: "work.commandOrigin.type")))
         }
     }
 }

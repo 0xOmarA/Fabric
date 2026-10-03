@@ -163,24 +163,23 @@ package actor IntentEngine {
         _ events: AsyncStream<EngineEvent>, sink: AsyncStream<EngineEvent>.Continuation,
         group: inout DiscardingTaskGroup
     ) async -> EngineExit {
-        guard await resetAttempts(.acquisition) else {
+        guard case .proceed = await resetAttempts(.acquisition) else {
             return .ownershipLost
         }
-        guard await reconcile(sink: sink, group: &group) else {
-            return .ownershipLost
-        }
+        await reconcile(sink: sink, group: &group)
         for await event in events {
-            guard await absorb(event, sink: sink, group: &group), await reconcile(sink: sink, group: &group) else {
+            guard case .proceed = await absorb(event, sink: sink, group: &group) else {
                 return .ownershipLost
             }
+            await reconcile(sink: sink, group: &group)
         }
         return .cancelled
     }
 
-    /// Updates the in-memory state for one event; `false` when ownership was lost.
+    /// Updates the in-memory state for one event; `.ownershipLost` ends the loop.
     func absorb(
         _ event: EngineEvent, sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup
-    ) async -> Bool {
+    ) async -> LoopProgress {
         switch event {
         case .storeChanged(let records):
             records.forEach { pendingChanges.formUnion($0.changes) }
@@ -189,7 +188,7 @@ package actor IntentEngine {
         case .observationChecked(let id, let completion):
             checking.remove(id)
             switch completion {
-            case .ownershipLost: return false
+            case .ownershipLost: return .ownershipLost
             case .settled(let outcome): settle(id, outcome)
             case .advanced, .awaitingObservation, .retry, .localRetry, .waitForPath, .waitForCredentials, .notObserved,
                 .superseded:
@@ -224,14 +223,14 @@ package actor IntentEngine {
         case .poke:
             break
         }
-        return true
+        return .proceed
     }
 
-    /// Applies a plan's completion; `false` when ownership was lost.
+    /// Applies a plan's completion; `.ownershipLost` ends the loop.
     func finished(
         _ id: IntentID, _ completion: StepCompletion, sink: AsyncStream<EngineEvent>.Continuation,
         group: inout DiscardingTaskGroup
-    ) -> Bool {
+    ) -> LoopProgress {
         switch completion {
         case .advanced(let origin):
             tracking[id]?.activity = .due(.runStep)
@@ -262,9 +261,9 @@ package actor IntentEngine {
             tracking[id]?.activity = .due(.runStep)
             tracking[id]?.origin = .possiblyAttempted
         case .ownershipLost:
-            return false
+            return .ownershipLost
         }
-        return true
+        return .proceed
     }
 
     /// Resolves the handles of a settled intent and forgets it.

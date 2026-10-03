@@ -36,21 +36,24 @@ extension StepRunner {
             "intent \(header.id.description, privacy: .public) step \(header.step, privacy: .public) failed: \(failureClass.name.rawValue, privacy: .public)")
         switch decision {
         case .retry(let delay):
-            return try await recordAttempt(plan, count: attempt, failure: failureClass, resumeAt: resumeStep) {
-                .retry(after: delay, then: action)
-            }
+            let counted: RetryAttempt? =
+                switch failureClass {
+                case .rateLimited: nil
+                default: attempt
+                }
+            return try await recordAttempt(
+                plan, count: counted, failure: failureClass, resumeAt: resumeStep, then: .retry(after: delay, then: action))
         case .verifyThenRetry(let delay):
-            return try await recordAttempt(plan, count: attempt, failure: failureClass, resumeAt: header.step) {
-                .retry(after: delay, then: .verifyStep)
-            }
+            return try await recordAttempt(
+                plan, count: attempt, failure: failureClass, resumeAt: header.step,
+                then: .retry(after: delay, then: .verifyStep))
         case .waitForConnectivity:
-            return try await recordAttempt(plan, count: nil, failure: failureClass, resumeAt: resumeStep) {
-                .waitForPath(then: action)
-            }
+            return try await recordAttempt(
+                plan, count: nil, failure: failureClass, resumeAt: resumeStep, then: .waitForPath(then: action))
         case .waitForCredentials:
-            return try await recordAttempt(plan, count: nil, failure: failureClass, resumeAt: resumeStep) {
-                .waitForCredentials(after: epoch, then: action)
-            }
+            return try await recordAttempt(
+                plan, count: nil, failure: failureClass, resumeAt: resumeStep,
+                then: .waitForCredentials(after: epoch, then: action))
         case .park(let cause):
             return try await settle(plan, .park(Self.reason(for: cause)))
         case .interpretRejection:
@@ -114,11 +117,12 @@ extension StepRunner {
         }
     }
 
-    /// Writes a failed attempt (`count` nil: not counted, backbone 4.6 `waitForConnectivity`) and returns the
-    /// completion when the row was still as planned.
+    /// Writes a failed attempt and returns the completion when the row was still as planned; `count` nil
+    /// leaves the attempt count as it is (backbone 4.6: no counting while the path is unsatisfied, for a
+    /// credential wait, or for a rate limit).
     private func recordAttempt(
         _ plan: StepPlan, count: RetryAttempt?, failure: FailureClass, resumeAt step: String,
-        _ completion: () -> StepCompletion
+        then completion: StepCompletion
     ) async throws(StoreFailure) -> StepCompletion {
         let header = plan.header
         let attempts = count.map { Int64($0.ordinal) } ?? header.attempts
@@ -126,7 +130,7 @@ extension StepRunner {
             try IntentWrites.recordAttempt(loaded.header, attempts: attempts, failure: failure, resumeAt: step, in: &txn)
             return AppliedTransition.entered(step: step)
         }
-        return written.map { _ in completion() } ?? .superseded
+        return written.completion(whenApplied: completion)
     }
 
     /// The step a failed action resumes at: a remote step's rebase step for `.rebaseFrom` kinds, otherwise the

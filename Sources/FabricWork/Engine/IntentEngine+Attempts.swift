@@ -5,8 +5,8 @@ internal import os
 /// Attempt resets of `IntentEngine` (backbone 4.6, attack R1-P11).
 extension IntentEngine {
     /// Resets the attempts of live intents (acquisition: all; path recovery and wake: those not reset in the
-    /// last 60 s) in one bookkeeping transaction, and cuts their retry delays short; `false` when fenced.
-    func resetAttempts(_ trigger: AttemptResetTrigger) async -> Bool {
+    /// last 60 s) in one bookkeeping transaction, and cuts their retry delays short; `.ownershipLost` when fenced.
+    func resetAttempts(_ trigger: AttemptResetTrigger) async -> LoopProgress {
         let now = clock.elapsed()
         let rows: [IntentHeader]
         switch trigger {
@@ -18,7 +18,7 @@ extension IntentEngine {
                     try snapshot.query(IntentHeaderQuery.live, NoBindings())
                 }.value
             } catch {
-                return true
+                return .proceed
             }
         }
         let known = rows.filter { header in
@@ -41,10 +41,10 @@ extension IntentEngine {
                     }
                 }
             } catch .fenced {
-                return false
+                return .ownershipLost
             } catch {
                 Log.intents.error("attempt reset not written: \(String(describing: error), privacy: .public)")
-                return true
+                return .proceed
             }
         }
         for header in eligible {
@@ -55,7 +55,7 @@ extension IntentEngine {
             }
             tracking[header.id] = entry
         }
-        return true
+        return .proceed
     }
 }
 

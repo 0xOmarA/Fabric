@@ -192,7 +192,7 @@ struct StepRunner: Sendable {
                 try txn.execute(WatchDeleteStatement.ofIntent, id.bytes, effect: .bookkeeping)
                 return AppliedTransition.entered(step: plan.header.step)
             }
-            return reopened.map { _ in StepCompletion.advanced(.possiblyAttempted) } ?? .superseded
+            return reopened.completion(whenApplied: .advanced(.possiblyAttempted))
         case .indeterminate(let failure):
             return try await handleFailure(
                 .classified(failure), plan: plan, idempotency: .idempotent, epoch: epoch, then: .readBackObservation)
@@ -210,7 +210,7 @@ struct StepRunner: Sendable {
             return AppliedTransition.entered(step: target)
         }
         Log.intents.info("intent \(header.id.description, privacy: .public) rebased to \(target, privacy: .public)")
-        return moved.map { _ in StepCompletion.advanced(.preparedHere) } ?? .superseded
+        return moved.completion(whenApplied: .advanced(.preparedHere))
     }
 
     /// Records a remote response in a guarded transaction; the attempt is complete, so `mustAttemptFirst`
@@ -240,27 +240,27 @@ struct StepRunner: Sendable {
         }.value
     }
 
-    /// Runs `body` in a fenced transaction if the row is still what the plan saw; `nil` when it changed.
+    /// Runs `body` in a fenced transaction if the row is still what the plan saw.
     func writeGuarded(
         _ plan: StepPlan,
         _ body: @escaping @Sendable (LoadedIntent, inout WriteTransaction) throws(StoreFailure) -> AppliedTransition
-    ) async throws(StoreFailure) -> AppliedTransition? {
+    ) async throws(StoreFailure) -> GuardedWrite {
         try await writer.write(.intent(plan.header.id, plan.header.trace), context: context.context()) {
-            txn throws(StoreFailure) -> AppliedTransition? in
+            txn throws(StoreFailure) -> GuardedWrite in
             guard let loaded = try IntentRecords.load(plan.header.id, in: txn), Self.matches(loaded.header, plan) else {
-                return nil
+                return .superseded
             }
-            return try body(loaded, &txn)
+            return .applied(try body(loaded, &txn))
         }.value
     }
 
-    /// The loop's view of an applied transition (`nil`: the row changed under the plan).
-    func completion(of applied: AppliedTransition?) -> StepCompletion {
-        switch applied {
-        case .none: .superseded
-        case .entered: .advanced(.preparedHere)
-        case .awaitingObservation: .awaitingObservation
-        case .settled(let outcome): .settled(outcome)
+    /// The loop's view of a guarded write of a step's transition.
+    func completion(of write: GuardedWrite) -> StepCompletion {
+        switch write {
+        case .superseded: .superseded
+        case .applied(.entered): .advanced(.preparedHere)
+        case .applied(.awaitingObservation): .awaitingObservation
+        case .applied(.settled(let outcome)): .settled(outcome)
         }
     }
 
@@ -277,6 +277,22 @@ struct StepRunner: Sendable {
             return try kind.behaviour.decodePayload(loaded.state, version: loaded.header.payloadVersion)
         } catch {
             throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent.payload", defect: .undecodableJSON))
+        }
+    }
+}
+
+/// Whether a guarded write found the row as planned.
+enum GuardedWrite: Sendable {
+    /// The row was as planned; the body ran and committed.
+    case applied(AppliedTransition)
+    /// The row changed; nothing was written.
+    case superseded
+
+    /// `whenApplied` if the write ran, otherwise `superseded`.
+    func completion(whenApplied completion: StepCompletion) -> StepCompletion {
+        switch self {
+        case .applied: completion
+        case .superseded: .superseded
         }
     }
 }

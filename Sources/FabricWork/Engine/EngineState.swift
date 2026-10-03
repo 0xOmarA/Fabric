@@ -122,6 +122,14 @@ enum EngineRun: Sendable {
     case stopped
 }
 
+/// Whether the loop goes on after handling one event.
+enum LoopProgress: Sendable, Equatable {
+    /// Keep going.
+    case proceed
+    /// The writer was fenced: stop.
+    case ownershipLost
+}
+
 /// Why the loop ended.
 enum EngineExit: Sendable {
     /// The writer was fenced.

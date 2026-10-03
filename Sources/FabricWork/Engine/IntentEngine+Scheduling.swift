@@ -4,9 +4,9 @@ internal import os
 
 /// Scheduling of `IntentEngine`: one snapshot per reconcile decides what starts (DC 5.2, 5.4).
 extension IntentEngine {
-    /// Reads a snapshot and starts every plan the lanes, dependencies, path and slots allow; `false` when
-    /// ownership was lost.
-    func reconcile(sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup) async -> Bool {
+    /// Reads a snapshot and starts every plan the lanes, dependencies, path and slots allow; a snapshot that
+    /// cannot be read is logged and the next event tries again.
+    func reconcile(sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup) async {
         let waited = Set(waiters.keys)
         let snapshot: EngineSnapshot
         do {
@@ -15,7 +15,7 @@ extension IntentEngine {
             }.value
         } catch {
             Log.intents.error("intent engine could not read the store: \(String(describing: error), privacy: .public)")
-            return true
+            return
         }
         absorbSnapshot(snapshot)
         let touched = EngineSnapshotReader.touched(snapshot.watches, by: pendingChanges)
@@ -39,7 +39,7 @@ extension IntentEngine {
                 continue
             }
         }
-        return true
+
     }
 
     /// Records a snapshot's live set and resolves handles of intents that settled.

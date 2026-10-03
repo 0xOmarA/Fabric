@@ -34,7 +34,9 @@ enum EngineSnapshotReader {
         }
         let candidates = Set(
             changes.marks.flatMap { kind, scopes in
-                scopes.flatMap { scope in coveringScopes(of: scope).map { WatchKey(scope: $0, kind: String(describing: kind)) } }
+                scopes.flatMap { scope in
+                    coveringScopes(of: scope).map { WatchKey(scope: $0, kind: String(describing: kind)) }
+                }
             })
         let coarseKinds = Set(
             changes.marks.compactMap { kind, scopes in scopes.contains(.account) ? String(describing: kind) : nil })
