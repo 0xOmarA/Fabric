@@ -13,12 +13,10 @@ internal import SQLite3
 /// try connection.execute("PRAGMA journal_mode = WAL")
 /// ```
 @safe package final class SQLiteConnection {
-    /// The open handle.
-    private let handle: OpaquePointer
+    /// The handle while open; every call after `close()` fails with `misuse` instead of touching freed memory.
+    private var lifecycle: ConnectionLifecycle
     /// Statements prepared on this connection, by SQL text.
     private var cache: [String: SQLiteStatement] = [:]
-    /// Whether `close()` already ran.
-    private var lifecycle: ConnectionLifecycle = .open
 
     /// Opens the database file at `path`.
     package init(path: String, mode: SQLiteOpenMode) throws(SQLiteFailure) {
@@ -33,11 +31,12 @@ internal import SQLite3
             throw failure
         }
         unsafe sqlite3_extended_result_codes(handle, 1)
-        unsafe self.handle = handle
+        unsafe lifecycle = .open(handle)
     }
 
     /// Runs one or more SQL statements that return no rows (pragmas, DDL, transaction control).
     package func execute(_ sql: String) throws(SQLiteFailure) {
+        let handle = try unsafe openHandle()
         let status = unsafe sqlite3_exec(handle, sql, nil, nil, nil)
         guard status == SQLITE_OK else {
             throw unsafe SQLiteConnection.failure(of: handle, status: status)
@@ -57,6 +56,7 @@ internal import SQLite3
 
     /// A statement prepared for one use only (probes and pragmas with computed text); finalised on release.
     package func prepareUncached(_ sql: String) throws(SQLiteFailure) -> SQLiteStatement {
+        let handle = try unsafe openHandle()
         var prepared: OpaquePointer?
         let status = unsafe sqlite3_prepare_v3(handle, sql, -1, UInt32(SQLITE_PREPARE_PERSISTENT), &prepared, nil)
         guard status == SQLITE_OK else {
@@ -83,28 +83,35 @@ internal import SQLite3
 
     /// How long a statement waits for a lock held by another connection before failing with `busy`.
     package func setBusyTimeout(milliseconds: Int32) throws(SQLiteFailure) {
+        let handle = try unsafe openHandle()
         let status = unsafe sqlite3_busy_timeout(handle, milliseconds)
         guard status == SQLITE_OK else {
             throw unsafe SQLiteConnection.failure(of: handle, status: status)
         }
     }
 
-    /// Rows changed by the most recent `INSERT`, `UPDATE` or `DELETE` on this connection.
+    /// Rows changed by the most recent `INSERT`, `UPDATE` or `DELETE` on this connection (none once closed).
     package var changes: Int64 {
-        unsafe sqlite3_changes64(handle)
+        switch unsafe lifecycle {
+        case .open(let handle): unsafe sqlite3_changes64(handle)
+        case .closed: 0
+        }
     }
 
-    /// Whether a transaction is open on this connection.
+    /// Whether a transaction is open on this connection; a closed connection has none.
     package var transactionState: SQLiteTransactionState {
-        unsafe sqlite3_get_autocommit(handle) == 0 ? .inTransaction : .autocommit
+        switch unsafe lifecycle {
+        case .open(let handle): unsafe sqlite3_get_autocommit(handle) == 0 ? .inTransaction : .autocommit
+        case .closed: .autocommit
+        }
     }
 
     /// Finalises every cached statement and closes the handle. Idempotent.
     package func close() {
-        guard case .open = lifecycle else {
+        guard case .open(let handle) = unsafe lifecycle else {
             return
         }
-        lifecycle = .closed
+        unsafe lifecycle = .closed
         cache.values.forEach { $0.finalize() }
         cache.removeAll()
         unsafe sqlite3_close_v2(handle)
@@ -122,6 +129,7 @@ internal import SQLite3
     /// variadic calling convention expects them (`DatabaseConfigCall`). The value SQLite writes back through the
     /// `int*` is the option's state after the call, which the store probes compare (DC 2.1).
     private func callDatabaseConfig(_ option: Int32, value: Int32) throws(SQLiteFailure) -> SQLiteSwitch {
+        let handle = try unsafe openHandle()
         guard let symbol = unsafe dlsym(UnsafeMutableRawPointer(bitPattern: -2), "sqlite3_db_config") else {
             throw SQLiteFailure(
                 extendedCode: SQLITE_MISUSE, systemError: .none, message: "sqlite3_db_config is not exported")
@@ -133,6 +141,16 @@ internal import SQLite3
             throw unsafe SQLiteConnection.failure(of: handle, status: status)
         }
         return reported == 0 ? .off : .on
+    }
+
+    /// The handle, or `misuse` once the connection is closed.
+    private func openHandle() throws(SQLiteFailure) -> OpaquePointer {
+        switch unsafe lifecycle {
+        case .open(let handle):
+            return unsafe handle
+        case .closed:
+            throw SQLiteFailure(extendedCode: SQLITE_MISUSE, systemError: .none, message: "the connection is closed")
+        }
     }
 
     /// The classified failure SQLite recorded on `handle` for a call that returned `status`.
@@ -216,9 +234,9 @@ package enum SQLiteTransactionState: Sendable, Equatable {
 }
 
 /// Whether a connection has been closed.
-private enum ConnectionLifecycle {
-    /// The handle is usable.
-    case open
+@unsafe private enum ConnectionLifecycle {
+    /// Usable, with this handle.
+    case open(OpaquePointer)
     /// `close()` ran.
     case closed
 }

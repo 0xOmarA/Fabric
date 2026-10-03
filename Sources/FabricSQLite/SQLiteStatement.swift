@@ -35,6 +35,7 @@ internal import SQLite3
 
     /// Binds `value` to the parameter at 1-based `index`.
     package func bind(_ value: SQLiteValue, at index: Int32) throws(SQLiteFailure) {
+        try ensureLive()
         let status: Int32 =
             switch value {
             case .integer(let integer): unsafe sqlite3_bind_int64(handle, index, integer)
@@ -50,6 +51,7 @@ internal import SQLite3
 
     /// Advances the statement by one row.
     package func step() throws(SQLiteFailure) -> SQLiteStepResult {
+        try ensureLive()
         let status = unsafe sqlite3_step(handle)
         switch status {
         case SQLITE_ROW:
@@ -93,6 +95,7 @@ internal import SQLite3
 
     /// Resets the statement to run again and clears every binding.
     package func reset() throws(SQLiteFailure) {
+        try ensureLive()
         let status = unsafe sqlite3_reset(handle)
         unsafe sqlite3_clear_bindings(handle)
         guard status == SQLITE_OK else {
@@ -112,6 +115,14 @@ internal import SQLite3
     /// Finalises the statement if its connection did not.
     deinit {
         finalize()
+    }
+
+    /// Refuses a finalised statement with `misuse` instead of touching freed memory; the non-throwing
+    /// accessors are reached only after a successful `step`, so they need no check of their own.
+    private func ensureLive() throws(SQLiteFailure) {
+        guard case .live = finalized else {
+            throw SQLiteFailure(extendedCode: SQLITE_MISUSE, systemError: .none, message: "the statement is finalised")
+        }
     }
 
     /// Binds UTF-8 text with an explicit byte length, so text containing NUL bytes stays intact.

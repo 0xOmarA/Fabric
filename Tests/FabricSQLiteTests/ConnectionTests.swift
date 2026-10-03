@@ -149,6 +149,22 @@ struct ConnectionTests {
         #expect(SQLiteFailure(extendedCode: 11, systemError: .none, message: "db").code == .corrupt)
     }
 
+    @Test func closedConnectionRefusesEveryCallWithMisuse() throws {
+        // Arrange
+        let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
+        let statement = try connection.prepared("SELECT 1")
+        connection.close()
+
+        // Act
+        let execution = #expect(throws: SQLiteFailure.self) { try connection.execute("SELECT 1") }
+        let stepping = #expect(throws: SQLiteFailure.self) { _ = try statement.step() }
+
+        // Assert
+        #expect(execution?.code == .misuse)
+        #expect(stepping?.code == .misuse)
+        #expect(connection.transactionState == .autocommit)
+    }
+
     @Test func cachedStatementIsResetWithBindingsClearedOnReuse() throws {
         // Arrange
         let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
