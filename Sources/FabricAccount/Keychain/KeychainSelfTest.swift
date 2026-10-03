@@ -111,6 +111,7 @@ package enum KeychainSelfTest {
         case .absent: "absent"
         case .malformed: "malformed"
         case .unavailable(let reason): "unavailable:\(reason)"
+        case .cancelled: "cancelled"
         }
     }
 }

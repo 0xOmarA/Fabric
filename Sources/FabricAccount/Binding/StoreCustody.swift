@@ -81,6 +81,7 @@ package struct StoreCustody: Sendable {
         case .unavailable(let reason): return .decided(.waitingForKey(reason), key: .noMatch)
         case .absent: return .decided(.keyMissing(.itemAbsent), key: .noMatch)
         case .malformed(let defect): return .decided(.keyMissing(.mismatched(.malformed(defect))), key: .noMatch)
+        case .cancelled: return .decided(.undecided(.cancelled), key: .noMatch)
         case .present: break
         }
         let binding: CustodyBinding
@@ -96,6 +97,8 @@ package struct StoreCustody: Sendable {
             return .decided(.keyMissing(.itemAbsent), key: .noMatch)
         case .mismatched(let kind):
             return .decided(.keyMissing(.mismatched(kind)), key: .noMatch)
+        case .cancelled:
+            return .decided(.undecided(.cancelled), key: .noMatch)
         case .matched(let key, let keychainWatermark):
             return judge(binding, key: key, keychainWatermark: keychainWatermark)
         }
@@ -140,6 +143,9 @@ package enum CustodyUndecided: Sendable, Equatable {
     case binding(BindingReadFailure)
     /// This Mac's UUID could not be read.
     case hostUnknown(HostIdentityError)
+    /// The checking task was cancelled while the Keychain read was outstanding, so there was nothing to
+    /// compare; whoever needs a verdict checks again.
+    case cancelled
 }
 
 extension CustodyVerdict {

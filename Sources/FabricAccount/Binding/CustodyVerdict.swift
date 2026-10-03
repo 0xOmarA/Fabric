@@ -4,8 +4,9 @@ package import FabricStore
 /// What a process may do with an account's store after the custody check (EI 1.7).
 ///
 /// One case departs from EI 1.7's four, as a refinement recorded with this package: `undecided` reports a check
-/// that could not compare at all (the store's binding row is missing or unreadable, or this Mac's UUID could not
-/// be read), which none of the other cases describes; like them it writes nothing and deletes nothing.
+/// that could not compare at all (the store's binding row is missing or unreadable, this Mac's UUID could not be
+/// read, or the checking task was cancelled before the Keychain answered), which none of the other cases
+/// describes; like them it writes nothing and deletes nothing.
 package enum CustodyVerdict: Sendable, Equatable {
     /// Bound, current and on this Mac: readable, and writable by the owner.
     case usable(BoundIdentity)
@@ -102,6 +103,8 @@ package enum CustodyRead: Sendable {
     case absent
     /// The keychain could not answer now.
     case unavailable(Unavailability)
+    /// The read was abandoned because the calling task was cancelled; nothing is known about the item.
+    case cancelled
 
     /// Compares what the keychain returned with the store's binding.
     package static func compare(_ read: SealingItemRead, with binding: CustodyBinding) -> CustodyRead {
@@ -110,6 +113,8 @@ package enum CustodyRead: Sendable {
             return .absent
         case .unavailable(let reason):
             return .unavailable(reason)
+        case .cancelled:
+            return .cancelled
         case .malformed(let defect):
             return .mismatched(.malformed(defect))
         case .present(let item):

@@ -67,7 +67,7 @@ struct KeyCustodianTests {
         let refusedCreate = await captured { () async throws(CustodyFailure) in
             try await creator.createSealingKey(fixture.account, storeID: fixture.storeID)
         }
-        let refusedMirror = await captured { () async throws(CustodyFailure) in
+        let refusedMirror = await captured { () async throws(MirrorWriteFailure) in
             try await fixture.custodian.maintainer.recordWatermark(
                 CustodyWatermark(12), for: fixture.account, store: store)
         }
@@ -79,7 +79,7 @@ struct KeyCustodianTests {
         #expect(otherStoreVerdict == .keyMissing(.mismatched(.otherStore)))
         #expect(otherKeyVerdict == .keyMissing(.mismatched(.keyCheckFailed)))
         #expect(throws: CustodyFailure.duplicateItem) { try refusedCreate.get() }
-        #expect(throws: CustodyFailure.itemMismatched(.otherStore)) { try refusedMirror.get() }
+        #expect(throws: MirrorWriteFailure.itemLost(.mismatched(.otherStore))) { try refusedMirror.get() }
         #expect(afterStoreOverwrite == foreignStoreBytes)
         #expect(fixture.keychain.value(of: fixture.item) == foreignKeyBytes)
         #expect(fixture.keychain.counts.updates == 0)
@@ -98,7 +98,7 @@ struct KeyCustodianTests {
         fixture.keychain.overwrite(fixture.item, with: foreignKeyBytes)
 
         // Act
-        let refused = await captured { () async throws(CustodyFailure) in
+        let refused = await captured { () async throws(MirrorWriteFailure) in
             try await fixture.custodian.maintainer.recordWatermark(CustodyWatermark(12), for: fixture.account, store: store)
         }
         let afterRefusal = fixture.keychain.value(of: fixture.item)
@@ -108,11 +108,56 @@ struct KeyCustodianTests {
             CustodyWatermark(12), for: fixture.account, store: store)
 
         // Assert
-        #expect(throws: CustodyFailure.itemMismatched(.keyCheckFailed)) { try refused.get() }
+        #expect(throws: MirrorWriteFailure.itemLost(.mismatched(.keyCheckFailed))) { try refused.get() }
         #expect(afterRefusal == foreignKeyBytes)
         #expect(updatesAfterRefusal == 0)
         #expect(accepted == .written(CustodyWatermark(12)))
         #expect(fixture.keychain.value(of: fixture.item) == fixture.itemBytes(watermark: 12))
+    }
+
+    /// A caller cancelled while its Keychain call is still outstanding learns that it was cancelled, never a
+    /// stand-in `interactionRequired`: the read answers `cancelled`, the custody check `undecided(.cancelled)`,
+    /// the mirror write `MirrorWriteFailure.cancelled` and the key creation `CustodyFailure.cancelled`, so no
+    /// made-up unavailability reason reaches health or logs.
+    @Test func cancelledCallersLearnCancellationRatherThanInteractionRequired() async throws {
+        // Arrange
+        let fixture = try await CustodyFixture.make()
+        let store = try fixture.mirroredStore()
+        let creator = SealingKeyCreator(custodian: fixture.custodian)
+        let readsBefore = fixture.keychain.counts.reads
+        let release = DispatchSemaphore(value: 0)
+        fixture.keychain.blockReads(until: release)
+
+        // Act
+        let read = Task { await fixture.custodian.readSealingItem(fixture.account, deadline: .userInitiated) }
+        let check = Task { await fixture.custody.check(fixture.account, deadline: .userInitiated) }
+        let write = Task {
+            await captured { () async throws(MirrorWriteFailure) in
+                try await fixture.custodian.maintainer.recordWatermark(
+                    CustodyWatermark(12), for: fixture.account, store: store)
+            }
+        }
+        let create = Task {
+            await captured { () async throws(CustodyFailure) in
+                try await creator.createSealingKey(fixture.account, storeID: fixture.storeID)
+            }
+        }
+        try await Eventually.holds { fixture.keychain.counts.reads == readsBefore + 1 }
+        [read.cancel, check.cancel, write.cancel, create.cancel].forEach { $0() }
+        let readAnswer = await read.value
+        let verdict = await check.value
+        let writeAnswer = await write.value
+        let createAnswer = await create.value
+        release.signal()
+
+        // Assert
+        guard case .cancelled = readAnswer else {
+            Issue.record("expected the cancelled read to answer cancelled, got \(readAnswer)")
+            return
+        }
+        #expect(verdict == .undecided(.cancelled))
+        #expect(throws: MirrorWriteFailure.cancelled) { try writeAnswer.get() }
+        #expect(throws: CustodyFailure.cancelled) { try createAnswer.get() }
     }
 
     /// Every status EI 1.6's table names lands in its class, `errSecItemNotFound` is the only "no item", and an

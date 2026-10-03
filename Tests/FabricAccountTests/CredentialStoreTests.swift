@@ -152,7 +152,7 @@ struct CredentialStoreTests {
     /// A credentials row the store cannot decode reads as the store's own unavailability with its backbone
     /// 5.2 class (`localFault` for an unreadable row), never as a keychain status with a made-up OS code and
     /// never as signed out.
-    @Test func undecodableCredentialsRowReadsAsStoreFailureNotAsKeychainStatus() async throws {
+    @Test func undecodableCredentialsRowReadsAsStoreFailureNotAsOSStatus() async throws {
         // Arrange
         let fixture = try await CustodyFixture.make()
         _ = await fixture.custody.check(fixture.account, deadline: .launch)

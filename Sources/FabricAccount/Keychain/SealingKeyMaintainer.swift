@@ -21,13 +21,15 @@ package struct SealingKeyMaintainer: Sendable {
     /// 1.7), which finishes its in-flight write before the writer closes, so two processes never write the
     /// mirror at once. The read and the update run as one job on the item's thread.
     ///
-    /// EI 1.6 sketches `recordWatermark(_:for:)`; the store is named as well, by its ID and its key check, so that
-    /// an item another process overwrote (K5) is refused with `itemMismatched` instead of being given this
-    /// store's watermark: one that embeds another store's ID (`otherStore`), and one that embeds this store's ID
-    /// but holds another key (`keyCheckFailed`).
+    /// EI 1.6 sketches `recordWatermark(_:for:)`; the store is named as well, by its ID and its key check, so that an
+    /// item another process overwrote (K5) is refused with `itemLost(.mismatched)` instead of being given this store's
+    /// watermark: one that embeds another store's ID (`otherStore`), and one that embeds this store's ID but holds
+    /// another key (`keyCheckFailed`). It throws `MirrorWriteFailure` rather than EI 1.6's `CustodyFailure` (a BB 10.5
+    /// change): a mirror write can never meet an existing item to refuse or a consent to check, so those cases are not
+    /// representable, and a cancelled caller is told apart from a keychain that could not answer.
     package func recordWatermark(
         _ watermark: CustodyWatermark, for account: AccountKey, store: MirroredStore
-    ) async throws(CustodyFailure) -> MirrorWrite {
+    ) async throws(MirrorWriteFailure) -> MirrorWrite {
         let item = custodian.namespace.sealingKeyItem(account)
         let wait = await custodian.perform(on: item, account: account, deadline: .background) { backend in
             Self.rewrite(item, to: watermark, store: store, on: backend)
@@ -38,8 +40,10 @@ package struct SealingKeyMaintainer: Sendable {
         case .answered(.failure(let failure)):
             Log.identity.notice("custody watermark mirror not written: \(String(describing: failure), privacy: .public)")
             throw failure
-        case .deadlinePassed, .cancelled:
+        case .deadlinePassed:
             throw .unavailable(.interactionRequired)
+        case .cancelled:
+            throw .cancelled
         }
     }
 
@@ -62,34 +66,36 @@ package struct SealingKeyMaintainer: Sendable {
             case .unavailable(let reason): throw .unavailable(reason)
             case .duplicateItem: throw .unavailable(.transient(code: status.code))
             }
-        case .deadlinePassed, .cancelled:
+        case .deadlinePassed:
             throw .unavailable(.interactionRequired)
+        case .cancelled:
+            throw .cancelled
         }
     }
 
     /// The blocking read-compare-update of the mirror, on the item's thread.
     private static func rewrite(
         _ item: KeychainItemName, to watermark: CustodyWatermark, store: MirroredStore, on backend: any KeychainBackend
-    ) -> Result<MirrorWrite, CustodyFailure> {
+    ) -> Result<MirrorWrite, MirrorWriteFailure> {
         let current: SealingItem
         switch backend.read(item) {
         case .failed(let status):
             switch status.outcome {
-            case .itemNotFound: return .failure(.itemAbsent)
+            case .itemNotFound: return .failure(.itemLost(.itemAbsent))
             case .unavailable(let reason): return .failure(.unavailable(reason))
             case .success, .duplicateItem: return .failure(.unavailable(.transient(code: status.code)))
             }
         case .found(let value):
             switch SealingItem.decode(value) {
-            case .malformed(let defect): return .failure(.itemMismatched(.malformed(defect)))
+            case .malformed(let defect): return .failure(.itemLost(.mismatched(.malformed(defect))))
             case .decoded(let decoded): current = decoded
             }
         }
         guard current.storeID == store.storeID else {
-            return .failure(.itemMismatched(.otherStore))
+            return .failure(.itemLost(.mismatched(.otherStore)))
         }
         guard KeyCheck.of(current).matches(store.keyCheck) else {
-            return .failure(.itemMismatched(.keyCheckFailed))
+            return .failure(.itemLost(.mismatched(.keyCheckFailed)))
         }
         guard current.watermark < watermark else {
             return .success(.alreadyAtLeast(current.watermark))
@@ -97,7 +103,7 @@ package struct SealingKeyMaintainer: Sendable {
         let status = backend.update(item, value: current.mirroring(watermark).encoded())
         switch status.outcome {
         case .success: return .success(.written(watermark))
-        case .itemNotFound: return .failure(.itemAbsent)
+        case .itemNotFound: return .failure(.itemLost(.itemAbsent))
         case .unavailable(let reason): return .failure(.unavailable(reason))
         case .duplicateItem: return .failure(.unavailable(.transient(code: status.code)))
         }

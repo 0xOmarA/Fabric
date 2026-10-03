@@ -164,8 +164,13 @@ package actor CustodyMirror {
                 mirrored = max(mirrored, write.recorded)
                 update(.writable)
             } catch {
-                Log.identity.notice("custody mirror write failed; outbound remote steps wait")
-                update(Self.state(after: error))
+                switch Self.state(after: error) {
+                case .failed(let state):
+                    Log.identity.notice("custody mirror write failed; outbound remote steps wait")
+                    update(state)
+                case .unknown:
+                    Log.identity.info("custody mirror write abandoned by a cancelled task; state kept")
+                }
                 return
             }
         }
@@ -190,13 +195,13 @@ package actor CustodyMirror {
         waiters.wakeAll()
     }
 
-    /// The mirror state a failed write leaves.
-    private static func state(after failure: CustodyFailure) -> MirrorState {
+    /// The mirror state a failed write leaves, or `unknown` when the writing task was cancelled before the
+    /// keychain answered and nothing was learnt about it.
+    private static func state(after failure: MirrorWriteFailure) -> WriteOutcome {
         switch failure {
-        case .unavailable(let reason): .unavailable(reason)
-        case .itemAbsent: .itemLost(.itemAbsent)
-        case .itemMismatched(let kind): .itemLost(.mismatched(kind))
-        case .duplicateItem, .consentForAnotherSubject: .unavailable(.interactionRequired)
+        case .unavailable(let reason): .failed(.unavailable(reason))
+        case .itemLost(let loss): .failed(.itemLost(loss))
+        case .cancelled: .unknown
         }
     }
 }
@@ -296,6 +301,15 @@ private struct WaiterTable {
     var waiting: [Int: CheckedContinuation<Void, Never>] = [:]
     /// The last ticket handed out.
     var next = 0
+}
+
+/// What a failed mirror write says about the keychain.
+private enum WriteOutcome {
+    /// The keychain answered, or its deadline passed; the mirror takes this state.
+    case failed(MirrorState)
+    /// The writing task was cancelled first; the mirror keeps its state, and a waiter whose watermark is still
+    /// uncovered starts the next write when it is woken.
+    case unknown
 }
 
 /// Whether a mirror write is in flight.

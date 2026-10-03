@@ -17,6 +17,7 @@ internal import os
 /// case .absent: showKeyMissing()
 /// case .malformed: showKeyMissing()
 /// case .unavailable(let reason): showWaitingForKey(reason)
+/// case .cancelled: return
 /// }
 /// ```
 package actor KeyCustodian {
@@ -82,7 +83,7 @@ package actor KeyCustodian {
             Log.identity.notice("sealing key read still pending at its deadline; reported as interaction required")
             return .unavailable(.interactionRequired)
         case .cancelled:
-            return .unavailable(.interactionRequired)
+            return .cancelled
         }
     }
 
@@ -134,4 +135,7 @@ package enum SealingItemRead: Sendable {
     case malformed(MalformedItem)
     /// The keychain could not answer now.
     case unavailable(Unavailability)
+    /// The calling task was cancelled before the keychain answered; nothing was learnt, so the caller reports
+    /// nothing about the key. The read stays outstanding and later callers join it.
+    case cancelled
 }

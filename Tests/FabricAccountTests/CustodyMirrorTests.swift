@@ -137,6 +137,47 @@ struct CustodyMirrorTests {
         #expect(ended == .leaseEnded)
         #expect(fixture.keychainWatermark == 1)
     }
+
+    /// A mirror write abandoned because its task was cancelled says nothing about the keychain: the cancelled
+    /// caller gets `cancelled`, the state stays `writable` (no stand-in `unavailable` reason reaches health or
+    /// logs), and another caller waiting for the same watermark starts the next write and gets it mirrored.
+    @Test func cancelledMirrorWriteKeepsStateAndNextWaiterWrites() async throws {
+        // Arrange
+        let fixture = try await CustodyFixture.make()
+        guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
+            Issue.record("the fixture store is not usable")
+            return
+        }
+        let writer = try await fixture.writer()
+        let mirror = CustodyMirror(
+            lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: try fixture.readers()),
+            maintainer: fixture.custodian.maintainer)
+        let committed = CustodyWatermark(try await CustodyFixture.advanceWatermark(writer))
+        let readsBefore = fixture.keychain.counts.reads
+        let release = DispatchSemaphore(value: 0)
+        let step = RemoteStepProbe()
+        fixture.keychain.blockReads(until: release)
+
+        // Act
+        let abandoned = Task { await mirror.ensure(atLeast: committed) }
+        try await Eventually.holds { fixture.keychain.counts.reads == readsBefore + 1 }
+        let follower = Task { await step.run(behind: mirror, at: committed) }
+        abandoned.cancel()
+        let abandonedOutcome = await abandoned.value
+        let stateAfterCancel = await mirror.state
+        release.signal()
+        try await Eventually.holds { step.issued == 1 }
+        let followerOutcome = await follower.value
+        await mirror.finish()
+        await writer.release()
+
+        // Assert
+        #expect(abandonedOutcome == .cancelled)
+        #expect(stateAfterCancel == .writable)
+        #expect(followerOutcome == .mirrored(committed))
+        #expect(await mirror.state == .writable)
+        #expect(fixture.keychainWatermark == 1)
+    }
 }
 
 /// A remote step of an outbound crypto output: it awaits the mirror for the output's watermark and issues its

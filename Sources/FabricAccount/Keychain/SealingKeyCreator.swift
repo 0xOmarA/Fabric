@@ -46,8 +46,10 @@ package struct SealingKeyCreator: Sendable {
             case .unavailable(let reason): throw .unavailable(reason)
             case .itemNotFound: throw .unavailable(.transient(code: status.code))
             }
-        case .deadlinePassed, .cancelled:
+        case .deadlinePassed:
             throw .unavailable(.interactionRequired)
+        case .cancelled:
+            throw .cancelled
         }
     }
 }
