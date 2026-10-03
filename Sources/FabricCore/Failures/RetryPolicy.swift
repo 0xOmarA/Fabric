@@ -1,0 +1,230 @@
+/// The one function that decides what follows a classified failure (backbone 4.6, B5).
+///
+/// The intent engine, the sync engine and the coordinator's idempotent reads all call `decide`; no other
+/// code chooses a delay or gives up. It is pure: attempt counts, jitter and the profile come in, a
+/// decision comes out, and a restarted engine recomputes delays from its own clock (3.7).
+///
+/// ```swift
+/// let decision = RetryPolicy.decide(.serverTransient, profile: .userVisible, attempt: attempt,
+///                                   idempotency: .idempotent, jitter: .random())
+/// ```
+package enum RetryPolicy {
+    /// The delay when a rate-limited response names none.
+    package static let defaultRateLimitDelay: Duration = .seconds(5)
+    /// The longest rate-limit pause honoured.
+    package static let rateLimitCap: Duration = .seconds(3_600)
+    /// Attempts reset on path recovery, wake and acquisition at most once per this interval per intent,
+    /// so a flapping path cannot hold backoff at its first step (attack R1-P11).
+    package static let attemptResetInterval: Duration = .seconds(60)
+
+    /// The decision for `failure` after the counted attempt `attempt` of a `profile` operation.
+    package static func decide(
+        _ failure: FailureClass, profile: RetryProfile, attempt: RetryAttempt, idempotency: RequestIdempotency,
+        jitter: Jitter
+    ) -> RetryDecision {
+        switch failure {
+        case .connectivity:
+            return .waitForConnectivity
+        case .rateLimited(let retryAfter):
+            return .retry(after: min(max(retryAfter ?? defaultRateLimitDelay, .zero), rateLimitCap))
+        case .outcomeUnknown, .protocolViolation:
+            guard !profile.givesUp(after: attempt) else {
+                return .giveUp
+            }
+            switch idempotency {
+            case .idempotent: return .retry(after: backoff(profile: profile, attempt: attempt, jitter: jitter))
+            case .requiresVerification: return .verifyThenRetry(after: backoff(profile: profile, attempt: attempt, jitter: jitter))
+            }
+        case .serverTransient, .storageTransient, .storageFull:
+            guard !profile.givesUp(after: attempt) else {
+                return .giveUp
+            }
+            return .retry(after: backoff(profile: profile, attempt: attempt, jitter: jitter))
+        case .credentialsRejected:
+            return .waitForCredentials
+        case .sessionEnded:
+            return .park(.sessionEnded)
+        case .needsUser:
+            return .park(.needsUser)
+        case .permanent:
+            return .interpretRejection
+        case .ownershipLost:
+            return .abandonOwnership
+        case .storageFatal:
+            return .park(.storageUnavailable)
+        case .localFault:
+            return .failAsLocalFault
+        }
+    }
+
+    /// `jitter × min(cap, 1 s × 2^(attempt − 1))`.
+    package static func backoff(profile: RetryProfile, attempt: RetryAttempt, jitter: Jitter) -> Duration {
+        let exponent = min(attempt.ordinal - 1, 30)
+        let uncapped: Duration = .seconds(Int64(1) << exponent)
+        return min(profile.cap, uncapped) * jitter.factor
+    }
+}
+
+/// How hard an operation keeps trying (backbone 4.6).
+package enum RetryProfile: Sendable, Hashable, CaseIterable {
+    /// Key shares, signature uploads, OTK uploads, receipts, server logout: cap 300 s, never gives up.
+    case mustSucceed
+    /// Room sends, joins, uploads, settings: cap 60 s, never gives up.
+    case userVisible
+    /// Typing, prefetch: cap 600 s, gives up after 8 attempts.
+    case bestEffort
+    /// Back-fill, pruning, backup upload: cap 3,600 s, never gives up.
+    case maintenance
+
+    /// The longest backoff delay.
+    package var cap: Duration {
+        switch self {
+        case .mustSucceed: .seconds(300)
+        case .userVisible: .seconds(60)
+        case .bestEffort: .seconds(600)
+        case .maintenance: .seconds(3_600)
+        }
+    }
+
+    /// When the profile stops retrying transient failures.
+    package var giveUp: GiveUpRule {
+        switch self {
+        case .mustSucceed, .userVisible, .maintenance: .never
+        case .bestEffort: .afterAttempts(8)
+        }
+    }
+
+    /// Where continued failure becomes visible.
+    package var surfacing: RetrySurfacing {
+        switch self {
+        case .mustSucceed: .inHealth(after: .seconds(600))
+        case .userVisible: .retryingAfterAttempts(3)
+        case .bestEffort: .notSurfaced
+        case .maintenance: .inSettingsProgress
+        }
+    }
+
+    /// Whether `attempt` exhausted the profile.
+    func givesUp(after attempt: RetryAttempt) -> Bool {
+        switch giveUp {
+        case .never: false
+        case .afterAttempts(let limit): attempt.ordinal >= limit
+        }
+    }
+}
+
+/// When a profile gives up on transient failures.
+package enum GiveUpRule: Sendable, Hashable {
+    /// Never on transient classes.
+    case never
+    /// After this many counted attempts.
+    case afterAttempts(Int)
+}
+
+/// Where a profile's continued failure is shown (backbone 4.6 "Surfaced").
+package enum RetrySurfacing: Sendable, Hashable {
+    /// In delivery or store health after failing for this long.
+    case inHealth(after: Duration)
+    /// As "retrying" after this many attempts.
+    case retryingAfterAttempts(Int)
+    /// Not shown.
+    case notSurfaced
+    /// As progress in settings.
+    case inSettingsProgress
+}
+
+/// What follows a failure.
+package enum RetryDecision: Sendable, Hashable {
+    /// Retry with the same bytes after the delay.
+    case retry(after: Duration)
+    /// Wait for a satisfied network path, then retry at once; attempts are not counted meanwhile.
+    case waitForConnectivity
+    /// After the delay, read back whether the effect exists; retry only if it does not.
+    case verifyThenRetry(after: Duration)
+    /// Resume when the credential generation changes (the owner refreshes once).
+    case waitForCredentials
+    /// Hold the work until its cause is resolved.
+    case park(ParkCause)
+    /// A definitive rejection: the kind's `interpret` decides between already done and failure.
+    case interpretRejection
+    /// This process stops; the work stays pending for the next owner.
+    case abandonOwnership
+    /// Fail the work and log at `fault`: a Fabric bug.
+    case failAsLocalFault
+    /// A best-effort operation ran out of attempts.
+    case giveUp
+}
+
+/// Why work is parked by the retry policy; FabricWork maps it to its `ParkReason`.
+package enum ParkCause: Sendable, Hashable {
+    /// The session ended; resumes after sign-in on the same device.
+    case sessionEnded
+    /// The user must act (UIA, account restriction).
+    case needsUser
+    /// The store cannot be written.
+    case storageUnavailable
+}
+
+/// The counted attempt that just failed, from 1 (backbone 4.6 `attempt`).
+package struct RetryAttempt: Sendable, Hashable, Comparable {
+    /// The 1-based attempt number.
+    package let ordinal: Int
+
+    /// Validates an attempt number of at least 1.
+    package init(_ ordinal: Int) throws(RetryValueError) {
+        guard ordinal >= 1 else {
+            throw .attemptBelowOne(ordinal)
+        }
+        self.ordinal = ordinal
+    }
+
+    /// The first attempt.
+    package static let first = RetryAttempt(validated: 1)
+
+    /// The attempt after this one.
+    package var next: RetryAttempt { RetryAttempt(validated: ordinal == Int.max ? ordinal : ordinal + 1) }
+
+    /// Orders by number.
+    package static func < (lhs: RetryAttempt, rhs: RetryAttempt) -> Bool { lhs.ordinal < rhs.ordinal }
+
+    /// Wraps a number known to be valid.
+    private init(validated ordinal: Int) {
+        self.ordinal = ordinal
+    }
+}
+
+/// The backoff jitter factor, uniform in (0, 1] (backbone 4.6).
+package struct Jitter: Sendable, Hashable {
+    /// The factor.
+    package let factor: Double
+
+    /// Validates a factor in (0, 1].
+    package init(_ factor: Double) throws(RetryValueError) {
+        guard factor > 0, factor <= 1 else {
+            throw .jitterOutOfRange(factor)
+        }
+        self.factor = factor
+    }
+
+    /// No reduction: the full backoff delay.
+    package static let none = Jitter(validated: 1)
+
+    /// A uniformly random factor in (0, 1].
+    package static func random() -> Jitter {
+        var generator = SystemRandomNumberGenerator()
+        return Jitter(validated: 1 - Double.random(in: 0..<1, using: &generator))
+    }
+
+    /// Wraps a factor known to be valid.
+    private init(validated factor: Double) {
+        self.factor = factor
+    }
+}
+
+/// Why a retry input was refused.
+package enum RetryValueError: Error, Sendable, Equatable {
+    /// An attempt number below 1.
+    case attemptBelowOne(Int)
+    /// A jitter factor outside (0, 1].
+    case jitterOutOfRange(Double)
+}

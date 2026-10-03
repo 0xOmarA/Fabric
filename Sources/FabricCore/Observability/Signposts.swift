@@ -1,0 +1,329 @@
+package import os
+
+/// The signpost facade: one `OSSignposter` per log category, closed lists of interval and event names
+/// (backbone 7.5).
+///
+/// Intervals the user can feel are also emitted on the points-of-interest category, so an Instruments
+/// trace shows them on the timeline next to the frame rate. Owners add names through backbone 10.5.
+///
+/// ```swift
+/// let interval = Signposts.begin(.syncCommit)
+/// defer { interval.end() }
+/// ```
+package enum Signposts {
+    /// Process start, first frame.
+    package static let launch = signposter(for: .launch)
+    /// Locks, generations, handover.
+    package static let ownership = signposter(for: .ownership)
+    /// Store transactions.
+    package static let store = signposter(for: .store)
+    /// Schema steps and data jobs.
+    package static let migration = signposter(for: .migration)
+    /// Sync requests and batches.
+    package static let sync = signposter(for: .sync)
+    /// Timeline windows and layout.
+    package static let timeline = signposter(for: .timeline)
+    /// Intents and commands.
+    package static let intents = signposter(for: .intents)
+    /// Olm, Megolm, keys.
+    package static let crypto = signposter(for: .crypto)
+    /// Verification.
+    package static let verification = signposter(for: .verification)
+    /// Backup and secret storage.
+    package static let backup = signposter(for: .backup)
+    /// Credentials and Keychain.
+    package static let identity = signposter(for: .identity)
+    /// Requests and transfers.
+    package static let network = signposter(for: .network)
+    /// Media fetch and decode.
+    package static let media = signposter(for: .media)
+    /// Calls.
+    package static let voip = signposter(for: .voip)
+    /// Search index and queries.
+    package static let search = signposter(for: .search)
+    /// Ledger, poster.
+    package static let notifications = signposter(for: .notifications)
+    /// Push rule evaluation.
+    package static let push = signposter(for: .push)
+    /// Agent registration, OS events.
+    package static let platform = signposter(for: .platform)
+    /// Views and view models.
+    package static let ui = signposter(for: .ui)
+    /// The points-of-interest category for user-visible intervals.
+    package static let pointsOfInterest = OSSignposter(subsystem: BuildIdentity.bundleIdentifier, category: .pointsOfInterest)
+
+    /// A signposter for `category` under Fabric's subsystem.
+    package static func signposter(for category: LogCategory) -> OSSignposter {
+        OSSignposter(subsystem: BuildIdentity.bundleIdentifier, category: category.rawValue)
+    }
+
+    /// Begins an interval on its category (and on points of interest when user-visible).
+    package static func begin(_ interval: SignpostInterval) -> ActiveSignpost {
+        let signposter = signposter(for: interval.category)
+        let state = signposter.beginInterval(interval.name, id: signposter.makeSignpostID())
+        let visibleState: VisibleSignpostState =
+            switch interval.visibility {
+            case .userVisible: .emitted(pointsOfInterest.beginInterval(interval.name, id: pointsOfInterest.makeSignpostID()))
+            case .internalOnly: .notEmitted
+            }
+        return ActiveSignpost(interval: interval, signposter: signposter, state: state, visibleState: visibleState)
+    }
+
+    /// Emits a point event on its category.
+    package static func emit(_ event: SignpostEvent) {
+        signposter(for: event.category).emitEvent(event.name)
+    }
+}
+
+/// An interval begun by `Signposts.begin`; `end()` closes it on every category it was begun on.
+package struct ActiveSignpost: Sendable {
+    /// The interval's name.
+    package let interval: SignpostInterval
+    /// The category signposter.
+    private let signposter: OSSignposter
+    /// The category interval state.
+    private let state: OSSignpostIntervalState
+    /// The points-of-interest interval state.
+    private let visibleState: VisibleSignpostState
+
+    /// Wraps begun interval states.
+    fileprivate init(
+        interval: SignpostInterval, signposter: OSSignposter, state: OSSignpostIntervalState,
+        visibleState: VisibleSignpostState
+    ) {
+        self.interval = interval
+        self.signposter = signposter
+        self.state = state
+        self.visibleState = visibleState
+    }
+
+    /// Ends the interval.
+    package func end() {
+        signposter.endInterval(interval.name, state)
+        switch visibleState {
+        case .emitted(let visible): Signposts.pointsOfInterest.endInterval(interval.name, visible)
+        case .notEmitted: break
+        }
+    }
+}
+
+/// Whether an interval was also begun on points of interest.
+private enum VisibleSignpostState: Sendable {
+    /// Begun there with this state.
+    case emitted(OSSignpostIntervalState)
+    /// Not user-visible.
+    case notEmitted
+}
+
+/// Whether an interval is something the user can feel.
+package enum SignpostVisibility: Sendable, Equatable {
+    /// Also emitted on points of interest.
+    case userVisible
+    /// Only on its category.
+    case internalOnly
+}
+
+/// The closed list of interval names (backbone 7.5).
+package enum SignpostInterval: Sendable, CaseIterable {
+    /// `launch.firstFrame`.
+    case launchFirstFrame
+    /// `ui.apply`.
+    case uiApply
+    /// `timeline.window`.
+    case timelineWindow
+    /// `timeline.layout`.
+    case timelineLayout
+    /// `media.decode`.
+    case mediaDecode
+    /// `search.query`.
+    case searchQuery
+    /// `sync.request`.
+    case syncRequest
+    /// `sync.parse`.
+    case syncParse
+    /// `sync.normalize`.
+    case syncNormalize
+    /// `sync.prepare`.
+    case syncPrepare
+    /// `sync.commit`.
+    case syncCommit
+    /// `sync.segment`.
+    case syncSegment
+    /// `store.transaction`.
+    case storeTransaction
+    /// `store.migrationStep`.
+    case storeMigrationStep
+    /// `job.chunk`.
+    case jobChunk
+    /// `search.index`.
+    case searchIndex
+    /// `crypto.toDevice`.
+    case cryptoToDevice
+    /// `crypto.megolmBatch`.
+    case cryptoMegolmBatch
+    /// `crypto.olm`.
+    case cryptoOlm
+    /// `crypto.keyShare`.
+    case cryptoKeyShare
+    /// `backup.chunk`.
+    case backupChunk
+    /// `identity.keychain`.
+    case identityKeychain
+    /// `ownership.acquire`.
+    case ownershipAcquire
+    /// `ownership.handover`.
+    case ownershipHandover
+    /// `ownership.yield`.
+    case ownershipYield
+    /// `agent.launch`.
+    case agentLaunch
+    /// `notify.plan`.
+    case notifyPlan
+    /// `notify.post`.
+    case notifyPost
+    /// `notify.reconcile`.
+    case notifyReconcile
+    /// `notify.ring`.
+    case notifyRing
+    /// `net.request`.
+    case netRequest
+    /// `net.transfer`.
+    case netTransfer
+    /// `ui.roomSwitch`.
+    case uiRoomSwitch
+    /// `ui.keystroke`.
+    case uiKeystroke
+    /// `media.fetch`.
+    case mediaFetch
+    /// `call.setup`.
+    case callSetup
+    /// `richtext.parse`.
+    case richtextParse
+
+    /// The interval name as Instruments shows it.
+    package var name: StaticString {
+        switch self {
+        case .launchFirstFrame: "launch.firstFrame"
+        case .uiApply: "ui.apply"
+        case .timelineWindow: "timeline.window"
+        case .timelineLayout: "timeline.layout"
+        case .mediaDecode: "media.decode"
+        case .searchQuery: "search.query"
+        case .syncRequest: "sync.request"
+        case .syncParse: "sync.parse"
+        case .syncNormalize: "sync.normalize"
+        case .syncPrepare: "sync.prepare"
+        case .syncCommit: "sync.commit"
+        case .syncSegment: "sync.segment"
+        case .storeTransaction: "store.transaction"
+        case .storeMigrationStep: "store.migrationStep"
+        case .jobChunk: "job.chunk"
+        case .searchIndex: "search.index"
+        case .cryptoToDevice: "crypto.toDevice"
+        case .cryptoMegolmBatch: "crypto.megolmBatch"
+        case .cryptoOlm: "crypto.olm"
+        case .cryptoKeyShare: "crypto.keyShare"
+        case .backupChunk: "backup.chunk"
+        case .identityKeychain: "identity.keychain"
+        case .ownershipAcquire: "ownership.acquire"
+        case .ownershipHandover: "ownership.handover"
+        case .ownershipYield: "ownership.yield"
+        case .agentLaunch: "agent.launch"
+        case .notifyPlan: "notify.plan"
+        case .notifyPost: "notify.post"
+        case .notifyReconcile: "notify.reconcile"
+        case .notifyRing: "notify.ring"
+        case .netRequest: "net.request"
+        case .netTransfer: "net.transfer"
+        case .uiRoomSwitch: "ui.roomSwitch"
+        case .uiKeystroke: "ui.keystroke"
+        case .mediaFetch: "media.fetch"
+        case .callSetup: "call.setup"
+        case .richtextParse: "richtext.parse"
+        }
+    }
+
+    /// The category the interval is emitted on.
+    package var category: LogCategory {
+        switch self {
+        case .launchFirstFrame: .launch
+        case .uiApply, .uiRoomSwitch, .uiKeystroke, .richtextParse: .ui
+        case .timelineWindow, .timelineLayout: .timeline
+        case .mediaDecode, .mediaFetch: .media
+        case .searchQuery, .searchIndex: .search
+        case .syncRequest, .syncParse, .syncNormalize, .syncPrepare, .syncCommit, .syncSegment: .sync
+        case .storeTransaction: .store
+        case .storeMigrationStep, .jobChunk: .migration
+        case .cryptoToDevice, .cryptoMegolmBatch, .cryptoOlm, .cryptoKeyShare: .crypto
+        case .backupChunk: .backup
+        case .identityKeychain: .identity
+        case .ownershipAcquire, .ownershipHandover, .ownershipYield: .ownership
+        case .agentLaunch: .platform
+        case .notifyPlan, .notifyPost, .notifyReconcile, .notifyRing: .notifications
+        case .netRequest, .netTransfer: .network
+        case .callSetup: .voip
+        }
+    }
+
+    /// Whether the user can feel the interval (first frame, applying a frame, opening a timeline window,
+    /// switching rooms, typing, searching, setting up a call).
+    package var visibility: SignpostVisibility {
+        switch self {
+        case .launchFirstFrame, .uiApply, .timelineWindow, .uiRoomSwitch, .uiKeystroke, .searchQuery, .callSetup:
+            .userVisible
+        case .timelineLayout, .mediaDecode, .syncRequest, .syncParse, .syncNormalize, .syncPrepare, .syncCommit,
+            .syncSegment, .storeTransaction, .storeMigrationStep, .jobChunk, .searchIndex, .cryptoToDevice,
+            .cryptoMegolmBatch, .cryptoOlm, .cryptoKeyShare, .backupChunk, .identityKeychain, .ownershipAcquire,
+            .ownershipHandover, .ownershipYield, .agentLaunch, .notifyPlan, .notifyPost, .notifyReconcile, .notifyRing,
+            .netRequest, .netTransfer, .mediaFetch, .richtextParse:
+            .internalOnly
+        }
+    }
+}
+
+/// The closed list of point events (backbone 7.5).
+package enum SignpostEvent: Sendable, CaseIterable {
+    /// `ownership.fenced`.
+    case ownershipFenced
+    /// `sync.gapRecorded`.
+    case syncGapRecorded
+    /// `net.rateLimited`.
+    case netRateLimited
+    /// `net.breakerOpened`.
+    case netBreakerOpened
+    /// `intent.parked`.
+    case intentParked
+    /// `store.diskFull`.
+    case storeDiskFull
+    /// `notify.healthChanged`.
+    case notifyHealthChanged
+    /// `ui.mainThreadStall`.
+    case uiMainThreadStall
+
+    /// The event name as Instruments shows it.
+    package var name: StaticString {
+        switch self {
+        case .ownershipFenced: "ownership.fenced"
+        case .syncGapRecorded: "sync.gapRecorded"
+        case .netRateLimited: "net.rateLimited"
+        case .netBreakerOpened: "net.breakerOpened"
+        case .intentParked: "intent.parked"
+        case .storeDiskFull: "store.diskFull"
+        case .notifyHealthChanged: "notify.healthChanged"
+        case .uiMainThreadStall: "ui.mainThreadStall"
+        }
+    }
+
+    /// The category the event is emitted on.
+    package var category: LogCategory {
+        switch self {
+        case .ownershipFenced: .ownership
+        case .syncGapRecorded: .sync
+        case .netRateLimited, .netBreakerOpened: .network
+        case .intentParked: .intents
+        case .storeDiskFull: .store
+        case .notifyHealthChanged: .notifications
+        case .uiMainThreadStall: .ui
+        }
+    }
+}

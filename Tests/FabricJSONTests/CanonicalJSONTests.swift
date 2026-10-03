@@ -1,0 +1,133 @@
+import FabricJSON
+import Foundation
+import Testing
+
+extension FabricJSONSuite {
+    /// Canonical JSON against the specification's own Python definition and its examples.
+    @Suite struct CanonicalJSONTests {
+        /// The specification's `canonical_json` (appendices), applied to each base64 line of a file.
+        private static let pythonCanonical = """
+            import base64, json, sys
+
+            def canonical_json(value):
+                return json.dumps(value, ensure_ascii=False, separators=(',', ':'), sort_keys=True).encode('UTF-8')
+
+            with open(sys.argv[1]) as lines:
+                for line in lines:
+                    value = json.loads(base64.b64decode(line.strip()).decode('utf-8'))
+                    sys.stdout.write(base64.b64encode(canonical_json(value)).decode('ascii') + '\\n')
+            """
+
+        /// Canonical bytes of a JSON text, strict as signature verification is.
+        private func canonical(_ text: String) throws -> String {
+            let bytes = try CanonicalJSON.encode(try JSONDocument.parse(Array(text.utf8)).root, strictness: .strict)
+            return String(decoding: bytes, as: UTF8.self)
+        }
+
+        /// Third-party oracle: the Python counterpart's `json` module running the specification's
+        /// `canonical_json` over the same texts.
+        @Test func canonicalJsonMatchesPythonOn10000Objects() throws {
+            // Arrange
+            var corpus = JSONCorpus(seed: 0xC0FFEE)
+            let texts = (0..<10_000).map { _ in
+                let value = corpus.object(maxDepth: 4)
+                return corpus.text(of: value)
+            }
+            let scratch = try Support.scratchDirectory()
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            let input = scratch.appending(path: "corpus.b64")
+            try Support.writeBase64Lines(texts, to: input)
+
+            // Act
+            let fabric = try texts.map { try CanonicalJSON.encode(try JSONDocument.parse($0).root, strictness: .strict) }
+            let python = try Support.runPython(Self.pythonCanonical, arguments: [input.path(percentEncoded: false)])
+
+            // Assert
+            #expect(python.status == 0, "\(python.standardError)")
+            let expected = String(decoding: python.standardOutput, as: UTF8.self).split(separator: "\n")
+                .map { Data(base64Encoded: String($0)).map { [UInt8]($0) } ?? [] }
+            #expect(expected.count == 10_000)
+            let mismatches = zip(fabric, expected).enumerated().filter { $0.element.0 != $0.element.1 }.map(\.offset)
+            #expect(mismatches.isEmpty, "first mismatching documents: \(mismatches.prefix(5))")
+        }
+
+        @Test func specificationExamplesProduceTheirCanonicalForms() throws {
+            // Arrange
+            let examples: [(String, String)] = [
+                ("{}", "{}"),
+                ("{\n    \"one\": 1,\n    \"two\": \"Two\"\n}", #"{"one":1,"two":"Two"}"#),
+                ("{\n    \"b\": \"2\",\n    \"a\": \"1\"\n}", #"{"a":"1","b":"2"}"#),
+                (#"{"b":"2","a":"1"}"#, #"{"a":"1","b":"2"}"#),
+                (
+                    #"{"auth":{"success":true,"mxid":"@john.doe:example.com","profile":{"display_name":"John Doe","three_pids":[{"medium":"email","address":"john.doe@example.org"},{"medium":"msisdn","address":"123456789"}]}}}"#,
+                    #"{"auth":{"mxid":"@john.doe:example.com","profile":{"display_name":"John Doe","three_pids":[{"address":"john.doe@example.org","medium":"email"},{"address":"123456789","medium":"msisdn"}]},"success":true}}"#
+                ),
+                (#"{"a": "日本語"}"#, #"{"a":"日本語"}"#),
+                (#"{"本": 2, "日": 1}"#, #"{"日":1,"本":2}"#),
+                (#"{"a": "\u65E5"}"#, #"{"a":"日"}"#),
+                (#"{"a": null}"#, #"{"a":null}"#),
+                (#"{"a": -0, "b": 1e10}"#, #"{"a":0,"b":10000000000}"#),
+            ]
+
+            // Act
+            let produced = try examples.map { try canonical($0.0) }
+
+            // Assert
+            #expect(produced == examples.map(\.1))
+        }
+
+        @Test func numbersOutsideTheIntegerRangeOrWithFractionsAreRefused() throws {
+            // Arrange
+            let inputs = ["9007199254740992", "-9007199254740992", "1.5", "1e400", "12.5e0"]
+
+            // Act
+            let errors = inputs.map { input -> CanonicalJSONError? in
+                do {
+                    _ = try canonical(input)
+                    return nil
+                } catch {
+                    return error as? CanonicalJSONError
+                }
+            }
+
+            // Assert
+            #expect(
+                errors == [
+                    .numberOutOfRange("9007199254740992"), .numberOutOfRange("-9007199254740992"), .numberNotInteger("1.5"),
+                    .numberOutOfRange("1e400"), .numberNotInteger("12.5e0"),
+                ])
+            #expect(try canonical("9007199254740991") == "9007199254740991")
+            #expect(try canonical("-9007199254740991") == "-9007199254740991")
+            #expect(try canonical("12.50e1") == "125")
+            #expect(try canonical("-0.0") == "0")
+        }
+
+        @Test func strictModeRefusesDuplicateKeysAndRepairedStringsWhileLenientKeepsLastValue() throws {
+            // Arrange
+            let duplicated = try JSONDocument.parse(Array(#"{"a":1,"b":2,"a":3}"#.utf8)).root
+            let repaired = try JSONDocument.parse(Array(#"{"a":"\ud800"}"#.utf8)).root
+
+            // Act
+            let strictDuplicate = Result { try CanonicalJSON.encode(duplicated, strictness: .strict) }
+            let strictRepaired = Result { try CanonicalJSON.encode(repaired, strictness: .strict) }
+            let lenient = try CanonicalJSON.encode(duplicated, strictness: .lenient)
+
+            // Assert
+            #expect(throws: CanonicalJSONError.duplicateKey("a")) { try strictDuplicate.get() }
+            #expect(throws: CanonicalJSONError.repairedString) { try strictRepaired.get() }
+            #expect(String(decoding: lenient, as: UTF8.self) == #"{"a":3,"b":2}"#)
+        }
+
+        @Test func signedObjectIsCanonicalisedWithoutSignaturesAndUnsignedFromOriginalBytes() throws {
+            // Arrange
+            let text = #"{"unsigned":{"age":5},"z":{"signatures":1},"signatures":{"s":{"k":"v"}},"content":{"x-unknown":true,"body":"hi"}}"#
+            let view = try JSONDocument.parse(Array(text.utf8)).root
+
+            // Act
+            let bytes = try CanonicalJSON.encode(view, strictness: .strict, excludingTopLevelKeys: ["signatures", "unsigned"])
+
+            // Assert
+            #expect(String(decoding: bytes, as: UTF8.self) == #"{"content":{"body":"hi","x-unknown":true},"z":{"signatures":1}}"#)
+        }
+    }
+}

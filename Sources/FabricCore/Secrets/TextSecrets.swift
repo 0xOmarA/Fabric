@@ -1,0 +1,127 @@
+package import FabricJSON
+
+/// An access token (backbone 7.3). Unloggable: no printable conformance, an empty mirror; the text is
+/// reachable only through `revealForAuthorizationHeader()`, callable from the HTTP header builder on the
+/// reveal allowlist (lint L5).
+package struct AccessToken: Sendable, Equatable, CustomReflectable {
+    /// The token text.
+    private let text: String
+
+    /// Wraps a token received from the server or read from the Keychain.
+    package init(_ text: String) {
+        self.text = text
+    }
+
+    /// The token for the `Authorization` header.
+    package func revealForAuthorizationHeader() -> String { text }
+
+    /// An empty mirror: reflection shows only the type name.
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// An OAuth or legacy refresh token (backbone 7.3); revealed only for the token request body.
+package struct RefreshToken: Sendable, Equatable, CustomReflectable {
+    /// The token text.
+    private let text: String
+
+    /// Wraps a token received from the server or read from the Keychain.
+    package init(_ text: String) {
+        self.text = text
+    }
+
+    /// The token for the refresh request body.
+    package func revealForTokenRequest() -> String { text }
+
+    /// An empty mirror: reflection shows only the type name.
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// An OAuth client secret from dynamic registration (backbone 7.3); revealed only for token requests.
+package struct OAuthClientSecret: Sendable, Equatable, CustomReflectable {
+    /// The secret text.
+    private let text: String
+
+    /// Wraps a secret received from the server or read from the Keychain.
+    package init(_ text: String) {
+        self.text = text
+    }
+
+    /// The secret for a token request.
+    package func revealForTokenRequest() -> String { text }
+
+    /// An empty mirror: reflection shows only the type name.
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// A passphrase the user typed (account password, secret-storage passphrase; backbone 7.3); revealed only
+/// for the login and UIA body encoders and key derivation.
+package struct Passphrase: Sendable, Equatable, CustomReflectable {
+    /// The passphrase text.
+    private let text: String
+
+    /// Wraps what the user typed.
+    package init(_ text: String) {
+        self.text = text
+    }
+
+    /// The passphrase for an authentication body or key derivation.
+    package func revealForAuthentication() -> String { text }
+
+    /// An empty mirror: reflection shows only the type name.
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// A recovery key as the user typed or was shown it (backbone 7.3); revealed only for decoding into key
+/// bytes and for display in the recovery-key sheet.
+package struct RecoveryKeyText: Sendable, Equatable, CustomReflectable {
+    /// The key text.
+    private let text: String
+
+    /// Wraps a recovery key text.
+    package init(_ text: String) {
+        self.text = text
+    }
+
+    /// The text for decoding or display.
+    package func revealForRecovery() -> String { text }
+
+    /// An empty mirror: reflection shows only the type name.
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// Every free-text field decoded from event content, profiles, topics and names, and decrypted payload
+/// text (backbone 7.3, C63).
+///
+/// Unloggable: user text never reaches a logger at all, so logs carry the event's hash-masked identifier
+/// instead. Rendering, rich text, the push evaluator's text conditions, room naming, the notification body
+/// builder and the search tokenizer read it through `revealForDisplay()` from allowlisted files (lint L5).
+package struct UserText: Sendable, Hashable, CustomReflectable, JSONDecodable {
+    /// The text.
+    private let text: String
+
+    /// Wraps text.
+    package init(_ text: String) {
+        self.text = text
+    }
+
+    /// Decodes a JSON string as user text.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        text = try json.string()
+    }
+
+    /// The text for rendering and the other allowlisted readers.
+    package func revealForDisplay() -> String { text }
+
+    /// Byte equality: user text is compared as received.
+    package static func == (lhs: UserText, rhs: UserText) -> Bool {
+        lhs.text.utf8.elementsEqual(rhs.text.utf8)
+    }
+
+    /// Hashes the text.
+    package func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+    }
+
+    /// An empty mirror: reflection shows only the type name.
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
