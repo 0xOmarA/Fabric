@@ -104,11 +104,9 @@ package actor FencedWriter {
         let verdict = SchemaVerdict(
             records: try SchemaCatalog.records(on: connection), modules: modules, build: build,
             evolution: .ownerMigrated)
-        if case .readOnly(let version) = verdict.access {
-            throw .schemaTooNew(version)
-        }
-        if case .unreadable(let version) = verdict.access {
-            throw .schemaTooNew(version)
+        switch verdict.access {
+        case .writable: break
+        case .readOnly(let version), .unreadable(let version): throw .schemaTooNew(version)
         }
         var applied = 0
         var followUps: [DataMigrationJobID] = []

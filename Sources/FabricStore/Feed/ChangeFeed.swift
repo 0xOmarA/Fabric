@@ -28,18 +28,28 @@ package final class ChangeFeed: Sendable {
 
     /// Registers a subscriber; it owns the returned subscription and cancels it in deinit.
     package func subscribe(_ interest: Set<InputKind>) -> ChangeSubscription {
-        let mailbox = Mailbox(interest: interest)
+        register(Mailbox(interest: .kinds(interest)))
+    }
+
+    /// Registers a subscriber to every commit, including commits that changed no input (bookkeeping only),
+    /// for consumers that care that the store moved rather than what changed (`CommitSignalPoster`).
+    package func subscribeToEveryCommit() -> ChangeSubscription {
+        register(Mailbox(interest: .everyCommit))
+    }
+
+    /// The number of live subscriptions (tests and diagnostics).
+    package var subscriberCount: Int {
+        mailboxes.withLock { $0.byNumber.count }
+    }
+
+    /// Adds a mailbox and returns its subscription.
+    private func register(_ mailbox: Mailbox) -> ChangeSubscription {
         let number = mailboxes.withLock { state in
             state.next += 1
             state.byNumber[state.next] = mailbox
             return state.next
         }
         return ChangeSubscription(feed: self, number: number, mailbox: mailbox)
-    }
-
-    /// The number of live subscriptions (tests and diagnostics).
-    package var subscriberCount: Int {
-        mailboxes.withLock { $0.byNumber.count }
     }
 
     /// Removes a subscription's mailbox.
@@ -89,8 +99,8 @@ private struct FeedMailboxes: Sendable {
 
 /// Pending records and the wakeup stream of one subscription.
 private final class Mailbox: Sendable {
-    /// The kinds the subscriber cares about.
-    private let interest: Set<InputKind>
+    /// What the subscriber cares about.
+    private let interest: MailboxInterest
     /// Records not drained yet.
     private let pending = Mutex<[CommitRecord]>([])
     /// The wakeup stream handed to the subscriber.
@@ -99,14 +109,17 @@ private final class Mailbox: Sendable {
     private let continuation: AsyncStream<Void>.Continuation
 
     /// An empty mailbox.
-    init(interest: Set<InputKind>) {
+    init(interest: MailboxInterest) {
         self.interest = interest
         (wakeups, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     }
 
-    /// Whether the record changed a kind the subscriber cares about.
+    /// Whether the subscriber wants the record.
     func wants(_ record: CommitRecord) -> Bool {
-        !interest.isDisjoint(with: record.changes.kinds)
+        switch interest {
+        case .kinds(let kinds): !kinds.isDisjoint(with: record.changes.kinds)
+        case .everyCommit: true
+        }
     }
 
     /// Stores the record and wakes the subscriber.
@@ -127,4 +140,12 @@ private final class Mailbox: Sendable {
     func finish() {
         continuation.finish()
     }
+}
+
+/// What a mailbox collects.
+private enum MailboxInterest: Sendable {
+    /// Records that changed at least one of these kinds.
+    case kinds(Set<InputKind>)
+    /// Every record.
+    case everyCommit
 }
