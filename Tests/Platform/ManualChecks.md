@@ -27,9 +27,32 @@ plus certificate, no cdhash), so it is given once and survives every rebuild:
    --request-accessibility` first makes macOS add the entry, switched off.)
 
 Nothing else needs the owner: the scratch identifier's notification permission
-is answered by the driver, and every setting the driver changes is journaled in
-`build/Fabric Test Driver.journal.jsonl` and restored after each check and at
-the start and end of every run.
+is answered by the driver, and every setting the driver changes (Do Not Disturb
+included) is read and journaled in `build/Fabric Test Driver.journal.jsonl`
+before it is pressed, and restored after each check (every check runs inside
+`SettingsGuard`, which also refuses to start a check while an earlier change
+cannot be restored) and at the start and end of every run. An entry whose
+target is gone (the scratch job's background item, an application no longer
+listed under Notifications) is dropped and logged. An entry that cannot be
+restored fails the check and the run, and the runner names it; it stays
+journaled and every run tries it again first. To settle one by hand, put the
+setting back in System Settings or Control Center and delete its line from the
+journal.
+
+## The one exception: PN-M8 runs once per machine
+
+A notification permission, once decided, cannot be forgotten through any
+interface macOS offers, so PN-M8 (the headless role's request while the
+permission is undecided) cannot leave System Settings as it found it. It uses
+one fixed scratch identifier, `app.fabric.mac.platformtest.permission`
+("Fabric Platform Permission"), and runs only while
+`build/platform-facts-PN-M8.json` does not exist: it writes that record just
+before its first permission request and is skipped by every later run, whose
+summary includes the record. So at most one entry, for that identifier, is ever
+added to System Settings > Notifications, and PN-M8 finally asks the driver to
+remove it, recording whether macOS offered a way. Deleting the record re-enables
+PN-M8, which then fails unless that entry is gone (its permission must be
+undecided again).
 
 ## Running
 
@@ -40,9 +63,14 @@ scripts/test.sh platform --opt-in
 The runner assembles the driver, starts it through LaunchServices (so it is its
 own responsible process for the grant), restores anything an earlier run left
 changed, runs the whole `platform` suite (PN-P1 to PN-P6, W0-11, W0-12, EI K12
-and K13, the automated PN-M checks and the driver's own checks), restores the
-settings, quits the driver and writes every recorded fact to
+and K13, the automated PN-M checks and the driver's own checks, which use a
+private driver of their own), restores the settings (a setting that stays
+changed fails the run with a non-zero exit status), quits the driver (killing
+it if it does not answer) and writes every recorded fact, with each check's
+pass, fail or skip and whether the final restore was complete, to
 `<run>/platform-facts/summary.json` and `build/platform-facts-summary.json`.
+Each check writes its facts as it observes them, so a check that fails half-way
+still leaves what it saw (marked `"_record": "incomplete"`).
 The driver's channel is `<run>/driver/requests.jsonl` and
 `<run>/driver/responses.jsonl` (one JSON object per line), a transcript of
 every interface step of the run.

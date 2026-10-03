@@ -110,6 +110,8 @@ enum PlatformCheckError: Error, CustomStringConvertible {
     case accessibilityNotGranted(String)
     /// The test driver answered something other than what the check needs.
     case driverFailed(String)
+    /// A setting the driver changed is still changed and cannot be restored; the text names it.
+    case settingsStillChanged(String)
 
     /// The reason, as the test failure shows it.
     var description: String {
@@ -119,6 +121,7 @@ enum PlatformCheckError: Error, CustomStringConvertible {
         case .fileFailed(let reason): "file failed: \(reason)"
         case .accessibilityNotGranted(let instruction): "Accessibility is not granted to the test driver. \(instruction)"
         case .driverFailed(let reason): "test driver: \(reason)"
+        case .settingsStillChanged(let reason): "settings still changed: \(reason)"
         }
     }
 }

@@ -20,9 +20,10 @@ extension PlatformChecks {
             driver = try TestDriver.connect()
         }
 
-        /// Restores any setting the check changed, then unregisters and cleans up.
+        /// Restores any setting the check changed (`ensureNotificationsAuthorized` may switch "Allow notifications"
+        /// on), then unregisters and cleans up.
         deinit {
-            _ = try? driver.restoreAll()
+            PlatformSuite.restoreSettings(using: driver)
             bundle.tearDown()
         }
 
@@ -31,19 +32,24 @@ extension PlatformChecks {
         /// afterwards, and the most Dock tiles and app-switcher entries of the bundle while any activator ran.
         @Test func responsesWithBothRolesRunningReachARole() async throws {
             // Arrange
+            let facts = try FactRecord("PN-M1")
             let roles = try await bundle.startBothRoles()
+            try facts.note("interfacePid", roles.interface.pid)
+            try facts.note("agentPid", roles.agent.pid)
             let trials = NotificationGesture.allCases.flatMap { gesture in
                 [ProbeRole.agent, .app].map { TrialPlan(gesture: gesture, poster: $0) }
             }
 
             // Act
-            let observations = try await trials.sequentialMap { plan in
-                try await ResponseTrial.run(
-                    plan.gesture, postedBy: plan.poster, notification: "pn-m1-\(plan.gesture.rawValue)-\(plan.poster.rawValue)",
-                    interface: roles.interface.pid, bundle: bundle, driver: driver)
+            let observations = try await trials.sequentialMap { plan throws(PlatformCheckError) in
+                try facts.append(
+                    "observations",
+                    await ResponseTrial.run(
+                        plan.gesture, postedBy: plan.poster,
+                        notification: bundle.notification("pn-m1-\(plan.gesture.rawValue)-\(plan.poster.rawValue)"),
+                        interface: roles.interface.pid, bundle: bundle, driver: driver))
             }
-            let facts = ResponseFacts(interfacePid: roles.interface.pid, agentPid: roles.agent.pid, observations: observations)
-            try PlatformSuite.recordFacts("PN-M1", facts)
+            try facts.finish()
 
             // Assert
             #expect(observations.allSatisfy { $0.receiver == .runningInterface || $0.receiver == .headless })
@@ -57,25 +63,29 @@ extension PlatformChecks {
         /// whether that UI role came to the front.
         @Test func clickWithOnlyTheHeadlessRoleRunningStartsTheInterface() async throws {
             // Arrange
+            let facts = try FactRecord("PN-M2")
             let roles = try await bundle.startBothRoles()
             _ = try await bundle.perform("quit", on: .app)
             _ = await Processes.awaitExit(of: roles.interface.pid, within: .seconds(10))
 
             // Act
-            let click = try await ResponseTrial.run(
-                .click, postedBy: .agent, notification: "pn-m2-click", interface: nil, bundle: bundle, driver: driver)
+            let click = try await facts.note(
+                "observation",
+                ResponseTrial.run(
+                    .click, postedBy: .agent, notification: bundle.notification("pn-m2-click"), interface: nil,
+                    bundle: bundle, driver: driver))
             let opened = try await bundle.awaitRecord("a UI role started by the click", timeout: .seconds(20)) {
                 $0.kind == .launched && $0.role == .app && $0.pid != roles.interface.pid
             }
+            try facts.note("openedInterfacePid", opened.pid)
+            try facts.note("openedWithRelaySequence", opened.values["sequence"])
             let front = try driver.presence(of: bundle.presenceTarget).frontmost
-            let facts = ColdClickFacts(
-                observation: click, openedInterfacePid: opened.pid, openedWithRelaySequence: opened.values["sequence"],
-                interfaceFrontmost: front?.pid == opened.pid ? .frontmost : .notFrontmost)
-            try PlatformSuite.recordFacts("PN-M2", facts)
+            try facts.note("interfaceFrontmost", front?.pid == opened.pid ? Frontmost.frontmost : .notFrontmost)
+            try facts.finish()
 
             // Assert
             #expect(click.receiver == .headless || click.receiver == .newInterface)
-            #expect(opened.role == .app)
+            #expect(opened.values["policy"] == "regular")
             #expect(Processes.isAlive(roles.agent.pid))
         }
 
@@ -83,18 +93,24 @@ extension PlatformChecks {
         /// running (as in PN-M1) and with only the headless role running.
         @Test func replyIsRecordedInEitherRouting() async throws {
             // Arrange
+            let facts = try FactRecord("PN-M4")
             let roles = try await bundle.startBothRoles()
 
             // Act
-            let withInterface = try await ResponseTrial.run(
-                .reply, postedBy: .agent, notification: "pn-m4-both", interface: roles.interface.pid, bundle: bundle,
-                driver: driver)
+            let withInterface = try await facts.note(
+                "withInterface",
+                ResponseTrial.run(
+                    .reply, postedBy: .agent, notification: bundle.notification("pn-m4-both"),
+                    interface: roles.interface.pid, bundle: bundle, driver: driver))
             let interfaces = Set(try bundle.records().filter { $0.kind == .launched && $0.role == .app }.map(\.pid))
             _ = try await bundle.perform("quit", on: .app)
             _ = await Processes.awaitExit(of: roles.interface.pid, within: .seconds(10))
-            let headlessOnly = try await ResponseTrial.run(
-                .reply, postedBy: .agent, notification: "pn-m4-headless", interface: nil, bundle: bundle, driver: driver)
-            try PlatformSuite.recordFacts("PN-M4", ReplyFacts(withInterface: withInterface, headlessOnly: headlessOnly))
+            let headlessOnly = try await facts.note(
+                "headlessOnly",
+                ResponseTrial.run(
+                    .reply, postedBy: .agent, notification: bundle.notification("pn-m4-headless"), interface: nil,
+                    bundle: bundle, driver: driver))
+            try facts.finish()
 
             // Assert
             #expect(withInterface.responseKind == "textReply")
@@ -113,41 +129,10 @@ struct TrialPlan {
     let poster: ProbeRole
 }
 
-/// PN-M1's recorded facts.
-struct ResponseFacts: Encodable {
-    /// The UI role that was running.
-    let interfacePid: Int32
-    /// The headless role.
-    let agentPid: Int32
-    /// One observation per gesture and poster.
-    let observations: [ResponseObservation]
-}
-
 /// Whether a process was frontmost.
 enum Frontmost: String, Encodable {
     /// It was.
     case frontmost
     /// Another application was.
     case notFrontmost
-}
-
-/// PN-M2's recorded facts.
-struct ColdClickFacts: Encodable {
-    /// The click.
-    let observation: ResponseObservation
-    /// The UI role that started.
-    let openedInterfacePid: Int32
-    /// The relay sequence it was launched with (`1` for the headless role's relay), absent when macOS launched it
-    /// without the probe's relay.
-    let openedWithRelaySequence: String?
-    /// Whether it was frontmost afterwards.
-    let interfaceFrontmost: Frontmost
-}
-
-/// PN-M4's recorded facts.
-struct ReplyFacts: Encodable {
-    /// The reply with the UI role running.
-    let withInterface: ResponseObservation
-    /// The reply with only the headless role running.
-    let headlessOnly: ResponseObservation
 }

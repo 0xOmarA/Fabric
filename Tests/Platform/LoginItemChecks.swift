@@ -16,36 +16,39 @@ extension PlatformChecks {
             driver = try TestDriver.connect()
         }
 
-        /// Restores the Login Items switch if the check left it changed, then unregisters and cleans up.
+        /// Restores the Login Items switch if the check left it changed, while the job and so its row still exist, then
+        /// unregisters and cleans up.
         deinit {
-            _ = try? driver.restoreAll()
+            PlatformSuite.restoreSettings(using: driver)
             bundle.tearDown()
         }
 
-        /// PN-M3 (W0-4): the registered job appears under "Allow in the Background"; records the name and icon it shows
-        /// and the status `SMAppService` reports while it is switched off (designed: `requiresApproval`, rendered
-        /// `needsApproval`; another code maps to the same state), whether launchd stopped the headless role meanwhile,
-        /// and whether switching it on again starts it.
-        @Test func backgroundItemShowsTheAppAndItsSwitchReachesTheJob() async throws {
+        /// PN-M3 (W0-4): the registered job appears under "Allow in the Background" and its switch turns off and on
+        /// again; records the name and icon the row shows, the status `SMAppService` reports while it is switched off
+        /// (designed: `requiresApproval`, rendered `needsApproval`; another code maps to the same state), whether
+        /// launchd stopped the headless role meanwhile, and whether switching it on again started it. Only the switch's
+        /// states and the status after switching on are asserted; the job's reaction is recorded.
+        @Test func backgroundItemIsListedAndItsSwitchTurnsOffAndOnAgain() async throws {
             // Arrange
+            let facts = try FactRecord("PN-M3-login-items")
             let roles = try await bundle.startBothRoles()
             let names = [bundle.identity.displayName, bundle.identity.bundleName]
 
             // Act
-            let shown = try driver.readLoginItem(names: names)
+            let shown = try facts.note("shown", driver.readLoginItem(names: names))
             let switchedOff = try driver.setLoginItem(names: [shown.matchedName], to: .off)
-            let statusWhenOff = try await bundle.perform("registrationStatus", on: .app).value("status")
+            try await facts.note("statusWhenOff", bundle.perform("registrationStatus", on: .app).value("status"))
             let stoppedWhenOff = await Processes.awaitExit(of: roles.agent.pid, within: .seconds(10))
+            try facts.note("agentWhenOff", stoppedWhenOff ? AgentReaction.stopped : .stillRunning)
             let switchedOn = try driver.setLoginItem(names: [shown.matchedName], to: .on)
-            let statusWhenOn = try await bundle.perform("registrationStatus", on: .app).value("status")
+            let statusWhenOn = try await facts.note("statusWhenOn", bundle.perform("registrationStatus", on: .app).value("status"))
             let restarted = try await bundle.recordAppears(within: .seconds(20)) {
                 $0.kind == .launched && $0.role == .agent && $0.pid != roles.agent.pid
             }
-            let facts = LoginItemFacts(
-                shown: shown, statusWhenOff: statusWhenOff,
-                agentWhenOff: stoppedWhenOff ? .stopped : .stillRunning, statusWhenOn: statusWhenOn,
-                agentAfterOn: restarted ? .restarted : (Processes.isAlive(roles.agent.pid) ? .stillRunning : .stopped))
-            try PlatformSuite.recordFacts("PN-M3-login-items", facts)
+            try facts.note(
+                "agentAfterOn",
+                restarted ? AgentReaction.restarted : (Processes.isAlive(roles.agent.pid) ? .stillRunning : .stopped))
+            try facts.finish()
 
             // Assert
             #expect(shown.state == .on)
@@ -61,25 +64,24 @@ extension PlatformChecks {
         /// the Dock would change the owner's Dock; a Dock click opens through the same LaunchServices call.
         @Test func headlessRoleStaysInvisibleAndAFinderOpenReachesTheInterface() async throws {
             // Arrange
+            let facts = try FactRecord("PN-M3-invisibility")
             let roles = try await bundle.startBothRoles()
             _ = try await bundle.perform("quit", on: .app)
             _ = await Processes.awaitExit(of: roles.interface.pid, within: .seconds(10))
 
             // Act
-            let watched = try driver.watchPresence(of: bundle.presenceTarget, for: .seconds(3))
+            let watched = try facts.note("headlessOnly", driver.watchPresence(of: bundle.presenceTarget, for: .seconds(3)))
             let report = try driver.presence(of: bundle.presenceTarget)
+            try facts.note("headless", report.processes.first { $0.pid == roles.agent.pid })
             let mark = try bundle.records().count
-            let openedPid = try driver.open(bundle.app.path(percentEncoded: false), mode: .likeFinder)
+            try facts.note("finderOpenPid", driver.open(bundle.app.path(percentEncoded: false), mode: .likeFinder))
             let reaction = try await bundle.awaitRecord("the reaction to a Finder open", timeout: .seconds(20)) { record in
                 (record.kind == .launched && record.role == .app) || record.kind == .reopened
             }
+            try facts.note("finderOpen", reaction.kind == .reopened ? FinderOpen.reopenedHeadless : .startedInterface)
             let later = try bundle.records().dropFirst(mark)
-            let facts = InvisibilityFacts(
-                headlessOnly: watched, headless: report.processes.first { $0.pid == roles.agent.pid },
-                finderOpenPid: openedPid,
-                finderOpen: reaction.kind == .reopened ? .reopenedHeadless : .startedInterface,
-                interfaceLaunches: later.filter { $0.kind == .launched && $0.role == .app }.map(\.pid))
-            try PlatformSuite.recordFacts("PN-M3-invisibility", facts)
+            try facts.note("interfaceLaunches", later.filter { $0.kind == .launched && $0.role == .app }.map(\.pid))
+            try facts.finish()
 
             // Assert
             #expect(watched.maxSwitcherEntries == 0)
@@ -102,38 +104,10 @@ enum AgentReaction: String, Encodable {
     case restarted
 }
 
-/// PN-M3's Login Items facts (W0-4).
-struct LoginItemFacts: Encodable {
-    /// The row as System Settings shows it.
-    let shown: LoginItemObservation
-    /// `SMAppService.status` while switched off.
-    let statusWhenOff: String
-    /// The headless role while switched off.
-    let agentWhenOff: AgentReaction
-    /// `SMAppService.status` after switching on.
-    let statusWhenOn: String
-    /// The headless role after switching on.
-    let agentAfterOn: AgentReaction
-}
-
 /// How LaunchServices answered a Finder-style open while only the headless role ran.
 enum FinderOpen: String, Encodable {
     /// A UI-role process started.
     case startedInterface
     /// The headless role received a reopen or open request.
     case reopenedHeadless
-}
-
-/// PN-M3's invisibility facts (W0-8).
-struct InvisibilityFacts: Encodable {
-    /// Presence maxima over three seconds with only the headless role running.
-    let headlessOnly: PresenceSummary
-    /// The headless process as the driver saw it.
-    let headless: ProcessPresence?
-    /// The pid LaunchServices reported for the open.
-    let finderOpenPid: Int32
-    /// What the open did.
-    let finderOpen: FinderOpen
-    /// UI-role processes started after the open.
-    let interfaceLaunches: [Int32]
 }

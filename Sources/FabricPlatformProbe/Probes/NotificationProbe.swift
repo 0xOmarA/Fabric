@@ -52,6 +52,12 @@ enum NotificationProbe {
         return ["removed": identifier]
     }
 
+    /// Removes every delivered notification of this bundle.
+    static func removeAllDelivered() -> [String: String] {
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        return ["removed": "all"]
+    }
+
     /// Reports the authorization status by name.
     static func authorization(then report: @escaping @Sendable ([String: String]) -> Void) {
         UNUserNotificationCenter.current().getNotificationSettings { settings in

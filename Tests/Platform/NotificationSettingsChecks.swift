@@ -19,68 +19,93 @@ extension PlatformChecks {
 
         /// Restores Do Not Disturb and the notification settings, then unregisters and cleans up.
         deinit {
-            _ = try? driver.restoreAll()
+            PlatformSuite.restoreSettings(using: driver)
             bundle.tearDown()
         }
 
-        /// PN-M6: with Do Not Disturb on, and then with quiet delivery (alert style None, no sound), a notification
-        /// from each role: records whether a banner appeared and whether the delivered list still lists it.
+        /// PN-M6: first a control post from each role with no Focus and the default alert style must show a banner, so
+        /// the driver demonstrably sees this bundle's banners; then, with Do Not Disturb on, and then with quiet
+        /// delivery (alert style None, no sound), a notification from each role: records whether a banner appeared and
+        /// whether the delivered list still lists it. A Focus other than Do Not Disturb that is active makes the driver
+        /// refuse, so the check fails instead of turning the owner's Focus off.
         @Test func focusAndQuietDeliveryAreRecordedForBothRoles() async throws {
             // Arrange
+            let facts = try FactRecord("PN-M6")
             _ = try await bundle.startBothRoles()
+            try facts.note("focusCleared", driver.change(.setFocus(state: .off)))
+            let controls = try await [ProbeRole.agent, .app].sequentialMap { role throws(PlatformCheckError) in
+                try facts.append(
+                    "control",
+                    await QuietTrial.run(
+                        role, notification: bundle.notification("pn-m6-control-\(role.rawValue)"), bundle: bundle,
+                        driver: driver))
+            }
 
             // Act
-            let focusOn = try driver.change(.setFocus(state: .on))
-            let underFocus = try await [ProbeRole.agent, .app].sequentialMap { role in
-                try await QuietTrial.run(role, notification: "pn-m6-focus-\(role.rawValue)", bundle: bundle, driver: driver)
+            let focusOn = try facts.note("focusOn", driver.change(.setFocus(state: .doNotDisturb)))
+            let underFocus = try await [ProbeRole.agent, .app].sequentialMap { role throws(PlatformCheckError) in
+                try facts.append(
+                    "focus",
+                    await QuietTrial.run(
+                        role, notification: bundle.notification("pn-m6-focus-\(role.rawValue)"), bundle: bundle,
+                        driver: driver))
             }
             let focusOff = try driver.change(.setFocus(state: .off))
             let styleNone = try driver.change(.setNotificationSetting(app: bundle.appReference, setting: .alertStyle(.none)))
             let soundOff = try driver.change(.setNotificationSetting(app: bundle.appReference, setting: .playSound(.off)))
-            let quietly = try await [ProbeRole.agent, .app].sequentialMap { role in
-                try await QuietTrial.run(role, notification: "pn-m6-quiet-\(role.rawValue)", bundle: bundle, driver: driver)
+            let quietly = try await [ProbeRole.agent, .app].sequentialMap { role throws(PlatformCheckError) in
+                try facts.append(
+                    "quietDelivery",
+                    await QuietTrial.run(
+                        role, notification: bundle.notification("pn-m6-quiet-\(role.rawValue)"), bundle: bundle,
+                        driver: driver))
             }
-            let restored = try driver.restoreAll()
-            try PlatformSuite.recordFacts(
-                "PN-M6", QuietFacts(focus: underFocus, quietDelivery: quietly, settingsRestored: restored))
+            let restored = try facts.note("restore", driver.restoreAll())
+            try facts.finish()
 
             // Assert
-            #expect(focusOn.current == .focus(state: .on))
+            #expect(controls.allSatisfy { $0.banner != .notSeen })
+            #expect(focusOn.current == .focus(state: .doNotDisturb))
             #expect(focusOff.current == .focus(state: .off))
             #expect(styleNone.current == .notification(app: bundle.appReference, setting: .alertStyle(.none)))
             #expect(soundOff.current == .notification(app: bundle.appReference, setting: .playSound(.off)))
-            #expect((underFocus + quietly).allSatisfy { $0.post == .posted })
+            #expect((controls + underFocus + quietly).allSatisfy { $0.post == .posted })
+            #expect(restored.remaining.isEmpty)
         }
 
         /// PN-M7 (W0-10): with "Show in Notification Center" off, a notification's banner is shown and goes away;
-        /// records whether `deliveredNotifications()` still lists it afterwards (either answer is designed).
+        /// records whether `deliveredNotifications()` still lists it afterwards (either answer is designed). The banner
+        /// must be seen, or its disappearance would prove nothing.
         @Test func deliveredListAfterTheBannerWithNotificationCenterOffIsRecorded() async throws {
             // Arrange
+            let facts = try FactRecord("W0-10")
             _ = try await bundle.startBothRoles()
-            let off = try driver.change(
-                .setNotificationSetting(app: bundle.appReference, setting: .showInNotificationCenter(.off)))
+            let off = try facts.note(
+                "settingChange",
+                driver.change(.setNotificationSetting(app: bundle.appReference, setting: .showInNotificationCenter(.off))))
+            let identifier = bundle.notification("pn-m7")
 
             // Act
-            let post = try await bundle.perform("post", on: .agent, argument: "pn-m7")
-            let banner = try driver.sighting(bundle.match("pn-m7"), scope: .banner, timeout: .seconds(10))
-            let disappearance = try driver.bannerDisappearance(bundle.match("pn-m7"), timeout: .seconds(40))
-            let listed = try await Self.delivered(by: .app, in: bundle).contains("pn-m7")
-            let restored = try driver.restoreAll()
-            try PlatformSuite.recordFacts(
-                "W0-10",
-                NotificationCenterOffFacts(
-                    banner: banner, disappearance: disappearance,
-                    deliveredAfterBanner: listed ? .stillListed : .emptied, settingsRestored: restored))
+            let post = try await bundle.perform("post", on: .agent, argument: identifier)
+            let banner = try facts.note("banner", driver.sighting(bundle.match(identifier), scope: .banner, timeout: .seconds(10)))
+            let disappearance = try facts.note(
+                "disappearance", driver.bannerDisappearance(bundle.match(identifier), timeout: .seconds(40)))
+            let listed = try await Self.delivered(by: .app, in: bundle).contains(identifier)
+            try facts.note("deliveredAfterBanner", listed ? DeliveredAfterBanner.stillListed : .emptied)
+            let restored = try facts.note("restore", driver.restoreAll())
+            try facts.finish()
 
             // Assert
             #expect(off.current == .notification(app: bundle.appReference, setting: .showInNotificationCenter(.off)))
             #expect(try post.value("outcome") == "posted")
+            #expect(banner != .notSeen)
             #expect(disappearance == .disappeared)
-            #expect(restored >= 1)
+            #expect(restored.restored.contains(off.previous))
+            #expect(restored.remaining.isEmpty)
         }
 
         /// The delivered identifiers as listed by `role`.
-        static func delivered(by role: ProbeRole, in bundle: ScratchBundle) async throws -> Set<String> {
+        static func delivered(by role: ProbeRole, in bundle: ScratchBundle) async throws(PlatformCheckError) -> Set<String> {
             let listing = try await bundle.perform("listDelivered", on: role)
             return Set(try listing.value("delivered").split(separator: ",").map(String.init))
         }
@@ -122,7 +147,7 @@ enum QuietTrial {
     /// Posts `notification` from `role` and records banner and delivered list.
     static func run(
         _ role: ProbeRole, notification: String, bundle: ScratchBundle, driver: TestDriver
-    ) async throws -> QuietObservation {
+    ) async throws(PlatformCheckError) -> QuietObservation {
         let post = try await bundle.perform("post", on: role, argument: notification)
         let banner = try driver.sighting(bundle.match(notification), scope: .banner, timeout: .seconds(6))
         let listed = try await PlatformChecks.NotificationSettings.delivered(by: .app, in: bundle).contains(notification)
@@ -133,32 +158,10 @@ enum QuietTrial {
     }
 }
 
-/// PN-M6's recorded facts.
-struct QuietFacts: Encodable {
-    /// Posts with Do Not Disturb on.
-    let focus: [QuietObservation]
-    /// Posts with alert style None and no sound.
-    let quietDelivery: [QuietObservation]
-    /// Settings `restoreAll` put back.
-    let settingsRestored: Int
-}
-
 /// Whether the delivered list kept a notification after its banner.
 enum DeliveredAfterBanner: String, Encodable {
     /// Still listed.
     case stillListed
     /// No longer listed.
     case emptied
-}
-
-/// W0-10's recorded facts.
-struct NotificationCenterOffFacts: Encodable {
-    /// The banner as the driver saw it.
-    let banner: Sighting
-    /// Whether it went away.
-    let disappearance: Disappearance
-    /// The delivered list afterwards.
-    let deliveredAfterBanner: DeliveredAfterBanner
-    /// Settings `restoreAll` put back.
-    let settingsRestored: Int
 }

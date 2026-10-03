@@ -8,6 +8,8 @@ enum ProbeCommand: Equatable {
     case listDelivered
     /// Remove the delivered notification with this identifier (PN-P6).
     case remove(identifier: String)
+    /// Remove every delivered notification of the bundle, so a check never finds one an earlier run left.
+    case removeAllDelivered
     /// Record the notification authorization status (PN-P5).
     case authorization
     /// Request notification authorization, which may show the system prompt: sent by the suite only while
@@ -80,6 +82,7 @@ extension ProbeRequest {
         case "quit": return .quit
         case "post": return .post(identifier: try text(argument))
         case "remove": return .remove(identifier: try text(argument))
+        case "removeAllDelivered": return .removeAllDelivered
         case "keychain":
             guard let operation = KeychainOperation(rawValue: try text(argument)) else {
                 throw .badArgument(name)

@@ -16,19 +16,31 @@ struct SettingsJournal {
         file = bundleURL.deletingLastPathComponent().appending(path: "\(name).journal.jsonl")
     }
 
-    /// The journaled previous values, oldest first; lines that do not decode are skipped.
-    func entries() -> [SettingValue] {
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else {
+    /// The journaled previous values, oldest first; none when the file does not exist. A line that does not decode
+    /// (written by another version of the driver) is an error, never skipped, because skipping it would let the next
+    /// rewrite forget a setting that is still changed.
+    func entries() throws(JournalError) -> [SettingValue] {
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else {
             return []
         }
-        return text.split(separator: "\n").compactMap { line in
-            try? JSONDecoder().decode(SettingValue.self, from: Data(line.utf8))
+        let text: String
+        do {
+            text = try String(contentsOf: file, encoding: .utf8)
+        } catch {
+            throw .unreadable(String(describing: error))
+        }
+        return try text.split(separator: "\n").map { line throws(JournalError) in
+            do {
+                return try JSONDecoder().decode(SettingValue.self, from: Data(line.utf8))
+            } catch {
+                throw .undecodable(String(line))
+            }
         }
     }
 
     /// Records `previous` unless the same setting is journaled already.
     func record(_ previous: SettingValue) throws(JournalError) {
-        guard !entries().contains(where: { $0.isSameSetting(as: previous) }) else {
+        guard try !entries().contains(where: { $0.isSameSetting(as: previous) }) else {
             return
         }
         do {
@@ -95,8 +107,12 @@ enum NotificationSettingKind: Equatable {
     case alertStyle
 }
 
-/// Why the journal could not be written.
+/// Why the journal could not be read or written.
 enum JournalError: Error, Equatable {
+    /// The file exists but could not be read; the reason is kept.
+    case unreadable(String)
+    /// A line does not decode as a `SettingValue`; the line is kept so the owner can see what it was.
+    case undecodable(String)
     /// The file could not be written; the reason is kept.
     case unwritable(String)
 }

@@ -12,7 +12,8 @@ extension PlatformChecks {
             bundle = try ScratchBundle.assemble()
         }
 
-        /// Unregisters and cleans up whatever the check left behind.
+        /// Unregisters and cleans up whatever the check left behind; `SettingsGuard` restores the "Allow notifications"
+        /// switch `startBothRoles` may have turned on.
         deinit {
             bundle.tearDown()
         }
@@ -22,27 +23,25 @@ extension PlatformChecks {
         /// clean exit (F-PN4, re-measured), and the UI role's `unregister()` stops it.
         @Test func registeredHeadlessRoleLaunchesRestartsAndUnregisters() async throws {
             // Arrange
+            let facts = try FactRecord("PN-P1")
             let roles = try await bundle.startBothRoles()
+            try facts.note("agentPpid", roles.agent.values["ppid"])
+            try facts.note("agentPolicy", roles.agent.values["policy"])
 
             // Act
             let killedAt = ContinuousClock.now
             kill(roles.agent.pid, SIGKILL)
             let afterKill = try await bundle.awaitLaunch(of: .agent, excluding: [roles.agent.pid], timeout: .seconds(20))
-            let restartAfterKill = ContinuousClock.now - killedAt
+            try facts.note("restartAfterSigkill", "\(ContinuousClock.now - killedAt)")
             let quitAt = ContinuousClock.now
             _ = try await bundle.perform("quit", on: .agent)
             let afterQuit = try await bundle.awaitLaunch(
                 of: .agent, excluding: [roles.agent.pid, afterKill.pid], timeout: .seconds(20))
-            let restartAfterQuit = ContinuousClock.now - quitAt
+            try facts.note("restartAfterCleanExit", "\(ContinuousClock.now - quitAt)")
             let unregistration = try await bundle.perform("unregister", on: .app, timeout: .seconds(20))
-            let stopped = await Processes.awaitExit(of: afterQuit.pid, within: .seconds(10))
-            try PlatformSuite.recordFacts(
-                "PN-P1",
-                [
-                    "agentPpid": try roles.agent.value("ppid"), "agentPolicy": try roles.agent.value("policy"),
-                    "restartAfterSigkill": "\(restartAfterKill)", "restartAfterCleanExit": "\(restartAfterQuit)",
-                    "unregisterOutcome": try unregistration.value("outcome"), "agentStoppedByUnregister": "\(stopped)",
-                ])
+            try facts.note("unregisterOutcome", unregistration.values["outcome"])
+            let stopped = try facts.note("agentStoppedByUnregister", await Processes.awaitExit(of: afterQuit.pid, within: .seconds(10)))
+            try facts.finish()
 
             // Assert
             #expect(try roles.agent.value("ppid") == "1")
@@ -61,21 +60,21 @@ extension PlatformChecks {
         /// loop (PN 1.2.4). The branch is recorded.
         @Test func headlessRoleOwnUnregisterRemovesTheJobOrLeavesItIdle() async throws {
             // Arrange
+            let facts = try FactRecord("W0-9")
             let roles = try await bundle.startBothRoles()
 
             // Act
             let own = try await bundle.perform("unregister", on: .agent, timeout: .seconds(20))
-            let relaunched = try await bundle.recordAppears(within: .seconds(15)) {
-                $0.kind == .launched && $0.role == .agent && $0.pid != roles.agent.pid
-            }
-            let stillRunning = Processes.isAlive(roles.agent.pid)
+            try facts.note("ownUnregisterOutcome", own.values["outcome"])
+            let relaunched = try await facts.note(
+                "restartedByKeepAlive",
+                bundle.recordAppears(within: .seconds(15)) {
+                    $0.kind == .launched && $0.role == .agent && $0.pid != roles.agent.pid
+                })
+            let stillRunning = try facts.note("agentStillRunning", Processes.isAlive(roles.agent.pid))
             let status = try await bundle.perform("registrationStatus", on: .app)
-            try PlatformSuite.recordFacts(
-                "W0-9",
-                [
-                    "ownUnregisterOutcome": try own.value("outcome"), "statusAfter": try status.value("status"),
-                    "agentStillRunning": "\(stillRunning)", "restartedByKeepAlive": "\(relaunched)",
-                ])
+            try facts.note("statusAfter", status.values["status"])
+            try facts.finish()
 
             // Assert
             #expect(["unregistered", "failed"].contains(try own.value("outcome")))
@@ -88,13 +87,16 @@ extension PlatformChecks {
         /// policy `.regular` in either branch (PN 0.3). The branch is recorded.
         @Test func runningApplicationResolvesTheHeadlessPid() async throws {
             // Arrange
+            let facts = try FactRecord("W0-12")
             let roles = try await bundle.startBothRoles()
 
             // Act
             let agentSeenByApp = try await bundle.perform("resolveApplication", on: .app, argument: String(roles.agent.pid))
+            try facts.note("agentSeenByApp", agentSeenByApp.values)
             let appSeenByAgent = try await bundle.perform(
                 "resolveApplication", on: .agent, argument: String(roles.interface.pid))
-            try PlatformSuite.recordFacts("W0-12", agentSeenByApp.values)
+            try facts.note("appSeenByAgent", appSeenByAgent.values)
+            try facts.finish()
 
             // Assert
             let executable = bundle.executable.resolvingSymlinksInPath().path()
@@ -112,29 +114,28 @@ extension PlatformChecks {
         /// unregister-register pair then always yields an agent of the new build (PN-D2).
         @Test func rebuiltExecutableIsStartedOrRefusedAndReRegistrationRecovers() async throws {
             // Arrange
+            let facts = try FactRecord("W0-7")
             let roles = try await bundle.startBothRoles()
-            let firstBuild = try roles.agent.value("buildID")
+            let firstBuild = try facts.note("firstBuild", roles.agent.value("buildID"))
             _ = try await bundle.perform("quit", on: .app)
             try bundle.rebuild()
-            let secondBuild = try bundle.buildID()
+            let secondBuild = try facts.note("secondBuild", bundle.buildID())
 
             // Act
             kill(roles.agent.pid, SIGKILL)
-            let startedWithoutReRegistration = try await bundle.recordAppears(within: .seconds(20)) {
-                $0.kind == .launched && $0.role == .agent && $0.values["buildID"] == secondBuild
-            }
+            try await facts.note(
+                "keepAliveStartedNewBuildWithoutReRegistration",
+                bundle.recordAppears(within: .seconds(20)) {
+                    $0.kind == .launched && $0.role == .agent && $0.values["buildID"] == secondBuild
+                })
             try bundle.openInterface()
             let interface = try await bundle.awaitLaunch(of: .app, excluding: [roles.interface.pid])
             _ = try await bundle.perform("unregister", on: .app, timeout: .seconds(20))
             let earlier = Set(try bundle.records().filter { $0.kind == .launched && $0.role == .agent }.map(\.pid))
             let reRegistration = try await bundle.perform("register", on: .app)
             let recovered = try await bundle.awaitLaunch(of: .agent, excluding: earlier, timeout: .seconds(30))
-            try PlatformSuite.recordFacts(
-                "W0-7",
-                [
-                    "firstBuild": firstBuild, "secondBuild": secondBuild,
-                    "keepAliveStartedNewBuildWithoutReRegistration": "\(startedWithoutReRegistration)",
-                ])
+            try facts.note("recoveredBuild", recovered.values["buildID"])
+            try facts.finish()
 
             // Assert
             #expect(firstBuild != secondBuild)

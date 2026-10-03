@@ -22,7 +22,8 @@
 #   platform     the wave-0 probes and PN's platform tests on the scratch identifier, unattended: interface steps
 #                go through build/Fabric Test Driver.app (scripts/bundle-test-driver.sh, PN 4.2), which needs a
 #                one-time Accessibility grant; without it the run stops before any test with the exact step.
-#                Settings it changes are restored; every recorded fact ends up in
+#                Settings it changes are restored; a setting that cannot be restored fails the run, naming it.
+#                Every recorded fact and each check's pass, fail or skip end up in
 #                <run>/platform-facts/summary.json and build/platform-facts-summary.json
 #   gui          the bundled app and app benchmarks; needs the owner at the machine
 # Dispatch-only subcommands (outside `swift test`, the scripts belong to later packages; `bench` also runs
@@ -123,10 +124,14 @@ CPUS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 FABRIC_MAX_SERVERS="${FABRIC_MAX_SERVERS:-$(( CPUS / 2 > 4 ? 4 : (CPUS / 2 < 1 ? 1 : CPUS / 2) ))}"
 export FABRIC_REPO_ROOT="$REPO_ROOT" FABRIC_TUWUNEL FABRIC_PYTHON FABRIC_RUN_DIR FABRIC_MAX_SERVERS
 
-# The platform suite's interface driver (PN 4.2), reached over the JSON-lines files of its channel folder.
+# The platform suite's interface driver (PN 4.2), reached over the JSON-lines files of its channel folder, and its
+# pid once it said hello.
 DRIVER_CHANNEL=""
+DRIVER_PID=""
+DRIVER_JOURNAL="$REPO_ROOT/build/Fabric Test Driver.journal.jsonl"
 
-# driver_await ID SECONDS: prints the driver's response line with ID once it appears; fails after SECONDS.
+# driver_await ID SECONDS: prints the driver's response line with ID once it appears; fails after SECONDS, or at
+# once when the driver that said hello has exited.
 driver_await() {
     local id="$1" limit=$(( $2 * 10 )) waited=0 line
     while [[ $waited -lt $limit ]]; do
@@ -134,6 +139,9 @@ driver_await() {
         if [[ -n "$line" ]]; then
             printf '%s\n' "$line"
             return 0
+        fi
+        if [[ -n "$DRIVER_PID" ]] && ! kill -0 "$DRIVER_PID" 2>/dev/null; then
+            return 1
         fi
         sleep 0.1
         waited=$((waited + 1))
@@ -149,62 +157,142 @@ driver_request() {
     driver_await "$id" $(( $3 / 1000 + 15 ))
 }
 
+# driver_kill: ends this run's driver whether or not it answers (its hello pid, else the process whose command
+# line names this run's channel), so a driver that hangs or never said hello never outlives the run.
+driver_kill() {
+    local pids="$DRIVER_PID"
+    [[ -n "$pids" ]] || pids="$(pgrep -f -- "--channel $DRIVER_CHANNEL" || true)"
+    [[ -n "$pids" ]] || return 0
+    kill -TERM $pids 2>/dev/null || true
+    sleep 1
+    kill -KILL $pids 2>/dev/null || true
+}
+
+# driver_quit: asks the driver to quit, kills it if it does not answer, and forgets the channel.
+driver_quit() {
+    driver_request quit '{"quit":{}}' 5000 >/dev/null || driver_kill
+    DRIVER_CHANNEL=""
+    DRIVER_PID=""
+}
+
+# driver_restore: sends restoreAll; succeeds when every journaled setting was restored or its target is gone
+# (each dropped one is named), otherwise names every setting that stays changed and how to settle it, and fails.
+driver_restore() {
+    local answer
+    if answer="$(driver_request restore '{"restoreAll":{}}' 120000)" \
+        && jq -e '.result.restored.report.remaining | length == 0' <<<"$answer" >/dev/null; then
+        jq -r '.result.restored.report.dropped[] | "test.sh: NOTICE dropped a journaled setting whose target is gone: \(tojson)"' \
+            <<<"$answer" >&2
+        return 0
+    fi
+    echo "test.sh: FAILURE these settings changed by the test driver could not be restored:" >&2
+    if jq -e '.result.restored.report.remaining' <<<"$answer" >/dev/null 2>&1; then
+        jq -r '.result.restored.report.remaining[] | "  - \(.setting | tojson): \(.reason)"' <<<"$answer" >&2
+    else
+        echo "  the driver answered: ${answer:-nothing within the deadline}" >&2
+        [[ -s "$DRIVER_JOURNAL" ]] && sed 's/^/  - /' "$DRIVER_JOURNAL" >&2
+    fi
+    echo "test.sh: they stay journaled in $DRIVER_JOURNAL and every run restores them before any check;" \
+        "to settle one by hand, put it back in System Settings or Control Center and delete its line there" >&2
+    return 1
+}
+
 # driver_start: assembles and starts the driver, refuses the run with the owner's one-time step when it is not
-# trusted for Accessibility, restores whatever an earlier run left changed, and exports the channel for the tests.
+# trusted for Accessibility, restores whatever an earlier run left changed (refusing the run, with every setting
+# named, when that is impossible), and exports the channel for the tests.
 driver_start() {
-    local app hello trust restored
+    local app hello trust
     app="$("$SCRIPT_DIR/bundle-test-driver.sh" --scratch-path "$REPO_ROOT/build/platform-swiftpm" | tail -n 1)" \
         || fail "the test driver could not be assembled (scripts/bundle-test-driver.sh)"
     DRIVER_CHANNEL="$FABRIC_RUN_DIR/driver"
     mkdir -p "$DRIVER_CHANNEL" && : > "$DRIVER_CHANNEL/requests.jsonl" && : > "$DRIVER_CHANNEL/responses.jsonl" \
         || fail "cannot create the driver channel $DRIVER_CHANNEL"
     open -g -n "$app" --args --channel "$DRIVER_CHANNEL" || fail "LaunchServices could not start $app"
-    hello="$(driver_await hello 20)" || fail "the test driver did not answer in $DRIVER_CHANNEL/responses.jsonl"
+    if ! hello="$(driver_await hello 20)"; then
+        driver_kill
+        DRIVER_CHANNEL=""
+        fail "the test driver did not answer in $FABRIC_RUN_DIR/driver/responses.jsonl"
+    fi
+    DRIVER_PID="$(jq -r '.result.status.report.pid' <<<"$hello")"
     trust="$(jq -r '.result.status.report.accessibility' <<<"$hello")"
     if [[ "$trust" != granted ]]; then
-        driver_request quit '{"quit":{}}' 5000 >/dev/null
-        DRIVER_CHANNEL=""
+        driver_quit
         fail "Accessibility is not granted to the test driver, so the platform suite cannot run unattended. $(jq -r '.result.status.report.instruction' <<<"$hello") Then run scripts/test.sh platform --opt-in again."
     fi
-    restored="$(driver_request restore '{"restoreAll":{}}' 120000)" || fail "the test driver did not answer restoreAll"
-    jq -e '.result.restored' <<<"$restored" >/dev/null || fail "settings left by an earlier run could not be restored: $restored"
+    if ! driver_restore; then
+        driver_quit
+        fail "settings left changed by an earlier run could not be restored, so no check starts"
+    fi
     export FABRIC_TEST_DRIVER_CHANNEL="$DRIVER_CHANNEL"
 }
 
-# driver_stop: restores every setting the tests changed and quits the driver (runs on every exit).
+# driver_stop: restores every setting the tests changed and quits the driver (runs after the suite and on every
+# exit); fails when a setting stays changed.
 driver_stop() {
+    local status=0
     [[ -n "$DRIVER_CHANNEL" ]] || return 0
-    driver_request restore '{"restoreAll":{}}' 120000 | jq -e '.result.restored' >/dev/null \
-        || echo "test.sh: WARNING the test driver could not restore every setting; see $DRIVER_CHANNEL/responses.jsonl" >&2
-    driver_request quit '{"quit":{}}' 5000 >/dev/null || true
-    DRIVER_CHANNEL=""
+    driver_restore || status=1
+    driver_quit
+    return $status
 }
 
-# platform_summary STATUS: merges every recorded platform fact into <run>/platform-facts/summary.json (one key
-# per check, plus `_run`) and copies it to build/platform-facts-summary.json.
+# platform_check_results XML: prints one JSON object mapping every test case of a Swift Testing xunit report
+# (`<suite class>/<test name>`) to passed, failed or skipped.
+platform_check_results() {
+    "$FABRIC_PYTHON" - "$1" <<'PYTHON'
+import json
+import sys
+import xml.etree.ElementTree as tree
+
+def outcome(case):
+    if case.find("failure") is not None or case.find("error") is not None:
+        return "failed"
+    if case.find("skipped") is not None:
+        return "skipped"
+    return "passed"
+
+cases = tree.parse(sys.argv[1]).iter("testcase")
+print(json.dumps({f'{case.get("classname", "")}/{case.get("name", "")}': outcome(case) for case in cases}, sort_keys=True))
+PYTHON
+}
+
+# platform_summary STATUS RESTORE: merges every recorded platform fact into <run>/platform-facts/summary.json
+# (one key per check; `_run` with the outcome and whether the final restore was complete; `_checks` with each
+# test's pass, fail or skip from the xunit report) and copies it to build/platform-facts-summary.json. PN-M8 runs
+# once per machine, so its record under build/ stands in for it when this run skipped it.
 platform_summary() {
-    local facts="$FABRIC_RUN_DIR/platform-facts" outcome=passed file
+    local facts="$FABRIC_RUN_DIR/platform-facts" outcome=passed file checks
+    local xunit="$FABRIC_RUN_DIR/platform-xunit-swift-testing.xml" once="$REPO_ROOT/build/platform-facts-PN-M8.json"
     [[ "$1" -eq 0 ]] || outcome=failed
     mkdir -p "$facts" || return 1
+    if [[ -f "$xunit" ]]; then
+        checks="$(platform_check_results "$xunit")" || { echo "test.sh: cannot read $xunit" >&2; return 1; }
+    else
+        checks='{"_missing": "swift test wrote no xunit report"}'
+    fi
     {
-        jq -n --arg outcome "$outcome" --arg run "$FABRIC_RUN_DIR" '{"_run": {"outcome": $outcome, "folder": $run}}'
+        jq -n --arg outcome "$outcome" --arg restore "$2" --arg run "$FABRIC_RUN_DIR" --argjson checks "$checks" \
+            '{"_run": {"outcome": $outcome, "settingsRestore": $restore, "folder": $run}, "_checks": $checks}'
         for file in "$facts"/*.json; do
             [[ -f "$file" && "${file##*/}" != summary.json ]] || continue
             jq --arg check "$(basename "$file" .json)" '{($check): .}' "$file"
         done
+        if [[ ! -f "$facts/PN-M8.json" && -f "$once" ]]; then
+            jq '{"PN-M8": .}' "$once"
+        fi
     } | jq -s 'add' > "$facts/summary.json.tmp" && mv "$facts/summary.json.tmp" "$facts/summary.json" || {
         echo "test.sh: cannot write $facts/summary.json" >&2
         return 1
     }
     mkdir -p "$REPO_ROOT/build" && cp "$facts/summary.json" "$REPO_ROOT/build/platform-facts-summary.json" || return 1
-    echo "test.sh: platform facts of $(( $(jq 'length' "$facts/summary.json") - 1 )) checks in $facts/summary.json (copied to build/platform-facts-summary.json)"
+    echo "test.sh: platform facts of $(( $(jq 'length' "$facts/summary.json") - 2 )) checks in $facts/summary.json (copied to build/platform-facts-summary.json)"
 }
 
-# 5. Afterwards (runs on every exit): restore and quit the driver, kill what still holds this run directory,
-# prune old run directories.
+# 5. Afterwards (runs on every exit): restore and quit the driver (a setting that stays changed fails the run),
+# kill what still holds this run directory, prune old run directories.
 cleanup() {
-    local pids pid
-    driver_stop
+    local status=$? pids pid
+    driver_stop || status=1
     pids="$(lsof -t +D "$FABRIC_RUN_DIR" 2>/dev/null | sort -u | grep -vx "$$" || true)"
     for pid in $pids; do kill -TERM "$pid" 2>/dev/null || true; done
     if [[ -n "$pids" ]]; then
@@ -214,6 +302,7 @@ cleanup() {
     if [[ "${FABRIC_KEEP_RUN_DIRS:-0}" != "1" ]]; then
         find "$RUN_ROOT" -mindepth 1 -maxdepth 1 -type d -mtime +0 ! -path "$FABRIC_RUN_DIR" -exec rm -rf {} + 2>/dev/null || true
     fi
+    exit "$status"
 }
 trap cleanup EXIT
 
@@ -268,9 +357,10 @@ run_suite() {
         long) swift_test long --filter Long ;;
         keychain) swift_test keychain --filter Keychain ;;
         platform)
-            local status=0
-            swift_test platform --filter Platform || status=1
-            platform_summary "$status" || status=1
+            local status=0 restore=complete
+            swift_test platform --filter Platform --xunit-output "$FABRIC_RUN_DIR/platform-xunit.xml" || status=1
+            driver_stop || { status=1; restore=incomplete; }
+            platform_summary "$status" "$restore" || status=1
             return $status ;;
         gui) swift_test gui --filter Gui ;;
         locale)

@@ -1,15 +1,17 @@
 import Foundation
 
-/// The platform suite's bundle under PN's scratch identifier `app.fabric.mac.platformtest` (PN 0.3): assembled
-/// and signed by `scripts/bundle.sh --suite platform`, with the probe as `Contents/MacOS/Fabric`, and driven
-/// through LaunchServices, `SMAppService` (from the probe's UI role), the probe's command channel and, for the
-/// interface steps, `FabricTestDriver`.
+/// The platform suite's bundle under PN's scratch identifier `app.fabric.mac.platformtest` (PN 0.3): assembled and
+/// signed by `scripts/bundle.sh --suite platform`, with the probe as `Contents/MacOS/Fabric`, and driven through
+/// LaunchServices, `SMAppService` (from the probe's UI role), the probe's command channel and, for the interface steps,
+/// `FabricTestDriver`.
 ///
-/// The bundle is built with its own SwiftPM folder (`build/platform-swiftpm`), because the outer `swift test`
-/// holds the lock of the default one. Every check ends with `tearDown()`, which unregisters the job, quits the
-/// probes and deletes the probe's Keychain items, so a failing check leaves nothing registered. PN-M8 needs a
-/// notification permission that was never decided; macOS offers no way to forget one, so that check assembles
-/// the same probe under a fresh identifier (`ScratchIdentity.fresh()`).
+/// The bundle is built with its own SwiftPM folder (`build/platform-swiftpm`), because the outer `swift test` holds the
+/// lock of the default one. Every check ends with `tearDown()`, which removes the bundle's delivered notifications,
+/// unregisters the job, quits the probes and deletes the probe's Keychain items, so a failing check leaves nothing
+/// registered. Notification identifiers carry a tag unique to this assembly (`notification(_:)`), and `startBothRoles`
+/// removes every delivered notification first, so no check can find or click a notification an earlier run left. PN-M8
+/// needs a notification permission that was never decided; macOS offers no way to forget one, so that check assembles
+/// the same probe once per machine under its own identifier (`ScratchIdentity.permission`).
 struct ScratchBundle {
     /// The scratch bundle identifier of the standard bundle.
     static let identifier = "app.fabric.mac.platformtest"
@@ -20,6 +22,8 @@ struct ScratchBundle {
     let app: URL
     /// The folder the probes record into (beside the bundle, see the probe's `ProbeRecorder`).
     let results: URL
+    /// A tag unique to this assembly, appended to every notification identifier.
+    let runTag: String
 
     /// The executable inside the bundle.
     var executable: URL { app.appending(path: "Contents/MacOS/Fabric") }
@@ -34,6 +38,12 @@ struct ScratchBundle {
         AppReference(name: identity.displayName, bundleIdentifier: identity.bundleIdentifier)
     }
 
+    /// The notification identifier `name` made unique to this assembly, so neither a banner nor a delivered entry of an
+    /// earlier run carries it.
+    func notification(_ name: String) -> String {
+        "\(name)-\(runTag)"
+    }
+
     /// The text that finds a probe notification with this identifier on screen.
     func match(_ notification: String) -> NotificationMatch {
         NotificationMatch(appName: identity.displayName, text: notification)
@@ -45,7 +55,8 @@ struct ScratchBundle {
         let bundle = ScratchBundle(
             identity: identity,
             app: folder.appending(path: "\(identity.bundleName).app", directoryHint: .isDirectory),
-            results: folder.appending(path: "\(identity.bundleName).results", directoryHint: .isDirectory))
+            results: folder.appending(path: "\(identity.bundleName).results", directoryHint: .isDirectory),
+            runTag: String(UUID().uuidString.prefix(8)).lowercased())
         try? FileManager.default.removeItem(at: bundle.results)
         try bundle.rebuild()
         return bundle
@@ -166,11 +177,13 @@ struct ScratchBundle {
         }
     }
 
-    /// Opens the UI role, makes sure notifications are authorised (unless `authorization` says to leave the
-    /// permission undecided), registers the agent job from the UI role and waits for the headless role to launch.
+    /// Opens the UI role, removes every delivered notification of the bundle, makes sure notifications are authorised
+    /// (unless `authorization` says to leave the permission undecided), registers the agent job from the UI role and
+    /// waits for the headless role to launch.
     func startBothRoles(authorization: AuthorizationSetup = .ensureAuthorized) async throws(PlatformCheckError) -> RunningRoles {
         try openInterface()
         let interface = try await awaitLaunch(of: .app)
+        _ = try await perform("removeAllDelivered", on: .app)
         switch authorization {
         case .ensureAuthorized: try await ensureNotificationsAuthorized()
         case .leaveUndecided: break
@@ -218,10 +231,16 @@ struct ScratchBundle {
         return RunningRoles(interface: interface, agent: agent)
     }
 
-    /// Best-effort cleanup after every check: unregister through a running UI role or, failing that, boot the job
-    /// out with `launchctl`; quit the probes; delete the Keychain items through LaunchServices.
+    /// Best-effort cleanup after every check: remove the delivered notifications through whichever role still runs,
+    /// unregister through a running UI role or, failing that, boot the job out with `launchctl`; quit the probes;
+    /// delete the Keychain items through LaunchServices.
     func tearDown() {
-        let interfaceAlive = ((try? records()) ?? []).contains { $0.kind == .launched && $0.role == .app && Processes.isAlive($0.pid) }
+        let alive = ((try? records()) ?? []).filter { $0.kind == .launched && Processes.isAlive($0.pid) }
+        let interfaceAlive = alive.contains { $0.role == .app }
+        [ProbeRole.app, .agent].filter { role in alive.contains { $0.role == role } }.forEach {
+            _ = send("removeAllDelivered", to: $0)
+        }
+        Thread.sleep(forTimeInterval: alive.isEmpty ? 0 : 1)
         if interfaceAlive {
             _ = send("unregister", to: .app)
             Thread.sleep(forTimeInterval: 3)
@@ -255,14 +274,13 @@ struct ScratchIdentity: Equatable {
     static let standard = ScratchIdentity(
         bundleIdentifier: ScratchBundle.identifier, displayName: "Fabric Platform Test", bundleName: "FabricPlatformTest")
 
-    /// A never-used identifier under the scratch prefix, so its notification permission is `.notDetermined`. The
-    /// entry it leaves in System Settings > Notifications cannot be removed by any interface macOS offers.
-    static func fresh() -> ScratchIdentity {
-        let stamp = Int(Date().timeIntervalSince1970)
-        return ScratchIdentity(
-            bundleIdentifier: "\(ScratchBundle.identifier).fresh\(stamp)", displayName: "Fabric Platform Fresh \(stamp)",
-            bundleName: "FabricPlatformFresh")
-    }
+    /// PN-M8's one fixed identifier, whose notification permission is `.notDetermined` until PN-M8 first runs on a
+    /// machine. PN-M8 runs only while its once-per-machine record (`PermissionCheckRecord`) is absent, so this is the
+    /// only identifier that can ever leave a permanent entry in System Settings > Notifications, and PN-M8 tries to
+    /// remove even that one through the driver.
+    static let permission = ScratchIdentity(
+        bundleIdentifier: "\(ScratchBundle.identifier).permission", displayName: "Fabric Platform Permission",
+        bundleName: "FabricPlatformPermission")
 
     /// The `Identity.plist` that `bundle.sh` reads: the checked-in file for the standard identity, otherwise a
     /// file with the checked-in signing identity and version whose only `Bundles` entry, `platform`, names this

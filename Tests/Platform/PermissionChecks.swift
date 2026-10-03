@@ -18,50 +18,59 @@ extension PlatformChecks {
 
         /// Restores the notification settings, then unregisters and cleans up every bundle.
         deinit {
-            _ = try? driver.restoreAll()
+            PlatformSuite.restoreSettings(using: driver)
             assembled.bundles.forEach { $0.tearDown() }
         }
 
-        /// PN-M8 (W0-5): with the permission never decided, the headless role's own request is made first and whether a
-        /// prompt appears for it is recorded (designed: none, the request fails, PN 1.8.1), with its decision and the
-        /// outcome of a post; then the UI role's request shows the prompt, the driver allows it, and the headless role
-        /// reads the shared permission as authorised. macOS cannot forget a decision through any interface (the driver
-        /// reports `notOffered`), so the bundle is assembled under a fresh identifier.
-        @Test func onlyTheInterfaceRolesRequestNeedsToPromptAndTheHeadlessRoleSharesTheAnswer() async throws {
+        /// PN-M8 (W0-5), once per machine: with the permission never decided, the headless role's own request is made
+        /// first and whether a prompt appears for it is recorded (designed: none, the request fails, PN 1.8.1), with
+        /// its decision and the outcome of a post; then the UI role's request shows the prompt, the driver allows it,
+        /// and the headless role reads the shared permission as authorised. macOS cannot forget a decision, so the
+        /// check uses its own fixed identifier (`ScratchIdentity.permission`) and runs only while its record
+        /// `build/platform-facts-PN-M8.json` is absent; the record is written before the first request, so the
+        /// identifier is never asked twice and leaves at most one Notifications entry, which the check finally asks the
+        /// driver to remove.
+        @Test(.enabled(if: PermissionCheckRecord.isPending, "PN-M8 has run on this machine; see build/platform-facts-PN-M8.json"))
+        func onlyTheInterfaceRolesRequestNeedsToPromptAndTheHeadlessRoleSharesTheAnswer() async throws {
             // Arrange
-            let removal = try driver.removeNotificationSettings(of: ScratchBundle.standardReference)
-            let bundle = try assembled.add(ScratchBundle.assemble(removal == .removed ? .standard : .fresh()))
+            let bundle = try assembled.add(ScratchBundle.assemble(.permission))
             let roles = try await bundle.startBothRoles(authorization: .leaveUndecided)
             _ = try await bundle.perform("quit", on: .app)
             _ = await Processes.awaitExit(of: roles.interface.pid, within: .seconds(10))
             let before = try await bundle.perform("authorization", on: .agent).value("authorization")
+            let facts = try FactRecord("PN-M8", mirroredTo: PermissionCheckRecord.file)
+            try facts.note("bundleIdentifier", bundle.identity.bundleIdentifier)
+            try facts.note("run", Repository.runDirectory.path(percentEncoded: false))
+            try facts.note("before", before)
 
             // Act
             let headlessToken = bundle.send("requestAuthorization", to: .agent)
-            let headlessPrompt = try driver.answerPermissionPrompt(
-                appName: bundle.identity.displayName, answer: .allow, timeout: .seconds(10))
-            let headlessDecision = try await bundle.awaitResult(of: headlessToken, "requestAuthorization on agent", timeout: .seconds(20))
-            let headlessPost = try await bundle.perform("post", on: .agent, argument: "pn-m8")
+            let headlessPrompt = try facts.note(
+                "headlessPrompt",
+                driver.answerPermissionPrompt(appName: bundle.identity.displayName, answer: .allow, timeout: .seconds(10)))
+            let headlessDecision = try await facts.note(
+                "headlessDecision",
+                bundle.awaitResult(of: headlessToken, "requestAuthorization on agent", timeout: .seconds(20)).values)
+            try await facts.note(
+                "headlessPost", bundle.perform("post", on: .agent, argument: bundle.notification("pn-m8")).values)
             try bundle.openInterface()
             _ = try await bundle.awaitLaunch(of: .app, excluding: [roles.interface.pid])
             let interfaceToken = bundle.send("requestAuthorization", to: .app)
-            let interfacePrompt = try driver.answerPermissionPrompt(
-                appName: bundle.identity.displayName, answer: .allow, timeout: .seconds(15))
-            let interfaceDecision = try await bundle.awaitResult(of: interfaceToken, "requestAuthorization on app", timeout: .seconds(20))
-            let after = try await bundle.perform("authorization", on: .agent).value("authorization")
-            try PlatformSuite.recordFacts(
-                "PN-M8",
-                PromptFacts(
-                    bundleIdentifier: bundle.identity.bundleIdentifier, settingsRemoval: removal, before: before,
-                    headlessPrompt: headlessPrompt, headlessDecision: headlessDecision.values,
-                    headlessPost: headlessPost.values, interfacePrompt: interfacePrompt,
-                    interfaceDecision: interfaceDecision.values, headlessAfter: after))
+            let interfacePrompt = try facts.note(
+                "interfacePrompt",
+                driver.answerPermissionPrompt(appName: bundle.identity.displayName, answer: .allow, timeout: .seconds(15)))
+            let interfaceDecision = try await facts.note(
+                "interfaceDecision",
+                bundle.awaitResult(of: interfaceToken, "requestAuthorization on app", timeout: .seconds(20)).values)
+            let after = try await facts.note("headlessAfter", bundle.perform("authorization", on: .agent).value("authorization"))
+            try facts.note("entryRemoval", driver.removeNotificationSettings(of: bundle.appReference))
+            try facts.finish()
 
             // Assert
             #expect(before == "notDetermined")
-            #expect(headlessPrompt != .noPrompt || headlessDecision.values["decision"] == "notGranted")
+            #expect(headlessPrompt != .noPrompt || headlessDecision["decision"] == "notGranted")
             #expect(interfacePrompt != .noPrompt || headlessPrompt != .noPrompt)
-            #expect(interfaceDecision.values["decision"] == "granted")
+            #expect(interfaceDecision["decision"] == "granted")
             #expect(after == "authorized")
         }
 
@@ -70,16 +79,17 @@ extension PlatformChecks {
         /// `authorized` and the headless role posts. The two roles always read the same status.
         @Test func permissionLossAndRegainReachBothRolesAlike() async throws {
             // Arrange
+            let facts = try FactRecord("PN-M9")
             let bundle = try assembled.add(ScratchBundle.assemble())
             _ = try await bundle.startBothRoles()
 
             // Act
             let off = try driver.change(.setNotificationSetting(app: bundle.appReference, setting: .allowNotifications(.off)))
-            let lost = try await PermissionSnapshot.take(bundle, posting: "pn-permission-lost")
+            let lost = try await facts.note("lost", PermissionSnapshot.take(bundle, posting: bundle.notification("pn-permission-lost")))
             let on = try driver.change(.setNotificationSetting(app: bundle.appReference, setting: .allowNotifications(.on)))
-            let regained = try await PermissionSnapshot.take(bundle, posting: "pn-permission-regained")
-            _ = try await bundle.perform("remove", on: .app, argument: "pn-permission-regained")
-            try PlatformSuite.recordFacts("PN-M9", PermissionLossFacts(lost: lost, regained: regained))
+            let regained = try await facts.note(
+                "regained", PermissionSnapshot.take(bundle, posting: bundle.notification("pn-permission-regained")))
+            try facts.finish()
 
             // Assert
             #expect(off.current == .notification(app: bundle.appReference, setting: .allowNotifications(.off)))
@@ -93,11 +103,19 @@ extension PlatformChecks {
     }
 }
 
-/// The standard bundle as the notification settings name it.
-extension ScratchBundle {
-    /// The standard scratch bundle as System Settings > Notifications lists it.
-    static let standardReference = AppReference(
-        name: ScratchIdentity.standard.displayName, bundleIdentifier: ScratchIdentity.standard.bundleIdentifier)
+/// PN-M8's once-per-machine record: the check's facts, mirrored to `build/platform-facts-PN-M8.json` from just before
+/// the first permission request on `ScratchIdentity.permission`. While the file exists PN-M8 is skipped, because that
+/// identifier's permission has been decided and macOS cannot forget it; `scripts/test.sh platform` merges the file into
+/// every later run's summary. Deleting it re-enables PN-M8, which then fails its `notDetermined` precondition unless
+/// the identifier's Notifications entry is gone.
+enum PermissionCheckRecord {
+    /// The record's file.
+    static let file = Repository.root.appending(path: "build/platform-facts-PN-M8.json")
+
+    /// Whether PN-M8 has never recorded on this machine.
+    static var isPending: Bool {
+        !FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
+    }
 }
 
 /// The bundles a check assembled, so its `deinit` tears every one of them down.
@@ -121,43 +139,14 @@ struct PermissionSnapshot: Encodable {
     /// The outcome of the headless role's post (`posted` or `failed`).
     let headlessPost: String
 
-    /// Reads both statuses (allowing two seconds for System Settings' change to arrive) and posts from the headless
-    /// role.
-    static func take(_ bundle: ScratchBundle, posting notification: String) async throws -> PermissionSnapshot {
-        try await Task.sleep(for: .seconds(2))
+    /// Reads both statuses (allowing two seconds for System Settings' change to arrive), posts from the headless role
+    /// and removes the posted notification again.
+    static func take(_ bundle: ScratchBundle, posting notification: String) async throws(PlatformCheckError) -> PermissionSnapshot {
+        try? await Task.sleep(for: .seconds(2))
         let headless = try await bundle.perform("authorization", on: .agent).value("authorization")
         let interface = try await bundle.perform("authorization", on: .app).value("authorization")
         let post = try await bundle.perform("post", on: .agent, argument: notification).value("outcome")
+        _ = try await bundle.perform("remove", on: .app, argument: notification)
         return PermissionSnapshot(headless: headless, interface: interface, headlessPost: post)
     }
-}
-
-/// PN-M8's recorded facts.
-struct PromptFacts: Encodable {
-    /// The identifier the check used (the standard one only if its settings could be removed).
-    let bundleIdentifier: String
-    /// Whether macOS let the driver remove the standard identifier's notification settings.
-    let settingsRemoval: RemovalOutcome
-    /// The headless role's status before any request.
-    let before: String
-    /// Whether a prompt appeared for the headless role's request.
-    let headlessPrompt: PromptSighting
-    /// The headless role's request record.
-    let headlessDecision: [String: String]
-    /// The headless role's post right after.
-    let headlessPost: [String: String]
-    /// Whether a prompt appeared for the UI role's request.
-    let interfacePrompt: PromptSighting
-    /// The UI role's request record.
-    let interfaceDecision: [String: String]
-    /// The headless role's status at the end.
-    let headlessAfter: String
-}
-
-/// The permission-loss facts.
-struct PermissionLossFacts: Encodable {
-    /// With "Allow notifications" off.
-    let lost: PermissionSnapshot
-    /// With it on again.
-    let regained: PermissionSnapshot
 }

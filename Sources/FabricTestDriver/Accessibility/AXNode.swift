@@ -5,7 +5,8 @@ internal import ApplicationServices
 ///
 /// Reads never throw: an element that vanished or does not answer simply has no attribute, so searches skip it and the
 /// command's deadline decides when to give up. Every read is one synchronous message bounded by the global messaging
-/// timeout that `AccessibilityTrustCheck.configure()` sets.
+/// timeout that `AccessibilityTrustCheck.configure()` sets, and every tree walk also stops at the command's deadline,
+/// so an unresponsive application costs at most one messaging timeout past it.
 struct AXNode {
     /// The element.
     let element: AXUIElement
@@ -61,12 +62,17 @@ struct AXNode {
     /// `AXValue` when it is text.
     var textValue: String? { string("AXValue") }
 
-    /// `AXValue` read as a switch or checkbox state (0 off, 1 on); nothing for other values.
+    /// `AXValue` read as a switch or checkbox state (0 off, 1 on); nothing for other values, including a mixed checkbox
+    /// (2), so a state that is neither is never pressed as if it were known.
     var switchState: SwitchState? {
         guard let number = AccessibilityCalls.copyAttribute("AXValue", of: element) as? NSNumber else {
             return nil
         }
-        return number.intValue == 0 ? .off : .on
+        return switch number.intValue {
+        case 0: .off
+        case 1: .on
+        default: nil
+        }
     }
 
     /// `AXURL` as a file path, which Dock items carry.
@@ -110,20 +116,26 @@ struct AXNode {
     }
 
     /// Every descendant in breadth-first order, the element itself excluded, bounded so a huge tree (a long System
-    /// Settings list) cannot stall a command.
-    func descendants(maxDepth: Int = 12, limit: Int = 4000) -> [AXNode] {
-        Array(
-            sequence(first: children) { level in level.flatMap(\.children) }
-                .lazy
-                .prefix(maxDepth)
-                .prefix { !$0.isEmpty }
-                .joined()
-                .prefix(limit))
+    /// Settings list) cannot stall a command: by depth, by count, and by `deadline`, which is checked before every
+    /// element's children are read and again before every element is handed out, so neither the walk nor the attribute
+    /// reads of a search over its result go on once the command's time is up.
+    func descendants(maxDepth: Int = 12, limit: Int = 4000, within deadline: Deadline) -> some Collection<AXNode> {
+        let first = deadline.hasPassed ? [] : children
+        let walked = Array(
+            sequence(first: first) { level in
+                Array(level.lazy.prefix { _ in !deadline.hasPassed }.flatMap(\.children))
+            }
+            .lazy
+            .prefix(maxDepth)
+            .prefix { !$0.isEmpty }
+            .joined()
+            .prefix(limit))
+        return walked.lazy.prefix { _ in !deadline.hasPassed }
     }
 
     /// The texts of this element and its descendants, in tree order, without duplicates.
-    func allTexts(maxDepth: Int = 6) -> [String] {
-        let texts = ([self] + descendants(maxDepth: maxDepth, limit: 400)).flatMap(\.ownTexts)
+    func allTexts(maxDepth: Int = 6, within deadline: Deadline) -> [String] {
+        let texts = ([self] + descendants(maxDepth: maxDepth, limit: 400, within: deadline)).flatMap(\.ownTexts)
         return texts.reduce(into: [String]()) { unique, text in
             if !unique.contains(text) {
                 unique.append(text)
@@ -132,8 +144,16 @@ struct AXNode {
     }
 
     /// Whether this element or a descendant shows `text` (compared by `TextMatch`).
-    func shows(_ text: String) -> Bool {
-        allTexts().contains { TextMatch.contains($0, text) }
+    func shows(_ text: String, within deadline: Deadline) -> Bool {
+        allTexts(within: deadline).contains { TextMatch.contains($0, text) }
+    }
+}
+
+/// Elements compare by the interface element they name (`CFEqual`), so a window read twice is recognised as the same.
+extension AXNode: Equatable {
+    /// Whether both name the same interface element.
+    static func == (lhs: AXNode, rhs: AXNode) -> Bool {
+        CFEqual(lhs.element, rhs.element)
     }
 }
 

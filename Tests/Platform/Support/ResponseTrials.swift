@@ -29,6 +29,8 @@ enum ResponseReceiver: String, Encodable {
     case headless
     /// A UI-role process that started after the gesture (macOS launched the UI itself).
     case newInterface
+    /// A one-shot probe recorded it, which no designed routing does.
+    case oneShot
     /// No probe process recorded the response within 15 seconds.
     case notObserved
 }
@@ -98,7 +100,7 @@ enum ResponseTrial {
         return switch response.role {
         case .agent: .headless
         case .app: response.pid == interface ? .runningInterface : .newInterface
-        case .oneShot: .notObserved
+        case .oneShot: .oneShot
         }
     }
 }
@@ -106,7 +108,9 @@ enum ResponseTrial {
 /// Sequential asynchronous mapping for the trials, which must not overlap.
 extension Sequence {
     /// The results of `transform` applied to each element in order, one after the other.
-    func sequentialMap<Result>(_ transform: (Element) async throws -> Result) async throws -> [Result] {
+    func sequentialMap<Result, Failure: Error>(
+        _ transform: (Element) async throws(Failure) -> Result
+    ) async throws(Failure) -> [Result] {
         var results: [Result] = []
         for element in self {
             results.append(try await transform(element))

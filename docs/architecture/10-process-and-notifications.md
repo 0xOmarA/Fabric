@@ -2638,7 +2638,7 @@ meaning and to the owner that executes requests.
 | Ringing | nio sending `m.call.*` (all version variants) and its second session answering or rejecting | Ring, stop, missed call | aiortc is not needed for ringing (ES uses it for media) |
 | Ownership and handover | 2 to 3 `FabricHost` processes on one root, tuwunel, nio, the fault proxy counting concurrent `/sync` per token | One owner, no lost or duplicated work | |
 | Registration, launchd, activation, permission, Keychain continuity, delivered-list sharing, headless footprint | macOS itself in the opt-in platform suite (PN-P1 to PN-P7) on the scratch identifier `app.fabric.mac.platformtest`, whose permission prompt `FabricTestDriver` answers | F-PN1 to F-PN6 and F-PN11 to F-PN15 stay true on each macOS update; the wave 0 checks (0.3) | |
-| Real UserNotifications presentation (prompt, click routing, Focus, Notification Center settings, Login Items, Dock and switcher presence) | macOS's own interface, driven through the Accessibility API by `FabricTestDriver` (ES 1.13.7) in the same suite | Which process receives each response, what the user sees and what each setting does (0.3 W0-1 to W0-5, W0-8, W0-10) | The interface is found by text in the Accessibility tree, so a macOS release that renames a control fails the check with the element it could not find rather than passing |
+| Real UserNotifications presentation (prompt, click routing, Focus, Notification Center settings, Login Items, Dock and switcher presence) | macOS's own interface, driven through the Accessibility API by `FabricTestDriver` (ES 1.13.7) in the same suite | Which process receives each response, what the user sees and what each setting does (0.3 W0-1 to W0-5, W0-8, W0-10) | The interface is found by text in the Accessibility tree, so a macOS release that renames a control fails the check with the element it could not find rather than passing: banner sightings follow a positive control (PN-M6, PN-M7), a settings row or page counts as absent only in a pane that shows its landmark texts, and a removal answers `removed` only once the entry is verified gone |
 
 ### 4.2 Tests
 
@@ -2741,7 +2741,7 @@ System (`FabricSystemTests`: `FabricHost` processes, tuwunel with `client_sync_t
 | PN-S58 | (replaced) | Round two's `appLaunchDuringAgentComputeWaitsForResponseNotRestart` is replaced by BB-A33 `yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse`, listed here with PN's handover tests: an app launch makes the agent cancel a byte-less request at once (the app reaches `owning` within p95 300 ms and issues its own request) and finish a response that is receiving bytes before it yields, with no `SIGTERM` while the agent shows liveness (1.3.2, 1.3.3; round 3: R3-PERFORMANCE-01, R3-PERFORMANCE-10). |
 | PN-S59 | `agentDyingOnOneCatchUpStopsAfterThreeAttemptsAndSaysSo` | Agent only; a crash point inside the apply of one large catch-up fires on every attempt: after the third ownership at that position the agent stays `observing(.blocked)`, posts one `catchUpKeepsFailing` notice, and the proxy counts exactly three `/sync` requests from that position; the app then launches and syncs past it (crash point disarmed), and the agent owns again after the next handover. Ten quick app launches and quits with no new events (same position) never accumulate a count, because each agent ownership ends by an orderly yield (round 3: R3-PERFORMANCE-08). |
 
-Opt-in platform (`scripts/test.sh platform --opt-in`, scratch identifier `app.fabric.mac.platformtest`, unattended after the one-time Accessibility grant of `FabricTestDriver`, which also answers the scratch identifier's permission prompt; cleaned up, every changed setting restored, all recorded facts merged into `<run>/platform-facts/summary.json`):
+Opt-in platform (`scripts/test.sh platform --opt-in`, scratch identifier `app.fabric.mac.platformtest`, unattended after the one-time Accessibility grant of `FabricTestDriver`, which also answers the scratch identifier's permission prompt; cleaned up, every changed setting restored: no check starts while a setting an earlier check changed cannot be restored, a check that leaves one changed fails, and so does the run, naming it; each check writes its facts as it observes them, so a failing check still leaves what it saw, and `<run>/platform-facts/summary.json` merges them with each check's pass, fail or skip):
 
 | # | Test | Asserts |
 |---|------|---------|
@@ -2757,23 +2757,46 @@ Former manual checklist, now automated in the same suite (wave 0, then each
 release; results recorded as facts F-PN16 onward, the facts recorded by wave-0
 checks W0-1 to W0-12, and in REQUIREMENTS). Each interface step is performed by
 `FabricTestDriver` (ES 1.13.7) on real banners and real System Settings panes;
-outcomes that choose a primary branch are recorded, not asserted (0.3):
+outcomes that choose a primary branch are recorded, not asserted (0.3). A
+negative sighting is recorded only after a positive control: PN-M6 first
+requires a banner for a post under normal settings, and PN-M7 requires the
+banner it then watches disappear, so a driver that cannot see banners fails
+instead of recording "suppressed". Notification identifiers carry a tag unique
+to the run and every check starts by removing the bundle's delivered
+notifications, so nothing an earlier run left can be found or clicked.
+
+Exception to "every changed setting restored" (owner decision): a notification
+permission, once decided, cannot be forgotten through any interface macOS
+offers, so PN-M8 cannot leave System Settings as it found it. It therefore runs
+once per machine, on one fixed scratch identifier,
+`app.fabric.mac.platformtest.permission`: skipped by default, it runs only while
+its record `build/platform-facts-PN-M8.json` is absent, writes that record
+before its first permission request, and is skipped from then on
+(`scripts/test.sh` merges the record into every later summary). At most one
+Notifications entry, for that identifier, can ever exist; PN-M8 finally asks
+the driver to remove it (`removeNotificationSettings` presses only a removal
+button on that application's confirmed page, confirms it and verifies that the
+entry is gone) and records whether macOS allowed it. Deleting the record
+re-enables PN-M8, which then fails its `.notDetermined` precondition unless the
+entry is gone.
 
 | # | Test | Asserts and records |
 |---|------|---------------------|
 | PN-M1 | `responsesWithBothRolesRunningReachARole` | With both roles running, a click, a Reply and "Mark as Read" on a notification posted by each role: some role receives every response, a reply is a text reply, the action carries its identifier; records which role received each, whether the UI role was frontmost afterwards and the most Dock tiles and switcher entries of the bundle while an activator ran (W0-1, W0-3 warm). |
 | PN-M2 | `clickWithOnlyTheHeadlessRoleRunningStartsTheInterface` | With only the headless role running, a click starts a UI role in either routing; records whether the headless role received it (relay sequence 1) or macOS launched the UI itself, and whether the UI was frontmost (W0-2, W0-3 cold). |
-| PN-M3 | `backgroundItemShowsTheAppAndItsSwitchReachesTheJob`, `headlessRoleStaysInvisibleAndAFinderOpenReachesTheInterface` | "Allow in the Background" lists the job and its switch works (name, icon and the status while off recorded, W0-4); with only the headless role running the bundle has no Dock tile, switcher entry, window or menu bar, and a Finder-style open starts the UI role or reaches the headless role's reopen handler (W0-8). |
+| PN-M3 | `backgroundItemIsListedAndItsSwitchTurnsOffAndOnAgain`, `headlessRoleStaysInvisibleAndAFinderOpenReachesTheInterface` | "Allow in the Background" lists the job and its switch turns off and on again (name, icon, the status while off and the job's reaction recorded, W0-4); with only the headless role running the bundle has no Dock tile, switcher entry, window or menu bar, and a Finder-style open starts the UI role or reaches the headless role's reopen handler (W0-8). |
 | PN-M4 | `replyIsRecordedInEitherRouting` | A typed reply is recorded as a text reply with the UI role running and with only the headless role running. |
 | PN-M5 | (deferred) | The ring re-alerts every 25 s without stacking and closing the ring banner stops the re-alerts: built with the ring presenter (PLAN W8.1, W10.1), because the probe posts no ring. |
-| PN-M6 | `focusAndQuietDeliveryAreRecordedForBothRoles` | With Do Not Disturb on (Control Center) and then quiet delivery (alert style None, no sound), posts from both roles succeed; whether a banner appeared and whether the delivered list holds them is recorded. |
-| PN-M7 | `deliveredListAfterTheBannerWithNotificationCenterOffIsRecorded` | With "Show in Notification Center" off, the banner shows and goes away; whether `deliveredNotifications()` still lists it is recorded (W0-10). |
-| PN-M8 | `onlyTheInterfaceRolesRequestNeedsToPromptAndTheHeadlessRoleSharesTheAnswer` | On an identifier whose permission was never decided (macOS offers no way to forget a decision, so a fresh scratch identifier), whether the headless role's request shows a prompt and how it and a post end are recorded; the UI role's request is answered Allow by the driver and the headless role then reads `.authorized` (W0-5). |
+| PN-M6 | `focusAndQuietDeliveryAreRecordedForBothRoles` | A control post from each role under normal settings shows a banner; then with Do Not Disturb on (Control Center) and with quiet delivery (alert style None, no sound), posts from both roles succeed; whether a banner appeared and whether the delivered list holds them is recorded. A Focus other than Do Not Disturb that is active makes the driver refuse, failing the check rather than turning it off. |
+| PN-M7 | `deliveredListAfterTheBannerWithNotificationCenterOffIsRecorded` | With "Show in Notification Center" off, the banner must be seen and must go away; whether `deliveredNotifications()` still lists it is recorded (W0-10). |
+| PN-M8 | `onlyTheInterfaceRolesRequestNeedsToPromptAndTheHeadlessRoleSharesTheAnswer` | Once per machine (the exception above), on `app.fabric.mac.platformtest.permission` while its permission was never decided: whether the headless role's request shows a prompt and how it and a post end are recorded; the UI role's request is answered Allow by the driver and the headless role then reads `.authorized` (W0-5); whether the driver could remove the identifier's Notifications entry is recorded. |
 | PN-M9 | `permissionLossAndRegainReachBothRolesAlike` | "Allow notifications" switched off and on again in System Settings is read alike by both roles (`denied`, then `.authorized`), and the headless role posts again once it is regained (PN-D11). |
 
 The driver's own behaviour (signature that keeps its grant, the
 `accessibilityNotGranted` answer, presence without the grant, the channel) is
-checked by `TestDriverChecks` in the same target, which needs no grant.
+checked by `TestDriverChecks` in the same target, which needs no grant and
+talks to a private driver on its own channel, sending only commands that read,
+because Swift Testing runs it in parallel with the serialized platform checks.
 
 Optional Xcode layer (Xcode is installed; the core suites stay runnable with
 `swift test`, and nothing below gates them):

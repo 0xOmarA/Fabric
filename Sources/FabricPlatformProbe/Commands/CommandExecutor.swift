@@ -39,6 +39,8 @@ struct CommandExecutor {
             NotificationProbe.listDelivered(then: report)
         case .remove(let identifier):
             report(NotificationProbe.remove(identifier: identifier))
+        case .removeAllDelivered:
+            report(NotificationProbe.removeAllDelivered())
         case .authorization:
             NotificationProbe.authorization(then: report)
         case .requestAuthorization:

@@ -25,7 +25,7 @@ enum NotificationCenterUI {
         case .banner: deadline
         case .bannerOrNotificationCenter: deadline.capped(atMilliseconds: 4000)
         }
-        if let banner = bannerDeadline.poll({ find(match, place: .banner) }) {
+        if let banner = bannerDeadline.poll({ find(match, place: .banner, within: bannerDeadline) }) {
             return body(banner)
         }
         switch scope {
@@ -36,7 +36,8 @@ enum NotificationCenterUI {
                 return .failed(reason: "Notification Center could not be opened through the menu-bar clock")
             }
             defer { history.close() }
-            let found = deadline.capped(atMilliseconds: 2000).poll { find(match, place: .notificationCenter) }
+            let historyDeadline = deadline.capped(atMilliseconds: 2000)
+            let found = historyDeadline.poll { find(match, place: .notificationCenter, within: historyDeadline) }
                 ?? expandingStacks(of: match, deadline: deadline)
             guard let found else {
                 return .notFound(what: "a notification showing \"\(match.text)\" of \(match.appName)")
@@ -46,23 +47,23 @@ enum NotificationCenterUI {
     }
 
     /// Whether a banner matching `match` is on screen now.
-    static func bannerShown(_ match: NotificationMatch) -> Bool {
-        find(match, place: .banner) != nil
+    static func bannerShown(_ match: NotificationMatch, within deadline: Deadline) -> Bool {
+        find(match, place: .banner, within: deadline) != nil
     }
 
     /// The deepest notification element showing `match.text`, preferring one that also shows the application.
-    static func find(_ match: NotificationMatch, place: NotificationPlace) -> FoundNotification? {
-        let candidates = notificationElements().filter { $0.shows(match.text) }
-        let preferred = candidates.filter { $0.shows(match.appName) }
+    static func find(_ match: NotificationMatch, place: NotificationPlace, within deadline: Deadline) -> FoundNotification? {
+        let candidates = notificationElements(within: deadline).filter { $0.shows(match.text, within: deadline) }
+        let preferred = candidates.filter { $0.shows(match.appName, within: deadline) }
         return (preferred.last ?? candidates.last).map { FoundNotification(node: $0, place: place) }
     }
 
     /// Every notification-like element in the windows of the notification process.
-    static func notificationElements() -> [AXNode] {
+    static func notificationElements(within deadline: Deadline) -> [AXNode] {
         guard let process = AXNode.application(bundleIdentifier: bundleIdentifier) else {
             return []
         }
-        return process.windows.flatMap { $0.descendants(maxDepth: 12, limit: 1500) }.filter { node in
+        return process.windows.flatMap { $0.descendants(maxDepth: 12, limit: 1500, within: deadline) }.filter { node in
             (node.subrole?.hasPrefix("AXNotificationCenter") ?? false)
                 || (node.role == "AXGroup" && node.actionNames.contains { $0.hasPrefix("Name:") })
         }
@@ -71,10 +72,10 @@ enum NotificationCenterUI {
     /// Presses the stacks that show the application once, so a stacked notification becomes its own element, and looks
     /// for it again until the deadline. Pressing only once matters: a second press collapses the stack.
     private static func expandingStacks(of match: NotificationMatch, deadline: Deadline) -> FoundNotification? {
-        notificationElements()
-            .filter { ($0.subrole?.contains("Stack") ?? false) && $0.shows(match.appName) }
+        notificationElements(within: deadline)
+            .filter { ($0.subrole?.contains("Stack") ?? false) && $0.shows(match.appName, within: deadline) }
             .forEach { _ = $0.perform("AXPress") }
-        return deadline.poll { find(match, place: .notificationCenter) }
+        return deadline.poll { find(match, place: .notificationCenter, within: deadline) }
     }
 
     /// Clicks the notification: its default action.
@@ -92,7 +93,7 @@ enum NotificationCenterUI {
         if let action = node.actions.first(where: { TextMatch.equals($0.title, label) }) {
             return node.perform(action.raw) == .success ? .pressed(action.title) : .refused(action.title)
         }
-        if let button = node.descendants(maxDepth: 6, limit: 300).first(where: { isButton($0, labelled: label) }) {
+        if let button = node.descendants(maxDepth: 6, limit: 300, within: deadline).first(where: { isButton($0, labelled: label) }) {
             return button.perform("AXPress") == .success ? .pressed("button \(label)") : .refused("button \(label)")
         }
         return pressThroughOptions(label, on: node, deadline: deadline)
@@ -103,27 +104,28 @@ enum NotificationCenterUI {
         let customAction = node.actions.first { TextMatch.equals($0.title, "Options") }.map { action in
             { node.perform(action.raw) }
         }
-        let button = node.descendants(maxDepth: 6, limit: 300).first { isButton($0, labelled: "Options") }.map { button in
+        let button = node.descendants(maxDepth: 6, limit: 300, within: deadline).first { isButton($0, labelled: "Options") }.map { button in
             { button.perform("AXPress") }
         }
         guard let open = customAction ?? button, open() == .success else {
             return .unavailable(offered: node.actions.map(\.title))
         }
-        let item = deadline.capped(atMilliseconds: 3000).poll {
-            menuItems().first { TextMatch.equals($0.title ?? "", label) }
+        let menuDeadline = deadline.capped(atMilliseconds: 3000)
+        let item = menuDeadline.poll {
+            menuItems(within: menuDeadline).first { TextMatch.equals($0.title ?? "", label) }
         }
         guard let item else {
-            return .unavailable(offered: menuItems().compactMap(\.title))
+            return .unavailable(offered: menuItems(within: deadline).compactMap(\.title))
         }
         return item.perform("AXPress") == .success ? .pressed("Options > \(label)") : .refused("Options > \(label)")
     }
 
     /// The menu items currently shown by the notification process.
-    private static func menuItems() -> [AXNode] {
+    private static func menuItems(within deadline: Deadline) -> [AXNode] {
         guard let process = AXNode.application(bundleIdentifier: bundleIdentifier) else {
             return []
         }
-        return ([process] + process.windows).flatMap { $0.descendants(maxDepth: 8, limit: 800) }
+        return ([process] + process.windows).flatMap { $0.descendants(maxDepth: 8, limit: 800, within: deadline) }
             .filter { $0.role == "AXMenuItem" }
     }
 
@@ -134,7 +136,8 @@ enum NotificationCenterUI {
         guard case .pressed = opened else {
             return opened
         }
-        let field = deadline.capped(atMilliseconds: 4000).poll { textField(near: notification.node) }
+        let fieldDeadline = deadline.capped(atMilliseconds: 4000)
+        let field = fieldDeadline.poll { textField(near: notification.node, within: fieldDeadline) }
         guard let field else {
             return .unavailable(offered: ["no reply field appeared"])
         }
@@ -142,7 +145,7 @@ enum NotificationCenterUI {
         guard field.set("AXValue", text: text) == .success else {
             return .refused("typing into the reply field")
         }
-        if let send = replyFieldNeighbours(field).first(where: { isButton($0, labelled: "Send") }),
+        if let send = replyFieldNeighbours(field, within: deadline).first(where: { isButton($0, labelled: "Send") }),
             send.perform("AXPress") == .success
         {
             return .pressed("Reply, Send")
@@ -155,18 +158,20 @@ enum NotificationCenterUI {
     }
 
     /// The reply field: inside the notification if it is there, else anywhere in the notification process.
-    private static func textField(near node: AXNode) -> AXNode? {
+    private static func textField(near node: AXNode, within deadline: Deadline) -> AXNode? {
         let isField: (AXNode) -> Bool = { ["AXTextField", "AXTextArea"].contains($0.role ?? "") }
-        if let inside = node.descendants(maxDepth: 8, limit: 400).first(where: isField) {
+        if let inside = node.descendants(maxDepth: 8, limit: 400, within: deadline).first(where: isField) {
             return inside
         }
         return AXNode.application(bundleIdentifier: bundleIdentifier)?.windows
-            .flatMap { $0.descendants(maxDepth: 12, limit: 1500) }.first(where: isField)
+            .flatMap { $0.descendants(maxDepth: 12, limit: 1500, within: deadline) }.first(where: isField)
     }
 
     /// The elements around a reply field where its Send button is: the field's parent's and grandparent's descendants.
-    private static func replyFieldNeighbours(_ field: AXNode) -> [AXNode] {
-        [field.parent, field.parent?.parent].compactMap { $0 }.flatMap { $0.descendants(maxDepth: 4, limit: 200) }
+    private static func replyFieldNeighbours(_ field: AXNode, within deadline: Deadline) -> [AXNode] {
+        [field.parent, field.parent?.parent].compactMap { $0 }.flatMap {
+            $0.descendants(maxDepth: 4, limit: 200, within: deadline)
+        }
     }
 
     /// Whether `node` is a button labelled `label`.
@@ -181,14 +186,14 @@ enum NotificationCenterUI {
         case .dontAllow: "Don't Allow"
         }
         let prompt = deadline.poll {
-            notificationElements().last { candidate in
-                candidate.shows(appName) && offers(label, candidate)
+            notificationElements(within: deadline).last { candidate in
+                candidate.shows(appName, within: deadline) && offers(label, candidate, within: deadline)
             }
         }
         guard let prompt else {
             return .notFound(what: "the notification permission prompt of \(appName)")
         }
-        let texts = prompt.allTexts()
+        let texts = prompt.allTexts(within: deadline)
         return switch press(label, on: FoundNotification(node: prompt, place: .banner), deadline: deadline) {
         case .pressed: .promptAnswered(outcome: PromptOutcome(answer: answer, texts: texts))
         case .refused(let what): .failed(reason: "pressing \(what) on the permission prompt was refused")
@@ -197,10 +202,10 @@ enum NotificationCenterUI {
     }
 
     /// Whether `node` offers `label` directly or behind its Options menu.
-    private static func offers(_ label: String, _ node: AXNode) -> Bool {
+    private static func offers(_ label: String, _ node: AXNode, within deadline: Deadline) -> Bool {
         let titles = node.actions.map(\.title)
         return titles.contains { TextMatch.equals($0, label) || TextMatch.equals($0, "Options") }
-            || node.descendants(maxDepth: 6, limit: 300).contains {
+            || node.descendants(maxDepth: 6, limit: 300, within: deadline).contains {
                 isButton($0, labelled: label) || isButton($0, labelled: "Options")
             }
     }
@@ -213,9 +218,9 @@ struct FoundNotification {
     /// Banner or Notification Center.
     let place: NotificationPlace
 
-    /// What `findNotification` reports about it.
-    var sighting: NotificationSighting {
-        NotificationSighting(place: place, texts: node.allTexts(), actions: node.actions.map(\.title))
+    /// What `findNotification` reports about it, read before `deadline`.
+    func sighting(within deadline: Deadline) -> NotificationSighting {
+        NotificationSighting(place: place, texts: node.allTexts(within: deadline), actions: node.actions.map(\.title))
     }
 }
 

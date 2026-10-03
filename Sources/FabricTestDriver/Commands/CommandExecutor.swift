@@ -1,4 +1,6 @@
 internal import AppKit
+internal import FabricCore
+internal import os
 
 /// Performs one driver command on the main thread and produces its result.
 ///
@@ -23,9 +25,15 @@ struct CommandExecutor {
 
     /// The `status` report.
     var status: DriverStatus {
-        DriverStatus(
+        let contents: JournalContents
+        do {
+            contents = .entries(settings: try journal.entries())
+        } catch {
+            contents = .unreadable(reason: String(describing: error))
+        }
+        return DriverStatus(
             pid: ProcessInfo.processInfo.processIdentifier, accessibility: AccessibilityTrustCheck.current(),
-            instruction: instruction, bundlePath: bundlePath)
+            instruction: instruction, bundlePath: bundlePath, journal: contents)
     }
 
     /// Performs `request` within its deadline.
@@ -35,9 +43,9 @@ struct CommandExecutor {
         case .status:
             return .status(report: status)
         case .presence(let target):
-            return .presence(report: PresenceObserver.report(target))
+            return .presence(report: PresenceObserver.report(target, within: deadline))
         case .watchPresence(let watch):
-            return .presenceSummary(summary: PresenceObserver.watch(watch))
+            return .presenceSummary(summary: PresenceObserver.watch(watch, within: deadline))
         case .openApplication(let path, let mode):
             return ApplicationOpener.open(path: path, mode: mode, deadline: deadline)
         case .systemDialogs:
@@ -61,7 +69,7 @@ struct CommandExecutor {
         switch command {
         case .findNotification(let match, let scope):
             NotificationCenterUI.withNotification(match, scope: scope, deadline: deadline) {
-                .notification(sighting: $0.sighting)
+                .notification(sighting: $0.sighting(within: deadline))
             }
         case .clickNotification(let match, let scope, let watch):
             act(on: match, scope: scope, watch: watch, deadline: deadline) { found in
@@ -76,7 +84,7 @@ struct CommandExecutor {
                 NotificationCenterUI.reply(text, on: found, deadline: deadline)
             }
         case .awaitBannerGone(let match):
-            deadline.poll { NotificationCenterUI.bannerShown(match) ? nil : true } == nil
+            deadline.poll { NotificationCenterUI.bannerShown(match, within: deadline) || deadline.hasPassed ? nil : true } == nil
                 ? .timedOut(stage: "waiting for the banner showing \"\(match.text)\" to disappear") : .bannerGone
         case .answerPermissionPrompt(let appName, let answer):
             NotificationCenterUI.answerPermissionPrompt(appName: appName, answer: answer, deadline: deadline)
@@ -105,7 +113,7 @@ struct CommandExecutor {
             guard case .pressed(let pressed) = outcome else {
                 return outcome.failure ?? .failed(reason: "\(outcome)")
             }
-            let presence = watch.map(PresenceObserver.watch)
+            let presence = watch.map { PresenceObserver.watch($0, within: deadline) }
             let frontmost = NSWorkspace.shared.frontmostApplication.map {
                 RunningIdentity(pid: $0.processIdentifier, bundleIdentifier: $0.bundleIdentifier)
             }
@@ -113,26 +121,104 @@ struct CommandExecutor {
         }
     }
 
-    /// Restores every journaled setting, newest first; entries that could not be restored stay journaled.
+    /// Restores every journaled setting, newest first. An entry whose target no longer exists (the settings command
+    /// answers `notFound`: the background item or the application's page is gone from a loaded pane) is dropped and
+    /// logged; an entry that could not be restored stays journaled and is reported, so the runner can name it.
     private func restoreAll(deadline: Deadline) -> DriverResult {
-        let entries = journal.entries()
+        let entries: [SettingValue]
+        do {
+            entries = try journal.entries()
+        } catch {
+            return .failed(reason: "the journal cannot be read: \(error)")
+        }
         guard !entries.isEmpty else {
-            return .restored(entries: 0)
+            return .restored(report: RestoreReport(restored: [], dropped: [], remaining: []))
         }
         guard AccessibilityTrustCheck.current() == .granted else {
             return .accessibilityNotGranted(instruction: instruction)
         }
-        let failed = entries.reversed().filter { entry in
-            SettingsCommands.apply(entry, deadline: deadline).isFailure
+        let attempts = entries.reversed().map { entry in
+            RestoreAttempt(setting: entry, outcome: EntryRestoration(SettingsCommands.apply(entry, deadline: deadline)))
         }
+        let report = RestoreReport(attempts: attempts)
+        attempts.forEach(Self.log)
         do {
-            try journal.replace(with: failed.reversed())
+            try journal.replace(with: report.remaining.reversed().map(\.setting))
         } catch {
             return .failed(reason: "the journal cannot be rewritten: \(error)")
         }
-        return failed.isEmpty
-            ? .restored(entries: entries.count)
-            : .failed(reason: "these settings could not be restored and stay journaled: \(failed)")
+        return .restored(report: report)
+    }
+
+    /// Logs one restore attempt; a dropped entry is a notice, an entry left journaled an error.
+    private static func log(_ attempt: RestoreAttempt) {
+        let setting = String(describing: attempt.setting)
+        switch attempt.outcome {
+        case .restored:
+            Log.platform.notice("test driver restored \(setting, privacy: .public)")
+        case .dropped(let why):
+            Log.platform.notice(
+                "test driver dropped \(setting, privacy: .public): its target is gone (\(why, privacy: .public))")
+        case .unrestored(let why):
+            Log.platform.error("test driver could not restore \(setting, privacy: .public): \(why, privacy: .public)")
+        }
+    }
+}
+
+/// One journal entry and what restoring it did.
+struct RestoreAttempt {
+    /// The journaled setting, with the value to put back.
+    let setting: SettingValue
+    /// What happened.
+    let outcome: EntryRestoration
+}
+
+/// What restoring one journal entry did.
+enum EntryRestoration {
+    /// The setting has its journaled value again.
+    case restored
+    /// The setting's target no longer exists; the reason names what was looked for.
+    case dropped(String)
+    /// The setting could not be restored; the reason is the settings command's answer.
+    case unrestored(String)
+
+    /// Classifies the answer of the settings command that put the value back.
+    init(_ result: DriverResult) {
+        switch result {
+        case .notFound(let what):
+            self = .dropped(what)
+        case .accessibilityNotGranted, .timedOut, .failed:
+            self = .unrestored(String(describing: result))
+        case .status, .notification, .acted, .bannerGone, .promptAnswered, .loginItem, .changed, .removal, .presence,
+            .presenceSummary, .opened, .dialogs, .restored, .quitting:
+            self = .restored
+        }
+    }
+}
+
+/// Building the report from the attempts.
+extension RestoreReport {
+    /// The report of `attempts`, each list in the order of the attempts (newest entry first).
+    init(attempts: [RestoreAttempt]) {
+        self.init(
+            restored: attempts.compactMap { attempt in
+                guard case .restored = attempt.outcome else {
+                    return nil
+                }
+                return attempt.setting
+            },
+            dropped: attempts.compactMap { attempt in
+                guard case .dropped = attempt.outcome else {
+                    return nil
+                }
+                return attempt.setting
+            },
+            remaining: attempts.compactMap { attempt in
+                guard case .unrestored(let reason) = attempt.outcome else {
+                    return nil
+                }
+                return UnrestoredSetting(setting: attempt.setting, reason: reason)
+            })
     }
 }
 
@@ -141,19 +227,6 @@ extension String {
     /// The string without trailing copies of `suffix`.
     func trimmingSuffix(_ suffix: Character) -> String {
         String(reversed().drop { $0 == suffix }.reversed())
-    }
-}
-
-/// How the driver classifies its own answers.
-extension DriverResult {
-    /// Whether the result says the command did not do what it was asked.
-    var isFailure: Bool {
-        switch self {
-        case .accessibilityNotGranted, .notFound, .timedOut, .failed: true
-        case .status, .notification, .acted, .bannerGone, .promptAnswered, .loginItem, .changed, .removal, .presence,
-            .presenceSummary, .opened, .dialogs, .restored, .quitting:
-            false
-        }
     }
 }
 

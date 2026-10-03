@@ -1,15 +1,21 @@
 internal import ApplicationServices
+
 /// The settings commands: Login Items, an application's notification settings and Do Not Disturb, each one System
 /// Settings or Control Center session, journaled before the change and applied without journaling when `restoreAll`
 /// puts a value back.
+///
+/// `notFound` means only that the pane loaded and the background item or the application's Notifications page is not in
+/// it; a setting missing from a page that exists, a pane that did not load and a Focus module that cannot be read are
+/// `failed` or `timedOut`, so `restoreAll` drops an entry only when its target is really gone.
 enum SettingsCommands {
     /// `readLoginItem`.
     static func readLoginItem(names: [String], deadline: Deadline) -> DriverResult {
         SystemSettingsUI.withPane(SystemSettingsUI.loginItemsPane, deadline: deadline) { window in
-            guard let row = SystemSettingsUI.row(named: names, in: window, deadline: deadline) else {
-                return .notFound(what: "a background item named one of \(names)")
+            guard let row = SystemSettingsUI.row(named: names, in: window, deadline: deadline.capped(atMilliseconds: 15000)) else {
+                return SystemSettingsUI.missingRow(
+                    names, in: window, landmarks: SystemSettingsUI.loginItemsLandmarks, deadline: deadline)
             }
-            return row.observation.map { .loginItem(observation: $0) }
+            return row.observation(within: deadline).map { .loginItem(observation: $0) }
                 ?? .failed(reason: "the switch of \(row.name) cannot be read")
         }
     }
@@ -19,14 +25,15 @@ enum SettingsCommands {
         names: [String], state: SwitchState, deadline: Deadline, journal: SettingsJournal?
     ) -> DriverResult {
         SystemSettingsUI.withPane(SystemSettingsUI.loginItemsPane, deadline: deadline) { window in
-            guard let row = SystemSettingsUI.row(named: names, in: window, deadline: deadline) else {
-                return .notFound(what: "a background item named one of \(names)")
+            guard let row = SystemSettingsUI.row(named: names, in: window, deadline: deadline.capped(atMilliseconds: 15000)) else {
+                return SystemSettingsUI.missingRow(
+                    names, in: window, landmarks: SystemSettingsUI.loginItemsLandmarks, deadline: deadline)
             }
             if let failure = journalCurrent(row, journal: journal, as: { .loginItem(name: row.name, state: $0) }) {
                 return failure
             }
             let outcome = SystemSettingsUI.set(row, to: state, deadline: deadline)
-            guard outcome.failure == nil, let observation = row.observation else {
+            guard outcome.failure == nil, let observation = row.observation(within: deadline) else {
                 return outcome.failure ?? .failed(reason: "the switch of \(row.name) cannot be read")
             }
             return .loginItem(observation: observation)
@@ -38,14 +45,18 @@ enum SettingsCommands {
         app: AppReference, setting: NotificationSetting, deadline: Deadline, journal: SettingsJournal?
     ) -> DriverResult {
         SystemSettingsUI.withPane(SystemSettingsUI.notificationsPane(of: app.bundleIdentifier), deadline: deadline) { window in
-            guard SystemSettingsUI.notificationPage(of: app, in: window, deadline: deadline) != nil else {
+            switch SystemSettingsUI.notificationPage(of: app, in: window, deadline: deadline) {
+            case .absent:
                 return .notFound(what: "the Notifications page of \(app.name)")
-            }
-            return switch setting {
-            case .allowNotifications(let state), .showInNotificationCenter(let state), .playSound(let state):
-                setSwitch(app: app, setting: setting, to: state, in: window, deadline: deadline, journal: journal)
-            case .alertStyle(let style):
-                setAlertStyle(app: app, to: style, in: window, deadline: deadline, journal: journal)
+            case .notLoaded:
+                return .timedOut(stage: "waiting for the Notifications page of \(app.name)")
+            case .found:
+                return switch setting {
+                case .allowNotifications(let state), .showInNotificationCenter(let state), .playSound(let state):
+                    setSwitch(app: app, setting: setting, to: state, in: window, deadline: deadline, journal: journal)
+                case .alertStyle(let style):
+                    setAlertStyle(app: app, to: style, in: window, deadline: deadline, journal: journal)
+                }
             }
         }
     }
@@ -56,8 +67,8 @@ enum SettingsCommands {
         journal: SettingsJournal?
     ) -> DriverResult {
         let labels = SystemSettingsUI.labels(of: setting)
-        guard let row = SystemSettingsUI.row(named: labels, in: window, deadline: deadline) else {
-            return .notFound(what: "the setting \(labels) of \(app.name)")
+        guard let row = SystemSettingsUI.row(named: labels, in: window, deadline: deadline.capped(atMilliseconds: 6000)) else {
+            return .failed(reason: "the Notifications page of \(app.name) has no switch named one of \(labels)")
         }
         let value: (SwitchState) -> SettingValue = { .notification(app: app, setting: setting.with($0)) }
         if let failure = journalCurrent(row, journal: journal, as: value) {
@@ -74,20 +85,20 @@ enum SettingsCommands {
     private static func setAlertStyle(
         app: AppReference, to style: AlertStyle, in window: AXNode, deadline: Deadline, journal: SettingsJournal?
     ) -> DriverResult {
-        guard let control = deadline.poll({ SystemSettingsUI.alertStyle(in: window) }) else {
-            return .notFound(what: "the alert style of \(app.name)")
+        let controlDeadline = deadline.capped(atMilliseconds: 6000)
+        guard let control = controlDeadline.poll({ SystemSettingsUI.alertStyle(in: window, within: controlDeadline) }) else {
+            return .failed(reason: "the Notifications page of \(app.name) shows no alert style")
         }
         let previous = SettingValue.notification(app: app, setting: .alertStyle(control.current))
-        do {
-            try journal?.record(previous)
-        } catch {
-            return .failed(reason: "the journal cannot be written: \(error)")
+        if let failure = record(previous, in: journal) {
+            return failure
         }
         guard control.current == style || control.choose(style) else {
             return .failed(reason: "the alert style control refused \(style)")
         }
-        let current = deadline.capped(atMilliseconds: 4000).poll {
-            SystemSettingsUI.alertStyle(in: window).flatMap { $0.current == style ? $0.current : nil }
+        let readBack = deadline.capped(atMilliseconds: 4000)
+        let current = readBack.poll {
+            SystemSettingsUI.alertStyle(in: window, within: readBack).flatMap { $0.current == style ? $0.current : nil }
         }
         guard let current else {
             return .timedOut(stage: "waiting for the alert style to become \(style)")
@@ -95,34 +106,85 @@ enum SettingsCommands {
         return .changed(change: SettingChange(previous: previous, current: .notification(app: app, setting: .alertStyle(current))))
     }
 
-    /// `removeNotificationSettings`: presses a removal button if the page has one, else reports that macOS offers none.
+    /// `removeNotificationSettings`: on the confirmed page of `app` only, presses the page's removal button, confirms
+    /// the sheet or dialog that follows, and answers `removed` only once the application's name has left the window.
     static func removeNotificationSettings(app: AppReference, deadline: Deadline) -> DriverResult {
         SystemSettingsUI.withPane(SystemSettingsUI.notificationsPane(of: app.bundleIdentifier), deadline: deadline) { window in
-            _ = SystemSettingsUI.notificationPage(of: app, in: window, deadline: deadline.capped(atMilliseconds: 6000))
-            guard let button = SystemSettingsUI.removalButton(in: window) else {
+            let row: SettingsRow
+            switch SystemSettingsUI.notificationPage(of: app, in: window, deadline: deadline.capped(atMilliseconds: 10000)) {
+            case .found(let page):
+                row = page
+            case .absent:
+                return .notFound(what: "the Notifications page of \(app.name)")
+            case .notLoaded:
+                return .timedOut(stage: "waiting for the Notifications page of \(app.name)")
+            }
+            guard let page = SystemSettingsUI.pageContent(of: row) else {
+                return .failed(reason: "the Notifications page of \(app.name) has no scroll area to look for a removal button in")
+            }
+            guard let button = SystemSettingsUI.removalButton(in: page, within: deadline) else {
                 return .removal(outcome: .notOffered)
             }
             guard button.perform("AXPress") == .success else {
                 return .failed(reason: "the removal button refused the press")
             }
-            let confirmation = deadline.capped(atMilliseconds: 3000).poll { SystemSettingsUI.removalButton(in: window) }
-            _ = confirmation?.perform("AXPress")
-            return .removal(outcome: .removed)
+            let confirmation = SystemSettingsUI.confirmationButton(after: window, deadline: deadline.capped(atMilliseconds: 3000))
+            if let confirmation, confirmation.perform("AXPress") != .success {
+                return .failed(reason: "the confirmation of the removal refused the press")
+            }
+            let verification = deadline.capped(atMilliseconds: 6000)
+            let gone = verification.poll {
+                let shown = SystemSettingsUI.showsExactly(app.name, in: window, within: verification)
+                return shown || verification.hasPassed ? nil : true
+            }
+            return gone == nil
+                ? .failed(reason: "\(app.name) is still shown after its removal was pressed")
+                : .removal(outcome: .removed)
         }
     }
 
-    /// `setFocus`.
-    static func setFocus(_ state: SwitchState, deadline: Deadline, journal: SettingsJournal?) -> DriverResult {
-        let outcome = ControlCenterUI.setFocus(state, deadline: deadline)
-        guard case .changed(let previous, let current) = outcome else {
-            return outcome.failure ?? .failed(reason: "\(outcome)")
+    /// `setFocus`: reads the Focus, journals it, then presses the toggle; refuses while a Focus other than Do Not
+    /// Disturb is active, and if the press turns such a Focus on, presses again and fails.
+    static func setFocus(_ desired: FocusState, deadline: Deadline, journal: SettingsJournal?) -> DriverResult {
+        ControlCenterUI.withFocusModule(deadline: deadline) { module in
+            switch module.reading(within: deadline) {
+            case .unreadable:
+                return .failed(reason: "the Focus module's state cannot be read")
+            case .otherFocus(let texts):
+                return .failed(reason: "a Focus other than Do Not Disturb is active (\(texts)); it is left as it is")
+            case .state(let previous) where previous == desired:
+                return .changed(change: SettingChange(previous: .focus(state: previous), current: .focus(state: previous)))
+            case .state(let previous):
+                return pressFocus(module, from: previous, to: desired, deadline: deadline, journal: journal)
+            }
         }
-        do {
-            try journal?.record(.focus(state: previous))
-        } catch {
-            return .failed(reason: "Do Not Disturb changed but the journal cannot be written: \(error)")
+    }
+
+    /// Journals `previous`, presses the Focus toggle and reads the outcome back.
+    private static func pressFocus(
+        _ module: FocusModule, from previous: FocusState, to desired: FocusState, deadline: Deadline,
+        journal: SettingsJournal?
+    ) -> DriverResult {
+        if let failure = record(.focus(state: previous), in: journal) {
+            return failure
         }
-        return .changed(change: SettingChange(previous: .focus(state: previous), current: .focus(state: current)))
+        guard module.toggle.perform("AXPress") == .success else {
+            return .failed(reason: "the Focus module refused the press")
+        }
+        let readBack = deadline.capped(atMilliseconds: 4000)
+        let reached = readBack.poll { () -> FocusReading? in
+            let reading = module.reading(within: readBack)
+            return reading == .state(previous) || reading == .unreadable ? nil : reading
+        }
+        switch reached {
+        case .state(let current):
+            return .changed(change: SettingChange(previous: .focus(state: previous), current: .focus(state: current)))
+        case .otherFocus(let texts):
+            _ = module.toggle.perform("AXPress")
+            return .failed(reason: "pressing the Focus module turned on another Focus (\(texts)); it was pressed again to turn it off")
+        case .unreadable, nil:
+            return .timedOut(stage: "waiting for the Focus module to show \(desired)")
+        }
     }
 
     /// Puts one journaled value back, without journaling it again.
@@ -141,17 +203,23 @@ enum SettingsCommands {
     private static func journalCurrent(
         _ row: SettingsRow, journal: SettingsJournal?, as value: (SwitchState) -> SettingValue
     ) -> DriverResult? {
-        guard let journal else {
+        guard journal != nil else {
             return nil
         }
         guard let current = row.toggle.switchState else {
             return .failed(reason: "the switch of \(row.name) cannot be read")
         }
+        return record(value(current), in: journal)
+    }
+
+    /// Records `previous` in `journal` (nothing without one, as when restoring); the failure to answer when the journal
+    /// cannot be written, so nothing changes unjournaled.
+    private static func record(_ previous: SettingValue, in journal: SettingsJournal?) -> DriverResult? {
         do {
-            try journal.record(value(current))
+            try journal?.record(previous)
             return nil
         } catch {
-            return .failed(reason: "the journal cannot be written: \(error)")
+            return .failed(reason: "the journal cannot be written, so nothing was changed: \(error)")
         }
     }
 }

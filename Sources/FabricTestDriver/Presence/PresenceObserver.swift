@@ -12,8 +12,8 @@ internal import Foundation
 /// the menu-bar owner and the frontmost application. Only the Dock tiles need the Accessibility API (the Dock's
 /// `AXDockItem` children carry the bundle URL); without the grant they are reported as not observable.
 enum PresenceObserver {
-    /// The presence of `target` now.
-    static func report(_ target: PresenceTarget) -> PresenceReport {
+    /// The presence of `target` now; the Dock walk stops at `deadline`.
+    static func report(_ target: PresenceTarget, within deadline: Deadline) -> PresenceReport {
         let pids = processes(of: target)
         let windows = WindowCensus.current()
         return PresenceReport(
@@ -22,7 +22,7 @@ enum PresenceObserver {
                     pid: pid, policy: policy(of: pid), launchServicesType: launchServicesType(of: pid),
                     windows: windows.normalWindows(of: pid), statusItems: windows.statusItems(of: pid))
             },
-            dockTiles: dockTiles(of: target),
+            dockTiles: dockTiles(of: target, within: deadline),
             menuBarOwner: NSWorkspace.shared.menuBarOwningApplication.map(\.processIdentifier).flatMap { owner in
                 pids.contains(owner) ? owner : nil
             },
@@ -31,34 +31,35 @@ enum PresenceObserver {
             })
     }
 
-    /// Samples `watch.target` every 25 ms for `watch.milliseconds` and folds the samples into their maxima.
+    /// Samples `watch.target` every 25 ms for `watch.milliseconds`, or until `deadline` if that comes first, and folds
+    /// the samples into their maxima.
     ///
     /// `ps` runs once at the start (it takes about 100 ms, longer than an activator lives); each sample joins those
     /// pids that are still alive with the processes `NSRunningApplication` lists for the bundle, which is where every
     /// LaunchServices-launched instance, an activator included, appears at once. `lsappinfo` is left out of samples for
     /// the same reason.
-    static func watch(_ watch: PresenceWatch) -> PresenceSummary {
-        let end = ContinuousClock.now + .milliseconds(watch.milliseconds)
+    static func watch(_ watch: PresenceWatch, within deadline: Deadline) -> PresenceSummary {
+        let end = deadline.capped(atMilliseconds: watch.milliseconds)
         let baseline = processes(of: watch.target)
-        let samples = sequence(first: sample(watch.target, baseline: baseline)) { _ in
-            guard ContinuousClock.now < end else {
+        let samples = sequence(first: sample(watch.target, baseline: baseline, within: deadline)) { _ in
+            guard !end.hasPassed else {
                 return nil
             }
             Deadline.spin(for: .milliseconds(25))
-            return sample(watch.target, baseline: baseline)
+            return sample(watch.target, baseline: baseline, within: deadline)
         }
         return samples.reduce(PresenceSummary.empty) { $0.adding($1) }
     }
 
     /// One cheap sample of `target`.
-    private static func sample(_ target: PresenceTarget, baseline: [Int32]) -> PresenceSample {
+    private static func sample(_ target: PresenceTarget, baseline: [Int32], within deadline: Deadline) -> PresenceSample {
         let pids = Array(Set(baseline.filter { kill($0, 0) == 0 } + registeredProcesses(of: target))).sorted()
         let windows = WindowCensus.current()
         let owner = NSWorkspace.shared.menuBarOwningApplication?.processIdentifier
         return PresenceSample(
             pids: pids,
             switcherEntries: pids.filter { policy(of: $0) == .regular }.count,
-            dockTiles: dockTiles(of: target),
+            dockTiles: dockTiles(of: target, within: deadline),
             windows: pids.map { windows.normalWindows(of: $0) }.reduce(0, +),
             menuBarOwner: owner.flatMap { pids.contains($0) ? $0 : nil },
             frontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier)
@@ -119,7 +120,7 @@ enum PresenceObserver {
     }
 
     /// The Dock items whose URL is the bundle, or why they cannot be read.
-    static func dockTiles(of target: PresenceTarget) -> DockTileObservation {
+    static func dockTiles(of target: PresenceTarget, within deadline: Deadline) -> DockTileObservation {
         guard AccessibilityTrustCheck.current() == .granted else {
             return .notObservable(reason: "accessibilityNotGranted")
         }
@@ -127,7 +128,10 @@ enum PresenceObserver {
             return .notObservable(reason: "the Dock is not running")
         }
         let bundlePath = URL(filePath: target.bundlePath, directoryHint: .isDirectory).standardizedFileURL.path(percentEncoded: false)
-        let items = dock.descendants(maxDepth: 3, limit: 500).filter { $0.subrole == "AXApplicationDockItem" }
+        let items = dock.descendants(maxDepth: 3, limit: 500, within: deadline).filter { $0.subrole == "AXApplicationDockItem" }
+        guard !deadline.hasPassed else {
+            return .notObservable(reason: "the command's deadline passed while the Dock was read")
+        }
         guard !items.isEmpty else {
             return .notObservable(reason: "the Dock lists no application items")
         }

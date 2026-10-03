@@ -5,10 +5,11 @@ import Foundation
 /// files of one channel folder (`requests.jsonl`, `responses.jsonl`).
 ///
 /// `scripts/test.sh platform` assembles the bundle, starts one driver for the run and exports its folder as
-/// `FABRIC_TEST_DRIVER_CHANNEL`; a check run outside the script starts its own driver in the run folder. Calls block
-/// while they poll the response file, like `ScratchBundle.tearDown()`, so a suite's `deinit` can restore settings. An
-/// `accessibilityNotGranted` answer becomes `PlatformCheckError.accessibilityNotGranted` carrying the owner's one-time
-/// step, so a check without the grant fails with that step instead of timing out.
+/// `FABRIC_TEST_DRIVER_CHANNEL`; a check run outside the script starts its own driver in the run folder, and
+/// `TestDriverChecks` always starts a private one (`launch`), so its requests never interleave with the platform
+/// checks'. Calls block while they poll the response file, like `ScratchBundle.tearDown()`, so a suite's `deinit` can
+/// restore settings. An `accessibilityNotGranted` answer becomes `PlatformCheckError.accessibilityNotGranted` carrying
+/// the owner's one-time step, so a check without the grant fails with that step instead of timing out.
 struct TestDriver {
     /// The channel folder.
     let channel: URL
@@ -273,14 +274,29 @@ struct TestDriver {
         }
     }
 
-    /// Restores every journaled setting.
-    @discardableResult
-    func restoreAll() throws(PlatformCheckError) -> Int {
-        try perform(.restoreAll, timeout: .seconds(120)) { result in
-            guard case .restored(let entries) = result else {
+    /// The driver's status now.
+    func currentStatus() throws(PlatformCheckError) -> DriverStatus {
+        try perform(.status) { result in
+            guard case .status(let report) = result else {
                 return nil
             }
-            return entries
+            return report
+        }
+    }
+
+    /// What the driver's settings journal holds now.
+    func journal() throws(PlatformCheckError) -> JournalContents {
+        try currentStatus().journal
+    }
+
+    /// Restores every journaled setting and reports what happened to each; settings that stay changed are in the
+    /// report's `remaining`, which the caller must check.
+    func restoreAll() throws(PlatformCheckError) -> RestoreReport {
+        try perform(.restoreAll, timeout: .seconds(120)) { result in
+            guard case .restored(let report) = result else {
+                return nil
+            }
+            return report
         }
     }
 }

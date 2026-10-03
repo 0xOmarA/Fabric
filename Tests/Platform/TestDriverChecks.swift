@@ -5,30 +5,34 @@ import Testing
 /// Accessibility grant. These checks show no prompt and change no setting, so they are not opt-in; they run with the
 /// platform suite (`scripts/test.sh platform`) and also on their own with or without the grant, asserting whichever
 /// answer the driver's reported trust implies.
+///
+/// Swift Testing runs this suite in parallel with the serialized `PlatformChecks`, so every check here talks to a
+/// private driver on its own channel folder, never to the run's shared one, and sends only commands that read: never
+/// `restoreAll`, which could put a setting back in the middle of PN-M6 or PN-M7.
 @Suite(.serialized) final class TestDriverChecks {
-    /// The run's driver.
+    /// This check's private driver.
     let driver: TestDriver
 
-    /// Connects to the run's driver, starting one if needed.
+    /// Starts a private driver on a fresh channel folder in the run folder.
     init() throws {
-        driver = try TestDriver.connect()
+        driver = try TestDriver.launch(
+            Repository.runDirectory.appending(path: "driver-checks-\(UUID().uuidString)", directoryHint: .isDirectory))
     }
 
-    /// Quits a driver this suite started itself; one started by `scripts/test.sh` is left for the other suites.
+    /// Quits the private driver.
     deinit {
-        if ProcessInfo.processInfo.environment["FABRIC_TEST_DRIVER_CHANNEL"] == nil {
-            _ = try? driver.send(.quit, timeout: .seconds(5))
-        }
+        _ = try? driver.send(.quit, timeout: .seconds(5))
     }
 
     /// `scripts/bundle-test-driver.sh` signs with the Identity.plist identity through `bundle.sh sign`, so the
-    /// designated requirement names the driver's identifier, Apple's anchor and the developer certificate and holds no
-    /// cdhash (the property that keeps the Accessibility grant across rebuilds), and the bundle is an LSUIElement
-    /// application that is not Fabric.
+    /// designated requirement names the driver's identifier, Apple's anchor, the identity's leaf and the developer
+    /// intermediate and holds no cdhash (the property that keeps the Accessibility grant across rebuilds), and the
+    /// bundle is an LSUIElement application that is not Fabric.
     @Test func driverBundleIsSignedWithARequirementThatSurvivesRebuilds() throws {
         // Arrange
         let output = try Repository.scratchDirectory()
         let scratch = Repository.root.appending(path: "build/platform-swiftpm").path(percentEncoded: false)
+        let leaf = try BundleSigningTests.identityName()
 
         // Act
         let assembly = try Processes.script("bundle-test-driver.sh", ["--output", output.path(percentEncoded: false), "--scratch-path", scratch])
@@ -44,6 +48,7 @@ import Testing
         #expect(identifier == "app.fabric.mac.testdriver")
         #expect(requirement.contains("identifier \"app.fabric.mac.testdriver\""))
         #expect(requirement.contains("anchor apple generic"))
+        #expect(requirement.contains("certificate leaf[subject.CN] = \"\(leaf)\""))
         #expect(requirement.contains("certificate 1[field.1.2.840.113635.100.6.2.1]"))
         #expect(!requirement.contains("cdhash"))
         #expect(agentElement.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines) == "true")
@@ -96,7 +101,7 @@ import Testing
     }
 
     /// A line that is not a request is answered with `failed` under the id it carries, and the driver keeps serving:
-    /// the next request is answered normally.
+    /// the next request is answered normally, by the same process.
     @Test func undecodableRequestIsRefusedAndTheChannelKeepsServing() throws {
         // Arrange
         let id = "malformed-\(UUID().uuidString)"
@@ -104,11 +109,12 @@ import Testing
 
         // Act
         let refusal = try driver.exchange(line, id: id, waiting: .seconds(10), for: "a malformed line")
-        let next = try driver.send(.restoreAll, timeout: .seconds(10))
+        let next = try driver.currentStatus()
 
         // Assert
         #expect(refusal == .failed(reason: "the request does not decode"))
-        #expect(next == .restored(entries: 0) || next == .accessibilityNotGranted(instruction: driver.status.instruction))
+        #expect(next.pid == driver.status.pid)
+        #expect(next.instruction == driver.status.instruction)
     }
 
     /// Started outside LaunchServices with a relative channel folder, the driver refuses its arguments with `EX_USAGE`

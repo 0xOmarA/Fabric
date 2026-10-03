@@ -2,7 +2,8 @@
 //
 // The driver is an executable, so its types are mirrored here, declaration for declaration, as the probe's record
 // schema is in `ProbeRecords.swift`. Both sides use Swift's synthesised `Codable`; a change on one side must be made on
-// the other, and `TestDriverChecks` exchanges real lines with the bundled driver to prove the two still agree.
+// the other: `DriverProtocolCopyTests` (FabricToolingTests) fails when the two files differ below their header
+// comments, and `TestDriverChecks` exchanges real lines with the bundled driver.
 
 /// One command from the suite, with the time the driver may spend on it.
 struct DriverRequest: Codable, Equatable {
@@ -47,10 +48,12 @@ enum DriverCommand: Codable, Equatable {
     case setLoginItem(names: [String], state: SwitchState)
     /// Change one notification setting of an application in System Settings > Notifications (journaled).
     case setNotificationSetting(app: AppReference, setting: NotificationSetting)
-    /// Remove the application's notification settings if macOS offers it.
+    /// Remove the application's entry from System Settings > Notifications if its page offers a removal button,
+    /// confirmed and verified; not journaled, so the suite sends it only for a scratch identifier it means to forget.
     case removeNotificationSettings(app: AppReference)
-    /// Switch Do Not Disturb on or off through Control Center (journaled).
-    case setFocus(state: SwitchState)
+    /// Switch Do Not Disturb on or off through Control Center (journaled before the press); refused while a Focus other
+    /// than Do Not Disturb is active.
+    case setFocus(state: FocusState)
     /// Report the Dock tiles, menu-bar ownership, status items and app-switcher entries of a bundle now.
     case presence(target: PresenceTarget)
     /// Sample the presence every 25 ms for a while and report the maxima.
@@ -59,7 +62,8 @@ enum DriverCommand: Codable, Equatable {
     case openApplication(path: String, mode: OpenMode)
     /// Report on-screen windows of the processes that show Keychain and authentication dialogs.
     case systemDialogs
-    /// Restore every journaled setting, newest first, and clear the journal.
+    /// Restore every journaled setting, newest first; entries whose target no longer exists are dropped, entries that
+    /// cannot be restored stay journaled and are reported.
     case restoreAll
     /// Answer and terminate.
     case quit
@@ -155,7 +159,9 @@ enum OpenMode: String, Codable, Equatable {
 enum DriverResult: Codable, Equatable {
     /// The driver is not trusted for Accessibility; `instruction` names the one-time step for the owner.
     case accessibilityNotGranted(instruction: String)
-    /// What was looked for did not appear before the deadline.
+    /// What was looked for did not appear before the deadline. A settings command answers it only when the pane loaded
+    /// and the background item or the application's Notifications page is not in it, which is how `restoreAll` tells a
+    /// target that no longer exists from a failure.
     case notFound(what: String)
     /// The command did not finish before its deadline; `stage` names the step it was in.
     case timedOut(stage: String)
@@ -185,8 +191,8 @@ enum DriverResult: Codable, Equatable {
     case opened(pid: Int32)
     /// `systemDialogs`.
     case dialogs(windows: [DialogWindow])
-    /// `restoreAll`: how many journal entries were restored.
-    case restored(entries: Int)
+    /// `restoreAll`: what happened to each journal entry.
+    case restored(report: RestoreReport)
     /// `quit`.
     case quitting
 }
@@ -201,6 +207,16 @@ struct DriverStatus: Codable, Equatable {
     let instruction: String
     /// The driver's bundle folder.
     let bundlePath: String
+    /// The settings journal now: what the driver changed and has not restored yet.
+    let journal: JournalContents
+}
+
+/// What the settings journal holds.
+enum JournalContents: Codable, Equatable {
+    /// The journaled settings, oldest first, each with the value to restore; empty when nothing is changed.
+    case entries(settings: [SettingValue])
+    /// The journal exists but cannot be read or holds a line that does not decode; the reason is kept.
+    case unreadable(reason: String)
 }
 
 /// Whether the driver may use the Accessibility API.
@@ -291,15 +307,43 @@ enum SettingValue: Codable, Equatable {
     case loginItem(name: String, state: SwitchState)
     /// A notification setting of an application.
     case notification(app: AppReference, setting: NotificationSetting)
-    /// Do Not Disturb.
-    case focus(state: SwitchState)
+    /// The Focus that Control Center shows.
+    case focus(state: FocusState)
 }
 
-/// Whether macOS let the driver remove an application's notification settings.
+/// The Focus states the driver switches between; any other active Focus (Work, Sleep, a scheduled one) makes `setFocus`
+/// refuse instead of turning it off.
+enum FocusState: String, Codable, Equatable {
+    /// No Focus is active.
+    case off
+    /// Do Not Disturb is active.
+    case doNotDisturb
+}
+
+/// What `restoreAll` did with each journal entry.
+struct RestoreReport: Codable, Equatable {
+    /// Settings put back to their journaled value.
+    let restored: [SettingValue]
+    /// Settings whose target no longer exists (no such background item, no Notifications page for the application),
+    /// removed from the journal without a change.
+    let dropped: [SettingValue]
+    /// Settings that could not be put back; they stay journaled.
+    let remaining: [UnrestoredSetting]
+}
+
+/// A journaled setting that `restoreAll` could not put back.
+struct UnrestoredSetting: Codable, Equatable {
+    /// The setting with the value it should have.
+    let setting: SettingValue
+    /// Why it could not be restored.
+    let reason: String
+}
+
+/// Whether the driver removed an application's entry from System Settings > Notifications.
 enum RemovalOutcome: String, Codable, Equatable {
-    /// The settings were removed; the next request is `.notDetermined` again.
+    /// The removal button of the application's page was pressed and confirmed, and the entry is gone.
     case removed
-    /// macOS offers no way to remove them; a fresh bundle identifier gives a `.notDetermined` state instead.
+    /// The application's page offers no removal button.
     case notOffered
 }
 
