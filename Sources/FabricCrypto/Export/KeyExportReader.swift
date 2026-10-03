@@ -126,10 +126,11 @@ package struct KeyExportDecryptor {
     private mutating func absorb(_ bytes: [UInt8]) throws(KeyExportError) -> [KeyExportElement] {
         let pieces = payload.split(bytes)
         if let header = pieces.completedHeader {
-            guard header == verified.header.bytes else {
+            let headerBytes = header.byteArray
+            guard headerBytes == verified.header.bytes else {
                 throw .changedSinceVerification
             }
-            hmac.update(header)
+            hmac.update(headerBytes)
         }
         guard !pieces.body.isEmpty else {
             return []
@@ -190,7 +191,7 @@ private struct KeyExportPayload {
     /// What one call released.
     struct Pieces {
         /// The 37 header bytes, in the call that completed them.
-        let completedHeader: [UInt8]?
+        let completedHeader: KeyExportHeaderBytes?
         /// Ciphertext bytes now known not to be part of the trailer.
         let body: [UInt8]
     }
@@ -204,7 +205,7 @@ private struct KeyExportPayload {
         let releasable = max(tail.count - KeyExportFormat.macLength, 0)
         let body = Array(tail.prefix(releasable))
         tail.removeFirst(releasable)
-        let completed = !wasComplete && header.count == KeyExportFormat.payloadHeaderLength ? header : nil
+        let completed = wasComplete ? nil : KeyExportHeaderBytes(exactly: header)
         return Pieces(completedHeader: completed, body: body)
     }
 

@@ -18,8 +18,8 @@ enum KeyExportFormat {
     static let footer: [UInt8] = Array("-----END MEGOLM SESSION DATA-----".utf8)
     /// The format version byte.
     static let version: UInt8 = 0x01
-    /// Version, salt, IV and round count.
-    static let payloadHeaderLength = 1 + 16 + 16 + 4
+    /// Version, salt, IV and round count: the 37 bytes of `KeyExportHeaderBytes`.
+    static let payloadHeaderLength = KeyExportHeaderBytes.count
     /// The HMAC trailer.
     static let macLength = 32
     /// The round count Fabric writes (EI 1.3).
@@ -35,6 +35,12 @@ enum KeyExportFormat {
     }
 }
 
+/// The 37 bytes of a payload header: version (1), salt (16), IV (16) and round count (4, big-endian).
+///
+/// Fixed-length so that `KeyExportHeader` can only ever parse a complete header: `KeyExportPayload` builds
+/// one only once it has collected every header byte, and a payload that ends earlier is `truncated`.
+typealias KeyExportHeaderBytes = InlineArray<37, UInt8>
+
 /// The parsed fixed-size start of the payload.
 struct KeyExportHeader: Sendable, Equatable {
     /// The 37 header bytes as read, which the HMAC covers.
@@ -47,22 +53,25 @@ struct KeyExportHeader: Sendable, Equatable {
     let rounds: PBKDF2Rounds
 
     /// Parses and validates the version and the round count.
-    init(_ bytes: [UInt8]) throws(KeyExportError) {
-        guard bytes.first == KeyExportFormat.version else {
-            throw .unsupportedVersion(bytes.first ?? 0)
+    ///
+    /// The input's type fixes its length at 37, so a short read cannot reach the field slicing below and
+    /// `unsupportedVersion` always carries the byte the file holds.
+    init(_ header: KeyExportHeaderBytes) throws(KeyExportError) {
+        guard header[0] == KeyExportFormat.version else {
+            throw .unsupportedVersion(header[0])
         }
-        let count = bytes.dropFirst(33).prefix(4).reduce(0) { ($0 << 8) | Int($1) }
+        let count = (33..<37).reduce(0) { ($0 << 8) | Int(header[$1]) }
         guard (1...KeyExportFormat.maximumImportRounds).contains(count) else {
             throw .roundsOutOfRange(count)
         }
         do {
-            iv = try AESBlock(Array(bytes.dropFirst(17).prefix(16)))
+            iv = try AESBlock((17..<33).map { header[$0] })
             rounds = try PBKDF2Rounds(count)
         } catch {
             throw .cipher(error)
         }
-        self.bytes = bytes
-        salt = Array(bytes.dropFirst(1).prefix(16))
+        bytes = header.byteArray
+        salt = (1..<17).map { header[$0] }
     }
 
     /// Builds the header of a new file.
@@ -72,6 +81,24 @@ struct KeyExportHeader: Sendable, Equatable {
         self.salt = salt
         self.iv = iv
         self.rounds = rounds
+    }
+}
+
+/// Conversions between the fixed-length header and the growable buffers the payload stream uses.
+extension KeyExportHeaderBytes {
+    /// The header from exactly 37 collected bytes, or `nil` for any other count, so `KeyExportPayload`
+    /// releases a header only once every byte of it has arrived.
+    init?(exactly collected: [UInt8]) {
+        guard collected.count == Self.count else {
+            return nil
+        }
+        self.init(repeating: 0)
+        zip(indices, collected).forEach { self[$0] = $1 }
+    }
+
+    /// The bytes as an array, for the HMAC and for comparing the second pass's header with the first's.
+    var byteArray: [UInt8] {
+        indices.map { self[$0] }
     }
 }
 

@@ -28,9 +28,11 @@ struct KeyExportTests {
     }
 
     /// A composed one-line unpadded file with CRLF line ends reads; each malformed file fails with its own
-    /// case: no header, no footer, text after the footer, a character outside Base64, version 2, zero and
-    /// 10,000,001 rounds, a payload shorter than header and MAC, a wrong passphrase, a plaintext that is
-    /// not an array, a trailing comma, and a second pass over another file.
+    /// case: no header, no footer, text after the footer, a character outside Base64, version 2, version 0
+    /// (reported as the byte itself), zero and 10,000,001 rounds, a payload shorter than header and MAC, a
+    /// payload shorter than the header whose first byte is not the version (truncated, never parsed as a
+    /// header), a wrong passphrase, a plaintext that is not an array, a trailing comma, and a second pass
+    /// over another file.
     @Test func malformedExportsFailWithTypedErrors() throws {
         // Arrange
         var generator = SeededGenerator(seed: 0xE4B_5002)
@@ -44,9 +46,11 @@ struct KeyExportTests {
             good + Array("x".utf8),
             header + Array("AQID*AA\n".utf8) + footer,
             try ExportComposer.file(#"[]"#, version: 2, generator: &generator),
+            try ExportComposer.file(#"[]"#, version: 0, generator: &generator),
             try ExportComposer.file(#"[]"#, headerRounds: 0, generator: &generator),
             try ExportComposer.file(#"[]"#, headerRounds: 10_000_001, generator: &generator),
             header + Array(Base64.encode([1] + Array(repeating: 0, count: 32) + [0, 0, 0, 10, 7, 7, 7]).utf8) + [0x0A] + footer,
+            header + Array(Base64.encode([2, 0, 0, 0, 0, 0]).utf8) + [0x0A] + footer,
         ]
         let other = try ExportComposer.file(#"[{"b":2}]"#, generator: &generator)
 
@@ -68,8 +72,8 @@ struct KeyExportTests {
         #expect(crlfRead == [Array(#"{"a":1}"#.utf8)])
         #expect(
             verificationErrors == [
-                .missingHeader, .malformedFooter, .malformedFooter, .invalidBase64, .unsupportedVersion(2), .roundsOutOfRange(0),
-                .roundsOutOfRange(10_000_001), .truncated,
+                .missingHeader, .malformedFooter, .malformedFooter, .invalidBase64, .unsupportedVersion(2), .unsupportedVersion(0),
+                .roundsOutOfRange(0), .roundsOutOfRange(10_000_001), .truncated, .truncated,
             ])
         #expect(wrongPassphrase == .badMac)
         #expect(readErrors == [.malformedPlaintext, .malformedPlaintext])
