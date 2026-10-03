@@ -166,21 +166,27 @@ private struct GlobAutomaton<Bits: GlobStateBits>: Sendable {
     }
 
     /// Whether some substring of `characters` between two word boundaries matches. A match may start at
-    /// every boundary, so the start set joins there; it is accepted at any later boundary.
+    /// every boundary, so the start set joins there; it is accepted at any later boundary. The walk visits
+    /// every position between characters, the end of the value included, so the last position is the one
+    /// whose following neighbour is `.valueEnd` and has no character left to consume.
     func findsWordBoundedSubstring(in characters: [Character]) -> Bool {
-        let isWord = characters.map(WordBoundary.isWordCharacter)
-        let previousIsWord = [WordBefore.valueStart] + isWord.map { $0 ? WordBefore.word : .nonWord }
+        let before = [WordBefore.valueStart] + characters.map(WordBefore.init)
+        let after = characters.map(WordAfter.init) + [WordAfter.valueEnd]
+        let consumed = characters.map(Optional.some) + [nil]
         var current = start.cleared()
-        for (character, flags) in zip(characters, zip(previousIsWord, isWord)) {
-            if WordBoundary.isBoundary(after: flags.0, before: flags.1) {
+        for (neighbours, character) in zip(zip(before, after), consumed) {
+            if WordBoundary.isBoundary(after: neighbours.0, before: neighbours.1) {
                 current = current | start
                 if current.contains(accept) {
                     return true
                 }
             }
+            guard let character else {
+                return false
+            }
             current = step(current, over: character)
         }
-        return (current | start).contains(accept)
+        return false
     }
 
     /// The positions reachable from `current` by consuming `character`.
@@ -213,6 +219,26 @@ enum WordBefore {
     case word
     /// Any other character.
     case nonWord
+
+    /// The neighbour that `character` is when it precedes a position.
+    init(_ character: Character) {
+        self = WordBoundary.isWordCharacter(character) ? .word : .nonWord
+    }
+}
+
+/// What follows a position in a value, for the word-boundary test.
+enum WordAfter {
+    /// The position is the end of the value.
+    case valueEnd
+    /// A word character.
+    case word
+    /// Any other character.
+    case nonWord
+
+    /// The neighbour that `character` is when it follows a position.
+    init(_ character: Character) {
+        self = WordBoundary.isWordCharacter(character) ? .word : .nonWord
+    }
 }
 
 /// The spec's word boundaries in a lowercased value.
@@ -220,10 +246,10 @@ enum WordBoundary {
     /// Whether a substring may start or end at a position: at the start or end of the value, or where the
     /// character before or the character after it is not a word character. A substring that begins or ends
     /// with a non-word character therefore begins or ends at a boundary, as in ruma (F-PN10).
-    static func isBoundary(after previous: WordBefore, before nextIsWord: Bool) -> Bool {
-        switch previous {
-        case .valueStart, .nonWord: true
-        case .word: !nextIsWord
+    static func isBoundary(after previous: WordBefore, before next: WordAfter) -> Bool {
+        switch (previous, next) {
+        case (.valueStart, _), (.nonWord, _), (_, .valueEnd), (_, .nonWord): true
+        case (.word, .word): false
         }
     }
 
