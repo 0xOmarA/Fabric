@@ -8,9 +8,9 @@ import Foundation
 /// over JSON lines, so every Fabric decision can be compared with vodozemac's for the same bytes.
 ///
 /// ```swift
-/// let vodozemac = try await Vodozemac.start()
-/// defer { Task { await vodozemac.stop() } }
-/// let account = try await vodozemac.newAccount(oneTimeKeys: 1)
+/// let decisions = try await Vodozemac.with { vodozemac in
+///     try await vodozemac.newAccount(oneTimeKeys: 1)
+/// }
 /// ```
 struct Vodozemac: Sendable {
     /// The JSON-line connection.

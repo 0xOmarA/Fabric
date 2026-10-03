@@ -1,5 +1,5 @@
 import FabricCore
-@testable import FabricCrypto
+import FabricCrypto
 
 /// Helpers shared by the FabricCrypto unit suites.
 enum Hex {
