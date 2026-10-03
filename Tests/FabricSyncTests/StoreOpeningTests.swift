@@ -89,6 +89,69 @@ struct StoreOpeningTests {
         #expect(OpenedStore.summary(unavailable) == .sealingKeyUnavailable(.locked))
         #expect(!FileManager.default.fileExists(atPath: empty.store.paths.store.path(percentEncoded: false)))
     }
+
+    /// A readable store reports the identity its rows hold: `store_meta`'s store ID and commit counter, and the
+    /// user and device of `store_identity` with the user resolved through `user_ref` (DC 15).
+    @Test func readableStoreCarriesTheIdentityItsRowsHold() throws {
+        // Arrange
+        let fixture = try SchemaFixture.fresh()
+        try RawStore.execute(
+            """
+            UPDATE store_meta SET store_id = X'00112233445566778899AABBCCDDEEFF', commit_seq = 41 WHERE id = 1;
+            INSERT INTO user_ref (user_nid, user_id) VALUES (7, '@alice:example.org');
+            INSERT INTO store_identity (id, user_nid, device_id, created_build) VALUES (1, 7, 'ALICEDEVICE', 1);
+            """, on: fixture.store)
+        let expected = StoreIdentity(
+            storeID: try StoreID(bytes: [0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF]),
+            userId: try UserId("@alice:example.org"), deviceId: try DeviceId("ALICEDEVICE"), commitSeq: try CommitSeq(41))
+
+        // Act
+        let outcome = try StoreOpening.openReaders(
+            fixture.store, modules: fixture.modules, connections: try ReaderCount(1), profile: .host, sealing: fixture.keys)
+
+        // Assert
+        #expect(try OpenedStore.identity(outcome) == .written(expected))
+        #expect(OpenedStore.summary(outcome) == .readable(.current))
+    }
+
+    /// A store whose `store_identity` row is not written yet, and a store an older build created without the
+    /// `datacore` tables (four modules still to create), are readable with the identity `notWritten`.
+    @Test func storeWithoutAnIdentityRowIsReadableWithIdentityNotWritten() throws {
+        // Arrange
+        let unbound = try SchemaFixture.fresh()
+        let older = try SchemaFixture(rootURL: try TemporaryFolder.make(), modules: try MigrationScenarioModules.ledgerV1())
+
+        // Act
+        let unboundOutcome = try StoreOpening.openReaders(
+            unbound.store, modules: unbound.modules, connections: try ReaderCount(1), profile: .host, sealing: unbound.keys)
+        let olderOutcome = try StoreOpening.openReaders(
+            older.store, modules: try SchemaModuleSet.accountStore([LedgerV1Module.self] + AccountSchema.dataCoreModules),
+            connections: try ReaderCount(1), profile: .host, sealing: older.keys)
+
+        // Assert
+        #expect(try OpenedStore.identity(unboundOutcome) == .notWritten)
+        #expect(try OpenedStore.identity(olderOutcome) == .notWritten)
+        #expect(OpenedStore.summary(olderOutcome) == .readable(.behind(pendingUnits: 4)))
+    }
+
+    /// An identity row whose `user_nid` names no `user_ref` row is a damaged row, never an unwritten identity.
+    @Test func identityRowNamingNoInternedUserIsCorrupt() throws {
+        // Arrange
+        let fixture = try SchemaFixture.fresh()
+        try RawStore.execute(
+            "INSERT INTO store_identity (id, user_nid, device_id, created_build) VALUES (1, 99, 'ORPHANDEVICE', 1)",
+            on: fixture.store)
+
+        // Act
+        let failure = #expect(throws: StoreFailure.self) {
+            _ = try StoreOpening.openReaders(
+                fixture.store, modules: fixture.modules, connections: try ReaderCount(1), profile: .host,
+                sealing: fixture.keys)
+        }
+
+        // Assert
+        #expect(failure == .corruptRow(RowLocation(module: .dataCore, column: "user_id", defect: .outOfRange)))
+    }
 }
 
 /// Equatable views of `StoreOpenOutcome`, whose reader pools are not comparable.
@@ -112,7 +175,7 @@ enum OpenedStore {
     /// The summary of `outcome`.
     static func summary(_ outcome: StoreOpenOutcome) -> Summary {
         switch outcome {
-        case .readable(_, let state): .readable(state)
+        case .readable(let opened): .readable(opened.schema)
         case .missing: .missing
         case .readOnly(_, let version): .readOnly(version.value)
         case .unreadable(let version): .unreadable(version.value)
@@ -124,8 +187,17 @@ enum OpenedStore {
     /// The readers of a readable or read-only outcome.
     static func readers(_ outcome: StoreOpenOutcome) throws -> ReaderPool {
         switch outcome {
-        case .readable(let readers, _), .readOnly(let readers, _): return readers
+        case .readable(let opened): return opened.readers
+        case .readOnly(let readers, _): return readers
         case .missing, .unreadable, .corrupt, .sealingKeyUnavailable: throw OpenedStoreError.noReaders
+        }
+    }
+
+    /// The identity of a readable outcome.
+    static func identity(_ outcome: StoreOpenOutcome) throws -> StoreIdentityState {
+        switch outcome {
+        case .readable(let opened): return opened.identity
+        case .missing, .readOnly, .unreadable, .corrupt, .sealingKeyUnavailable: throw OpenedStoreError.notReadable
         }
     }
 }
@@ -134,6 +206,8 @@ enum OpenedStore {
 enum OpenedStoreError: Error {
     /// The outcome opened none.
     case noReaders
+    /// The outcome is not `readable`, so it carries no identity.
+    case notReadable
 }
 
 /// A test-only writer that bypasses FabricStore, to put a store into states only another build creates.
