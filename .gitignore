@@ -6,5 +6,8 @@ DerivedData/
 .DS_Store
 /build/
 .claude/
+__pycache__/
+*.sqlite-shm
+*.sqlite-wal
 /Benchmarks/
 /docs/design/ui-coherence-audit/
