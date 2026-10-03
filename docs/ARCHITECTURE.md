@@ -12,12 +12,12 @@ nothing is inherited from Element, matrix-rust-sdk or matrix-js-sdk.
 
 | Document | Content |
 |----------|---------|
-| `architecture/00-backbone.md` (BB) | Binding cross-cutting contracts: target graph, data flow, fenced single writer, durable intents, typed failures, concurrency, observability, parsing, budgets, acceptance tests A1 to A31. |
+| `architecture/00-backbone.md` (BB) | Binding cross-cutting contracts: target graph, data flow, fenced single writer, durable intents, typed failures, concurrency, observability, parsing, budgets, acceptance tests A1 to A33; role dispatch is specified only in BB 1.4.1. |
 | `architecture/10-process-and-notifications.md` (PN) | The app and headless agent roles of one executable, registration, ownership choreography, push evaluation, the notification ledger and presentation reconciler, rings, delivery health, receipts. |
 | `architecture/20-data-core.md` (DC) | Storage engine and schema, intent engine, sync engine, timeline and gaps, relations, rooms, room list, counts, send pipeline, shared documents, search, growth. |
 | `architecture/30-e2ee-and-identity.md` (EI) | Olm, Megolm, keys, device lists, decryption, verification, cross-signing, secret storage, backup, Keychain custody, credentials, login, logout. |
 | `architecture/40-edge-and-surface.md` (ES) | Endpoints, request coordinator, auth edge, media, calls and WebRTC, rich text, all UI, launch, budgets harness, bundle assembly, test infrastructure. |
-| `architecture/attacks/*.md`, `RESOLUTION.md` | Adversarial reviews and the decision on each of their 48 breaks; round two in `attacks/round2/` with `RESOLUTION-*.md`. |
+| `architecture/attacks/*.md`, `RESOLUTION.md` | Adversarial reviews and the decision on each of their 48 breaks; round two in `attacks/round2/` and round three in `attacks/round3/`, each with `RESOLUTION-*.md`; the round-three integration pass in `attacks/round3/INTEGRATION.md`. |
 | `PLAN.md` | Waves of work packages with tests, spec coverage and failure-mode ownership. |
 
 ## 1. The system on one page
@@ -51,8 +51,9 @@ nothing is inherited from Element, matrix-rust-sdk or matrix-js-sdk.
 
 The two processes run the same `Fabric` executable: the UI role by default, the
 headless role when the launchd job started by `SMAppService` passes the agent
-role argument (BB 1.2, 1.4). Role dispatch happens in `main.swift` before any
-UI type is touched; WebRTC and every other UI-only component are constructed
+role argument (BB 1.4, 1.4.1). Role dispatch happens in `main.swift` before any
+UI type is touched, through `LaunchRole.select` (FabricCore), which refuses any
+malformed role argument instead of falling back to the UI role; WebRTC and every other UI-only component are constructed
 only in the UI role.
 
 - **One fenced writer.** Each account store has exactly one owner process,
@@ -85,12 +86,14 @@ A target depends only on strictly lower levels; `Package.swift` refuses to
 evaluate otherwise, and the agent role's library closure excludes all UI,
 media, WebRTC and test code (BB 1.2 G3, G8; A20, A28). The agent is not a
 separate executable: `FabricAgentRole` is a library, and the one `Fabric`
-executable only dispatches to `FabricAppRole` or `FabricAgentRole` (G8, L15).
+executable only dispatches to `FabricAppRole` or `FabricAgentRole` through
+`LaunchRole` (FabricCore; G8, L15, BB 1.4.1). `FabricHost`, `FabricBench` and
+`FabricPlatformProbe` are test executables, never bundled in production (G4).
 
 | L | Targets |
 |---|---------|
 | 0 | `FabricJSON`, `FabricSQLite` (unsafe island), `WebRTC` (binary) |
-| 1 | `FabricCore` (identifiers, `Knowledge`, failures, retry policy, wrappers, clocks, `AttentionFacts`, `SyncBatchKind`, `ReadEvidence`, `DestructiveConsent`) |
+| 1 | `FabricCore` (identifiers, `Knowledge`, failures, retry policy, wrappers, clocks, `AttentionFacts`, `SyncBatchKind`, `ReadEvidence`, `DestructiveConsent`, `LaunchRole`) |
 | 2 | `FabricProtocol`, `FabricCrypto`, `FabricStore`, `FabricTestHarness` (test) |
 | 3 | `FabricAPI`, `FabricWork`, `FabricPush`, `FabricRichText`, `FabricStrings` |
 | 4 | `FabricNet`, `FabricE2EE`, `FabricAccount`, `FabricVoIP`, `FabricMedia`, `FabricTextLayout` |
@@ -99,7 +102,7 @@ executable only dispatches to `FabricAppRole` or `FabricAgentRole` (G8, L15).
 | 7 | `FabricRuntime` |
 | 8 | `FabricPlatform`, `FabricPresentation`, `FabricTestDoubles` (test) |
 | 9 | `FabricUI`, `FabricAgentRole` |
-| 10 | `FabricAppRole`, `FabricHost` (test), `FabricBench` (test) |
+| 10 | `FabricAppRole`, `FabricHost` (test), `FabricBench` (test), `FabricPlatformProbe` (test) |
 | 11 | `Fabric` (the one executable: role dispatch only; both roles) |
 
 ## 3. Key decisions
@@ -134,7 +137,7 @@ or acceptance tests named in that document (BB A-numbers, PN S/T-numbers).
 | Law | Mechanism | Regression tests |
 |-----|-----------|------------------|
 | 1 Acknowledge only what is durably processed | One acknowledging stream, `since` read from the store per request, position only in the final segment, power-safe account store (BB 2.2, 2.4, 2.6; DC 6.3) | A4, A5, A22 |
-| 2 One writer, fenced, no wall-clock leases | `flock` plus generation in every transaction; capabilities as types; lease-scoped caches (BB 3) | A1, A2, A3, PN S34 |
+| 2 One writer, fenced, no wall-clock leases | `flock` plus generation in every transaction; capabilities as types; lease-scoped caches; a yield that cancels byte-less requests and finishes flowing responses (BB 3; PN 1.3) | A1, A2, A3, A33, PN S34 |
 | 3 Durable, idempotent, resumable work | Inbox, intents, commit-before-act, typed resumption, import tombstone (BB 4) | A11, A12, A15, A19, A25, A27 |
 | 4 Derived state is a projection | Projections in the commit pipeline, incremental `apply`, digest audit; ledger journal (BB 2.3; PN 1.7.11) | A9, DC `incrementalProjectionEqualsRebuild` |
 | 5 One persisted order with explicit gaps | Order keys, sequences, gap rows, one merge algorithm; notification horizon and gap fill (DC 7; PN 1.7.3, 1.7.7) | DC `mergeMatchesReferenceModel`, PN T14, S6a |
@@ -154,7 +157,7 @@ or acceptance tests named in that document (BB A-numbers, PN S/T-numbers).
 | 19 Serialize per room; cancel stale work | Single writer, room and call lanes, `room_epoch` checks (BB 6.3) | DC `delayedMessagesResponseAppliedToItsGapOrDiscarded` |
 | 20 Every resource has an owner | Task tree under `AccountRuntime`, owned subscriptions, byte-capped caches, agent idle rule (BB 6.4, 3.5, 9.1) | PN S28 |
 | 21 Coalesce ephemeral and bulk data | Change subscriptions, per-frame application, latest-value maps (BB 6.6) | A8 |
-| 22 Budgets enforced by tests | One budget table, 10% regression gate, large-account first-sync and wake-to-live budgets as the sliding-sync trigger (BB 9.1; ES 1.10) | `scripts/bench.sh --compare`, PN S28, A23, ES B18 `app.firstSyncLargeAccount`, B19 `system.wakeToLiveLargeAccount` |
+| 22 Budgets enforced by tests | One budget table, 10% regression gate, large-account first-sync and wake-to-live budgets as reporting rows that trigger the owner's sliding-sync decision instead of gating the build (BB 9.1; ES 1.10) | `scripts/bench.sh --compare`, PN S28, A23, ES B18 `app.firstSyncLargeAccount`, B19 `system.wakeToLiveLargeAccount` |
 | 23 Observability without secrets | `os.Logger` categories, correlation IDs including `org.matrix.msgid`, unloggable wrappers, per-batch counts (BB 7) | A17 |
 | 24 Safe strings and locales | Byte identity, forbidden locale APIs, typed positional strings (BB 8.6; ES 1.8.13) | A18, ES `everyLocaleFormatsEveryKeyWithMatchingPlaceholders` |
 
@@ -213,7 +216,7 @@ or acceptance tests named in that document (BB A-numbers, PN S/T-numbers).
 | C49 Server state resets | Monotonic encryption, deltas never delete, verified own membership (DC 6.6, 9.1, 9.4) | DC `olderStateAfterKeepsEncryptingWarnsAndLaterCorrects` |
 | C50 Read-after-write | Observation verification, prerequisites, pending overlays (BB 4.3; DC 13.2) | A19, DC `delayedSyncAfterCreateAndJoinStillEncryptsForAll` |
 | C51 Missing retries or loops | Side effects only through intents; read-only coordinator retries; breakers (BB 4.6; ES 1.3) | A15, A16, ES `deadRemoteServerYieldsAtMostTwoKeyQueriesPerTenMinutes` |
-| C52 Sync silently stalls | Deadlines by profile, network epochs by cause that never cancel a flowing response or a computed one on an interface change, byte liveness (ES 1.2.1, 1.3.7; BB 6.4) | A21, A24, ES `wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond`, `computedSyncSurvivesInterfaceChangeWhileServerComputes` |
+| C52 Sync silently stalls | Deadlines by profile; network epochs and yields cancel every request without a response byte, whatever its profile, and never one receiving bytes; a long poll that missed its first byte is repeated as a long poll with a longer deadline, never relabelled as server work; byte liveness (ES 1.2.1, 1.3.7; DC 6.3; BB 3.3, 6.4) | A21, A24, A33, ES `wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond`, `interfaceChangeReissuesByteLessComputedRequestAtOnce`, DC `blackHoledLongPollThenInterfaceChangeReissuesWithinTwoSeconds` |
 | C53 Catch-up loses or garbles history | Gap rows, segmented catch-up, measured classification, notification gap fill (DC 7.3; BB 2.2; PN 1.3.4, 1.7.7) | A22, PN S6, S6a, ES `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` |
 | C54 Offline queue loses or reorders | Room lanes, parked heads visible, txn IDs, echo identity (DC 12.2; BB 4.2) | A11, A15, ES `composerKeepsTextWhenInboxReportsDiskFull` |
 | C55 Probes consume the stream | Only the owner's engine sends `/sync` (BB 2.6; ES 2.1) | A6, ES `nonOwnerProcessIssuesNoSyncRequests` |
@@ -227,14 +230,14 @@ or acceptance tests named in that document (BB A-numbers, PN S/T-numbers).
 | C63 Secrets in logs | Unloggable wrappers, reveal allowlist, audit (BB 7.3) | A17 |
 | C64 Malicious homeserver | Trust from cross-signing; refused key changes; withheld to uncross-signed devices (EI 1.14, 1.18) | EI `uncrossSignedDeviceOfVerifiedUserWithheld`, `serverChangedDeviceKeysRefused` |
 | C65 Crypto hygiene | Constant-time ops, key validation, vodozemac limits (EI 1.3) | EI `lowOrderAndZeroKeysRejectedLikeVodozemac`, `malformedInputsAcceptRejectAgreeWithVodozemac` |
-| C66 Secrets survive logout | Logout journal completing locally first; the wipe's lease from its own process's coordinator; no ownership of an account that is logging out; registry-journal server logout (EI 1.11; BB 4.1) | EI `killAtEachLogoutStepCompletesWipe`, `logoutWithoutNetworkWipesLocallyThenLogsOutServer`, `agentStandbyNeverOwnsLoggingOutAccountAndWipeCompletes` |
-| C67 Cross-signing reset non-atomic | Journaled reset; secret storage written only with additive or compare-and-set patches whose inverses compensate a concurrent reset; check steps every write resumes from; new keys never under the old key; default switched seconds after the secrets (EI 1.25, 1.28) | EI `identityResetConvergesAfterKillAtEveryStep`, `concurrentResetFromOtherDeviceAbortsBeforeDefaultKeyWrite`, `concurrentResetDuringSecretWritesLeavesOtherDevicesSecretsIntact`, `resetNeverEncryptsNewKeysUnderOldRecoveryKey`, `lostDefaultKeyResponseThenOtherDeviceResetNeverSwitchesToStaleKey` |
+| C66 Secrets survive logout | Logout journal completing locally first; owners stop at `stoppingOwners`; the wipe's lease from its own process's coordinator; notifications removed under that lease, after which no owner can present; no ownership of an account that is logging out; registry-journal server logout (EI 1.11; PN 1.3.2, 1.8.5; BB 4.1) | EI `killAtEachLogoutStepCompletesWipe`, `logoutWithoutNetworkWipesLocallyThenLogsOutServer`, `agentStandbyNeverOwnsLoggingOutAccountAndWipeCompletes`, `ownerYieldsAtOnceWhenItsAccountEntersLoggingOut`, PN S41 |
+| C67 Cross-signing reset non-atomic | Journaled reset; secret storage written only with additive or compare-and-set patches whose inverses compensate a concurrent reset; check steps every write resumes from; new keys never under the old key; default switched seconds after the secrets; the backup carried forward, not replaced, so no step waits for a restore (EI 1.25, 1.28) | EI `identityResetConvergesAfterKillAtEveryStep`, `concurrentResetFromOtherDeviceAbortsBeforeDefaultKeyWrite`, `concurrentResetDuringSecretWritesLeavesOtherDevicesSecretsIntact`, `resetNeverEncryptsNewKeysUnderOldRecoveryKey`, `lostDefaultKeyResponseThenOtherDeviceResetNeverSwitchesToStaleKey` |
 | C68 Verification success without effect | Verified only after read-back; secret requests in separate rows; signature uploads on an automatic lane (EI 1.24) | EI `selfVerificationWithoutSecretsEndsTypedThenSucceeds`, `droppedSignatureUploadResponseRetriesUntilReadBack` |
 | C69 Policy drops sends | Policy outcome stored; blocked sends park in order; not-sent alert for notification replies (EI 1.18; PN 1.7.3) | EI `blockedSendsQueueInOrderAndDeliverAfterAcknowledge`, PN S50 |
 | C70 Verification security | Keys fixed at start, exact key-ID set, own-device rules (EI 1.24) | EI `sasWithMismatchedKeyIdCancelsKeyMismatch`, `freshUnverifiedDevicesCannotVerifyEachOther` |
-| C71 Secret storage and backup drift | One configuration verdict and repair, copies under other keys a verdict of their own; short reset window (EI 1.26, 1.28) | EI `eachInconsistentConfigurationReportsVerdictAndRepairs`, `resetWithLongRestoreNeverShowsOutOfSync` |
+| C71 Secret storage and backup drift | One configuration verdict and repair, copies under other keys a verdict of their own; short reset window; the key in `m.megolm_backup.v1` always opens a version holding every key (EI 1.26, 1.27, 1.28) | EI `eachInconsistentConfigurationReportsVerdictAndRepairs`, `resetIdentityCarriesBackupForwardWithoutRestore`, `resetBackupKeepsOldKeyInSecretStorageUntilNewVersionHoldsEveryKey` |
 | C72 Backup freezes large accounts | O(1) version change, chunked upload and restore, streaming import (EI 1.27, 1.31) | EI `backupVersionChangeIsConstantTime`, `importOf300MBStaysUnderMemoryCeiling` |
-| C73 Backups created or deleted unexpectedly | Versions only from user operations, yield to the winner, replace only after restore or consent (EI 1.27) | EI `simultaneousBackupEnableYieldsOneVersion`, `wrongRoomKeysVersionNeverCreates` |
+| C73 Backups created or deleted unexpectedly | Versions only from user operations, yield to the winner, replace only after restore or consent, the old key kept in secret storage until the new version holds every key, an identity reset never replaces the backup (EI 1.27, 1.28) | EI `simultaneousBackupEnableYieldsOneVersion`, `wrongRoomKeysVersionNeverCreates`, `resetWithServerOnlyKeysRestoresFirstOrNamesCount` |
 | C74 Decryption storms | Persisted payloads, prepare-stage fan-out, session-indexed re-decryption (EI 1.20) | EI `coldStartPerformsZeroDecryptions`, ES `firstFrameMakesZeroDecryptCalls` |
 | C75 Request storms | Coordinator admission (gate, breakers, negative cache, single flight); bounded gap fill (ES 1.3.5; PN 1.7.7) | ES `idleProcessesMakeOnlyLongPolls`, PN S48 |
 | C76 Stop-the-world saves | Segment transactions, chunked jobs and repairs, per-file durability, no main-thread persistence (BB 2.2, 2.4; DC 4.1, 6.9) | A8, A22, A23 |
@@ -280,10 +283,36 @@ breaks and their regression tests is in the resolution files.
 
 | Change | Mechanism | Regression tests |
 |--------|-----------|------------------|
-| Process model: one bundle, one executable, two roles | `FabricAgentRole` (9), `FabricAppRole` (10), `Fabric` (11, role dispatch only); closure rule G3 on the role library, dispatch template G8, lint L15; one bundle identifier, signature and notification permission (BB 1.1, 1.2, 1.4; PN 1.2) | A20, A28 |
+| Process model: one bundle, one executable, two roles | `FabricAgentRole` (9), `FabricAppRole` (10), `Fabric` (11, role dispatch only through `LaunchRole` in FabricCore, BB 1.4.1); the test-only `FabricPlatformProbe` holds the wave-0 probes; closure rule G3 on the role library, dispatch template G8, lint L15; one bundle identifier, signature and notification permission (BB 1.1, 1.2, 1.4, 1.4.1; PN 1.2) | A20, A28, A32, A33 |
 | Signing | Apple Development certificate with a designated requirement that has no per-build hash, checked by `bundle.sh` (BB 1.4; EI K10-K12) | A28, bundle checks of W12.1 |
 | Live end and quarantine (R2-INTEGRITY-01, -02) | The live end is always an anchor; a quarantined room delta is a batch whose timeline was not delivered (DC 7.3, 6.7; RESOLUTION-data-core.md 1) | DC merge and quarantine suites named there |
 | Crash-safe files (R2-INTEGRITY-05) | `checkpoint_fullfsync=1` and a per-file corruption policy (BB 2.4; RESOLUTION-data-core.md 1) | A29 |
 | Old writers and unknown kinds (R2-INTEGRITY-08, -09, -11) | The inbox never refuses an old writer; unknown kinds wait in the inbox; the frozen-bytes dividing line is persisted (BB 4; RESOLUTION-data-core.md 1) | A30, A31 |
 | Segments and sync body (R2-INTEGRITY-07, -15; R2-PERFORMANCE-01, -10, -11) | No per-response state, fixed spill names, state parts for oversized rooms, two-pass reader, per-transaction re-decryption cap (BB 2.1, 2.2, 2.3; DC 6) | A22 and the tests named in RESOLUTION-data-core.md 1 |
 | Search (R2-PERFORMANCE-04, -05) | Time-ordered document key, room tokens inside the MATCH (DC 14) | DC search suites named in RESOLUTION-data-core.md 1 |
+
+### 4.4 Round three
+
+Round-three breaks are resolved in `architecture/attacks/round3/RESOLUTION-*.md`
+(one file per fixer). The rows below name the mechanisms that changed and the
+tests that prove them.
+
+| Change | Mechanism | Regression tests |
+|--------|-----------|------------------|
+| Role dispatch (R3-NOTIFICATIONS-02, R3-INTEGRITY-05) | One agent argument, one parser (`LaunchRole` in FabricCore), one template and one library name, defined only in BB 1.1 and 1.4.1; any malformed role argument exits with `EX_USAGE`; the plist's `ProgramArguments` is a literal in a checked-in template (BB 1.4.1; PN 1.2.1; ES 1.9, 1.12) | A32, A28, A20 |
+| Byte-less requests (R3-PERFORMANCE-01, -04, -10) | Every network epoch and every yield cancels a `/sync` request without a response byte, whatever its profile, and finishes a response receiving bytes; a long poll's first-byte timeout repeats it as a long poll with a longer deadline (BB 3.3; DC 6.3; ES 1.2.1, 1.3.7; PN 1.3.2, 1.10.2) | A33, ES `interfaceChangeReissuesByteLessComputedRequestAtOnce`, DC `blackHoledLongPollThenInterfaceChangeReissuesWithinTwoSeconds`, `yieldBeforeFirstByteCancelsAtOnce` |
+| Backup through identity reset (R3-NOTIFICATIONS-06) | `resetIdentity` carries the backup forward under the new key; `resetBackup` keeps the old key in secret storage until the new version holds every key (EI 1.27, 1.28) | EI `resetIdentityCarriesBackupForwardWithoutRestore`, `resetBackupKeepsOldKeyInSecretStorageUntilNewVersionHoldsEveryKey` |
+| Logout order (R3-NOTIFICATIONS-10, R2-INTEGRITY-13) | Owners stop at `stoppingOwners`; notifications are removed and files deleted only under the wipe lease (EI 1.11; PN 1.3.2, 1.8.5) | EI `ownerYieldsAtOnceWhenItsAccountEntersLoggingOut`, PN S41 |
+| Custody readiness wait (R3-INTEGRITY-11) | No outbound output is frozen while the custody mirror is unavailable; the transmit gate is a readiness wait, never a park (BB 4.4; EI 1.7; DC 12.4) | DC `encryptedSendTypedWhileKeychainLockedStaysEditable`, EI `transmitWaitsForCustodyMirror` |
+| Oversized rooms (R3-PERFORMANCE-06) | State parts bounded by 2,000 events or 2 MiB, each tracking its own members, non-member state first (BB 2.1; DC 6.4; EI 1.14) | DC `encryptedJoinOf40000TracksMembersPartByPart` |
+| Agent soak (R3-PERFORMANCE-02) | The leak-class soak runs on the bundled agent under launchd with the real presenter; the host variant states its weaker scope (PN 4.2) | PN S28b, S28c |
+| Budgets (R3-PERFORMANCE-05) | B18 and B19 report to the owner and gate nothing; B12 allows scheduled token refreshes (BB 9.1; ES 1.10) | B18, B19, `idleProcessesMakeOnlyLongPolls` |
+| Agent registration (R3-NOTIFICATIONS-01, R3-INTEGRITY-09) | The stamp is written before `register()`; verification at every launch accepts only a `running` agent of this build with a fresh instance; dormancy compares the path only, and an agent that is not the registered copy idles and never unregisters (PN 1.2.3, 1.2.4) | PN T22, S56 |
+| Recurring subjects, permission, rings (R3-NOTIFICATIONS-03, -04, -05, -08) | Retention on one `decision_seq` clock with never-pruned generation rows; `summary_rev` moves undelivered candidates to the next generation; one rejection rule for every state that does not allow posting and one stale-add rule; ring re-alerts are ledger decisions the reconciler adds, so it is the only adder (PN 1.7.1, 1.7.5, 1.8.1, 1.8.3, 1.9) | PN T13, T18, T19, S12a, S13, S18 |
+| Episodes and gap work (R3-NOTIFICATIONS-07, R3-INTEGRITY-07, R3-INTEGRITY-04) | Episodes keyed by `SyncPositionDigest`, for a skeleton by the continuity epoch it starts; gap work found by its intent's own ID and ended by a closed or `unavailable` gap; a surviving gap never changes ID (BB 2.3; DC 7.3, 7.4; PN 1.7.5, 1.7.7) | PN T6, T23, S46, DC `coalescingWhileGapFillQueuedOrInFlightKeepsOneFill` |
+| Quarantine and repair (R3-INTEGRITY-01, -02, -03) | A quarantined delta's gap takes the response's `next_batch` as backward token and its own receipts are applied at once in a residue savepoint; receipts resolve when their event is placed; repair never touches the timeline (BB 2.7; DC 6.9, 7.3, 11.1) | A14, DC `quarantineGapFillBeforeNextBatchPlacesEveryEvent`, `readElsewhereInsideQuarantinedDeltaNotNotified`, `repairNeverMergesTimelineAtLiveEnd`, `receiptForUnplacedEventResolvesAtPlacement` |
+| Spill files and terminal intents (R3-INTEGRITY-06, -10, R3-PERFORMANCE-03, -07) | Spill files are scratch that readers refetch when missing, emptied at every acquisition; failed and cancelled intents never block a successor; intents carry a payload version (BB 2.1, 3.2, 4.2; DC 6.5, 6.9, 16) | DC `repairResumesAfterHandoverBetweenStateChunks`, `bootstrapChunkInterruptedByAcquisitionReRunsFromPending`, `spillDirectoryHoldsOneFilePerReaderAcrossFiftyEngineCrashes`, `failedRepairDoesNotBlockNextRepairOfTheRoom`, `unknownIntentPayloadVersionIsNeitherRunNorWritten`, A30 |
+| Crash loop on one catch-up (R3-PERFORMANCE-08) | A persisted count of agent deaths at one position and build raises `catchUpKeepsFailing` and stops acquisition until either changes (BB 6.4; PN 1.10.2) | PN S59 |
+| Activation and prefix sweep (R3-NOTIFICATIONS-09, -11, R3-INTEGRITY-08) | Every UI-role process stays `.accessory` until it holds `app.lock`; activation rows live 30 s and are consumed by an in-memory position; the sweep covers only accounts that may not own (PN 1.8.5, 1.8.7, 1.13; ES 1.9) | PN S41, S57 |
+| Plan order (R3-PERFORMANCE-09, R2-PERFORMANCE-15) | Wave 13 for checks that need the bundled app; tests needing two packages of one wave owned by the next package that has both (PLAN 1, 3) | PLAN section 3 |
+

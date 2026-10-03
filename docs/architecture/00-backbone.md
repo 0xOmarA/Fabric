@@ -20,6 +20,16 @@ recorded in `attacks/round2/RESOLUTION-data-core.md`, and the backbone changes
 requested by `attacks/round2/RESOLUTION-notifications.md` and
 `attacks/round2/RESOLUTION-e2ee-edge-plan.md` are applied in place as well.
 
+Round-three revision (2026-10-03): the breaks of `attacks/round3/` whose
+primary target is the backbone or data-core are fixed in place, with decisions
+in `attacks/round3/RESOLUTION-data-core.md`. Mechanisms were removed or made
+stricter rather than patched: role dispatch has one canonical specification
+(1.4.1) that refuses rather than falls back; spill files are process scratch
+that no committed row depends on (2.1); a yield waits only for a response that
+is already receiving bytes (3.3); a quarantined delta's gap reaches the
+response's end and its receipts are applied at once (2.7); failed intents
+never block their successors (4.2).
+
 Inputs: `docs/REQUIREMENTS.md`, `docs/research/FAILURE-MODES.md` (Laws 1 to 24, critical modes
 C1 to C106), the domain reports under `docs/research/failure-modes/`, the
 Matrix v1.19 spec in `.tools/matrix-spec`, and facts verified on this machine
@@ -96,7 +106,6 @@ Contents
 | F15 | The contract shapes below are buildable. |
 | F16 | `scripts/test.sh` wraps the flag (1.5). |
 | F17 | Registration is verified by liveness, never by `status` (PN 1.2.3). The re-sign refusal was observed with the probe's ad-hoc signatures; a CLT-built bundle signed with the Apple Development identity kept its agent across a rebuild (F23, PN F-PN13), and verification by liveness stays regardless. |
-| F19 | Describes a superseded layout; superseded by F23 (PN F-PN11 to F-PN15): a nested helper can never obtain permission at all, and Fabric has one bundle with one bundle identifier, so there is one delivered list and one authorisation for both roles; no identifier carries a bundle tag. Posting still requires `.authorized` or `.provisional` (PN 1.8.1). |
 | F20 | The first acquisition of a new boot session runs the identity gate, marks every outbound Megolm session retiring and jumps the one-time-key counter; rollback detection at any time is the custody watermark mirrored into the Keychain item (EI 1.7). There is no custody epoch. |
 | F21 | A first-byte deadline must include server compute time for requests that compute (5.1, ES 1.2.1); event age carries federation clock skew and is evidence, never a deadline (3.7). |
 | F18 | The app and the agent share one device's transaction namespace (4.5); acknowledgement is the next `since` (2.6). |
@@ -121,7 +130,7 @@ fixed by this document and changes only through 10.5; the owner implements it.
 | 0 | `FabricJSON` | library | DC, frozen API | Tape parser over `Data`, `JSONView`, `RawJSON`, `JSONValue` (byte-exact keys, lossless numbers), canonical JSON, `JSONDecodable`/`JSONEncodable` (and `JSONCodable`, both) with typed throws, `Decoded<T>` (8.2). | none | Foundation (`Data` only) |
 | 0 | `FabricSQLite` | library, unsafe island | DC | The only code touching the SQLite C API: connections, statements, typed binding, transactions, serial executors, DQS off, result-code mapping. | none | SQLite3, Dispatch |
 | 0 | `WebRTC` | binary target | ES | Google WebRTC M154 XCFramework, path `.tools/vendor/WebRTC.xcframework`. | none | n/a |
-| 1 | `FabricCore` | library, frozen API | DC | Identifiers and byte identity (8.5), `Knowledge` and the uncertainty enums (5.5), `FailureClass` and `RetryPolicy` (5.1, 4.6), secret and user-text wrappers (7.3), time sources and `ServerInstant` (3.7), `TraceID`, `CommitSeq`, `OwnershipGeneration`, `AccountKey`, `AttentionFacts` and beside it the `InputIdleSource` protocol (system-wide input idle time, 2.3), `SyncBatchKind`, `ObservationWindow`, `DestructiveConsent`, `ReadEvidence`, `NotificationIdentifier` (the value carried by `CommandOrigin`, 4.3; PN defines its encoding), the `Log`/`Signposts` facade (7), `FabricPaths`, generated `BuildIdentity`, debug `CrashPoint`. | FabricJSON | Foundation, os, Synchronization |
+| 1 | `FabricCore` | library, frozen API | DC | Identifiers and byte identity (8.5), `Knowledge` and the uncertainty enums (5.5), `FailureClass` and `RetryPolicy` (5.1, 4.6), secret and user-text wrappers (7.3), time sources and `ServerInstant` (3.7), `TraceID`, `CommitSeq`, `OwnershipGeneration`, `AccountKey`, `AttentionFacts` and beside it the `InputIdleSource` protocol (system-wide input idle time, 2.3), `SyncBatchKind`, `ObservationWindow`, `DestructiveConsent`, `ReadEvidence`, `NotificationIdentifier` (the value carried by `CommandOrigin`, 4.3; PN defines its encoding), `LaunchRole` and `LaunchArgumentError` (the role dispatch of the bundled executable, 1.4.1), the `Log`/`Signposts` facade (7), `FabricPaths`, generated `BuildIdentity`, debug `CrashPoint`. | FabricJSON | Foundation, os, Synchronization |
 | 2 | `FabricProtocol` | library | DC (folder `Crypto/` owned by EI) | Matrix data model: room versions and their rules, event envelopes per location, every content type with open enums, relations, redaction algorithms, power levels, push-rule data model, sync wire models, to-device and key wire models. | implicit only | Foundation |
 | 2 | `FabricCrypto` | library | EI | Pure primitives and protocols: X25519/Ed25519/HKDF/HMAC/AES (CryptoKit + CommonCrypto), Olm, Megolm, SAS, SSSS, backup cipher, attachment cipher, QR codec. No I/O, no state. | implicit only | CryptoKit, CommonCrypto |
 | 2 | `FabricStore` | library, frozen API | DC | Store engine: file layout, open and migrate (module schemas), role locks and `OwnershipLease`, `FencedWriter`, `ReaderPool`, `WriteTransaction` and the commit pipeline (2.3), projection registry, `ChangeFeed`, sealed-column codec over a `SealingKeyProvider`, command inbox database (4.2). Knows no Matrix semantics beyond identifiers. | FabricSQLite | Foundation, CryptoKit (sealing) |
@@ -146,11 +155,12 @@ fixed by this document and changes only through 10.5; the owner implements it.
 | 8 | `FabricPresentation` | library, MainActor default | ES | `@Observable` view models, item builders, formatters, search and settings models. No AppKit. (The attention publisher lives in FabricUI; the receipt gate is PN's, in FabricRuntime.) | FabricRuntime, FabricSync, FabricSearch, FabricE2EE, FabricAccount, FabricWork, FabricStore, FabricProtocol, FabricAPI, FabricVoIP, FabricMedia, FabricRichText, FabricTextLayout, FabricStrings | Foundation, Observation |
 | 8 | `FabricTestDoubles` | test support | each owner, own folder | `FakeRequestSender`, `TestTimeSource`, `RecordingPresenter`, `EphemeralSecretStore`, synthetic sync bytes, crash-point driver. | FabricRuntime and every target whose protocol it fakes | Foundation |
 | 9 | `FabricUI` | library, MainActor default | ES | AppKit and SwiftUI views, Core Text drawing, accessibility, `ASWebAuthenticationSession` (`WebAuthenticator`), `AttentionPublisher` (publishes `AttentionFacts`). | FabricPresentation, FabricPlatform, FabricAccount, FabricRichText, FabricTextLayout, FabricMedia, FabricCallMedia | AppKit, SwiftUI, QuartzCore, AVKit, QuickLookUI, AuthenticationServices, CoreImage |
-| 9 | `FabricAgent` | library | PN | The headless role of the one `Fabric` executable (`AgentRole.run()`, `AgentDelegate`): `AgentRole.run()` sets activation policy `.prohibited`, installs `AgentDelegate` and signal handling and runs `ProcessRuntime(role: .agent)`. Everything the agent process executes is reachable from here and nothing else (G3). | FabricPlatform, FabricRuntime | Foundation, AppKit (run loop and activation policy only) |
+| 9 | `FabricAgentRole` | library | PN | The headless role of the one `Fabric` executable (`AgentRole.run()`, `AgentDelegate`): `AgentRole.run()` sets activation policy `.prohibited`, installs `AgentDelegate` and signal handling and runs `ProcessRuntime(role: .agent)`. Everything the agent process executes is reachable from here and nothing else (G3). | FabricPlatform, FabricRuntime | Foundation, AppKit (run loop and activation policy only) |
 | 10 | `FabricAppRole` | library, MainActor default | ES | The app role: `AppRole.run()` and the app role's composition root (runtime in role `.app` plus UI), called by the role dispatch of `Fabric`. | FabricUI, FabricPresentation, FabricPlatform, FabricRuntime | AppKit |
 | 10 | `FabricHost` | executable, test only | PN | Headless runtime in role `.app` or `.agent` with JSON-lines control, used by system tests (1.5). Never bundled. | FabricRuntime, FabricPlatform, FabricTestDoubles | Foundation |
 | 10 | `FabricBench` | executable, test only | DC (benchmarks per owner folder) | Release-mode budget benchmarks (9, Law 22). | FabricRuntime, FabricTestDoubles, FabricTextLayout, FabricMedia | Foundation |
-| 11 | `Fabric` | executable | PN | The one bundled executable. `Sources/Fabric/main.swift` (created by PLAN W0.7) is the role dispatch of 1.2 (G8, lint L15): `ProcessRole.parse(CommandLine.arguments)` (3.2) chooses `AppRole.run()` (no `--role` argument) or `AgentRole.run()` (`--role agent`, passed only by the launchd plist, 1.4); any other `--role` value exits inside `parse` with `EX_USAGE` and a `fault` log. Links WebRTC through FabricAppRole. | FabricAppRole, FabricAgent, FabricStore | none (references only `ProcessRole`, `AgentRole` and `AppRole`) |
+| 10 | `FabricPlatformProbe` | executable, test only | PN | The wave-0 platform probes (PLAN W0.7) that need code of their own (post a probe notification, write the Keychain item); bundled only by the `platform` suite under PN's scratch identifier, with its own `main.swift` and its own `--platform-probe=<name>` argument. It is never part of the production bundle, and it adds no role to `Fabric`: probes about the two roles start the production `Fabric` executable (1.4.1). It reaches notifications and the Keychain only through FabricPlatform and FabricAccount, so G5 holds. | FabricPlatform, FabricAccount | Foundation, AppKit (run loop and activation policy only) |
+| 11 | `Fabric` | executable | PN | The one bundled executable. `Sources/Fabric/main.swift` (created by PLAN W0.7) is the role dispatch of 1.4.1 (G8, lint L15): `LaunchRole.select(CommandLine.arguments)` (FabricCore) chooses `AppRole.run()` when no role argument is present, or `AgentRole.run()` for exactly `--fabric-role=agent`, which only the launchd plist passes (1.4); any other role-like argument is refused with a `fault` log and `EX_USAGE`, never read as the app role. Links WebRTC through FabricAppRole. | FabricAppRole, FabricAgentRole | none (references only `LaunchRole`, `AgentRole` and `AppRole`) |
 
 ### 1.2 Graph rules
 
@@ -158,10 +168,10 @@ fixed by this document and changes only through 10.5; the owner implements it.
 |------|-----------|-------------|
 | G1 | A target depends only on targets of strictly lower level and imports only its direct dependencies. `FabricCore` and `FabricJSON` are implicit direct dependencies of every target at level 2 or above ("implicit" in 1.1); the dependency column lists the others. | `precondition` in `Package.swift` (F11); lint L1 for imports. |
 | G2 | A contract that a lower level consumes and a higher level implements is a protocol declared at the lowest consuming level (`RequestSender` in FabricAPI, `ProcessSignals` in FabricStore, `RoomFactsSource` in FabricE2EE, `PushContextSource` in FabricPush, `SealingKeyProvider` in FabricStore, `CredentialSource` in FabricAPI, `NotificationPresenter` in FabricNotify, `CallMediaEngine` in FabricVoIP, `WebAuthenticator` in FabricAccount). Concrete wiring happens only in composition roots: `FabricRuntime`, `FabricPlatform`, the executables. | Review; a cross-level `import` fails G1. |
-| G3 | The transitive closure of the `FabricAgent` library excludes `FabricPresentation`, `FabricUI`, `FabricTextLayout`, `FabricMedia`, `FabricCallMedia`, `WebRTC`, `FabricAppRole`, `FabricTestHarness`, `FabricTestDoubles`. Because the agent is a role of the one `Fabric` executable (1.4), the closure rule binds the code the agent role can call, not the binary: the binary links app-only code, which is inert in the agent role (F22) because nothing reachable from `AgentRole.run()` can name it. | `precondition` on the computed closure; A28 measures the running role. |
-| G4 | The closure of the bundled executable `Fabric` (and with it the closures of `FabricAppRole` and `FabricAgent`) excludes test-support targets. `FabricHost` and `FabricBench` are the only other executables; they are test executables, link test support and are never bundled. Test-support targets never import `Testing`. | `precondition`; lint L1. |
-| G8 | Role dispatch happens before any other code: `Sources/Fabric/` holds only `main.swift`, which is the checked-in dispatch template (select the role with `ProcessRole.parse`, call one `run()`); no global, no initialiser and no import other than the two role libraries and FabricStore (for `ProcessRole`) exists in the executable target, so nothing app-only can run before or instead of the role choice. Swift globals are lazy, so app-only state is created only when `AppRole.run()` reaches it. | Lint L15 (byte comparison with the template); A28. |
-| G5 | Framework imports per target follow the last column of 1.1. In particular: SQLite3 only in FabricSQLite; CommonCrypto only in FabricCrypto; Security only in FabricAccount; `URLSession` only in FabricNet and FabricTestHarness; AppKit/SwiftUI only in FabricUI, FabricPlatform, FabricAppRole and FabricAgent (the agent role: run loop and activation policy only); UserNotifications and ServiceManagement only in FabricPlatform; CoreText only in FabricTextLayout; WebRTC only in FabricCallMedia. | Lint L1 (`import` scan per target directory). |
+| G3 | The transitive closure of the `FabricAgentRole` library excludes `FabricPresentation`, `FabricUI`, `FabricTextLayout`, `FabricMedia`, `FabricCallMedia`, `WebRTC`, `FabricAppRole`, `FabricTestHarness`, `FabricTestDoubles`. Because the agent is a role of the one `Fabric` executable (1.4), the closure rule binds the code the agent role can call, not the binary: the binary links app-only code, which is inert in the agent role (F22) because nothing reachable from `AgentRole.run()` can name it. | `precondition` on the computed closure; A28 measures the running role. |
+| G4 | The closure of the bundled executable `Fabric` (and with it the closures of `FabricAppRole` and `FabricAgentRole`) excludes test-support targets. `FabricHost`, `FabricBench` and `FabricPlatformProbe` are the only other executables; they are test executables and are never part of the production bundle (only the `platform` suite bundles `FabricPlatformProbe`, under PN's scratch identifier). Test-support targets never import `Testing`. | `precondition`; lint L1. |
+| G8 | Role dispatch happens before any other code: `Sources/Fabric/` holds only `main.swift`, which is the checked-in dispatch template of 1.4.1 (select the role with `LaunchRole.select`, call one `run()`); no global, no initialiser and no import other than the two role libraries exists in the executable target (`LaunchRole` comes from FabricCore, an implicit dependency, G1), so nothing app-only can run before or instead of the role choice. Swift globals are lazy, so app-only state is created only when `AppRole.run()` reaches it. | Lint L15 (byte comparison with the template); A28, A32. |
+| G5 | Framework imports per target follow the last column of 1.1. In particular: SQLite3 only in FabricSQLite; CommonCrypto only in FabricCrypto; Security only in FabricAccount; `URLSession` only in FabricNet and FabricTestHarness; AppKit/SwiftUI only in FabricUI, FabricPlatform, FabricAppRole, FabricPlatformProbe and FabricAgentRole (the agent role: run loop and activation policy only); UserNotifications and ServiceManagement only in FabricPlatform; CoreText only in FabricTextLayout; WebRTC only in FabricCallMedia. | Lint L1 (`import` scan per target directory). |
 | G6 | Each target has one owner. Another subsystem changes it only by requesting the change from its owner. Shared test targets are split into owner folders. | The Owner column of 1.1; review. |
 | G7 | No SwiftPM resources anywhere. Tables (SAS emoji, HTML entities, push default rules, build identity) are generated Swift checked in with a stamp test. | Manifest has no `resources:`. |
 
@@ -224,13 +234,13 @@ let nodes: [Node] = [
     Node(name: "WebRTC", level: 0, kind: .binary(path: ".tools/vendor/WebRTC.xcframework"), deps: []),
     Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON"]),
     // ... every row of 1.1 ...
-    Node(name: "FabricAgent", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime"]),
+    Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime"]),
     Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary,
          deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime"]),
     Node(name: "Fabric", level: 11, kind: .executable(.none, linker: [
         .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path",
                       "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
-    ]), deps: ["FabricAppRole", "FabricAgent", "FabricStore"]),
+    ]), deps: ["FabricAppRole", "FabricAgentRole"]),
 ]
 
 /// Dependencies every target at level 2 or above gets without listing them (G1).
@@ -264,11 +274,11 @@ for node in nodes {
 let agentForbidden: Set<String> = ["FabricPresentation", "FabricUI", "FabricTextLayout", "FabricMedia",
                                    "FabricCallMedia", "WebRTC", "FabricAppRole",
                                    "FabricTestHarness", "FabricTestDoubles"]
-precondition(closure(of: "FabricAgent").isDisjoint(with: agentForbidden),
+precondition(closure(of: "FabricAgentRole").isDisjoint(with: agentForbidden),
              "agent role reaches app-only code")                                                   // G3
 let testSupport: Set<String> = ["FabricTestHarness", "FabricTestDoubles"]
 precondition(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support") // G4
-precondition(byName["Fabric"]!.deps.sorted() == ["FabricAgent", "FabricAppRole", "FabricStore"],
+precondition(byName["Fabric"]!.deps.sorted() == ["FabricAgentRole", "FabricAppRole"],
              "the executable only dispatches roles")                                               // G8
 
 // Targets are generated from `nodes`; test targets are appended: one `<Library>Tests` per library,
@@ -285,14 +295,14 @@ manifest failure is a build failure, which is the point. The orchestrator owns
 build/Fabric.app/Contents/
   Info.plist                                   CFBundleIdentifier = BuildIdentity.bundleIdentifier (default app.fabric.mac);
                                                FabricBuildID = 32 hex digits, random per assembly (PN 1.2.2)
-  MacOS/Fabric                                 the one executable, both roles: app role by default, headless
-                                               agent role with --role agent (1.1, G8)
+  MacOS/Fabric                                 the one executable, both roles: app role when no role argument
+                                               is present, headless agent role with --fabric-role=agent (1.4.1)
   Frameworks/WebRTC.framework                  linked by the one executable; mapped in both roles, used only
                                                by the app role (F22); signed with the app's identity
   Resources/AppIcon.icns, Resources/Sounds/fabric-ring.caf, Resources/<lang>.lproj/Localizable.strings
   Library/LaunchAgents/<bundle id>.agent.plist BundleProgram = Contents/MacOS/Fabric,
-                                               ProgramArguments = ["Contents/MacOS/Fabric", "--role", "agent"]
-                                               (other keys: PN 1.2.1)
+                                               ProgramArguments = ["Contents/MacOS/Fabric", "--fabric-role=agent"]
+                                               (canonical, 1.4.1; other keys: PN 1.2.1)
 ```
 
 There is no nested agent bundle and no `Contents/Library/LoginItems`: a nested
@@ -323,8 +333,9 @@ authorised on the owner's Mac (F23).
   (framework beside the binary in `.build/`, for `swift run` and tests) and
   `@executable_path/../Frameworks` (bundle).
 - `scripts/bundle.sh` (PN, sourcing ES's `scripts/bundle-app.sh` for the app
-  side) assembles the one bundle, renders `Info.plist` and the launchd plist
-  from one `Identity.plist`, copies WebRTC into `Contents/Frameworks`, and signs
+  side) assembles the one bundle, renders `Info.plist` from one `Identity.plist`
+  and the launchd plist from `Packaging/agent.plist.template` (only its label
+  and bundle identifier come from `Identity.plist`, 1.4.1), copies WebRTC into `Contents/Frameworks`, and signs
   inside out (WebRTC, then the app) with exactly one signing rule: the owner's
   free Apple Development certificate (Personal Team, issued through Xcode's
   Accounts settings, private key in the login keychain), named by its SHA-1 in
@@ -350,6 +361,63 @@ authorised on the owner's Mac (F23).
   answers it).
 - `BuildIdentity.bundleIdentifier` is generated from `Identity.plist` and is the
   logging subsystem for every process (7.1).
+
+### 1.4.1 Role dispatch (canonical)
+
+This subsection is the only specification of how the one executable chooses
+its role. PN, ES, PLAN and the tests cite it and do not restate the spelling
+(attacks R3-INTEGRITY-05, R3-NOTIFICATIONS-02). The rule is strict: the app
+role is chosen only when no role argument is present, and anything that looks
+like a role argument but is not exactly the agent argument is refused, so a
+mismatch between the plist and the parser fails loudly at launch instead of
+starting a UI from launchd that `KeepAlive` would relaunch.
+
+| Item | Canonical value |
+|------|-----------------|
+| Agent argument | `--fabric-role=agent`: one `argv` element, byte-exact, lower case. There is no app argument: the app role is the absence of any role argument, because Finder, the Dock, LaunchServices and notification clicks never pass arguments. |
+| launchd plist | `BundleProgram = Contents/MacOS/Fabric`, `ProgramArguments = ["Contents/MacOS/Fabric", "--fabric-role=agent"]`; the `ProgramArguments` array is a literal in the checked-in template `Packaging/agent.plist.template`, never assembled from variables; `scripts/bundle.sh` (PN) renders only the label and the bundle identifier and fails unless `plutil -extract ProgramArguments` of the rendered plist equals the template's array. |
+| Parser | `LaunchRole.parse(_:)` and `LaunchRole.select(_:)` in FabricCore (DC owns the type, PN calls it). FabricCore is an implicit dependency of every target (G1), so the executable depends only on the two role libraries (G8). |
+| Template | `scripts/templates/main.swift`, byte-compared by lint L15: `switch LaunchRole.select(CommandLine.arguments) { case .agent: AgentRole.run(); case .app: AppRole.run() }` with the imports `FabricAgentRole` and `FabricAppRole`, and nothing else. |
+| Libraries | `FabricAgentRole` (level 9, PN) provides `AgentRole.run()`; `FabricAppRole` (level 10, ES) provides `AppRole.run()`. |
+| Other executables | `FabricHost` (test only) has its own option `--host-role=app\|agent` parsed by its own control parser (deliberately not `--role`, so no Fabric executable accepts the old spelling); launchd never starts it and it never calls `LaunchRole`. `FabricPlatformProbe` (test only) has its own `--platform-probe=<name>`. Neither adds a case to `LaunchRole`, in any channel or build configuration. |
+| Test-suite arguments | `--self-test <case>` (ES 4.3 S2, EI 4.2 keychain suite), `--perf-scenario` and `--perf-root` (ES 1.10) and the `FABRIC_TIMING` environment value (PN S28b) are read by `AppRole.run()` or `AgentRole.run()` after dispatch, and only in bundles that `scripts/bundle.sh` assembles for a test suite (`gui`, `platform`, `keychain`, bench); a production bundle ignores them. None is role-like, so `LaunchRole.parse` ignores them and they can never select or refuse a role. |
+
+```swift
+/// The role the bundled `Fabric` executable runs, chosen once by `main.swift` before any other code
+/// (FabricCore; G8, lint L15). Exactly two cases in every build and channel.
+package enum LaunchRole: Sendable, Hashable {
+    /// The app role: `AppRole.run()` (FabricAppRole). Selected only when no role argument is present.
+    case app
+    /// The headless agent role: `AgentRole.run()` (FabricAgentRole). Selected only by `agentArgument`.
+    case agent
+}
+
+extension LaunchRole {
+    /// The one argument that selects the agent role; the launchd plist passes exactly this element.
+    package static let agentArgument = "--fabric-role=agent"
+    /// Pure and unit-tested. Ignores `arguments[0]`. An element is role-like when, after removing every
+    /// leading `-`, its ASCII-lowercased text starts with `fabric-role` or `role`, or equals `agent`.
+    /// No role-like element: `.app`. Exactly one, byte-equal to `agentArgument`: `.agent`. Anything else
+    /// (another value, another spelling, `--fabric-role agent` as two elements, `--role agent`, a
+    /// repeated argument) throws; nothing role-like is ever read as the app role. Other elements (for
+    /// example `-NSDocumentRevisionsDebugMode YES` added by Xcode) are ignored.
+    package static func parse(_ arguments: [String]) throws(LaunchArgumentError) -> LaunchRole
+    /// What `main.swift` calls: `parse`, and on a thrown error a `fault` log on `Log.launch` (the
+    /// argument position, the text `.private`) followed by `exit(EX_USAGE)`, before any role code runs.
+    package static func select(_ arguments: [String]) -> LaunchRole
+}
+
+/// Why role selection refused the process arguments (FabricCore).
+package enum LaunchArgumentError: Error, Sendable, Equatable {
+    /// A role-like element that is not exactly `LaunchRole.agentArgument`.
+    case unrecognizedRoleArgument(position: Int)
+    /// More than one role-like element.
+    case repeatedRoleArgument(positions: [Int])
+}
+```
+
+`ProcessRole` (3.2) is a different type: it names the holder of a lock or
+lease and has the third case `host`; it is never parsed from arguments.
 
 ### 1.5 Tests
 
@@ -403,7 +471,7 @@ fails the run. Allowlist files are owned by DC; owners request entries.
 | L12 Read evidence | `ReadEvidence(` initialisers only in files of `scripts/read-evidence-allowlist.txt` (PN 1.11.3). |
 | L13 Lane parking | A registration-time check (run by `FabricRuntimeTests`) rejects any intent kind whose `userParking` is `.mayPark` in a lane whose `LaneClass` is `.automatic` (4.3). |
 | L14 Edge strings | `_matrix/media` only in `MediaLocator.swift`; `access_token=` nowhere; no WebKit; SwiftUI controls labelled (ES 6.4 ES1 to ES4). |
-| L15 Role dispatch | `Sources/Fabric/` contains exactly `main.swift` (created by PLAN W0.7), byte-identical to `scripts/templates/main.swift` (G8): it references only `ProcessRole`, `AgentRole` and the app entry `AppRole`, so the role is dispatched before any UI type is named: `switch ProcessRole.parse(CommandLine.arguments) { case .agent: AgentRole.run(); case .app: AppRole.run() }` and nothing else. |
+| L15 Role dispatch | `Sources/Fabric/` contains exactly `main.swift` (created by PLAN W0.7), byte-identical to `scripts/templates/main.swift` (G8, 1.4.1): it references only `LaunchRole`, `AgentRole` and the app entry `AppRole`, so the role is dispatched before any UI type is named: `switch LaunchRole.select(CommandLine.arguments) { case .agent: AgentRole.run(); case .app: AppRole.run() }` and nothing else. |
 
 ---
 
@@ -477,15 +545,20 @@ tuwunel skeleton or bootstrap chunk carries every member of an encrypted room,
 and a long catch-up can carry thousands of other users' receipts. Such a room
 is applied as state parts followed by one final part:
 
-- A state part holds at most 2,000 state events of the room and nothing else
-  (no timeline event, no own membership event, no own receipt, no room account
-  data), read from the room's indexed state array, and also other users'
-  receipts of the room (presentation-only, 2.3 `othersReceipts`) in groups of
-  at most 2,000. Each state part is its own fenced transaction of the response
+- A state part holds at most 2,000 state events of the room or 2 MiB of their
+  event bytes, whichever comes first, and nothing else (no timeline event, no
+  own membership event, no own receipt, no room account data), read from the
+  room's indexed state array, and also other users' receipts of the room
+  (presentation-only, 2.3 `othersReceipts`) in groups of at most 2,000. Each
+  state part is its own fenced transaction of the response
   (`BatchSegment.partial`), an upsert per key, so re-applying it after a kill
-  changes nothing. The first part marks the room's state and member coverage
-  as being applied (DC 6.7), so readers never take a half-applied member list
-  as complete.
+  changes nothing. The per-member crypto work belongs to the part that carries
+  the member events: each state part calls EI's
+  `CryptoIngest.applyMembershipChanges` over its own member events (idempotent
+  per user), so no part, the final one included, tracks more than one part's
+  members (attack R3-PERFORMANCE-06). The first part marks the room's state and
+  member coverage as being applied (DC 6.7), so readers never take a
+  half-applied member list as complete.
 - The final part holds everything the ledger and the counts read: the rest of
   the state, the own membership event, the timeline, own receipts, redactions
   and room account data, then the room's projections. Deletion of keys absent
@@ -494,19 +567,35 @@ is applied as state parts followed by one final part:
 No event of the room is placed before its final part, so the notification
 ledger still sees the room's whole reduced delta in one transaction (Law 7,
 2.2). Memory is bounded by one part: the reader materialises at most 2,000
-state events at a time from the spill file. Bootstrap chunks and the
-`afterContinuityLoss` skeleton use the same applier, so every path that can
-deliver a complete member list is bounded the same way.
+state events or 2 MiB of them at a time from the spill file. Bootstrap chunks
+and the `afterContinuityLoss` skeleton use the same applier, so every path that
+can deliver a complete member list is bounded the same way.
 
-Spill files have one fixed name per account and purpose (`staging/spill/sync.json`
-for the acknowledging stream, of which at most one request is in flight per
-account (2.6); `staging/spill/<intent id>.json` for an intent's large read,
-DC 6.9), written as `<name>.partial` and renamed when complete. A retry of the
-same request overwrites the same file, so a process that crashes on every
-attempt reuses one file instead of leaving one per attempt; the owner deletes
-everything under `staging/spill/` at acquisition, before its first request,
-because no request of an earlier owner can still be using it (attack
-R2-INTEGRITY-15, B6: the bound holds even if that deletion never runs).
+Spill files are process scratch (attacks R2-INTEGRITY-15, R3-INTEGRITY-06,
+R3-PERFORMANCE-03, R3-PERFORMANCE-07). A body larger than 4 MiB is written to
+`staging/spill/` under one fixed name per concurrent reader, as
+`<name>.partial` renamed when complete:
+
+| Name | Reader | At most one because |
+|------|--------|---------------------|
+| `sync.json` | the acknowledging stream | one request in flight per account (2.6) |
+| `bootstrap.json` | the app's bootstrap job (DC 6.5) | one chunk in flight |
+| `intent-<intent id>.json` | the steps of one intent that read its large fetch (DC 6.9 `fetchState`, `applyState`) | one large read per intent at a time |
+
+No committed row refers to a spill file, and every reader treats a missing
+file as "not fetched yet": the stream re-requests from the stored `since`, a
+bootstrap chunk re-runs from `pending`, and an intent step that finds its file
+missing returns to the step that fetches it (DC 6.9 `snapshotMissing`). That is
+what makes deletion safe at any moment: `LeaseAcquirer` empties `staging/spill/`
+at every acquisition (3.2 step 4), the stream deletes `sync.json` after the
+final segment, the bootstrap job deletes `bootstrap.json` after a chunk's last
+part, and an intent's file is deleted after the commit of the transaction that
+consumed it or ended the intent. A retry overwrites the same name, so a
+process that crashes on every attempt reuses one file: the stream's and the
+bootstrap job's bound holds even if no deletion ever runs (B6), and an
+intent's file outlives its consuming commit only if a crash comes between the
+commit and the deletion, until the next acquisition. Detecting such a crash
+loop is PN's (6.4).
 
 ### 2.2 Batch ordering and segments (Law 1, Law 7)
 
@@ -536,10 +625,13 @@ tape the same way. Four rules make segmentation safe:
   in state parts (2.1).
 - No state is keyed by a response or its trace (attack R2-INTEGRITY-07).
   Catch-up limits (the per-room and per-episode caps, the one catch-up sound)
-  live in the ledger's `notify_episode` row, keyed by the digest of the
-  request's `since` (carried by `CommitOrigin.syncBatch`, 2.3), so a re-request
-  after a yield or kill, by any owner, continues the same episode instead of
-  resetting it. Catch-up candidates stay pending until the final segment,
+  live in the ledger's `notify_episode` row, keyed by the request's
+  `SyncPositionDigest` (carried by `CommitOrigin.syncBatch`, 2.3): the digest
+  of its `since`, or for a skeleton the digest of the continuity epoch it
+  starts, so a re-request after a yield or kill, by any owner, continues the
+  same episode instead of resetting it, and two skeletons of different
+  continuity losses never share one (attacks R3-INTEGRITY-07,
+  R3-NOTIFICATIONS-07). Catch-up candidates stay pending until the final segment,
   which ranks the whole response at once over the durable pending rows that
   earlier segments (and an earlier owner's interrupted response of the same
   `since`) wrote with their rooms. Live candidates and rings are presented in
@@ -550,11 +642,12 @@ tape the same way. Four rules make segmentation safe:
   orphaned and never resets a limit.
 
 A `SIGTERM` stop waits for the segment in flight, never for the rest of the
-response; a yield does the same for an idle long poll, but finishes a response
-that is computing or already receiving bytes before it releases (3.3). An
-oversized room is applied in parts (2.1), so a transaction never exceeds the
-200 ms segment target by design (attacks P3, R2-PERFORMANCE-01,
-R2-PERFORMANCE-03).
+response. A yield cancels a request that has received no response byte
+(whatever its timeout profile) and finishes a response that is receiving bytes
+before it releases (3.3). An oversized room is applied in parts bounded by
+events and bytes (2.1), so a transaction never exceeds the 200 ms segment
+target by design (attacks P3, R2-PERFORMANCE-01, R2-PERFORMANCE-03,
+R3-PERFORMANCE-06).
 
 Order of work:
 
@@ -674,8 +767,9 @@ package struct DirtySet: Sendable, Equatable {
 /// event can notify: eligibility is first placement after the room's notification horizon, whatever
 /// the origin (PN 1.7.3); the origin only supplies classification evidence and focus context.
 package enum CommitOrigin: Sendable, Equatable {
-    /// One segment of one sync response: whether it is the final segment (`BatchSegment`) and the digest of
-    /// the request's `since`, which together key the ledger's catch-up episode (2.2, PN 1.7.5).
+    /// One segment of one sync response: whether it is the final segment (`BatchSegment`) and the request's
+    /// `SyncPositionDigest` (its `since`, or for a skeleton the continuity epoch it starts), which key the
+    /// ledger's catch-up episode (2.2, PN 1.7.5).
     case syncBatch(TraceID, SyncBatchKind, BatchSegment, position: SyncPositionDigest)
     /// One back- or forward-pagination page, `/context` island or `/relations` page.
     case pagination(TraceID, PaginationPurpose)
@@ -715,9 +809,12 @@ package enum ObservationWindow: Sendable, Equatable {
     case unobserved
 }
 
-/// SHA-256 of the `since` a sync request carried, or of the fixed string "none" for a request without
-/// `since` (FabricCore; set by the sync engine). A re-request from the same position after a yield, kill or
-/// crash has the same digest, so the ledger continues the same catch-up episode (PN 1.7.5).
+/// The identity of a sync request's starting point (FabricCore; set by the sync engine): SHA-256 of the
+/// `since` it carried, or, for a skeleton (no `since`), SHA-256 of the ASCII string "skeleton" followed by
+/// the 8-byte big-endian `sync_position.continuity_epoch` the skeleton starts (DC 6.8). A re-request from
+/// the same position after a yield, kill or crash has the same digest, so the ledger continues the same
+/// catch-up episode (PN 1.7.5); every continuity loss increments the epoch, so the skeletons of two
+/// continuity losses never share an episode (attack R3-INTEGRITY-07).
 package struct SyncPositionDigest: Sendable, Hashable {
     /// The 32 digest bytes.
     package let bytes: [UInt8]
@@ -1190,7 +1287,7 @@ of another bundle's notifications exists, F23).
 |------|-----------|--------|
 | JSON document | Only broken grammar fails the document (8.1). | Engine retries with backoff; after 5 identical failures it reports `SyncHealth.unreadableResponses` and keeps retrying at the maintenance cap. |
 | Item (event, state event, account-data entry, receipt, to-device event) | Per-item decode into `Decoded<T>` (8.2). | A malformed item is stored inert with its raw bytes and renders as unsupported; it never throws. |
-| Room | `txn.isolated(.room(id))` savepoint around steps 5 and the room's projections. | On a thrown `StoreFailure` other than `fenced`, `diskFull`, `io`, `corrupt`: roll back to the savepoint (with its dirty marks), then in the outer transaction treat the room's delta as a batch whose timeline was not delivered: seal the room's live end and insert a gap at it (cause `quarantined`, backward token = the batch's `prev_batch`, or the response's `next_batch` when absent; forward token = `since` when the live end was continuous), exactly as a limited batch with no events would (DC 6.9, 7.3). Upsert the room's `quarantine` row and the latest value per key of what the server does not send again (own receipts, room account data, invite or knock stripped state) into `quarantine_item`; mark room health `degraded(reason)`, enqueue a `repairRoom` intent (DC), and let the ledger record one `quarantinedActivity` alert for the room (PN 1.7.3); continue. The batch commits and the position advances. Nothing received is lost: the timeline events stay on the server behind the gap, which the next batch can never close over (the live end is sealed) and which the ledger's notification gap fill and any pagination fetch in server order, placing each event once at its true position with receipts resolved in the same transaction, so read events are suppressed and unread ones are evaluated exactly once (attacks B14, R2-INTEGRITY-02); repair replays `quarantine_item` through the normal paths, recomputes the room and deletes its quarantine rows only when it succeeds. |
+| Room | `txn.isolated(.room(id))` savepoint around steps 5 and the room's projections. | On a thrown `StoreFailure` other than `fenced`, `diskFull`, `io`, `corrupt`: roll back to the savepoint (with its dirty marks). Then apply the delta's residue, the parts the server never sends again (own receipts, room account data including `m.fully_read`, invite or knock stripped state), through their normal paths in a second `txn.isolated(.room(id))` savepoint: a receipt naming an event that is not placed keeps that event and resolves when the event is placed (DC 11.1), so the events read elsewhere are known to be read before any of them is placed (attack R3-INTEGRITY-03). Only if that savepoint throws too is the latest value per key of the residue upserted into `quarantine_item`. Then, in the outer transaction, treat the room's delta as a batch whose timeline was not delivered at all: seal the room's live end and insert a gap at it with cause `quarantined` (when a gap already ends the main sequence, that gap keeps its ID and takes the new tokens instead, DC 7.3), backward token = the response's `next_batch` (valid as `from` for `dir=b`, DC D19), never the batch's `prev_batch`, which points before the timeline that was not placed, and forward token = `since` when the live end was continuous (DC 6.9, 7.3). The gap therefore covers every event of the delta, also when its fill runs before any later batch for the room (attack R3-INTEGRITY-01). Upsert the room's `quarantine` row; mark room health `degraded(reason)`, enqueue a `repairRoom` intent (DC), and let the ledger record one `quarantinedActivity` alert for the room (PN 1.7.3); continue. The batch commits and the position advances. Nothing received is lost: the timeline events stay on the server behind the gap, which the next batch can never close over (the live end is sealed) and which the ledger's notification gap fill and any pagination fetch in server order, placing each event once at its true position with the residue's receipts already stored and resolved in the placing transaction, so read events are suppressed and unread ones are evaluated exactly once (attacks B14, R2-INTEGRITY-02); repair replays any `quarantine_item` rows through the normal paths, recomputes the room and deletes its quarantine rows only when it succeeds. |
 | Transaction | `fenced`, `diskFull`, `io`, `corrupt` propagate out of every savepoint. | The whole transaction rolls back; policy per 5.2. |
 
 ---
@@ -1210,7 +1307,7 @@ marked `isExcludedFromBackup`. Nothing except re-downloadable media lives in
 | `accounts/<AccountKey>/store.sqlite` (+ `-wal`, `-shm`) | fenced single-writer | the account owner (holder of `owner.lock`) | any Fabric process, `query_only=1` | powerSafe | `ownership.generation` checked in every transaction |
 | `accounts/<AccountKey>/owner.lock` | role lock | | | | `flock`; holder record (pid, role, build, instance id) for diagnostics and escalation |
 | `accounts/<AccountKey>/inbox.sqlite` | multi-writer append | any Fabric process inserts; the owner deletes imported rows | owner, UI (pending echoes) | powerSafe | `command_id` primary key plus the account store's `imported_command` tombstone (4.2); version rule of 3.8 |
-| `accounts/<AccountKey>/staging/` | write-once files | command producers (prepared media staged only as `AttachmentCipher` ciphertext under random names, ES 1.5.7: no plaintext of an outgoing file is ever written); owner (`staging/spill/`: spill files as DC 6.3 defines, large response bodies under one fixed name per purpose, 2.1) | owner | n/a | atomic rename; `staging/spill/` emptied by every new owner at acquisition (2.1) |
+| `accounts/<AccountKey>/staging/` | write-once files | command producers (prepared media staged only as `AttachmentCipher` ciphertext under random names, ES 1.5.7: no plaintext of an outgoing file is ever written); owner (`staging/spill/`: large response bodies under one fixed name per concurrent reader, process scratch that no committed row depends on, 2.1) | owner | n/a | atomic rename; `staging/spill/` emptied by `LeaseAcquirer` at every acquisition (3.2 step 4), which is safe because every reader of a spill file refetches when it is missing (2.1) |
 | `app.lock`, `agent.lock` | role locks | | | | `flock` |
 | `agent.sqlite` | single-writer | the agent singleton (holder of `agent.lock`) | app | crashSafe | `agent.lock`; version rule of 3.8 |
 | `registry.sqlite` | multi-writer, compare-and-set | app (login, preferences, logout start); agent (only the transitions of EI 1.8: logout journal steps after `stoppingOwners`, `active → retired(reason)` from its own custody or refresh verdicts) | all | powerSafe | per-row transitions guarded by `WHERE stage_seq = expected`; version rule of 3.8; PN's `device_preference` table (background delivery, registration stamp) lives here |
@@ -1224,7 +1321,8 @@ A new device login is a new key and a new directory; a store is bound to one
 ### 3.2 Ownership lock and fencing generation
 
 ```swift
-/// Which process kind holds a role.
+/// Which process kind holds a lock or lease (holder records, `ownership.holder_role`). Never parsed from
+/// process arguments: the bundled executable's role is `LaunchRole` (1.4.1).
 package enum ProcessRole: String, Sendable, Hashable {
     /// The Fabric app.
     case app
@@ -1232,22 +1330,6 @@ package enum ProcessRole: String, Sendable, Hashable {
     case agent
     /// The headless test host.
     case host
-}
-
-extension ProcessRole {
-    /// The role dispatch of the bundled executable (1.1 `Fabric`, G8, lint L15), called before any other
-    /// code: no `--role` argument selects the app (Finder, the Dock and LaunchServices never pass one);
-    /// `--role agent` selects the headless role (passed only by the launchd plist, 1.4). Any other
-    /// `--role` value logs at `fault` and exits with `EX_USAGE`, so the dispatch has exactly two cases.
-    package static func parse(_ arguments: [String]) -> BundledRole
-}
-
-/// The two roles the bundled executable can run (`host` belongs to `FabricHost` only).
-package enum BundledRole: Sendable, Hashable {
-    /// The app role: `AppRole.run()` (FabricAppRole).
-    case app
-    /// The headless agent role: `AgentRole.run()` (FabricAgent).
-    case agent
 }
 
 /// Proof that this process owns one fenced store. Not copyable; consumed by `FencedWriter`.
@@ -1302,7 +1384,10 @@ Acquisition, in order (DC implements in FabricStore; PN decides when):
 4. `BEGIN IMMEDIATE; UPDATE ownership SET generation = generation + 1,
    holder_role = ?, holder_pid = ?, holder_build = ?,
    acquired_commit = (SELECT commit_seq FROM store_meta); COMMIT` (durable
-   against power loss, 2.4). Read back the new generation.
+   against power loss, 2.4). Read back the new generation. Then delete every
+   file under `staging/spill/` (2.1): an earlier owner can no longer write
+   (it released the lock, or it is fenced from here on), and no committed row
+   depends on a spill file.
 5. Return the `OwnershipLease`. The caller consumes it into a `FencedWriter`,
    runs pending migrations of older modules through that writer (each a fenced
    transaction, 3.8), and only then builds the owner-only components (3.4) from
@@ -1354,7 +1439,8 @@ CREATE TABLE quarantine (                   -- one row per quarantined scope (2.
                                               -- their timeline behind the quarantine gap
 ) STRICT, WITHOUT ROWID;
 
-CREATE TABLE quarantine_item (              -- latest value per key of what the server does not send again (2.7)
+CREATE TABLE quarantine_item (              -- latest value per key of what the server does not send again, only
+                                            -- when applying it in its own savepoint failed too (2.7)
   scope          TEXT    NOT NULL,
   item_key       TEXT    NOT NULL,            -- owner-defined key (DC 6.9): own receipt per type and thread,
                                               -- room account data per type, stripped state
@@ -1412,12 +1498,12 @@ package enum YieldReason: Sendable, Equatable {
 
 | Event | Sequence |
 |-------|----------|
-| App launches, agent owns | The app role of the same executable takes `app.lock` (`LOCK_EX`, retried for 500 ms because the agent probes it with `LOCK_SH`; still failing means a duplicate launch or an `ActivationRelay` activator (PN 1.8.7): it yields activation to the running UI and exits, forwarding no URL). App renders from readers immediately. Registration reconciliation runs before any acquisition (PN 1.2.3; it replaces an agent of another build first). Per account: `LOCK_NB` on `owner.lock` fails, so it posts `yieldRequested(account)` and waits on the lock in a dedicated thread. The yielding owner cancels an idle long poll at once (which acknowledges nothing), but never abandons a `/sync` request sent with `TimeoutProfile.computed` or one that is receiving bytes: it finishes that response (server compute, download, every segment, final position) and then releases; meanwhile the app works as a reader and its commands are imported by the finishing owner (ES 1.3.7; attack R2-PERFORMANCE-03). Either way it finishes the segment in flight and any in-flight token refresh (EI 1.10, at most 5 s), runs one last reconciler pass (at most 1 s, 3.6), lets EI's lease-scoped `CustodyMirror` finish its in-flight Keychain watermark write (EI 1.7), tears down owner components, closes the writer (releasing the lock) and returns to `observing(.lowerPriority)`. The app acquires and syncs from the stored position. |
-| Agent does not yield | Escalation counts awake time (`SuspendingClock`, so a sleep in between never triggers it) since the yielding owner's last liveness (a response byte or a commit, 6.4), not since the request; the threshold is twice the in-flight request's current deadline (first-byte or idle, ES 1.2.1), and 10 s when no request is in flight. Past it, the app reads the holder record (pid, role `agent`, build, instance id) and confirms with it and `NSRunningApplication` that the pid runs this bundle's executable with activation policy `.prohibited`, the headless role (PN 1.2.4, 1.3.3; F24 records the wave-0 check that `NSRunningApplication` resolves the headless role), and sends `SIGTERM`. The agent's signal source (dedicated queue) requests a stop and calls `_exit(0)` after 5 s regardless. The kernel releases the lock; launchd restarts the agent, which sees `app.lock` held and observes. A stopped (`SIGSTOP`) agent handles `SIGTERM` only when continued, so it keeps ownership while stopped: no timeout ever transfers ownership from a live holder (C11). |
+| App launches, agent owns | The app role of the same executable takes `app.lock` (`LOCK_EX`, retried for 500 ms because the agent probes it with `LOCK_SH`; still failing means a duplicate launch or an `ActivationRelay` activator (PN 1.8.7): it yields activation to the running UI and exits, forwarding no URL). App renders from readers immediately. Registration reconciliation runs before any acquisition (PN 1.2.3; it replaces an agent of another build first). Per account: `LOCK_NB` on `owner.lock` fails, so it posts `yieldRequested(account)` and waits on the lock in a dedicated thread. The yielding owner cancels at once every `/sync` request that has received no response byte, whatever its timeout profile (an idle long poll, or a computed request still waiting): nothing yet proves that the server is working or that the connection is alive, and a cancelled request acknowledges nothing; the app's own first request starts a fresh compute, which costs at most the compute time already spent, because the server drops an abandoned request's work with its connection (attacks R3-PERFORMANCE-01, R3-PERFORMANCE-10). A response that is receiving bytes it finishes (download, every segment, final position) and then releases, because its server compute is already paid (attack R2-PERFORMANCE-03); meanwhile the app works as a reader and its commands are imported by the finishing owner (ES 1.3.7). Either way it finishes the segment in flight and any in-flight token refresh (EI 1.10, at most 5 s), runs one last reconciler pass (at most 1 s, 3.6), lets EI's lease-scoped `CustodyMirror` finish its in-flight Keychain watermark write (EI 1.7), tears down owner components, closes the writer (releasing the lock) and returns to `observing(.lowerPriority)`. The app acquires and syncs from the stored position. |
+| Agent does not yield | Escalation counts awake time (`SuspendingClock`, so a sleep in between never triggers it) since the yielding owner's last liveness (a response byte or a commit, 6.4), not since the request; the threshold is twice the idle deadline (2 × 60 s, ES 1.2.1) while it finishes a response that is receiving bytes, and 10 s otherwise (a yielding owner keeps no request that has received no byte). Past it, the app reads the holder record (pid, role `agent`, build, instance id) and confirms with it and `NSRunningApplication` that the pid runs this bundle's executable with activation policy `.prohibited`, the headless role (PN 1.2.4, 1.3.3; F24 records the wave-0 check that `NSRunningApplication` resolves the headless role), and sends `SIGTERM`. The agent's signal source (dedicated queue) requests a stop and calls `_exit(0)` after 5 s regardless. The kernel releases the lock; launchd restarts the agent, which sees `app.lock` held and observes. A stopped (`SIGSTOP`) agent handles `SIGTERM` only when continued, so it keeps ownership while stopped: no timeout ever transfers ownership from a live holder (C11). |
 | App quits | `applicationShouldTerminate`: the quit sheet when background delivery is unavailable (PN 1.10.4); yield every account (`terminating`): the yielding owner runs one last reconciler pass (at most 1 s) before closing the writer, and nothing about notifications is transferred (3.6, PN 1.8.5); then exit; the agent's blocked `flock(app.lock, LOCK_SH)` returns. |
 | App crashes or is killed | The kernel releases `app.lock` and every `owner.lock`. Uncommitted work rolls back (B6). |
-| Agent standby | A dedicated thread blocks in `flock(app.lock, LOCK_SH)` (zero CPU), releases it at once, takes each `owner.lock` (blocking), re-checks `flock(app.lock, LOCK_SH \| LOCK_NB)`; if an app started meanwhile, it releases and goes back to standby. At every segment boundary while owning it repeats the non-blocking check, so a lost `yieldRequested` costs at most one segment. |
-| Acquisition guard and logout wipe (any role) | After `owner.lock` is held and before the writer is constructed, the coordinator re-reads the account's registry stage and releases the lock unless the stage is `active` or `softLoggedOut`, so a thread that blocked before `stoppingOwners` never becomes owner of a logging-out account. The logout journal's wipe obtains its lease through the coordinator (`acquireForWipe`), which consumes the process's own lease when it owns the account and otherwise asks the holder to yield (`loggingOut`); the wipe never opens `owner.lock` a second time in the same process (F1; EI 1.11, attack R2-INTEGRITY-13). |
+| Agent standby | A dedicated thread blocks in `flock(app.lock, LOCK_SH)` (zero CPU), releases it at once, takes each `owner.lock` (blocking), re-checks `flock(app.lock, LOCK_SH \| LOCK_NB)`; if an app started meanwhile, it releases and goes back to standby. While owning it repeats the non-blocking check before every request and at every segment boundary, and a positive check is handled exactly like `yieldRequested` (a request without a byte is cancelled, a response receiving bytes is finished), so a lost `yieldRequested` costs at most the request or response in flight (the escalation row bounds it), never a server compute the app then waits for twice. |
+| Acquisition guard and logout wipe (any role) | After `owner.lock` is held and before the writer is constructed, the coordinator re-reads the account's registry stage and releases the lock unless the stage is `active` or `softLoggedOut`, so a thread that blocked before `stoppingOwners` never becomes owner of a logging-out account. At `stoppingOwners` every owner of the account yields with `YieldReason.loggingOut` on the `accountsChanged` that carries the stage: it cancels its `/sync` work at once, runs no reconciler last pass, lets `CustodyMirror` finish and releases the lock, which the re-check keeps from being taken again. The logout journal's wipe obtains its lease through the coordinator (`acquireForWipe`), which consumes the process's own lease when it still owns the account and otherwise asks the holder to yield (`loggingOut`); the wipe never opens `owner.lock` a second time in the same process (F1; EI 1.11, attack R2-INTEGRITY-13). Under that lease the journal removes the account's delivered notifications (PN `NotificationWipe.removeDelivered(account:)`, no store write) and only then deletes the directory, so no owner exists to present after the removal (EI 1.11, attack R3-NOTIFICATIONS-10). |
 | Agent crashes | launchd restarts it; the kernel released its locks. |
 | Fenced writer | The process stops all owner components for that account, logs `fault` with both generations, and re-enters `observing`. |
 | Sleep / wake | Ownership is unchanged; the owner cancels the idle long poll on sleep and restarts it on wake (PN 1.3.6). |
@@ -1473,8 +1559,11 @@ the other role added before a handover. Delivery choreography, dismissal
 tracking and health notices are PN's design (PN 1.8); the backbone fixes only:
 presentation decisions are projection rows committed with their inputs (2.3),
 the reconciler acts only on rows of the same store and keeps no cursor over
-another file (2.5), and a yielding owner runs one last pass before its writer
-closes (3.3).
+another file (2.5), a yielding owner runs one last pass before its writer
+closes, except when it yields with `YieldReason.loggingOut`, whose
+notifications are only removed (PN 1.3.2, 1.8.5); and the reconciler is the
+only component that adds: ring re-alerts are ledger decisions it adds after
+reading the delivered list (PN 1.8.3, 1.9).
 
 ### 3.7 Time
 
@@ -1595,11 +1684,12 @@ CREATE TABLE command (
 CREATE TABLE intent (
   intent_id        BLOB    PRIMARY KEY,
   kind             TEXT    NOT NULL,         -- IntentKindID raw value
-  idempotency_key  BLOB    NOT NULL UNIQUE,  -- kind-scoped natural key (4.5)
+  idempotency_key  BLOB    NOT NULL,         -- kind-scoped natural key (4.5); unique among live rows (index below)
   lane             TEXT,                     -- LaneKey encoding, NULL for independent
   lane_seq         INTEGER,                  -- order inside the lane
   state            INTEGER NOT NULL,         -- IntentState code
   step             TEXT    NOT NULL,         -- current Step raw value
+  payload_version  INTEGER NOT NULL,         -- version of the kind's payload and step encoding (attack R3-INTEGRITY-10)
   payload          BLOB    NOT NULL,         -- sealed; includes prepared request bytes and txn IDs
   attempts         INTEGER NOT NULL,         -- attempts of the current step
   last_failure     TEXT,                     -- FailureClass case name; NULL before any failure
@@ -1620,6 +1710,7 @@ CREATE TABLE intent_dependency (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX intent_runnable ON intent (state, lane, lane_seq);
+CREATE UNIQUE INDEX intent_live_key ON intent (idempotency_key) WHERE state NOT IN (5, 6);
 ```
 
 `IntentState` codes: 1 `pending`, 2 `awaitingObservation`, 3 `parked`,
@@ -1627,6 +1718,14 @@ CREATE INDEX intent_runnable ON intent (state, lane, lane_seq);
 transaction that records success unless the kind keeps them for display;
 failed and parked ones stay until the user acts (they are what "failed to
 send" and "needs your attention" render from).
+
+The idempotency key is unique only among rows that are not `failed` or
+`cancelled` (`intent_live_key`), so `INSERT ... ON CONFLICT DO NOTHING` still
+never queues the same live work twice, while a terminal row kept for display
+never blocks its successor: a failed repair, receipt or key share is followed
+by a new intent with the same key when its trigger fires again (attack
+R3-INTEGRITY-06). Exactly-once import of a command does not depend on the key
+at all; it rests on the `imported_command` tombstone below.
 
 ```sql
 -- account store, schema module "work": import tombstones (attack IC-10)
@@ -1660,10 +1759,18 @@ commands of other lanes and independent commands continue. The row is
 imported, in order, by the first owner whose build knows the kind (the new
 app, seconds later, after the registration reconciliation of PN 1.4). Its
 echo stays visible from the inbox row as "waiting". Nothing is parked, so
-nothing ever has to be unparked after an update. Intent rows of a kind this
-build does not know (created by a newer build of the other role) are treated
-the same way: the engine neither runs nor writes them, and a serial lane whose
-head is such a row waits in this build only.
+nothing ever has to be unparked after an update. Intent rows are treated the
+same way (attack R3-INTEGRITY-10): a row whose kind, step raw value or
+`payload_version` this build does not know (created or advanced by a newer
+build of the other role) is neither run nor written by this build, not even
+its attempt count; a serial lane whose head is such a row waits in this build
+only, an intent depending on one waits, and the first owner whose build knows
+the version continues it. A build writes the current version of a kind's
+payload and keeps the decoders of every version it can still meet, as for
+commands (fixtures of every released kind and version decode in CI, DC 5.6).
+Changing a kind's payload or steps therefore always bumps its
+`payload_version`, so an old agent never transmits a send without a gate the
+new payload added and never fails an intent it merely cannot decode.
 
 Echo: the submitting process renders the echo from the in-memory submission
 in the same frame as the user's action, with the command's `TransactionId` as
@@ -1948,13 +2055,21 @@ command submitted (any process, inbox commit, echo visible)
   waits for the room to exist in the store (C35, C50).
 - Freezing just in time: a `.local(.freezesRequest)` step runs only when the
   remote step it prepares can be issued at once (lane head, satisfied path, no
-  retry delay pending, dependencies done), and the remote step follows it
-  without waiting. So an item waiting offline or behind another item has no
-  frozen bytes and stays fully editable, and once bytes are frozen they are
-  treated as possibly delivered: whether an earlier attempt reached the server
-  is never known after a crash, restart or handover (nothing records it
-  in memory that survives), so no later change rewrites bytes bound to that
-  transaction ID.
+  retry delay pending, dependencies done, and every readiness condition the
+  kind checks among its prerequisites, such as a writable custody mirror for an
+  encrypted send, DC 12.4, EI 1.7), and the remote step follows it. So an item
+  waiting offline, behind another item or on a locked keychain has no frozen
+  bytes and stays fully editable, and once bytes are frozen they are treated
+  as possibly delivered: whether an earlier attempt reached the server is never
+  known after a crash, restart or handover (nothing records it in memory that
+  survives), so no later change rewrites bytes bound to that transaction ID.
+- Readiness waits are not parks (attack R3-INTEGRITY-11). A remote step may
+  first await a condition that resolves without the user (a satisfied path,
+  a credential generation change, `CustodyMirror.ensure(atLeast:)` for an
+  outbound crypto output, EI 1.7). Such a wait writes nothing, holds no
+  transaction, and is simply repeated by whichever owner resumes the step;
+  `park` is reserved for the `ParkReason` cases of 4.3, which wait for the user
+  or for repair.
 - Cancellation and edits: a cancel or edit command applies in place only while
   the intent has no committed bytes of a remote step (nothing can have left
   the process, whichever process owned it before). Once bytes are frozen, the
@@ -1975,7 +2090,7 @@ command submitted (any process, inbox commit, echo visible)
 | `POST /keys/upload` | Key IDs of generated keys, persisted before upload (EI). | Resend the same keys; "already exists" with identical content is success (C36). |
 | `POST /keys/claim` | None needed. | Retry allowed; results commit before use. |
 | Media `POST /create` then `PUT /upload/{server}/{mediaId}` | The `mxc` returned by `create`, persisted. | Resend the PUT to the same media ID; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means already uploaded. |
-| Local deduplication | `intent.idempotency_key` (kind-scoped natural key, e.g. hash of kind, Megolm session, recipient device, index) and `command_id`. | `ON CONFLICT DO NOTHING`: the same work is never queued twice. |
+| Local deduplication | `intent.idempotency_key` (kind-scoped natural key, e.g. hash of kind, Megolm session, recipient device, index) and `command_id`. | `ON CONFLICT DO NOTHING` against `intent_live_key` (4.2): the same live work is never queued twice, and a failed or cancelled row never blocks a successor. |
 
 ### 4.6 The central retry policy
 
@@ -2348,7 +2463,14 @@ loop fails silently (Law 15).
   presentation reconciler, deferred drains, watchdog) is a `SupervisedLoop` child of
   `AccountRuntime`. A loop cannot end without a typed `LoopExit`; the
   supervisor (PN) restarts `.failed` exits with `RetryPolicy` backoff
-  (`mustSucceed` profile), persists no failure state across restarts, and
+  (`mustSucceed` profile), persists no failure state across loop restarts
+  (the one persisted count is across process deaths: a process that dies on
+  every attempt at the same response resets every in-memory supervisor, so PN
+  counts consecutive agent process deaths while owning at one sync position
+  without a committed final segment, in `agent.sqlite`, a count and never an
+  instant; after three it raises the delivery problem `catchUpKeepsFailing`
+  and stops acquiring that account until the position or the build changes,
+  PN 1.10.2, attack R3-PERFORMANCE-08), and
   publishes liveness that the watchdog (PN) compares with each loop's
   expectation (C2, C16, C52). For sync, progress is the latest of: a committed
   segment, a completed request, or response bytes received (the coordinator
@@ -2384,8 +2506,8 @@ In the headless role every run-loop callback runs inside an `autoreleasepool`,
 because that run loop rarely turns and drains no pool of its own: timer
 firings, signal handlers, distributed notifications, safety passes,
 `notificationSettings()` and `deliveredNotifications()` calls, reconciler
-passes and ring re-alerts, not only batches (PN 1.2.4; attack
-R2-PERFORMANCE-08).
+passes and `LedgerDeadlines` firings (ring re-alert decisions included), not
+only batches (PN 1.2.4, section 6 B27; attack R2-PERFORMANCE-08).
 
 ### 6.5 Sendable boundaries
 
@@ -2687,7 +2809,7 @@ part.
 | 17 Do not trust server counts or push decisions | Counts and the ledger are local projections (2.3); server counts stored as hints only. | DC, PN. |
 | 18 Platform; one code path per concern | One owner per concern (1.1): one HTTP client, one media URL builder, one renderer, one push evaluator, one encryption decision, one secret store, one log facade. | All. |
 | 19 Serialize per room; cancel stale work | Single writer; `room_epoch` and target checks; room lanes (6.3). | DC. |
-| 20 Every resource has an owner | 6.4; byte-capped caches (3.5); agent idle rule (9.1: only the long poll and the 5-minute safety pass wake it). | PN: agent budgets. |
+| 20 Every resource has an owner | 6.4; byte-capped caches (3.5); agent idle rule (9.1: only the long poll, the 5-minute safety pass and the access-token refresh schedule wake it). | PN: agent budgets. |
 | 21 Coalesce ephemeral and bulk data | Change subscriptions; ephemeral latest-value maps; chunked jobs (6.6). | DC, ES. |
 | 22 Budgets enforced by tests | Cross-cutting budgets below; `FabricBench` gate (10% regression fails). | Owners: their budgets. |
 | 23 Observability without secrets | 7: categories, correlation, unloggable types, audit test. | All. |
@@ -2696,7 +2818,11 @@ part.
 Budgets: this table is the single source (attack P18). Subsystem documents
 repeat a budget only by reference or tighten it; a number that differs from
 this table is a defect. Each row fails the build when missed or regressed by
-more than 10% against the committed baseline (Law 22).
+more than 10% against the committed baseline (Law 22), except the two rows
+marked *reported* (B18, B19): they are the measurements the owner's
+sliding-sync decision depends on, so a miss is reported to the owner with the
+measured value, never fails the build, never holds a work package's Done
+(PLAN W13.1) and is never tuned away (attack R3-PERFORMANCE-05).
 
 | Budget | Value | Measured by |
 |--------|-------|-------------|
@@ -2710,21 +2836,21 @@ more than 10% against the committed baseline (Law 22).
 | Event at tuwunel to `presenter.add` (the owner posts, always one process) | p95 500 ms | PN system tests |
 | Receipt from another device to `presenter.remove` | p95 700 ms | PN system tests |
 | Call invite with key present to ring `add` | p95 1 s; key delayed by d: d + 1 s | PN system tests |
-| App launch to `owning`, agent responsive / app quit or crash to the agent's first committed segment | p95 300 ms / p95 1 s | PN system tests |
+| App launch to `owning`, agent responsive / app quit or crash to the agent's first committed segment | p95 300 ms when the agent has no response receiving bytes (a request without a byte is cancelled at the yield, 3.3); otherwise the completion of that response plus 300 ms / p95 1 s | PN system tests, A22 |
 | Agent idle CPU | under 0.1% over 10 minutes | PN S28 |
 | Agent physical footprint | under 40 MB at every hourly sample of a soak with 1,000 rooms, 1,000,000 processed events, 200 handovers and one 50 MB catch-up response; least-squares slope over the second half under 1 MB per 100,000 events | PN S28 (`footprint -j`) |
-| Agent footprint over time without events | under 40 MB at every per-minute sample of the accelerated idle soak; growth under 2 KB per 1,000 safety passes and per 1,000 empty polls | PN S28b |
+| Agent footprint over time without events | under 40 MB at every per-minute sample of the accelerated idle soak; growth under 1 MB per hour of the soak (well above the 16 KB page quantum and allocator noise, far below the leak class of about 120 MB per hour it exists to catch) | PN S28b: the bundled `Fabric` executable in its agent role, started by launchd, with the real `UserNotificationPresenter` (attack R3-PERFORMANCE-02) |
 | Headless role of the bundled executable | dirty memory attributed to WebRTC and UI frameworks under 3 MB; idle footprint under 25 MB | PN P7 |
-| Agent idle wakeups | one long poll per owned account per poll period and one safety pass per 5 minutes; no other timer (the projection audit and search verification are app-only; compaction and backup upload are triggered by commit counts and new sessions, never by time) | PN S28 with a counting proxy |
+| Agent idle wakeups | one long poll per owned account per poll period, one safety pass per 5 minutes, and per account the access-token refresh at EI 1.10's schedule (`refresh_due_at`, at most once per half token lifetime: a 5-minute OAuth token costs one refresh every 2.5 minutes, a non-expiring token none); no other timer (the projection audit and search verification are app-only; compaction and backup upload are triggered by commit counts and new sessions, never by time) | PN S28 with a counting proxy |
 | App physical footprint, 1,000 rooms, 100,000 cached events, one room open, idle | under 200 MB | ES B13 |
 | Timeline window | at most 400 materialised items, pages of 100 (DC 7.8 and ES 1.8.5 agree) | DC, ES tests |
 | Room switch warm / cold (100,000-event room) | p95 16 ms / p95 60 ms | ES B2, B3 |
 | Message search first page, 1,000,000 indexed events, account-wide and scoped to one quiet room with a term common in the account | 100 ms each | DC 17 (`search.firstPage`, `search.roomScopedCommonTerm`) |
 | Store size per event, search excluded / search index per event | at most 3× raw bytes / about 390 B (400 MB per million events, attack X3) | DC storage report |
 | Store budget | 4 GB default, encrypted and unencrypted history evictable alike; per-event residue of evicted events bounded (DC 16) | DC `simulatedYearStaysUnderBudget` at 50,000 encrypted events a day with eviction on |
-| Computed `/sync` (skeleton, `timeout=0`, bootstrap chunk) first-byte deadline | 120 s, doubling per consecutive first-byte timeout up to 15 minutes; idle 60 s once bytes flow | ES 1.2.1; DC `slowFirstByteSkeletonCompletes` |
-| First sign-in to a large account (seeded tuwunel: 3,000 rooms, 200 encrypted rooms of 300 members) | first 60 rooms rendered p95 < 10 s after the token; store initialized < 120 s; no main-thread interval > 50 ms. The measurement the owner's sliding-sync decision depends on: a miss is reported to the owner, never tuned away (scenario in ES 1.10) | ES B18 `app.firstSyncLargeAccount` |
-| Wake to live after 48 h asleep on that account (20,000 events in 1,500 rooms) | a message sent 30 s after wake notified p95 within 30 s of sending; a call invite sent then rings with >= 20 s of its 60 s lifetime left. The measurement the owner's sliding-sync decision depends on: a miss is reported to the owner, never tuned away (scenario in ES 1.10) | ES B19 `system.wakeToLiveLargeAccount` |
+| Computed `/sync` (skeleton, `timeout=0`, bootstrap chunk) first-byte deadline | 120 s, doubling per consecutive first-byte timeout up to 15 minutes; idle 60 s once bytes flow. A long poll repeated after a first-byte timeout gets its server timeout + 120 s × 2^(attempt − 1), capped at 15 minutes (`TimeoutProfile.longPoll(serverTimeout:attempt:)`), but stays a long poll for epochs, yields and health (DC 6.3, ES 1.2.1) | ES 1.2.1; DC `slowFirstByteSkeletonCompletes`, `longPollFirstByteTimeoutEscalatesDeadline` |
+| *Reported:* first sign-in to a large account (seeded tuwunel: 3,000 rooms, 200 encrypted rooms of 300 members) | first 60 rooms rendered p95 < 10 s after the token; store initialized < 120 s; no main-thread interval > 50 ms (only this last clause fails the build). The first rooms render only after the server computed and Fabric downloaded and indexed the whole skeleton (the reader is two-pass, 2.1), so this row measures server compute plus transfer; rendering per committed segment shortens only the apply phase (DC 6.5). Scenario in ES 1.10 | ES B18 `app.firstSyncLargeAccount` |
+| *Reported:* wake to live after 48 h asleep on that account (20,000 events in 1,500 rooms) | a message sent 30 s after wake notified p95 within 30 s of sending; a call invite sent then rings with >= 20 s of its 60 s lifetime left (scenario in ES 1.10) | ES B19 `system.wakeToLiveLargeAccount` |
 
 ### 9.2 Critical failure modes closed by the backbone
 
@@ -2747,7 +2873,7 @@ more than 10% against the committed baseline (Law 22).
 | C63 Secrets in logs | Wrapper types are not loggable (compile error, F14); reveal allowlist; audit test. | Element redacted `Debug` output per type after leaks. Here a leak does not compile. | A17 |
 | C105 Locale-sensitive protocol strings | Byte identity; forbidden locale APIs outside UI; locale-run test. | Element fixed per bug. | A18 |
 | C46 Spec-optional fields | Spec-derived optionality; spec-minimum proxy profile. | Element developed against Synapse only. | A13 |
-| C2, C16, C52 Sync stops or stalls silently | Loops end only with a typed `LoopExit`; the supervisor restarts failures and persists no failure state; liveness (commits, completed requests, received bytes) is published and watched (6.4); first-byte deadlines include server compute time for computed requests (ES 1.2.1). | Element patched each incident; no client had a watchdog, and timeouts measured total duration. Here an unsupervised loop has no place to run, and the watchdog cannot cut a response that is still arriving. | A21, A24 |
+| C2, C16, C52 Sync stops or stalls silently | Loops end only with a typed `LoopExit`; the supervisor restarts failures and persists no failure state across loop restarts, while a crash loop across process deaths is counted by PN in `agent.sqlite` and surfaced (6.4); liveness (commits, completed requests, received bytes) is published and watched (6.4); first-byte deadlines include server compute time for computed requests (ES 1.2.1). | Element patched each incident; no client had a watchdog, and timeouts measured total duration. Here an unsupervised loop has no place to run, and the watchdog cannot cut a response that is still arriving. | A21, A24 |
 | C33, C91 Media sends outside the queue | Upload stages are steps of the room-send intent in the room lane; staged files are committed before import; inactivity timeouts only (4.3, 4.7). | Element's uploads were owned by views and timed out by total duration. | A11, A15 |
 | C34 Encrypted pending events coupled to crypto | Payload keeps plaintext; encryption is a local step at transmit time by the owner; ciphertext and txn ID commit before the remote step (4.4). | Element encrypted before durable send in several processes. | A12 |
 | C35, C50 Read-after-write | `observation` verification and `IntentHandle`: dependent work waits until the store shows the effect (4.3, 4.4). | Element assumed the server had echoed the effect. | A19 |
@@ -2766,7 +2892,7 @@ more than 10% against the committed baseline (Law 22).
 
 | Subsystem | Owns | Designs (beyond this backbone) |
 |-----------|------|-------------------------------|
-| process-and-notifications (PN) | FabricPush, FabricNotify, FabricRuntime, FabricPlatform, FabricAgent (library), the `Fabric` executable (role dispatch), FabricHost, `scripts/bundle.sh`, `FabricTestHarness/Peers/PN/` | Process lifecycle and the two roles of the one executable, agent registration verified by liveness, handover choreography within 3.3, the notification ledger (horizon eligibility, arrival classification, catch-up policy, focus suppression, withdrawal, rings), the poster (the owner's presentation reconciler, dismissal tracking), delivery health and the watchdog, the receipt gate and `ReadEvidence`, startup state machine, sleep/wake/network handling, log export implementation, agent budgets. |
+| process-and-notifications (PN) | FabricPush, FabricNotify, FabricRuntime, FabricPlatform, FabricAgentRole (library), the `Fabric` executable (role dispatch of 1.4.1), FabricHost, FabricPlatformProbe, `scripts/bundle.sh`, `FabricTestHarness/Peers/PN/` | Process lifecycle and the two roles of the one executable, agent registration verified by liveness, handover choreography within 3.3, the notification ledger (horizon eligibility, arrival classification, catch-up policy, focus suppression, withdrawal, rings), the poster (the owner's presentation reconciler, dismissal tracking), delivery health and the watchdog, the receipt gate and `ReadEvidence`, startup state machine, sleep/wake/network handling, log export implementation, agent budgets. |
 | data-core (DC) | FabricJSON, FabricSQLite, FabricCore, FabricProtocol (except `Crypto/`), FabricStore, FabricWork, FabricSync, FabricSearch, FabricTestHarness core, FabricBench, `scripts/lint.sh` | Store schema of sync data, sync engine (segmented application, observation windows), normalisation, timeline and gaps, room state and membership completeness, summaries, receipts and unread counts, relations, outgoing room events and media upload steps, notification gap fill, shared-document editor, per-room repair, search index and queries, migrations, eviction, test-harness core. |
 | e2ee-and-identity (EI) | FabricCrypto, FabricE2EE, FabricAccount, FabricProtocol/`Crypto/`, `FabricTestHarness/Peers/EI/` | Crypto protocols and state, key distribution, decryption and undecryptable index, verification, cross-signing, SSSS, backup, trust policy, credentials and refresh, login and logout, Keychain custody of the sealing key and its availability to the agent role without any approval under the Apple Development signature both roles share (one executable, F23), store identity binding, rollback and copy detection (host UUID, custody watermark mirrored into the Keychain item, boot-session containment, server marker). |
 | edge-and-surface (ES) | FabricAPI, FabricNet, FabricRichText, FabricStrings, FabricTextLayout, FabricMedia, FabricVoIP, FabricCallMedia, FabricPresentation, FabricUI, FabricAppRole, WebRTC, `scripts/fetch-webrtc.sh`, `scripts/bundle-app.sh`, `scripts/test.sh`, `FabricTestHarness/{Calls,Auth,Media}/` | Endpoints, transport and coordinator, media repository, calls (signalling and WebRTC media), rendering, composer and input methods, accessibility, all UI including search, settings, verification and health banners, attention publication, localisation, the test runner and the call, auth and media harness parts. |
@@ -2782,7 +2908,7 @@ more than 10% against the committed baseline (Law 22).
 | `RequestSender`, `TransferSender`, `NetworkFailure`, `Endpoint`s, media URL builder | FabricAPI (ES) | FabricNet (ES) | DC, EI, ES (PN's work reaches the network only through other owners' intents) | coordinator actor |
 | `CredentialSource` | FabricAPI (ES) | FabricAccount (EI) | FabricNet | actor |
 | `SealingKeyProvider` | FabricStore (DC) | FabricAccount (EI) | FabricStore | actor |
-| `CryptoIngest` (to-device, key metadata, membership changes, room decryption inside the batch), `DecryptionService.eventRedacted` | FabricE2EE (EI) | EI | FabricSync (DC) | inside the writer transaction |
+| `CryptoIngest` (to-device, key metadata, membership changes, room decryption inside the batch, continuity loss), `DecryptionService.eventRedacted` | FabricE2EE (EI) | EI | FabricSync (DC) | inside the writer transaction |
 | `DecryptionService.preDecrypt` (snapshot, version-checked) | FabricE2EE (EI) | EI | FabricSync prepare stage | `@concurrent` |
 | `EncryptionService` (`decide`, `prepareShares` returning the session reference and share dependencies, `encrypt(prepared:)` that never rotates) | FabricE2EE (EI) | EI | FabricSync send kinds, FabricVoIP via DC sends | inside transactions |
 | `RoomFactsSource` (recipients with completeness, encryption state, history visibility, membership at an event, own membership and inviter) | FabricE2EE (EI) | FabricSync (DC) | EI recipient computation | inside transactions |
@@ -2795,7 +2921,9 @@ more than 10% against the committed baseline (Law 22).
 | `SyncBatchKind`, `ObservationWindow`, `PaginationPurpose` | FabricCore | FabricSync's engine and pagination controller | ledger classification | value |
 | `LedgerReadModel` (placements after the horizon, read positions, labels, gaps) | FabricSync (DC) | DC | PN ledger | inside the writer transaction |
 | `ReadPosition` (the one effective-read-position function) | FabricSync (DC) | DC | DC counts, PN ledger | pure over a transaction |
+| `GapFillWorkSource` (the notification gap fill's current gap and priority, looked up by the intent's own ID) | FabricSync (DC) | PN over `notify_gap_work` | DC `sync.notificationGapFill` (DC 7.4) | over a reader snapshot or inside the writer transaction |
 | `IdentityGate`, `StoreCustody` | FabricE2EE, FabricAccount (EI) | EI | PN ownership coordinator | writer, async |
+| `WipeLeaseProvider`, `NotificationWiping` | FabricAccount (EI) | PN: `OwnershipCoordinator.acquireForWipe`; FabricRuntime's adapter over FabricNotify's `NotificationWipe.removeDelivered(account:)` | EI `RegistryJournalRunner` (`wipingLocal`) | async |
 | `NotificationRelevance` | FabricNotify (PN) | PN | EI re-decryption priority | inside transactions |
 | `OutgoingMediaReader` | FabricMedia (ES) | DC | ES media repository | readers |
 | `OwnershipState`, `AccountHealth`, `DeliveryHealth`, `StorageHealth` | FabricRuntime, FabricNotify, FabricStore | PN, DC | FabricPresentation (banners), poster (notices) | published values |
@@ -2814,7 +2942,7 @@ intent kinds and command handlers (4.7), deferred drains with their
 prefetch, bootstrap, the projection audit and search verification so the
 agent stays light), and the protocol implementations. The app role
 (`FabricAppRole`) adds FabricMedia, FabricCallMedia and the UI; the agent role
-(`FabricAgent`) adds nothing, and cannot name any of them (G3).
+(`FabricAgentRole`) adds nothing, and cannot name any of them (G3).
 
 ### 10.4 Commands each subsystem defines
 
@@ -2856,24 +2984,26 @@ Owners implement them in the listed targets.
 | A11 | `commandsSurviveKillBeforeImport` | FabricSystemTests | tuwunel, nio | Submit 3 sends while the agent owns; kill the app before import; launch: all 3 delivered once, in order, with their original transaction IDs. |
 | A12 | `ciphertextCommittedBeforeRelease` | FabricInteropTests | tuwunel, nio, vodozemac | Kill after the ratchet advance commits and before the PUT; restart: identical ciphertext and txn ID resent; nio decrypts; no duplicate (session, index). |
 | A13 | `poisonItemsDoNotBlockBatchOrRoom` | FabricIntegrationTests | tuwunel, fault proxy | Inject a 300-byte user ID, an event without `type`, a lone surrogate, power levels `users: "nope"`, an unknown join rule: all other events commit, the room renders, the position advances; the spec-minimum profile passes the suite. |
-| A14 | `failingRoomIsQuarantinedAndRepaired` | FabricIntegrationTests | tuwunel, nio | A test hook throws in one room's ingest of a batch carrying a nio mention after the user read up to the previous event on a second nio-driven device: other rooms commit; the room's live end is sealed behind a `quarantined` gap; the next non-limited batch is appended after that gap, never contiguously; the gap fill places the quarantined events before the newer ones in `/messages` order, the mention is notified once and the events read elsewhere are not; with the hook left armed for every batch the room keeps exactly one `quarantine` row and one `quarantine_item` per key; after the hook is removed the repair intent restores the room to equal `/state` and `/messages` and deletes its quarantine rows. |
+| A14 | `failingRoomIsQuarantinedAndRepaired` | FabricIntegrationTests | tuwunel, nio | A test hook throws in one room's ingest of a batch carrying a nio mention after the user read up to the previous event on a second nio-driven device: other rooms commit; the room's live end is sealed behind a `quarantined` gap; the next non-limited batch is appended after that gap, never contiguously; the gap fill places the quarantined events before the newer ones in `/messages` order, the mention is notified once and the events read elsewhere are not; a variant whose gap fill runs before any later batch for the room places every event of the quarantined batch (limited and not limited), and a variant whose quarantined delta itself carries the second device's `m.read` notifies none of the events it covers (attacks R3-INTEGRITY-01, R3-INTEGRITY-03); with the hook left armed for every batch the room keeps exactly one `quarantine` row, and `quarantine_item` rows (one per key) exist only when the hook also throws while the residue is applied; after the hook is removed the repair intent restores the room's state to equal `/state` and deletes its quarantine rows, and the room's timeline equals `/messages` once its gaps are filled (repair never touches the timeline, DC 6.9). |
 | A15 | `sendResumesWithSameTransactionId` | FabricIntegrationTests | tuwunel, fault proxy | Proxy forwards the `/send` and drops the response; retry after restart produces exactly one event. |
 | A16 | `rateLimitPausesOperationAndHonoursRetryAfter` | FabricIntegrationTests | tuwunel (media limiter), fault proxy (HTML 429) | No request of the paused operation before `Retry-After`; other operations, including other operations of the same rate class, continue; idle 10 minutes shows only long polls. |
 | A17 | `secretsAndUserTextNeverReachLogs` | FabricSystemTests + `scripts/check-unloggable.sh` | tuwunel, nio | 7.6 audit run finds no secret or marker body; the control canary is found; every wrapper fails to compile in a logger; a 5,000-event undecryptable backlog writes at most 20 persisted (`notice` or above) lines (7.1). |
 | A18 | `requestsAreLocaleIndependent` | FabricInteropTests | tuwunel, nio, fault proxy | Under `tr_TR`, `ar_EG`, `fa_IR` every request is byte-identical to the `en_US_POSIX` run. |
 | A19 | `createRoomOutcomeUnknownIsVerifiedBeforeRetry` | FabricIntegrationTests | tuwunel, fault proxy | The `createRoom` response is dropped; Fabric finds the room by its idempotency key and creates no second room. |
-| A20 | `manifestRejectsLayeringAndAgentClosureViolations` | `scripts/lint.sh` | SwiftPM | Scratch copies of the manifest with an upward edge, with FabricUI added to the `FabricAgent` library's dependencies, and with a fourth dependency on the `Fabric` executable each fail evaluation (F11); a `main.swift` that differs from the dispatch template by one statement fails L15. |
+| A20 | `manifestRejectsLayeringAndAgentClosureViolations` | `scripts/lint.sh` | SwiftPM | Scratch copies of the manifest with an upward edge, with FabricUI added to the `FabricAgentRole` library's dependencies, and with a third dependency on the `Fabric` executable each fail evaluation (F11); a `main.swift` that differs from the dispatch template of 1.4.1 by one statement fails L15. |
 | A21 | `supervisorRestartsStalledSyncAndReportsIt` | FabricSystemTests | tuwunel, nio, fault proxy | The proxy black-holes the long poll for 10 minutes, then returns 500, HTML 429 and malformed JSON: the loop restarts after twice the deadline, health shows the stall, and nio's next message arrives within two polls after the fault clears. |
-| A22 | `largeCatchUpIsAppliedInBoundedSegmentsAndResumesAfterKill` | FabricSystemTests | tuwunel, nio, fault proxy | 1,500 rooms × 20 events and 3,000 to-device keys queued while the host is stopped, plus a join (by a nio-driven second device of the user) whose response the proxy inflates to 40,000 member events and a bootstrap chunk inflated to five 5,000-member encrypted rooms (synthetic members: a weaker oracle for server behaviour, exact for Fabric's bounds); the proxy reorders the body so `rooms` precedes `to_device` and `account_data`, and the batch carries a push-rule change that mutes one room. On resume in the agent role: every transaction is under 200 ms, the agent's footprint stays under 40 MB, the muted room's events are evaluated under the new rule and the keys of the same response decrypt before their rooms are applied, a kill after segment k of n and between two state parts re-applies without duplicate decryption, placement or presentation, the position advances only with the final segment, and an app launch during the 40,000-member join reaches `owning` within the 9.1 budget. |
+| A22 | `largeCatchUpIsAppliedInBoundedSegmentsAndResumesAfterKill` | FabricSystemTests | tuwunel, nio, fault proxy | 1,500 rooms × 20 events and 3,000 to-device keys queued while the host is stopped, plus a join (by a nio-driven second device of the user) whose response the proxy inflates to 40,000 member events and a bootstrap chunk inflated to five 5,000-member encrypted rooms (synthetic members: a weaker oracle for server behaviour, exact for Fabric's bounds); the proxy reorders the body so `rooms` precedes `to_device` and `account_data`, and the batch carries a push-rule change that mutes one room. On resume in the agent role: every transaction is under 200 ms, the agent's footprint stays under 40 MB, the muted room's events are evaluated under the new rule and the keys of the same response decrypt before their rooms are applied, a kill after segment k of n and between two state parts re-applies without duplicate decryption, placement or presentation, the position advances only with the final segment, and an app launch during the 40,000-member join reaches `owning` within the conditional 9.1 budget: 300 ms when the join's response has received no byte yet (the agent cancels it at the yield and the app requests it itself), otherwise that response's completion plus 300 ms. |
 | A23 | `echoAndPosterStayFastUnderParallelDiskLoad` | FabricBench | three `dd` writers (X2 load) | Submit to echo p95 16 ms; no reconciler add waits for a commit, and a reconciler pass with 20 adds stays within its PN 1.15 budget (only its record commit may take the loaded power-safe cost); account-store, inbox and registry writer connections report `synchronous=FULL`, `fullfsync=1`, `checkpoint_fullfsync=1`; agent and UI connections `synchronous=NORMAL`, `fullfsync=0`, `checkpoint_fullfsync=1` (store probe: weaker oracle). |
 | A24 | `flowingResponseIsNeverCutByFabric` | FabricIntegrationTests | tuwunel, fault proxy | Skeleton delayed 90 s to first byte then 5 MB at 20 KB/s: no request cancelled or restarted by Fabric; the store reaches `initialized`; the watchdog reports progress, not a stall. |
 | A25 | `reimportAfterSucceededIntentCreatesNothing` | FabricSystemTests | tuwunel, fault proxy | Inbox delete fails after import; the send and a `createRoom` succeed and their intents are deleted; kill; relaunch: no second event, no second room, no stuck echo. |
 | A26 | `parkedAccountSecurityHeadNeverBlocksOutboundCrypto` | FabricSystemTests | tuwunel, nio | `account.deleteDevices` parked on UIA, quit, agent acquires after a reboot-simulated boot-session change: the identity gate confirms, an encrypted reply and an OTK upload complete; registration of a `.mayPark` kind on an automatic lane fails (L13). |
 | A27 | `sharedDocumentRetryNeverClobbersForeignEdit` | FabricIntegrationTests | tuwunel, nio, fault proxy | Drop the `m.direct` PUT response, edit the document from nio, restore after a kill: both entries survive; same for power levels and server ACL. |
-| A28 | `agentRoleOfTheSharedBinaryCreatesNoAppOnlyState` | FabricSystemTests (bundle variant in `gui`) | tuwunel, nio | The built `Fabric` executable started with `--role agent` (launched through launchd in the bundle variant) owns an account for 10 minutes of nio traffic: its physical footprint stays within the 9.1 agent budget; `heap` reports no instance of a class from WebRTC (`RTC*`), AVFoundation, AVKit, QuickLookUI, SwiftUI hosting or `NSWindow`/`NSView`; no thread carries a WebRTC, media or Core Animation render name; an unknown `--role` value exits with `EX_USAGE` and starts no UI. |
+| A28 | `agentRoleOfTheSharedBinaryCreatesNoAppOnlyState` | FabricSystemTests (bundle variant in `gui`) | tuwunel, nio | The built `Fabric` executable started with `--fabric-role=agent` (launched through launchd from the rendered plist in the bundle variant) owns an account for 10 minutes of nio traffic: its physical footprint stays within the 9.1 agent budget; `heap` reports no instance of a class from WebRTC (`RTC*`), AVFoundation, AVKit, QuickLookUI, SwiftUI hosting or `NSWindow`/`NSView`; no thread carries a WebRTC, media or Core Animation render name; started with `--role agent`, `--fabric-role agent` or `--fabric-role=Agent` it exits with `EX_USAGE`, logs one `fault` and starts no UI (1.4.1). |
 | A29 | `tornCrashSafeFilesAreRecreatedWithoutStoppingDelivery` | FabricSystemTests | tuwunel, nio, store damage | Byte flips in a closed `agent.sqlite` and `ui.sqlite` (and a WAL restart forced over unflushed pages): each is renamed aside and recreated; notifications continue with no loss and no re-alert of already shown ones (PN 1.8.4); the account store is byte-identical. |
-| A30 | `unknownCommandKindWaitsInInboxAndRunsAfterUpdate` | FabricSystemTests | tuwunel, nio | An older-build owner meets an inbox row of a kind it does not know in room R followed by a known send in R and a send in room S: the S send goes out, the R rows stay in the inbox in order with no tombstone; a newer-build owner imports and sends both R rows in order; an old-build agent's reply is accepted by the inbox and sent once by the new owner. |
+| A30 | `unknownCommandKindWaitsInInboxAndRunsAfterUpdate` | FabricSystemTests | tuwunel, nio | An older-build owner meets an inbox row of a kind it does not know in room R followed by a known send in R and a send in room S: the S send goes out, the R rows stay in the inbox in order with no tombstone; a newer-build owner imports and sends both R rows in order; an old-build agent's reply is accepted by the inbox and sent once by the new owner. Intent variant: a send intent whose `payload_version` the older build does not know is neither run nor written by it (its attempt count unchanged, its lane waiting) and is sent once by the newer owner (attack R3-INTEGRITY-10). |
 | A31 | `editAfterFrozenBytesBecomesReplacement` | FabricIntegrationTests | tuwunel, nio, fault proxy | The proxy forwards a send and drops the response; ownership moves; the user edits the item: the server holds the original once and an `m.replace` with the edit, nio shows the edited text; an item edited while waiting offline is sent once with the edited text and no `m.replace`. |
+| A32 | `roleDispatchSelectsOnlyByTheCanonicalArgument` | FabricCoreTests (unit) and `scripts/lint.sh` | `Packaging/agent.plist.template` | `LaunchRole.parse` returns `.agent` for the `ProgramArguments` array read from the checked-in plist template; `.app` for `[path]` and for `[path, "-NSDocumentRevisionsDebugMode", "YES"]`; and throws for `--role agent`, `--fabric-role agent` (two elements), `--fabric-role=Agent`, `--fabric-role=app`, a bare `agent`, and a repeated `--fabric-role=agent` (1.4.1; attacks R3-INTEGRITY-05, R3-NOTIFICATIONS-02). |
+| A33 | `yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse` | FabricSystemTests | 2 × FabricHost, tuwunel, fault proxy | Agent owns; (a) the proxy black-holes its long poll and, in a second run, delays a `timeout=0` response's first byte by 90 s: an app launch makes the agent cancel the request at once and the app owns within 300 ms; (b) the proxy throttles a flowing 5 MB response: the agent finishes it, the app owns within the response's completion plus 300 ms, and the server is asked for that `since` once (3.3; attacks R3-PERFORMANCE-01, R3-PERFORMANCE-10). |
 
 Weaker oracles: where no counterpart can observe a backbone property directly
 (the `fullfsync` flag on a commit, the absence of a main-thread stall), the

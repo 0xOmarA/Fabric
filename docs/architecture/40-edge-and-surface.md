@@ -221,9 +221,12 @@ package enum RateClass: Sendable, Hashable, CaseIterable {
 package enum TimeoutProfile: Sendable, Hashable {
     /// First byte and idle deadline 30 s; no total limit.
     case standard
-    /// Long poll that asks the server to wait: first-byte deadline is the server timeout plus 15 s (C52);
-    /// idle 60 s after the first byte; no total limit while bytes flow.
-    case longPoll(serverTimeout: Duration)
+    /// Long poll that asks the server to wait: first-byte deadline is the server timeout plus 15 s at
+    /// attempt 0 (C52), and the server timeout plus 120 s × 2^(attempt − 1), capped at 15 minutes, for the
+    /// repeat after `attempt` consecutive first-byte timeouts from the same `since` (DC 6.3 step 3); idle 60 s
+    /// after the first byte; no total limit while bytes flow. Only the deadline grows: for epochs, yields and
+    /// health a repeat is a long poll like any other (1.3.7).
+    case longPoll(serverTimeout: Duration, attempt: Int)
     /// A request that makes the server compute a large response (`/sync` with `timeout=0`, the skeleton,
     /// bootstrap chunks, `GET /state` of a large room): first-byte deadline 120 s × 2^attempt, capped at
     /// 15 minutes, where `attempt` counts consecutive first-byte timeouts of the same request kind and resets
@@ -236,10 +239,14 @@ package enum TimeoutProfile: Sendable, Hashable {
 }
 
 The sync lane does not fix the profile of a `/sync` request: the sync engine
-(DC 6.3 step 3) chooses it per request, so the lane must accept
-`.computed(attempt:)` for a request repeated after a long poll's first-byte
-timeout, with the escalated attempt, instead of repeating the long poll
-(attack R2-PERFORMANCE-01).
+(DC 6.3 step 3) chooses it per request. A long poll whose first byte did not
+arrive is repeated from the same `since` as `.longPoll(serverTimeout:attempt:)`
+with the next attempt, so a server computing something large (a join of a huge
+room) gets a longer first-byte deadline (attack R2-PERFORMANCE-01), while the
+repeat stays a long poll for network epochs, yields and delivery health,
+because a missed first byte is as likely a dead path as a busy server (attack
+R3-PERFORMANCE-01; round two reissued it as `.computed`, which gave dead
+connections the protection meant for server work).
 
 /// Path prefix families; the media locator is the only producer of the media cases.
 package enum APIBase: Sendable, Hashable {
@@ -1004,11 +1011,12 @@ Connectivity (backbone enum `online`, `pathUnsatisfied`, `serverUnreachable`,
 The model publishes only on change. The UI shows "offline" only after 3 s in a
 non-`online` state, so a single failed request never flashes a banner (N2).
 
-Network epochs (attacks P11, R2-PERFORMANCE-03). `NetworkEpoch` increments
+Network epochs (attacks P11, R2-PERFORMANCE-03, R3-PERFORMANCE-01). `NetworkEpoch` increments
 for one of three causes:
 
 ```swift
-/// Why the network epoch advanced; decides which in-flight reads are cancelled.
+/// Why the network epoch advanced: logged with the epoch, and decides only the debounce (every cause cancels
+/// the same reads).
 package enum EpochCause: Sendable, Equatable {
     /// The Mac woke. Increments at once; path updates within the next 2 s fold into it.
     case wake
@@ -1020,20 +1028,26 @@ package enum EpochCause: Sendable, Equatable {
 }
 ```
 
-On increment the coordinator cancels in-flight reads issued in an earlier
-epoch that have received no response byte, with one exception: a request whose
-profile is `.computed` (the server is building the response, backbone F21) is
-cancelled only for `wake` and `pathRestored`, the two causes after which the
-connection that carried it cannot be trusted to deliver. On
-`primaryInterfaceChanged` it keeps running under its own first-byte deadline
-(120 s doubling, 1.2.1); if the change really broke its connection, the
-transport fails it and the caller reissues, and if not, the server's compute is
-not thrown away. So a catch-up that tuwunel needs 90 s to build is not
-restarted when a VPN comes up 15 s after wake (attack R2-PERFORMANCE-03). Long
-polls without a byte and requests idle for more than 5 s are cancelled for
-every cause. A read that is receiving bytes keeps running and fails on its own
-idle deadline if the path is really gone, so a 40 s download of a catch-up or a
-500 MB file is never restarted by a VPN rekey. Cancelled reads that the
+On increment the coordinator cancels every in-flight read issued in an
+earlier epoch that has received no response byte, whatever its profile, or
+whose bytes stopped more than 5 s ago, and leaves every read that is receiving
+bytes to its own idle deadline. One rule
+for every request and every cause (attack R3-PERFORMANCE-01): before its first
+byte nothing distinguishes a server that is computing (backbone F21) from a
+connection that is dead, so no byte-less request is trusted across an epoch,
+and the yield follows the same rule (below). Round two exempted `.computed`
+requests from `primaryInterfaceChanged` so that a catch-up tuwunel needs 90 s
+to build would not be restarted when a VPN comes up 15 s after wake; that
+exemption is withdrawn, because it kept a catch-up on a Wi-Fi network whose
+upstream had died while Ethernet was plugged in. The cost is bounded and
+visible: a cancelled computed request is reissued at once on a new
+connection, and the server compute already spent (tuwunel drops an abandoned
+request's work with its connection) is lost, at most the time since the
+request was sent; path updates within 2 s of a wake fold into the wake epoch,
+so the common wake case pays nothing extra. A read that is receiving bytes
+keeps running and fails on its own idle deadline if the path is really gone,
+so a 40 s download of a catch-up or a 500 MB file is never restarted by a VPN
+rekey. Cancelled reads that the
 coordinator retries restart at once; the sync engine receives
 `.connectivity(.networkChanged)` and reissues immediately. In-flight side
 effects are left alone (their outcome is decided by classification). The
@@ -1044,13 +1058,19 @@ negative entries, and resets attempt counters at most once per 60 s (backbone
 DESKTOP-03); the events come from PN's `SystemEvents` stream through the
 runtime.
 
-The other way to lose a server compute is an ownership handover while the
-agent's computed request runs. A yield therefore never abandons a `/sync`
-request that was sent with the `.computed` profile or is receiving bytes: the
-yielding owner finishes that response (compute, download, every segment, the
-final position) and then releases, while the UI role works as a reader whose
-commands the finishing owner imports (backbone 3.3, PN 1.3.3, requested in
-round two). Only an idle long poll is cancelled on a yield.
+An ownership handover follows the same rule (backbone 3.3, DC 6.3 step 5):
+the yielding owner cancels at once every `/sync` request that has received no
+response byte, whatever its profile, and finishes a response that is
+receiving bytes (download, every segment, the final position), because that
+response's compute is already paid (attack R2-PERFORMANCE-03); meanwhile the
+UI role works as a reader whose commands the finishing owner imports. The
+finishing window is therefore download and apply time, never server compute,
+so the UI's owner-only demands (a `visibleGap` page past the cache, a
+`/context` fetch, a member-list fetch) wait in the app, shown with the one
+typed waiting state of PN 1.3.3 ("Waiting for Fabric's background helper",
+rendered while the account's `OwnershipState` is
+`observing(.waitingForYield)`), at most that long, and run once as soon as the app owns; they need
+no second path through the inbox (attack R3-PERFORMANCE-10).
 
 Stable-path hold: requests of `RateClass.authentication` that refresh tokens
 (`refresh`, the OAuth token endpoint with a refresh grant) are admitted only
@@ -1187,7 +1207,9 @@ Store creation after the first successful sign-in is EI's and DC's (backbone
 segment: each segment commits whole rooms with their summaries (backbone 2.2),
 so the room list renders them as they commit, most active first, with the
 `catchingUp` freshness state and a "Loading rooms" line until the store reports
-`initialized` (B18, attack R2-PERFORMANCE-09). Notifications are not affected:
+`initialized`. The first segment commits only after the whole skeleton was
+computed, received and indexed (1.10, B18), so this shortens only the apply
+time of later segments (attacks R2-PERFORMANCE-09, R3-PERFORMANCE-05). Notifications are not affected:
 the skeleton is behind every room's horizon (PN 1.7.3).
 
 #### 1.4.4 Token refresh and rejected tokens
@@ -2288,9 +2310,13 @@ F-PN5: on cold launch and while running, without scheme registration), and the
 launch argument `--activation <seq>` naming an `activation_request` row, which
 PN's `ActivationRelay` writes when the agent role received the click and
 launches a fresh UI-role instance. If a UI role already runs, that fresh
-instance is an activator: it fails `app.lock`, yields activation to the running
-UI (`NSApp.yieldActivation(to:)`, fallbacks in PN 0.3 W0-3), signals the
-destination and exits without a window. Which process macOS chooses, with both
+instance is an activator: it fails `app.lock` while still in activation policy
+`.accessory` (1.9), yields activation to the running UI
+(`NSApp.yieldActivation(to:)`, fallbacks in PN 0.3 W0-3), signals the
+destination and exits without a window. Which requests a UI navigates to is
+PN 1.8.7's rule (step 4: rows newer than the UI's consumed position, at
+window-ready and at every activation), so a click that arrives while a Dock
+launch is starting is opened, never swallowed. Which process macOS chooses, with both
 roles running and with only the agent role running, is measured with the owner
 in wave 0 (PN 0.3 W0-1 to W0-3, run by PLAN W0.7) and only sets PN's primary
 branch; nothing on the ES side depends on the answer, because every branch ends
@@ -2700,20 +2726,33 @@ positions use AppKit's frame autosave.
 
 PN owns the startup state machine; ES guarantees the UI side:
 
-1. `Sources/Fabric/main.swift` contains only the role dispatch (backbone
-   `LaunchRole.select`; `--fabric-role=agent` calls `AgentRole.run()` from the
-   agent-role library, otherwise `AppRole.run()` from FabricAppRole, the UI
-   composition root), enforced by lint L15 (backbone G8). The agent role runs
-   with activation policy `.prohibited` set before `finishLaunching` (PN 1.2.4)
-   and nothing below runs. In the UI role, `AppRole.run()`:
-   `NSApplication.shared`, installs PN's `NotificationResponseRouter` as the
+1. `Sources/Fabric/main.swift` contains only the role dispatch, byte-identical
+   to the backbone's template (G8, lint L15): the parser of backbone 1.4.1 reads
+   the agent-role argument defined there and calls `AgentRole.run()` from the
+   agent-role library, calls `AppRole.run()` from FabricAppRole (the UI
+   composition root) when no role argument is present, and exits with
+   `EX_USAGE` on any malformed or unknown role argument, so a plist and parser
+   that disagree fail at the first launchd start instead of starting a UI
+   (attacks R3-NOTIFICATIONS-02, R3-INTEGRITY-05). ES names neither the
+   argument's spelling nor the parser's type; both are the backbone's. The
+   agent role runs with activation policy `.prohibited` set before
+   `finishLaunching` (PN 1.2.4) and nothing below runs. In the UI role,
+   `AppRole.run()`: `NSApplication.shared` with activation policy `.accessory`
+   (no Dock tile, menu bar or switcher entry, but able to be active and to
+   yield activation), installs PN's `NotificationResponseRouter` as the
    `UNUserNotificationCenter` delegate before `finishLaunching`, handles the
    `--activation <seq>` launch argument (reads the `agent.sqlite`
-   `activation_request` row) and, when `app.lock` is held by a running UI,
-   behaves as the activator of PN 1.8.7 (yield activation, post
-   `activationRequested`, exit without a window); otherwise it installs the
-   delegate and calls `run()`. No SwiftUI scene, nib or resource bundle is
-   loaded.
+   `activation_request` row) and tries `app.lock` (PN 1.13 `instanceLock`).
+   When a running UI holds it, this instance is the activator of PN 1.8.7:
+   it yields activation, posts `activationRequested` and exits without a
+   window, never having been a regular application, so Fabric's own code adds
+   no second Dock tile or menu-bar switch for a relayed click; whether
+   LaunchServices shows a tile for a launching instance before its first
+   instruction runs is measured with the owner present by PN's wave-0 check
+   W0-3, which names the fallback if it does (attack R3-NOTIFICATIONS-09). When it
+   takes the lock, it sets `.regular` and calls `run()`; both happen before
+   `finishLaunching`, so the UI's own Dock tile appears exactly once. No
+   SwiftUI scene, nib or resource bundle is loaded.
 2. `applicationWillFinishLaunching`: the window shell with the correct
    appearance and restored frame.
 3. Off-main, in parallel: open the `ReaderPool` (query-only) and read
@@ -2738,8 +2777,13 @@ or memory-only UI (C81).
 ### 1.10 Performance budgets and the benchmark harness
 
 Release builds on this machine (backbone 0.3 environment). Budgets may only be
-tightened (backbone 9.1); each has a scenario that fails the build when missed
-or regressed by more than 10% against its committed baseline (Law 22).
+tightened (backbone 9.1); each gating row has a scenario that fails the build
+when missed or regressed by more than 10% against its committed baseline (Law
+22). B18 and B19 are reporting rows (backbone 9.1): they run in the same
+suites and their results are recorded, but a missed time budget is reported to
+the owner as the sliding-sync trigger and gates no package; only B18's clause
+"no main-thread interval over 50 ms" fails the build (attack
+R3-PERFORMANCE-05).
 
 | ID | Metric | Budget | Scenario |
 |----|--------|--------|----------|
@@ -2754,14 +2798,14 @@ or regressed by more than 10% against its committed baseline (Law 22).
 | B9 | 4000 × 3000 JPEG decoded to 400 px | under 15 ms | `media.decode` |
 | B10 | Coordinator overhead per request (admission, classification; fake transport) | p99 under 50 µs | `net.coordinator` |
 | B11 | App idle CPU with 1,000 rooms, receipts and typing streaming into another room: window frontmost and static / occluded / minimised | under 2% / 0.5% / 0.5%; no Core Animation animation on a layer outside the visible bounds | `app.idleCPU` |
-| B12 | Requests in 10 idle minutes (counting proxy) | owner: long polls only (at most 21 with 30 s polls); non-owner: none | `idleProcessesMakeOnlyLongPolls` (2.1) |
+| B12 | Requests in 10 idle minutes (counting proxy) | owner: long polls (at most 21 with 30 s polls) and scheduled token refreshes (one per half token lifetime: none in the scenario, whose tokens outlive the window; 4 per 10 minutes with 5-minute OAuth tokens), nothing else; non-owner: none | `idleProcessesMakeOnlyLongPolls` (2.1) |
 | B13 | App memory, 1,000 rooms, 100,000 cached events, one room open, idle | physical footprint under 200 MB, decoded images extra within their cap | `app.memory` |
 | B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | `app.mediaScroll` |
 | B15 | Upload and download of a 4 GB encrypted file | footprint delta under 64 MB; decrypted file equals the source | `media.transfer4G` (long suite) |
 | B16 | Catch-up of 300 updated rooms | one UI application per frame; no main-thread interval over 50 ms | backbone A8 |
 | B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | `call.setup` |
-| B18 | First sign-in to a large account: seeded tuwunel (`seeded(.largeAccount)`, 1.13.1: 3,000 rooms, 200 encrypted rooms of 300 members), loopback | first 60 rooms rendered p95 under 10 s after the token arrives; store `initialized` under 120 s; no main-thread interval over 50 ms | `app.firstSyncLargeAccount` (gui) |
-| B19 | Wake to live on the same account after 48 h asleep (20,000 events in 1,500 rooms arrived meanwhile), agent role owning | a message nio sends 30 s after wake is notified p95 within 30 s of being sent; a call invite sent then rings with at least 20 s of its 60 s lifetime left | `system.wakeToLiveLargeAccount` (system) |
+| B18 (reporting) | First sign-in to a large account: seeded tuwunel (`seeded(.largeAccount)`, 1.13.1: 3,000 rooms, 200 encrypted rooms of 300 members), loopback | first 60 rooms rendered p95 under 10 s after the token arrives; store `initialized` under 120 s; no main-thread interval over 50 ms | `app.firstSyncLargeAccount` (gui) |
+| B19 (reporting) | Wake to live on the same account after 48 h asleep (20,000 events in 1,500 rooms arrived meanwhile), agent role owning | a message nio sends 30 s after wake is notified p95 within 30 s of being sent; a call invite sent then rings with at least 20 s of its 60 s lifetime left | `system.wakeToLiveLargeAccount` (system) |
 
 Harness:
 
@@ -2793,11 +2837,15 @@ B18 and B19 are the measurement the owner's sliding-sync decision depends on
 first-sync benchmarks on large accounts miss their budget"): both run against
 real tuwunel compute on a seeded account, never a synthetic delay, and a miss is
 reported to the owner as that decision's trigger rather than tuned away (attack
-R2-PERFORMANCE-09). B18 counts rooms as rendered when they are on screen: the
-room list renders each skeleton segment's rooms as the segment commits, ordered
-by activity, with a "Loading rooms" freshness state until the store is
-`initialized` (1.4.3), so time to a usable list does not wait for the final
-segment.
+R2-PERFORMANCE-09). B18 counts rooms as rendered when they are on screen. Its
+time is dominated by what classic sync cannot shorten: tuwunel computes the
+whole skeleton response before its first byte (backbone F21), and the two-pass
+reader indexes the whole body before the first segment commits (DC 6.3 step 4),
+so the first rooms appear only after compute and transfer of the entire
+skeleton. Rendering each segment as it commits removes only the apply time of
+the later segments; it is kept because it is free, not claimed as a fix. That
+is exactly the cost sliding sync would remove, which is why B18 reports to the
+owner instead of gating the build (attack R3-PERFORMANCE-05).
 
 #### 1.10.1 Optional Instruments and UI-automation layer
 
@@ -2869,11 +2917,11 @@ permission.
 
 1. ES: `scripts/fetch-webrtc.sh` (no-op when present).
 2. `swift build -c <config> --product Fabric --cache-path .tools/swiftpm-cache`
-   (one product; there is no `FabricAgent` product).
+   (one product; the agent role has no product of its own).
 3. ES (app keys) and PN (launch-agent keys, build ID): render the one `Info.plist` (no
    `LSUIElement`) from `Packaging/Identity.plist` (bundle ID, display name,
-   version) and the app template with `plutil -replace`, render the launch-agent plist, then
-   `plutil -lint` both.
+   version) and the app template with `plutil -replace`, render the launch-agent plist from `Packaging/agent.plist.template`
+   (backbone 1.4.1), then `plutil -lint` both.
 4. ES: icon from the checked-in master `Packaging/AppIcon-1024.png`, scaled
    with `sips -z` to 16, 32, 128, 256, 512 at 1x and 2x into
    `AppIcon.iconset`, compiled with `iconutil -c icns` into
@@ -2885,8 +2933,14 @@ permission.
    `Contents/Resources/<lang>.lproj/Localizable.strings` (ES, 1.8.13),
    `Contents/Resources/Sounds/fabric-ring.caf` (PN),
    `Contents/Library/LaunchAgents/<bundle id>.agent.plist` (PN: `BundleProgram`
-   `Contents/MacOS/Fabric`, `ProgramArguments` `[Fabric, --fabric-role=agent]`,
-   PN 1.2.1). There is no `Contents/Library/LoginItems` and no nested bundle.
+   `Contents/MacOS/Fabric`, `ProgramArguments` as the literal array of the
+   template `Packaging/agent.plist.template`, backbone 1.4.1, PN 1.2.1). There
+   is no `Contents/Library/LoginItems` and no nested bundle. `bundle.sh` fails
+   unless the rendered array equals the template's (backbone 1.4.1), and backbone
+   A32 `roleDispatchSelectsOnlyByTheCanonicalArgument` runs the parser on the
+   template's `ProgramArguments`: they yield the agent role, every malformed
+   role argument is refused (`EX_USAGE` at launch), and none yields the app
+   role (attacks R3-NOTIFICATIONS-02, R3-INTEGRITY-05).
 6. ES: verify linkage: `otool -L Contents/MacOS/Fabric` lists
    `@rpath/WebRTC.framework/...` and `otool -l` lists the
    `@executable_path/../Frameworks` rpath (WebRTC is listed for the one
@@ -3095,8 +3149,8 @@ crash points (backbone `CrashPoint`).
 bundle launched through LaunchServices, EI 4.2), `platform` (opt-in, owner
 present: the wave-0 probes of PLAN W0.7 and PN's platform tests, on a scratch
 bundle identifier), `gui` (bundled app and app benchmarks, needs the logged-in
-session), `profile` (optional, needs Xcode: `xctrace` recordings of BB 1.5, 1.10.1),
-`gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5, 1.10.1),
+session), `profile` (optional, needs Xcode: `xctrace` recordings of BB 1.5; 1.10.1),
+`gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5; 1.10.1),
 `long` (4 GB transfers, soak), `bench`, `all` (everything except `keychain`,
 `platform`, `gui`, `profile`, `gui-automation`, `long`):
 
@@ -3136,7 +3190,7 @@ in section 4.
 | Mode | Failure | Fabric mechanism (impossible by construction because ...) | Why Element's fix did not hold, and why this does | Regression test |
 |------|---------|-----------------------------------------------------------|---------------------------------------------------|-----------------|
 | C51 | Must-succeed work not retried; never-succeed work loops | Side effects are reachable only from intent steps (backbone 4.1); `RequestSender.read` accepts only `ReadEndpoint`, so dedup and coordinator retries cannot apply to side effects; per-server breakers and the negative cache sit in front of every request, and EI asks the breaker before batching a server's users. | Element chose retry behaviour per feature and fixed storms one by one (persistent to-device queue on web only, loop suppression in rust-sdk). Here no request path exists outside the coordinator and the intent engine, and the breaker is in the admission path, not in a feature. | X `deadRemoteServerYieldsAtMostTwoKeyQueriesPerTenMinutes` (proxy fails one server in `failures`); I `thumbnailAnswering500IsRequestedAtMostFiveTimesPerHour`; DC/EI's `sendToDeviceRetriesWithSameTransactionId` |
-| C52 | Sync loop stalls silently | Every long poll has a first-byte deadline of timeout + 15 s and every computed request one that covers server compute (`TimeoutProfile.longPoll`, `.computed`, E10); wake and real path transitions bump the network epoch, which cancels idle polls and flushes connections but never a response that is arriving, and an interface change never cancels a computed request the server is still building (1.3.7); received bytes are reported as liveness; every outcome is a typed `NetworkFailure` handed back to the supervised loop (backbone 6.4); connectivity UI is driven only by connectivity failures and the path. | Element added keep-alives and restart-on-foreground, but had no deadline and no epoch, and a misclassified error could end the loop. Here no request can wait longer than its profile, no failure type ends a loop, and nothing cuts a flowing response. | S backbone A21, A24; I `wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond`; I `errorSequence503HtmlRateLimitMalformedJsonKeepsSyncing`; I `vpnRekeyEveryMinuteNeverRestartsFlowingDownload`; I `computedSyncSurvivesInterfaceChangeWhileServerComputes`; I `wakeCancelsComputedRequestIssuedBeforeSleep` |
+| C52 | Sync loop stalls silently | Every long poll has a first-byte deadline of timeout + 15 s and every computed request one that covers server compute (`TimeoutProfile.longPoll`, `.computed`, E10); wake and real path transitions bump the network epoch, which cancels every request that has received no byte, whatever its profile, and flushes connections, but never a response that is arriving; a long poll that missed its first byte is repeated as a long poll with a longer deadline, never relabelled as server work, so a black-holed request is recovered at the next interface change (1.2.1, 1.3.7); received bytes are reported as liveness; every outcome is a typed `NetworkFailure` handed back to the supervised loop (backbone 6.4); connectivity UI is driven only by connectivity failures and the path. | Element added keep-alives and restart-on-foreground, but had no deadline and no epoch, and a misclassified error could end the loop. Here no request can wait longer than its profile, no failure type ends a loop, and nothing cuts a flowing response. | S backbone A21, A24; I `wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond`; I `errorSequence503HtmlRateLimitMalformedJsonKeepsSyncing`; I `vpnRekeyEveryMinuteNeverRestartsFlowingDownload`; I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; I `wakeCancelsComputedRequestIssuedBeforeSleep`; DC `blackHoledLongPollThenInterfaceChangeReissuesWithinTwoSeconds` (DC 18.3) |
 | C53 | Catch-up after sleep loses or garbles history | ES side: catch-up commits are applied once per frame (backbone A8); gap items are explicit timeline rows with fill state; view freshness shows `catchingUp`; reads re-arm on the wake epoch. DC owns gaps and positions. | Element's accumulator concatenated across gaps and UIs replayed per event. Here the UI renders DC's persisted gaps and cannot concatenate, and catch-up is one coalesced application. | I `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (with DC) |
 | C54 | Offline queue loses, duplicates, reorders | ES side: echoes render from the in-memory submission, then the inbox row, then the outgoing projection under one transaction-ID identity; the composer's document is retained in memory until the inbox commit returns and restored on failure; a parked head renders Retry and Cancel. DC owns lanes, txn IDs and the import tombstone. | Element kept pending events in view memory and cleared the composer at submit without a durable row behind it. Here the text exists in the composer, in the submission awaiting its commit, or in a power-safe row at every instant. | S backbone A11; I A15; U `composerKeepsTextWhenInboxReportsDiskFull` |
 | C55 | Probes and parallel connections consume the device stream | Capability detection uses only `getVersions`, `getCapabilities`, `getAuthMetadata`, `getConfigAuthed` (reads with no stream effect); the sync rate class admits one request per account and only the owner's `SyncEngine` (constructible only from a writer) issues `/sync`. | Element's feature probe started a proxy sync; locks were added per platform. Here there is no code path that sends `/sync` without ownership. | S backbone A6; S `nonOwnerProcessIssuesNoSyncRequests` (proxy counts per token) |
@@ -3152,7 +3206,7 @@ in section 4.
 | C79 | Disk full fatal, silent or destructive | ES side: an inbox write failure keeps composer text; media-cache write failures are `MediaFailure.storage` placeholders isolated from the store; the storage banner renders `StorageHealth`. | Element's write failures were swallowed or wiped data. Here the cache is separate from the store and its failures are typed. | S backbone A10; I `mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact` (64 MB image) |
 | C80 | Notification process leaks until killed | The agent role is the same executable, so the subset is enforced in three layers (1.1): its entry point's closure excludes every ES UI, layout, media and WebRTC target (G3, manifest-checked) and `main.swift` only dispatches (lint L15); nothing constructs ES components outside a composition root, which the agent role never runs; its footprint is measured on the real bundle. In the agent role FabricNet holds no URL cache, creates no transfer session unless it resumes an upload, and its maps are bounded (4,096-entry negative cache; single-flight entries die with their requests). | Element's extensions shared app SDK code and leaked per push. Here the agent role's code is a strict subset chosen by the manifest and the dispatcher, and the shared binary is measured, not assumed. | backbone A20, A28; PN P7 `headlessRoleFootprintStaysSmall` (also S6 of 4.3); PN's agent soak S28 (1,000,000 events, under 40 MB at every hourly sample, backbone 9.1) |
 | C81 | Startup hangs with no escape | The UI never waits on the network or on ownership; launch states are rendered with actions; a store that cannot open is an error state; no host other than the account's homeserver, identity server and issuer is contacted. | Element's linear startup waited on default servers and swallowed errors. Here the first frame depends on a local query only. | S PN's launch fault matrix; ES asserts the rendered surface in each case |
-| C82 | Initial sync killed by total-duration timeouts | `TimeoutProfile` has no total deadline: long polls bound the first byte by the server timeout, computed requests by a deadline that covers server compute (120 s doubling to 15 minutes), transfers bound idle time; the watchdog counts received bytes; DC commits initial sync in chunks and segments. | Element's SDK aborted responses mid-download, and its deadlines assumed the server answers fast. Here a response that is computing or flowing is never cut by Fabric. | I `throttledInitialSyncCompletesWithNoAbortedRequest` (proxy at 20 KB/s, 5 MB body); A24 (first byte after 90 s); I `computedSyncSurvivesInterfaceChangeWhileServerComputes`; B18 on a seeded large account |
+| C82 | Initial sync killed by total-duration timeouts | `TimeoutProfile` has no total deadline: long polls bound the first byte by the server timeout, computed requests by a deadline that covers server compute (120 s doubling to 15 minutes), transfers bound idle time; the watchdog counts received bytes; DC commits initial sync in chunks and segments. | Element's SDK aborted responses mid-download, and its deadlines assumed the server answers fast. Here no deadline cuts a response that is computing or flowing; only a network epoch or a yield cancels a request that has no byte yet, and the request is reissued at once (1.3.7). | I `throttledInitialSyncCompletesWithNoAbortedRequest` (proxy at 20 KB/s, 5 MB body); A24 (first byte after 90 s); I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; B18 on a seeded large account |
 | C83 | Cold launch does O(account) work | The first frame is one reader query of 200 summary rows plus the selected room's cached window; no request, decryption, Keychain prompt, WebRTC factory or SwiftUI view precedes it. | Element replayed whole-account state. Here the launch path is fixed by 1.9 and gated by B1. | B1 `app.coldLaunch`; I `firstFrameMakesZeroRequestsAndZeroDecryptCalls` |
 | C84 | Blocking migrations at launch | ES renders DC's deferred-job progress in Settings and a non-blocking banner; the app stays interactive. DC owns the schema steps. | Element ran migrations before UI. Here migrations are jobs after the first frame. | I `uiStaysInteractiveDuringDeferredMigrationJob` |
 | C91 | Uploads outside the durable queue | `MediaPreparer` stages files, as ciphertext only, before the command; upload stages are DC intent steps using `TransferSender` with known `Content-Length`, idle-only timeouts, size preflight and progress; cancellation at every stage; thumbnail failure never changes the kind. | Element's uploads were owned by views and timed out by duration; the Content-Length bug recurred in 2026. Here the upload path has one implementation and it streams from a file. | I `killDuringEncryptedVideoUploadSendsExactlyOnce` (50 MB, 20 KB/s, 5% drops, kill at 30%); I `cancelMidUploadSendsNoEventAndEmptiesQueue`; I `fileAboveUploadLimitFailsBeforeAnyTransfer`; I `stagedMediaIsNeverPlaintextOnDisk` (encrypted and unencrypted room sends with a marker byte pattern in the file: no file under the account directory or the cache ever contains it; nio decrypts the encrypted one, downloads the plain one byte-identical) |
@@ -3162,7 +3216,7 @@ in section 4.
 | C97 | Poison events crash the room | Decoding (DC) and every ES stage are total; failures become unsupported rows; ranges are grapheme-snapped on one string instance; fuzzing runs on every test run. | Element shipped a hotfix per crash. Here the row pipeline has no partial function. | U fuzz targets (1.7.9); I `fuzzCorpusOf10000EventsRendersEveryRow` (nio sends, UI test scrolls end to end) |
 | C98 | User text re-scanned by templates or Markdown | `L10nFormatter` is single-pass; no backtracking regex on user text; Markdown applies visibly as shortcuts; a send-time check falls back to the literal text when the produced HTML's visible text differs. | Element patched each engine. Here no engine re-scans user text, and what is sent is what is shown. | U `adversarialComposerCorpusSendsVisibleText` (nio verifies `body`: `%(message)s`, `[a]:[b]`, `<client>`, `$5 and $10`, `$$x$$`, 100 KB of `((((`) |
 | C99 | OS secret-store failures read as no secret | Same mechanism as C56; the agent backs off on `denied`. | As C56. | U `keychainDeniedInAgentBacksOffWithoutPrompting` |
-| C100 | Single-instance and ownership locks hang or race | ES renders `OwnershipState`; the second app instance activates the first and forwards its URL (backbone 3.3). | Element used wall-clock leases. Here the kernel lock and fence are the backbone's. | S backbone A2, A3; S `secondAppLaunchActivatesFirstAndForwardsURL` |
+| C100 | Single-instance and ownership locks hang or race | ES renders `OwnershipState`; a second UI-role instance stays `.accessory`, yields activation to the running UI, posts `activationRequested` and exits without a window, forwarding no URL (backbone 3.3, PN 1.8.7). | Element used wall-clock leases. Here the kernel lock and fence are the backbone's. | S backbone A2, A3; S `secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow` |
 | C101 | Credentials and crypto split | EI binds them; ES's sign-in flow offers a new login without reusing the old device ID when EI reports an orphan. | As EI. | EI's tests; U `orphanedStoreOffersFreshSignIn` |
 | C102 | Screen readers cannot use the timeline | AppKit row elements with labels, link children, custom actions and rotors; summarised receipts; rate-limited announcements; list reorders frozen while the list has keyboard focus (reached only by the keyboard, since a click never focuses the list) or accessibility focus; accessibility focus re-posted to the same item after window shifts; SwiftUI limited to standard controls with labels (lint ES4); in-process audit (E8) that also mutates data while focus is set. | Element fixed views after reports and regressed on refactors. Here the audit runs on every test run over real views, including under live updates. | U `accessibilityAuditFindsLabelsAndActionsOnEveryRow`; U `messageFloodStaysWithinAnnouncementLimit`; U `focusedRowSurvivesReorderAndWindowShift`; U `mouseSelectedRoomKeepsListUnfrozenAndReorders`; optional gui-automation `swiftUIFormsPassAccessibilityAudit` |
 | C103 | IME composition broken | Composer rule 1: while text is marked, no command is interpreted and no text mutated; reactions run after commit. | Every Element composer rewrite reintroduced IME bugs because the editor owned the document. Here `NSTextStorage` is the document. | U `imeCompositionIsNeverSentOrTransformed` (Japanese, Korean jamo ending with Return, pinyin candidates, dead-key acute plus e, accent-picker replacement range) |
@@ -3472,14 +3526,14 @@ persisted metadata (1.2.1).
 
 | Test | Fault | Assertion |
 |------|-------|-----------|
-| A21 (backbone) | black-holed long poll 10 min, then 500, HTML 429, malformed JSON | restart after timeout + 15 s; nio's message within two polls after the fault clears |
+| A21 (backbone) | black-holed long poll 10 min, then 500, HTML 429, malformed JSON | the long poll times out at its first-byte deadline (timeout + 15 s) and is repeated as a long poll with an escalated deadline (1.2.1); the supervised loop restarts after twice the current deadline without progress (backbone 6.4); nio's message within two polls after the fault clears |
 | `wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond` | stale connection (no reset) plus a synthetic wake | new `/sync` within 1 s |
 | A15, A19 (backbone) | response dropped after forwarding `/send`, `createRoom` | one event, one room |
 | A16 (backbone) and `mediaCreateRateLimitedByTuwunelHonoursRetryAfter` | HTML 429 every third request; real media-create limiter | no request of the paused operation before the delay; other operations continue |
 | `joinRateLimitDoesNotDelayMessageSends` | proxy answers `joinRoom` with 429 and `Retry-After: 30` during "Join all rooms of this space" | joins wait 30 s; a message and a receipt in another room are sent within 1 s |
-| `computedSyncSurvivesInterfaceChangeWhileServerComputes` | proxy delays the first byte of a `timeout=0` `/sync` by 90 s; a `primaryInterfaceChanged` epoch at 15 s | the proxy counts one `since`-carrying `/sync`; the response is applied |
+| `interfaceChangeReissuesByteLessComputedRequestAtOnce` | proxy delays the first byte of a `timeout=0` `/sync` by 90 s; a `primaryInterfaceChanged` epoch at 15 s | the request is cancelled at the epoch and reissued on a new connection within 1 s; the proxy counts two `since`-carrying `/sync` requests and the second response is applied (attack R3-PERFORMANCE-01; replaces round two's `computedSyncSurvivesInterfaceChangeWhileServerComputes`) |
 | `wakeCancelsComputedRequestIssuedBeforeSleep` | computed `/sync` black-holed, then a synthetic sleep and wake | the request is cancelled at the wake epoch and reissued within 1 s |
-| `appLaunchDuringAgentComputeWaitsForResponseNotRestart` (system, with PN and the backbone's yield rule) | the proxy delays the first byte of the agent's catch-up `/sync` by 60 s; the app launches 20 s in; the user sends a message meanwhile | the proxy counts one `since`-carrying `/sync`; the agent applies the whole response, then yields; the message goes out through the agent's import before the handover; no request is restarted |
+| backbone A33 `yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse` (system, replaces round two's `appLaunchDuringAgentComputeWaitsForResponseNotRestart`) | the proxy delays the first byte of the agent's catch-up `/sync` by 90 s, and in a second run throttles a flowing 5 MB response; the app launches meanwhile and the user sends a message | byte-less: the agent cancels at once and the app owns within 300 ms; flowing: the agent finishes the response, the message goes out through the agent's import, the app owns within the completion plus 300 ms and the proxy counts one request for that `since` (attacks R3-PERFORMANCE-01, R3-PERFORMANCE-10) |
 | `stagedMediaIsNeverPlaintextOnDisk` | image and video sends with a marker pattern, kill mid-upload, relaunch | no file under `accounts/` or the cache contains the pattern at any sampled point; the send completes once |
 | `offlineLaunchPastTokenLifetimeKeepsSessionAndDevice` | proxy refuses all connections at launch, token expired | cached UI, session kept; after reconnect one refresh and the same device |
 | `tokenEndpoint503Html502AndResetNeverEndSession` | token endpoint faults | session unchanged; refresh retried |
@@ -3599,7 +3653,18 @@ DC changes are applied by their owners:
 |---|---------|-----|
 | R2-1 | One bundle, one executable: the agent role in a library whose closure G3 checks, the app role in `FabricAppRole`, `main.swift` as the dispatch template (G8, lint L15); backbone 1.4 layout without the nested bundle; signing with the Apple Development certificate (the same request as PN section 6 B17) | EI K10 to K12; 1.1, 1.12 |
 | R2-2 | The 429 pause keyed by operation, not by rate class (backbone A16 wording, FabricNet responsibility "per-operation 429 pause") | attack R2-PERFORMANCE-13; 1.3.5 |
-| R2-3 | A yield finishes a `/sync` response that was sent with `.computed` or is receiving bytes; escalation by liveness, not a fixed 10 s | attack R2-PERFORMANCE-03; 1.3.7 |
+| R2-3 | A yield finishes a `/sync` response that was sent with `.computed` or is receiving bytes; escalation by liveness, not a fixed 10 s (superseded in round three by R3-1: only a response receiving bytes is finished) | attack R2-PERFORMANCE-03; 1.3.7 |
 | R2-4 | Budget rows B18 and B19 in backbone 9.1, marked as the owner's sliding-sync trigger | attack R2-PERFORMANCE-09; 1.10 |
 | R2-5 | Staged media is ciphertext only, with random names (backbone 3.1 file table; DC 12.5, 16) | attack R2-NOTIFICATIONS-17; 1.5.7 |
 
+
+### 6.6 Round-three requests
+
+Decided in `attacks/round3/RESOLUTION-e2ee-edge-plan.md`; the backbone, PN and
+DC changes are applied by the integrator:
+
+| # | Request | Why |
+|---|---------|-----|
+| R3-1 | One rule for requests without a response byte, whatever their profile: every network epoch and every yield cancels them; a response receiving bytes is never cut (backbone 3.3, DC 6.3 steps 3 and 5, PN 1.3.2 and 1.10.2 cite ES 1.3.7); a long poll that missed its first byte is repeated as `.longPoll(serverTimeout:attempt:)` | attacks R3-PERFORMANCE-01, R3-PERFORMANCE-10; 1.2.1, 1.3.7 |
+| R3-2 | One agent-role argument, one parser and one library name, defined in backbone 1.1 and 1.4.1 only (PN, ES and PLAN cite them; ES and PLAN never spell the argument) | attacks R3-NOTIFICATIONS-02, R3-INTEGRITY-05; 1.9, 1.12 |
+| R3-3 | B18 and B19 marked as reporting rows outside the build gate in backbone 9.1; B12's owner allowance includes scheduled token refreshes | attack R3-PERFORMANCE-05; 1.10 |
