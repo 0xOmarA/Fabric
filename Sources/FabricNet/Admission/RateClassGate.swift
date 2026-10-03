@@ -12,18 +12,40 @@ internal import Synchronization
 final class RateClassGate: Sendable {
     /// Pools by key.
     private let pools = Mutex<[SlotKey: SlotPool]>([:])
+    /// The next ticket number, shared by every pool.
+    ///
+    /// Gate-wide rather than per pool because an idle pool is dropped, and a ticket can be issued before its
+    /// pool goes idle while its caller arrives only afterwards, in a fresh pool. A per-pool counter would
+    /// then hand the same number to a later request while the first still holds a slot, and the two would
+    /// share one entry of the running set. A 64-bit counter never wraps in practice.
+    private let nextTicket = Atomic<Int>(0)
 
     /// An empty gate.
     init() {}
 
     /// Waits for a slot of `key`; throws when the task is cancelled first.
     func acquire(_ key: SlotKey, priority: RequestPriority) async throws(CancellationError) -> SlotGrant {
-        let ticket = pools.withLock { pools in pools[key, default: SlotPool(key: key)].issueTicket() }
+        try await wait(for: issueTicket(key), priority: priority)
+    }
+
+    /// A ticket for `key`, numbered after every ticket issued before it by any pool.
+    ///
+    /// The first half of `acquire`, separate so tests can interleave a release between issue and arrival.
+    func issueTicket(_ key: SlotKey) -> SlotTicket {
+        SlotTicket(key: key, number: nextTicket.wrappingAdd(1, ordering: .relaxed).oldValue)
+    }
+
+    /// Waits for a slot with `ticket`; throws when the task is cancelled first.
+    ///
+    /// The second half of `acquire`: the waiter arrives at its pool, created afresh when it was dropped since
+    /// the ticket was issued.
+    func wait(for ticket: SlotTicket, priority: RequestPriority) async throws(CancellationError) -> SlotGrant {
+        let key = ticket.key
         let result = await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<SlotWaitResult, Never>) in
                 let immediate = pools.withLock { pools in
                     pools[key, default: SlotPool(key: key)].arrive(
-                        SlotWaiter(ticket: ticket, priority: priority, continuation: continuation),
+                        SlotWaiter(ticket: ticket.number, priority: priority, continuation: continuation),
                         state: Task.isCancelled ? .cancelled : .live)
                 }
                 if let immediate {
@@ -31,7 +53,7 @@ final class RateClassGate: Sendable {
                 }
             }
         } onCancel: {
-            let removed = pools.withLock { pools in pools[key]?.withdraw(ticket) }
+            let removed = pools.withLock { pools in pools[key]?.withdraw(ticket.number) }
             removed?.resume(returning: .cancelled)
         }
         switch result {
@@ -65,6 +87,14 @@ struct SlotKey: Sendable, Hashable {
     let scope: RequestScope
     /// The endpoint's rate class.
     let rateClass: RateClass
+}
+
+/// A ticket issued for a pool whose caller has not arrived yet.
+struct SlotTicket: Sendable, Hashable {
+    /// The pool the caller will arrive at.
+    let key: SlotKey
+    /// The ticket's number, unique across the gate and increasing in issue order.
+    let number: Int
 }
 
 /// A held slot; returning it twice is harmless.
@@ -145,8 +175,6 @@ private struct SlotPool {
     private var waiters: [SlotWaiter] = []
     /// Tickets cancelled before they arrived.
     private var withdrawn: Set<Int> = []
-    /// The next ticket.
-    private var nextTicket = 0
 
     /// A pool for `key`.
     init(key: SlotKey) {
@@ -161,12 +189,6 @@ private struct SlotPool {
 
     /// Whether the pool holds nothing and can be dropped.
     var isIdle: Bool { mainRunning.isEmpty && prefetchRunning.isEmpty && waiters.isEmpty && withdrawn.isEmpty }
-
-    /// A new ticket.
-    mutating func issueTicket() -> Int {
-        defer { nextTicket += 1 }
-        return nextTicket
-    }
 
     /// A request arrives: granted at once when a slot is free for it, otherwise queued.
     mutating func arrive(_ waiter: SlotWaiter, state: ArrivalState) -> SlotWaitResult? {
