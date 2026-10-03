@@ -63,7 +63,7 @@ enum IntentLiveKeyQuery: StoreQuery {
 
 /// The highest lane position in use.
 enum IntentLaneTailQuery: StoreQuery {
-    /// `MAX(lane_seq)` of a lane, 0 when empty.
+    /// The highest `lane_seq` of a lane; no row when the lane is empty.
     case tail
 
     /// The stored lane text.
@@ -72,7 +72,7 @@ enum IntentLaneTailQuery: StoreQuery {
     typealias Row = Int64
 
     /// The SQL.
-    var sql: StaticString { "SELECT COALESCE(MAX(lane_seq), 0) FROM intent WHERE lane = ?" }
+    var sql: StaticString { "SELECT lane_seq FROM intent WHERE lane = ? ORDER BY lane_seq DESC LIMIT 1" }
     /// The work module.
     var module: SchemaModuleID { WorkModule.id }
 }

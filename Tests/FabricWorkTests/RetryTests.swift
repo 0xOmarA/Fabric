@@ -51,6 +51,71 @@ struct RetryTests {
         #expect(requests == 3)
     }
 
+    /// A stored attempt count already at the largest value stays there when the next transient failure is
+    /// counted: the engine neither traps nor starts counting from the first attempt again. The count is
+    /// overwritten after the first failure, so the acquisition reset has already run.
+    @Test func exhaustedAttemptCountSaturatesOnTheNextFailure() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.send, Array(repeating: .failBeforeDelivery(.serverTransient), count: 2))
+        let clock = ManualClock()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: .manual(clock))
+        let send = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "worn", txnId: .generate()))
+        _ = try await harness.insert(send)
+        let running = harness.startEngine()
+        try await eventually("the first failure") {
+            try await harness.owner.header(send.id).attempts == 1 && clock.sleeperCount == 1
+        }
+        try await harness.owner.write { txn throws(StoreFailure) in
+            try txn.execute(IntentCounterOverwrite.attempts, Parameters(Int64.max, send.id.bytes), effect: .bookkeeping)
+        }
+
+        // Act
+        clock.advance(by: .seconds(60))
+        try await eventually("the second failure") {
+            await server.requests(of: .send).count == 2 && clock.sleeperCount == 1
+        }
+        let row = try await harness.owner.header(send.id)
+        await running.stop()
+
+        // Assert
+        #expect(row.state == .pending)
+        #expect(row.attempts == Int64.max)
+        #expect(try await harness.owner.lastFailure(send.id) == [FailureClass.serverTransient.name.rawValue])
+    }
+
+    /// A negative stored attempt count is a corrupt row: the engine fails the intent as a local fault on its
+    /// next transient failure instead of treating the count as the first attempt and restarting backoff. The
+    /// count is overwritten after the first failure, once the intent is at its remote step.
+    @Test func negativeAttemptCountFailsTheIntentAsALocalFault() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.send, Array(repeating: .failBeforeDelivery(.serverTransient), count: 2))
+        let clock = ManualClock()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: .manual(clock))
+        let send = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "corrupt", txnId: .generate()))
+        _ = try await harness.insert(send)
+        let running = harness.startEngine()
+        try await eventually("the first failure") {
+            try await harness.owner.header(send.id).attempts == 1 && clock.sleeperCount == 1
+        }
+        try await harness.owner.write { txn throws(StoreFailure) in
+            try txn.execute(IntentCounterOverwrite.attempts, Parameters(Int64(-1), send.id.bytes), effect: .bookkeeping)
+        }
+
+        // Act
+        clock.advance(by: .seconds(60))
+        try await eventually("the intent fails") { try await harness.owner.header(send.id).state == .failed }
+        let row = try await harness.owner.header(send.id)
+        await running.stop()
+
+        // Assert
+        #expect(row.terminalReason == .known(.localFault))
+        #expect(await server.requests(of: .send).count == 2)
+    }
+
     /// A step rejected for its credentials waits for the next credential generation and then resends, without
     /// counting an attempt (backbone 4.6 `waitForCredentials`).
     @Test func credentialsRejectedStepResumesWhenTheGenerationChanges() async throws {

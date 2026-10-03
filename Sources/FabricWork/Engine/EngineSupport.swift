@@ -65,7 +65,7 @@ struct EngineClock: Sendable {
     /// The duration since this clock was made.
     let elapsed: @Sendable () -> Duration
     /// Sleeps for a duration; throws when the task is cancelled.
-    let sleep: @Sendable (Duration) async throws -> Void
+    let sleep: @Sendable (Duration) async throws(CancellationError) -> Void
 
     /// A clock over `clock`, starting now.
     init(_ clock: any Clock<Duration>) {
@@ -73,15 +73,27 @@ struct EngineClock: Sendable {
     }
 
     /// Builds the closures over the concrete clock type.
+    ///
+    /// `Clock.sleep` throws untyped errors, but a clock only ends a sleep early on cancellation; any error a
+    /// clock throws is reported as `CancellationError`, since every caller stops waiting either way.
     private static func opened<Concrete: Clock<Duration>>(_ clock: Concrete) -> EngineClock {
         let start = clock.now
         return EngineClock(
             elapsed: { start.duration(to: clock.now) },
-            sleep: { duration in try await clock.sleep(until: clock.now.advanced(by: duration), tolerance: nil) })
+            sleep: { duration throws(CancellationError) in
+                do {
+                    try await clock.sleep(until: clock.now.advanced(by: duration), tolerance: nil)
+                } catch {
+                    throw CancellationError()
+                }
+            })
     }
 
     /// A clock from its closures.
-    private init(elapsed: @escaping @Sendable () -> Duration, sleep: @escaping @Sendable (Duration) async throws -> Void) {
+    private init(
+        elapsed: @escaping @Sendable () -> Duration,
+        sleep: @escaping @Sendable (Duration) async throws(CancellationError) -> Void
+    ) {
         self.elapsed = elapsed
         self.sleep = sleep
     }

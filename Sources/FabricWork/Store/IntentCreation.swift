@@ -43,7 +43,7 @@ package struct IntentCreator: Sendable {
         let position: Int64? =
             switch lane {
             case .independent: nil
-            case .serial(let key): try Self.tail(of: key.encoded, in: txn) + 1
+            case .serial(let key): try Self.position(after: Self.tail(of: key.encoded, in: txn))
             }
         let initialPark = try writeDependencies(new, in: &txn)
         let sealed = try IntentWrites.seal(source: new.source, payload: new.payload.jsonValue(), for: new.id, in: txn)
@@ -88,9 +88,28 @@ package struct IntentCreator: Sendable {
         return waits.first { $0.targetState == .failed }.map { ParkReason.dependencyFailed($0.dependency.target) }
     }
 
-    /// The highest position in use in a lane.
-    private static func tail(of lane: String, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64 {
-        try txn.query(IntentLaneTailQuery.tail, lane).first ?? 0
+    /// The position a lane gives its first intent.
+    private static let firstLanePosition: Int64 = 1
+
+    /// The highest position in use in a lane, nil when the lane holds no intent.
+    private static func tail(of lane: String, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64? {
+        try txn.query(IntentLaneTailQuery.tail, lane).first
+    }
+
+    /// The position after a lane's tail, or the first position of an empty lane.
+    ///
+    /// Positions grow by one per intent, so a tail at `Int64.max` cannot come from Fabric's own writes: it is
+    /// reported as a corrupt row rather than wrapping or trapping.
+    private static func position(after tail: Int64?) throws(StoreFailure) -> Int64 {
+        guard let tail else {
+            return firstLanePosition
+        }
+        switch tail.addingReportingOverflow(1) {
+        case (let next, false):
+            return next
+        case (_, true):
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "lane_seq", defect: .outOfRange))
+        }
     }
 
     /// Validates stored intent ID bytes.

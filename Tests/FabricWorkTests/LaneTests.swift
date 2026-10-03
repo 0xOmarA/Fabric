@@ -98,4 +98,32 @@ struct LaneTests {
         #expect(await server.rooms == ["room-key"])
         #expect(await server.requests(of: .createRoom).count == 2)
     }
+
+    /// Lane positions start at 1, and a lane whose tail already holds the largest position refuses the next
+    /// intent as a corrupt row instead of wrapping or trapping, while other lanes still accept intents.
+    @Test func laneAtTheLargestPositionRefusesTheNextIntentAsCorrupt() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: FakeServer())
+        let head = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "head", txnId: .generate()))
+        let behind = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "behind", txnId: .generate()))
+        let other = newIntent(SendKind.self, SendPayload(room: try TestRooms.s(), body: "other", txnId: .generate()))
+        _ = try await harness.insert(head)
+        let headPosition = try await harness.owner.header(head.id).lane?.position
+        try await harness.owner.write { txn throws(StoreFailure) in
+            try txn.execute(
+                IntentCounterOverwrite.lanePosition, Parameters(Int64.max, head.id.bytes), effect: .bookkeeping)
+        }
+
+        // Act
+        let refusal = await #expect(throws: StoreFailure.self) { try await harness.insert(behind) }
+        let otherInsertion = try await harness.insert(other)
+
+        // Assert
+        #expect(headPosition == 1)
+        #expect(refusal == .corruptRow(RowLocation(module: WorkModule.id, column: "lane_seq", defect: .outOfRange)))
+        #expect(try await harness.owner.header(behind.id) == .noRow)
+        #expect(otherInsertion == .inserted(other.id))
+        #expect(try await harness.owner.header(other.id).lane?.position == 1)
+    }
 }

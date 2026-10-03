@@ -27,7 +27,7 @@ extension StepRunner {
             failureClass = other
         }
         let header = plan.header
-        let attempt = (try? RetryAttempt(Int(header.attempts) + 1)) ?? .first
+        let attempt = try Self.attempt(after: header.attempts)
         let decision = RetryPolicy.decide(
             failureClass, profile: plan.kind.behaviour.profile, attempt: attempt, idempotency: idempotency,
             jitter: jitter.next())
@@ -145,6 +145,29 @@ extension StepRunner {
         case (.runStep, .rebaseFrom(let target)): return target
         case (.runStep, .resendCommittedBytes), (.runStep, .none), (.verifyStep, _), (.readBackObservation, _):
             return step
+        }
+    }
+
+    /// The attempt a failure counts as: the first when the stored count is 0, otherwise the one after the
+    /// stored count (saturating, so a count at the maximum stays at the maximum).
+    ///
+    /// A negative count, or one that does not fit an `Int`, is a corrupt row rather than a reason to start
+    /// counting from the first attempt again, which would restart backoff and give-up counting.
+    private static func attempt(after stored: Int64) throws(StoreFailure) -> RetryAttempt {
+        let corrupt = StoreFailure.corruptRow(
+            RowLocation(module: WorkModule.id, column: "attempts", defect: .outOfRange))
+        guard let ordinal = Int(exactly: stored) else {
+            throw corrupt
+        }
+        switch ordinal {
+        case 0:
+            return .first
+        default:
+            do {
+                return try RetryAttempt(ordinal).next
+            } catch {
+                throw corrupt
+            }
         }
     }
 

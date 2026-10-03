@@ -52,6 +52,14 @@ extension IntentLookup<IntentHeader> {
         return header.attempts
     }
 
+    /// The lane of a found row.
+    var lane: StoredLane? {
+        guard case .found(let header) = self else {
+            return nil
+        }
+        return header.lane
+    }
+
     /// The payload version of a found row.
     var payloadVersion: Int64? {
         guard case .found(let header) = self else {

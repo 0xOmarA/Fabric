@@ -191,6 +191,28 @@ enum TombstoneCountQuery: StoreQuery {
     var module: SchemaModuleID { WorkModule.id }
 }
 
+/// Overwrites one counter column of an intent with a value Fabric itself never writes, so tests can show how
+/// the engine and the creator treat a corrupt or exhausted row.
+enum IntentCounterOverwrite: StoreStatement {
+    /// Sets `lane_seq`.
+    case lanePosition
+    /// Sets `attempts`.
+    case attempts
+
+    /// The new value and the intent ID.
+    typealias Bindings = Parameters<Int64, [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .lanePosition: "UPDATE intent SET lane_seq = ? WHERE intent_id = ?"
+        case .attempts: "UPDATE intent SET attempts = ? WHERE intent_id = ?"
+        }
+    }
+    /// The work module.
+    var module: SchemaModuleID { WorkModule.id }
+}
+
 /// Whether a fixture creates its store.
 enum FixtureCreation {
     /// Create the account store.
