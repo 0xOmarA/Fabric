@@ -69,8 +69,15 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     package static let first = SchemaVersion(validated: 1)
 
     /// The version after this one.
-    package var next: SchemaVersion {
-        SchemaVersion(validated: value + 1)
+    ///
+    /// Throws `exhausted` at `Int64.max` instead of trapping. Versions grow by one per migration step, so only
+    /// a corrupted catalog row or a broken module declaration can reach it.
+    package func next() throws(SchemaVersionError) -> SchemaVersion {
+        let sum = value.addingReportingOverflow(1)
+        guard !sum.overflow else {
+            throw .exhausted(value)
+        }
+        return SchemaVersion(validated: sum.partialValue)
     }
 
     /// Orders by number.
@@ -168,4 +175,6 @@ package struct DataMigrationJobID: Sendable, Hashable {
 package enum SchemaVersionError: Error, Sendable, Equatable {
     /// Versions and build numbers are positive.
     case notPositive(Int64)
+    /// The version is the largest representable one, so it has no successor.
+    case exhausted(Int64)
 }

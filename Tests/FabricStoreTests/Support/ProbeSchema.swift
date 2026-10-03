@@ -49,7 +49,7 @@ enum ProbeModuleV2: SchemaModule {
 /// Versions used by the probe modules.
 enum ProbeVersions {
     /// Version 2.
-    static let two = SchemaVersion.first.next
+    static let two = try! SchemaVersion.first.next()
 }
 
 /// Inserts one probe item.

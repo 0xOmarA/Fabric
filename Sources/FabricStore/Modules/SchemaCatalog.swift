@@ -154,7 +154,13 @@ enum SchemaCatalog {
             for sql in step.statements {
                 try StatementRunner.script(sql.description, on: connection)
             }
-            let reached = step.from.next
+            let reached: SchemaVersion
+            do {
+                reached = try step.from.next()
+            } catch {
+                throw .constraint(
+                    ConstraintName(kind: .storeInvariant, detail: "schema module \(module.id) has no version after \(step.from)"))
+            }
             let floors =
                 reached == module.currentVersion
                 ? ModuleFloors(reader: module.minReaderBuild, writer: module.minWriterBuild)

@@ -5,6 +5,22 @@ import Testing
 
 /// Schema modules under ownership and across builds (backbone 3.8; DC 2.6; attacks R1-IC-09, C7, C12).
 struct SchemaEvolutionTests {
+    /// The successor of the largest representable schema version is a typed refusal, never a trap, while an
+    /// ordinary version steps to the next number.
+    @Test func largestSchemaVersionHasNoSuccessorAndOrdinaryVersionsStepByOne() throws {
+        // Arrange
+        let largest = try SchemaVersion(Int64.max)
+        let ordinary = try SchemaVersion(41)
+
+        // Act
+        let refusal = #expect(throws: SchemaVersionError.self) { try largest.next() }
+        let successor = try ordinary.next()
+
+        // Assert
+        #expect(refusal == .exhausted(Int64.max))
+        #expect(successor.value == 42)
+    }
+
     /// R1-IC-09: a non-fenced database whose module a newer build moved to version 2 with its writer floor
     /// raised to build 9 is readable by build 4 but never written by it; the refusal is typed and the file
     /// keeps its bytes.
