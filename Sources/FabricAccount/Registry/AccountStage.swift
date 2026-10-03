@@ -184,14 +184,9 @@ struct StoredStage: Equatable {
         case [4]: .sealingKeyLost
         case [5]: .storeMissing
         case [6]: .storeIdentityConflict
-        default: revocationEvidence.first { [3, revocationCode($0)] == bytes }.map(RetirementReason.deviceRevoked)
+        default: RevocationEvidence.allCases.first { [3, revocationCode($0)] == bytes }.map(RetirementReason.deviceRevoked)
         }
     }
-
-    /// Every revocation evidence, for decoding.
-    private static let revocationEvidence: [RevocationEvidence] = [
-        .hardLogout, .invalidGrant, .refreshTokenReuse, .deviceMissing, .keysMissingAfterReauth,
-    ]
 
     /// The code of a revocation evidence.
     private static func revocationCode(_ evidence: RevocationEvidence) -> UInt8 {

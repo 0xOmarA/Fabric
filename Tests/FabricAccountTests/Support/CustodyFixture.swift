@@ -34,8 +34,9 @@ struct CustodyFixture {
     /// The item's name.
     let item: KeychainItemName
 
-    /// A bound store at watermark 0 and its item at watermark 0, on the host the double names.
-    static func make() async throws -> CustodyFixture {
+    /// A bound store at watermark 0 and its item at watermark 0, on the host the double names, with Keychain
+    /// deadlines measured on `time`.
+    static func make(time: TimeSource = .system) async throws -> CustodyFixture {
         let paths = FabricPaths(root: try TemporaryFolder.make())
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = StoreLocation(root: paths, account: account)
@@ -48,7 +49,7 @@ struct CustodyFixture {
         let fixture = CustodyFixture(
             paths: paths, account: account, store: store, modules: modules, storeID: storeID, keyBytes: keyBytes,
             keychain: keychain, host: host,
-            custodian: KeyCustodian(backend: keychain, namespace: namespace, time: .system),
+            custodian: KeyCustodian(backend: keychain, namespace: namespace, time: time),
             item: namespace.sealingKeyItem(account))
         let writer = try await fixture.writer()
         let binding = NewIdentityBinding(

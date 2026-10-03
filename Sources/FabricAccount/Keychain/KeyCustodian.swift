@@ -31,6 +31,9 @@ package actor KeyCustodian {
     private var lanes: [KeychainItemName: KeychainItemLane] = [:]
     /// The read call of each item, outstanding or answered.
     private var reads: [KeychainItemName: KeychainCall<KeychainRead>] = [:]
+    /// Each item's watermark-mirror jobs that may still be queued or running, so the owner's mirror can settle
+    /// them before its lease ends (EI 1.7).
+    private var mirrorWrites: [KeychainItemName: [WithdrawableJob]] = [:]
     /// Each account's in-memory key for its store's codec.
     private nonisolated let slots = SealingKeySlots()
     /// Late-answer announcements.
@@ -99,6 +102,32 @@ package actor KeyCustodian {
         let backend = backend
         lane(for: item).enqueue { call.answer(body(backend)) }
         return await call.wait(within: deadline.limit, clock: clock)
+    }
+
+    /// Runs the watermark mirror's `body` on `item`'s lane like `perform`, and keeps the job until
+    /// `settleMirrorWrites(on:)` so a job that outlives its deadline is still accounted for when the lease ends.
+    func performMirrorWrite<Answer: Sendable>(
+        on item: KeychainItemName, account: AccountKey, deadline: KeychainDeadline,
+        _ body: @escaping @Sendable (any KeychainBackend) -> Answer
+    ) async -> CallWait<Answer> {
+        let interval = Signposts.begin(.identityKeychain)
+        defer { interval.end() }
+        let call = KeychainCall<Answer>(lateAnswer: { [late] in late.send(account) })
+        let job = WithdrawableJob()
+        mirrorWrites[item] = (mirrorWrites[item] ?? []).filter(\.isOutstanding) + [job]
+        let backend = backend
+        lane(for: item).enqueue { job.run { call.answer(body(backend)) } }
+        return await call.wait(within: deadline.limit, clock: clock)
+    }
+
+    /// Returns once no mirror job of `item` can touch it any more: queued ones are withdrawn and never run, so
+    /// they never answer (the mirror settles only after its own wait ended, and any other caller still waiting
+    /// gets its deadline's answer), and running ones are awaited.
+    func settleMirrorWrites(on item: KeychainItemName) async {
+        let jobs = mirrorWrites.removeValue(forKey: item) ?? []
+        for job in jobs {
+            await job.settle()
+        }
     }
 
     /// The outstanding read of `item`, or a new one queued on its lane.

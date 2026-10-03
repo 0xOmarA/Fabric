@@ -138,11 +138,16 @@ package actor CustodyMirror {
 
     /// Ends the mirror with its lease: an in-flight write finishes first, then every waiter returns
     /// `.leaseEnded`. The owner calls it before closing the writer (backbone 3.3, PN 1.3.2).
+    ///
+    /// Waiting for `activity` alone is not enough: a write whose deadline passed, or whose caller was
+    /// cancelled, leaves `activity` idle while its Keychain job still runs (or waits) on the item's thread, so
+    /// the maintainer settles those jobs too before the mirror reports the lease ended.
     package func finish() async {
         phase = .finishing
         while case .writing = activity {
             await nextChange()
         }
+        await maintainer.settleWatermarkWrites(for: account)
         phase = .finished
         wakeWaiters()
     }

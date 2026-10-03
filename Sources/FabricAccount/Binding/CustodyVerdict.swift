@@ -80,7 +80,10 @@ package enum RollbackEvidence: Sendable, Equatable {
 }
 
 /// What showed that the server destroyed the device (EI 1.10, 1.11).
-package enum RevocationEvidence: Sendable, Equatable {
+///
+/// `CaseIterable` so the registry decodes a stored retirement over every case and a new case can never be
+/// read back as an unknown stage.
+package enum RevocationEvidence: Sendable, Equatable, CaseIterable {
     /// `M_UNKNOWN_TOKEN` with `soft_logout` false or absent, confirmed by `whoami`.
     case hardLogout
     /// The OAuth token endpoint answered `invalid_grant`.

@@ -23,6 +23,17 @@ final class KeychainDouble: KeychainBackend {
         state.withLock { $0.behaviour = .blocksReads(release) }
     }
 
+    /// Every later update blocks until `release` is signalled, then answers normally (a write held up by the
+    /// keychain past its caller's deadline).
+    func blockUpdates(until release: DispatchSemaphore) {
+        state.withLock { $0.behaviour = .blocksUpdates(release) }
+    }
+
+    /// Runs `hook` after every update, once its status is decided (marks when a write landed).
+    func afterEveryUpdate(_ hook: @escaping @Sendable () -> Void) {
+        state.withLock { $0.updateHook = hook }
+    }
+
     /// Calls answer from the items again.
     func answerNormally() {
         state.withLock { $0.behaviour = .answers }
@@ -61,7 +72,7 @@ final class KeychainDouble: KeychainBackend {
         }
         hook?()
         switch behaviour {
-        case .answers:
+        case .answers, .blocksUpdates:
             break
         case .fails(let status):
             return .failed(status)
@@ -90,20 +101,29 @@ final class KeychainDouble: KeychainBackend {
         }
     }
 
-    /// Replaces the value of an existing item.
+    /// Replaces the value of an existing item, blocking first when configured to.
     func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
         let bytes = value.withSecretBytes { $0 }
-        return state.withLock { state in
+        let behaviour = state.withLock { state in
             state.counts.updates += 1
+            return state.behaviour
+        }
+        if case .blocksUpdates(let release) = behaviour {
+            release.wait()
+            release.signal()
+        }
+        let (status, hook) = state.withLock { state -> (KeychainStatus, (@Sendable () -> Void)?) in
             if case .fails(let status) = state.behaviour {
-                return status
+                return (status, state.updateHook)
             }
             guard state.items[item] != nil else {
-                return .itemNotFound
+                return (.itemNotFound, state.updateHook)
             }
             state.items[item] = bytes
-            return .success
+            return (.success, state.updateHook)
         }
+        hook?()
+        return status
     }
 
     /// Deletes the item.
@@ -141,6 +161,8 @@ private enum DoubleBehaviour {
     case fails(KeychainStatus)
     /// Reads wait for the semaphore first.
     case blocksReads(DispatchSemaphore)
+    /// Updates wait for the semaphore first.
+    case blocksUpdates(DispatchSemaphore)
 }
 
 /// The double's state.
@@ -151,6 +173,8 @@ private struct DoubleState {
     var behaviour = DoubleBehaviour.answers
     /// Runs at the start of each read.
     var readHook: (@Sendable () -> Void)?
+    /// Runs at the end of each update.
+    var updateHook: (@Sendable () -> Void)?
     /// The calls so far.
     var counts = CallCounts()
 }

@@ -178,6 +178,100 @@ struct CustodyMirrorTests {
         #expect(await mirror.state == .writable)
         #expect(fixture.keychainWatermark == 1)
     }
+
+    /// A mirror write whose 2 s deadline passes while the keychain still holds its update keeps running on the
+    /// item's thread (a Keychain call is never cancelled); `finish()` returns only after that update landed, so
+    /// the owner never closes its writer while its own write can still reach the item and the next owner never
+    /// writes it at the same time (EI 1.7, backbone 3.3).
+    @Test func finishWaitsForAMirrorWriteThatOutlivedItsDeadline() async throws {
+        // Arrange
+        let clock = ManualClock()
+        let fixture = try await CustodyFixture.make(time: clock.timeSource)
+        guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
+            Issue.record("the fixture store is not usable")
+            return
+        }
+        let writer = try await fixture.writer()
+        let mirror = CustodyMirror(
+            lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: try fixture.readers()),
+            maintainer: fixture.custodian.maintainer)
+        let committed = CustodyWatermark(try await CustodyFixture.advanceWatermark(writer))
+        let release = DispatchSemaphore(value: 0)
+        let events = TeardownLog()
+        fixture.keychain.afterEveryUpdate { events.record(.updateLanded) }
+        fixture.keychain.blockUpdates(until: release)
+
+        // Act
+        let held = Task { await mirror.ensure(atLeast: committed) }
+        try await Eventually.holds { fixture.keychain.counts.updates == 1 }
+        await clock.waitForSleepers(atLeast: 1)
+        clock.advance(by: .seconds(2))
+        try await Eventually.holds { await mirror.state == .unavailable(.interactionRequired) }
+        let finishing = Task {
+            await mirror.finish()
+            events.record(.finishReturned)
+        }
+        await settle()
+        let eventsBeforeRelease = events.entries
+        release.signal()
+        await finishing.value
+        let heldOutcome = await held.value
+        await writer.release()
+
+        // Assert
+        #expect(eventsBeforeRelease.isEmpty)
+        #expect(events.entries == [.updateLanded, .finishReturned])
+        #expect(heldOutcome == .leaseEnded)
+        #expect(fixture.keychainWatermark == 1)
+    }
+
+    /// A mirror write still queued behind another call on the item (a read blocked on an access dialog) when
+    /// its deadline passes is withdrawn by `finish()`: the lease ends without waiting for the dialog, and once
+    /// the dialog is answered the withdrawn write never reads or updates the item, so nothing of this owner
+    /// reaches the item after its writer closed.
+    @Test func finishWithdrawsAMirrorWriteQueuedBehindABlockedRead() async throws {
+        // Arrange
+        let clock = ManualClock()
+        let fixture = try await CustodyFixture.make(time: clock.timeSource)
+        guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
+            Issue.record("the fixture store is not usable")
+            return
+        }
+        let writer = try await fixture.writer()
+        let mirror = CustodyMirror(
+            lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: try fixture.readers()),
+            maintainer: fixture.custodian.maintainer)
+        let committed = CustodyWatermark(try await CustodyFixture.advanceWatermark(writer))
+        let readsBefore = fixture.keychain.counts.reads
+        let release = DispatchSemaphore(value: 0)
+        fixture.keychain.blockReads(until: release)
+
+        // Act
+        let dialog = Task { await fixture.custodian.readSealingItem(fixture.account, deadline: .userInitiated) }
+        try await Eventually.holds { fixture.keychain.counts.reads == readsBefore + 1 }
+        let held = Task { await mirror.ensure(atLeast: committed) }
+        await clock.waitForSleepers(atLeast: 1)
+        clock.advance(by: .seconds(2))
+        try await Eventually.holds { await mirror.state == .unavailable(.interactionRequired) }
+        await mirror.finish()
+        let heldOutcome = await held.value
+        release.signal()
+        _ = await dialog.value
+        fixture.keychain.answerNormally()
+        let after = await fixture.custodian.readSealingItem(fixture.account, deadline: .userInitiated)
+        await writer.release()
+
+        // Assert
+        #expect(heldOutcome == .leaseEnded)
+        guard case .present(let item) = after else {
+            Issue.record("expected the item after the dialog was answered, got \(after)")
+            return
+        }
+        #expect(item.watermark == CustodyWatermark(0))
+        #expect(fixture.keychain.counts.reads == readsBefore + 2)
+        #expect(fixture.keychain.counts.updates == 0)
+        #expect(fixture.keychainWatermark == 0)
+    }
 }
 
 /// A remote step of an outbound crypto output: it awaits the mirror for the output's watermark and issues its
@@ -220,4 +314,29 @@ enum Eventually {
 enum EventuallyError: Error {
     /// Five seconds passed.
     case timedOut
+}
+
+/// The order in which a mirror's teardown events happened, recorded from the keychain's thread and the test.
+final class TeardownLog: Sendable {
+    /// The events so far.
+    private let events = Mutex([TeardownEvent]())
+
+    /// No events yet.
+    init() {}
+
+    /// The events in the order they happened.
+    var entries: [TeardownEvent] { events.withLock { $0 } }
+
+    /// Appends `event`.
+    func record(_ event: TeardownEvent) {
+        events.withLock { $0.append(event) }
+    }
+}
+
+/// One event of a mirror's teardown.
+enum TeardownEvent: Equatable {
+    /// The keychain finished the mirror's update.
+    case updateLanded
+    /// `finish()` returned.
+    case finishReturned
 }

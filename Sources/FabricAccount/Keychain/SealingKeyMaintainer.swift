@@ -31,7 +31,7 @@ package struct SealingKeyMaintainer: Sendable {
         _ watermark: CustodyWatermark, for account: AccountKey, store: MirroredStore
     ) async throws(MirrorWriteFailure) -> MirrorWrite {
         let item = custodian.namespace.sealingKeyItem(account)
-        let wait = await custodian.perform(on: item, account: account, deadline: .background) { backend in
+        let wait = await custodian.performMirrorWrite(on: item, account: account, deadline: .background) { backend in
             Self.rewrite(item, to: watermark, store: store, on: backend)
         }
         switch wait {
@@ -45,6 +45,15 @@ package struct SealingKeyMaintainer: Sendable {
         case .cancelled:
             throw .cancelled
         }
+    }
+
+    /// Returns once no watermark write of `account` from this process can still reach the item: a write still
+    /// queued behind another call is withdrawn and a running one is awaited, even when its caller's deadline
+    /// already passed (a Keychain call is never cancelled, EI 1.6). The owner's `CustodyMirror.finish()` calls
+    /// it before the writer closes, so the next owner never writes the item at the same time (EI 1.7, backbone
+    /// 3.3).
+    package func settleWatermarkWrites(for account: AccountKey) async {
+        await custodian.settleMirrorWrites(on: custodian.namespace.sealingKeyItem(account))
     }
 
     /// Deletes the sealing-key item of `account`; only the logout journal (consent recorded at
