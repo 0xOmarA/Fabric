@@ -1,0 +1,170 @@
+internal import FabricCore
+internal import FabricStore
+
+/// The incremental update of one room's counts for one `UnreadCounts.apply` (DC 11.4).
+///
+/// It decides, from the room's marks and stored rows, which scopes to count again (`ScopePlan`) and which
+/// newly placed events to add; anything it cannot place in either class rebuilds the room. The rules:
+/// - an own receipt or read marker changed, or the own join was placed: the main scope and every thread with
+///   a row are counted again (positions only move forward, so a thread without a row stays at zero);
+/// - an own message was placed: its scope is counted again;
+/// - a placed event was decrypted or redacted, or moved into a thread: its scopes are counted again;
+/// - a row with a gap or an unloaded own receipt sees a timeline change: that scope is counted again;
+/// - other events placed at the live end in this transaction are classified and added to their scope;
+/// - an event placed elsewhere (a page, a fold), a coarse mark or a room without rows rebuilds the room.
+struct RoomCountUpdate {
+    /// The projection, for its account, plaintext source and facts.
+    let projection: UnreadCounts
+    /// The room.
+    let room: RoomId
+    /// Its marks.
+    let marks: RoomMarks
+
+    /// Applies the update.
+    func apply(in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .interned(let nid) = try txn.lookup(room) else {
+            return
+        }
+        let writer = UnreadRowWriter(room: room, nid: nid)
+        let stored = try txn.query(UnreadRowsQuery.ofRoom, nid).map(\.row)
+        let presence = try RoomMetaStore.presence(of: nid, in: txn)
+        guard case .known(let meta) = presence, meta.ownMembership == .joined else {
+            if !stored.isEmpty {
+                try writer.deleteAll(in: &txn)
+            }
+            return
+        }
+        let timelines = Dictionary(uniqueKeysWithValues: stored.compactMap { row -> (TimelineScope, UnreadRow)? in
+            guard case .timeline(let scope) = row.scope else {
+                return nil
+            }
+            return (scope, row)
+        })
+        guard let storedMain = timelines[.main], stored.contains(where: { $0.scope == .roomTotal }), !marks.levels.contains(.coarse) else {
+            try projection.rebuildRoom(room, in: &txn)
+            return
+        }
+        let pending = try PendingCommit.read(in: txn)
+        let own: UserNid? =
+            switch try txn.lookup(projection.account) {
+            case .interned(let user): user
+            case .notInterned: nil
+            }
+        let plan = try RoomCountPlan(marks: marks, room: nid, rows: timelines, pending: pending.value, own: own).decide(in: txn)
+        guard case .incremental(let scopes, let appends) = plan else {
+            try projection.rebuildRoom(room, in: &txn)
+            return
+        }
+        let marked = marks.levels.contains(.accountData) ? try MarkedUnreadFlag.read(room: nid, in: txn) : storedMain.markedUnread
+        var rows = timelines.mapValues { $0.marked(marked) }
+        switch Self.need(rescan: scopes, appends: appends, rows: rows) {
+        case .nothing:
+            break
+        case .classification:
+            let rules = try UnreadRules.prepare(
+                room: nid, roomId: room, account: projection.account, own: own, presence: presence,
+                facts: try projection.facts(commit: pending, in: txn), plaintext: projection.plaintext, in: txn)
+            for (scope, events) in appends.sorted(by: { $0.key < $1.key }) {
+                if let row = rows[scope] {
+                    rows[scope] = try added(events, to: row, rules: rules, in: txn)
+                }
+            }
+        case .counting:
+            let bootstrap = try txn.query(UnreadRoomMetaQuery.ofRoom, nid).first?.bootstrap ?? .notNeeded
+            let counter = try RoomCounter.prepare(
+                room: nid, roomId: room, account: projection.account, facts: try projection.facts(commit: pending, in: txn),
+                plaintext: projection.plaintext, bootstrap: bootstrap, in: txn)
+            for scope in scopes.sorted() {
+                rows[scope] = try counter.count(scope, marked: marked, in: txn)
+            }
+            for (scope, events) in appends.sorted(by: { $0.key < $1.key }) where !scopes.contains(scope) {
+                guard let row = rows[scope], row.isCertainBesidesCap else {
+                    rows[scope] = try counter.count(scope, marked: marked, in: txn)
+                    continue
+                }
+                rows[scope] = try added(events, to: row, rules: counter.rules, in: txn)
+            }
+        }
+        try write(rows, stored: stored, marked: marked, writer: writer, in: &txn)
+    }
+
+    /// What the update has to read: nothing, the push context for adding events, or everything a recount needs
+    /// (a rescan, or an added event whose scope has no row or an uncertain one).
+    private static func need(rescan: Set<TimelineScope>, appends: [TimelineScope: [ScopeEvent]], rows: [TimelineScope: UnreadRow])
+        -> CountingNeed
+    {
+        let addsToUncertain = appends.keys.contains { scope in !(rows[scope]?.isCertainBesidesCap ?? false) }
+        switch (rescan.isEmpty && !addsToUncertain, appends.isEmpty) {
+        case (false, _): return .counting
+        case (true, true): return .nothing
+        case (true, false): return .classification
+        }
+    }
+
+    /// `events` added to `row`, a row whose only possible uncertainty is the cap or undecryptable events.
+    private func added(_ events: [ScopeEvent], to row: UnreadRow, rules: UnreadRules, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> UnreadRow
+    {
+        var tally = row.tally
+        var flags = row.flags
+        for event in events {
+            guard case .counted(let counted) = try rules.counts(event, in: txn) else {
+                continue
+            }
+            if tally.unread < RoomCounter.cap, !flags.contains(.capped) {
+                tally.add(counted)
+            } else {
+                flags.insert(.capped)
+                tally.addBeyondCap(counted)
+            }
+        }
+        if tally.undecryptable > 0 {
+            flags.insert(.undecryptable)
+        }
+        return UnreadRow(scope: row.scope, tally: tally, flags: flags, markedUnread: row.markedUnread)
+    }
+
+    /// Writes the rows that changed, drops thread rows that count nothing, and writes the total.
+    private func write(
+        _ rows: [TimelineScope: UnreadRow], stored: [UnreadRow], marked: MarkedUnread, writer: UnreadRowWriter,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        let before = Dictionary(uniqueKeysWithValues: stored.map { ($0.scope, $0) })
+        var kept: [UnreadRow] = []
+        for (scope, row) in rows.sorted(by: { $0.key < $1.key }) {
+            switch (scope, row.tally.isEmpty) {
+            case (.thread, true):
+                if before[row.scope] != nil {
+                    try writer.delete(row.scope, in: &txn)
+                }
+            case (.thread, false), (.main, _):
+                kept.append(row)
+                if before[row.scope] != row {
+                    try writer.write(row, in: &txn)
+                }
+            }
+        }
+        let total = RoomTotal.row(of: kept, marked: marked)
+        if before[.roomTotal] != total {
+            try writer.write(total, in: &txn)
+        }
+    }
+}
+
+/// What a room's update has to read.
+enum CountingNeed {
+    /// Nothing changes but the marked-unread flag.
+    case nothing
+    /// Events are added to certain rows: only the push context.
+    case classification
+    /// A scope is counted again.
+    case counting
+}
+
+/// What one room's update does.
+enum ScopePlan {
+    /// Count `rescan` again and add `appends` to the other scopes.
+    case incremental(rescan: Set<TimelineScope>, appends: [TimelineScope: [ScopeEvent]])
+    /// Rebuild the room.
+    case rebuild
+}

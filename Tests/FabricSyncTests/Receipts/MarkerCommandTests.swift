@@ -1,0 +1,110 @@
+import FabricAPI
+import FabricCore
+import FabricStore
+import FabricSync
+import FabricWork
+import Foundation
+import Testing
+
+/// The own-marker commands from import to the server (DC 11.5): the local echo, the coalescing outbox and
+/// the requests `sync.publishMarker` sends.
+struct MarkerCommandTests {
+    /// The room every test uses.
+    static let room = try! RoomId("!markers:example.org")
+
+    /// The receipt's local echo is applied in the import transaction: the counts drop before any request is
+    /// sent, and one pending intent waits to publish it.
+    @Test func markReadEchoDropsCountsInTheImportTransaction() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1"), .message("$m2"), .message("$m3")], edges: try UnreadEdges.first())
+
+        // Act
+        try await harness.submitAndImport(Self.markRead("$m2"))
+        let counts = try await harness.fixture.mainCounts(Self.room)
+        let intents = try await harness.markerIntents()
+
+        // Assert
+        #expect(counts.unread == .exact(1))
+        #expect(intents == [.pending])
+        #expect(harness.server.requests.isEmpty)
+    }
+
+    /// Two mark-read commands imported before the intent runs coalesce into one intent that publishes the
+    /// newer receipt once (DC 5.6, 11.5).
+    @Test func receiptsImportedBeforeSendingPublishOnlyTheNewest() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1"), .message("$m2"), .message("$m3")], edges: try UnreadEdges.first())
+        try await harness.submitAndImport(Self.markRead("$m2"))
+        try await harness.submitAndImport(Self.markRead("$m3"))
+
+        // Act
+        try await harness.runEngine(until: "the receipt was published") { try await harness.markerIntents().isEmpty }
+
+        // Assert
+        #expect(harness.server.requests.map { $0.removingPercentEncoding } == ["/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read/$m3"])
+    }
+
+    /// A mark-read command for an older event than the one already desired never moves the outbox back: the
+    /// newer receipt is the one published and the counts stay at the newer position.
+    @Test func olderReceiptCommandNeverMovesTheOutboxBack() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1"), .message("$m2"), .message("$m3")], edges: try UnreadEdges.first())
+        try await harness.submitAndImport(Self.markRead("$m3"))
+        try await harness.submitAndImport(Self.markRead("$m1"))
+
+        // Act
+        try await harness.runEngine(until: "the receipt was published") { try await harness.markerIntents().isEmpty }
+        let counts = try await harness.fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(harness.server.requests.map { $0.removingPercentEncoding } == ["/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read/$m3"])
+        #expect(counts.unread == .exact(0))
+    }
+
+    /// Marking a room read sends one unthreaded receipt at the newest placed event of any type (U4).
+    @Test func markRoomReadPublishesAtTheNewestEventOfAnyType() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(
+            Self.room, [.message("$m1"), .reaction("$r1", to: try EventId("$m1"))], edges: try UnreadEdges.first())
+        try await harness.submitAndImport(MarkRoomReadCommand(room: Self.room, receipt: .readPrivate, evidence: ReadEvidence(userAction: .markRoomRead)))
+
+        // Act
+        try await harness.runEngine(until: "the receipt was published") { try await harness.markerIntents().isEmpty }
+
+        // Assert
+        #expect(harness.server.requests.map { $0.removingPercentEncoding } == ["/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read.private/$r1"])
+        #expect(try await harness.fixture.mainCounts(Self.room).unread == .exact(0))
+    }
+
+    /// The fully-read marker is published through `/read_markers` and the marked-unread flag as room account
+    /// data, each applied locally first.
+    @Test func fullyReadAndMarkedUnreadArePublished() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+        try await harness.submitAndImport(SetFullyReadCommand(room: Self.room, event: try EventId("$m1")))
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .yes))
+        guard case .counted(let echoed) = try await harness.fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Act
+        try await harness.runEngine(until: "both markers were published") { try await harness.markerIntents().isEmpty }
+
+        // Assert
+        #expect(echoed.markedUnread == .yes)
+        #expect(Set(harness.server.requests.map { $0.removingPercentEncoding }) == [
+            "/_matrix/client/v3/rooms/!markers:example.org/read_markers",
+            "/_matrix/client/v3/user/@me:example.org/rooms/!markers:example.org/account_data/m.marked_unread",
+        ])
+    }
+
+    /// A mark-read command at an event of the room's timeline.
+    static func markRead(_ event: String) -> MarkReadCommand {
+        MarkReadCommand(room: room, event: try! EventId(event), thread: .unthreaded, receipt: .read, evidence: ReadEvidence(userAction: .notificationAction))
+    }
+}
