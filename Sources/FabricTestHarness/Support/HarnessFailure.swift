@@ -35,8 +35,8 @@ package enum HarnessFailure: Error, Sendable, Equatable {
 
 /// The error object of a JSON-lines answer from a peer or the proxy.
 package struct CounterpartFailure: Sendable, Equatable {
-    /// The machine-readable class the counterpart gave (`matrix`, `unknown_command`, `RuleError`, ...).
-    package let kind: String
+    /// The machine-readable class the counterpart gave.
+    package let kind: Kind
     /// The human-readable message.
     package let message: String
     /// The Matrix error code when `kind` is `matrix`.
@@ -45,11 +45,49 @@ package struct CounterpartFailure: Sendable, Equatable {
     package let status: Int?
 
     /// A failure with the fields of the wire object.
-    package init(kind: String, message: String, errcode: String? = nil, status: Int? = nil) {
+    package init(kind: Kind, message: String, errcode: String? = nil, status: Int? = nil) {
         self.kind = kind
         self.message = message
         self.errcode = errcode
         self.status = status
+    }
+
+    /// The `kind` of a JSON-lines error object.
+    ///
+    /// The nio peer and the proxy name the failures they raise on purpose; any other value is the class name
+    /// of a Python exception the peer did not anticipate and is kept verbatim in `unknown`.
+    package enum Kind: Sendable, Equatable {
+        /// The homeserver answered with a Matrix error (`errcode` and `status` are set).
+        case matrix
+        /// The peer does not know the command.
+        case unknownCommand
+        /// The peer could not read the command line.
+        case badRequest
+        /// The command needs a login the peer has not done.
+        case notLoggedIn
+        /// The peer is already logged in.
+        case alreadyLoggedIn
+        /// The proxy rejected a rule, profile or command.
+        case ruleError
+        /// The spec checker (`check_spec.py`) failed to run.
+        case checkSpec
+        /// A kind this harness does not know, with the wire value.
+        case unknown(String)
+
+        /// The kind for the wire value `name`.
+        package init(wire name: String) {
+            self =
+                switch name {
+                case "matrix": .matrix
+                case "unknown_command": .unknownCommand
+                case "bad_request": .badRequest
+                case "not_logged_in": .notLoggedIn
+                case "already_logged_in": .alreadyLoggedIn
+                case "RuleError": .ruleError
+                case "check_spec": .checkSpec
+                default: .unknown(name)
+                }
+        }
     }
 }
 

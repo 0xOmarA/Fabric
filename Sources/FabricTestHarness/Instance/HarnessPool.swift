@@ -4,7 +4,7 @@ internal import Synchronization
 /// The process-wide cap on running servers and the allocator of per-instance run folders.
 ///
 /// tuwunel with the test configuration uses about 36 threads, so a test process may run only
-/// `FABRIC_MAX_SERVERS` instances at once (default 4); the next `acquire()` waits, in order, until an
+/// `FABRIC_MAX_SERVERS` instances at once (default 8); the next `acquire()` waits, in order, until an
 /// instance stops and releases its slot (ES 1.13.1 `HarnessPool`). Run folders are numbered
 /// `<run>/<suite>/<n>` so a failing test's server log is easy to find.
 package actor HarnessPool {

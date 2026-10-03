@@ -23,7 +23,7 @@ package struct SpecOracle: Sendable {
             ],
             input: request, environment: ["PYTHONDONTWRITEBYTECODE": "1"])
         guard output.status == 0 else {
-            throw .counterpart(CounterpartFailure(kind: "check_spec", message: output.text))
+            throw .counterpart(CounterpartFailure(kind: .checkSpec, message: output.text))
         }
         do {
             let root = try JSONDocument.parse(Array(output.standardOutput.utf8)).root

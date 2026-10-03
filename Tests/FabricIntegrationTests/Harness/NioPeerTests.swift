@@ -63,7 +63,7 @@ struct NioPeerTests {
                 Issue.record("expected a counterpart failure, got \(String(describing: failure))")
                 return
             }
-            #expect(counterpart.kind == "matrix")
+            #expect(counterpart.kind == .matrix)
             #expect(counterpart.errcode != nil)
             #expect(counterpart.status == 403 || counterpart.status == 404)
         }
@@ -88,7 +88,7 @@ struct NioPeerTests {
                 Issue.record("expected a counterpart failure, got \(String(describing: failure))")
                 return
             }
-            #expect(counterpart.kind == "unknown_command")
+            #expect(counterpart.kind == .unknownCommand)
             #expect(try whoami.decode(String.self, at: "user_id") == account.userID.rawValue)
         }
     }

@@ -31,7 +31,7 @@ package struct HarnessEnvironment: Sendable, Equatable {
     }
 
     /// The default number of servers when `FABRIC_MAX_SERVERS` is absent.
-    package static let defaultMaximumServers = 4
+    package static let defaultMaximumServers = 8
 
     /// Resolves the environment from `variables`; `sourceFile` anchors the repository root when
     /// `FABRIC_REPO_ROOT` is absent.

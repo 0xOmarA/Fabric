@@ -257,7 +257,10 @@ class Hold:
             await asyncio.sleep(condition.get("interval_seconds", 0.1))
 
     def describe(self):
-        return {"id": self.id, "name": self.name, "path": self.context.path}
+        described = {"id": self.id, "path": self.context.path}
+        if self.name is not None:
+            described["name"] = self.name
+        return described
 
 
 def _replacement(fault):

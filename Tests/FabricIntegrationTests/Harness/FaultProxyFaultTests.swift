@@ -306,7 +306,7 @@ struct FaultProxyFaultTests {
                 Issue.record("expected a counterpart failure, got \(String(describing: failure))")
                 return
             }
-            #expect(counterpart.kind == "RuleError")
+            #expect(counterpart.kind == .ruleError)
         }
     }
 }

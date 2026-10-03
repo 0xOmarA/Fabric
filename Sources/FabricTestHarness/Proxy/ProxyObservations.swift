@@ -93,8 +93,8 @@ package struct ProxyLogEntry: Sendable, Equatable {
 package struct ProxyPending: Sendable, Equatable {
     /// Delays waiting on the virtual clock, in milliseconds left.
     package let waitingMilliseconds: [Int]
-    /// Names of the held responses.
-    package let holds: [String]
+    /// Names of the held responses; `nil` for a hold registered without a name.
+    package let holds: [String?]
     /// Requests swallowed by a black hole so far.
     package let blackHoles: Int
     /// Requests being served now, answered or not.

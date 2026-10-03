@@ -38,6 +38,12 @@ struct ProxyProfileTests {
     /// The `spec-minimum` profile removes every optional field a server may omit: the stripped response still
     /// validates against the spec's schema (jsonschema), lacks every field the oracle lists as omissible, and
     /// keeps the room and its message. The baseline from tuwunel has such fields, so the check is not vacuous.
+    ///
+    /// Weaker oracle: the validity half is independent of the proxy (jsonschema against the spec YAML), but the
+    /// omissible list comes from `check_spec.py`, which imports the very `omissible` predicate of
+    /// `Tests/Peers/proxy/spec_minimum.py` that the profile prunes with. That half therefore only proves the
+    /// profile is consistent with its own predicate; the independent evidence that fields really went missing
+    /// is the absent `unsigned.age` read through `SyncInspection` and the smaller body.
     @Test func specMinimumProfileStripsOptionalFields() async throws {
         try await ProxyFixture.with { fixture in
             // Arrange

@@ -138,7 +138,7 @@ package final class JSONLinePeer: Sendable {
                 let error = try root.member("error")
                 throw HarnessFailure.counterpart(
                     CounterpartFailure(
-                        kind: try error.decode(String.self, at: "kind"),
+                        kind: CounterpartFailure.Kind(wire: try error.decode(String.self, at: "kind")),
                         message: (try? error.decode(String.self, at: "message")) ?? "",
                         errcode: try? error.decode(String.self, at: "errcode"),
                         status: (try? error.member("status").int64()).map(Int.init)))

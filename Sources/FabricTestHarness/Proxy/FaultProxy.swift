@@ -115,7 +115,7 @@ package struct FaultProxy: Sendable {
                     try element.decode(Int.self, at: "remaining_milliseconds")
                 },
                 holds: try result.member("holds").elements().map { element throws(JSONDecodingError) in
-                    (try? element.decode(String.self, at: "name")) ?? ""
+                    try element.decodeIfPresent(String.self, at: "name")
                 },
                 blackHoles: try result.decode(Int.self, at: "black_holes"),
                 inFlight: try result.decode(Int.self, at: "in_flight"))
