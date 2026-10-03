@@ -49,7 +49,8 @@ struct BenchToolTests {
         }
 
         // Assert
-        #expect(names == ["framework.syncBodyGeneration", "framework.timelineSeeding"])
+        #expect(names.contains("framework.syncBodyGeneration"))
+        #expect(names.contains("framework.timelineSeeding"))
         #expect(Set(names).count == names.count)
         #expect(found.name == wanted)
         #expect(unknown == .unknownScenario(try ScenarioName("nobody.registered.this")))

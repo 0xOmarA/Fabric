@@ -89,7 +89,7 @@ let nodes: [Node] = [
     Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime"]),
     Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime"]),
     Node(name: "FabricHost", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricPlatform", "FabricTestDoubles"]),
-    Node(name: "FabricBench", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricTestDoubles", "FabricTextLayout", "FabricMedia"]),
+    Node(name: "FabricBench", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricTestDoubles", "FabricTextLayout", "FabricMedia", "FabricRichText"]),
     Node(name: "FabricPlatformProbe", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricPlatform", "FabricAccount"]),
     Node(name: "Fabric", level: 11, kind: .executable(.none, linker: webRTCRpaths, implicitImports: ["FabricCore"]), deps: ["FabricAppRole", "FabricAgentRole"]),
 ]
@@ -196,7 +196,7 @@ let unitTests: [Target] = nodes.filter(hasUnitTests).map {
 let suiteTests: [Target] = [
     testTarget("FabricBenchTests", depending: ["FabricBench"]),
     testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
-    testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricCrypto", "FabricTestHarness", "FabricTestDoubles"]),
+    testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricCrypto", "FabricRichText", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricSystemTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),
     testTarget("FabricPlatformChecks", depending: ["FabricCore"], path: "Tests/Platform", exclude: ["Fixtures", "Tools", "ManualChecks.md"]),
