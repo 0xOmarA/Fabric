@@ -1,0 +1,317 @@
+#!/usr/bin/env bash
+# The one script that assembles and signs Fabric bundles (backbone 1.4, 1.4.1; PN 1.2.1, 1.2.2; ES 1.12).
+# App-side steps come from scripts/bundle-app.sh, which this script sources and which never signs.
+#
+# Usage:
+#   scripts/bundle.sh [assemble] [options]       assemble, sign and verify one bundle (the default command)
+#   scripts/bundle.sh agent-plist --output FILE [--channel C | --suite platform] [--identity-plist FILE]
+#                                                render the launch-agent plist alone and check it
+#   scripts/bundle.sh sign APP [--test-bundle --sign adhoc] [--identity-plist FILE]
+#                                                sign an existing bundle inside out, then verify it
+#   scripts/bundle.sh verify APP [--test-bundle] [--identity-plist FILE]
+#                                                the post-signing checks alone
+#
+# Options:
+#   --channel release|development  the identity of a real bundle (default development, the channel the owner
+#                                  authorised); ignored by --suite platform, which uses PN's scratch identifier
+#   --configuration debug|release  SwiftPM configuration (default release)
+#   --suite gui|platform|keychain|bench
+#                                  assemble for an opt-in test suite: Info.plist gains FabricTestSuite, which is
+#                                  what lets the roles honour the test-suite arguments of backbone 1.4.1;
+#                                  `platform` bundles the FabricPlatformProbe executable as Contents/MacOS/Fabric
+#                                  under app.fabric.mac.platformtest (PLAN W0.7)
+#   --test-bundle                  a unit-test bundle whose secret store is EphemeralSecretStore: only these may
+#                                  be signed ad hoc
+#   --sign identity|adhoc          identity (default): the Apple Development identity named by SHA-1 in
+#                                  Identity.plist; adhoc only together with --test-bundle
+#   --audit                        also assemble build/FabricAudit.app (own identifier, OSLogPreferences)
+#   --output DIR                   where bundles go (default build/ in the repository)
+#   --scratch-path DIR             SwiftPM build folder (default FABRIC_SCRATCH_PATH, else SwiftPM's own)
+#   --identity-plist FILE          Identity.plist to use (default Packaging/Identity.plist)
+#
+# Refusals (exit 1) happen before anything is built: ad-hoc signing without --test-bundle, --test-bundle for a
+# suite bundle, and a signing identity that `security find-identity -v -p codesigning` does not list as a valid
+# Apple Development identity (an untrusted or self-signed certificate is never valid there). After signing,
+# `codesign -dr -` must show the bundle identifier, `anchor apple generic`, the identity's leaf common name and
+# the developer intermediate's marker, and no `cdhash`, otherwise the bundle is removed and the run fails.
+#
+# The last line of standard output of `assemble` is the path of the finished bundle.
+# Exit status: 0 done, 1 refused or failed, 64 bad arguments.
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+SWIFTPM_CACHE="$REPO_ROOT/.tools/swiftpm-cache"
+TEMPLATE="$REPO_ROOT/Packaging/agent.plist.template"
+BUILD_IDENTITY="$REPO_ROOT/Sources/FabricCore/Paths/BuildIdentity.swift"
+DEVELOPER_MARKER='certificate 1[field.1.2.840.113635.100.6.2.1]'
+
+# shellcheck source=bundle-app.sh
+source "$SCRIPT_DIR/bundle-app.sh"
+
+fail() { echo "bundle.sh: $*" >&2; exit 1; }
+usage() { echo "bundle.sh: $*" >&2; exit 64; }
+
+COMMAND=assemble
+case "${1:-}" in
+    assemble | agent-plist | sign | verify) COMMAND="$1"; shift ;;
+esac
+TARGET_APP=""
+if [[ "$COMMAND" == sign || "$COMMAND" == verify ]]; then
+    [[ $# -ge 1 && "$1" != --* ]] || usage "$COMMAND needs a bundle path"
+    TARGET_APP="$1"; shift
+fi
+
+CHANNEL=development
+CONFIGURATION=release
+SUITE=""
+TEST_BUNDLE=0
+SIGN_MODE=identity
+AUDIT=0
+OUTPUT="$REPO_ROOT/build"
+OUTPUT_FILE=""
+SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
+IDENTITY_PLIST="$REPO_ROOT/Packaging/Identity.plist"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --channel) [[ $# -ge 2 ]] || usage "--channel needs a value"; CHANNEL="$2"; shift 2 ;;
+        --configuration) [[ $# -ge 2 ]] || usage "--configuration needs a value"; CONFIGURATION="$2"; shift 2 ;;
+        --suite) [[ $# -ge 2 ]] || usage "--suite needs a value"; SUITE="$2"; shift 2 ;;
+        --test-bundle) TEST_BUNDLE=1; shift ;;
+        --sign) [[ $# -ge 2 ]] || usage "--sign needs a value"; SIGN_MODE="$2"; shift 2 ;;
+        --audit) AUDIT=1; shift ;;
+        --output)
+            [[ $# -ge 2 ]] || usage "--output needs a value"
+            if [[ "$COMMAND" == agent-plist ]]; then OUTPUT_FILE="$2"; else OUTPUT="$2"; fi
+            shift 2 ;;
+        --scratch-path) [[ $# -ge 2 ]] || usage "--scratch-path needs a folder"; SCRATCH_PATH="$2"; shift 2 ;;
+        --identity-plist) [[ $# -ge 2 ]] || usage "--identity-plist needs a file"; IDENTITY_PLIST="$2"; shift 2 ;;
+        *) usage "unknown argument $1" ;;
+    esac
+done
+
+case "$CHANNEL" in release | development) ;; *) usage "unknown channel $CHANNEL" ;; esac
+case "$CONFIGURATION" in debug | release) ;; *) usage "unknown configuration $CONFIGURATION" ;; esac
+case "$SUITE" in "" | gui | platform | keychain | bench) ;; *) usage "unknown suite $SUITE" ;; esac
+case "$SIGN_MODE" in identity | adhoc) ;; *) usage "unknown signing mode $SIGN_MODE" ;; esac
+[[ -f "$IDENTITY_PLIST" ]] || usage "no Identity.plist at $IDENTITY_PLIST"
+IDENTITY_KEY="$CHANNEL"
+[[ "$SUITE" == platform ]] && IDENTITY_KEY=platform
+
+# 1. Refusals that need nothing built (backbone 1.4; PN 1.2.2; EI K10).
+if [[ "$SIGN_MODE" == adhoc && $TEST_BUNDLE -eq 0 ]]; then
+    fail "ad-hoc signing is refused outside --test-bundle: it breaks notification permission and Keychain access"
+fi
+if [[ $TEST_BUNDLE -eq 1 && -n "$SUITE" ]]; then
+    fail "--test-bundle is for unit-test bundles only; a $SUITE suite bundle is a real bundle"
+fi
+
+# resolve_identity: sets SIGNING_SHA1 and SIGNING_NAME from Identity.plist, or refuses the identity.
+resolve_identity() {
+    local listing line
+    SIGNING_SHA1="$(plutil -extract SigningIdentity raw -o - "$IDENTITY_PLIST" 2>/dev/null)" \
+        || fail "Identity.plist names no SigningIdentity"
+    if [[ -z "$SIGNING_SHA1" ]]; then
+        SIGNING_SHA1="${FABRIC_SIGNING_IDENTITY:-}"
+        if [[ -z "$SIGNING_SHA1" && -f "$HOME/.config/fabric/signing-identity" ]]; then
+            SIGNING_SHA1="$(cat "$HOME/.config/fabric/signing-identity")"
+        fi
+        [[ -n "$SIGNING_SHA1" ]] || fail "Set FABRIC_SIGNING_IDENTITY to your certificate fingerprint or save it in ~/.config/fabric/signing-identity"
+    fi
+    [[ "$SIGNING_SHA1" =~ ^[0-9A-Fa-f]{40}$ ]] || fail "SigningIdentity $SIGNING_SHA1 is not a SHA-1 fingerprint"
+    listing="$(security find-identity -v -p codesigning 2>/dev/null)" || fail "security find-identity failed"
+    line="$(printf '%s\n' "$listing" | grep -i " $SIGNING_SHA1 ")"
+    [[ -n "$line" ]] || fail "identity $SIGNING_SHA1 is not a valid code-signing identity in the keychain; an untrusted or self-signed certificate is never valid and is refused (EI K10)"
+    SIGNING_NAME="$(printf '%s\n' "$line" | sed -E 's/^[^"]*"(.*)"[^"]*$/\1/')"
+    case "$SIGNING_NAME" in
+        "Apple Development: "*) ;;
+        *) fail "identity \"$SIGNING_NAME\" is not an Apple Development identity; only that one signing rule exists (backbone 1.4)" ;;
+    esac
+}
+SIGNING_SHA1=""
+SIGNING_NAME=""
+# An ad-hoc signature is acceptable only for a unit-test bundle: signed so with `--test-bundle --sign adhoc`,
+# or found so by `verify --test-bundle`.
+ACCEPT_ADHOC=0
+[[ $TEST_BUNDLE -eq 1 && ( "$SIGN_MODE" == adhoc || "$COMMAND" == verify ) ]] && ACCEPT_ADHOC=1
+if [[ "$COMMAND" == assemble || ( "$COMMAND" == sign && "$SIGN_MODE" == identity ) ]]; then
+    resolve_identity
+fi
+
+# render_agent_plist FILE IDENTIFIER: the launch-agent plist from the checked-in template; only the label and
+# the bundle identifier are rendered, and the result must keep the template's ProgramArguments (1.4.1).
+render_agent_plist() {
+    local file="$1" identifier="$2"
+    cp "$TEMPLATE" "$file" || fail "cannot copy $TEMPLATE"
+    plutil -replace Label -string "$identifier.agent" "$file" \
+        && plutil -replace AssociatedBundleIdentifiers -json "[\"$identifier\"]" "$file" \
+        || fail "cannot render $file"
+    plutil -lint -s "$file" || fail "$file does not lint"
+    check_agent_plist "$file"
+}
+
+# check_agent_plist FILE: the rendered plist keeps the literal ProgramArguments array of the template and
+# holds no placeholder.
+check_agent_plist() {
+    local file="$1" expected actual
+    expected="$(plutil -extract ProgramArguments json -o - "$TEMPLATE")" || fail "the template has no ProgramArguments"
+    actual="$(plutil -extract ProgramArguments json -o - "$file")" || fail "$file has no ProgramArguments"
+    [[ "$actual" == "$expected" ]] || fail "$file ProgramArguments $actual differ from the template's $expected"
+    if grep -q '@[A-Z_]*@' "$file"; then
+        fail "$file still holds a template placeholder"
+    fi
+}
+
+# sign_bundle APP IDENTIFIER: inside out, the frameworks and then the app, no timestamp, no hardened runtime.
+sign_bundle() {
+    local app="$1" identifier="$2" signer framework
+    signer="$SIGNING_SHA1"
+    [[ "$SIGN_MODE" == adhoc ]] && signer=-
+    for framework in "$app"/Contents/Frameworks/*.framework; do
+        [[ -d "$framework" ]] || continue
+        codesign --force --sign "$signer" --timestamp=none "$framework" >/dev/null 2>&1 \
+            || fail "codesign failed on $framework"
+    done
+    codesign --force --sign "$signer" --identifier "$identifier" --timestamp=none "$app" >/dev/null 2>&1 \
+        || fail "codesign failed on $app"
+}
+
+# verify_bundle APP: the post-signing checks of PN 1.2.2 and ES 1.12 step 8; fails naming the first violation.
+verify_bundle() {
+    local app="$1" identifier requirement agent nested
+    [[ -f "$app/Contents/Info.plist" ]] || fail "$app has no Contents/Info.plist"
+    identifier="$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" \
+        || fail "$app has no CFBundleIdentifier"
+    codesign --verify --deep --strict "$app" >/dev/null 2>&1 || fail "codesign --verify --deep --strict rejects $app"
+    requirement="$(codesign -dr - "$app" 2>/dev/null)" || fail "codesign -dr - failed on $app"
+    if [[ $ACCEPT_ADHOC -eq 1 && "$requirement" == *"cdhash"* ]]; then
+        echo "bundle.sh: $app is ad-hoc signed, accepted for a unit-test bundle" >&2
+    else
+        [[ -n "$SIGNING_NAME" ]] || resolve_identity
+        [[ "$requirement" != *"cdhash"* ]] \
+            || fail "the designated requirement of $app contains a cdhash, so it would change with every build: $requirement"
+        [[ "$requirement" == *"identifier \"$identifier\""* ]] \
+            || fail "the designated requirement of $app does not name identifier \"$identifier\": $requirement"
+        [[ "$requirement" == *"anchor apple generic"* ]] \
+            || fail "the designated requirement of $app lacks anchor apple generic (ad-hoc or self-signed): $requirement"
+        [[ "$requirement" == *"certificate leaf[subject.CN] = \"$SIGNING_NAME\""* ]] \
+            || fail "the designated requirement of $app does not name the leaf \"$SIGNING_NAME\": $requirement"
+        [[ "$requirement" == *"$DEVELOPER_MARKER"* ]] \
+            || fail "the designated requirement of $app lacks the developer intermediate marker: $requirement"
+    fi
+    nested="$(find "$app/Contents" -mindepth 1 \( -name '*.app' -o -name LoginItems \) -print -quit)"
+    [[ -z "$nested" ]] || fail "$app holds a nested bundle at $nested; there is exactly one bundle (PN 1.2.1)"
+    for agent in "$app"/Contents/Library/LaunchAgents/*.plist; do
+        [[ -f "$agent" ]] || continue
+        check_agent_plist "$agent"
+    done
+    return 0
+}
+
+case "$COMMAND" in
+    agent-plist)
+        [[ -n "$OUTPUT_FILE" ]] || usage "agent-plist needs --output FILE"
+        identifier="$(app_identity_value BundleIdentifier)" || exit 1
+        render_agent_plist "$OUTPUT_FILE" "$identifier"
+        exit 0 ;;
+    sign)
+        [[ -d "$TARGET_APP" ]] || fail "no bundle at $TARGET_APP"
+        identifier="$(plutil -extract CFBundleIdentifier raw -o - "$TARGET_APP/Contents/Info.plist")" \
+            || fail "$TARGET_APP has no CFBundleIdentifier"
+        sign_bundle "$TARGET_APP" "$identifier"
+        verify_bundle "$TARGET_APP"
+        exit 0 ;;
+    verify)
+        [[ -d "$TARGET_APP" ]] || fail "no bundle at $TARGET_APP"
+        verify_bundle "$TARGET_APP"
+        exit 0 ;;
+esac
+
+# 2. Build (ES 1.12 steps 1 and 2). A development bundle is compiled with BuildIdentity's channel set to
+# `.development`, so its logging subsystem and data root are the channel's; the checked-in file is restored on
+# every exit.
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/fabric-bundle.XXXXXX")" || fail "cannot create a scratch folder"
+STAGING=""
+# Runs on every exit: restores the checked-in BuildIdentity.swift and removes a half-built or refused bundle.
+clean_up() {
+    [[ -f "$WORK/BuildIdentity.swift" ]] && cp "$WORK/BuildIdentity.swift" "$BUILD_IDENTITY"
+    [[ -n "$STAGING" ]] && rm -rf "$STAGING"
+    rm -rf "$WORK"
+}
+trap clean_up EXIT
+
+"$SCRIPT_DIR/fetch-webrtc.sh" >/dev/null || fail "WebRTC is not available"
+
+identity_line() { grep -c "$1" "$BUILD_IDENTITY"; }
+if [[ "$IDENTITY_KEY" == development || "$SUITE" == bench ]]; then
+    cp "$BUILD_IDENTITY" "$WORK/BuildIdentity.swift" || fail "cannot back up BuildIdentity.swift"
+    if [[ "$IDENTITY_KEY" == development ]]; then
+        [[ "$(identity_line 'channel: Channel = .release')" == 1 ]] || fail "BuildIdentity.swift has no channel line to set"
+        sed -i '' 's/channel: Channel = \.release/channel: Channel = .development/' "$BUILD_IDENTITY" \
+            || fail "cannot set the channel in BuildIdentity.swift"
+    fi
+    if [[ "$SUITE" == bench ]]; then
+        [[ "$(identity_line 'benchmarks: BenchmarkSupport = .excluded')" == 1 ]] || fail "BuildIdentity.swift has no benchmarks line to set"
+        sed -i '' 's/benchmarks: BenchmarkSupport = \.excluded/benchmarks: BenchmarkSupport = .included/' "$BUILD_IDENTITY" \
+            || fail "cannot include the benchmarks in BuildIdentity.swift"
+    fi
+fi
+
+SWIFT_FLAGS=(-c "$CONFIGURATION" --cache-path "$SWIFTPM_CACHE")
+[[ -n "$SCRATCH_PATH" ]] && SWIFT_FLAGS+=(--scratch-path "$SCRATCH_PATH")
+PRODUCT=Fabric
+[[ "$SUITE" == platform ]] && PRODUCT=FabricPlatformProbe
+(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --product "$PRODUCT" >&2) || fail "swift build --product $PRODUCT failed"
+BIN_PATH="$(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --show-bin-path)" || fail "cannot locate the build products"
+
+# 3. Layout (backbone 1.4; PN 1.2.1; ES 1.12 steps 3 to 6), assembled beside the target and moved into place.
+IDENTIFIER="$(app_identity_value BundleIdentifier)" || exit 1
+BUNDLE_NAME="$(app_identity_value BundleName)" || exit 1
+mkdir -p "$OUTPUT" || fail "cannot create $OUTPUT"
+OUTPUT="$(cd "$OUTPUT" && pwd -P)"
+STAGING="$(mktemp -d "$OUTPUT/.staging.XXXXXX")" || fail "cannot create a staging folder in $OUTPUT"
+APP="$STAGING/$BUNDLE_NAME.app"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Sounds" "$APP/Contents/Library/LaunchAgents" \
+    || fail "cannot create the bundle folders"
+cp "$BIN_PATH/$PRODUCT" "$APP/Contents/MacOS/Fabric" || fail "cannot copy the $PRODUCT executable"
+app_render_info_plist "$APP" || fail "rendering Info.plist failed"
+if [[ "$SUITE" == platform ]]; then
+    # The scratch bundle must never become a handler of `matrix:` links on the owner's Mac.
+    plutil -remove CFBundleURLTypes.0 "$APP/Contents/Info.plist" || fail "cannot remove the matrix URL type"
+fi
+BUILD_ID="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
+[[ "$BUILD_ID" =~ ^[0-9a-f]{32}$ ]] || fail "cannot generate a build ID"
+plutil -replace FabricBuildID -string "$BUILD_ID" "$APP/Contents/Info.plist" || fail "cannot write FabricBuildID"
+if [[ -n "$SUITE" ]]; then
+    plutil -replace FabricTestSuite -string "$SUITE" "$APP/Contents/Info.plist" || fail "cannot write FabricTestSuite"
+fi
+app_icon "$APP" || fail "the icon step failed"
+app_localisation "$APP" || fail "the localisation step failed"
+cp "$REPO_ROOT/Packaging/Sounds/fabric-ring.caf" "$APP/Contents/Resources/Sounds/" || fail "cannot copy the ring sound"
+render_agent_plist "$APP/Contents/Library/LaunchAgents/$IDENTIFIER.agent.plist" "$IDENTIFIER"
+if [[ "$SUITE" != platform ]]; then
+    app_copy_webrtc "$APP" || fail "copying WebRTC failed"
+    app_check_linkage "$APP" || fail "the linkage check failed"
+fi
+app_check_production_plist "$APP" || fail "the production Info.plist check failed"
+
+# 4. Sign inside out and verify (backbone 1.4; PN 1.2.2; ES 1.12 steps 7 and 8).
+sign_bundle "$APP" "$IDENTIFIER"
+verify_bundle "$APP"
+
+FINAL="$OUTPUT/$BUNDLE_NAME.app"
+rm -rf "$FINAL" && mv "$APP" "$FINAL" || fail "cannot move the bundle to $FINAL"
+
+if [[ $AUDIT -eq 1 ]]; then
+    AUDIT_APP="$STAGING/FabricAudit.app"
+    SUBSYSTEM="$IDENTIFIER"
+    app_audit_bundle "$FINAL" "$AUDIT_APP" "$SUBSYSTEM" || fail "assembling the audit bundle failed"
+    mkdir -p "$AUDIT_APP/Contents/Library/LaunchAgents" || fail "cannot create the audit LaunchAgents folder"
+    render_agent_plist "$AUDIT_APP/Contents/Library/LaunchAgents/$IDENTIFIER.audit.agent.plist" "$IDENTIFIER.audit"
+    sign_bundle "$AUDIT_APP" "$IDENTIFIER.audit"
+    verify_bundle "$AUDIT_APP"
+    rm -rf "$OUTPUT/FabricAudit.app" && mv "$AUDIT_APP" "$OUTPUT/FabricAudit.app" \
+        || fail "cannot move the audit bundle into $OUTPUT"
+    echo "$OUTPUT/FabricAudit.app"
+fi
+echo "$FINAL"
