@@ -8,8 +8,13 @@ internal import FabricStore
 /// The search starts at the user's current member event (`room_state`) and follows `unsigned.replaces_state`
 /// back through profile changes. An own join event is a transition when the previous own membership was not
 /// `join`, read from `unsigned.prev_content`, else from the replaced own member event when the store holds
-/// it; a join it cannot classify ends the search with no term, as does a transition that is not placed in
-/// main. Each step is a point lookup, so the cost is the number of own profile changes since the join.
+/// it; a transition that is not placed in main ends the search with no term. Each step is a point lookup, so
+/// the cost is the number of own profile changes since the join.
+///
+/// When the chain reaches an own join event neither source classifies, the term is the newest own join event
+/// placed in main that classifies as a transition, and absent when there is none (DC 11.3): dropping the term
+/// instead would leave the events between an earlier transition and the first own receipt counted and
+/// notified. That fallback reads the user's own member events placed in main, newest first.
 enum JoinTerm: Sendable, Equatable {
     /// No own join transition is placed in main.
     case absent
@@ -26,25 +31,61 @@ enum JoinTerm: Sendable, Equatable {
         guard let current = try store.query(StateContentQuery.byKey, Parameters(room, StateTypes.member, account.rawValue)).first else {
             return .absent
         }
-        var event = OwnMemberEvent(nid: current.event, raw: current.raw)
+        switch try followChain(from: OwnMemberEvent(nid: current.event, raw: current.raw), main: main, in: store) {
+        case .decided(let term):
+            return term
+        case .unclassifiedJoin:
+            return try newestPlacedTransition(room: room, account: account, main: main, in: store)
+        }
+    }
+
+    /// Follows `replaces_state` from `current` through profile changes to the join it started from.
+    private static func followChain<Store: UnreadReading & ~Copyable>(
+        from current: OwnMemberEvent, main: SequenceID, in store: borrowing Store
+    ) throws(StoreFailure) -> ChainEnd {
+        var event = current
         for _ in 0..<maximumSteps {
             guard event.membership == .join else {
-                return .absent
+                return .decided(.absent)
             }
             switch try event.classify(in: store) {
             case .transition:
                 guard let slot = try store.query(UnreadEventSlotQuery.ofEvent, event.nid).first, slot.sequence == main else {
-                    return .absent
+                    return .decided(.absent)
                 }
-                return .at(key: slot.key, event: event.nid)
+                return .decided(.at(key: slot.key, event: event.nid))
             case .profileChange(let previous):
                 event = previous
             case .unclassified:
-                return .absent
+                return .unclassifiedJoin
             }
+        }
+        return .decided(.absent)
+    }
+
+    /// The newest own join event placed in main that classifies as a transition, skipping profile changes and
+    /// joins that cannot be classified.
+    private static func newestPlacedTransition<Store: UnreadReading & ~Copyable>(
+        room: RoomNid, account: UserId, main: SequenceID, in store: borrowing Store
+    ) throws(StoreFailure) -> JoinTerm {
+        for row in try store.query(OwnPlacedMemberQuery.newestFirst, Parameters(room, account.rawValue, main)) {
+            let event = OwnMemberEvent(nid: row.event, raw: row.raw)
+            guard event.membership == .join, case .transition = try event.classify(in: store) else {
+                continue
+            }
+            return .at(key: row.key, event: row.event)
         }
         return .absent
     }
+}
+
+/// Where following an own member chain from the current member event ended.
+private enum ChainEnd {
+    /// The chain decided the term: a placed transition, or no term (a membership other than `join`, a
+    /// transition outside main, or too many steps).
+    case decided(JoinTerm)
+    /// The chain reached an own join event neither source classifies.
+    case unclassifiedJoin
 }
 
 /// One own `m.room.member` event read from its stored bytes.
@@ -133,4 +174,47 @@ enum EventRawQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
     /// Runs per own member event followed.
     var heat: StatementHeat { .hot }
+}
+
+/// Reads the user's own member events placed in a main sequence, for the join term's fallback when the
+/// newest own join cannot be classified.
+enum OwnPlacedMemberQuery: StoreQuery {
+    /// Newest first.
+    case newestFirst
+
+    /// The room, the user's ID as the state key, and the main sequence.
+    typealias Bindings = Parameters<RoomNid, String, SequenceID>
+    /// One placed own member event.
+    typealias Row = OwnPlacedMemberRow
+
+    /// The SQL; `event_room_type` narrows to the room's member events and `timeline_item_event` finds each slot.
+    var sql: StaticString {
+        """
+        SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
+        JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
+        WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND ti.sequence_id = ?3
+        ORDER BY ti.order_key DESC
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per read position whose newest own join is unclassified.
+    var heat: StatementHeat { .hot }
+}
+
+/// One own member event placed in main, as `OwnPlacedMemberQuery` reads it.
+struct OwnPlacedMemberRow: Sendable, SQLRowDecodable {
+    /// The event.
+    let event: EventNid
+    /// Its key in the main sequence.
+    let key: OrderKey
+    /// Its stored bytes.
+    let raw: [UInt8]
+
+    /// Decodes `event_nid, order_key, raw`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        event = try row.eventNid(0)
+        key = try row.orderKey(1)
+        raw = try row.blob(2)
+    }
 }

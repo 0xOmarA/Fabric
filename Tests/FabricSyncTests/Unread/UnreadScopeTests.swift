@@ -187,15 +187,99 @@ struct UnreadScopeTests {
         #expect(position == .at(EffectiveReadPosition(key: try #require(try await fixture.orderKey(of: "$join")), term: .ownJoin(try await fixture.nid(try EventId("$join"))))))
     }
 
-    /// An own member event as delivered in a timeline, with its JSON for the state ingest.
-    static func ownMember(_ id: String, content: String, previous: String, replaces: String?) -> OwnMemberFixture {
-        let replacesMember = replaces.map { #","replaces_state":"\#($0)""# } ?? ""
-        let json = #"{"event_id":"\#(id)","type":"m.room.member","state_key":"@me:example.org","sender":"@me:example.org","origin_server_ts":1700000000000,"content":\#(content),"unsigned":{"prev_content":{"membership":\#(previous)}\#(replacesMember)}}"#
+    /// When the newest own join cannot be classified (no `prev_content`, and the event it replaced is not
+    /// stored), the term is the newest own join transition placed in main, never a later profile change, and
+    /// absent when no placed join is a transition (DC 11.3, round 2: R2-NOTIFICATIONS-01).
+    @Test(arguments: UnclassifiedJoinCase.allCases)
+    func unclassifiedNewestJoinFallsBackToTheNewestPlacedTransition(_ scenario: UnclassifiedJoinCase) async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let history = scenario.history
+        let rename = Self.ownMember("$rename", content: #"{"membership":"join","displayname":"Renamed"}"#, previous: nil, replaces: "$missing")
+        try await fixture.applyState(
+            try RoomEvents.join(
+                RoomEvents.legacy([]), timeline: try history.members.map { try RoomEvents.decode($0.json, in: Self.room) }, in: Self.room))
+        try await fixture.sync(Self.room, history.batch, edges: try UnreadEdges.first())
+        let expected: ReadPositionResult =
+            switch scenario.term {
+            case .some(let term):
+                .at(EffectiveReadPosition(key: try #require(try await fixture.orderKey(of: term)), term: .ownJoin(try await fixture.nid(try EventId(term)))))
+            case .none:
+                .beforeEverything
+            }
+        try await fixture.applyState(try RoomEvents.join(RoomEvents.legacy([]), timeline: [try RoomEvents.decode(rename.json, in: Self.room)], in: Self.room))
+
+        // Act
+        try await fixture.sync(Self.room, [.message("$u3"), rename.event, .message("$u4")], edges: try UnreadEdges.next(since: history.batch.count, limit: 20))
+        let counts = try await fixture.mainCounts(Self.room)
+        let position = try await fixture.position(Self.room, scope: .main)
+
+        // Assert
+        #expect(counts.unread == .exact(scenario.unread))
+        #expect(position == expected)
+    }
+
+    /// An own member event as delivered in a timeline, with its JSON for the state ingest; `previous` is the
+    /// `prev_content` membership JSON, absent when the server sent none.
+    static func ownMember(_ id: String, content: String, previous: String?, replaces: String?) -> OwnMemberFixture {
+        let members = [previous.map { #""prev_content":{"membership":\#($0)}"# }, replaces.map { #""replaces_state":"\#($0)""# }].compactMap(\.self)
+        let unsigned = members.isEmpty ? nil : "{\(members.joined(separator: ","))}"
+        let unsignedMember = unsigned.map { #","unsigned":\#($0)"# } ?? ""
+        let json = #"{"event_id":"\#(id)","type":"m.room.member","state_key":"@me:example.org","sender":"@me:example.org","origin_server_ts":1700000000000,"content":\#(content)\#(unsignedMember)}"#
         let event = UnreadEvent(
-            id: try! EventId(id), sender: UnreadFixture.me, type: "m.room.member", stateKey: "@me:example.org", content: content,
-            unsigned: #"{"prev_content":{"membership":\#(previous)}\#(replacesMember)}"#)
+            id: try! EventId(id), sender: UnreadFixture.me, type: "m.room.member", stateKey: "@me:example.org", content: content, unsigned: unsigned)
         return OwnMemberFixture(event: event, json: json)
     }
+}
+
+/// The histories placed before an unclassified own join, with the join term and main count each must give.
+enum UnclassifiedJoinCase: CaseIterable, Sendable {
+    /// A transition placed in main, then later messages: the transition is the term.
+    case placedTransition
+    /// A transition followed by a classified profile change: the transition is the term, not the profile change.
+    case transitionThenProfileChange
+    /// Only an own join that cannot be classified either: no term.
+    case noClassifiedTransition
+
+    /// The first batch and the own member events in it.
+    var history: UnclassifiedJoinHistory {
+        let join = UnreadScopeTests.ownMember("$join", content: #"{"membership":"join"}"#, previous: #""invite""#, replaces: nil)
+        let profile = UnreadScopeTests.ownMember("$profile", content: #"{"membership":"join","displayname":"New"}"#, previous: #""join""#, replaces: "$join")
+        let unknown = UnreadScopeTests.ownMember("$unknown", content: #"{"membership":"join"}"#, previous: nil, replaces: "$gone")
+        switch self {
+        case .placedTransition:
+            return UnclassifiedJoinHistory(members: [join], batch: [.message("$u1"), join.event, .message("$u2")])
+        case .transitionThenProfileChange:
+            return UnclassifiedJoinHistory(members: [join, profile], batch: [.message("$u1"), join.event, .message("$u2"), profile.event])
+        case .noClassifiedTransition:
+            return UnclassifiedJoinHistory(members: [unknown], batch: [.message("$u1"), unknown.event, .message("$u2")])
+        }
+    }
+
+    /// The event ID of the expected join term, absent when none is expected.
+    var term: String? {
+        switch self {
+        case .placedTransition, .transitionThenProfileChange: "$join"
+        case .noClassifiedTransition: nil
+        }
+    }
+
+    /// The expected main unread count: the messages after the term.
+    var unread: Int {
+        switch self {
+        case .placedTransition, .transitionThenProfileChange: 3
+        case .noClassifiedTransition: 4
+        }
+    }
+}
+
+/// A first batch with the own member events it holds.
+struct UnclassifiedJoinHistory {
+    /// The own member events, for the state ingest.
+    let members: [OwnMemberFixture]
+    /// The batch in timeline order.
+    let batch: [UnreadEvent]
 }
 
 /// An own member event in both forms the tests need.
