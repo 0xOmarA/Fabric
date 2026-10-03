@@ -1,0 +1,279 @@
+import FabricCore
+import FabricProtocol
+import FabricStore
+import FabricSync
+import Testing
+
+/// Scripted cases of `TimelineMerge.apply` (DC 7.3), each a regression test of a failure mode or a worked case
+/// of the design, checked against the scripted server's order.
+@Suite(.serialized)
+struct TimelineMergeTests {
+    /// C45: sync [D,E,F]; an empty sync with a new `prev_batch`; `/messages` from the gap returns [A..F]; the
+    /// stored order is A..F, every event once, A, B and C are the only new placements, and the gap stays older
+    /// than A with the page's `end`.
+    @Test func overlappingPaginationProducesAtoF() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        let server = try ServerRoom(tag: "c45", head: 7)
+        let first = try server.sync(since: nil, limit: 3, epoch: 1)
+        let empty = try server.sync(since: 7, limit: 3, epoch: 1)
+        let page = try server.backwardPage(from: 4, to: nil, size: 3, overlap: 3)
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(server.room, &txn)
+            _ = try TimelineFixture.applySync(first, &txn)
+            let quiet = try TimelineFixture.applySync(empty, &txn)
+            let before = try ShapeReader.read(server.room, tag: server.tag, txn)
+            guard let gap = before.gaps.first else {
+                throw Fixture.failure("no gap after the limited sync")
+            }
+            let filled = try TimelineFixture.applyPage(page, into: gap.id, .backward, &txn)
+            return CaseResult(
+                reports: [quiet, filled], before: before.shape, after: try ShapeReader.read(server.room, tag: server.tag, txn).shape)
+        }
+
+        // Assert
+        #expect(page.indexes == [1, 2, 3, 4, 5, 6])
+        #expect(result.before.main == [.gap(ShapeGap(backward: 4, forward: nil, cause: .limitedSync)), .event(4), .event(5), .event(6)])
+        #expect(result.reports[0].gapsPlaced.isEmpty)
+        #expect(result.reports[0].liveEnd == .continued(.continuous(epoch: 1)))
+        #expect(result.after.main == [.gap(ShapeGap(backward: 1, forward: nil, cause: .limitedSync))] + (1...6).map(ShapeItem.event))
+        #expect(result.reports[1].placedInMain.map(\.route) == [.inserted, .inserted, .inserted])
+        #expect(result.reports[1].placedInMain.count == 3)
+        #expect(result.after.islands.isEmpty)
+    }
+
+    /// C21 unit variant: a proxy rewrites `limited: true` to `false` on a sync that skipped 30 events (limit 10,
+    /// 10 events delivered); the batch proves nothing, a `suspectedSkip` gap is recorded after the old live end,
+    /// and two `to`-bounded pages recover exactly the 30 skipped events, closing the gap.
+    @Test func limitedRewrittenFalseStillRecordsGapAndRecovers30() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "c21", head: 51)
+        let initial = try server.sync(since: nil, limit: 60, epoch: 1)
+        server.head = 91
+        let rewritten = try server.sync(since: 51, limit: 10, epoch: 1, fault: .rewrittenFalse)
+        let newer = try server.backwardPage(from: 81, to: 51, size: 20)
+        let older = try server.backwardPage(from: 61, to: 51, size: 20)
+        let scripted = server
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            let skipped = try TimelineFixture.applySync(rewritten, &txn)
+            let before = try ShapeReader.read(scripted.room, tag: scripted.tag, txn)
+            guard let gap = before.gaps.last else {
+                throw Fixture.failure("no gap after the rewritten sync")
+            }
+            let first = try TimelineFixture.applyPage(newer, into: gap.id, .backward, &txn)
+            let second = try TimelineFixture.applyPage(older, into: gap.id, .backward, &txn)
+            return CaseResult(
+                reports: [skipped, first, second], before: before.shape,
+                after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape, gaps: [gap.id])
+        }
+
+        // Assert
+        #expect(rewritten.edges.limited == .notLimited)
+        #expect(rewritten.indexes == Array(81...90))
+        #expect(result.reports[0].liveEnd == .broken(.continuous(epoch: 1)))
+        #expect(result.before.main.suffix(11) == [.gap(ShapeGap(backward: 81, forward: 51, cause: .suspectedSkip))] + (81...90).map(ShapeItem.event))
+        #expect(result.reports[1].placedInMain.count + result.reports[2].placedInMain.count == 30)
+        #expect(result.reports[2].gapsClosed == result.gaps)
+        #expect(result.after.main.compactMap(\.event) == Array(0...90))
+        #expect(result.after.main.dropFirst().allSatisfy { $0.gap == nil })
+    }
+
+    /// C21: a limited sync that holds only Fabric's own event, already stored by the send path but not placed,
+    /// is no overlap: the gap after the old live end is recorded and kept, and the own event is placed in main
+    /// once, after it.
+    @Test func ownEventAfterGapDoesNotCloseGap() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "own", head: 6)
+        let initial = try server.sync(since: nil, limit: 10, epoch: 1)
+        server.head = 26
+        let ownOnly = try server.sync(since: 6, limit: 1, epoch: 1)
+        let own = try server.event(25)
+        let scripted = server
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            try OwnEcho.store(own, in: scripted.room, &txn)
+            let report = try TimelineFixture.applySync(ownOnly, &txn)
+            return CaseResult(reports: [report], before: TimelineShape(sequences: []), after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
+        }
+
+        // Assert
+        #expect(ownOnly.indexes == [25])
+        #expect(result.after.main.suffix(3) == [.event(5), .gap(ShapeGap(backward: 25, forward: 6, cause: .limitedSync)), .event(25)])
+        #expect(result.reports[0].placedInMain.count == 1)
+        #expect(result.reports[0].gapsPlaced.count == 1)
+        #expect(result.reports[0].liveEnd == .broken(.continuous(epoch: 1)))
+    }
+
+    /// R1-IC-01 base: whichever writer places an event in main (a sync, a page, a page that joins an island),
+    /// it is reported in `placedInMain` exactly once over the store's life; island placements and re-deliveries
+    /// report nothing for main.
+    @Test func placementIsReportedOncePerEvent() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        let server = try ServerRoom(tag: "once", head: 20)
+        let sync = try server.sync(since: nil, limit: 5, epoch: 1)
+        let island = try server.context(around: 10, before: 2, after: 2)
+        let pages = [
+            try server.backwardPage(from: 15, to: nil, size: 2), try server.backwardPage(from: 13, to: nil, size: 3),
+            try server.backwardPage(from: 8, to: nil, size: 2),
+        ]
+        let redelivery = try server.context(around: 7, before: 1, after: 2)
+
+        // Act
+        let reports = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(server.room, &txn)
+            var reports = [try TimelineFixture.applySync(sync, &txn), try TimelineFixture.applyContext(island, &txn)]
+            for page in pages {
+                guard let gap = try ShapeReader.read(server.room, tag: server.tag, txn).gaps.first(where: { $0.sequence == 0 }) else {
+                    throw Fixture.failure("main has no gap")
+                }
+                reports.append(try TimelineFixture.applyPage(page, into: gap.id, .backward, &txn))
+            }
+            reports.append(try TimelineFixture.applyContext(redelivery, &txn))
+            reports.append(try TimelineFixture.applySync(sync, &txn))
+            return reports
+        }
+
+        // Assert
+        let placed = reports.flatMap(\.placedInMain)
+        #expect(Set(placed.map(\.event)).count == placed.count)
+        #expect(placed.count == 14)
+        #expect(reports[0].placedInMain.count == 5)
+        #expect(reports[1].placedInMain.isEmpty)
+        #expect(reports[1].placedInIslands.count == 5)
+        #expect(reports[3].placedInMain.filter { $0.route == .foldedFromIsland }.count == 5)
+        #expect(reports[5].placedInMain.isEmpty)
+        #expect(reports[6].placedInMain.isEmpty)
+    }
+
+    /// The worked case of R2-INTEGRITY-01 (DC 7.3): main ends at F, continuous; a permalink opened while the
+    /// sync was computing made island [gap, E1..K, gap]; the limited sync [D1..D5, E1..K, L] splices the island
+    /// after F, places D1..D5 before E1 and L after K, deletes the island's newer gap, and gives the island's
+    /// older gap the request's `since`; every event from D1 to L is a first placement in main, and the next
+    /// batch [M] is appended after L.
+    @Test func syncSplicesIslandOpenedWhileItWasComputed() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "r2", head: 10)
+        let initial = try server.sync(since: nil, limit: 20, epoch: 1)
+        server.head = 29
+        let limited = try server.sync(since: 10, limit: 17, epoch: 1)
+        server.head = 30
+        let permalink = try server.context(around: 25, before: 8, after: 2)
+        let next = try server.sync(since: 29, limit: 17, epoch: 1)
+        let scripted = server
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            _ = try TimelineFixture.applyContext(permalink, &txn)
+            let spliced = try TimelineFixture.applySync(limited, &txn)
+            let before = try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape
+            let appended = try TimelineFixture.applySync(next, &txn)
+            return CaseResult(reports: [spliced, appended], before: before, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
+        }
+
+        // Assert
+        #expect(permalink.indexes == Array(17...27))
+        #expect(limited.indexes == Array(12...28))
+        #expect(result.before.islands.isEmpty)
+        #expect(result.before.main.suffix(19) == [.event(9), .gap(ShapeGap(backward: 17, forward: 10, cause: .limitedSync))] + (12...28).map(ShapeItem.event))
+        #expect(result.reports[0].placedInMain.map(\.route).filter { $0 == .foldedFromIsland }.count == 11)
+        #expect(result.reports[0].placedInMain.count == 17)
+        #expect(result.reports[0].gapsClosed.count == 1)
+        #expect(result.reports[0].liveEnd == .broken(.continuous(epoch: 1)))
+        #expect(result.reports[1].liveEnd == .continued(.continuous(epoch: 1)))
+        #expect(result.after.main.last == .event(29))
+    }
+
+    /// DC 7.3 coalescing: a permalink fetched after a sync response was built leaves an island gap after main's
+    /// newest event once the response splices it; the next unproven batch's live-end gap would sit beside that
+    /// gap, so it is never created: the existing row keeps its ID and takes the new `prev_batch`.
+    @Test func gapBesideAnExistingGapIsNeverCreated() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "beside", head: 5)
+        let initial = try server.sync(since: nil, limit: 10, epoch: 1)
+        server.head = 19
+        let overtaken = try server.sync(since: 5, limit: 3, epoch: 1)
+        server.head = 20
+        let permalink = try server.context(around: 18, before: 1, after: 1)
+        server.head = 30
+        let later = try server.sync(since: 20, limit: 3, epoch: 1)
+        let scripted = server
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            _ = try TimelineFixture.applyContext(permalink, &txn)
+            _ = try TimelineFixture.applySync(overtaken, &txn)
+            let before = try ShapeReader.read(scripted.room, tag: scripted.tag, txn)
+            let report = try TimelineFixture.applySync(later, &txn)
+            let after = try ShapeReader.read(scripted.room, tag: scripted.tag, txn)
+            return CaseResult(
+                reports: [report], before: before.shape, after: after.shape,
+                gaps: [before.gaps.last?.id, after.gaps.last?.id].compactMap { $0 })
+        }
+
+        // Assert
+        #expect(result.before.main.suffix(4) == [.event(17), .event(18), .event(19), .gap(ShapeGap(backward: nil, forward: 20, cause: .islandEdge))])
+        #expect(result.reports[0].gapsPlaced.isEmpty)
+        #expect(result.after.main.suffix(5) == [.event(19), .gap(ShapeGap(backward: 27, forward: 20, cause: .limitedSync)), .event(27), .event(28), .event(29)])
+        #expect(result.gaps.count == 2)
+        #expect(result.gaps.first == result.gaps.last)
+    }
+}
+
+/// What a scripted case returns from its transaction.
+struct CaseResult: Sendable {
+    /// The merge reports, in order.
+    let reports: [MergeReport]
+    /// The shape at the case's midpoint.
+    let before: TimelineShape
+    /// The final shape.
+    let after: TimelineShape
+    /// Gap IDs the case names.
+    var gaps: [GapID] = []
+}
+
+/// Stores an own event the way the send path does before the server echoes it: the `event` row and the
+/// `event_txn` link, no timeline item (DC 12.6).
+enum OwnEcho {
+    /// Stores `event` as sent in `room`.
+    static func store(_ event: BatchEvent, in room: RoomId, _ txn: inout WriteTransaction) throws(StoreFailure) {
+        let roomNid = try txn.intern(room)
+        let reference = try txn.intern(event.id, receivedIn: roomNid)
+        let sender = try txn.intern(event.sender)
+        try txn.execute(
+            SeedEventInsert.event, Parameters(reference.nid, roomNid, sender, event.originTimestamp.milliseconds, event.raw, Int64(event.raw.count)),
+            effect: .bookkeeping)
+        try txn.execute(OwnEchoLink.insert, Parameters("txn-\(event.id.rawValue)", reference.nid), effect: .bookkeeping)
+    }
+}
+
+/// Links a transaction ID to an own event.
+enum OwnEchoLink: StoreStatement {
+    /// The insert.
+    case insert
+
+    /// Transaction ID and event.
+    typealias Bindings = Parameters<String, EventNid>
+
+    /// The SQL.
+    var sql: StaticString { "INSERT INTO event_txn (txn_id, event_nid, intent_id) VALUES (?1, ?2, NULL)" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}

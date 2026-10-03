@@ -1,0 +1,162 @@
+internal import FabricCore
+internal import FabricProtocol
+internal import FabricStore
+
+/// The live-end site of a merge (DC 7.3, 6.8).
+extension MergeRun {
+    /// Merges a sync room timeline after main's live end (DC 7.3, 6.8).
+    ///
+    /// The live end is always an anchor (attack R2-INTEGRITY-01): every island holding a known event of the
+    /// batch is spliced after main's last item before the batch is placed, so no batch event can stay in an
+    /// island and main never shows the events before and after the batch as contiguous. The live end is closed
+    /// when the evidence is `streamContinuous` or the batch holds main's newest event; otherwise a gap (or a
+    /// boundary, without `prev_batch`) is recorded after main's previous last item and `live_gap_seq` moves on.
+    ///
+    /// A batch that holds an event already in main without holding its newest one was overtaken by a
+    /// permalink: a `/context` fetched after the response was built reached past the batch and joined main
+    /// first. The batch then overlaps main by event ID, which DC 7.3 counts as contiguity, so it records no gap
+    /// either; its unknown events go next to their known neighbours, and the live end stays sealed until a
+    /// batch holds main's newest event (the refinement of DC 7.3's live-end row for this race).
+    mutating func mergeAtLiveEnd(
+        _ resolved: [BatchEntry], batch: ServerOrderedBatch, edges: SyncTimelineEdges, evidence: LiveEndEvidence,
+        _ txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        let main = try mainSequence(&txn)
+        let previousLast = try slots.last(of: main, txn)
+        let previousNewest = try slots.newestEvent(of: main, txn)?.event
+        let overlapsMain = resolved.contains { entry in
+            entry.nid == previousNewest || entry.position?.role == .main
+        }
+        let spliced = try spliceIslands(of: resolved, after: previousLast, into: main, &txn)
+        var entries = try refreshed(resolved, txn)
+        let closed: Bool =
+            switch evidence {
+            case .streamContinuous: true
+            case .none: overlapsMain
+            }
+        if !closed {
+            try recordLiveEndBreak(after: previousLast, splicedFirst: spliced.first, batch: batch, edges: edges, main: main, &txn)
+        }
+        entries = try placeUnknownRuns(entries, site: .endOf(main, .main), &txn)
+        try closeProvenGaps(between: entries, &txn)
+        if let newest = entries.last?.position {
+            try closeTrailingGaps(after: newest, &txn)
+        }
+        try coalesceTouchedGaps(&txn)
+        let after = try liveEndAfterMerge(entries, main: main, edges: edges, txn)
+        try slots.updateLive(after, gapSeqStep: closed ? 0 : 1, &txn)
+        liveEnd = closed ? .continued(after) : .broken(after)
+    }
+
+    /// The room's main sequence, created with the room's membership epoch when the room has none yet.
+    mutating func mainSequence(_ txn: inout WriteTransaction) throws(StoreFailure) -> SequenceID {
+        if let main = try slots.mainSequence(txn) {
+            return main
+        }
+        return try slots.createSequence(.main, membershipEpoch: meta.membershipEpoch, &txn)
+    }
+
+    /// Splices every island holding a known event of the batch after main's last item, in the order the
+    /// batch first names them, and returns the first item each brought (DC 7.3 step 3).
+    private mutating func spliceIslands(
+        of entries: [BatchEntry], after previousLast: SlotItem?, into main: SequenceID, _ txn: inout WriteTransaction
+    ) throws(StoreFailure) -> [SlotItem] {
+        var firstItems: [SlotItem] = []
+        for island in Self.islands(holding: entries) {
+            let insertion = Insertion(
+                sequence: main, role: .main, lower: try spliceBound(main, txn), upper: .open, packing: .againstLower)
+            if let first = try fold(island, into: main, role: .main, at: insertion, &txn).first {
+                firstItems.append(first)
+            }
+        }
+        return firstItems
+    }
+
+    /// The lower bound of a splice: the gap reserve above main's last item, so a live-end gap fits in front of
+    /// the island's oldest item.
+    private func spliceBound(_ main: SequenceID, _ txn: borrowing WriteTransaction) throws(StoreFailure) -> KeyBound {
+        switch try slots.last(of: main, txn) {
+        case .some(let last): .key(Self.reserved(after: last.order))
+        case .none: .open
+        }
+    }
+
+    /// Records the break of an unproven batch (DC 7.3 step 4, row `liveEnd`).
+    ///
+    /// A spliced island's older gap becomes the live-end gap (it already sits next to the island's oldest
+    /// event with the island's own backward token); a spliced island that starts with a boundary already
+    /// bounds the history before it, so nothing more is recorded. Otherwise a gap goes after main's previous last item with
+    /// `backward_token = prev_batch` and `forward_token = since` when the room was continuous; without
+    /// `prev_batch` nothing more is needed behind an existing gap, a continuous room gets a gap with only the
+    /// forward token, and any other room gets a `roomStart` boundary when the batch starts with the room's
+    /// creation, else `visibilityLimit`.
+    private mutating func recordLiveEndBreak(
+        after previousLast: SlotItem?, splicedFirst: SlotItem?, batch: ServerOrderedBatch, edges: SyncTimelineEdges,
+        main: SequenceID, _ txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        let cause = Self.liveGapCause(edges, eventCount: batch.events.count)
+        let forward = try continuousForwardToken(edges)
+        if let islandGap = splicedFirst?.gap {
+            let record = try slots.gap(islandGap, txn)
+            let tokens = GapTokens(backward: record.tokens.backward, forward: forward ?? record.tokens.forward)
+            try slots.update(record.rewritten(tokens: tokens, cause: cause), &txn)
+            touch(islandGap)
+        } else if case .boundary = splicedFirst?.content {
+            return
+        } else if let prevBatch = edges.prevBatch {
+            try recordGap(
+                after: previousLast, in: main, role: .main, tokens: GapTokens(backward: prevBatch, forward: forward), cause: cause,
+                spacing: .adjacent, &txn)
+        } else if previousLast?.gap != nil || batch.events.isEmpty {
+            return
+        } else if let forward {
+            try recordGap(
+                after: previousLast, in: main, role: .main, tokens: GapTokens(backward: nil, forward: forward), cause: cause,
+                spacing: .adjacent, &txn)
+        } else {
+            let boundary: TimelineBoundary = batch.events.first?.isRoomCreate == true ? .roomStart : .visibilityLimit
+            try recordBoundary(boundary, after: previousLast, in: main, &txn)
+        }
+    }
+
+    /// `since` as the forward token of a live-end gap when the room's live end was continuous in this epoch.
+    private func continuousForwardToken(_ edges: SyncTimelineEdges) throws(StoreFailure) -> PaginationToken? {
+        guard case .continuous(let epoch) = meta.liveEnd, epoch == edges.epoch, let since = edges.since else {
+            return nil
+        }
+        do {
+            return try PaginationToken(since.rawValue)
+        } catch {
+            throw TimelineSlots.invariant("sync token is not a pagination token")
+        }
+    }
+
+    /// `limitedSync`, or `suspectedSkip` when the flag said "not limited" but the batch filled the limit (C21).
+    private static func liveGapCause(_ edges: SyncTimelineEdges, eventCount: Int) -> GapCause {
+        switch edges.limited {
+        case .limited: .limitedSync
+        case .notLimited, .absent: eventCount >= edges.requestedLimit.count ? .suspectedSkip : .limitedSync
+        }
+    }
+
+    /// The live end after the merge: sealed when spliced island events newer than the batch's newest event
+    /// remain after it (the next batch must overlap them), else continuous in the request's epoch.
+    private func liveEndAfterMerge(_ entries: [BatchEntry], main: SequenceID, edges: SyncTimelineEdges, _ txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> RoomLiveEnd
+    {
+        guard let newest = entries.last else {
+            return .continuous(epoch: edges.epoch)
+        }
+        return try slots.newestEvent(of: main, txn)?.event == newest.nid ? .continuous(epoch: edges.epoch) : .sealed
+    }
+
+    /// The islands holding known events of the batch, in the order the batch first names them.
+    private static func islands(holding entries: [BatchEntry]) -> [SequenceID] {
+        entries.reduce(into: [SequenceID]()) { islands, entry in
+            guard let position = entry.position, case .island = position.role, !islands.contains(position.sequence) else {
+                return
+            }
+            islands.append(position.sequence)
+        }
+    }
+}
