@@ -103,7 +103,7 @@ for tool in swift jq curl shasum unzip awk sed find; do
 done
 "$FABRIC_TUWUNEL" --version >/dev/null 2>&1 || fail "tuwunel is missing or does not run: $FABRIC_TUWUNEL"
 [[ -x "$FABRIC_PYTHON" ]] || fail "python is missing: $FABRIC_PYTHON"
-for module in nio vodozemac aiortc av aiohttp jsonschema; do
+for module in nio vodozemac aiortc av aiohttp jsonschema yaml; do
     "$FABRIC_PYTHON" -c "import $module" >/dev/null 2>&1 || fail "python module $module is missing in $FABRIC_PYTHON"
 done
 "$SCRIPT_DIR/fetch-webrtc.sh" || fail "WebRTC is not available"
@@ -143,6 +143,10 @@ esac
 (cd "$REPO_ROOT" && swift build --build-tests "${SWIFT_FLAGS[@]}") || fail "swift build failed"
 BIN_PATH="$(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --show-bin-path)"
 export FABRIC_HOST_BIN="$BIN_PATH/FabricHost"
+
+case "$SUITE" in
+    keychain | platform | gui) export FABRIC_OPT_IN_SUITE="$SUITE" ;;
+esac
 
 # swift_test LABEL ARGS...: one `swift test` run; a filter that matches nothing is announced, not hidden.
 swift_test() {

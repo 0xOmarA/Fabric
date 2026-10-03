@@ -240,8 +240,8 @@ frameworks_of() {
         FabricSQLite) echo "Foundation SQLite3 Dispatch" ;;
         FabricCore) echo "Foundation os Synchronization" ;;
         FabricCrypto) echo "Foundation CryptoKit CommonCrypto" ;;
-        FabricStore) echo "Foundation CryptoKit" ;;
-        FabricTestHarness) echo "Foundation Network" ;;
+        FabricStore) echo "Foundation CryptoKit os Synchronization" ;;
+        FabricTestHarness) echo "Foundation Network Synchronization" ;;
         FabricNet) echo "Foundation Network CryptoKit" ;;
         FabricAccount) echo "Foundation Security" ;;
         FabricMedia) echo "Foundation ImageIO AVFoundation UniformTypeIdentifiers CoreGraphics CoreVideo CryptoKit" ;;
@@ -252,7 +252,7 @@ frameworks_of() {
         FabricUI) echo "Foundation AppKit SwiftUI QuartzCore AVKit QuickLookUI AuthenticationServices CoreImage" ;;
         FabricAgentRole) echo "Foundation AppKit" ;;
         FabricAppRole) echo "Foundation AppKit" ;;
-        FabricPlatformProbe) echo "Foundation AppKit" ;;
+        FabricPlatformProbe) echo "Foundation AppKit os UserNotifications ServiceManagement Security" ;;
         *) echo "Foundation" ;;
     esac
 }

@@ -5,6 +5,7 @@
 # Secret handling: the Keychain calls, the sealing codec, the HTTP header builder and the login and UIA body
 # encoders are added by their owners with the files that hold them.
 Sources/FabricCrypto/
+Sources/FabricStore/Sealing/SealingCodec.swift
 # User text: rendering and the rich-text pipeline.
 Sources/FabricRichText/
 Sources/FabricPresentation/

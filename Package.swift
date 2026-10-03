@@ -178,10 +178,11 @@ func hasUnitTests(_ node: Node) -> Bool {
 }
 
 /// A test target over the given dependencies, with the strict settings.
-func testTarget(_ name: String, depending dependencies: [String], exclude: [String] = []) -> Target {
+func testTarget(_ name: String, depending dependencies: [String], path: String? = nil, exclude: [String] = []) -> Target {
     .testTarget(
         name: name,
         dependencies: dependencies.map { Target.Dependency.target(name: $0) },
+        path: path,
         exclude: exclude,
         swiftSettings: strict)
 }
@@ -192,6 +193,7 @@ let suiteTests: [Target] = [
     testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricSystemTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),
+    testTarget("FabricPlatformChecks", depending: ["FabricCore"], path: "Tests/Platform", exclude: ["Fixtures", "Tools", "ManualChecks.md"]),
 ]
 
 let package = Package(
