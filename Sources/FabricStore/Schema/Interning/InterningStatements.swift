@@ -1,0 +1,156 @@
+/// Looks up the integer of an identifier text (hot: once per identifier per event applied).
+enum InternLookupQuery: StoreQuery, CaseIterable {
+    /// `room_ref` by `room_id`.
+    case room
+    /// `user_ref` by `user_id`.
+    case user
+
+    /// The identifier text.
+    typealias Bindings = String
+    /// The rowid.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .room: "SELECT room_nid FROM room_ref WHERE room_id = ?"
+        case .user: "SELECT user_nid FROM user_ref WHERE user_id = ?"
+        }
+    }
+
+    /// `datacore`.
+    var module: SchemaModuleID { .dataCore }
+    /// Runs per event.
+    var heat: StatementHeat { .hot }
+    /// The column read, for failure locations.
+    var column: String {
+        switch self {
+        case .room: "room_nid"
+        case .user: "user_nid"
+        }
+    }
+}
+
+/// Inserts a room or user ID and returns its new rowid.
+enum InternInsertQuery: StoreQuery, CaseIterable {
+    /// Into `room_ref`.
+    case room
+    /// Into `user_ref`.
+    case user
+
+    /// The identifier text.
+    typealias Bindings = String
+    /// The new rowid.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .room: "INSERT INTO room_ref (room_id) VALUES (?) RETURNING room_nid"
+        case .user: "INSERT INTO user_ref (user_id) VALUES (?) RETURNING user_nid"
+        }
+    }
+
+    /// `datacore`.
+    var module: SchemaModuleID { .dataCore }
+    /// Runs per event.
+    var heat: StatementHeat { .hot }
+}
+
+/// Looks up an event's integer and container room.
+enum InternEventLookupQuery: StoreQuery, CaseIterable {
+    /// `event_ref` by `event_id`.
+    case event
+
+    /// The event ID text.
+    typealias Bindings = String
+    /// The integer and container.
+    typealias Row = EventReference
+
+    /// The SQL.
+    var sql: StaticString { "SELECT event_nid, room_nid FROM event_ref WHERE event_id = ?" }
+    /// `datacore`.
+    var module: SchemaModuleID { .dataCore }
+    /// Runs per event.
+    var heat: StatementHeat { .hot }
+}
+
+/// Inserts an event ID with its container room and returns its new rowid.
+enum InternEventInsertQuery: StoreQuery, CaseIterable {
+    /// Into `event_ref`.
+    case event
+
+    /// The event ID text and the container room.
+    typealias Bindings = Parameters<String, RoomNid>
+    /// The new rowid.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "INSERT INTO event_ref (event_id, room_nid) VALUES (?, ?) RETURNING event_nid" }
+    /// `datacore`.
+    var module: SchemaModuleID { .dataCore }
+    /// Runs per event.
+    var heat: StatementHeat { .hot }
+}
+
+/// Reads the identifier text behind an integer (repositories rendering rows).
+enum InternReverseQuery: StoreQuery, CaseIterable {
+    /// `room_ref.room_id`.
+    case room
+    /// `user_ref.user_id`.
+    case user
+    /// `event_ref.event_id`.
+    case event
+
+    /// Bound as the rowid of any kind.
+    typealias Bindings = InternedRowID
+    /// The text.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .room: "SELECT room_id FROM room_ref WHERE room_nid = ?"
+        case .user: "SELECT user_id FROM user_ref WHERE user_nid = ?"
+        case .event: "SELECT event_id FROM event_ref WHERE event_nid = ?"
+        }
+    }
+
+    /// `datacore`.
+    var module: SchemaModuleID { .dataCore }
+    /// Runs per rendered row.
+    var heat: StatementHeat { .hot }
+    /// The column read, for failure locations.
+    var column: String {
+        switch self {
+        case .room: "room_id"
+        case .user: "user_id"
+        case .event: "event_id"
+        }
+    }
+}
+
+/// The rowid of an interned ID of any kind, so one reverse query binds rooms, users and events alike.
+struct InternedRowID: SQLBindable {
+    /// The rowid.
+    let value: Int64
+
+    /// Binds the rowid.
+    func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
+        try cursor.bind(value)
+    }
+}
+
+extension EventReference: SQLRowDecodable {
+    /// Decodes `event_nid, room_nid`; a non-positive value is `corruptRow(.outOfRange)`.
+    package init(row: borrowing RowCursor) throws(StoreFailure) {
+        let rawEvent = try row.int64(0)
+        let rawRoom = try row.int64(1)
+        do {
+            nid = try EventNid(rawEvent)
+            container = try RoomNid(rawRoom)
+        } catch {
+            throw row.failure(0, .outOfRange)
+        }
+    }
+}

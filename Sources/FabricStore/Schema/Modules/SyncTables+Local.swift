@@ -1,0 +1,151 @@
+extension SyncTables {
+    /// DC 3.4: receipts and the fully-read marker, account data, ignored users, decoded `m.direct`, outgoing
+    /// items and own receipts, shared-document echoes, bulk operations, fetch and lookup caches, the bootstrap
+    /// plan and room health.
+    ///
+    /// `account_data.room_nid`, `receipt.thread_root_nid` and `receipt_outbox.thread_root_nid` hold `-1` for
+    /// rows outside a room or thread: SQLite treats `NULL`s in a key as distinct, so a nullable key column would
+    /// admit duplicate rows. Each placeholder is pinned by `CHECK` to the enum column that decides it.
+    static let localState: [StaticString] = [
+        """
+        CREATE TABLE receipt (
+          room_nid        INTEGER NOT NULL,
+          user_nid        INTEGER NOT NULL,
+          receipt_type    INTEGER NOT NULL,       -- ReceiptType
+          raw_type        TEXT    NOT NULL,
+          thread          INTEGER NOT NULL,       -- ReceiptThread
+          thread_root_nid INTEGER NOT NULL,       -- -1 unless thread = 3
+          event_nid       INTEGER NOT NULL,
+          receipt_ts      INTEGER,                -- present iff the receipt carried ts
+          resolved_key    BLOB,                   -- present iff a named event is placed in main
+          updated_commit  INTEGER NOT NULL,
+          PRIMARY KEY (room_nid, user_nid, raw_type, thread, thread_root_nid),
+          CHECK ((thread = 3) = (thread_root_nid <> -1))
+        ) STRICT
+        """,
+        """
+        CREATE TABLE fully_read (
+          room_nid     INTEGER PRIMARY KEY,
+          event_nid    INTEGER NOT NULL,
+          resolved_key BLOB                       -- present iff a named event is placed in main
+        ) STRICT
+        """,
+        """
+        CREATE TABLE account_data (
+          scope       INTEGER NOT NULL,           -- AccountDataScope
+          room_nid    INTEGER NOT NULL,           -- -1 for scope 1
+          type        TEXT    NOT NULL,
+          content     BLOB    NOT NULL,
+          decode      INTEGER NOT NULL,           -- DecodeOutcome
+          updated_commit INTEGER NOT NULL,
+          PRIMARY KEY (scope, room_nid, type),
+          CHECK ((scope = 1) = (room_nid = -1))
+        ) STRICT, WITHOUT ROWID
+        """,
+        "CREATE TABLE ignored_user (user_nid INTEGER PRIMARY KEY, since_commit INTEGER NOT NULL) STRICT",
+        """
+        CREATE TABLE direct_entry (
+          user_key   TEXT    NOT NULL,
+          room_key   TEXT    NOT NULL,
+          validity   INTEGER NOT NULL,            -- DirectEntryValidity
+          PRIMARY KEY (user_key, room_key)
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE outgoing (
+          txn_id          TEXT    PRIMARY KEY,
+          intent_id       BLOB    NOT NULL,
+          room_nid        INTEGER NOT NULL,
+          lane_seq        INTEGER NOT NULL,
+          kind            INTEGER NOT NULL,       -- OutgoingKind
+          target_kind     INTEGER NOT NULL,       -- RelationTarget
+          target_event_nid INTEGER,               -- present iff target_kind = 2
+          target_txn      TEXT,                   -- present iff target_kind = 3
+          thread_root_nid INTEGER,                -- present iff sent into a thread
+          content         BLOB    NOT NULL,
+          phase           INTEGER NOT NULL,       -- OutgoingPhase (DC 12.3)
+          progress        INTEGER,                -- present iff phase = uploading
+          failure         TEXT,                   -- present iff phase in (failed, blocked)
+          event_nid       INTEGER,                -- present iff phase = sent
+          created_commit  INTEGER NOT NULL,
+          CHECK ((target_kind = 2) = (target_event_nid IS NOT NULL)),
+          CHECK ((target_kind = 3) = (target_txn IS NOT NULL))
+        ) STRICT, WITHOUT ROWID
+        """,
+        "CREATE INDEX outgoing_room ON outgoing (room_nid, lane_seq)",
+        """
+        CREATE TABLE receipt_outbox (
+          room_nid        INTEGER NOT NULL,
+          kind            INTEGER NOT NULL,       -- OwnMarkerKind
+          thread          INTEGER NOT NULL,       -- ReceiptThread
+          thread_root_nid INTEGER NOT NULL,       -- -1 unless thread = 3
+          event_nid       INTEGER NOT NULL,
+          desired_key     BLOB    NOT NULL,
+          sent_key        BLOB,                   -- present iff a request for some position was acknowledged
+          PRIMARY KEY (room_nid, kind, thread, thread_root_nid),
+          CHECK ((thread = 3) = (thread_root_nid <> -1))
+        ) STRICT
+        """,
+        """
+        CREATE TABLE shared_document_pending (
+          intent_id   BLOB    PRIMARY KEY,
+          doc_key     TEXT    NOT NULL,
+          patch       BLOB    NOT NULL
+        ) STRICT, WITHOUT ROWID
+        """,
+        "CREATE INDEX shared_document_pending_key ON shared_document_pending (doc_key)",
+        """
+        CREATE TABLE bulk_operation (
+          op_id       BLOB    NOT NULL,
+          intent_id   BLOB    NOT NULL,
+          room_nid    INTEGER NOT NULL,
+          PRIMARY KEY (op_id, intent_id)
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE event_fetch (
+          room_nid    INTEGER NOT NULL,
+          event_id    TEXT    NOT NULL,
+          outcome     INTEGER NOT NULL,           -- FetchOutcome
+          attempts    INTEGER NOT NULL,
+          PRIMARY KEY (room_nid, event_id)
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE sender_lookup (
+          room_nid    INTEGER NOT NULL,
+          user_nid    INTEGER NOT NULL,
+          outcome     INTEGER NOT NULL,           -- SenderLookupOutcome
+          attempts    INTEGER NOT NULL,
+          queued_commit INTEGER NOT NULL,
+          PRIMARY KEY (room_nid, user_nid)
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE space_hierarchy_cache (
+          space_room_id   TEXT    NOT NULL,
+          page            INTEGER NOT NULL,
+          body            BLOB    NOT NULL,
+          fetched_commit  INTEGER NOT NULL,
+          PRIMARY KEY (space_room_id, page)
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE bootstrap_plan (
+          room_nid   INTEGER PRIMARY KEY,
+          priority   INTEGER NOT NULL,
+          state      INTEGER NOT NULL,            -- BootstrapChunkState
+          attempts   INTEGER NOT NULL
+        ) STRICT
+        """,
+        """
+        CREATE TABLE room_health (
+          room_nid        INTEGER PRIMARY KEY,
+          state           INTEGER NOT NULL,       -- RoomHealthState
+          reason          INTEGER NOT NULL,       -- RoomAnomaly code (DC 6.9)
+          detected_commit INTEGER NOT NULL,
+          repairs         INTEGER NOT NULL
+        ) STRICT
+        """,
+    ]
+}

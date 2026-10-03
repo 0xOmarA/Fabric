@@ -1,0 +1,102 @@
+import FabricCore
+import FabricStore
+import FabricSync
+import Foundation
+import Testing
+
+/// C28: the store is normalised, so the first frame reads 60 summary rows and a batch writes pages in
+/// proportion to what it changes, never in proportion to the account (DC 17, backbone 9.1).
+///
+/// FabricBench cannot reach FabricSync yet (it depends on FabricRuntime only), so this measurement runs here
+/// in debug; its budgets are DC 17's release budgets, which a debug build meets only with a wide margin.
+@Suite(.serialized)
+struct RoomListVolumeTests {
+    /// On a 2,000-room store the readers open and serve the first 60 rows of the room list within the first
+    /// frame's budget, the first-page query stays under 5 ms, and a batch with one new message writes at most
+    /// 16 pages, no more than the same batch on a 200-room store plus three B-tree levels, while 50 rooms write
+    /// more than one room and at most 50 times as much.
+    @Test func twoThousandRoomsColdStartAndIncrementalWriteVolume() async throws {
+        // Arrange
+        let large = try await Self.seeded(rooms: 2_000)
+        let small = try await Self.seeded(rooms: 200)
+
+        // Act
+        let coldStart = try await Self.coldStart(large)
+        let largeOne = try await Self.walPages(large, newMessagesIn: [1_000], at: 1_800_000_000_000)
+        let smallOne = try await Self.walPages(small, newMessagesIn: [100], at: 1_800_000_000_000)
+        let largeFifty = try await Self.walPages(large, newMessagesIn: (0..<50).map { $0 * 40 }, at: 1_800_000_001_000)
+
+        // Assert
+        #expect(coldStart.toFirstPage < .milliseconds(350))
+        #expect(coldStart.firstPageQueryMedian < .milliseconds(5))
+        #expect(coldStart.rooms.count == 60)
+        #expect(coldStart.rooms.first == RoomListSeeder.roomID(1_999))
+        #expect(coldStart.rooms.last == RoomListSeeder.roomID(1_940))
+        #expect(coldStart.hasMore)
+        #expect(largeOne <= 16, "\(largeOne) \(smallOne) \(largeFifty)")
+        #expect(largeOne <= smallOne + 3)
+        #expect(largeFifty > largeOne)
+        #expect(largeFifty <= 50 * largeOne)
+    }
+
+    /// A store of `rooms` rooms with ten events each.
+    private static func seeded(rooms: Int) async throws -> SchemaFixture {
+        let fixture = try SchemaFixture.fresh()
+        let writer = try await fixture.writer()
+        try await RoomListSeeder.seed(writer, rooms: rooms, eventsPerRoom: 10)
+        await writer.release()
+        return fixture
+    }
+
+    /// Opens readers as a launching app does and reads the first page, then times the query alone.
+    private static func coldStart(_ fixture: SchemaFixture) async throws -> ColdStart {
+        let clock = ContinuousClock()
+        let started = clock.now
+        let readers = try OpenedStore.readers(
+            try StoreOpening.openReaders(
+                fixture.store, modules: fixture.modules, connections: .forRole(.app), profile: .app, sealing: fixture.keys))
+        let pages = RoomListPages(reader: RepositoryReader(readers: readers, area: .roomList, migrations: .empty))
+        let first = try await pages.firstPage(limit: try PageLimit(60)).value
+        let toFirstPage = clock.now - started
+        var durations: [Duration] = []
+        for _ in 0..<20 {
+            let start = clock.now
+            _ = try await pages.firstPage(limit: try PageLimit(60))
+            durations.append(clock.now - start)
+        }
+        let hasMore =
+            switch first.continuation {
+            case .more: true
+            case .end: false
+            }
+        return ColdStart(
+            toFirstPage: toFirstPage, firstPageQueryMedian: durations.sorted()[durations.count / 2],
+            rooms: first.items.map(\.room.rawValue), hasMore: hasMore)
+    }
+
+    /// The WAL pages one batch with a new message in each of `rooms` appends, measured from an empty WAL.
+    private static func walPages(_ fixture: SchemaFixture, newMessagesIn rooms: [Int], at timestamp: Int64) async throws -> Int64 {
+        let writer = try await fixture.writer()
+        try RawStore.checkpoint(fixture.store.paths.store)
+        let wal = URL(filePath: fixture.store.paths.store.path(percentEncoded: false) + "-wal")
+        let before = try FileBytes.size(wal)
+        try await SchemaFixture.write(writer) { txn throws(StoreFailure) in
+            try RoomListSeeder.newMessages(in: rooms, at: timestamp, &txn)
+        }
+        let after = try FileBytes.size(wal)
+        await writer.release()
+        return (after - max(before, 32)) / (4_096 + 24)
+    }
+}
+
+/// What a launch reads and how long it takes.
+struct ColdStart: Sendable {
+    /// Opening the readers through the first page.
+    let toFirstPage: Duration
+    /// The median of 20 first-page reads on open readers.
+    let firstPageQueryMedian: Duration
+    /// The room IDs of the first page, in order.
+    let rooms: [String]
+    /// Whether the page reports more rows.
+    let hasMore: Bool
+}
