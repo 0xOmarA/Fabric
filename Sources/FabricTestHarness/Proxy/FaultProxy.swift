@@ -1,0 +1,178 @@
+internal import FabricJSON
+package import Foundation
+
+/// A fault-injecting reverse proxy between Fabric and tuwunel, one per test that needs one (ES 1.13.3, DC 20.3).
+///
+/// The proxy is `Tests/Peers/proxy/fault_proxy.py` (aiohttp) controlled over JSON lines. Fabric talks to
+/// `url`, the proxy forwards to the server and applies the rules and profiles set here. Rules delay (including
+/// the first byte of an answer), swallow, drop after forwarding, replace, throttle, duplicate, hold, rewrite
+/// and truncate; profiles make the whole server lazy, hostile, skewed or minimal. Counters tell what the
+/// client did, per path and per token.
+///
+/// Waits can run on a `ProxyClock.virtual` clock that only moves when the test calls `advanceClock`, so a test
+/// can show that an answer is withheld for 90 seconds in a fraction of a second.
+///
+/// ```swift
+/// let proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: .virtual)
+/// try await proxy.addRule(.exactPath("/_matrix/client/v3/sync"), .delay(.seconds(90), at: .firstByte))
+/// ```
+package struct FaultProxy: Sendable {
+    /// The address clients use: `http://127.0.0.1:<port>`.
+    package let url: URL
+    /// Which clock delays wait on.
+    package let clock: ProxyClock
+    /// The JSON-line connection to the proxy process.
+    package let peer: JSONLinePeer
+
+    /// Starts a proxy in front of `upstream`.
+    package static func start(upstream: URL, clock: ProxyClock = .real) async throws(HarnessFailure) -> FaultProxy {
+        let environment = HarnessEnvironment.current
+        let peer = try await PythonPeer.launch(
+            name: "fault-proxy", script: "proxy/fault_proxy.py",
+            arguments: [
+                "--upstream", upstream.absoluteString, "--clock", clock.rawValue, "--spec-dir",
+                environment.specDirectory.path(),
+            ])
+        do throws(HarnessFailure) {
+            let listening = try await peer.waitForEvent(named: "listening", timeout: .seconds(15))
+            let port = try Self.decoded("listening event") { () throws(JSONDecodingError) in
+                try listening.data.decode(Int.self, at: "port")
+            }
+            guard let url = URL(string: "http://127.0.0.1:\(port)") else {
+                throw HarnessFailure.malformed(what: "listening event", reason: "port \(port) does not form a URL")
+            }
+            return FaultProxy(url: url, clock: clock, peer: peer)
+        } catch {
+            await peer.stop()
+            throw error
+        }
+    }
+
+    /// Adds a rule and returns its identifier; `times` limits how many requests it affects.
+    @discardableResult
+    package func addRule(_ match: ProxyMatch, _ fault: ProxyFault, times: Int? = nil) async throws(HarnessFailure) -> ProxyRuleID {
+        let arguments: JSONValue = .object(
+            JSONObject(
+                members: [
+                    JSONObject.Member(key: "match", value: match.json),
+                    JSONObject.Member(key: "fault", value: fault.json),
+                ] + (times.map { [JSONObject.Member(key: "times", value: .number(JSONNumber($0)))] } ?? [])))
+        let result = try await peer.send("add_rule", arguments)
+        return try Self.decoded("add_rule result") { () throws(JSONDecodingError) in
+            ProxyRuleID(rawValue: try result.decode(Int.self, at: "rule"))
+        }
+    }
+
+    /// Removes one rule.
+    package func removeRule(_ rule: ProxyRuleID) async throws(HarnessFailure) {
+        _ = try await peer.send("remove_rule", ["rule": .number(JSONNumber(rule.rawValue))])
+    }
+
+    /// Removes every rule.
+    package func clearRules() async throws(HarnessFailure) {
+        _ = try await peer.send("clear_rules")
+    }
+
+    /// Replaces the active profiles.
+    package func setProfiles(_ profiles: [ProxyProfile]) async throws(HarnessFailure) {
+        _ = try await peer.send("set_profiles", ["profiles": .array(profiles.map(\.json))])
+    }
+
+    /// The request counts so far.
+    package func counters() async throws(HarnessFailure) -> ProxyCounters {
+        let result = try await peer.send("counters")
+        return try Self.decoded("counters") { () throws(JSONDecodingError) in try ProxyCounters(result) }
+    }
+
+    /// Resets counters and the request log.
+    package func resetCounters() async throws(HarnessFailure) {
+        _ = try await peer.send("reset_counters")
+    }
+
+    /// The requests handled since log position `since`.
+    package func log(since: Int = 0) async throws(HarnessFailure) -> [ProxyLogEntry] {
+        let result = try await peer.send("log", ["since": .number(JSONNumber(since))])
+        return try Self.decoded("log") { () throws(JSONDecodingError) in
+            try result.member("entries").elements().map { entry throws(JSONDecodingError) in
+                ProxyLogEntry(
+                    index: try entry.decode(Int.self, at: "index"),
+                    method: try entry.decode(String.self, at: "method"),
+                    path: try entry.decode(String.self, at: "path"),
+                    status: try entry.decodeIfPresent(Int.self, at: "status"),
+                    bytesIn: try entry.decode(Int.self, at: "bytes_in"),
+                    bytesOut: try entry.decode(Int.self, at: "bytes_out"),
+                    faults: try entry.decode([String].self, at: "faults"))
+            }
+        }
+    }
+
+    /// What the proxy holds back right now.
+    package func pending() async throws(HarnessFailure) -> ProxyPending {
+        let result = try await peer.send("pending")
+        return try Self.decoded("pending") { () throws(JSONDecodingError) in
+            ProxyPending(
+                waitingMilliseconds: try result.member("waiting").elements().map { element throws(JSONDecodingError) in
+                    try element.decode(Int.self, at: "remaining_milliseconds")
+                },
+                holds: try result.member("holds").elements().map { element throws(JSONDecodingError) in
+                    (try? element.decode(String.self, at: "name")) ?? ""
+                },
+                blackHoles: try result.decode(Int.self, at: "black_holes"),
+                inFlight: try result.decode(Int.self, at: "in_flight"))
+        }
+    }
+
+    /// Releases the held responses named `name`, or every held response when `name` is `nil`; returns how many.
+    @discardableResult
+    package func release(name: String? = nil) async throws(HarnessFailure) -> Int {
+        let result = try await peer.send("release", name.map { ["name": .string($0)] } ?? [:])
+        return try Self.decoded("release result") { () throws(JSONDecodingError) in
+            try result.decode(Int.self, at: "released")
+        }
+    }
+
+    /// Moves the virtual clock forward, waking the delays whose time came. Fails on a real clock.
+    package func advanceClock(by duration: Duration) async throws(HarnessFailure) {
+        _ = try await peer.send("advance_clock", ["milliseconds": .number(JSONNumber(duration.wholeMilliseconds))])
+    }
+
+    /// Closes the listening socket, so new connections are refused (connectivity before a send).
+    package func refuse() async throws(HarnessFailure) {
+        _ = try await peer.send("refuse")
+    }
+
+    /// Opens the listening socket again on the same port.
+    package func accept() async throws(HarnessFailure) {
+        _ = try await peer.send("accept")
+    }
+
+    /// Stops the proxy process.
+    package func stop() async {
+        await peer.stop()
+    }
+
+    /// Runs a decoding closure and maps its error to a harness failure naming `what`.
+    private static func decoded<Value>(
+        _ what: String, _ body: () throws(JSONDecodingError) -> Value
+    ) throws(HarnessFailure) -> Value {
+        do {
+            return try body()
+        } catch {
+            throw .malformed(what: what, reason: "\(error)")
+        }
+    }
+}
+
+/// The identifier of a proxy rule.
+package struct ProxyRuleID: Sendable, Equatable, Hashable {
+    /// The number the proxy assigned.
+    package let rawValue: Int
+}
+
+/// Which clock the proxy's delays wait on.
+package enum ProxyClock: String, Sendable, Equatable {
+    /// Real time.
+    case real
+    /// Time that moves only through `FaultProxy.advanceClock`.
+    case virtual
+}

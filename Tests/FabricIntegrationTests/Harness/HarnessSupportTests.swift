@@ -1,0 +1,167 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import FabricTestHarness
+
+/// Tests of the harness's own plumbing: line buffering, polling, template sharing and configuration.
+struct HarnessSupportTests {
+    /// Bytes may arrive split anywhere; only complete lines become visible, in order.
+    @Test func lineBufferExposesOnlyCompleteLinesInOrder() {
+        // Arrange
+        let buffer = LineBuffer()
+
+        // Act
+        buffer.append(Data("one\ntw".utf8))
+        let afterFirstChunk = buffer.lines
+        buffer.append(Data("o\nthree\npart".utf8))
+        let afterSecondChunk = buffer.lines
+        buffer.append(Data("ial\n".utf8))
+
+        // Assert
+        #expect(afterFirstChunk == ["one"])
+        #expect(afterSecondChunk == ["one", "two", "three"])
+        #expect(buffer.lines == ["one", "two", "three", "partial"])
+        #expect(buffer.lines(from: 2) == ["three", "partial"])
+    }
+
+    /// `eventuallyFinds` returns the first value the poll produces and keeps polling until then.
+    @Test func eventuallyFindsReturnsTheValueOnceItAppears() async throws {
+        // Arrange
+        let attempts = Mutex(0)
+
+        // Act
+        let value: Int = try await eventuallyFinds("the third attempt", interval: .milliseconds(1)) {
+            let attempt = attempts.withLock { count in
+                count += 1
+                return count
+            }
+            return attempt == 3 ? attempt * 10 : nil
+        }
+
+        // Assert
+        #expect(value == 30)
+        #expect(attempts.withLock { $0 } == 3)
+    }
+
+    /// A condition that never holds fails with the name of what was awaited.
+    @Test func eventuallyFailsWithTheNameOfTheConditionOnTimeout() async {
+        // Arrange
+        let condition: () async throws -> Bool = { false }
+
+        // Act
+        let failure = await #expect(throws: HarnessFailure.self) {
+            try await eventually("the impossible", timeout: .milliseconds(50), interval: .milliseconds(5), condition)
+        }
+
+        // Assert
+        #expect(failure == .timedOut(what: "the impossible"))
+    }
+
+    /// Callers that ask for the same template while it is being built share one build.
+    @Test func concurrentTemplateRequestsShareOneBuild() async throws {
+        // Arrange
+        let store = TemplateStore()
+        let builds = Mutex(0)
+        let folder = URL(filePath: "/tmp/template-under-test")
+
+        // Act
+        let results = await withTaskGroup(of: URL?.self) { group in
+            for _ in 0..<5 {
+                group.addTask {
+                    try? await store.template(key: "shared") { () async throws(HarnessFailure) -> URL in
+                        builds.withLock { $0 += 1 }
+                        try? await Task.sleep(for: .milliseconds(100))
+                        return folder
+                    }
+                }
+            }
+            return await group.reduce(into: [URL?]()) { $0.append($1) }
+        }
+
+        // Assert
+        #expect(results.count == 5)
+        #expect(results.allSatisfy { $0 == folder })
+        #expect(builds.withLock { $0 } == 1)
+    }
+
+    /// A failed build is forgotten, so the next caller builds again instead of inheriting the failure.
+    @Test func failedTemplateBuildIsRetriedByTheNextCaller() async throws {
+        // Arrange
+        let store = TemplateStore()
+        let folder = URL(filePath: "/tmp/template-retried")
+
+        // Act
+        let first = await #expect(throws: HarnessFailure.self) { try await store.template(key: "flaky") { () async throws(HarnessFailure) -> URL in throw .timedOut(what: "the first build") } }
+        let second = try await store.template(key: "flaky") { () async throws(HarnessFailure) -> URL in folder }
+
+        // Assert
+        #expect(first == .timedOut(what: "the first build"))
+        #expect(second == folder)
+    }
+
+    /// Base configuration carries the keys that keep instances fast, and a variant adds only its own keys.
+    @Test func configurationRendersBaseKeysAndVariantKeys() throws {
+        // Arrange
+        let variant = InstanceVariant(
+            tokens: .shortLived(access: .seconds(5), refresh: .seconds(60), grace: .seconds(0), expiredRefresh: .hardLogout),
+            media: .uploadLimit(bytes: 10 * 1024 * 1024), bundling: .editsAndReferences)
+        let configuration = TuwunelConfiguration(
+            variant: variant, directory: URL(filePath: "/tmp/instance", directoryHint: .isDirectory), port: nil,
+            registrationToken: "secret")
+
+        // Act
+        let text = try configuration.rendered()
+        let lines = text.split(separator: "\n").map(String.init)
+
+        // Assert
+        #expect(lines.first == "[global]")
+        #expect(lines.contains("server_name = \"fabric.test\""))
+        #expect(lines.contains("port = 0"))
+        #expect(lines.contains("client_sync_timeout_min = 0"))
+        #expect(lines.contains("allow_legacy_media = false"))
+        #expect(lines.contains("access_token_ttl = 5"))
+        #expect(lines.contains("refresh_token_ttl = 60"))
+        #expect(lines.contains("refresh_token_reuse_grace = 1"))
+        #expect(lines.contains("refresh_token_hard_logout = true"))
+        #expect(lines.contains("max_request_size = 10485760"))
+        #expect(lines.contains("bundle_edit_relations = true"))
+        #expect(lines.contains { $0.hasPrefix("oidc_native_auth") } == false)
+    }
+
+    /// Native OAuth must know its URL, so it is refused without a reserved port and written with one.
+    @Test func nativeOAuthNeedsAReservedPortAndWritesItsWellKnownTable() throws {
+        // Arrange
+        let variant = InstanceVariant(listening: .reserved, oauth: .native)
+        let directory = URL(filePath: "/tmp/instance", directoryHint: .isDirectory)
+        let withoutPort = TuwunelConfiguration(variant: variant, directory: directory, port: nil, registrationToken: "t")
+        let withPort = TuwunelConfiguration(variant: variant, directory: directory, port: 40123, registrationToken: "t")
+
+        // Act
+        let refusal = #expect(throws: HarnessFailure.self) { try withoutPort.rendered() }
+        let lines = try withPort.rendered().split(separator: "\n").map(String.init)
+
+        // Assert
+        #expect(refusal == .invalidVariant(reason: "native OAuth needs its URL before start; use Listening.reserved"))
+        #expect(lines.contains("oidc_native_auth = true"))
+        #expect(lines.contains("port = 40123"))
+        #expect(lines.suffix(2) == ["[global.well_known]", "client = \"http://127.0.0.1:40123\""])
+    }
+
+    /// The listening line is found among the other log lines and only its port is taken.
+    @Test func listeningPortIsReadFromTheLastListeningLineOnly() {
+        // Arrange
+        let log = """
+            WARN config dump: address = ["127.0.0.1:0"]
+            INFO tuwunel_router::serve: Listening on ["tcp:127.0.0.1:54235"]
+            """
+
+        // Act
+        let port = TuwunelLauncher.listeningPort(in: log)
+        let none = TuwunelLauncher.listeningPort(in: "WARN nothing yet 127.0.0.1:0")
+
+        // Assert
+        #expect(port == 54235)
+        #expect(none == nil)
+    }
+}

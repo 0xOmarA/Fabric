@@ -1,0 +1,139 @@
+internal import Foundation
+
+/// Starts tuwunel processes: writes the configuration, runs the server under its lifeline and waits until it
+/// answers.
+///
+/// Readiness is two steps (ES 1.13.1): the line `Listening on ["tcp:127.0.0.1:PORT"]` within 10 seconds, which
+/// also tells an ephemeral instance its port (the configuration dump contains `127.0.0.1:0` as well, so only
+/// this line counts), then a successful `GET /_matrix/client/versions`.
+struct TuwunelLauncher: Sendable {
+    /// Where tuwunel and the other tools are.
+    let environment: HarnessEnvironment
+
+    /// The most attempts for a reserved port that another process took between reservation and bind.
+    private static let reservedPortAttempts = 3
+    /// The text tuwunel logs before the address list.
+    private static let listeningMarker = "Listening on [\"tcp:127.0.0.1:"
+    /// What the log says when a port is taken.
+    private static let bindFailureMarker = "Address already in use"
+
+    /// A server that answers.
+    struct Running: Sendable {
+        /// The lifeline process.
+        let process: ManagedProcess
+        /// The configuration it runs with.
+        let configuration: TuwunelConfiguration
+        /// The URL it answers on.
+        let baseURL: URL
+    }
+
+    /// Starts a server in `directory` from the database already cloned to `directory/db`.
+    func start(
+        variant: InstanceVariant, directory: URL, registrationToken: String
+    ) async throws(HarnessFailure) -> Running {
+        guard FileManager.default.isExecutableFile(atPath: environment.tuwunel.path()) else {
+            throw .toolMissing(name: "tuwunel", path: environment.tuwunel.path())
+        }
+        switch variant.listening {
+        case .ephemeral:
+            return try await attempt(variant: variant, directory: directory, port: nil, token: registrationToken)
+        case .reserved:
+            return try await startOnReservedPort(variant: variant, directory: directory, token: registrationToken)
+        }
+    }
+
+    /// Reserves a port and starts on it, trying a new port when the bind fails.
+    private func startOnReservedPort(
+        variant: InstanceVariant, directory: URL, token: String
+    ) async throws(HarnessFailure) -> Running {
+        var lastFailure = HarnessFailure.portUnavailable(reason: "no attempt was made")
+        for _ in 0..<Self.reservedPortAttempts {
+            let port = try await PortReservation.reserve()
+            do {
+                return try await attempt(variant: variant, directory: directory, port: port, token: token)
+            } catch let failure {
+                guard case .processExited(_, _, let tail) = failure, tail.contains(Self.bindFailureMarker) else {
+                    throw failure
+                }
+                lastFailure = failure
+            }
+        }
+        throw lastFailure
+    }
+
+    /// Writes the configuration, launches and waits for readiness.
+    private func attempt(
+        variant: InstanceVariant, directory: URL, port: UInt16?, token: String
+    ) async throws(HarnessFailure) -> Running {
+        let configuration = TuwunelConfiguration(variant: variant, directory: directory, port: port, registrationToken: token)
+        let text = try configuration.rendered()
+        do {
+            try text.write(to: configuration.file, atomically: true, encoding: .utf8)
+        } catch {
+            /* String.write throws Cocoa errors; their text is the reason. */
+            throw .fileSystem(operation: "write configuration", path: configuration.file.path(), reason: "\(error)")
+        }
+        let process = try ManagedProcess.launch(
+            ProcessSpec(
+                name: "tuwunel", executable: environment.tuwunel,
+                arguments: ["-c", configuration.file.path()],
+                logFile: directory.appending(path: "tuwunel.log", directoryHint: .notDirectory), input: .lifeline))
+        do {
+            let baseURL = try await waitUntilReady(process: process, configuredPort: port)
+            return Running(process: process, configuration: configuration, baseURL: baseURL)
+        } catch {
+            await Self.terminate(process)
+            throw error
+        }
+    }
+
+    /// Waits for the listening line and then for `/versions`.
+    private func waitUntilReady(process: ManagedProcess, configuredPort: UInt16?) async throws(HarnessFailure) -> URL {
+        let port: UInt16
+        do {
+            port = try await eventuallyFinds("tuwunel to log its listening address", timeout: .seconds(10), interval: .milliseconds(5)) {
+                () async throws -> UInt16? in
+                if let exit = process.exit {
+                    throw HarnessFailure.processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 40))
+                }
+                return Self.listeningPort(in: process.logTail(lines: 400))
+            }
+        } catch {
+            if case .timedOut = error {
+                throw .notReady(name: process.name, reason: "no listening line within 10 s", logTail: process.logTail(lines: 40))
+            }
+            throw error
+        }
+        guard let baseURL = URL(string: "http://127.0.0.1:\(configuredPort ?? port)") else {
+            throw .notReady(name: process.name, reason: "port \(port) does not form a URL", logTail: process.logTail(lines: 40))
+        }
+        let http = HarnessHTTP(baseURL: baseURL)
+        try await eventually("tuwunel to answer /versions", timeout: .seconds(10), interval: .milliseconds(5)) {
+            () async throws -> Bool in
+            if let exit = process.exit {
+                throw HarnessFailure.processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 40))
+            }
+            let response = try? await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/versions"))
+            return response?.status == 200
+        }
+        return baseURL
+    }
+
+    /// The port in the last listening line of `log`, if there is one.
+    static func listeningPort(in log: String) -> UInt16? {
+        guard let marker = log.ranges(of: listeningMarker).last else {
+            return nil
+        }
+        return UInt16(log[marker.upperBound...].prefix { $0.isNumber })
+    }
+
+    /// Stops a server: closes its lifeline, then kills it if it has not exited after two seconds.
+    static func terminate(_ process: ManagedProcess) async {
+        process.closeInput()
+        if await process.waitForExit(timeout: .seconds(2)) == nil {
+            process.childProcessIdentifiers().forEach { kill($0, SIGKILL) }
+            process.send(.kill)
+            _ = await process.waitForExit(timeout: .seconds(5))
+        }
+    }
+}
