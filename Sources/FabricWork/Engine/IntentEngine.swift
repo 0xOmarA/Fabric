@@ -29,39 +29,39 @@ package actor IntentEngine {
     /// The context of the engine's transactions.
     let context: WriteContextSource
     /// The in-process change feed.
-    private let feed: ChangeFeed
+    let feed: ChangeFeed
     /// Path, credential and wake conditions.
-    private let conditions: any WorkConditions
+    let conditions: any WorkConditions
     /// The continuous clock of delays and deadlines.
-    private let clock: EngineClock
+    let clock: EngineClock
     /// Backoff jitter.
-    private let jitter: JitterSource
+    let jitter: JitterSource
     /// Concurrency limits of remote steps.
-    private let limits: RemoteStepLimits
+    let limits: RemoteStepLimits
     /// Runs plans in child tasks.
-    private let runner: StepRunner
+    let runner: StepRunner
     /// Whether the loop runs.
-    private var runState: EngineRun = .notStarted
+    var runState: EngineRun = .notStarted
     /// Per-intent activity of live intents.
-    private var tracking: [IntentID: IntentTracking] = [:]
+    var tracking: [IntentID: IntentTracking] = [:]
     /// The network path as last reported.
-    private var path: PathStatus
+    var path: PathStatus
     /// The credential generation as last reported.
-    private var credentials: CredentialEpoch
+    var credentials: CredentialEpoch
     /// The live rows of the last snapshot.
-    private var lastLive: [IntentHeader] = []
+    var lastLive: [IntentHeader] = []
     /// Intents this process has seen live.
-    private var seen: Set<IntentID> = []
+    var seen: Set<IntentID> = []
     /// Changes since the last reconcile, matched against observation watches.
-    private var pendingChanges = DirtySet()
+    var pendingChanges = DirtySet()
     /// Intents with an observation check in flight.
-    private var checking: Set<IntentID> = []
+    var checking: Set<IntentID> = []
     /// Intents a control operation is writing; their handles are resolved by that operation.
-    private var controlled: Set<IntentID> = []
+    var controlled: Set<IntentID> = []
     /// Handles waiting for intents to settle.
-    private var waiters: [IntentID: [CheckedContinuation<IntentOutcome, Never>]] = [:]
+    var waiters: [IntentID: [CheckedContinuation<IntentOutcome, Never>]] = [:]
     /// The last timer token handed out.
-    private var lastToken: UInt64 = 0
+    var lastToken: UInt64 = 0
 
     /// An engine for one owned account.
     package init(
@@ -79,9 +79,8 @@ package actor IntentEngine {
         self.limits = limits
         clock = EngineClock(time.continuous)
         runner = StepRunner(writer: writer, readers: readers, conditions: conditions, jitter: jitter, context: context)
-        let now = conditions.current()
-        path = now.path
-        credentials = now.credentials
+        path = conditions.current().path
+        credentials = conditions.current().credentials
     }
 
     /// Runs until the task is cancelled or ownership is lost; open handles then resolve `engineStopped`.
@@ -160,11 +159,11 @@ package actor IntentEngine {
     }
 
     /// The loop: an initial attempt reset (acquisition), then one reconcile after every event.
-    private func loop(
+    func loop(
         _ events: AsyncStream<EngineEvent>, sink: AsyncStream<EngineEvent>.Continuation,
         group: inout DiscardingTaskGroup
     ) async -> EngineExit {
-        guard await resetAttempts(onlyEligible: false) else {
+        guard await resetAttempts(.acquisition) else {
             return .ownershipLost
         }
         guard await reconcile(sink: sink, group: &group) else {
@@ -179,7 +178,7 @@ package actor IntentEngine {
     }
 
     /// Updates the in-memory state for one event; `false` when ownership was lost.
-    private func absorb(
+    func absorb(
         _ event: EngineEvent, sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup
     ) async -> Bool {
         switch event {
@@ -212,7 +211,7 @@ package actor IntentEngine {
                 }
             }
             if recovered {
-                return await resetAttempts(onlyEligible: true)
+                return await resetAttempts(.recovery)
             }
         case .condition(.credentials(let epoch)):
             credentials = epoch
@@ -221,7 +220,7 @@ package actor IntentEngine {
                 return action
             }
         case .condition(.wake):
-            return await resetAttempts(onlyEligible: true)
+            return await resetAttempts(.recovery)
         case .poke:
             break
         }
@@ -229,7 +228,7 @@ package actor IntentEngine {
     }
 
     /// Applies a plan's completion; `false` when ownership was lost.
-    private func finished(
+    func finished(
         _ id: IntentID, _ completion: StepCompletion, sink: AsyncStream<EngineEvent>.Continuation,
         group: inout DiscardingTaskGroup
     ) -> Bool {
@@ -268,192 +267,8 @@ package actor IntentEngine {
         return true
     }
 
-    /// Reads a snapshot and starts every plan the lanes, dependencies, path and slots allow; `false` when
-    /// ownership was lost.
-    private func reconcile(sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup) async -> Bool {
-        let waited = Set(waiters.keys)
-        let snapshot: EngineSnapshot
-        do {
-            snapshot = try await readers.read { snapshot throws(StoreFailure) in
-                try EngineSnapshotReader.read(waitingFor: waited, in: snapshot)
-            }.value
-        } catch {
-            Log.intents.error("intent engine could not read the store: \(String(describing: error), privacy: .public)")
-            return true
-        }
-        absorbSnapshot(snapshot)
-        let touched = EngineSnapshotReader.touched(snapshot.watches, by: pendingChanges)
-        pendingChanges = DirtySet()
-        let schedule = LaneSchedule(snapshot)
-        for header in snapshot.headers {
-            guard case .known(let registered, let placement) = kinds.compatibility(of: header) else {
-                continue
-            }
-            let current = tracking[header.id] ?? IntentTracking()
-            tracking[header.id] = current
-            switch header.state {
-            case .pending:
-                guard schedule.mayRun(header), case .due(let action) = current.activity else {
-                    continue
-                }
-                startDue(header, registered, placement, action: action, sink: sink, group: &group)
-            case .awaitingObservation:
-                observe(header, registered, placement, touched: touched.contains(header.id), sink: sink, group: &group)
-            case .parked, .failed, .succeeded, .cancelled:
-                continue
-            }
-        }
-        return true
-    }
-
-    /// Records a snapshot's live set and resolves handles of intents that settled.
-    private func absorbSnapshot(_ snapshot: EngineSnapshot) {
-        lastLive = snapshot.headers
-        let live = Dictionary(snapshot.headers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        seen.formUnion(live.keys)
-        let busy = checking.union(controlled).union(
-            tracking.compactMap { id, entry in
-                guard case .running = entry.activity else { return nil }
-                return id
-            })
-        tracking = tracking.filter { live[$0.key] != nil || busy.contains($0.key) }
-        for id in waiters.keys where !busy.contains(id) {
-            if let header = live[id] {
-                switch (header.state, header.parkReason, header.terminalReason) {
-                case (.parked, .known(let reason), _): settle(id, .parked(reason))
-                case (.failed, _, .known(let reason)): settle(id, .failed(reason))
-                default: continue
-                }
-                continue
-            }
-            switch snapshot.settledWaits[id] {
-            case .kept(.succeeded): settle(id, .succeeded)
-            case .kept(.cancelled): settle(id, .cancelled)
-            case .noRow(.tombstoned): settle(id, .removed)
-            case .noRow(.none) where seen.contains(id): settle(id, .removed)
-            default: continue
-            }
-        }
-    }
-
-    /// Starts the due action of a pending lane head.
-    private func startDue(
-        _ header: IntentHeader, _ registered: RegisteredKind, _ placement: StepPlacement, action: RetryAction,
-        sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup
-    ) {
-        let planned: PlannedAction
-        switch (placement, action) {
-        case (.local(.ordinary), _):
-            start(header, registered, .local, slot: .local, sink: sink, group: &group)
-            return
-        case (.local(.freezesRequest), _):
-            planned = .freezeThenRemote
-        case (.remote, .verifyStep):
-            planned = .verify
-        case (.remote, .runStep), (.remote, .readBackObservation):
-            planned = .remote(tracking[header.id]?.origin ?? .possiblyAttempted)
-        }
-        guard case .satisfied = path else {
-            tracking[header.id]?.activity = .waitingForPath(then: action)
-            return
-        }
-        let pool = pool(of: header, registered)
-        guard limits.admits(pool, inUse: remoteSlotsInUse()) else {
-            return
-        }
-        start(header, registered, planned, slot: .remote(pool), sink: sink, group: &group)
-    }
-
-    /// Starts watching an awaiting intent, checks it after matching changes, and reads back at its deadline.
-    private func observe(
-        _ header: IntentHeader, _ registered: RegisteredKind, _ placement: StepPlacement, touched: Bool,
-        sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup
-    ) {
-        switch tracking[header.id]?.activity {
-        case .due(.readBackObservation):
-            guard case .satisfied = path else {
-                tracking[header.id]?.activity = .waitingForPath(then: .readBackObservation)
-                return
-            }
-            let pool = pool(of: header, registered)
-            guard limits.admits(pool, inUse: remoteSlotsInUse()) else {
-                return
-            }
-            start(header, registered, .observationDeadline, slot: .remote(pool), sink: sink, group: &group)
-        case .due:
-            lastToken += 1
-            let token = lastToken
-            tracking[header.id]?.activity = .observing(token: token)
-            if case .remote(_, .observation(let deadline)) = placement {
-                let clock = clock
-                let id = header.id
-                group.addTask {
-                    do {
-                        try await clock.sleep(deadline)
-                    } catch {
-                        return
-                    }
-                    sink.yield(.timerFired(id, token: token))
-                }
-            }
-            check(header, registered, sink: sink, group: &group)
-        case .observing where touched:
-            check(header, registered, sink: sink, group: &group)
-        default:
-            return
-        }
-    }
-
-    /// Spawns one observation check unless one is in flight.
-    private func check(
-        _ header: IntentHeader, _ registered: RegisteredKind, sink: AsyncStream<EngineEvent>.Continuation,
-        group: inout DiscardingTaskGroup
-    ) {
-        guard checking.insert(header.id).inserted else {
-            return
-        }
-        let plan = StepPlan(header: header, kind: registered, action: .checkObservation, localFailures: 0)
-        let runner = runner
-        group.addTask {
-            sink.yield(.observationChecked(plan.header.id, await runner.perform(plan)))
-        }
-    }
-
-    /// Spawns a plan in a child task.
-    private func start(
-        _ header: IntentHeader, _ registered: RegisteredKind, _ action: PlannedAction, slot: SlotClaim,
-        sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup
-    ) {
-        tracking[header.id]?.activity = .running(slot)
-        let plan = StepPlan(
-            header: header, kind: registered, action: action, localFailures: tracking[header.id]?.localFailures ?? 0)
-        let runner = runner
-        group.addTask {
-            sink.yield(.stepFinished(plan.header.id, await runner.perform(plan)))
-        }
-    }
-
-    /// Waits `delay`, then makes the intent due for `action` (unless its token was replaced meanwhile).
-    private func startTimer(
-        _ id: IntentID, after delay: Duration, then action: RetryAction, sink: AsyncStream<EngineEvent>.Continuation,
-        group: inout DiscardingTaskGroup
-    ) {
-        lastToken += 1
-        let token = lastToken
-        tracking[id]?.activity = .retrying(token: token, then: action)
-        let clock = clock
-        group.addTask {
-            do {
-                try await clock.sleep(delay)
-            } catch {
-                return
-            }
-            sink.yield(.timerFired(id, token: token))
-        }
-    }
-
     /// Resolves the handles of a settled intent and forgets it.
-    private func settle(_ id: IntentID, _ outcome: IntentOutcome) {
+    func settle(_ id: IntentID, _ outcome: IntentOutcome) {
         switch outcome {
         case .succeeded, .failed, .cancelled, .removed, .engineStopped: tracking[id] = nil
         case .parked: tracking[id]?.activity = .due(.runStep)
@@ -462,89 +277,10 @@ package actor IntentEngine {
     }
 
     /// Makes every intent whose activity `transform` maps to an action due for that action.
-    private func makeDue(_ transform: (IntentActivity) -> RetryAction?) {
+    func makeDue(_ transform: (IntentActivity) -> RetryAction?) {
         for (id, entry) in tracking {
             if let action = transform(entry.activity) {
                 tracking[id]?.activity = .due(action)
-            }
-        }
-    }
-
-    /// Resets the attempts of live intents (acquisition: all; path recovery and wake: those not reset in the
-    /// last 60 s) in one bookkeeping transaction, and cuts their retry delays short; `false` when fenced.
-    private func resetAttempts(onlyEligible: Bool) async -> Bool {
-        let now = clock.elapsed()
-        let rows: [IntentHeader]
-        if onlyEligible {
-            rows = lastLive
-        } else {
-            do {
-                rows = try await readers.read { snapshot throws(StoreFailure) in
-                    try snapshot.query(IntentHeaderQuery.live, NoBindings())
-                }.value
-            } catch {
-                return true
-            }
-        }
-        let known = rows.filter { header in
-            guard case .known = kinds.compatibility(of: header) else { return false }
-            return true
-        }
-        let eligible = known.filter { header in
-            guard onlyEligible else { return true }
-            switch tracking[header.id]?.lastReset ?? .never {
-            case .never: return true
-            case .at(let instant): return now - instant >= RetryPolicy.attemptResetInterval
-            }
-        }
-        let reset = eligible.filter { $0.attempts > 0 }.map(\.id)
-        if let first = reset.first {
-            do {
-                _ = try await writer.write(.intent(first, TraceID.random()), context: context.context()) {
-                    txn throws(StoreFailure) in
-                    for id in reset {
-                        try txn.execute(IntentRowStatement.resetAttempts, id.bytes, effect: .bookkeeping)
-                    }
-                }
-            } catch .fenced {
-                return false
-            } catch {
-                Log.intents.error("attempt reset not written: \(String(describing: error), privacy: .public)")
-                return true
-            }
-        }
-        for header in eligible {
-            var entry = tracking[header.id] ?? IntentTracking()
-            entry.lastReset = .at(now)
-            if case .retrying(_, let action) = entry.activity, reset.contains(header.id) {
-                entry.activity = .due(action)
-            }
-            tracking[header.id] = entry
-        }
-        return true
-    }
-
-    /// The remote slots held by running plans.
-    private func remoteSlotsInUse() -> [RemotePool] {
-        tracking.values.compactMap { entry in
-            guard case .running(.remote(let pool)) = entry.activity else { return nil }
-            return pool
-        }
-    }
-
-    /// The remote pool of an intent (DC 5.2).
-    private func pool(of header: IntentHeader, _ registered: RegisteredKind) -> RemotePool {
-        if case .maintenance = registered.behaviour.profile {
-            return .maintenance
-        }
-        switch header.lane {
-        case .independent:
-            return .independent
-        case .serial(let text, _):
-            switch LaneKind(storedText: text) {
-            case .room, .call: return .roomLanes
-            case .independent, .sharedDocument, .accountSecurity, .identityGate, .signatureUploads, .none:
-                return .otherSerialLanes
             }
         }
     }

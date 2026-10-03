@@ -20,14 +20,17 @@ package struct WriteContextSource: Sendable {
     }
 
     /// No attention facts, both instants read from the continuous clock at BEGIN.
-    package static let withoutAttention = WriteContextSource {
-        let now = ContinuousClock.now
-        return CommitContext(attention: .none, now: now, receivedAt: now)
-    }
+    package static let withoutAttention = WriteContextSource(attentionless)
 
     /// The context of the next transaction.
     func context() -> CommitContext {
         make()
+    }
+
+    /// A context without attention facts at the current continuous instant.
+    private static func attentionless() -> CommitContext {
+        let instant = ContinuousClock.now
+        return CommitContext(attention: .none, now: instant, receivedAt: instant)
     }
 }
 

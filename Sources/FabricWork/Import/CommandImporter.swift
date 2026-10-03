@@ -270,6 +270,7 @@ private enum ImporterExit: Sendable {
     case cancelled
 }
 
+/// The identity of an inbox entry whatever its readability, for tombstone pruning.
 extension InboxEntry {
     /// The command ID of a readable or unreadable row.
     fileprivate var commandID: CommandID {

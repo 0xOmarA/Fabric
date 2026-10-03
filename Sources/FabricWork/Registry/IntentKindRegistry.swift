@@ -1,7 +1,6 @@
 internal import FabricCore
 package import FabricJSON
 package import FabricStore
-internal import os
 
 /// The intent kinds one account's runtime knows, checked at registration (backbone 4.3, lint L13).
 ///
