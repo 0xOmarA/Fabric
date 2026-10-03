@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricJSON
+package import FabricProtocol
 
 /// Gets a list of events that the user has been notified about
 ///
@@ -77,7 +78,7 @@ package struct GetNotifications: SpecEndpoint, ReadEndpoint, Equatable {
 /// An element of the notifications list of GetNotificationsResponse.
 package struct GetNotificationsResponseNotifications: JSONCodable, Equatable {
     /// The action(s) to perform when the conditions for this rule are met. See Push Rules: API.
-    package let actions: [JSONValue]
+    package let actions: [PushAction]
 
     /// The Event object for the event that triggered the notification.
     package let event: ReceivedEvent
@@ -99,7 +100,7 @@ package struct GetNotificationsResponseNotifications: JSONCodable, Equatable {
 
     /// Creates the value; optional members default to absent.
     package init(
-        actions: [JSONValue],
+        actions: [PushAction],
         event: ReceivedEvent,
         profileTag: String? = nil,
         read: Bool,
@@ -118,7 +119,7 @@ package struct GetNotificationsResponseNotifications: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        actions = try json.decode([JSONValue].self, at: "actions")
+        actions = try json.decode([PushAction].self, at: "actions")
         event = try json.decode(ReceivedEvent.self, at: "event")
         profileTag = try json.decodeOptional(String.self, at: "profile_tag")
         read = try json.decode(Bool.self, at: "read")

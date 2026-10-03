@@ -55,7 +55,8 @@ NON_IDEMPOTENT = %w[
 # POSTs the spec defines as queries (no server-side effect).
 POST_QUERIES = %w[queryKeys search queryPublicRooms searchUserDirectory].freeze
 
-# Rate class by spec file; operations of the other files are `fetch` for GET and `send` otherwise.
+# Rate class by spec file; operations of the other files are `fetch` when they only read (the POST queries
+# included) and `send` otherwise.
 RATE_BY_FILE = {
   'sync' => 'sync',
   'message_pagination' => 'pagination', 'relations' => 'pagination', 'threads_list' => 'pagination',
@@ -394,7 +395,7 @@ class OperationReader
     )
     op.auth = auth_of(id, raw['security'])
     op.effect = effect_of(id, method)
-    op.rate = RATE_BY_OPERATION[id] || RATE_BY_FILE[stem] || (method == 'GET' ? 'fetch' : 'send')
+    op.rate = RATE_BY_OPERATION[id] || RATE_BY_FILE[stem] || (op.effect == 'read' ? 'fetch' : 'send')
     op.timeout = TIMEOUT_BY_OPERATION[id] || '.standard'
     op.parameters = (raw['parameters'] || []).map { |p| read_parameter(p, file) }
     op
@@ -619,6 +620,7 @@ class TypeResolver
       else
         resolve(items, flat[:file], hint: name, key: key, depth: depth + 1)
       end
+    elem = prim('PushAction') if key.to_s == 'actions' && elem.spelling == 'JSONValue'
     SwiftType.new(kind: :array, spelling: "[#{elem.spelling}]", elem: elem)
   end
 
@@ -875,7 +877,7 @@ class SwiftEmitter
       lines << 'import FabricCore'
     end
     lines << 'package import FabricJSON' if text.match?(/\bJSON(Codable|Object|Value|View|Key|DecodingError|Map)\b/)
-    if text.include?('OpenStringEnum') || text.match?(/\b(DeviceKeysObject|CrossSigningKeyObject)\b/)
+    if text.include?('OpenStringEnum') || text.match?(/\b(DeviceKeysObject|CrossSigningKeyObject|PushAction)\b/)
       lines << 'package import FabricProtocol'
     elsif text.match?(/\bLoginFlowType\b/) || @resolver.enums.keys.any? { |name| text.match?(/\b#{name}\b/) }
       lines << 'import FabricProtocol'

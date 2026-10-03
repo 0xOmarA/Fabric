@@ -968,7 +968,7 @@
       "base": "clientV3",
       "path": "/publicRooms",
       "effect": "read",
-      "rateClass": "send",
+      "rateClass": "fetch",
       "auth": "accessToken",
       "specOperation": true,
       "deprecated": false
@@ -1940,7 +1940,7 @@
       "base": "clientV3",
       "path": "/user_directory/search",
       "effect": "read",
-      "rateClass": "send",
+      "rateClass": "fetch",
       "auth": "accessToken",
       "specOperation": true,
       "deprecated": false

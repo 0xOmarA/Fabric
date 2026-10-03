@@ -15,7 +15,7 @@ struct ApiExampleTests {
         // Act
         let outcomes = try examples.map { example -> ExampleOutcome in
             let view = try SpecFixtures.view(of: example.value)
-            guard let round = try roundTrip(example) else {
+            guard let round = try ExampleRoundTrips.roundTrip(for: example) else {
                 return ExampleOutcome(example: example, result: .noModel)
             }
             let encoded: JSONValue
@@ -50,30 +50,6 @@ struct ApiExampleTests {
             }
         }
         return "\(path.joined(separator: ".")): \(error.failure)"
-    }
-
-    /// The round trip of the model that `example` belongs to, or `nil` when it has none.
-    private func roundTrip(_ example: SpecFixtures.Example) throws -> ExampleRoundTrip? {
-        guard let operation = OperationID(rawValue: example.operationId) else {
-            throw FixtureError.malformed(example.operationId)
-        }
-        let codec = EndpointCatalog.exampleCodec(for: operation)
-        switch (example.kind, example.status) {
-        case ("request", _):
-            return codec.request
-        case ("response", .some(let status)) where (200..<300).contains(status):
-            return codec.response
-        default:
-            return Self.errorRoundTrip(for: example.value)
-        }
-    }
-
-    /// The model of a non-success body: the UIA challenge when it carries `flows`, the Matrix error otherwise.
-    private static func errorRoundTrip(for value: JSONValue) -> ExampleRoundTrip {
-        guard case .object(let object) = value, object["flows"] != nil else {
-            return { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try MatrixErrorBody(json: view).jsonValue() }
-        }
-        return { (view: JSONView) throws(JSONDecodingError) -> JSONValue in try UIAChallenge(json: view).jsonValue() }
     }
 }
 

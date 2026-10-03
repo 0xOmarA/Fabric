@@ -95,7 +95,7 @@ package struct SetPushRule: SpecEndpoint, Equatable {
 /// The JSON request body of setPushRule.
 package struct SetPushRuleRequest: JSONCodable, Equatable {
     /// The action(s) to perform when the conditions for this rule are met.
-    package let actions: [JSONValue]
+    package let actions: [PushAction]
 
     /// The conditions that must hold true for an event in order for a rule to be applied to an event. A rule
     /// with no conditions always matches. Only applicable to underride and override rules.
@@ -109,7 +109,7 @@ package struct SetPushRuleRequest: JSONCodable, Equatable {
 
     /// Creates the value; optional members default to absent.
     package init(
-        actions: [JSONValue],
+        actions: [PushAction],
         conditions: [PushConditionEntry]? = nil,
         pattern: String? = nil,
         extensions: JSONObject = JSONObject()
@@ -122,7 +122,7 @@ package struct SetPushRuleRequest: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        actions = try json.decode([JSONValue].self, at: "actions")
+        actions = try json.decode([PushAction].self, at: "actions")
         conditions = try json.decodeOptional([PushConditionEntry].self, at: "conditions")
         pattern = try json.decodeOptional(String.self, at: "pattern")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)

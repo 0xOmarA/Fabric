@@ -73,7 +73,7 @@ package struct GetPushRule: SpecEndpoint, ReadEndpoint, Equatable {
 /// The push rule.
 package struct GetPushRuleResponse: JSONCodable, Equatable {
     /// The actions to perform when this rule is matched.
-    package let actions: [JSONValue]
+    package let actions: [PushAction]
 
     /// Whether this is a default rule, or has been set explicitly.
     package let `default`: Bool
@@ -96,7 +96,7 @@ package struct GetPushRuleResponse: JSONCodable, Equatable {
 
     /// Creates the value; optional members default to absent.
     package init(
-        actions: [JSONValue],
+        actions: [PushAction],
         `default`: Bool,
         enabled: Bool,
         ruleId: String,
@@ -115,7 +115,7 @@ package struct GetPushRuleResponse: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        actions = try json.decode([JSONValue].self, at: "actions")
+        actions = try json.decode([PushAction].self, at: "actions")
         `default` = try json.decode(Bool.self, at: "default")
         enabled = try json.decode(Bool.self, at: "enabled")
         ruleId = try json.decode(String.self, at: "rule_id")

@@ -15,6 +15,9 @@ package struct CredentialGeneration: Sendable, Hashable, Comparable, CustomStrin
         self.value = value
     }
 
+    /// The generation of a token pair that was never rotated.
+    package static let initial = CredentialGeneration(validated: 0)
+
     /// The generation after one more token rotation.
     package func next() throws(CounterError) -> CredentialGeneration {
         guard value < Int64.max else {
