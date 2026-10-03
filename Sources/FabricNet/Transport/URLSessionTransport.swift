@@ -1,0 +1,199 @@
+import FabricAPI
+import FabricCore
+package import Foundation
+internal import Synchronization
+
+/// The production wire: the two `URLSession`s of a process (ES 1.3.3), created once and shared by every
+/// account.
+///
+/// `api` carries sync, sends, pagination, fetches, keys, maintenance and authentication; `transfer` carries
+/// media and is created only when the first transfer starts (the agent creates it only to resume an upload
+/// it inherited), so a 2 GB transfer never shares a connection with `/sync`. Neither session caches,
+/// stores cookies or credentials, or waits for connectivity on its own: the coordinator gates connectivity
+/// and times every request itself, and the per-request `timeoutInterval` is only a backstop.
+package final class URLSessionTransport: HTTPTransport {
+    /// The API session and its delegate.
+    private let api: SessionPair
+    /// The transfer session, once created.
+    private let transfer = Mutex<SessionPair?>(nil)
+    /// The `User-Agent` both sessions send.
+    private let userAgent: String
+
+    /// A transport whose sessions identify as `Fabric/<version> (macOS <version>)`.
+    package init(appVersion: String) {
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        userAgent = "Fabric/\(appVersion) (macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion))"
+        api = SessionPair(configuration: Self.configuration(maximumConnections: 6, userAgent: userAgent))
+    }
+
+    /// Starts `request` on its session.
+    package func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
+        let pair = session(for: request.session)
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method.rawValue
+        urlRequest.timeoutInterval = request.backstop.secondsValue
+        request.headers.forEach { urlRequest.setValue($0.value, forHTTPHeaderField: $0.name) }
+        AuthorizationHeader.apply(request.authorization, to: &urlRequest)
+        let task: URLSessionTask
+        switch request.body {
+        case .none:
+            task = pair.session.dataTask(with: urlRequest)
+        case .bytes(let bytes):
+            task = pair.session.uploadTask(with: urlRequest, from: Data(bytes))
+        case .file(let file):
+            urlRequest.setValue(String(file.byteCount), forHTTPHeaderField: "Content-Length")
+            task = pair.session.uploadTask(with: urlRequest, fromFile: file.url)
+        }
+        pair.delegate.register(ResponseCollector(observer: observer, destination: request.destination), for: task)
+        task.resume()
+        return URLTaskHandle(task: task)
+    }
+
+    /// Flushes both sessions so new requests open new connections.
+    package func flushConnections() async {
+        let pairs = [api] + (transfer.withLock { $0 }.map { [$0] } ?? [])
+        for pair in pairs {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                pair.session.flush { continuation.resume() }
+            }
+        }
+    }
+
+    /// The session of `kind`, creating the transfer session on first use.
+    private func session(for kind: SessionKind) -> SessionPair {
+        switch kind {
+        case .api:
+            return api
+        case .transfer:
+            return transfer.withLock { transfer in
+                if let existing = transfer {
+                    return existing
+                }
+                let created = SessionPair(configuration: Self.configuration(maximumConnections: 4, userAgent: userAgent))
+                transfer = created
+                return created
+            }
+        }
+    }
+
+    /// The configuration of ES 1.3.3: ephemeral, no cache, cookies or credential storage, no implicit waiting,
+    /// TLS 1.2 or later, a 7-day resource limit (no total deadline), system proxies untouched.
+    private static func configuration(maximumConnections: Int, userAgent: String) -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.waitsForConnectivity = false
+        configuration.httpMaximumConnectionsPerHost = maximumConnections
+        configuration.tlsMinimumSupportedProtocolVersion = .TLSv12
+        configuration.timeoutIntervalForResource = 7 * 24 * 3_600
+        configuration.httpAdditionalHeaders = ["User-Agent": userAgent]
+        return configuration
+    }
+}
+
+/// A session with its delegate.
+private struct SessionPair: Sendable {
+    /// The session.
+    let session: URLSession
+    /// Its delegate, which routes callbacks to collectors.
+    let delegate: SessionDelegate
+
+    /// A session over `configuration` with a fresh delegate.
+    init(configuration: URLSessionConfiguration) {
+        let delegate = SessionDelegate()
+        self.delegate = delegate
+        session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    }
+}
+
+/// Cancels a URLSession task.
+private struct URLTaskHandle: TransportHandle {
+    /// The task.
+    let task: URLSessionTask
+
+    /// Cancels the task; URLSession then completes it with `cancelled`.
+    func cancel() {
+        task.cancel()
+    }
+}
+
+/// Routes a session's callbacks to the collector of each task.
+private final class SessionDelegate: NSObject, URLSessionDataDelegate, Sendable {
+    /// Collectors by task identifier.
+    private let collectors = Mutex<[Int: ResponseCollector]>([:])
+
+    /// Registers the collector of `task` before it is resumed.
+    func register(_ collector: ResponseCollector, for task: URLSessionTask) {
+        collectors.withLock { $0[task.taskIdentifier] = collector }
+    }
+
+    /// The head: allowed, reported.
+    func urlSession(
+        _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+        completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+    ) {
+        if let http = response as? HTTPURLResponse {
+            collector(of: dataTask)?.received(head: http)
+        }
+        completionHandler(.allow)
+    }
+
+    /// Body bytes.
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        collector(of: dataTask)?.received(data: data)
+    }
+
+    /// Upload progress.
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+        totalBytesExpectedToSend: Int64
+    ) {
+        collector(of: task)?.sent(totalBytes: totalBytesSent)
+    }
+
+    /// Redirects keep their headers within one origin; a redirect to another scheme, host or port loses
+    /// `Authorization` (authenticated media with `allow_redirect=true`, ES 1.3.3).
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        let from = task.originalRequest?.url
+        let to = request.url
+        guard from?.scheme == to?.scheme, from?.host() == to?.host(), from?.port == to?.port else {
+            var stripped = request
+            stripped.setValue(nil, forHTTPHeaderField: "Authorization")
+            completionHandler(stripped)
+            return
+        }
+        completionHandler(request)
+    }
+
+    /// Whether the request started, from the metrics (E10); delivered before completion.
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        let started = metrics.transactionMetrics.contains { $0.requestStartDate != nil }
+        collector(of: task)?.recorded(start: started ? .started : .notStarted)
+    }
+
+    /// Completion: the collector reports and is forgotten.
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        let collector = collectors.withLock { $0.removeValue(forKey: task.taskIdentifier) }
+        collector?.finished(error: error)
+    }
+
+    /// The collector of a task.
+    private func collector(of task: URLSessionTask) -> ResponseCollector? {
+        collectors.withLock { $0[task.taskIdentifier] }
+    }
+}
+
+/// Seconds as `TimeInterval` for Foundation APIs.
+extension Duration {
+    /// The duration in seconds.
+    var secondsValue: Double {
+        let parts = components
+        return Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+    }
+}

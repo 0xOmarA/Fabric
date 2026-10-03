@@ -1,0 +1,208 @@
+package import FabricAPI
+import FabricCore
+import FabricJSON
+import Foundation
+internal import os
+
+/// The `RequestSender` implementation: one attempt is admission, credentials, the exchange,
+/// classification and recording; reads that ask for it are retried under `RetryPolicy`.
+extension RequestCoordinator: RequestSender {
+    /// Sends one request once (side effects come only from intent steps, `/sync`, login and logout steps).
+    package func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions)
+        async throws(NetworkFailure) -> Received<E.Response>
+    {
+        let request = PreparedRequest(endpoint, scope: scope, options: options, negativeKey: nil)
+        return try await attempt(endpoint, request: request, attempt: 1)
+    }
+
+    /// Sends a read with single flight, negative caching and optional coordinator retries.
+    package func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions)
+        async throws(NetworkFailure) -> Received<E.Response>
+    {
+        let negativeKey: NegativeCacheKey? =
+            switch options.negativeCaching {
+            case .off: nil
+            case .key(let key): key
+            }
+        let request = PreparedRequest(endpoint, scope: scope, options: options.base, negativeKey: negativeKey)
+        switch options.retry {
+        case .callerOwned:
+            return try await attempt(endpoint, request: request, attempt: 1)
+        case .retryRead(let profile):
+            return try await retrying(endpoint, request: request, profile: profile)
+        }
+    }
+
+    /// One attempt of `endpoint`, decoded.
+    func attempt<E: Endpoint>(_ endpoint: E, request: PreparedRequest, attempt: Int)
+        async throws(NetworkFailure) -> Received<E.Response>
+    {
+        let answer = try await perform(request, attempt: attempt)
+        let value: E.Response
+        do {
+            value = try await Self.decodeAnswer(E.self, answer.response)
+        } catch {
+            let failure = NetworkFailure.protocolViolation(error)
+            if let key = request.negativeKey {
+                negativeCache.record(.failed(failure), for: key, now: clock.now)
+            }
+            throw failure
+        }
+        return Received(
+            value: value, receivedAt: ContinuousClock.now, serverDate: Self.serverDate(of: answer.response),
+            trace: answer.trace)
+    }
+
+    /// One attempt up to a success answer: admission, credentials (with the recovery of rejected tokens),
+    /// the exchange, classification and recording.
+    func perform(_ request: PreparedRequest, attempt: Int) async throws(NetworkFailure) -> SuccessAnswer {
+        let homeserver = try await homeserver(of: request.scope)
+        var credentialAttempt = CredentialAttempt.first
+        while true {
+            try await admit(request)
+            let authorization = try await authorization(for: request)
+            let wire = try await exchange(request, on: homeserver, authorization: authorization, attempt: attempt)
+            let verdict = FailureClassifier.classify(
+                wire.outcome,
+                context: ClassificationContext(effect: request.effect, authorization: authorization.used, family: request.family))
+            record(verdict, of: request, on: homeserver, wire: wire)
+            switch verdict {
+            case .success(let response):
+                return SuccessAnswer(response: response, trace: wire.trace)
+            case .failure(.authentication(.tokenRejected(let generation, let softLogout))):
+                guard case .account(let account) = request.scope else {
+                    throw .authentication(.tokenRejected(generation: generation, softLogout: softLogout))
+                }
+                credentialAttempt = try await recover(
+                    from: TokenRejection(account: account, generation: generation, softLogout: softLogout),
+                    after: credentialAttempt)
+            case .failure(let failure):
+                throw failure
+            }
+        }
+    }
+
+    /// Updates connectivity, breakers, the negative cache and pauses from a verdict, and logs the request.
+    private func record(_ verdict: Classified, of request: PreparedRequest, on homeserver: HomeserverURL, wire: WireResult) {
+        let now = clock.now
+        let failure: NetworkFailure? =
+            switch verdict {
+            case .success: nil
+            case .failure(let failure): failure
+            }
+        recordConnectivity(wire.outcome, failure: failure, request: request, homeserver: homeserver)
+        if case .remoteServer(let server) = request.options.dependency, let result = Self.remoteResult(of: failure) {
+            breakers.record(RemoteServerOutcome(server: server, result: result))
+            signal.notify()
+        }
+        if let key = request.negativeKey {
+            switch failure {
+            case .none: negativeCache.record(.succeeded, for: key, now: now)
+            case .some(.cancelled): break
+            case .some(let failure): negativeCache.record(.failed(failure), for: key, now: now)
+            }
+        }
+        if case .rateLimited(let retryAfter) = failure {
+            let record = pauses.pause(request.operation, of: request.scope, retryAfter: retryAfter, now: now)
+            if record.novelty == .started {
+                Signposts.emit(.netRateLimited)
+                Log.network.notice(
+                    "rate limited: \(request.operation.rawValue, privacy: .public) paused for \(now.duration(to: record.until).description, privacy: .public)"
+                )
+            }
+        }
+        RequestLog.completed(request, verdict: verdict, wire: wire)
+    }
+
+    /// Feeds the connectivity model: answers from the homeserver prove reachability, connectivity failures
+    /// count against it; everything else (storage, decoding, rejections, Fabric's own cancellations) is not
+    /// evidence about the network (N2).
+    private func recordConnectivity(
+        _ outcome: TransportOutcome, failure: NetworkFailure?, request: PreparedRequest, homeserver: HomeserverURL
+    ) {
+        guard case .homeserver = request.target else {
+            return
+        }
+        let changes: [ConnectivityChange] =
+            switch (outcome, failure) {
+            case (.response, _): connectivityModel.answered(by: homeserver)
+            case (_, .some(.connectivity(.networkChanged))): []
+            case (_, .some(.connectivity)): connectivityModel.connectivityFailed(at: homeserver)
+            default: []
+            }
+        publish(changes)
+    }
+
+    /// Publishes connectivity changes and logs each at `notice`.
+    func publish(_ changes: [ConnectivityChange]) {
+        for change in changes {
+            Log.network.notice("connectivity \(change.connectivity.name, privacy: .public)")
+            connectivityUpdates.publish(change)
+        }
+    }
+
+    /// The breaker result of a request that depended on a remote server; `nil` for outcomes that say nothing
+    /// about the server (cancellation, rate limits, local faults).
+    private static func remoteResult(of failure: NetworkFailure?) -> RemoteResult? {
+        switch failure {
+        case .none, .some(.rejected), .some(.authentication), .some(.interactiveAuthRequired), .some(.protocolViolation):
+            .succeeded
+        case .some(.connectivity(.networkChanged)), .some(.cancelled), .some(.rateLimited), .some(.localFault):
+            nil
+        case .some(.connectivity), .some(.serverUnavailable), .some(.outcomeUnknown):
+            .failed
+        }
+    }
+
+    /// Decodes a 2xx answer; bodies above 64 KiB are decoded off the coordinator.
+    private static func decodeAnswer<E: Endpoint>(_ type: E.Type, _ response: TransportResponse)
+        async throws(ResponseDecodingError) -> E.Response
+    {
+        switch response.body {
+        case .memory(let bytes) where bytes.count <= inlineDecodeLimit:
+            return try E.decode(response.http)
+        case .memory, .source:
+            return try await decodeConcurrently(type, response.http)
+        }
+    }
+
+    /// Decodes on the global executor, so a large body never occupies the coordinator.
+    @concurrent
+    private static func decodeConcurrently<E: Endpoint>(_ type: E.Type, _ response: HTTPResponse)
+        async throws(ResponseDecodingError) -> E.Response
+    {
+        try E.decode(response)
+    }
+
+    /// The largest body decoded inline.
+    private static let inlineDecodeLimit = 64 * 1_024
+
+    /// The homeserver's clock from the response's `Date` header (backbone 3.7).
+    static func serverDate(of response: TransportResponse) -> Knowledge<ServerInstant> {
+        guard let instant = response.headers.value(of: "Date").flatMap(HTTPDate.parse) else {
+            return .unknown(.notReportedByServer)
+        }
+        return .known(instant)
+    }
+}
+
+/// A 2xx answer with the trace of the exchange that produced it.
+struct SuccessAnswer: Sendable {
+    /// The answer.
+    let response: TransportResponse
+    /// The exchange's trace.
+    let trace: RequestTrace
+}
+
+/// Connectivity case names for logs.
+extension Connectivity {
+    /// The case name, logged `.public`.
+    var name: String {
+        switch self {
+        case .online: "online"
+        case .pathUnsatisfied: "pathUnsatisfied"
+        case .serverUnreachable: "serverUnreachable"
+        case .unknown: "unknown"
+        }
+    }
+}

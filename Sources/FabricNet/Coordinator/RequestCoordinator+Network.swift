@@ -1,0 +1,115 @@
+package import FabricAPI
+package import FabricCore
+internal import os
+
+/// Network epochs, the path, and yields (ES 1.3.7, backbone 3.3; attacks R1-P11, R2-PERFORMANCE-03,
+/// R3-PERFORMANCE-01, R3-PERFORMANCE-10).
+extension RequestCoordinator {
+    /// Follows the machine's network until `observations` ends or the caller is cancelled: the runtime runs
+    /// this as a child task and feeds it PN's wake and path events. Wakes advance the epoch at once; path
+    /// restorations and primary-interface changes after 2 s without further changes. The debounce timers are
+    /// child tasks of this call, so nothing outlives it.
+    package func follow(_ observations: AsyncStream<NetworkObservation>) async {
+        let clock = clock
+        await withDiscardingTaskGroup { group in
+            for await observation in observations {
+                guard let timer = await observe(observation) else {
+                    continue
+                }
+                group.addTask {
+                    do {
+                        try await clock.sleep(until: timer.due)
+                    } catch {
+                        return
+                    }
+                    await self.debounceElapsed(token: timer.token)
+                }
+            }
+            group.cancelAll()
+        }
+    }
+
+    /// Cancels every request of `account` in `rateClass` that has received no response byte, whatever its
+    /// profile, and returns how many it cancelled; a response receiving bytes is left to finish (backbone 3.3:
+    /// the yielding owner cancels its byte-less `/sync` at once and finishes a flowing one). The callers get
+    /// `.cancelled`.
+    @discardableResult
+    package func cancelRequestsWithoutResponseBytes(of account: AccountKey, in rateClass: RateClass) -> Int {
+        inFlight.all.filter { exchange in
+            exchange.facts.scope == .account(account) && exchange.facts.rateClass == rateClass
+                && exchange.activity.firstByteAt == nil && exchange.cancel(.yield)
+        }.count
+    }
+
+    /// Applies one observation and returns the debounce timer it asks for.
+    private func observe(_ observation: NetworkObservation) async -> DebounceTimer? {
+        let now = clock.now
+        let effects = debouncer.observe(observation, now: now)
+        if let condition = effects.pathChange {
+            publish(connectivityModel.pathChanged(to: condition))
+            signal.notify()
+        }
+        switch effects.action {
+        case .none, .cancelSchedule:
+            if case .pathSatisfied = observation {
+                signal.notify()
+            }
+            return nil
+        case .advanceNow(let cause):
+            await advanceEpoch(cause)
+            return nil
+        case .schedule(let token, let due):
+            return DebounceTimer(token: token, due: due)
+        }
+    }
+
+    /// A debounce timer elapsed.
+    private func debounceElapsed(token: Int) async {
+        guard let cause = debouncer.fire(token: token, now: clock.now) else {
+            return
+        }
+        await advanceEpoch(cause)
+    }
+
+    /// Advances the epoch: flush both sessions, cancel every read issued earlier that has no response byte or
+    /// whose bytes stopped more than 5 s ago (a read receiving bytes keeps its own idle deadline), move open
+    /// breakers to half-open, forget server errors in the negative cache, and reset retry attempt counts at
+    /// most once per 60 s. Side effects are never cancelled: classification decides their outcome.
+    private func advanceEpoch(_ cause: EpochCause) async {
+        epoch = epoch.next
+        let current = epoch
+        Log.network.notice("network epoch \(current.description, privacy: .public): \(cause.name, privacy: .public)")
+        await configuration.transport.flushConnections()
+        let now = clock.now
+        let cancelled = inFlight.all.filter { exchange in
+            guard exchange.facts.epoch < current, exchange.facts.effect == .read else {
+                return false
+            }
+            let activity = exchange.activity
+            let stalled = activity.lastByteAt.map { $0.advanced(by: Self.stalledAfter) < now } ?? true
+            return stalled && exchange.cancel(.epoch)
+        }.count
+        if cancelled > 0 {
+            Log.network.info("network epoch \(current.description, privacy: .public) cancelled \(cancelled, privacy: .public) requests without bytes")
+        }
+        breakers.networkEpochAdvanced()
+        negativeCache.networkEpochAdvanced()
+        if lastAttemptReset.map({ $0.advanced(by: RetryPolicy.attemptResetInterval) <= now }) ?? true {
+            lastAttemptReset = now
+            attemptResetGeneration += 1
+        }
+        epochUpdates.publish(EpochAdvance(epoch: current, cause: cause))
+        signal.notify()
+    }
+
+    /// How long a read's bytes may have stopped before an epoch treats it like a read without bytes.
+    static let stalledAfter: Duration = .seconds(5)
+}
+
+/// A debounce timer the follow loop runs.
+private struct DebounceTimer: Sendable {
+    /// The debouncer's token.
+    let token: Int
+    /// When it fires.
+    let due: NetInstant
+}

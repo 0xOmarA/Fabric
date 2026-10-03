@@ -57,6 +57,11 @@ package enum ConnectivityFailure: Sendable, Hashable {
     case connectTimeout
     /// The response was lost after the request started, for a request with no side effect (a read).
     case lostAfterSend
+    /// A network epoch (wake, path restored, primary interface changed) cancelled this read before its first
+    /// response byte, or after its bytes had stopped for 5 s (ES 1.3.7). The caller reissues at once, which
+    /// opens a new connection. Added by W3.1 as a change record (backbone 10.5): ES 1.3.7 names the case,
+    /// FabricAPI had not declared it.
+    case networkChanged
 }
 
 /// How a TLS handshake failed.

@@ -1,0 +1,86 @@
+package import FabricAPI
+import FabricCore
+
+/// The one sender of homeserver requests in a process (Law 13, ES 1.3).
+///
+/// Every request passes the same pipeline: admission (connectivity gate, stable-path hold for token
+/// refreshes, per-operation 429 pauses, remote-server breakers, the negative cache, single flight and
+/// concurrency slots), the transport with the token of the account's current credential generation,
+/// deadlines by `TimeoutProfile`, classification into exactly one `NetworkFailure`, and the policy that
+/// follows (decode, pause, credential recovery, coordinator retries for reads that ask for them). Network
+/// epochs cancel every read that has received no response byte, whatever its profile, and never one that is
+/// receiving bytes. The coordinator chooses no delay of its own: retries follow `RetryPolicy`.
+///
+/// ```swift
+/// let coordinator = RequestCoordinator(configuration: CoordinatorConfiguration(
+///     accounts: registry, credentials: credentialStore, transport: URLSessionTransport(appVersion: "1.0"),
+///     time: .system, spill: .accounts(paths)))
+/// let versions = try await coordinator.read(GetVersions(), scope: .account(key),
+///     options: ReadOptions(base: SendOptions(trace: .random()), retry: .retryRead(.maintenance)))
+/// ```
+package actor RequestCoordinator {
+    /// The configuration.
+    let configuration: CoordinatorConfiguration
+    /// The continuous clock, opened once.
+    let clock: NetClock
+    /// Per-server breakers, also asked by EI before key batches.
+    package nonisolated let breakers: RemoteServerBreakers
+    /// Live byte counts for transfers and request traces.
+    package nonisolated let progress: TransferProgressBoard
+    /// Concurrency slots.
+    let slots = RateClassGate()
+    /// Exchanges in flight.
+    let inFlight = InFlightTable()
+    /// Wakes admission waits.
+    let signal = ChangeSignal()
+    /// Connectivity change subscribers.
+    let connectivityUpdates = Broadcaster<ConnectivityChange>()
+    /// Epoch advance subscribers.
+    let epochUpdates = Broadcaster<EpochAdvance>()
+    /// Per-operation pauses.
+    var pauses = RateLimitGate()
+    /// Remembered failures of keyed reads.
+    var negativeCache = NegativeCache()
+    /// Reachability per homeserver.
+    var connectivityModel = ConnectivityModel()
+    /// The path and the epoch debounce.
+    var debouncer = EpochDebouncer()
+    /// The current epoch.
+    var epoch = NetworkEpoch.initial
+    /// When retry attempt counters last reset, so a flapping path resets them at most once per 60 s.
+    var lastAttemptReset: NetInstant?
+    /// The generation of attempt resets: retry loops restart their count when it moves.
+    var attemptResetGeneration = 0
+
+    /// A coordinator over `configuration`.
+    package init(configuration: CoordinatorConfiguration) {
+        self.configuration = configuration
+        let clock = NetClock(configuration.time)
+        self.clock = clock
+        breakers = RemoteServerBreakers(clock: clock)
+        progress = TransferProgressBoard(clock: clock)
+    }
+
+    /// The current network epoch.
+    package var currentEpoch: NetworkEpoch { epoch }
+
+    /// The connectivity of `homeserver` now.
+    package func connectivity(of homeserver: HomeserverURL) -> Connectivity {
+        connectivityModel.connectivity(of: homeserver)
+    }
+
+    /// Connectivity changes from now on, one value per change.
+    package nonisolated func connectivityChanges() -> AsyncStream<ConnectivityChange> {
+        connectivityUpdates.subscribe()
+    }
+
+    /// Epoch advances from now on.
+    package nonisolated func epochAdvances() -> AsyncStream<EpochAdvance> {
+        epochUpdates.subscribe()
+    }
+
+    /// The number of exchanges on the wire, for tests and the idle budget (ES 1.3.9).
+    package nonisolated var exchangesInFlight: Int {
+        inFlight.all.count
+    }
+}
