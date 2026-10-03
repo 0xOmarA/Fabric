@@ -94,28 +94,49 @@ Missing a message is a product failure, not a cosmetic bug.
   Accounts settings, stored in the login keychain). It is trusted by macOS, so
   notification permission is grantable, and its designated requirement (team
   ID plus code-signing identifier) is stable across rebuilds, so Keychain
-  access by the app and the agent survives rebuilds without prompts. App and
-  agent are signed with this one identity. No self-signed certificate and no
+  access survives rebuilds without prompts. The background agent runs the main
+  app's own executable in a headless role (see the probe facts below), so app
+  and agent share one bundle identifier, one signature and one notification
+  permission. No self-signed certificate and no
   ad-hoc signing for real bundles (ad-hoc remains fine for unit-test bundles
   that use an ephemeral secret store). An earlier answer choosing ad-hoc
   signing was given by mistake and is withdrawn.
 
 ### Verified platform behaviour (notification and signing probe, 2026-10-03)
 
-- An app or nested agent signed with a self-signed (untrusted) certificate is
-  refused notification permission instantly: `requestAuthorization` fails with
-  `UNErrorDomain` code 1 ("Notifications are not allowed for this
-  application") and no prompt appears. This holds whether the agent is spawned
-  by launchd through `SMAppService` or launched through LaunchServices.
-- The same nested agent signed ad-hoc does get the system permission prompt
-  (`requestAuthorization` waits for the user), which shows the refusal is about
-  the untrusted certificate. With the Apple Development certificate, wave 0
-  verifies (owner present to answer the prompt) that the launchd-spawned agent
-  is granted permission, posts, survives rebuilds, and reads the app's
-  Keychain items silently.
-- Processes started directly from the development shell can read the login
-  keychain but `SecItemAdd` fails with -60008; anything that must write to the
-  login keychain has to be launched through LaunchServices or launchd.
+Set `FABRIC_SIGNING_IDENTITY` or save the selected certificate fingerprint in `~/.config/fabric/signing-identity`. The signing and notification requirements follow.
+
+- Signing with a self-signed (untrusted) certificate breaks notifications
+  (`requestAuthorization` fails instantly with `UNErrorDomain` code 1, no
+  prompt) and Keychain writes (`SecItemAdd` fails with -60008).
+- With the Apple Development certificate (identity
+  `Apple Development: Developer Name (EXAMPLETEAM)`, chain completed by
+  installing Apple's WWDR G3 intermediate), the designated requirement is
+  `identifier "app.fabric.mac.dev" and anchor apple generic and certificate
+  leaf[subject.CN] = "<identity>" and certificate 1[field.1.2.840.113635.100.6.2.1]
+  /* exists */`, which contains no per-build hash.
+- A NESTED helper bundle (`Contents/Library/LoginItems/FabricAgent.app`, its
+  own bundle identifier) can never obtain notification permission: its
+  `requestAuthorization` fails instantly with code 1 and no prompt, whether
+  spawned by launchd through `SMAppService.agent` or launched through
+  LaunchServices, and it does not inherit the main app's permission.
+- The MAIN app bundle (`app.fabric.mac.dev`, `LSUIElement`, launched through
+  LaunchServices) gets the system prompt; the owner allowed it, so
+  `app.fabric.mac.dev` is authorised on this Mac.
+- WORKING DESIGN: the `SMAppService.agent` launchd plist points
+  `BundleProgram` at the main app's own executable (`Contents/MacOS/...`)
+  with an argument selecting the headless agent role. That launchd-spawned
+  process (ppid 1) has the main bundle identifier, is already authorised,
+  posts notifications, and reads the app-created login-keychain item silently
+  (`SecItemCopyMatching` status 0, no prompt). All of this held after a
+  rebuild and re-sign (build 1 to build 2).
+- Not yet verified: which process receives a notification click when both the
+  headless agent and the UI app (same bundle identifier) run, and what happens
+  on click when only the agent runs.
+- Processes launched directly from the development shell can read the login
+  keychain; writes from shell-launched binaries signed with the Apple
+  Development certificate were not retested (the probe wrote through
+  LaunchServices, status 0).
 
 ## How research on other clients is used
 
