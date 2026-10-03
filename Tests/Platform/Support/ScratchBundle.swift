@@ -7,11 +7,14 @@ import Foundation
 ///
 /// The bundle is built with its own SwiftPM folder (`build/platform-swiftpm`), because the outer `swift test` holds the
 /// lock of the default one. Every check ends with `tearDown()`, which removes the bundle's delivered notifications,
-/// unregisters the job, quits the probes and deletes the probe's Keychain items, so a failing check leaves nothing
-/// registered. Notification identifiers carry a tag unique to this assembly (`notification(_:)`), and `startBothRoles`
-/// removes every delivered notification first, so no check can find or click a notification an earlier run left. PN-M8
-/// needs a notification permission that was never decided; macOS offers no way to forget one, so that check assembles
-/// the same probe once per machine under its own identifier (`ScratchIdentity.permission`).
+/// unregisters the job, quits the probes, deletes the probe's Keychain items, and unregisters the bundle from
+/// LaunchServices and deletes it, so a failing check leaves nothing registered and no later open by identifier,
+/// notification click or login item can start a stale copy (`scripts/test.sh` sweeps what a teardown missed at the end
+/// of the run, and the copies earlier runs left at its start). Notification identifiers carry a tag unique to this
+/// assembly (`notification(_:)`), and `startBothRoles` removes every delivered notification first, so no check can find
+/// or click a notification an earlier run left. PN-M8 needs a notification permission that was never decided; macOS
+/// offers no way to forget one, so that check assembles the same probe once per machine under its own identifier
+/// (`ScratchIdentity.permission`).
 struct ScratchBundle {
     /// The scratch bundle identifier of the standard bundle.
     static let identifier = "app.fabric.mac.platformtest"
@@ -238,7 +241,7 @@ struct ScratchBundle {
 
     /// Best-effort cleanup after every check: remove the delivered notifications through whichever role still runs,
     /// unregister through a running UI role or, failing that, boot the job out with `launchctl`; quit the probes;
-    /// delete the Keychain items through LaunchServices.
+    /// delete the Keychain items through LaunchServices; then unregister the bundle from LaunchServices and delete it.
     func tearDown() {
         let alive = ((try? records()) ?? []).filter { $0.kind == .launched && Processes.isAlive($0.pid) }
         let interfaceAlive = alive.contains { $0.role == .app }
@@ -255,7 +258,21 @@ struct ScratchBundle {
             URL(filePath: "/bin/launchctl"), arguments: ["bootout", "gui/\(getuid())/\(identity.bundleIdentifier).agent"])
         _ = send("quit", to: .agent)
         try? runThroughLaunchServices("keychain-cleanup")
+        removeFromLaunchServices()
     }
+
+    /// Unregisters the bundle from LaunchServices (`lsregister -u`) and deletes it, keeping its results folder. The
+    /// tool's status is not checked: it is non-zero for a bundle LaunchServices never registered, and a deleted bundle
+    /// has nothing left to launch.
+    private func removeFromLaunchServices() {
+        _ = try? Processes.run(Self.launchServicesRegister, arguments: ["-u", app.path(percentEncoded: false)])
+        try? FileManager.default.removeItem(at: app)
+    }
+
+    /// LaunchServices' registration tool.
+    private static let launchServicesRegister = URL(
+        filePath: "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework"
+            + "/Versions/A/Support/lsregister")
 }
 
 /// Whether `startBothRoles` makes sure notifications are authorised.

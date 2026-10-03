@@ -9,7 +9,9 @@ internal import CoreGraphics
 /// fragment names exactly one notification. A notification element is one whose subrole starts with
 /// `AXNotificationCenter` (banner, alert, stack) or a group that offers custom actions; the deepest matching element is
 /// used, because the outer groups of a stack match too. Actions are looked for in three places, in this order: the
-/// element's custom actions (`Name:Reply`), buttons inside it, and the items of its Options menu.
+/// element's custom actions (`Name:Reply`), buttons inside it, and the items of its Options menu. Banners and the
+/// Notification Center history are drawn in windows of the same process, so every lookup names the surface it searches
+/// (`NotificationSurface`): a banner is never looked for in a history window, nor a history entry in a banner.
 enum NotificationCenterUI {
     /// The bundle identifier of the process that draws notifications.
     static let bundleIdentifier = "com.apple.notificationcenterui"
@@ -25,7 +27,7 @@ enum NotificationCenterUI {
         case .banner: deadline
         case .bannerOrNotificationCenter: deadline.capped(atMilliseconds: 4000)
         }
-        if let banner = bannerDeadline.poll({ find(match, place: .banner, within: bannerDeadline) }) {
+        if let banner = bannerDeadline.poll({ find(match, on: .banners, within: bannerDeadline) }) {
             return body(banner)
         }
         switch scope {
@@ -37,8 +39,8 @@ enum NotificationCenterUI {
             }
             defer { history.close() }
             let historyDeadline = deadline.capped(atMilliseconds: 2000)
-            let found = historyDeadline.poll { find(match, place: .notificationCenter, within: historyDeadline) }
-                ?? expandingStacks(of: match, deadline: deadline)
+            let found = historyDeadline.poll { find(match, on: .history(history), within: historyDeadline) }
+                ?? expandingStacks(of: match, in: history, deadline: deadline)
             guard let found else {
                 return .notFound(what: "a notification showing \"\(match.text)\" of \(match.appName)")
             }
@@ -48,34 +50,49 @@ enum NotificationCenterUI {
 
     /// Whether a banner matching `match` is on screen now.
     static func bannerShown(_ match: NotificationMatch, within deadline: Deadline) -> Bool {
-        find(match, place: .banner, within: deadline) != nil
+        find(match, on: .banners, within: deadline) != nil
     }
 
-    /// The deepest notification element showing `match.text`, preferring one that also shows the application.
-    static func find(_ match: NotificationMatch, place: NotificationPlace, within deadline: Deadline) -> FoundNotification? {
-        let candidates = notificationElements(within: deadline).filter { $0.shows(match.text, within: deadline) }
-        let preferred = candidates.filter { $0.shows(match.appName, within: deadline) }
-        return (preferred.last ?? candidates.last).map { FoundNotification(node: $0, place: place) }
+    /// The deepest notification element of `surface` showing `match.text`, preferring one that also shows the
+    /// application; every candidate is read only while `deadline` has not passed.
+    static func find(
+        _ match: NotificationMatch, on surface: NotificationSurface, within deadline: Deadline
+    ) -> FoundNotification? {
+        let candidates = Array(
+            notificationElements(on: surface, within: deadline).until(deadline).filter {
+                $0.shows(match.text, within: deadline)
+            })
+        let preferred = Array(candidates.until(deadline).filter { $0.shows(match.appName, within: deadline) })
+        return (preferred.last ?? candidates.last).map { FoundNotification(node: $0, place: surface.place) }
     }
 
-    /// Every notification-like element in the windows of the notification process.
-    static func notificationElements(within deadline: Deadline) -> [AXNode] {
-        guard let process = AXNode.application(bundleIdentifier: bundleIdentifier) else {
-            return []
-        }
-        return process.windows.flatMap { $0.descendants(maxDepth: 12, limit: 1500, within: deadline) }.filter { node in
-            (node.subrole?.hasPrefix("AXNotificationCenter") ?? false)
-                || (node.role == "AXGroup" && node.actionNames.contains { $0.hasPrefix("Name:") })
-        }
+    /// Every notification-like element in the windows of `surface`, chosen while the walk reads them.
+    static func notificationElements(on surface: NotificationSurface, within deadline: Deadline) -> [AXNode] {
+        let elements = surface.windows().lazy.flatMap { $0.descendants(maxDepth: 12, limit: 1500, within: deadline) }
+        return Array(
+            elements.filter { node in
+                (node.subrole?.hasPrefix("AXNotificationCenter") ?? false)
+                    || (node.role == "AXGroup" && node.actionNames.contains { $0.hasPrefix("Name:") })
+            })
     }
 
-    /// Presses the stacks that show the application once, so a stacked notification becomes its own element, and looks
-    /// for it again until the deadline. Pressing only once matters: a second press collapses the stack.
-    private static func expandingStacks(of match: NotificationMatch, deadline: Deadline) -> FoundNotification? {
-        notificationElements(within: deadline)
+    /// The windows of the notification process that can show banners: all of them but the history windows the driver
+    /// opened (`NotificationCenterHistory`), which list delivered notifications that are no banner.
+    static func bannerWindows() -> [AXNode] {
+        let windows = AXNode.application(bundleIdentifier: bundleIdentifier)?.windows ?? []
+        return NotificationCenterHistory.excludingHistory(windows)
+    }
+
+    /// Presses the stacks of the open history that show the application once, so a stacked notification becomes its own
+    /// element, and looks for it again until the deadline. Pressing only once matters: a second press collapses the
+    /// stack.
+    private static func expandingStacks(
+        of match: NotificationMatch, in history: NotificationCenterHistory, deadline: Deadline
+    ) -> FoundNotification? {
+        notificationElements(on: .history(history), within: deadline).until(deadline)
             .filter { ($0.subrole?.contains("Stack") ?? false) && $0.shows(match.appName, within: deadline) }
             .forEach { _ = $0.perform("AXPress") }
-        return deadline.poll { find(match, place: .notificationCenter, within: deadline) }
+        return deadline.poll { find(match, on: .history(history), within: deadline) }
     }
 
     /// Clicks the notification: its default action.
@@ -112,21 +129,22 @@ enum NotificationCenterUI {
         }
         let menuDeadline = deadline.capped(atMilliseconds: 3000)
         let item = menuDeadline.poll {
-            menuItems(within: menuDeadline).first { TextMatch.equals($0.title ?? "", label) }
+            menuElements(within: menuDeadline).first { node in
+                node.role == "AXMenuItem" && TextMatch.equals(node.title ?? "", label)
+            }
         }
         guard let item else {
-            return .unavailable(offered: menuItems(within: deadline).compactMap(\.title))
+            let offered = menuElements(within: deadline).compactMap { $0.role == "AXMenuItem" ? $0.title : nil }
+            return .unavailable(offered: offered)
         }
         return item.perform("AXPress") == .success ? .pressed("Options > \(label)") : .refused("Options > \(label)")
     }
 
-    /// The menu items currently shown by the notification process.
-    private static func menuItems(within deadline: Deadline) -> [AXNode] {
-        guard let process = AXNode.application(bundleIdentifier: bundleIdentifier) else {
-            return []
-        }
-        return ([process] + process.windows).flatMap { $0.descendants(maxDepth: 8, limit: 800, within: deadline) }
-            .filter { $0.role == "AXMenuItem" }
+    /// Every element below the notification process and its windows, where an open menu's items are, as one lazy walk
+    /// that a search runs over directly.
+    private static func menuElements(within deadline: Deadline) -> some Sequence<AXNode> {
+        let roots = AXNode.application(bundleIdentifier: bundleIdentifier).map { [$0] + $0.windows } ?? []
+        return roots.lazy.flatMap { $0.descendants(maxDepth: 8, limit: 800, within: deadline) }
     }
 
     /// Presses Reply, types `text` into the field that appears and sends it (the Send button, else the field's confirm
@@ -145,9 +163,7 @@ enum NotificationCenterUI {
         guard field.set("AXValue", text: text) == .success else {
             return .refused("typing into the reply field")
         }
-        if let send = replyFieldNeighbours(field, within: deadline).first(where: { isButton($0, labelled: "Send") }),
-            send.perform("AXPress") == .success
-        {
+        if let send = sendButton(near: field, within: deadline), send.perform("AXPress") == .success {
             return .pressed("Reply, Send")
         }
         if field.actionNames.contains("AXConfirm"), field.perform("AXConfirm") == .success {
@@ -163,15 +179,16 @@ enum NotificationCenterUI {
         if let inside = node.descendants(maxDepth: 8, limit: 400, within: deadline).first(where: isField) {
             return inside
         }
-        return AXNode.application(bundleIdentifier: bundleIdentifier)?.windows
+        return AXNode.application(bundleIdentifier: bundleIdentifier)?.windows.lazy
             .flatMap { $0.descendants(maxDepth: 12, limit: 1500, within: deadline) }.first(where: isField)
     }
 
-    /// The elements around a reply field where its Send button is: the field's parent's and grandparent's descendants.
-    private static func replyFieldNeighbours(_ field: AXNode, within deadline: Deadline) -> [AXNode] {
-        [field.parent, field.parent?.parent].compactMap { $0 }.flatMap {
-            $0.descendants(maxDepth: 4, limit: 200, within: deadline)
-        }
+    /// The Send button of a reply field, looked for around it: among the descendants of the field's parent, then of its
+    /// grandparent.
+    private static func sendButton(near field: AXNode, within deadline: Deadline) -> AXNode? {
+        sequence(first: field) { $0.parent }.until(deadline).dropFirst().prefix(2)
+            .flatMap { $0.descendants(maxDepth: 4, limit: 200, within: deadline) }
+            .first { isButton($0, labelled: "Send") }
     }
 
     /// Whether `node` is a button labelled `label`.
@@ -186,9 +203,11 @@ enum NotificationCenterUI {
         case .dontAllow: "Don't Allow"
         }
         let prompt = deadline.poll {
-            notificationElements(within: deadline).last { candidate in
-                candidate.shows(appName, within: deadline) && offers(label, candidate, within: deadline)
-            }
+            Array(
+                notificationElements(on: .banners, within: deadline).until(deadline).filter { candidate in
+                    candidate.shows(appName, within: deadline) && offers(label, candidate, within: deadline)
+                }
+            ).last
         }
         guard let prompt else {
             return .notFound(what: "the notification permission prompt of \(appName)")
@@ -243,37 +262,100 @@ enum PressOutcome: Equatable {
     }
 }
 
+/// Where notifications are looked for: which windows of the notification process a lookup searches.
+enum NotificationSurface {
+    /// The windows that can show banners and alerts, every history window excluded.
+    case banners
+    /// The windows of a history the driver opened.
+    case history(NotificationCenterHistory)
+
+    /// Where a notification found here is reported to be.
+    var place: NotificationPlace {
+        switch self {
+        case .banners: .banner
+        case .history: .notificationCenter
+        }
+    }
+
+    /// The windows to search, read now.
+    func windows() -> [AXNode] {
+        switch self {
+        case .banners: NotificationCenterUI.bannerWindows()
+        case .history(let history): history.windows
+        }
+    }
+}
+
 /// The Notification Center history, opened by pressing the clock in the menu bar (an extra of the `ControlCenter`
-/// process) and closed by pressing it again.
+/// process) and closed by pressing it again, but only while it is still open: a press on a closed history would open
+/// it, and nothing would close it.
+///
+/// Banners and the history are windows of the same process, so the history is known by the windows that appeared after
+/// the clock was pressed. The driver keeps every such window in `openedWindows` until it is gone, and banner lookups
+/// skip those, so a history that stayed open (a close that failed, a press macOS ignored) never passes for a banner. In
+/// an unattended run the driver is the only one that opens the history; a banner arriving in the instant after the
+/// press would be taken for part of it, which can hide that banner but never invent one.
 struct NotificationCenterHistory {
     /// The clock item that opened it.
     private let clock: AXNode
+    /// The windows of the notification process that appeared after the press.
+    let windows: [AXNode]
 
-    /// Opens Notification Center and waits for its window.
+    /// The history windows the driver opened and has not seen disappear yet.
+    private static var openedWindows: [AXNode] = []
+
+    /// Opens Notification Center and waits up to 1.5 s for its windows; nothing when the clock cannot be pressed, the
+    /// command's deadline has passed, or no window appeared. The wait has its own bound rather than the command's
+    /// deadline, so a history opened just before the deadline is still seen, and so closed.
     static func open(deadline: Deadline) -> NotificationCenterHistory? {
-        guard let controlCenter = AXNode.application(bundleIdentifier: "com.apple.controlcenter") else {
+        guard !deadline.hasPassed, let controlCenter = AXNode.application(bundleIdentifier: "com.apple.controlcenter")
+        else {
             return nil
         }
         let extras = controlCenter.node("AXExtrasMenuBar")?.children ?? []
-        let windowsBefore = windowCount()
+        let windowsBefore = processWindows()
         guard let clock = extras.first(where: { ($0.identifier ?? "").contains("clock") }),
             clock.perform("AXPress") == .success
         else {
             return nil
         }
-        _ = deadline.capped(atMilliseconds: 1500).poll { windowCount() > windowsBefore ? true : nil }
-        return NotificationCenterHistory(clock: clock)
+        let appeared = Deadline.after(milliseconds: 1500).poll {
+            let new = processWindows().filter { !windowsBefore.contains($0) }
+            return new.isEmpty ? nil : new
+        }
+        guard let appeared else {
+            return nil
+        }
+        openedWindows += appeared
+        return NotificationCenterHistory(clock: clock, windows: appeared)
     }
 
-    /// How many windows the notification process has (banners and the history each add one).
-    private static func windowCount() -> Int {
-        AXNode.application(bundleIdentifier: NotificationCenterUI.bundleIdentifier)?.windows.count ?? 0
+    /// `windows` without the history windows the driver opened, forgetting those that are gone.
+    static func excludingHistory(_ windows: [AXNode]) -> [AXNode] {
+        openedWindows = openedWindows.filter(windows.contains)
+        return windows.filter { !openedWindows.contains($0) }
     }
 
-    /// Closes Notification Center.
+    /// The windows of the notification process, read now.
+    private static func processWindows() -> [AXNode] {
+        AXNode.application(bundleIdentifier: NotificationCenterUI.bundleIdentifier)?.windows ?? []
+    }
+
+    /// Whether one of the history's windows is still shown.
+    private var isShown: Bool {
+        let current = Self.processWindows()
+        return windows.contains(where: current.contains)
+    }
+
+    /// Closes Notification Center: presses the clock only while a window of this history is still shown, then waits up
+    /// to 1.5 s for its windows to go (its own bound, so the history is closed even after the command's deadline).
     func close() {
+        guard isShown else {
+            return
+        }
         _ = clock.perform("AXPress")
-        Deadline.spin(for: .milliseconds(300))
+        _ = Deadline.after(milliseconds: 1500).poll { isShown ? nil : true }
+        _ = Self.excludingHistory(Self.processWindows())
     }
 }
 

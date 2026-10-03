@@ -128,7 +128,9 @@ enum PresenceObserver {
             return .notObservable(reason: "the Dock is not running")
         }
         let bundlePath = URL(filePath: target.bundlePath, directoryHint: .isDirectory).standardizedFileURL.path(percentEncoded: false)
-        let items = dock.descendants(maxDepth: 3, limit: 500, within: deadline).filter { $0.subrole == "AXApplicationDockItem" }
+        let items = dock.descendants(maxDepth: 3, limit: 500, within: deadline).compactMap { node in
+            node.subrole == "AXApplicationDockItem" ? DockItem(filePath: node.filePath) : nil
+        }
         guard !deadline.hasPassed else {
             return .notObservable(reason: "the command's deadline passed while the Dock was read")
         }
@@ -137,6 +139,12 @@ enum PresenceObserver {
         }
         return .observed(count: items.filter { $0.filePath == bundlePath }.count)
     }
+}
+
+/// An application item of the Dock, with the file path read in the walk that found it.
+private struct DockItem {
+    /// The item's `AXURL` as a file path, when it has one.
+    let filePath: String?
 }
 
 /// One presence sample, folded into a `PresenceSummary`.

@@ -26,6 +26,9 @@
 #                Those settings belong to the whole Mac, so the settings journal, PN-M8's once-per-machine record
 #                and a run lock live in ~/Library/Application Support/Fabric Test Driver/, and a second platform
 #                run (any worktree or clone) is refused while the lock's run is alive.
+#                Scratch bundles are unregistered from LaunchServices (lsregister -u) and deleted after each check
+#                and at the end of the run, and copies earlier runs left are unregistered before anything is
+#                assembled, so LaunchServices never launches a stale copy.
 #                Every recorded fact and each check's pass, fail or skip end up in
 #                <run>/platform-facts/summary.json and build/platform-facts-summary.json
 #   gui          the bundled app and app benchmarks; needs the owner at the machine
@@ -36,8 +39,8 @@
 #   gui-automation scripts/gui-automation.sh
 #   gui-notify     scripts/gui-automation.sh gui-notify
 #
-# Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_MAX_SERVERS, FABRIC_KEEP_RUN_DIRS=1,
-# FABRIC_SCRATCH_PATH.
+# Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_MAX_SERVERS, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
+# FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -184,6 +187,71 @@ platform_unlock() {
     return 1
 }
 
+# The platform suite's scratch bundles (Tests/Platform/Support/ScratchBundle.swift) carry PN's scratch identifier or one
+# of its suffixed variants (PN-M8's `.permission`) and are assembled in <run>/platform/. LaunchServices registers each
+# copy it sees, and an open by identifier, a notification click or a login item may start any registered copy, so every
+# check's teardown unregisters and deletes its bundle, the end of a platform run sweeps whatever of this run is left,
+# and the start of one unregisters every copy earlier runs left, before anything is assembled.
+LSREGISTER_DEFAULT="/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework"
+LSREGISTER="${FABRIC_LSREGISTER:-$LSREGISTER_DEFAULT/Versions/A/Support/lsregister}"
+SCRATCH_IDENTIFIER="app.fabric.mac.platformtest"
+
+# scratch_registered: prints, one per line, the path of every existing bundle LaunchServices has registered under the
+# scratch identifier or one of its suffixed variants. A registered path that no longer exists has nothing to launch.
+scratch_registered() {
+    local registered
+    "$LSREGISTER" -dump 2>/dev/null | awk -v id="$SCRATCH_IDENTIFIER" '
+        /^-+$/ { path = "" }
+        /^path:/ { path = $0; sub(/^path:[[:space:]]+/, "", path); sub(/ \(0x[0-9a-f]+\)$/, "", path) }
+        /^identifier:/ { if (($2 == id || index($2, id ".") == 1) && path != "") print path; path = "" }' \
+        | sort -u | while IFS= read -r registered; do
+            [[ -e "$registered" ]] && printf '%s\n' "$registered"
+        done
+}
+
+# scratch_remove APP: unregisters APP from LaunchServices and deletes it; fails, naming it, when it stays on disk.
+# `lsregister -u` exits non-zero for a bundle that was never registered, so only the deletion is checked here and the
+# start of the next run (`scratch_sweep_earlier`) checks LaunchServices itself.
+scratch_remove() {
+    "$LSREGISTER" -u "$1" >/dev/null 2>&1 || true
+    rm -rf "$1" 2>/dev/null
+    [[ ! -e "$1" ]] && return 0
+    echo "test.sh: FAILURE cannot delete the scratch bundle $1" >&2
+    return 1
+}
+
+# scratch_sweep_earlier: unregisters every scratch bundle LaunchServices still knows (left by an earlier run of any
+# worktree or clone, or by a run that ended before its teardown) and deletes the copies left in the run folders of
+# .tools/run; fails, naming each one, when a copy stays registered or cannot be deleted. Runs under the run lock, so no
+# other platform run's bundle is touched.
+scratch_sweep_earlier() {
+    local app status=0
+    while IFS= read -r app; do
+        "$LSREGISTER" -u "$app" >/dev/null 2>&1 || true
+    done < <(scratch_registered)
+    for app in "$RUN_ROOT"/*/platform/*.app; do
+        [[ -e "$app" ]] || continue
+        scratch_remove "$app" || status=1
+    done
+    while IFS= read -r app; do
+        echo "test.sh: FAILURE LaunchServices still lists the scratch bundle $app after lsregister -u" >&2
+        status=1
+    done < <(scratch_registered)
+    return $status
+}
+
+# scratch_sweep_run: unregisters and deletes every scratch bundle of this run that a check's teardown left (none,
+# normally); fails, naming it, when one cannot be deleted.
+scratch_sweep_run() {
+    local app status=0
+    for app in "$FABRIC_RUN_DIR"/platform/*.app; do
+        [[ -e "$app" ]] || continue
+        echo "test.sh: NOTICE a check left the scratch bundle $app; unregistering and deleting it" >&2
+        scratch_remove "$app" || status=1
+    done
+    return $status
+}
+
 # driver_pids: prints every live driver of this run's channel, one pid per line: the pid of the latest hello in the
 # response file (the driver a check started last, if the first one died) and every process whose command line names
 # the channel (a driver that has not said hello yet, or an earlier one still running).
@@ -293,13 +361,15 @@ driver_journal_failures() {
 }
 
 # driver_start: takes the machine-wide run lock (before the bundle is replaced, so a second run of the same checkout
-# never deletes the running driver), assembles and starts the driver, refuses a driver that journals anywhere but
-# beside the lock, refuses the run with the owner's one-time step (and every setting an earlier run left changed)
-# when it is not trusted for Accessibility, restores whatever an earlier run left changed (refusing the run, with
-# every setting named, when that is impossible), and exports the channel for the tests.
+# never deletes the running driver), unregisters the scratch bundles earlier runs left, assembles and starts the driver,
+# refuses a driver that journals anywhere but beside the lock, refuses the run with the owner's one-time step (and every
+# setting an earlier run left changed) when it is not trusted for Accessibility, restores whatever an earlier run left
+# changed (refusing the run, with every setting named, when that is impossible), and exports the channel for the tests.
 driver_start() {
     local app hello trust journal
     platform_lock
+    scratch_sweep_earlier \
+        || fail "scratch bundles left by an earlier run could not be unregistered and deleted, so no check starts"
     app="$("$SCRIPT_DIR/bundle-test-driver.sh" --scratch-path "$REPO_ROOT/build/platform-swiftpm" | tail -n 1)" \
         || fail "the test driver could not be assembled (scripts/bundle-test-driver.sh)"
     DRIVER_CHANNEL="$FABRIC_RUN_DIR/driver"
@@ -393,8 +463,9 @@ platform_summary() {
     echo "test.sh: platform facts of $(( $(jq 'length' "$facts/summary.json") - 2 )) checks in $facts/summary.json (copied to build/platform-facts-summary.json)"
 }
 
-# 5. Afterwards (runs on every exit): restore and quit the driver (a setting that stays changed fails the run),
-# kill what still holds this run directory, prune old run directories.
+# 5. Afterwards (runs on every exit): restore and quit the driver (a setting that stays changed fails the run), kill
+# what still holds this run directory, unregister and delete the platform run's scratch bundles, prune old run
+# directories.
 cleanup() {
     local status=$? pids pid
     driver_stop || status=1
@@ -403,6 +474,9 @@ cleanup() {
     if [[ -n "$pids" ]]; then
         sleep 2
         for pid in $pids; do kill -KILL "$pid" 2>/dev/null || true; done
+    fi
+    if [[ "$SUITE" == platform ]]; then
+        scratch_sweep_run || status=1
     fi
     if [[ "${FABRIC_KEEP_RUN_DIRS:-0}" != "1" ]]; then
         find "$RUN_ROOT" -mindepth 1 -maxdepth 1 -type d -mtime +0 ! -path "$FABRIC_RUN_DIR" -exec rm -rf {} + 2>/dev/null || true
@@ -465,6 +539,7 @@ run_suite() {
             local status=0 restore=complete
             swift_test platform --filter Platform --xunit-output "$FABRIC_RUN_DIR/platform-xunit.xml" || status=1
             driver_stop || { status=1; restore=incomplete; }
+            scratch_sweep_run || status=1
             platform_summary "$status" "$restore" || status=1
             return $status ;;
         gui) swift_test gui --filter Gui ;;

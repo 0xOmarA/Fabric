@@ -93,7 +93,7 @@ enum SettingsCommands {
         if let failure = record(previous, in: journal) {
             return failure
         }
-        guard control.current == style || control.choose(style) else {
+        guard control.current == style || control.choose(style, deadline) else {
             return .failed(reason: "the alert style control refused \(style)")
         }
         let readBack = deadline.capped(atMilliseconds: 4000)

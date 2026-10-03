@@ -5,9 +5,10 @@ internal import ApplicationServices
 ///
 /// Reads never throw: an element that vanished or does not answer simply has no attribute, so searches skip it and the
 /// command's deadline decides when to give up. Every read is one synchronous message bounded by the global messaging
-/// timeout that `AccessibilityTrustCheck.configure()` sets, and every tree walk also stops at the command's deadline,
-/// so an unresponsive application costs at most one messaging timeout past it.
-struct AXNode {
+/// timeout that `AccessibilityTrustCheck.configure()` sets, and every tree walk, and every search over one, stops at
+/// the command's deadline (`TreeWalk`), so an unresponsive application keeps a command past its deadline by at most the
+/// reads one element's search predicate makes, each bounded by that timeout.
+struct AXNode: TreeNode {
     /// The element.
     let element: AXUIElement
 
@@ -115,32 +116,25 @@ struct AXNode {
         AXUIElementSetAttributeValue(element, attribute as CFString, (value ? kCFBooleanTrue : kCFBooleanFalse) as CFTypeRef)
     }
 
-    /// Every descendant in breadth-first order, the element itself excluded, bounded so a huge tree (a long System
-    /// Settings list) cannot stall a command: by depth, by count, and by `deadline`, which is checked before every
-    /// element's children are read and again before every element is handed out, so neither the walk nor the attribute
-    /// reads of a search over its result go on once the command's time is up.
-    func descendants(maxDepth: Int = 12, limit: Int = 4000, within deadline: Deadline) -> some Collection<AXNode> {
-        let first = deadline.hasPassed ? [] : children
-        let walked = Array(
-            sequence(first: first) { level in
-                Array(level.lazy.prefix { _ in !deadline.hasPassed }.flatMap(\.children))
-            }
-            .lazy
-            .prefix(maxDepth)
-            .prefix { !$0.isEmpty }
-            .joined()
-            .prefix(limit))
-        return walked.lazy.prefix { _ in !deadline.hasPassed }
+    /// Every descendant in breadth-first order, the element itself excluded, as a lazy `TreeWalk` bounded so a huge
+    /// tree (a long System Settings list) cannot stall a command: by depth, by count, and by `deadline`, which is
+    /// checked before every read of children and before every element is handed out. A search over the walk itself
+    /// therefore stops reading at the deadline, predicate included; an array copied out of it would not, so callers
+    /// search the walk directly.
+    func descendants(maxDepth: Int = 12, limit: Int = 4000, within deadline: Deadline) -> TreeWalk<AXNode> {
+        TreeWalk(root: self, rootInclusion: .excluded, maxDepth: maxDepth, limit: limit, deadline: deadline)
     }
 
-    /// The texts of this element and its descendants, in tree order, without duplicates.
+    /// The texts of this element and its descendants, in tree order, without duplicates; read only while `deadline` has
+    /// not passed, this element's own texts included.
     func allTexts(maxDepth: Int = 6, within deadline: Deadline) -> [String] {
-        let texts = ([self] + descendants(maxDepth: maxDepth, limit: 400, within: deadline)).flatMap(\.ownTexts)
-        return texts.reduce(into: [String]()) { unique, text in
-            if !unique.contains(text) {
-                unique.append(text)
+        TreeWalk(root: self, rootInclusion: .included, maxDepth: maxDepth, limit: 400, deadline: deadline)
+            .flatMap(\.ownTexts)
+            .reduce(into: [String]()) { unique, text in
+                if !unique.contains(text) {
+                    unique.append(text)
+                }
             }
-        }
     }
 
     /// Whether this element or a descendant shows `text` (compared by `TextMatch`).

@@ -37,7 +37,7 @@ enum ControlCenterUI {
 
     /// The Focus toggle in Control Center's open window.
     private static func focusToggle(in process: AXNode, within deadline: Deadline) -> AXNode? {
-        process.windows.flatMap { $0.descendants(maxDepth: 10, limit: 1500, within: deadline) }.first { node in
+        process.windows.lazy.flatMap { $0.descendants(maxDepth: 10, limit: 1500, within: deadline) }.first { node in
             let named = (node.identifier ?? "").localizedStandardContains("focus")
                 || node.ownTexts.contains { TextMatch.contains($0, "Focus") || TextMatch.contains($0, "Do Not Disturb") }
             return named && node.switchState != nil && ["AXCheckBox", "AXButton", "AXToggle"].contains(node.role ?? "")

@@ -53,22 +53,28 @@ enum SystemSettingsUI {
         _ = Deadline.after(milliseconds: 3000).poll { running.allSatisfy(\.isTerminated) ? true : nil }
     }
 
-    /// The row of the first of `names` that has a switch, waiting for the pane to load it.
+    /// The row of the first of `names` that has a switch, waiting for the pane to load it. Each attempt walks the
+    /// window once, keeping the switches and static texts with the texts they show (`RowCandidate`), so choosing among
+    /// them reads nothing more from System Settings.
     static func row(named names: [String], in window: AXNode, deadline: Deadline) -> SettingsRow? {
         deadline.poll {
-            let elements = Array(window.descendants(maxDepth: 24, limit: 8000, within: deadline))
-            return names.lazy.compactMap { row(named: $0, among: elements, within: deadline) }.first
+            let candidates = window.descendants(maxDepth: 24, limit: 8000, within: deadline)
+                .compactMap(RowCandidate.init)
+            return names.lazy.compactMap { row(named: $0, among: candidates, within: deadline) }.first
         }
     }
 
-    /// The row of `name` among `elements`.
-    private static func row(named name: String, among elements: [AXNode], within deadline: Deadline) -> SettingsRow? {
-        if let labelled = elements.first(where: { isSwitch($0) && $0.ownTexts.contains { TextMatch.equals($0, name) } }) {
-            return SettingsRow(name: name, container: labelled.parent ?? labelled, toggle: labelled)
+    /// The row of `name` among `candidates`: a switch labelled `name`, else the nearest switch in one of the four
+    /// closest ancestors of a static text showing `name`, each ancestor read only while `deadline` has not passed.
+    private static func row(
+        named name: String, among candidates: [RowCandidate], within deadline: Deadline
+    ) -> SettingsRow? {
+        let named = candidates.filter { $0.texts.contains { TextMatch.equals($0, name) } }
+        if let labelled = named.first(where: { $0.kind == .labelledSwitch }) {
+            return SettingsRow(name: name, container: labelled.node.parent ?? labelled.node, toggle: labelled.node)
         }
-        let labels = elements.filter { $0.role == "AXStaticText" && $0.ownTexts.contains { TextMatch.equals($0, name) } }
-        return labels.lazy.compactMap { label in
-            sequence(first: label) { $0.parent }.dropFirst().prefix(4).lazy.compactMap { ancestor in
+        return named.until(deadline).filter { $0.kind == .label }.compactMap { label in
+            sequence(first: label.node) { $0.parent }.until(deadline).dropFirst().prefix(4).compactMap { ancestor in
                 ancestor.descendants(maxDepth: 4, limit: 200, within: deadline).first(where: isSwitch).map {
                     SettingsRow(name: name, container: ancestor, toggle: $0)
                 }
@@ -128,9 +134,10 @@ enum SystemSettingsUI {
         if let direct = confirmedPage(of: app, in: window, deadline: deadline.capped(atMilliseconds: 4000)) {
             return .found(direct)
         }
-        let elements = Array(window.descendants(maxDepth: 24, limit: 8000, within: deadline))
-        let named = elements.filter { node in node.ownTexts.contains { TextMatch.equals($0, app.name) } }
-        let entry = named.first { $0.role != "AXStaticText" } ?? named.first.flatMap(\.parent)
+        let named = window.descendants(maxDepth: 24, limit: 8000, within: deadline).compactMap { node in
+            node.ownTexts.contains { TextMatch.equals($0, app.name) } ? ListEntry(node: node, role: node.role) : nil
+        }
+        let entry = named.first { $0.role != "AXStaticText" }?.node ?? named.first?.node.parent
         guard let entry else {
             return shows(anyOf: notificationsLandmarks, in: window, deadline: deadline) ? .absent : .notLoaded
         }
@@ -156,32 +163,29 @@ enum SystemSettingsUI {
         }
     }
 
-    /// The alert style shown on the page: a selected radio button, or a pop-up button's value.
+    /// The alert style shown on the page: a selected radio button, or a pop-up button's value. One walk of the window
+    /// keeps every radio button and pop-up button with the state and texts it shows (`AlertStyleCandidate`), so the
+    /// choice among them reads nothing more from System Settings.
     static func alertStyle(in window: AXNode, within deadline: Deadline) -> AlertStyleControl? {
-        let elements = Array(window.descendants(maxDepth: 24, limit: 8000, within: deadline))
-        let styles: [AlertStyle: String] = [.none: "None", .banners: "Banners", .alerts: "Alerts"]
-        let radios = elements.filter { $0.role == "AXRadioButton" }
-        if let selected = radios.first(where: { $0.switchState == .on }),
-            let style = styles.first(where: { entry in selected.ownTexts.contains { TextMatch.equals($0, entry.value) } })?.key
-        {
-            return AlertStyleControl(current: style, choose: { target in
-                radios.first { $0.ownTexts.contains { TextMatch.equals($0, styles[target] ?? "") } }?.perform("AXPress") == .success
+        let candidates = window.descendants(maxDepth: 24, limit: 8000, within: deadline)
+            .compactMap(AlertStyleCandidate.init)
+        let radios = candidates.compactMap(\.radio)
+        if let style = radios.first(where: { $0.state == .on })?.style {
+            return AlertStyleControl(current: style, choose: { target, _ in
+                radios.first { $0.style == target }?.node.perform("AXPress") == .success
             })
         }
-        let popUp = elements.first { node in
-            node.role == "AXPopUpButton" && styles.values.contains { TextMatch.equals(node.textValue ?? "", $0) }
-        }
-        guard let popUp, let style = styles.first(where: { TextMatch.equals(popUp.textValue ?? "", $0.value) })?.key else {
+        guard let popUp = candidates.lazy.compactMap(\.popUp).first else {
             return nil
         }
-        return AlertStyleControl(current: style, choose: { target in
-            guard popUp.perform("AXPress") == .success else {
+        return AlertStyleControl(current: popUp.style, choose: { target, deadline in
+            guard popUp.node.perform("AXPress") == .success else {
                 return false
             }
-            let menuDeadline = Deadline.after(milliseconds: 2000)
+            let menuDeadline = deadline.capped(atMilliseconds: 2000)
             let item = menuDeadline.poll {
-                popUp.descendants(maxDepth: 4, limit: 100, within: menuDeadline).first {
-                    $0.role == "AXMenuItem" && TextMatch.equals($0.title ?? "", styles[target] ?? "")
+                popUp.node.descendants(maxDepth: 4, limit: 100, within: menuDeadline).first {
+                    $0.role == "AXMenuItem" && TextMatch.equals($0.title ?? "", target.label)
                 }
             }
             return item?.perform("AXPress") == .success
@@ -277,6 +281,127 @@ enum SwitchOutcome: Equatable {
 struct AlertStyleControl {
     /// The style shown now.
     let current: AlertStyle
-    /// Selects a style; returns whether the control accepted it.
-    let choose: (AlertStyle) -> Bool
+    /// Selects a style, looking for a pop-up menu's item only until the deadline; returns whether the control accepted
+    /// it.
+    let choose: (AlertStyle, Deadline) -> Bool
+}
+
+/// A switch or static text of a settings pane with the texts it shows, read in the walk that found it.
+private struct RowCandidate {
+    /// The element.
+    let node: AXNode
+    /// What the element can be to a row.
+    let kind: Kind
+    /// Its own texts.
+    let texts: [String]
+
+    /// The candidate `node` is, or nothing when it is neither a switch nor a static text.
+    init?(_ node: AXNode) {
+        let kind: Kind? = if SystemSettingsUI.isSwitch(node) {
+            .labelledSwitch
+        } else if node.role == "AXStaticText" {
+            .label
+        } else {
+            nil
+        }
+        guard let kind else {
+            return nil
+        }
+        self.node = node
+        self.kind = kind
+        texts = node.ownTexts
+    }
+
+    /// What an element can be to a row.
+    enum Kind {
+        /// A switch, which is the row's toggle when its own label is the row's name.
+        case labelledSwitch
+        /// A static text, whose ancestors hold the row's toggle when it shows the row's name.
+        case label
+    }
+}
+
+/// An element of the Notifications list showing an application's name, with its role read in the same walk.
+private struct ListEntry {
+    /// The element.
+    let node: AXNode
+    /// Its `AXRole`.
+    let role: String?
+}
+
+/// A control of a Notifications page that can show the alert style, read in the walk that found it.
+private enum AlertStyleCandidate {
+    /// A radio button labelled with a style, with its selection state.
+    case radio(StyleRadio)
+    /// A pop-up button whose value is a style.
+    case popUp(StylePopUp)
+
+    /// The candidate `node` is, or nothing when it is no radio button or pop-up button showing a style.
+    init?(_ node: AXNode) {
+        switch node.role {
+        case "AXRadioButton":
+            guard let style = AlertStyle.shown(in: node.ownTexts) else {
+                return nil
+            }
+            self = .radio(StyleRadio(node: node, style: style, state: node.switchState))
+        case "AXPopUpButton":
+            guard let style = AlertStyle.shown(in: node.textValue.map { [$0] } ?? []) else {
+                return nil
+            }
+            self = .popUp(StylePopUp(node: node, style: style))
+        default:
+            return nil
+        }
+    }
+
+    /// The radio button, if this is one.
+    var radio: StyleRadio? {
+        switch self {
+        case .radio(let radio): radio
+        case .popUp: nil
+        }
+    }
+
+    /// The pop-up button, if this is one.
+    var popUp: StylePopUp? {
+        switch self {
+        case .radio: nil
+        case .popUp(let popUp): popUp
+        }
+    }
+}
+
+/// A radio button of the alert style.
+private struct StyleRadio {
+    /// The element.
+    let node: AXNode
+    /// The style it is labelled with.
+    let style: AlertStyle
+    /// Whether it is selected, when readable.
+    let state: SwitchState?
+}
+
+/// The pop-up button of the alert style.
+private struct StylePopUp {
+    /// The element.
+    let node: AXNode
+    /// The style it shows.
+    let style: AlertStyle
+}
+
+/// The labels System Settings shows for each alert style.
+extension AlertStyle {
+    /// The label of this style.
+    fileprivate var label: String {
+        switch self {
+        case .none: "None"
+        case .banners: "Banners"
+        case .alerts: "Alerts"
+        }
+    }
+
+    /// The style whose label is one of `texts`, if any.
+    fileprivate static func shown(in texts: [String]) -> AlertStyle? {
+        [AlertStyle.none, .banners, .alerts].first { style in texts.contains { TextMatch.equals($0, style.label) } }
+    }
 }

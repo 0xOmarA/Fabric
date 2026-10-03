@@ -8,14 +8,18 @@ import Foundation
 /// `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and `open` starts
 /// `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written before it
 /// started and writes a `hello` status from `FAKE_DRIVER_ACCESSIBILITY`, `FAKE_DRIVER_JOURNAL` (the `JournalContents`
-/// JSON) and `FAKE_DRIVER_JOURNAL_PATH` (default: the machine-wide journal under the run's `HOME`). It answers the
-/// n-th `restoreAll` with the n-th result of the JSON array `FAKE_DRIVER_RESTORES` (default, and past its end: a
-/// `restored` report with nothing remaining), exits without a word after `FAKE_DRIVER_EXIT_AFTER_RESTORES` of them
-/// when that is set (a driver dying mid-suite), and answers `quit` by quitting. With `FAKE_SWIFT_RESTARTS_DRIVER` set,
-/// `swift test` acts like a check whose driver died: it waits for the latest driver of the exported channel to exit,
-/// starts a replacement there (which never exits on its own) and records the replacement's pid in `driverLog`. `HOME`
-/// is a scratch folder, so the machine-wide state the runner keeps under Application Support never touches the real
-/// one.
+/// JSON) and `FAKE_DRIVER_JOURNAL_PATH` (default: the machine-wide journal under the run's `HOME`). It answers the n-th
+/// `restoreAll` with the n-th result of the JSON array `FAKE_DRIVER_RESTORES` (default, and past its end: a `restored`
+/// report with nothing remaining), exits without a word after `FAKE_DRIVER_EXIT_AFTER_RESTORES` of them when that is
+/// set (a driver dying mid-suite), and answers `quit` by quitting. With `FAKE_SWIFT_RESTARTS_DRIVER` set, `swift test`
+/// acts like a check whose driver died: it waits for the latest driver of the exported channel to exit, starts a
+/// replacement there (which never exits on its own) and records the replacement's pid in `driverLog`; with
+/// `FAKE_SWIFT_LEAVES_SCRATCH_BUNDLE` set it acts like a check whose teardown left its scratch bundle registered and on
+/// disk. `lsregister` stands in for LaunchServices: it records every call in `lsregisterLog` and keeps its
+/// registrations in `launchServicesDatabase` (`register(_:at:)`), which `-dump` prints in LaunchServices' layout and
+/// `-u` removes from (none with `FAKE_LS_KEEPS_REGISTRATIONS` set), so the runner never touches the real database.
+/// `HOME` is a scratch folder, so the machine-wide state the runner keeps under Application Support never touches the
+/// real one.
 struct RunnerStandIns {
     /// Scratch folder removed by the caller.
     let scratch: URL
@@ -29,6 +33,10 @@ struct RunnerStandIns {
     let bundleLog: URL
     /// One line per replacement driver the stand-in `swift test` started, holding its pid.
     let driverLog: URL
+    /// One line per call of the stand-in `lsregister`, holding its arguments.
+    let lsregisterLog: URL
+    /// The stand-in LaunchServices registrations, one `identifier<TAB>path` line each.
+    let launchServicesDatabase: URL
     /// The `HOME` of the runner.
     let home: URL
     /// Environment that puts the stand-ins in front of the real tools.
@@ -44,6 +52,21 @@ struct RunnerStandIns {
         platformState.appending(path: "platform-run.lock")
     }
 
+    /// The folder holding the runner's run folders (`.tools/run` of the throwaway repository).
+    var runRoot: URL {
+        runner.deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: ".tools/run", directoryHint: .isDirectory)
+    }
+
+    /// Registers `bundle` under `identifier` with the stand-in LaunchServices and returns the path it registered.
+    @discardableResult
+    func register(_ identifier: String, at bundle: URL) throws -> String {
+        let path = bundle.path(percentEncoded: false).trimmingSuffix("/")
+        let existing = (try? String(contentsOf: launchServicesDatabase, encoding: .utf8)) ?? ""
+        try (existing + "\(identifier)\t\(path)\n").write(to: launchServicesDatabase, atomically: true, encoding: .utf8)
+        return path
+    }
+
     /// Builds the throwaway repository.
     static func make() throws -> RunnerStandIns {
         let scratch = try Tooling.makeScratchDirectory()
@@ -56,6 +79,8 @@ struct RunnerStandIns {
         let lintLog = scratch.appending(path: "lint.log")
         let bundleLog = scratch.appending(path: "bundle.log")
         let driverLog = scratch.appending(path: "driver.log")
+        let lsregisterLog = scratch.appending(path: "lsregister.log")
+        let launchServicesDatabase = scratch.appending(path: "launch-services.tsv")
         try writeExecutable(
             "#!/bin/sh\necho \"${FABRIC_SCRATCH_PATH-unset}\" >> \"$LINT_LOG\"\n", to: scripts.appending(path: "lint.sh"))
         try writeExecutable("#!/bin/sh\nexit 0\n", to: scripts.appending(path: "fetch-webrtc.sh"))
@@ -80,6 +105,11 @@ struct RunnerStandIns {
                     --args --channel "$FABRIC_TEST_DRIVER_CHANNEL"
                 for _ in $(seq 1 100); do [[ "$(latest)" != "$old" ]] && break; sleep 0.1; done
                 latest >> "$DRIVER_LOG"
+            fi
+            if [[ "$1" == test && -n "${FAKE_SWIFT_LEAVES_SCRATCH_BUNDLE-}" ]]; then
+                mkdir -p "$FABRIC_RUN_DIR/platform/FabricPlatformTest.app/Contents"
+                printf 'app.fabric.mac.platformtest\\t%s\\n' "$FABRIC_RUN_DIR/platform/FabricPlatformTest.app" \
+                    >> "$LAUNCH_SERVICES_DATABASE"
             fi
             exit 0
 
@@ -127,13 +157,40 @@ struct RunnerStandIns {
 
             """,
             to: bin.appending(path: "fake-driver"))
+        try writeExecutable(
+            """
+            #!/bin/bash
+            echo "$*" >> "$LSREGISTER_LOG"
+            touch "$LAUNCH_SERVICES_DATABASE"
+            case "$1" in
+                -dump)
+                    while IFS=$'\\t' read -r identifier bundle; do
+                        echo "--------------------------------------------------------------------------------"
+                        echo "bundle id:                  $(basename "$bundle" .app) (0x1)"
+                        echo "path:                       $bundle (0x2)"
+                        echo "identifier:                 $identifier"
+                    done < "$LAUNCH_SERVICES_DATABASE" ;;
+                -u)
+                    grep -q -F "$(printf '\\t%s' "$2")" "$LAUNCH_SERVICES_DATABASE" || exit 1
+                    [[ -n "${FAKE_LS_KEEPS_REGISTRATIONS-}" ]] && exit 0
+                    awk -F '\\t' -v bundle="$2" '$2 != bundle' "$LAUNCH_SERVICES_DATABASE" \\
+                        > "$LAUNCH_SERVICES_DATABASE.next"
+                    mv "$LAUNCH_SERVICES_DATABASE.next" "$LAUNCH_SERVICES_DATABASE" ;;
+            esac
+            exit 0
+
+            """,
+            to: bin.appending(path: "lsregister"))
         let path = "\(bin.path()):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
         return RunnerStandIns(
             scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog, lintLog: lintLog,
-            bundleLog: bundleLog, driverLog: driverLog, home: home,
+            bundleLog: bundleLog, driverLog: driverLog, lsregisterLog: lsregisterLog,
+            launchServicesDatabase: launchServicesDatabase, home: home,
             environment: [
                 "PATH": path, "SWIFT_LOG": swiftLog.path(), "LINT_LOG": lintLog.path(), "BUNDLE_LOG": bundleLog.path(),
-                "DRIVER_LOG": driverLog.path(),
+                "DRIVER_LOG": driverLog.path(), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
+                "LAUNCH_SERVICES_DATABASE": launchServicesDatabase.path(percentEncoded: false),
+                "FABRIC_LSREGISTER": bin.appending(path: "lsregister").path(percentEncoded: false),
                 "HOME": home.path(percentEncoded: false).trimmingSuffix("/"), "FABRIC_TUWUNEL": bin.appending(path: "tuwunel").path(),
                 "FABRIC_PYTHON": bin.appending(path: "python").path(),
             ])
