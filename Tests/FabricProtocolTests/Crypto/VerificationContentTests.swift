@@ -124,7 +124,7 @@ extension FabricProtocolSuite {
             #expect(!aliceKey.key.isEmpty)
             #expect(mac.mac.entries.map(\.id) == [KeyID(algorithm: .ed25519, identifier: "ADEV")])
             #expect(!mac.keys.isEmpty)
-            #expect(cancel.code == .user)
+            #expect(cancel.code == .present(.user))
         }
 
         /// An in-room event names its flow by the `m.reference` relation to the request event, and a
@@ -172,6 +172,33 @@ extension FabricProtocolSuite {
             #expect(results[2].extensions["blob"] != nil)
             let texts = [sas, reciprocate, future]
             #expect(try zip(results, texts).allSatisfy { Support.normalised($0.jsonValue()) == (try Support.normalised(Support.parse($1).value())) })
+        }
+
+        /// A cancellation whose code is missing, a number or null still decodes, keeps which of those it
+        /// was, and re-encodes to exactly the members it was received with; only the consumer maps it to
+        /// `m.unknown`.
+        @Test func cancelWithMissingOrMistypedCodeReencodesByteIdentically() throws {
+            // Arrange
+            let missing = #"{"transaction_id":"t","reason":"gone"}"#
+            let number = #"{"transaction_id":"t","code":5,"reason":"gone"}"#
+            let null = #"{"transaction_id":"t","code":null}"#
+            let known = #"{"transaction_id":"t","code":"m.timeout"}"#
+
+            // Act
+            let results = try [missing, number, null, known].map {
+                try VerificationContent(type: .cancel, json: Support.parse($0))
+            }
+
+            // Assert
+            let codes = results.map { content -> VerificationCancelCodeField? in
+                guard case .cancel(let cancel) = content.body else { return nil }
+                return cancel.code
+            }
+            #expect(codes.map { $0.map(\.resolved) } == [.unknown("m.unknown"), .unknown("m.unknown"), .unknown("m.unknown"), .timeout])
+            #expect(codes[0] == .absent)
+            #expect(codes[3] == .present(.timeout))
+            let encoded = results.map { String(decoding: $0.jsonValue().encoded(), as: UTF8.self) }
+            #expect(encoded == [missing, number, null, known])
         }
 
         /// A QR-code reciprocate start carries its secret, and the in-room request carries the target user.

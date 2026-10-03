@@ -177,7 +177,9 @@ extension FabricProtocolSuite {
             #expect(error.path == [.key("name")])
         }
 
-        /// Poll events decode in both spellings, remember the spelling, and re-encode in it.
+        /// Poll events decode in both spellings, remember the spelling, and re-encode in it (weaker oracle:
+        /// the MSC3381 event shapes are Fabric's own reading, written from the proposal; the pinned spec,
+        /// tuwunel, matrix-nio and the other counterparts carry no poll schema to check them against).
         @Test func pollsRoundTripInStableAndUnstableSpelling() throws {
             // Arrange
             let unstable = """
