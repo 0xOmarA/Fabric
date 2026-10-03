@@ -169,9 +169,13 @@ struct SummaryFixture {
         return try await JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app).drainAvailable().chunks.count
     }
 
-    /// The audit of `rooms`: every stored row against the digest of a rebuild.
-    func audit(_ rooms: [RoomId]) async throws -> ProjectionAuditReport {
-        try await ProjectionAudit(registry: registry, readers: readers).audit(rooms.map(DirtyScope.room))
+    /// The audit of `rooms` for this package's projections (summary, list order, space graph): every stored row
+    /// against the digest of a rebuild. The relations index is left out because state written by
+    /// `RoomStateIngest` carries no event scopes, which that projection's incremental path needs.
+    func audit(_ rooms: [RoomId]) async throws -> [ProjectionMismatch] {
+        let names: Set<ProjectionName> = [RoomSummary.name, RoomListOrder.name, SpaceGraph.name]
+        return try await ProjectionAudit(registry: registry, readers: readers).audit(rooms.map(DirtyScope.room)).mismatches
+            .filter { names.contains($0.projection) }
     }
 
     /// Runs `body` on a reader snapshot.

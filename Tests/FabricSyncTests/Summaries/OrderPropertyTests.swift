@@ -1,0 +1,121 @@
+import FabricCore
+import FabricStore
+import FabricSync
+import Foundation
+import Testing
+
+/// The two total orders of DC 10.5 and 9.6 as properties over random inputs. Weaker oracle: the reference
+/// order is the tuple order the design states, written in the test; no third-party implementation orders
+/// Fabric's sort keys.
+struct OrderPropertyTests {
+    /// For 10,000 random rooms (every section, commits and timestamps at and beyond their bounds), byte order
+    /// of the sort keys equals the order section ascending, activity commit descending, clamped timestamp
+    /// descending, room ascending; and keys of distinct rooms are distinct.
+    @Test func sortKeyIsTotal() throws {
+        // Arrange
+        var random = SeededRandom(seed: 0x5EED_0105)
+        let entries = try (1...10_000).map { index in
+            SortEntry(
+                section: ListSection.allCases[random.below(ListSection.allCases.count)],
+                activity: ActivityKey(commit: Self.extreme(&random, below: 1 << 40), timestamp: Self.extreme(&random, below: 1 << 50)),
+                room: try RoomNid(Int64(index) * 7_919 % 1_000_003 + 1))
+        }
+
+        // Act
+        let byBytes = entries.sorted { $0.key < $1.key }.map(\.room)
+        let byTuple = entries.sorted(by: SortEntry.referenceOrder).map(\.room)
+        let distinct = Set(entries.map(\.key)).count
+
+        // Assert
+        #expect(byBytes == byTuple)
+        #expect(distinct == entries.count)
+        #expect(entries.allSatisfy { $0.key.bytes.count == 25 })
+    }
+
+    /// For 10,000 random triples of space children (valid and absent orders sharing prefixes, equal
+    /// timestamps, shared rooms), the order is irreflexive, antisymmetric, transitive and total, puts every
+    /// ordered child before every unordered one, and compares order strings by bytes.
+    @Test func spaceOrderIsTotal() {
+        // Arrange
+        var random = SeededRandom(seed: 0x5EED_0906)
+        let triples = (0..<10_000).map { _ in
+            [Self.child(&random), Self.child(&random), Self.child(&random)]
+        }
+
+        // Act
+        let violations = triples.filter { triple in !Self.isTotal(triple[0], triple[1], triple[2]) }
+        let orderedFirst = triples.flatMap { $0 }.filter { $0.order != nil }.allSatisfy { ordered in
+            triples.prefix(50).flatMap { $0 }.filter { $0.order == nil }.allSatisfy { ordered < $0 }
+        }
+        let byteOrder = SpaceChildOrder(order: SpaceOrderString("B"), timestamp: 9, room: RoomID.make("z"))
+            < SpaceChildOrder(order: SpaceOrderString("a"), timestamp: 1, room: RoomID.make("a"))
+
+        // Assert
+        #expect(violations.isEmpty, "\(violations.prefix(3))")
+        #expect(orderedFirst)
+        #expect(byteOrder)
+        #expect(SpaceOrderString(String(repeating: "x", count: 51)) == nil)
+        #expect(SpaceOrderString("caf\u{e9}") == nil)
+        #expect(SpaceOrderString("tab\there") == nil)
+        #expect(SpaceOrderString("") == nil)
+        #expect(SpaceOrderString(" ~") != nil)
+    }
+
+    /// A value biased toward the bounds: 0, the largest valid value, negatives and values beyond it.
+    private static func extreme(_ random: inout SeededRandom, below bound: Int64) -> Int64 {
+        switch random.below(6) {
+        case 0: 0
+        case 1: -Int64(random.below(1_000))
+        case 2: Int64.max - Int64(random.below(10))
+        case 3: Int64(random.below(4))
+        default: Int64(random.next() % UInt64(bound))
+        }
+    }
+
+    /// A random child: orders from a small alphabet (prefixes and ties), timestamps from a small range, rooms
+    /// from a small set.
+    private static func child(_ random: inout SeededRandom) -> SpaceChildOrder {
+        let alphabet = Array("aAb~ ")
+        let order = random.chance(60)
+            ? SpaceOrderString(String((0..<(1 + random.below(3))).map { _ in alphabet[random.below(alphabet.count)] })) : nil
+        return SpaceChildOrder(order: order, timestamp: Int64(random.below(3)), room: RoomID.make("r\(random.below(4))"))
+    }
+
+    /// Whether `<` is irreflexive, antisymmetric, transitive and total on the three values.
+    private static func isTotal(_ a: SpaceChildOrder, _ b: SpaceChildOrder, _ c: SpaceChildOrder) -> Bool {
+        let pairs = [(a, b), (b, c), (a, c), (b, a), (c, b), (c, a)]
+        let irreflexive = !(a < a) && !(b < b) && !(c < c)
+        let antisymmetric = pairs.allSatisfy { !($0 < $1 && $1 < $0) }
+        let total = pairs.allSatisfy { $0 < $1 || $1 < $0 || $0 == $1 }
+        let transitive = [(a, b, c), (a, c, b), (b, a, c), (b, c, a), (c, a, b), (c, b, a)].allSatisfy { x, y, z in
+            !(x < y && y < z) || x < z
+        }
+        return irreflexive && antisymmetric && total && transitive
+    }
+}
+
+/// One random list entry with its key.
+private struct SortEntry {
+    /// The section.
+    let section: ListSection
+    /// The activity key.
+    let activity: ActivityKey
+    /// The room.
+    let room: RoomNid
+    /// The key under test.
+    var key: RoomSortKey { RoomSortKey(section: section, activity: activity, room: room) }
+
+    /// The order DC 10.5 states.
+    static func referenceOrder(_ lhs: SortEntry, _ rhs: SortEntry) -> Bool {
+        if lhs.section != rhs.section {
+            return lhs.section.rawValue < rhs.section.rawValue
+        }
+        if lhs.activity.commit != rhs.activity.commit {
+            return lhs.activity.commit > rhs.activity.commit
+        }
+        if lhs.activity.timestamp != rhs.activity.timestamp {
+            return lhs.activity.timestamp > rhs.activity.timestamp
+        }
+        return lhs.room < rhs.room
+    }
+}
