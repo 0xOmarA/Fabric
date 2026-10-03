@@ -27,26 +27,22 @@ package enum FailureClassifier {
         }
     }
 
-    /// A URL-loading failure: before the request started it is connectivity whatever the effect; after, a
-    /// read lost its answer and a write has an unknown outcome.
+    /// A URL-loading failure: a local file fault whenever it happened; before the request started it is
+    /// connectivity whatever the effect; after, a read lost its answer and a write has an unknown outcome.
     private static func transportFailure(_ code: TransportErrorCode, start: RequestStart, effect: EffectClass)
         -> NetworkFailure
     {
-        switch code {
-        case .stagedFileUnreadable: return .localFault(.unreadableStagedFile)
-        case .destinationUnwritable: return .localFault(.unclassifiedTransportOutcome)
-        default: break
-        }
-        switch start {
-        case .notStarted:
-            return notStartedFailure(code)
-        case .started:
-            switch effect {
-            case .read:
-                return .connectivity(.lostAfterSend)
-            case .idempotentWrite, .nonIdempotentWrite:
-                return .outcomeUnknown(outcomeCause(of: code))
-            }
+        switch (code, start, effect) {
+        case (.stagedFileUnreadable, _, _):
+            .localFault(.unreadableStagedFile)
+        case (.destinationUnwritable, _, _):
+            .localFault(.unclassifiedTransportOutcome)
+        case (_, .notStarted, _):
+            notStartedFailure(code)
+        case (_, .started, .read):
+            .connectivity(.lostAfterSend)
+        case (_, .started, .idempotentWrite), (_, .started, .nonIdempotentWrite):
+            .outcomeUnknown(outcomeCause(of: code))
         }
     }
 

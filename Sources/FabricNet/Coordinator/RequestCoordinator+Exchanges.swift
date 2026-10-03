@@ -47,7 +47,9 @@ extension RequestCoordinator {
             profile: request.profile, epoch: epoch, trace: trace, transfer: request.transfer)
         let table = inFlight
         let slots = slots
+        let signpost = Signposts.begin(request.transfer == nil ? .netRequest : .netTransfer)
         let exchange = Exchange(id: inFlight.nextID(), facts: facts, clock: clock, board: progress) { finished in
+            signpost.end()
             table.remove(finished)
             slots.release(grant)
         }
@@ -69,24 +71,18 @@ extension RequestCoordinator {
     /// Waits for `exchange` under its deadline watch.
     private func wait(on exchange: Exchange, joined: ExchangeRole) async -> WireResult {
         let ticket = exchange.attach()
-        let outcome = await withTaskGroup(of: WatchEvent.self) { group -> TransportOutcome in
-            group.addTask { .outcome(await exchange.outcome(for: ticket)) }
-            group.addTask {
-                await exchange.watchDeadlines()
-                return .watchEnded
-            }
-            while let event = await group.next() {
-                if case .outcome(let outcome) = event {
-                    group.cancelAll()
-                    return outcome
-                }
-            }
-            return .cancelledByFabric(.caller)
-        }
+        let outcome = await Self.outcome(of: exchange, ticket: ticket)
         let activity = exchange.activity
         return WireResult(
             outcome: outcome, role: joined, duration: activity.startedAt.duration(to: clock.now),
             receivedBytes: activity.receivedBytes, trace: exchange.facts.trace)
+    }
+
+    /// Waits for the outcome of `exchange` while its deadline watch runs beside it as a child task; leaving
+    /// the scope cancels the watch.
+    private static func outcome(of exchange: Exchange, ticket: Int) async -> TransportOutcome {
+        async let _ = exchange.watchDeadlines()
+        return await exchange.outcome(for: ticket)
     }
 
     /// The request headers other than `Authorization`.
@@ -137,12 +133,4 @@ enum ExchangeRole: Sendable, Equatable {
     case leader
     /// It joined an identical read in flight.
     case joined
-}
-
-/// What the wait's child tasks report.
-private enum WatchEvent: Sendable {
-    /// The exchange ended.
-    case outcome(TransportOutcome)
-    /// The deadline watch ended.
-    case watchEnded
 }

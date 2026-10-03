@@ -44,7 +44,7 @@ struct FactsAndHelpersTests {
                 if path.hasSuffix("/versions") { #"{"versions":["v1.11","v1.12"]}"# }
                 else if path.hasSuffix("/capabilities") { #"{"capabilities":{"m.change_password":{"enabled":true}}}"# }
                 else if path.hasSuffix("/media/config") { #"{"m.upload.size":10485760}"# }
-                else { #"{"issuer":"https://auth.fabric.test/"}"# }
+                else { #"{"issuer":"https:\/\/auth.fabric.test\/"}"# }
             return .respond(status: 200, headers: ["Content-Type": "application/json"], body: Array(body.utf8))
         })
         let job = ServerFactsJob(sender: fixture.coordinator)

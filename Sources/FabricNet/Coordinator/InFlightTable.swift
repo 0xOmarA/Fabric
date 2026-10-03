@@ -73,8 +73,14 @@ struct SingleFlightKey: Sendable, Hashable {
         self.operation = operation
         let sortedQuery = query.sorted { $0.name != $1.name ? $0.name < $1.name : $0.value < $1.value }
         canonicalTarget = path + "?" + sortedQuery.map(\.encoded).joined(separator: "&")
-        bodyDigest = Array(SHA256.hash(data: Data(body)))
+        bodyDigest = body.isEmpty ? Self.emptyDigest : Array(SHA256.hash(data: Data(body)))
     }
+}
+
+/// The digest of the empty body, computed once.
+extension SingleFlightKey {
+    /// SHA-256 of no bytes.
+    fileprivate static let emptyDigest = Array(SHA256.hash(data: Data()))
 }
 
 /// The table's contents.

@@ -55,8 +55,7 @@ package actor RequestCoordinator {
     /// A coordinator over `configuration`.
     package init(configuration: CoordinatorConfiguration) {
         self.configuration = configuration
-        let clock = NetClock(configuration.time)
-        self.clock = clock
+        clock = NetClock(configuration.time)
         breakers = RemoteServerBreakers(clock: clock)
         progress = TransferProgressBoard(clock: clock)
     }

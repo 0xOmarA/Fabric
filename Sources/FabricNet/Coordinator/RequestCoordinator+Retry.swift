@@ -11,31 +11,30 @@ extension RequestCoordinator {
     func retrying<E: ReadEndpoint>(_ endpoint: E, request: PreparedRequest, profile: RetryProfile)
         async throws(NetworkFailure) -> Received<E.Response>
     {
+        /// The attempt count the policy sees; waits for a path or credentials do not advance it.
         var counted = RetryAttempt.first
+        /// The attempt number the request trace carries; every exchange advances it.
         var wireAttempt = 1
+        /// The reset generation this loop last saw, so an epoch resets its count at most once per 60 s.
         var resetGeneration = attemptResetGeneration
         while true {
             do {
                 return try await attempt(endpoint, request: request, attempt: wireAttempt)
             } catch {
-                guard let failureClass = error.failureClass else {
-                    throw error
-                }
                 if resetGeneration != attemptResetGeneration {
                     counted = .first
                     resetGeneration = attemptResetGeneration
                 }
                 wireAttempt += 1
-                counted = try await wait(after: error, class: failureClass, scope: request.scope, profile: profile, attempt: counted)
+                counted = try await wait(after: error, scope: request.scope, profile: profile, attempt: counted)
             }
         }
     }
 
     /// Waits as the policy decides after `failure` and returns the attempt count for the next try; throws the
-    /// failure when the policy does not retry it.
+    /// failure when the policy does not retry it (a cancellation has no class and is never retried).
     private func wait(
-        after failure: NetworkFailure, class failureClass: FailureClass, scope: RequestScope, profile: RetryProfile,
-        attempt: RetryAttempt
+        after failure: NetworkFailure, scope: RequestScope, profile: RetryProfile, attempt: RetryAttempt
     ) async throws(NetworkFailure) -> RetryAttempt {
         if case .connectivity(.networkChanged) = failure {
             return attempt
@@ -43,9 +42,11 @@ extension RequestCoordinator {
         if case .protocolViolation = failure, attempt.ordinal >= Self.protocolViolationFaultThreshold {
             Log.network.fault("read keeps answering undecodable bodies after \(attempt.ordinal, privacy: .public) attempts")
         }
-        switch RetryPolicy.decide(failureClass, profile: profile, attempt: attempt, idempotency: .idempotent, jitter: .random()) {
+        switch failure.failureClass.map({ RetryPolicy.decide($0, profile: profile, attempt: attempt, idempotency: .idempotent, jitter: .random()) }) {
+        case .none:
+            throw failure
         case .retry(let delay), .verifyThenRetry(let delay):
-            if case .rateLimited = failureClass {
+            if case .rateLimited = failure {
                 return attempt
             }
             try await sleep(delay)

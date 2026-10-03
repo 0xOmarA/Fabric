@@ -41,6 +41,22 @@ extension RequestCoordinator {
         }.count
     }
 
+    /// This process became the owner of an account: retry attempt counts reset, at most once per 60 s
+    /// (backbone 4.6), like on a network epoch.
+    package func ownershipAcquired() {
+        resetAttempts(now: clock.now)
+    }
+
+    /// Resets the attempt counts of running retry loops unless that happened less than 60 s ago, so a
+    /// flapping path cannot hold backoff at its first step (attack R1-P11).
+    private func resetAttempts(now: NetInstant) {
+        guard lastAttemptReset.map({ $0.advanced(by: RetryPolicy.attemptResetInterval) <= now }) ?? true else {
+            return
+        }
+        lastAttemptReset = now
+        attemptResetGeneration += 1
+    }
+
     /// Applies one observation and returns the debounce timer it asks for.
     private func observe(_ observation: NetworkObservation) async -> DebounceTimer? {
         let now = clock.now
@@ -94,10 +110,7 @@ extension RequestCoordinator {
         }
         breakers.networkEpochAdvanced()
         negativeCache.networkEpochAdvanced()
-        if lastAttemptReset.map({ $0.advanced(by: RetryPolicy.attemptResetInterval) <= now }) ?? true {
-            lastAttemptReset = now
-            attemptResetGeneration += 1
-        }
+        resetAttempts(now: now)
         epochUpdates.publish(EpochAdvance(epoch: current, cause: cause))
         signal.notify()
     }
