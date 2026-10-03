@@ -89,12 +89,16 @@ Missing a message is a product failure, not a cosmetic bug.
   before implementation. Implementation runs one agent per work package, each
   in its own git worktree, plus one verifier per wave.
 
-- Signing and secrets: Fabric is signed ad-hoc only. Secret storage must not
-  depend on a stable code-signing identity: no Keychain access-control lists
-  bound to the app's identity (ad-hoc identities change on every rebuild), no
-  self-signed certificate. The owner chose this over installing Xcode for a
-  free Apple Development certificate. The background agent must still reach
-  every secret it needs unattended at login and after every rebuild.
+- Signing and secrets: the owner installed Xcode so Fabric can be signed with
+  a free Apple Development certificate (Personal Team, issued through Xcode's
+  Accounts settings, stored in the login keychain). It is trusted by macOS, so
+  notification permission is grantable, and its designated requirement (team
+  ID plus code-signing identifier) is stable across rebuilds, so Keychain
+  access by the app and the agent survives rebuilds without prompts. App and
+  agent are signed with this one identity. No self-signed certificate and no
+  ad-hoc signing for real bundles (ad-hoc remains fine for unit-test bundles
+  that use an ephemeral secret store). An earlier answer choosing ad-hoc
+  signing was given by mistake and is withdrawn.
 
 ### Verified platform behaviour (notification and signing probe, 2026-10-03)
 
@@ -104,10 +108,11 @@ Missing a message is a product failure, not a cosmetic bug.
   application") and no prompt appears. This holds whether the agent is spawned
   by launchd through `SMAppService` or launched through LaunchServices.
 - The same nested agent signed ad-hoc does get the system permission prompt
-  (`requestAuthorization` waits for the user). Whether the grant survives
-  rebuilds (the ad-hoc identity changes) and whether the launchd-spawned agent
-  can post after the grant are not yet verified; that check runs in wave 0 with
-  the owner present to answer the prompt.
+  (`requestAuthorization` waits for the user), which shows the refusal is about
+  the untrusted certificate. With the Apple Development certificate, wave 0
+  verifies (owner present to answer the prompt) that the launchd-spawned agent
+  is granted permission, posts, survives rebuilds, and reads the app's
+  Keychain items silently.
 - Processes started directly from the development shell can read the login
   keychain but `SecItemAdd` fails with -60008; anything that must write to the
   login keychain has to be launched through LaunchServices or launchd.
