@@ -83,7 +83,7 @@ struct UnreadPushContext: Sendable {
         case .complete:
             return .known(Int(try store.query(JoinedMemberCountQuery.ofRoom, room).first ?? 0))
         case .partial(let reason):
-            guard let hinted = try store.query(ServerHintQuery.ofRoom, room).first?.joined else {
+            guard let hinted = try store.query(UnreadServerHintQuery.ofRoom, room).first?.joined else {
                 return .unknown(reason)
             }
             return .known(Int(hinted))
@@ -215,14 +215,14 @@ enum JoinedMemberCountQuery: StoreQuery {
 }
 
 /// Reads a room's server hints.
-enum ServerHintQuery: StoreQuery {
+enum UnreadServerHintQuery: StoreQuery {
     /// By room.
     case ofRoom
 
     /// The room.
     typealias Bindings = RoomNid
     /// The hints.
-    typealias Row = ServerHintRow
+    typealias Row = UnreadServerHintRow
 
     /// The SQL.
     var sql: StaticString { "SELECT joined_count, notification_count, highlight_count FROM server_hint WHERE room_nid = ?1" }
@@ -244,7 +244,7 @@ struct MemberNameRow: Sendable, SQLRowDecodable {
 }
 
 /// A room's server hints (Law 17: hints only).
-struct ServerHintRow: Sendable, SQLRowDecodable {
+struct UnreadServerHintRow: Sendable, SQLRowDecodable {
     /// `m.joined_member_count`, when sent.
     let joined: Int64?
     /// `notification_count`, when sent.

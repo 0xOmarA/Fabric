@@ -19,3 +19,9 @@ Sources/FabricUI/
 Sources/FabricAPI/Auth/AuthenticationSecrets.swift
 # FabricPush: the one file where the push evaluator reads the user display name (contains_display_name), BB 7.3.
 Sources/FabricPush/Evaluation/DisplayNameCondition.swift
+# FabricNet: the one file that puts the access token on the wire (ES 1.3.3).
+Sources/FabricNet/Transport/AuthorizationHeader.swift
+# FabricSync: the one file where the room summary seals and digests preview text (W3.4, DC 10.3).
+Sources/FabricSync/Summaries/PreviewSealing.swift
+# FabricTextLayout: the builder reveals UserText to lay it out and PreparedText reveals image alt text for copying.
+Sources/FabricTextLayout/

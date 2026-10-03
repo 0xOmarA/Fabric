@@ -9,7 +9,8 @@ package import FabricTestDoubles
 package enum BenchCatalog {
     /// Every scenario, in catalog order.
     package static func scenarios() throws(BenchCatalogError) -> [any BenchScenario] {
-        try FrameworkScenarios.all() + RichTextScenarios.all()
+        try FrameworkScenarios.all() + RichTextScenarios.all() + NetScenarios.all() + UnreadScenarios.all()
+        + TextLayoutScenarios.all()
     }
 
     /// The scenario called `name`.

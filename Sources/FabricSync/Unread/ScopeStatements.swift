@@ -153,7 +153,7 @@ enum OwnReadReceiptsQuery: StoreQuery {
 }
 
 /// The slot of one event in any sequence.
-enum EventSlotQuery: StoreQuery {
+enum UnreadEventSlotQuery: StoreQuery {
     /// By event.
     case ofEvent
 

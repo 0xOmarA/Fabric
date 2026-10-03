@@ -364,12 +364,13 @@ rule_L4() {
 }
 
 rule_L5() {
-    local file reveal=0 consent=0
+    local file reveal=0 consent=0 sealing=0
     swift_list Sources || return 0
     while IFS= read -r file; do
         nostr_of "$file" || continue
         in_allowlist "$file" reveal-allowlist.txt && reveal=1 || reveal=0
         in_allowlist "$file" consent-allowlist.txt && consent=1 || consent=0
+        in_allowlist "$file" sealing-creator-allowlist.txt && sealing=1 || sealing=0
         if [[ $reveal -eq 0 ]]; then
             grep_hits "$WORK/hits.reveal" '(^|[^A-Za-z0-9_])(reveal[A-Za-z]*|withSecretBytes)[[:space:]]*(\(|\{)' "$NOSTR" \
                 && capture "$WORK/hits.reveal.kept" 1 grep -vE 'func[[:space:]]+(reveal[A-Za-z]*|withSecretBytes)' "$WORK/hits.reveal" \
@@ -378,6 +379,10 @@ rule_L5() {
         if [[ $consent -eq 0 ]]; then
             grep_hits "$WORK/hits.consent" 'DestructiveConsent[[:space:]]*(\.[[:space:]]*init)?[[:space:]]*\(|\.[[:space:]]*init[[:space:]]*\([[:space:]]*confirming:' "$NOSTR" \
                 && report_hits L5 "$file" "$WORK/hits.consent" "DestructiveConsent constructed outside scripts/consent-allowlist.txt (BB 5.4)"
+        fi
+        if [[ $sealing -eq 0 ]]; then
+            grep_hits "$WORK/hits.sealing" 'SealingKeyCreator[[:space:]]*(\.[[:space:]]*init)?[[:space:]]*\(' "$NOSTR" \
+                && report_hits L5 "$file" "$WORK/hits.sealing" "SealingKeyCreator constructed outside scripts/sealing-creator-allowlist.txt (EI 1.6)"
         fi
     done < "$LIST"
 }

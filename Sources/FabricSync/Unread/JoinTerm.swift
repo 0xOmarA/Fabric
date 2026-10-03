@@ -33,7 +33,7 @@ enum JoinTerm: Sendable, Equatable {
             }
             switch try event.classify(in: store) {
             case .transition:
-                guard let slot = try store.query(EventSlotQuery.ofEvent, event.nid).first, slot.sequence == main else {
+                guard let slot = try store.query(UnreadEventSlotQuery.ofEvent, event.nid).first, slot.sequence == main else {
                     return .absent
                 }
                 return .at(key: slot.key, event: event.nid)

@@ -40,7 +40,7 @@ struct RoomCounter: Sendable {
         let gaps = try walk.main.map { sequence throws(StoreFailure) in try store.query(SequenceGapsQuery.all, sequence) } ?? []
         let floor: ServerCountHint? =
             switch try RoomEncryptionStore.encryption(of: room, in: store) {
-            case .unencrypted: try store.query(ServerHintQuery.ofRoom, room).first?.floor
+            case .unencrypted: try store.query(UnreadServerHintQuery.ofRoom, room).first?.floor
             case .unknown, .encrypted: nil
             }
         return RoomCounter(room: room, walk: walk, rules: rules, gaps: gaps, bootstrap: bootstrap, floor: floor)

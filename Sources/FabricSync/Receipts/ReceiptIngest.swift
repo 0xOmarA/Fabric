@@ -148,7 +148,7 @@ struct ReceiptPlacement {
 
     /// The main-sequence key of `event`, when it is placed in main.
     func key(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OrderKey? {
-        guard let main, let slot = try txn.query(EventSlotQuery.ofEvent, event).first, slot.sequence == main else {
+        guard let main, let slot = try txn.query(UnreadEventSlotQuery.ofEvent, event).first, slot.sequence == main else {
             return nil
         }
         return slot.key
