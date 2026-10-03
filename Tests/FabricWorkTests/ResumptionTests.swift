@@ -67,6 +67,72 @@ struct ResumptionTests {
         #expect(await server.checkedValue == "Z")
     }
 
+    /// The transaction recording a delivered PUT fails with transient storage trouble: the local retry rebases
+    /// from `fetchLatest` instead of resending the merged bytes, finds its patch in the latest copy (which
+    /// another device has edited since) and succeeds without a second PUT (attacks R1-IC-07,
+    /// R2-INTEGRITY-10).
+    @Test func storageTroubleAfterADeliveredPutRebasesInsteadOfResending() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        let faults = StoreFaults([.busy])
+        let clock = ManualClock()
+        var kinds = IntentKindRegistry()
+        try kinds.register(DocumentKind(server: server, putRecordFaults: faults))
+        let harness = EngineHarness(
+            owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: .manual(clock))
+        let edit = newIntent(DocumentKind.self, DocumentPayload(patch: "X"))
+        _ = try await harness.insert(edit)
+        let running = harness.startEngine()
+        try await eventually("the recording of the delivered PUT failed") {
+            await server.requests(of: .putDocument).count == 1 && faults.remaining.isEmpty && clock.sleeperCount == 1
+        }
+        let rowAfterTrouble = try await harness.owner.header(edit.id)
+        await server.editDocument("base,X,Y")
+
+        // Act
+        clock.advance(by: .seconds(60))
+        try await eventually("the edit settles") { try await harness.owner.header(edit.id) == .noRow }
+        await running.stop()
+
+        // Assert
+        #expect(rowAfterTrouble.step == DocumentStep.put.rawValue)
+        #expect(rowAfterTrouble.state == .pending)
+        #expect(await server.requests(of: .putDocument).map(\.body) == ["base,X"])
+        #expect(await server.requests(of: .fetchDocument).count == 2)
+        #expect(await server.document == "base,X,Y")
+    }
+
+    /// A PUT the server answers with "needs the user" parks at its step; reopened by the user in the same
+    /// process, it rebases from `fetchLatest` and PUTs bytes merged against the latest copy, never the parked
+    /// bytes, so another device's edit made while it was parked survives (attack R1-IC-07).
+    @Test func putParkedAfterItsRequestRebasesWhenReopened() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.putDocument, [.failBeforeDelivery(.needsUser)])
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server)
+        let edit = newIntent(DocumentKind.self, DocumentPayload(patch: "X"))
+        _ = try await harness.insert(edit)
+        let running = harness.startEngine()
+        try await eventually("the PUT parked") { try await harness.owner.header(edit.id).state == .parked }
+        let parked = try await harness.owner.header(edit.id)
+        await server.editDocument("base,Y")
+
+        // Act
+        let reopened = try await running.engine.reopen(edit.id)
+        try await eventually("the edit settles") { try await harness.owner.header(edit.id) == .noRow }
+        await running.stop()
+
+        // Assert
+        #expect(parked.step == DocumentStep.put.rawValue)
+        #expect(parked.parkReason == .known(.interactiveAuthRequired))
+        #expect(reopened == .reopened)
+        #expect(await server.requests(of: .putDocument).map(\.body) == ["base,X", "base,Y,X"])
+        #expect(await server.requests(of: .fetchDocument).count == 2)
+        #expect(await server.document == "base,Y,X")
+    }
+
     /// Three sends queued offline survive their owner's end: the next owner sends all three once, in queue
     /// order, with their original transaction IDs (C32 engine part).
     @Test func offlineSendsSurviveOwnerChangeInOrderWithTheirTransactionIds() async throws {

@@ -233,25 +233,17 @@ package actor IntentEngine {
         _ id: IntentID, _ completion: StepCompletion, sink: AsyncStream<EngineEvent>.Continuation,
         group: inout DiscardingTaskGroup
     ) -> LoopProgress {
+        tracking[id]?.origin = completion.remoteOrigin
         switch completion {
-        case .advanced(let origin):
+        case .advanced, .awaitingObservation:
             tracking[id]?.activity = .due(.runStep)
-            tracking[id]?.origin = origin
-            tracking[id]?.localFailures = 0
-        case .awaitingObservation:
-            tracking[id]?.activity = .due(.runStep)
-            tracking[id]?.localFailures = 0
+            tracking[id]?.localAttempt = .first
         case .retry(let delay, let action):
-            tracking[id]?.origin = .possiblyAttempted
             startTimer(id, after: delay, then: action, sink: sink, group: &group)
-        case .localRetry:
-            let failures = (tracking[id]?.localFailures ?? 0) + 1
-            tracking[id]?.localFailures = failures
-            let attempt = (try? RetryAttempt(failures)) ?? .first
-            let profile = lastLive.first { $0.id == id }.flatMap { kinds.kind($0.kind)?.behaviour.profile } ?? .maintenance
-            startTimer(
-                id, after: RetryPolicy.backoff(profile: profile, attempt: attempt, jitter: jitter.next()), then: .runStep,
-                sink: sink, group: &group)
+        case .localRetry(let delay):
+            let next = (tracking[id]?.localAttempt ?? .first).next
+            tracking[id]?.localAttempt = next
+            startTimer(id, after: delay, then: .runStep, sink: sink, group: &group)
         case .waitForPath(let action):
             tracking[id]?.activity = path == .satisfied ? .due(action) : .waitingForPath(then: action)
         case .waitForCredentials(let epoch, let action):
@@ -261,18 +253,21 @@ package actor IntentEngine {
             settle(id, outcome)
         case .notObserved, .superseded:
             tracking[id]?.activity = .due(.runStep)
-            tracking[id]?.origin = .possiblyAttempted
         case .ownershipLost:
             return .ownershipLost
         }
         return .proceed
     }
 
-    /// Resolves the handles of a settled intent and forgets it.
+    /// Resolves the handles of a settled intent and forgets it; a parked intent stays tracked, and whatever
+    /// request its step issued before the park counts as possibly delivered when the user reopens it.
     func settle(_ id: IntentID, _ outcome: IntentOutcome) {
         switch outcome {
-        case .succeeded, .failed, .cancelled, .removed, .engineStopped: tracking[id] = nil
-        case .parked: tracking[id]?.activity = .due(.runStep)
+        case .succeeded, .failed, .cancelled, .removed, .engineStopped:
+            tracking[id] = nil
+        case .parked:
+            tracking[id]?.activity = .due(.runStep)
+            tracking[id]?.origin = .possiblyAttempted
         }
         waiters.removeValue(forKey: id)?.forEach { $0.resume(returning: outcome) }
     }

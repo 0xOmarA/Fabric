@@ -14,6 +14,13 @@ internal import os
 /// its lane stops at it, so later rows of the lane keep their order behind it; other lanes continue
 /// (attack R2-INTEGRITY-11). The first owner whose build knows the kind imports it in order.
 ///
+/// Limitation: every pass reads the oldest 256 rows, because `InboxWriter` offers no read that starts after a
+/// given `seq`. When 256 or more rows at the head of the inbox stay there (kinds this build does not know, or
+/// rows behind them in their lanes), rows after them in other lanes are not read until a build that knows
+/// those kinds imports them, and while deletes keep failing no row after the first 256 is read. Paging past
+/// the last `seq` read needs `entries(after:limit:)` on `InboxWriter` (FabricStore); until then the
+/// limitation is pinned by `fullBatchOfWaitingRowsHidesLaterLanes`.
+///
 /// ```swift
 /// let importer = CommandImporter(inbox: inbox, writer: writer, handlers: handlers)
 /// try await importer.run(wakeups: trigger.wakeups)
@@ -42,23 +49,20 @@ package actor CommandImporter {
         self.context = context
     }
 
-    /// Imports until the inbox holds only rows this build cannot import yet.
+    /// Imports until the inbox holds only rows this build cannot import yet, or until a delete fails.
+    ///
+    /// A full batch is followed by another pass only after its finished rows left the inbox: the next read
+    /// starts at the oldest row again, so after a failed delete (`diskFull`, `busy`) it would return the same
+    /// rows, all already imported, forever. The call returns instead, and the next wakeup or safety-net pass
+    /// retries the delete (backbone 4.2).
     package func importPending() async throws(StoreFailure) -> ImportReport {
         var report = ImportReport()
         while true {
             let entries = try await inbox.entries(limit: Self.batchSize)
             let pass = try await importPass(entries)
             report.absorb(pass)
-            let finished = pass.imported + pass.alreadyImported
-            if !finished.isEmpty {
-                do {
-                    try await inbox.deleteImported(finished)
-                } catch {
-                    Log.intents.error(
-                        "imported commands stay in the inbox until a later pass: \(String(describing: error), privacy: .public)")
-                }
-            }
-            guard entries.count == Self.batchSize, !finished.isEmpty else {
+            let cleanup = await removeFinished(pass.imported + pass.alreadyImported)
+            guard entries.count == Self.batchSize, case .deleted = cleanup else {
                 return report
             }
         }
@@ -106,6 +110,22 @@ package actor CommandImporter {
         switch exit {
         case .ownershipLost: throw .ownershipLost
         case .cancelled: return
+        }
+    }
+
+    /// Deletes the rows a pass finished (imported now or earlier); a failure is logged and left to a later
+    /// pass, since the tombstones already make the import exactly once.
+    private func removeFinished(_ finished: [CommandID]) async -> InboxCleanup {
+        guard !finished.isEmpty else {
+            return .nothingFinished
+        }
+        do {
+            try await inbox.deleteImported(finished)
+            return .deleted
+        } catch {
+            Log.intents.error(
+                "imported commands stay in the inbox until a later pass: \(String(describing: error), privacy: .public)")
+            return .deleteFailed
         }
     }
 
@@ -260,6 +280,16 @@ private enum RowImport: Sendable {
     case alreadyImported
     /// It stays in the inbox and holds its lane.
     case waiting
+}
+
+/// What happened to the rows one pass finished.
+private enum InboxCleanup: Sendable {
+    /// They were deleted from the inbox: the next read sees later rows.
+    case deleted
+    /// The pass finished no row: the inbox holds only rows this build leaves there.
+    case nothingFinished
+    /// The delete failed: the next read would see the same rows.
+    case deleteFailed
 }
 
 /// Why the import loop ended.

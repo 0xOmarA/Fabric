@@ -131,6 +131,95 @@ struct CommandImportTests {
         #expect(tombstonesBeforePruning == 2)
         #expect(try await second.owner.tombstoneCount() == 0)
     }
+
+    /// With more than a batch of commands in the inbox and every delete failing, a call imports the first batch
+    /// and returns instead of re-reading the same rows forever; a later call finds them already imported and
+    /// creates no second intent, and once deletes work again the rest is imported (backbone 4.2 "failed
+    /// delete").
+    @Test(.timeLimit(.minutes(1)))
+    func failingDeleteAfterAFullBatchReturnsWithoutDuplicateIntents() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let inbox = try await fixture.inbox()
+        let submitter = InboxCommandSubmitter(
+            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+        let commands = try (0...CommandImporter.batchSize).map { index in
+            try Command(CreateRoomCommand(key: "room-\(index)"), lane: .independent, origin: .ui)
+        }
+        for command in commands {
+            _ = try await submitter.submit(command)
+        }
+        let owner = try await fixture.owner()
+        let failing = FailingDeleteInbox(inbox, deletes: .fail)
+        let importer = CommandImporter(
+            inbox: failing, writer: owner.writer,
+            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())))
+        let firstBatch = commands.prefix(CommandImporter.batchSize).map(\.id)
+
+        // Act
+        let first = try await importer.importPending()
+        let second = try await importer.importPending()
+        let intentsWhileFailing = try await owner.allIntents().map(\.id)
+        failing.setDeletes(.work)
+        let third = try await importer.importPending()
+        let intents = try await owner.allIntents().map(\.id)
+
+        // Assert
+        #expect(commands.count == 257)
+        #expect(first.imported == firstBatch)
+        #expect(first.alreadyImported.isEmpty)
+        #expect(second.imported.isEmpty)
+        #expect(second.alreadyImported == firstBatch)
+        #expect(intentsWhileFailing.count == firstBatch.count)
+        #expect(Set(intentsWhileFailing) == Set(firstBatch.map(IntentID.init)))
+        #expect(third.alreadyImported == firstBatch)
+        #expect(third.imported == [commands[CommandImporter.batchSize].id])
+        #expect(intents.count == commands.count)
+        #expect(Set(intents) == Set(commands.map { IntentID($0.id) }))
+        #expect(try await readableRows(inbox).isEmpty)
+    }
+
+    /// Pins the importer's documented limitation: a full batch of rows this build leaves in the inbox (a
+    /// newer build's kind in room R) hides a later send in room S, because every pass reads the oldest rows;
+    /// the first build that knows the kind imports everything in order. Paging past the last `seq` read
+    /// needs `entries(after:limit:)` on `InboxWriter`.
+    @Test func fullBatchOfWaitingRowsHidesLaterLanes() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let roomR = try TestRooms.r()
+        let roomS = try TestRooms.s()
+        let inbox = try await fixture.inbox()
+        let submitter = InboxCommandSubmitter(
+            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+        let futures = try (1...CommandImporter.batchSize).map { index in
+            try Command(FutureCommand(room: roomR, body: "future \(index)"), lane: .serial(.room(roomR)), origin: .ui)
+        }
+        let sendS = try Command(
+            SendCommand(room: roomS, body: "other room", txnId: .generate()), lane: .serial(.room(roomS)), origin: .ui)
+        for command in futures + [sendS] {
+            _ = try await submitter.submit(command)
+        }
+        let owner = try await fixture.owner()
+        let kinds = try TestRegistry.kinds(server: FakeServer())
+        let older = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds))
+        var newerHandlers = try TestRegistry.handlers(kinds: kinds)
+        try newerHandlers.register(FutureHandler(creator: IntentCreator(kinds: kinds)))
+        let newer = CommandImporter(inbox: inbox, writer: owner.writer, handlers: newerHandlers)
+
+        // Act
+        let olderReport = try await older.importPending()
+        let intentsAfterOlder = try await owner.allIntents()
+        let newerReport = try await newer.importPending()
+        let intentsAfterNewer = try await owner.allIntents()
+
+        // Assert
+        #expect(olderReport.imported.isEmpty)
+        #expect(olderReport.waiting == futures.map(\.id))
+        #expect(intentsAfterOlder.isEmpty)
+        #expect(newerReport.imported == futures.map(\.id) + [sendS.id])
+        #expect(intentsAfterNewer.count == futures.count + 1)
+        #expect(try await readableRows(inbox).isEmpty)
+    }
 }
 
 /// The command origins the round-trip test covers.

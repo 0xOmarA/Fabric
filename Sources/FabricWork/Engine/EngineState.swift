@@ -10,8 +10,8 @@ struct IntentTracking: Sendable {
     var origin: RemoteOrigin = .possiblyAttempted
     /// When the engine last reset the intent's attempts (backbone 4.6: at most once per 60 s).
     var lastReset: ResetHistory = .never
-    /// Failed local attempts (storage trouble) since the last progress.
-    var localFailures = 0
+    /// The local attempt the next plan is: `.first` after progress, one more after each storage trouble.
+    var localAttempt: RetryAttempt = .first
 }
 
 /// The engine's activity for one intent.

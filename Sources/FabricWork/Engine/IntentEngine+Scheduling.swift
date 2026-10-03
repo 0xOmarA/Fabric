@@ -148,7 +148,7 @@ extension IntentEngine {
         guard checking.insert(header.id).inserted else {
             return
         }
-        let plan = StepPlan(header: header, kind: registered, action: .checkObservation, localFailures: 0)
+        let plan = StepPlan(header: header, kind: registered, action: .checkObservation, localAttempt: .first)
         let runner = runner
         group.addTask {
             sink.yield(.observationChecked(plan.header.id, await runner.perform(plan)))
@@ -162,7 +162,7 @@ extension IntentEngine {
     ) {
         tracking[header.id]?.activity = .running(slot)
         let plan = StepPlan(
-            header: header, kind: registered, action: action, localFailures: tracking[header.id]?.localFailures ?? 0)
+            header: header, kind: registered, action: action, localAttempt: tracking[header.id]?.localAttempt ?? .first)
         let runner = runner
         group.addTask {
             sink.yield(.stepFinished(plan.header.id, await runner.perform(plan)))
@@ -187,7 +187,6 @@ extension IntentEngine {
             sink.yield(.timerFired(id, token: token))
         }
     }
-
 
     /// The remote slots held by running plans.
     func remoteSlotsInUse() -> [RemotePool] {

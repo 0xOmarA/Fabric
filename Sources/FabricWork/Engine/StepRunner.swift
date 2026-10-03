@@ -76,7 +76,7 @@ struct StepRunner: Sendable {
         else {
             return frozen
         }
-        let next = StepPlan(header: header, kind: plan.kind, action: .remote(.preparedHere), localFailures: 0)
+        let next = StepPlan(header: header, kind: plan.kind, action: .remote(.preparedHere), localAttempt: .first)
         return try await runRemote(next, origin: .preparedHere)
     }
 
@@ -256,13 +256,21 @@ struct StepRunner: Sendable {
         }.value
     }
 
-    /// The loop's view of a guarded write of a step's transition.
+    /// The loop's view of a guarded write of a step's transition. The write has committed by now, so this is
+    /// where an engine park emits `intent.parked` (backbone 7.5).
     func completion(of write: GuardedWrite) -> StepCompletion {
         switch write {
-        case .superseded: .superseded
-        case .applied(.entered): .advanced(.preparedHere)
-        case .applied(.awaitingObservation): .awaitingObservation
-        case .applied(.settled(let outcome)): .settled(outcome)
+        case .superseded:
+            return .superseded
+        case .applied(.entered):
+            return .advanced(.preparedHere)
+        case .applied(.awaitingObservation):
+            return .awaitingObservation
+        case .applied(.settled(let outcome)):
+            if case .parked = outcome {
+                Signposts.emit(.intentParked)
+            }
+            return .settled(outcome)
         }
     }
 

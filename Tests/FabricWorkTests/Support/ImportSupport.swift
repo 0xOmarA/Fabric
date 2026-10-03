@@ -23,6 +23,11 @@ final class FailingDeleteInbox: CommandInbox {
         try await inbox.entries(limit: limit)
     }
 
+    /// Makes later deletes behave as `behaviour`.
+    func setDeletes(_ behaviour: DeleteBehaviour) {
+        deletes.withLock { $0 = behaviour }
+    }
+
     /// Fails with `diskFull`, or deletes.
     func deleteImported(_ ids: [CommandID]) async throws(StoreFailure) {
         switch deletes.withLock({ $0 }) {
@@ -84,7 +89,7 @@ struct FutureHandler: CommandHandler {
 
 /// The readable rows of an inbox, in order.
 func readableRows(_ inbox: InboxWriter) async throws -> [InboxRow] {
-    try await inbox.entries(limit: 100).compactMap { entry -> InboxRow? in
+    try await inbox.entries(limit: 1_000).compactMap { entry -> InboxRow? in
         guard case .readable(let row) = entry else {
             return nil
         }

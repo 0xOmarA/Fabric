@@ -88,9 +88,7 @@ struct JobBox<Job: DeferredJob>: ErasedDeferredJob {
         }
         let outcome: JobOutcome
         do {
-            outcome = try await writer.write(.job(Job.name, TraceID.random()), context: context) {
-                txn throws(StoreFailure) in try job.commit(output, in: &txn)
-            }.value
+            outcome = try await commit(output, writer: writer, context: context)
         } catch {
             return .storeFailed(error)
         }
@@ -99,6 +97,18 @@ struct JobBox<Job: DeferredJob>: ErasedDeferredJob {
         case .discardedStale: return .stale
         case .drained: return .drained
         }
+    }
+
+    /// Commits one chunk's output inside a `job.chunk` interval, which measures the 50 ms budget of deferred
+    /// job transactions (backbone 9.1); the interval ends whether the transaction commits or fails.
+    private func commit(_ output: Job.Output, writer: FencedWriter, context: CommitContext)
+        async throws(StoreFailure) -> JobOutcome
+    {
+        let interval = Signposts.begin(.jobChunk)
+        defer { interval.end() }
+        return try await writer.write(.job(Job.name, TraceID.random()), context: context) { txn throws(StoreFailure) in
+            try job.commit(output, in: &txn)
+        }.value
     }
 }
 

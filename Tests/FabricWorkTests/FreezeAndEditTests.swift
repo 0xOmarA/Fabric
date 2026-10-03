@@ -40,6 +40,50 @@ struct FreezeAndEditTests {
         #expect(await server.timeline == ["first", "second"])
     }
 
+    /// A readiness condition that does not hold (a custody mirror that cannot be written yet) holds a send at
+    /// its freeze step without writing anything: no bytes frozen, attempts and last failure unchanged, no park
+    /// and no request; once the condition holds, the send freezes once and goes out once (backbone 4.4,
+    /// attack R3-INTEGRITY-11).
+    @Test func readinessWaitWritesNothingAndIsNeverAPark() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        let gate = ReadinessGate()
+        let freezes = StepCounter()
+        var kinds = IntentKindRegistry()
+        try kinds.register(GatedSendKind(send: SendKind(server: server), gate: gate, freezes: freezes))
+        let harness = EngineHarness(
+            owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: .system)
+        let room = try TestRooms.r()
+        let item = newIntent(GatedSendKind.self, SendPayload(room: room, body: "gated", txnId: .generate()))
+        _ = try await harness.insert(item)
+        let running = harness.startEngine()
+        try await eventually("the send waits at the readiness gate") { gate.waiterCount == 1 }
+        let waitingRow = try await harness.owner.header(item.id)
+        let waitingPayload = try await harness.owner.payload(item.id, as: GatedSendKind.self)
+        let waitingFailure = try await harness.owner.lastFailure(item.id)
+        let freezesWhileWaiting = freezes.value
+        let requestsWhileWaiting = await server.requests.count
+
+        // Act
+        gate.open()
+        try await eventually("the send delivered") { try await harness.owner.header(item.id) == .noRow }
+        await running.stop()
+
+        // Assert
+        #expect(waitingRow.state == .pending)
+        #expect(waitingRow.step == SendStep.freeze.rawValue)
+        #expect(waitingRow.attempts == 0)
+        #expect(waitingRow.parkReason == .absent)
+        #expect(waitingPayload == .found(SendPayload(room: room, body: "gated", txnId: item.payload.txnId)))
+        #expect(waitingFailure.isEmpty)
+        #expect(freezesWhileWaiting == 0)
+        #expect(requestsWhileWaiting == 0)
+        #expect(freezes.value == 1)
+        #expect(await server.requests(of: .send).map(\.body) == ["gated"])
+        #expect(await server.timeline == ["gated"])
+    }
+
     /// An item edited while waiting offline has no frozen bytes: the edit applies in place and the server holds
     /// the edited text once, with no replacement (BB-A31 second half, engine part).
     @Test func editWhileWaitingOfflineIsSentOnceWithTheEditedText() async throws {

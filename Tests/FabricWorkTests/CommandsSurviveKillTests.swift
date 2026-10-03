@@ -8,20 +8,23 @@ import Testing
 /// on one root and the fake server; the full variant with FabricHost processes, tuwunel and nio is W10.3's).
 @Suite(.serialized)
 struct CommandsSurviveKillTests {
-    /// Another process submits three sends while it does not own the account and is killed with SIGKILL before
-    /// any import; the owner then imports them and every one is delivered once, in order, with its original
-    /// transaction ID.
+    /// The app process submits three sends while the agent process owns the account with no importer running,
+    /// and is killed with SIGKILL before any import; the agent then imports them and every one is delivered
+    /// once, in order, with its original transaction ID.
     @Test(.enabled(if: WorkChildScenario.current == nil))
     func commandsSurviveKillBeforeImport() async throws {
         // Arrange
         let fixture = try WorkFixture.fresh()
         let server = FakeServer()
+        try await fixture.markInitialized()
+        let harness = try EngineHarness(owner: try await fixture.owner(role: .agent), server: server)
         let child = try WorkChild.start(.submitThreeSends, root: fixture.rootURL)
         let transactionIds = try await child.marker(WorkChild.submittedMarker).split(separator: "\n").map(String.init)
         child.kill()
-        let harness = try EngineHarness(owner: try await fixture.owner(), server: server)
+        let inboxBeforeImport = try await readableRows(try await fixture.inbox(role: .agent)).count
+        let intentsBeforeImport = try await harness.owner.allIntents()
         let importer = CommandImporter(
-            inbox: try await fixture.inbox(), writer: harness.owner.writer,
+            inbox: try await fixture.inbox(role: .agent), writer: harness.owner.writer,
             handlers: try TestRegistry.handlers(kinds: harness.kinds))
 
         // Act
@@ -32,6 +35,8 @@ struct CommandsSurviveKillTests {
 
         // Assert
         #expect(child.process.terminationReason == .uncaughtSignal)
+        #expect(inboxBeforeImport == 3)
+        #expect(intentsBeforeImport.isEmpty)
         #expect(report.imported.count == 3)
         #expect(await server.timeline == WorkChildScenario.bodies)
         #expect(await server.requests(of: .send).map(\.key) == transactionIds)

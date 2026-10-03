@@ -78,23 +78,27 @@ extension StepRunner {
     }
 
     /// Storage trouble during a plan: fenced stops the engine, a Fabric bug fails the intent, an unwritable
-    /// store parks it, anything transient retries after the local backoff (backbone 5.2).
+    /// store parks it, anything transient retries after the local backoff of the plan's profile and local
+    /// attempt (backbone 5.2); a failure or park that cannot be written retries the same way.
     func storeTrouble(_ failure: StoreFailure, plan: StepPlan) async -> StepCompletion {
         let header = plan.header
+        let delay = RetryPolicy.backoff(
+            profile: plan.kind.behaviour.profile, attempt: plan.localAttempt, jitter: jitter.next())
+        let retry = StepCompletion.localRetry(after: delay)
         switch failure.failureClass(under: .salvageReadOnly) {
         case .ownershipLost:
             return .ownershipLost
         case .localFault:
             Log.intents.fault(
                 "intent \(header.id.description, privacy: .public) hit a local fault: \(String(describing: failure), privacy: .public)")
-            return (try? await settle(plan, .failed(.localFault))) ?? .localRetry
+            return (try? await settle(plan, .failed(.localFault))) ?? retry
         case .storageFatal:
-            return (try? await settle(plan, .park(.storageUnavailable))) ?? .localRetry
+            return (try? await settle(plan, .park(.storageUnavailable))) ?? retry
         case .connectivity, .outcomeUnknown, .rateLimited, .serverTransient, .protocolViolation, .storageTransient,
             .storageFull, .credentialsRejected, .sessionEnded, .needsUser, .permanent:
             Log.intents.error(
                 "intent \(header.id.description, privacy: .public) waits for storage: \(String(describing: failure), privacy: .public)")
-            return .localRetry
+            return retry
         }
     }
 

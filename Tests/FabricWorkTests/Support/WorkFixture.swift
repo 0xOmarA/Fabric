@@ -61,6 +61,14 @@ struct WorkFixture {
         return Owner(writer: try await writer(role: role, feed: feed), readers: try readers(), feed: feed)
     }
 
+    /// Moves the store to `initialized` as the app's first sync would, so the agent may own it (backbone 2.6:
+    /// the agent owns only initialised stores), and releases the app's ownership.
+    func markInitialized() async throws {
+        let app = try await owner(role: .app)
+        try await app.write { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
+        await app.release()
+    }
+
     /// A commit context for tests.
     static var context: CommitContext {
         let now = ContinuousClock.now
@@ -101,6 +109,14 @@ struct Owner {
         try await readers.read { snapshot throws(StoreFailure) in try IntentRecords.source(of: id, in: snapshot) }.value
     }
 
+    /// The `last_failure` of one intent: one element when the column is set, none when it is NULL or the
+    /// row does not exist.
+    func lastFailure(_ id: IntentID) async throws -> [String] {
+        try await readers.read { snapshot throws(StoreFailure) in
+            try snapshot.query(LastFailureQuery.ofIntent, id.bytes)
+        }.value
+    }
+
     /// The number of `imported_command` tombstones.
     func tombstoneCount() async throws -> Int64 {
         try await readers.read { snapshot throws(StoreFailure) in
@@ -139,6 +155,22 @@ enum AllIntentsQuery: StoreQuery {
         FROM intent ORDER BY created_commit, intent_id
         """
     }
+    /// The work module.
+    var module: SchemaModuleID { WorkModule.id }
+}
+
+/// The `last_failure` of one intent when it is set.
+enum LastFailureQuery: StoreQuery {
+    /// The column of the intent with the bound ID.
+    case ofIntent
+
+    /// The intent ID.
+    typealias Bindings = [UInt8]
+    /// The failure class name.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT last_failure FROM intent WHERE intent_id = ? AND last_failure IS NOT NULL" }
     /// The work module.
     var module: SchemaModuleID { WorkModule.id }
 }

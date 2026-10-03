@@ -9,8 +9,9 @@ struct StepPlan: Sendable {
     let kind: RegisteredKind
     /// What to do.
     let action: PlannedAction
-    /// Failed local attempts of this intent in this process (storage trouble), for the local backoff.
-    let localFailures: Int
+    /// The local attempt this plan is (storage trouble since the intent's last progress in this process, plus
+    /// one), so a plan that hits storage trouble computes its own backoff from its kind's profile.
+    let localAttempt: RetryAttempt
 }
 
 /// What a plan does.
@@ -57,8 +58,9 @@ enum StepCompletion: Sendable, Equatable {
     case awaitingObservation
     /// Retry the action after the delay.
     case retry(after: Duration, then: RetryAction)
-    /// Storage trouble before anything committed: retry after the local backoff.
-    case localRetry
+    /// Storage trouble: nothing of the failed transaction committed; retry after this local backoff, computed
+    /// from the plan's kind profile and local attempt.
+    case localRetry(after: Duration)
     /// Wait for a satisfied path, then do the action.
     case waitForPath(then: RetryAction)
     /// Wait for a credential generation after `epoch`, then do the action.
@@ -71,4 +73,20 @@ enum StepCompletion: Sendable, Equatable {
     case superseded
     /// The writer was fenced: this process no longer owns the store.
     case ownershipLost
+
+    /// Who prepared the intent's current remote step once this completion is applied.
+    ///
+    /// Only `.advanced` reports a step a transaction of this engine just entered. Every other completion may
+    /// follow a request of the current step (a response whose recording failed, a park after the request, a
+    /// failure written as an attempt), so its committed bytes can no longer count as unsent and a
+    /// `.rebaseFrom` kind must rebase before its next request (backbone 4.4, attacks R1-IC-07,
+    /// R2-INTEGRITY-10).
+    var remoteOrigin: RemoteOrigin {
+        switch self {
+        case .advanced(let origin): origin
+        case .awaitingObservation, .retry, .localRetry, .waitForPath, .waitForCredentials, .settled, .notObserved,
+            .superseded, .ownershipLost:
+            .possiblyAttempted
+        }
+    }
 }

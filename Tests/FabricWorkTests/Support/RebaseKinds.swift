@@ -14,8 +14,8 @@ struct DocumentKind: IntentKind {
     static let profile = RetryProfile.userVisible
     /// The first step.
     static let initialStep = DocumentStep.fetchLatest
-    /// It never parks on the user.
-    static let userParking = UserParking.never
+    /// A `put` the server answers with "needs the user" (interactive auth) parks.
+    static let userParking = UserParking.mayPark
     /// Independent.
     static let permittedLanes: Set<LaneKind> = [.independent]
     /// One payload version.
@@ -23,6 +23,14 @@ struct DocumentKind: IntentKind {
 
     /// The server.
     let server: FakeServer
+    /// Storage failures thrown by the transactions recording a `put` response.
+    let putRecordFaults: StoreFaults
+
+    /// A document kind on `server` whose `put` recordings throw `putRecordFaults` first.
+    init(server: FakeServer, putRecordFaults: StoreFaults = StoreFaults()) {
+        self.server = server
+        self.putRecordFaults = putRecordFaults
+    }
 
     /// Read, merge, write.
     func placement(of step: DocumentStep) -> StepPlacement {
@@ -68,14 +76,18 @@ struct DocumentKind: IntentKind {
         }
     }
 
-    /// `fetchLatest` stores the base and moves to `merge`; `put` succeeds.
+    /// `fetchLatest` stores the base and moves to `merge`; `put` succeeds unless a fault is due.
     func record(_ step: DocumentStep, _ response: String, _ payload: DocumentPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<DocumentStep, DocumentPayload>
     {
         switch step {
-        case .fetchLatest: .next(.merge, payload.with(base: .fetched(response), frozen: nil))
-        case .put: .succeeded
-        case .merge: .failed(.localFault)
+        case .fetchLatest:
+            return .next(.merge, payload.with(base: .fetched(response), frozen: nil))
+        case .put:
+            try putRecordFaults.raiseNext()
+            return .succeeded
+        case .merge:
+            return .failed(.localFault)
         }
     }
 

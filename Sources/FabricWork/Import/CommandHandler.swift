@@ -35,7 +35,7 @@ extension CommandHandler {
 
 /// A command read from the inbox and decoded for its handler.
 package struct ImportedCommand<Payload: CommandPayload>: Sendable {
-    /// The command's identity, origin, lane and trace.
+    /// The command's identity, origin, inbox position and trace.
     package let context: ImportedCommandContext
     /// The decoded payload.
     package let payload: Payload
