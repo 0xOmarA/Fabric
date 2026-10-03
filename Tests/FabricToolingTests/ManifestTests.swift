@@ -66,6 +66,8 @@ struct ManifestGraphTests {
         try String(contentsOf: Tooling.repositoryRoot.appending(path: "Package.swift"), encoding: .utf8)
     }
 
+    /// BB-A20: each scratch edit of the manifest (an upward edge, a forbidden agent dependency, a third
+    /// `Fabric` dependency) must fail evaluation with the rule's own message.
     @Test(arguments: ManifestViolation.all)
     func manifestRejectsLayeringAndAgentClosureViolations(violation: ManifestViolation) throws {
         // Arrange
@@ -81,7 +83,8 @@ struct ManifestGraphTests {
         #expect(result.standardError.contains(violation.expectedMessage))
     }
 
-    /// Guards the checked-in manifest itself, so the failures above prove the edits and not a broken baseline.
+    /// Guards the checked-in manifest itself, so the failures above prove the edits and not a broken
+    /// baseline.
     @Test func checkedInManifestEvaluatesAndListsTheDispatchingExecutable() throws {
         // Arrange
         let manifest = try checkedInManifest()
@@ -95,6 +98,8 @@ struct ManifestGraphTests {
         #expect(result.standardOutput.contains(#""name" : "FabricPlatformProbe""#))
     }
 
+    /// BB-A20: a dispatch file that differs from the template by a single statement is caught by L15, so no
+    /// extra role can slip into the executable.
     @Test func dispatchFileThatDiffersByOneStatementFailsLintFifteen() throws {
         // Arrange
         let root = try Tooling.makeScratchDirectory()
@@ -119,6 +124,7 @@ struct ManifestGraphTests {
         #expect(result.standardOutput.contains("L15 Sources/Fabric/main.swift:1: differs from scripts/templates/main.swift"))
     }
 
+    /// Keeps the committed `Sources/Fabric/main.swift` equal to the template that L15 compares against.
     @Test func checkedInDispatchFileIsByteIdenticalToTheTemplate() throws {
         // Arrange
         let template = try Data(contentsOf: Tooling.repositoryRoot.appending(path: "scripts/templates/main.swift"))

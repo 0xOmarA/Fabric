@@ -3,6 +3,8 @@ import Testing
 
 /// `scripts/test.sh`: preflight failures name the missing tool and nothing runs afterwards.
 struct TestRunnerScriptTests {
+    /// A missing tuwunel binary stops the runner in preflight, before lint or any build starts, and names the
+    /// path.
     @Test("testScriptFailsWhenAToolIsMissing")
     func runnerScriptFailsNamingTheMissingTuwunel() throws {
         // Arrange
@@ -18,6 +20,8 @@ struct TestRunnerScriptTests {
         #expect(!result.standardError.contains("lint"))
     }
 
+    /// A Python without the interop modules fails the preflight naming the first missing module, never a
+    /// silent skip.
     @Test func runnerScriptFailsNamingAMissingPythonModule() throws {
         // Arrange
         let environment = ["FABRIC_PYTHON": "/usr/bin/python3"]
@@ -31,6 +35,7 @@ struct TestRunnerScriptTests {
         #expect(result.standardError.contains("test.sh: python module nio is missing in /usr/bin/python3"))
     }
 
+    /// A missing interpreter fails the preflight with its path.
     @Test func runnerScriptFailsNamingAMissingPython() throws {
         // Arrange
         let environment = ["FABRIC_PYTHON": "/nonexistent/python"]
@@ -44,6 +49,7 @@ struct TestRunnerScriptTests {
         #expect(result.standardError.contains("test.sh: python is missing: /nonexistent/python"))
     }
 
+    /// Suites that need the owner at the machine never start without an explicit `--opt-in`.
     @Test func runnerScriptRefusesAnOptInSuiteWithoutTheFlag() throws {
         // Arrange
         let suite = "platform"
@@ -57,6 +63,7 @@ struct TestRunnerScriptTests {
             result.standardError.contains("the platform suite is opt-in and needs the owner present; pass --opt-in"))
     }
 
+    /// A mistyped suite name is an error, not an empty run that reports success.
     @Test func runnerScriptRefusesAnUnknownSuite() throws {
         // Arrange
         let suite = "everything"
@@ -69,6 +76,8 @@ struct TestRunnerScriptTests {
         #expect(result.standardError.contains("test.sh: unknown suite everything"))
     }
 
+    /// The dispatch-only subcommands hand their arguments to the script owned by a later package and run
+    /// nothing else.
     @Test func runnerScriptDispatchesProfilingToItsScriptWhenPresent() throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
@@ -89,6 +98,7 @@ struct TestRunnerScriptTests {
         #expect(result.standardOutput == "dispatched with: gui-notify\n")
     }
 
+    /// A dispatch target that a later package has not delivered yet fails with the script's name.
     @Test func runnerScriptReportsADispatchTargetThatDoesNotExistYet() throws {
         // Arrange
         let scratch = try Tooling.makeScratchDirectory()
@@ -147,6 +157,8 @@ struct FetchWebRTCScriptTests {
         ]
     }
 
+    /// A tampered or truncated archive is never unpacked: the digest check runs before anything lands in the
+    /// destination.
     @Test func fetchFailsAndInstallsNothingWhenTheHashDoesNotMatch() throws {
         // Arrange
         let archive = try makeArchive()
@@ -165,6 +177,7 @@ struct FetchWebRTCScriptTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: archive.destination.path()).isEmpty)
     }
 
+    /// The happy path installs the unpacked framework into the destination folder.
     @Test func fetchInstallsTheFrameworkWhenTheHashMatches() throws {
         // Arrange
         let archive = try makeArchive()
@@ -181,6 +194,7 @@ struct FetchWebRTCScriptTests {
         #expect(installed == "fake framework")
     }
 
+    /// An installed framework makes the script a silent no-op, with no download and no digest check.
     @Test func fetchDoesNothingWhenTheFrameworkIsAlreadyPresent() throws {
         // Arrange
         let archive = try makeArchive()
@@ -198,6 +212,7 @@ struct FetchWebRTCScriptTests {
         #expect(result.standardError.isEmpty)
     }
 
+    /// A failed download exits non-zero and leaves the destination without a framework.
     @Test func fetchFailsWhenTheArchiveCannotBeDownloaded() throws {
         // Arrange
         let archive = try makeArchive()
@@ -214,6 +229,7 @@ struct FetchWebRTCScriptTests {
             !FileManager.default.fileExists(atPath: archive.destination.appending(path: "WebRTC.xcframework").path()))
     }
 
+    /// Pins the digest and archive name of the published M154 build, so changing either is a deliberate edit.
     @Test func checkedInScriptPinsThePublishedDigestOfTheM154Archive() throws {
         // Arrange
         let script = try String(contentsOf: Tooling.script("fetch-webrtc.sh"), encoding: .utf8)

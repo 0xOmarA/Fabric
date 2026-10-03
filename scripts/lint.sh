@@ -10,27 +10,53 @@
 # Findings print as `L<n> <path>:<line>: <message>`. Allowlist files (scripts/*.txt in the checked root) list
 # one repository-relative path per line; an entry ending in `/` allows a whole folder; `#` starts a comment.
 #
-# Written for bash 3.2 (the macOS system shell): no associative arrays, no mapfile.
+# Environment: FABRIC_SWIFTPM_CACHE (SwiftPM cache folder), FABRIC_SCRATCH_PATH (SwiftPM build folder).
+#
+# Exit status: 0 clean, 1 findings, 64 bad arguments, 70 internal error. A tool that fails (grep, awk, sed, jq,
+# swift, an unwritable scratch file) is an internal error and never reads as "nothing found".
+#
+# Written for bash 3.2 (the macOS system shell): no associative arrays, no mapfile. No process substitution
+# and no `cmd | while` loops: every command's output goes to a file under $WORK and loops read that file, so
+# the descriptor count stays flat however many Swift files exist.
 set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || exit 70
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)" || exit 70
 RULES="L1,L2,L3,L4,L5,L6,L7,L8,L9,L10,L11,L12,L13,L14,L15"
 SWIFTPM_CACHE="${FABRIC_SWIFTPM_CACHE:-$SCRIPT_DIR/../.tools/swiftpm-cache}"
+# Build folder for the rules that run SwiftPM (L6 builds symbol graphs); FABRIC_SCRATCH_PATH keeps parallel
+# checkouts and verifiers from colliding on `.build`. It belongs to this repository only: a --root elsewhere
+# (a fixture, a copy) builds in its own `.build`, never in a folder another package or a running
+# `swift test` holds the lock of.
+SCRATCH_ARGS=()
 
+OWN_ROOT="$ROOT"
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --root) ROOT="$(cd "$2" && pwd -P)"; shift 2 ;;
+        --root) ROOT="$(cd "$2" 2>/dev/null && pwd -P)" || { echo "lint: --root $2 is not a folder" >&2; exit 64; }; shift 2 ;;
         --rules) RULES="$2"; shift 2 ;;
         *) echo "lint: unknown argument $1" >&2; exit 64 ;;
     esac
 done
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/fabric-lint.XXXXXX")"
+[[ -n "${FABRIC_SCRATCH_PATH:-}" && "$ROOT" == "$OWN_ROOT" ]] && SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/fabric-lint.XXXXXX")" || { echo "lint: internal error: cannot create a scratch folder" >&2; exit 70; }
 trap 'rm -rf "$WORK"' EXIT
 FINDINGS=0
+ERRORS=0
 # Shell glob of file names that grep_sources skips; set around one call by rules with a file-level exception.
 GREP_SKIP_NAME='\0'
+# Results of the helpers below that must not run in a subshell (a subshell would lose the error count).
+LIST=""
+CODE=""
+NOSTR=""
+SLURP=""
+
+# The script itself holds at most about a dozen descriptors at once (loop redirections, one command's output
+# and error files, the script file). A lower limit would make redirections fail in ways bash reports only as
+# a message, so it is refused up front instead of being allowed to produce a hollow "clean".
+MIN_DESCRIPTORS=24
 
 # finding RULE PATH LINE MESSAGE: prints one finding and counts it.
 finding() {
@@ -38,54 +64,138 @@ finding() {
     echo "$1 ${2#$ROOT/}:$3: $4"
 }
 
+# internal_error MESSAGE: records that the tooling failed, so the run can never end as clean.
+internal_error() {
+    ERRORS=$((ERRORS + 1))
+    echo "lint: internal error: $*" >&2
+}
+
 wants() { case ",$RULES," in *",$1,"*) return 0 ;; *) return 1 ;; esac }
 
-# Swift files below a folder of the checked root, fixtures excluded.
-swift_files() {
-    [[ -d "$ROOT/$1" ]] || return 0
-    find "$ROOT/$1" -name '*.swift' -not -path '*/Fixtures/*' | LC_ALL=C sort
+# capture_to OUT ERR OKMAX CMD...: runs CMD with standard output in OUT and standard error in ERR (or appended
+# to OUT when ERR is `merge`). Exit statuses up to OKMAX are normal (grep exits 1 for "no match"); anything
+# higher, or an OUT that was never created (the fork or the redirection failed), is an internal error.
+capture_to() {
+    local out="$1" err="$2" okmax="$3" status
+    local errfile="$err"
+    shift 3
+    [[ "$err" == merge ]] && errfile="$WORK/stderr.merge"
+    rm -f "$out" "$errfile"
+    "$@" > "$out" 2> "$errfile"
+    status=$?
+    # Redirections are applied in order, so an existing ERR file proves both were opened.
+    if [[ ! -f "$out" || ! -f "$errfile" || $status -gt $okmax ]]; then
+        internal_error "$1 exited with status $status (limit $okmax)"
+        [[ -f "$errfile" ]] && cat "$errfile" >&2
+        return 1
+    fi
+    if [[ "$err" == merge ]]; then
+        cat "$errfile" >> "$out" || { internal_error "cannot merge the output of $1"; return 1; }
+    fi
+    return 0
 }
 
-# code_of FILE: the file without comments, line numbers preserved, string literals kept.
+# capture OUT OKMAX CMD...: capture_to with standard error in a shared scratch file.
+capture() {
+    local out="$1" okmax="$2"
+    shift 2
+    capture_to "$out" "$WORK/stderr" "$okmax" "$@"
+}
+
+# grep_status ARGS...: `grep -q`; 0 found, 1 not found, 2 and the internal error counter for a grep failure.
+grep_status() {
+    local status
+    grep -q "$@" 2>/dev/null
+    status=$?
+    if [[ $status -gt 1 ]]; then
+        internal_error "grep -q $* exited with status $status"
+        return 2
+    fi
+    return $status
+}
+
+# slurp FILE: the whole file in $SLURP, without a subshell.
+slurp() {
+    SLURP=""
+    IFS= read -r -d '' SLURP < "$1"
+    [[ -f "$1" ]] || internal_error "cannot read $1"
+    return 0
+}
+
+# emit_lines FILE: prints every non-empty line of FILE as a finding (the awk based rules format their own).
+emit_lines() {
+    local line
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        FINDINGS=$((FINDINGS + 1))
+        echo "$line"
+    done < "$1"
+}
+
+# report_hits RULE FILE HITS MESSAGE: one finding per `line:text` hit of `grep -n` in HITS.
+report_hits() {
+    local hit
+    while IFS= read -r hit; do
+        [[ -z "$hit" ]] && continue
+        finding "$1" "$2" "${hit%%:*}" "$4"
+    done < "$3"
+}
+
+# grep_hits OUT REGEX FILE: the `grep -nE` hits of FILE in OUT; fails on tooling trouble.
+grep_hits() { capture "$1" 1 grep -nE -- "$2" "$3"; }
+
+# swift_list DIR: sets $LIST to a file listing the Swift files below DIR of the checked root, fixtures excluded.
+swift_list() {
+    local dir="$1" raw
+    LIST="$WORK/lists/${dir//\//_}"
+    [[ -f "$LIST" ]] && return 0
+    raw="$LIST.raw"
+    mkdir -p "$WORK/lists" || { internal_error "cannot create $WORK/lists"; return 1; }
+    if [[ -d "$ROOT/$dir" ]]; then
+        capture "$raw" 0 find "$ROOT/$dir" -name '*.swift' -not -path '*/Fixtures/*' \
+            && capture "$LIST" 0 env LC_ALL=C sort "$raw"
+    else
+        : > "$LIST" || internal_error "cannot create $LIST"
+    fi
+}
+
+# code_of FILE: sets $CODE to the file without comments, line numbers preserved, string literals kept.
 code_of() {
     local out="$WORK/code/${1#$ROOT/}"
-    if [[ ! -f "$out" ]]; then
-        mkdir -p "$(dirname "$out")"
-        awk '
-        {
-            line = $0; out = ""; i = 1; n = length(line); instr = 0
-            while (i <= n) {
-                c = substr(line, i, 1); d = substr(line, i, 2)
-                if (inblock) { if (d == "*/") { inblock = 0; i += 2 } else { i++ }; continue }
-                if (instr) {
-                    out = out c
-                    if (c == "\\") { out = out substr(line, i + 1, 1); i += 2; continue }
-                    if (c == "\"") { instr = 0 }
-                    i++; continue
-                }
-                if (d == "/*") { inblock = 1; i += 2; continue }
-                if (d == "//") { break }
-                if (c == "\"") { instr = 1 }
-                out = out c; i++
+    CODE="$out"
+    [[ -f "$out" ]] && return 0
+    mkdir -p "${out%/*}" || { internal_error "cannot create ${out%/*}"; return 1; }
+    capture "$out" 0 awk '
+    {
+        line = $0; out = ""; i = 1; n = length(line); instr = 0
+        while (i <= n) {
+            c = substr(line, i, 1); d = substr(line, i, 2)
+            if (inblock) { if (d == "*/") { inblock = 0; i += 2 } else { i++ }; continue }
+            if (instr) {
+                out = out c
+                if (c == "\\") { out = out substr(line, i + 1, 1); i += 2; continue }
+                if (c == "\"") { instr = 0 }
+                i++; continue
             }
-            print out
-        }' "$1" > "$out"
-    fi
-    echo "$out"
+            if (d == "/*") { inblock = 1; i += 2; continue }
+            if (d == "//") { break }
+            if (c == "\"") { instr = 1 }
+            out = out c; i++
+        }
+        print out
+    }' "$1"
 }
 
-# nostr_of FILE: code_of with the contents of string literals blanked, so words inside strings never match.
+# nostr_of FILE: sets $NOSTR to code_of with the contents of string literals blanked, so words inside strings
+# never match.
 nostr_of() {
     local out="$WORK/nostr/${1#$ROOT/}"
-    if [[ ! -f "$out" ]]; then
-        mkdir -p "$(dirname "$out")"
-        sed -E 's/"([^"\\]|\\.)*"/""/g' "$(code_of "$1")" > "$out"
-    fi
-    echo "$out"
+    code_of "$1" || return 1
+    NOSTR="$out"
+    [[ -f "$out" ]] && return 0
+    mkdir -p "${out%/*}" || { internal_error "cannot create ${out%/*}"; return 1; }
+    capture "$out" 0 sed -E 's/"([^"\\]|\\.)*"/""/g' "$CODE"
 }
-
-# target_of FILE: the target folder name of a file below Sources/.
-target_of() { local rel="${1#$ROOT/Sources/}"; echo "${rel%%/*}"; }
 
 # in_allowlist FILE LISTFILE: whether the repository-relative path of FILE is listed.
 in_allowlist() {
@@ -93,7 +203,8 @@ in_allowlist() {
     [[ -f "$list" ]] || return 1
     while IFS= read -r entry; do
         entry="${entry%%#*}"
-        entry="$(echo "$entry" | awk '{$1 = $1; print}')"
+        entry="${entry#"${entry%%[![:space:]]*}"}"
+        entry="${entry%"${entry##*[![:space:]]}"}"
         [[ -z "$entry" ]] && continue
         case "$entry" in
             */) [[ "$rel" == "$entry"* ]] && return 0 ;;
@@ -103,22 +214,22 @@ in_allowlist() {
     return 1
 }
 
-# grep_rule RULE REGEX MESSAGE [ALLOW...]: findings for REGEX in the code of every Sources file whose target
+# grep_sources RULE REGEX MESSAGE [ALLOW...]: findings for REGEX in the code of every Sources file whose target
 # is not named in ALLOW (exact target names).
 grep_sources() {
     local rule="$1" regex="$2" message="$3"; shift 3
-    local file target skip allowed hit
-    for file in $(swift_files Sources); do
-        case "$(basename "$file")" in $GREP_SKIP_NAME) continue ;; esac
-        target="$(target_of "$file")"
+    local file target skip allowed
+    swift_list Sources || return 0
+    while IFS= read -r file; do
+        case "${file##*/}" in $GREP_SKIP_NAME) continue ;; esac
+        target="${file#$ROOT/Sources/}"
+        target="${target%%/*}"
         skip=0
         for allowed in "$@"; do [[ "$target" == "$allowed" ]] && skip=1; done
         [[ $skip -eq 1 ]] && continue
-        while IFS= read -r hit; do
-            [[ -z "$hit" ]] && continue
-            finding "$rule" "$file" "${hit%%:*}" "$message"
-        done < <(grep -nE -- "$regex" "$(nostr_of "$file")" || true)
-    done
+        nostr_of "$file" || continue
+        grep_hits "$WORK/hits.sources" "$regex" "$NOSTR" && report_hits "$rule" "$file" "$WORK/hits.sources" "$message"
+    done < "$LIST"
 }
 
 # Frameworks BB 1.1 allows a target to import besides its direct dependencies (Foundation everywhere but the
@@ -146,33 +257,44 @@ frameworks_of() {
     esac
 }
 
+
 rule_L1() {
     [[ -d "$ROOT/Sources" ]] || return 0
-    local pkg dir target allowed file module line
-    pkg="$(swift package --package-path "$ROOT" --cache-path "$SWIFTPM_CACHE" dump-package 2>"$WORK/dump.err")" || {
-        finding L1 "$ROOT/Package.swift" 1 "swift package dump-package failed: $(head -c 300 "$WORK/dump.err")"
+    local dir target file frameworks deps allowed lineno module
+    capture_to "$WORK/pkg.json" "$WORK/dump.err" 0 swift package --package-path "$ROOT" --cache-path "$SWIFTPM_CACHE" ${SCRATCH_ARGS[@]+"${SCRATCH_ARGS[@]}"} dump-package || {
+        slurp "$WORK/dump.err"
+        finding L1 "$ROOT/Package.swift" 1 "swift package dump-package failed: ${SLURP:0:300}"
         return 0
     }
     for dir in "$ROOT"/Sources/*/; do
-        target="$(basename "$dir")"
-        allowed=" $(jq -r --arg t "$target" '.targets[] | select(.name == $t) | .dependencies[] | (.byName // .target // .product)[0]' <<<"$pkg" | tr '\n' ' ') $target $(frameworks_of "$target") Swift _Concurrency "
-        for file in $(swift_files "Sources/$target"); do
-            while IFS= read -r line; do
-                [[ -z "$line" ]] && continue
-                module="$(echo "${line#*:}" | sed -E 's/^[[:space:]]*(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*((public|package|internal|fileprivate|private)[[:space:]]+)?import[[:space:]]+((struct|class|enum|protocol|typealias|func|var|let)[[:space:]]+)?([A-Za-z0-9_]+).*/\7/')"
+        dir="${dir%/}"
+        target="${dir##*/}"
+        capture "$WORK/deps" 0 jq -r --arg t "$target" '[.targets[] | select(.name == $t) | .dependencies[] | (.byName // .target // .product)[0]] | join(" ")' "$WORK/pkg.json" || continue
+        read -r deps < "$WORK/deps"
+        frameworks="$(frameworks_of "$target")" || { internal_error "frameworks_of $target failed"; continue; }
+        allowed=" $deps $target $frameworks Swift _Concurrency "
+        swift_list "Sources/$target" || continue
+        while IFS= read -r file; do
+            code_of "$file" || continue
+            capture "$WORK/hits.imports" 1 grep -nE '^[[:space:]]*(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*((public|package|internal|fileprivate|private)[[:space:]]+)?import[[:space:]]+[A-Za-z]' "$CODE" || continue
+            capture "$WORK/modules" 0 sed -E 's/^([0-9]+):[[:space:]]*(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*((public|package|internal|fileprivate|private)[[:space:]]+)?import[[:space:]]+((struct|class|enum|protocol|typealias|func|var|let)[[:space:]]+)?([A-Za-z0-9_]+).*/\1 \8/' "$WORK/hits.imports" || continue
+            while read -r lineno module; do
+                [[ -z "$module" ]] && continue
                 case "$allowed" in
                     *" $module "*) ;;
-                    *) finding L1 "$file" "${line%%:*}" "$target imports $module, which is neither a direct dependency nor an allowed framework" ;;
+                    *) finding L1 "$file" "$lineno" "$target imports $module, which is neither a direct dependency nor an allowed framework" ;;
                 esac
                 case "$target:$module" in
                     FabricTestHarness:Testing | FabricTestDoubles:Testing)
-                        finding L1 "$file" "${line%%:*}" "test-support target $target imports Testing" ;;
+                        finding L1 "$file" "$lineno" "test-support target $target imports Testing" ;;
                 esac
-            done < <(grep -nE '^[[:space:]]*(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*((public|package|internal|fileprivate|private)[[:space:]]+)?import[[:space:]]+[A-Za-z]' "$(code_of "$file")" || true)
-        done
+            done < "$WORK/modules"
+        done < "$LIST"
     done
 }
 
+# Files outside Sources that also hold `unsafe` (BB 1.6 lists only Sources files; test targets are compiled with
+# `.strictMemorySafety()` too, so a test needs an entry here as well).
 ISLAND_FILES="
 Sources/FabricSQLite/
 Sources/FabricStore/Isolation/StoreExecutors.swift
@@ -182,29 +304,35 @@ Sources/FabricAccount/Keychain/KeychainCalls.swift
 Sources/FabricAccount/Platform/HostIdentity.swift
 Sources/FabricTextLayout/CoreTextBridge.swift
 Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift
+Tests/FabricCoreTests/SpillStreamTests.swift
 "
 
 rule_L2() {
-    local file rel island ok hit
-    for file in $(swift_files Sources); do
-        rel="${file#$ROOT/}"
-        ok=0
-        for island in $ISLAND_FILES; do
-            case "$island" in */) [[ "$rel" == "$island"* ]] && ok=1 ;; *) [[ "$rel" == "$island" ]] && ok=1 ;; esac
-        done
-        [[ $ok -eq 1 ]] && continue
-        while IFS= read -r hit; do
-            [[ -z "$hit" ]] && continue
-            finding L2 "$file" "${hit%%:*}" "the unsafe keyword outside the island files of BB 1.6"
-        done < <(grep -nE '(^|[^A-Za-z0-9_])unsafe([^A-Za-z0-9_]|$)' "$(nostr_of "$file")" | grep -vE 'unsafeFlags' || true)
+    local folder file rel island ok
+    for folder in Sources Tests; do
+        swift_list "$folder" || continue
+        while IFS= read -r file; do
+            rel="${file#$ROOT/}"
+            ok=0
+            for island in $ISLAND_FILES; do
+                case "$island" in */) [[ "$rel" == "$island"* ]] && ok=1 ;; *) [[ "$rel" == "$island" ]] && ok=1 ;; esac
+            done
+            [[ $ok -eq 1 ]] && continue
+            nostr_of "$file" || continue
+            grep_hits "$WORK/hits.unsafe" '(^|[^A-Za-z0-9_])unsafe([^A-Za-z0-9_]|$)' "$NOSTR" || continue
+            capture "$WORK/hits.unsafe.kept" 1 grep -vE 'unsafeFlags' "$WORK/hits.unsafe" || continue
+            report_hits L2 "$file" "$WORK/hits.unsafe.kept" "the unsafe keyword outside the island files of BB 1.6"
+        done < "$LIST"
     done
 }
 
 rule_L3() {
     local file
-    for file in $(swift_files Sources); do
+    swift_list Sources || return 0
+    while IFS= read -r file; do
         case "$file" in */Repositories/* | */Credentials/* | */Capabilities/* | */CryptoState/*) ;; *) continue ;; esac
-        awk -v rule=L3 -v file="$file" -v root="$ROOT/" '
+        code_of "$file" || continue
+        capture "$WORK/l3.out" 0 awk -v rule=L3 -v file="$file" -v root="$ROOT/" '
         function check(sig, startLine,    r, f) {
             if (sig !~ /->/) return
             r = sig; sub(/^.*->/, "", r); sub(/\{.*$/, "", r); sub(/[[:space:]]+where[[:space:]].*$/, "", r)
@@ -221,13 +349,12 @@ rule_L3() {
                 depth += gsub(/\(/, "(") - gsub(/\)/, ")")
                 if (depth <= 0) { check(sig, startLine); collecting = 0 }
             }
-        }' "$(code_of "$file")" > "$WORK/l3.out"
-        while IFS= read -r line; do [[ -n "$line" ]] && { FINDINGS=$((FINDINGS + 1)); echo "$line"; }; done < "$WORK/l3.out"
-    done
+        }' "$CODE" && emit_lines "$WORK/l3.out"
+    done < "$LIST"
 }
 
 rule_L4() {
-    grep_sources L4 '(^|[^A-Za-z0-9_.])(print|debugPrint|NSLog|os_log)\(' "forbidden logging call, use os.Logger through Log (BB 7)"
+    grep_sources L4 '(^|[^A-Za-z0-9_.])((Swift|Foundation|os)\.)?(print|debugPrint|NSLog|os_log)\(' "forbidden logging call, use os.Logger through Log (BB 7)"
     GREP_SKIP_NAME='LogExport*.swift'
     grep_sources L4 '(^|[^A-Za-z0-9_])Date\(\)|(^|[^A-Za-z0-9_])Date\.now' "wall-clock Date outside FabricPresentation, FabricUI and log export (Law 14)" FabricPresentation FabricUI
     GREP_SKIP_NAME='\0'
@@ -236,51 +363,61 @@ rule_L4() {
 }
 
 rule_L5() {
-    local file hit
-    for file in $(swift_files Sources); do
-        while IFS= read -r hit; do
-            [[ -z "$hit" ]] && continue
-            in_allowlist "$file" reveal-allowlist.txt || finding L5 "$file" "${hit%%:*}" "reveal or withSecretBytes call outside scripts/reveal-allowlist.txt (BB 7.3)"
-        done < <(grep -nE '(^|[^A-Za-z0-9_])(reveal[A-Za-z]*|withSecretBytes)[[:space:]]*(\(|\{)' "$(nostr_of "$file")" | grep -vE 'func[[:space:]]+(reveal[A-Za-z]*|withSecretBytes)' || true)
-        while IFS= read -r hit; do
-            [[ -z "$hit" ]] && continue
-            in_allowlist "$file" consent-allowlist.txt || finding L5 "$file" "${hit%%:*}" "DestructiveConsent constructed outside scripts/consent-allowlist.txt (BB 5.4)"
-        done < <(grep -nE 'DestructiveConsent\(' "$(nostr_of "$file")" || true)
-    done
+    local file reveal=0 consent=0
+    swift_list Sources || return 0
+    while IFS= read -r file; do
+        nostr_of "$file" || continue
+        in_allowlist "$file" reveal-allowlist.txt && reveal=1 || reveal=0
+        in_allowlist "$file" consent-allowlist.txt && consent=1 || consent=0
+        if [[ $reveal -eq 0 ]]; then
+            grep_hits "$WORK/hits.reveal" '(^|[^A-Za-z0-9_])(reveal[A-Za-z]*|withSecretBytes)[[:space:]]*(\(|\{)' "$NOSTR" \
+                && capture "$WORK/hits.reveal.kept" 1 grep -vE 'func[[:space:]]+(reveal[A-Za-z]*|withSecretBytes)' "$WORK/hits.reveal" \
+                && report_hits L5 "$file" "$WORK/hits.reveal.kept" "reveal or withSecretBytes call outside scripts/reveal-allowlist.txt (BB 7.3)"
+        fi
+        if [[ $consent -eq 0 ]]; then
+            grep_hits "$WORK/hits.consent" 'DestructiveConsent\(' "$NOSTR" \
+                && report_hits L5 "$file" "$WORK/hits.consent" "DestructiveConsent constructed outside scripts/consent-allowlist.txt (BB 5.4)"
+        fi
+    done < "$LIST"
 }
 
-rule_L6() {
-    [[ -d "$ROOT/Sources" ]] || return 0
-    local out written graphs
-    out="$(swift package --package-path "$ROOT" --cache-path "$SWIFTPM_CACHE" dump-symbol-graph --minimum-access-level private --skip-synthesized-members 2>&1)" || {
-        finding L6 "$ROOT/Package.swift" 1 "swift package dump-symbol-graph failed: $(echo "$out" | tail -n 3 | head -c 400)"
-        return 0
-    }
-    written="$(echo "$out" | sed -n 's/^Files written to //p' | tail -n 1)"
-    [[ -d "$written" ]] || { finding L6 "$ROOT/Package.swift" 1 "dump-symbol-graph wrote no symbol graph"; return 0; }
-    cat > "$WORK/l6.jq" <<'JQ'
-def key($path; $uri; $pos): ($path | join(".")) + "|" + $uri + "|" + ($pos.line | tostring) + ":" + ($pos.character | tostring);
+# jq program of rule L6: symbols of the module's own sources without a doc comment, as `file<TAB>line<TAB>path`.
+L6_JQ='def key($path; $uri; $pos): ($path | join(".")) + "|" + $uri + "|" + ($pos.line | tostring) + ":" + ($pos.character | tostring);
 .symbols as $all
 | ($all | map(select(.location != null) | {key: key(.pathComponents; .location.uri; .location.position), value: true}) | from_entries) as $at
 | $all[]
 | select(.location != null and (.location.uri | startswith($prefix)) and .docComment == null)
 | select((.kind.identifier == "swift.init" and ($at[key(.pathComponents[:-1]; .location.uri; .location.position)] // false)) | not)
-| "\(.location.uri | ltrimstr("file://"))\t\(.location.position.line + 1)\t\(.pathComponents | join("."))"
-JQ
-    local file line text
-    for graphs in "$written"/*.symbols.json; do
-        [[ -f "$graphs" ]] || continue
+| "\(.location.uri | ltrimstr("file://"))\t\(.location.position.line + 1)\t\(.pathComponents | join("."))"'
+
+rule_L6() {
+    [[ -d "$ROOT/Sources" ]] || return 0
+    local written graph file line text
+    capture_to "$WORK/symbols.out" merge 0 swift package --package-path "$ROOT" --cache-path "$SWIFTPM_CACHE" ${SCRATCH_ARGS[@]+"${SCRATCH_ARGS[@]}"} dump-symbol-graph --minimum-access-level private --skip-synthesized-members || {
+        capture "$WORK/symbols.tail" 0 tail -n 3 "$WORK/symbols.out" && slurp "$WORK/symbols.tail"
+        finding L6 "$ROOT/Package.swift" 1 "swift package dump-symbol-graph failed: ${SLURP:0:400}"
+        return 0
+    }
+    capture "$WORK/symbols.written" 0 sed -n 's/^Files written to //p' "$WORK/symbols.out" || return 0
+    written=""
+    while IFS= read -r line; do written="$line"; done < "$WORK/symbols.written"
+    [[ -d "$written" ]] || { finding L6 "$ROOT/Package.swift" 1 "dump-symbol-graph wrote no symbol graph"; return 0; }
+    for graph in "$written"/*.symbols.json; do
+        [[ -f "$graph" ]] || continue
+        capture "$WORK/symbols.hits" 0 jq -r --arg prefix "file://$ROOT/Sources/" "$L6_JQ" "$graph" || continue
         while IFS=$'\t' read -r file line text; do
             [[ -z "$file" ]] && continue
             finding L6 "$file" "$line" "$text has no doc comment"
-        done < <(jq -r --arg prefix "file://$ROOT/Sources/" -f "$WORK/l6.jq" "$graphs")
+        done < "$WORK/symbols.hits"
     done
 }
 
 rule_L7() {
     local file
-    for file in $(swift_files Sources); do
-        awk -v rule=L7 -v file="$file" -v root="$ROOT/" -v allow="$ROOT/scripts/concurrent-allowlist.txt" '
+    swift_list Sources || return 0
+    while IFS= read -r file; do
+        code_of "$file" || continue
+        capture "$WORK/l7.out" 0 awk -v rule=L7 -v file="$file" -v root="$ROOT/" -v allow="$ROOT/scripts/concurrent-allowlist.txt" '
         BEGIN {
             while ((getline entry < allow) > 0) {
                 sub(/#.*/, "", entry)
@@ -306,33 +443,52 @@ rule_L7() {
                 if ((f ":" name) in listed) continue
                 printf "%s %s:%d: async function %s must be @concurrent or listed in scripts/concurrent-allowlist.txt with a reason\n", rule, f, i, name
             }
-        }' "$(code_of "$file")" > "$WORK/l7.out"
-        while IFS= read -r line; do [[ -n "$line" ]] && { FINDINGS=$((FINDINGS + 1)); echo "$line"; }; done < "$WORK/l7.out"
-    done
+        }' "$CODE" && emit_lines "$WORK/l7.out"
+    done < "$LIST"
 }
 
 rule_L8() {
-    local file hit
-    for file in $(swift_files Sources); do
+    local file
+    swift_list Sources || return 0
+    while IFS= read -r file; do
         in_allowlist "$file" task-roots.txt && continue
-        while IFS= read -r hit; do
-            [[ -z "$hit" ]] && continue
-            finding L8 "$file" "${hit%%:*}" "Task root outside scripts/task-roots.txt (BB 6.4)"
-        done < <(grep -nE '(^|[^A-Za-z0-9_.])Task(<[^>{]*>)?(\([^)]*\))?[[:space:]]*\{|Task\.detached' "$(nostr_of "$file")" || true)
-    done
+        nostr_of "$file" || continue
+        grep_hits "$WORK/hits.task" '(^|[^A-Za-z0-9_.])Task(<[^>{]*>)?(\([^)]*\))?[[:space:]]*\{|Task\.detached' "$NOSTR" \
+            && report_hits L8 "$file" "$WORK/hits.task" "Task root outside scripts/task-roots.txt (BB 6.4)"
+    done < "$LIST"
 }
 
 rule_L9() {
     local file
-    for file in $(swift_files Tests); do
-        awk -v rule=L9 -v file="$file" -v root="$ROOT/" '
-        function stripped(s,    out, i, c, instr) {
-            out = ""; instr = 0
-            for (i = 1; i <= length(s); i++) {
+    swift_list Tests || return 0
+    while IFS= read -r file; do
+        capture "$WORK/l9.out" 0 awk -v rule=L9 -v file="$file" -v root="$ROOT/" '
+        # The line without the contents of string literals, including multi-line ones whose state carries
+        # over to the next line. A trailing `//` comment is kept verbatim.
+        function stripped(s,    out, i, c, n) {
+            out = ""; i = 1; n = length(s)
+            while (i <= n) {
                 c = substr(s, i, 1)
-                if (instr) { if (c == "\\") { i++; continue } if (c == "\"") instr = 0; continue }
-                if (c == "\"") { instr = 1; continue }
-                out = out c
+                if (inmulti) {
+                    if (c == "\\") { i += 2 }
+                    else if (substr(s, i, 3) == "\"\"\"") { inmulti = 0; i += 3 }
+                    else { i++ }
+                    continue
+                }
+                if (substr(s, i, 3) == "\"\"\"") { inmulti = 1; i += 3; continue }
+                if (substr(s, i, 2) == "//") return out substr(s, i)
+                if (c == "\"") {
+                    i++
+                    while (i <= n) {
+                        c = substr(s, i, 1)
+                        if (c == "\\") { i += 2; continue }
+                        if (c == "\"") break
+                        i++
+                    }
+                    i++
+                    continue
+                }
+                out = out c; i++
             }
             return out
         }
@@ -344,20 +500,19 @@ rule_L9() {
             state = 0
         }
         {
-            line = $0
+            code = stripped($0)
             if (state == 0) {
-                if (line ~ /^[ \t]*@Test([ \t(]|$)/) { state = 1; testLine = NR }
+                if (code ~ /^[ \t]*@Test([ \t(]|$)/) { state = 1; testLine = NR }
                 else next
             }
             if (state == 1) {
-                if (line ~ /func[ \t]+[A-Za-z_]/) {
-                    testName = line; sub(/^.*func[ \t]+/, "", testName); sub(/[^A-Za-z0-9_].*$/, "", testName)
+                if (code ~ /func[ \t]+[A-Za-z_]/) {
+                    testName = code; sub(/^.*func[ \t]+/, "", testName); sub(/[^A-Za-z0-9_].*$/, "", testName)
                     if (testName ~ /^test/) fail("test name " testName " starts with test")
                     state = 2; depth = 0; opened = 0; ncomments = 0
                 } else { next }
             }
             if (state == 2) {
-                code = stripped(line)
                 comment = ""
                 if (match(code, /\/\//)) { comment = substr(code, RSTART); code = substr(code, 1, RSTART - 1) }
                 if (opened && comment != "" ) {
@@ -368,17 +523,21 @@ rule_L9() {
                 depth += n - m
                 if (opened && depth <= 0) finish()
             }
-        }' "$file" > "$WORK/l9.out"
-        while IFS= read -r line; do [[ -n "$line" ]] && { FINDINGS=$((FINDINGS + 1)); echo "$line"; }; done < "$WORK/l9.out"
-    done
+        }' "$file" && emit_lines "$WORK/l9.out"
+    done < "$LIST"
 }
 
 rule_L10() {
-    local hit config out
+    local config
     grep_sources L10 '@unchecked[[:space:]]+Sendable|nonisolated\(unsafe\)|DispatchQueue\.main\.sync|(^|[^A-Za-z0-9_])fatalError\(|(^|[^A-Za-z0-9_])precondition(Failure)?\(' "crash or isolation escape (BB 0.2)"
     [[ -d "$ROOT/Sources" ]] || return 0
-    config="$(swift format dump-configuration | jq -c '{version: 1, rules: (.rules | map_values(false) | .NeverForceUnwrap = true | .NeverUseForceTry = true | .NeverUseImplicitlyUnwrappedOptionals = true)}')"
-    out="$(swift format lint --strict --recursive --configuration "$config" "$ROOT/Sources" 2>&1 || true)"
+    capture "$WORK/format.config" 0 swift format dump-configuration || return 0
+    capture "$WORK/format.json" 0 jq -c '{version: 1, rules: (.rules | map_values(false) | .NeverForceUnwrap = true | .NeverUseForceTry = true | .NeverUseImplicitlyUnwrappedOptionals = true)}' "$WORK/format.config" || return 0
+    slurp "$WORK/format.json"
+    config="$SLURP"
+    # swift-format exits 1 when it has diagnostics, which is the normal way to report findings.
+    capture_to "$WORK/format.out" merge 1 swift format lint --strict --recursive --configuration "$config" "$ROOT/Sources" || return 0
+    local hit
     # The pretty-printer rules (Indentation, LineLength, ...) cannot be switched off in a configuration; only
     # the three crash rules and parse failures count here.
     while IFS= read -r hit; do
@@ -389,68 +548,83 @@ rule_L10() {
         esac
         FINDINGS=$((FINDINGS + 1))
         echo "L10 ${hit#$ROOT/}"
-    done <<<"$out"
+    done < "$WORK/format.out"
 }
 
 rule_L11() {
-    local file hit has_sql=0
-    for file in $(swift_files Sources); do
-        hit="$(grep -cE '(^|[^A-Za-z0-9_])sql:[[:space:]]*"' "$(code_of "$file")" || true)"
-        [[ "${hit:-0}" -gt 0 ]] && has_sql=1
-    done
+    local file has_sql=0 found=0 status
+    swift_list Sources || return 0
+    while IFS= read -r file; do
+        code_of "$file" || continue
+        grep_status -E '(^|[^A-Za-z0-9_])sql:[[:space:]]*"' "$CODE"
+        [[ $? -eq 0 ]] && has_sql=1
+    done < "$LIST"
     [[ $has_sql -eq 0 ]] && return 0
-    if ! find "$ROOT/Tests" -name 'StatementPlanTests.swift' -not -path '*/Fixtures/*' 2>/dev/null | grep -q .; then
-        finding L11 "$ROOT/Tests" 1 "sql: literals exist but no StatementPlanTests.swift prepares them (DC 2.2)"
+    swift_list Tests || return 0
+    while IFS= read -r file; do
+        case "$file" in */StatementPlanTests.swift) found=1 ;; esac
+    done < "$LIST"
+    [[ $found -eq 1 ]] || finding L11 "$ROOT/Tests" 1 "sql: literals exist but no StatementPlanTests.swift prepares them (DC 2.2)"
+    [[ -s "$ROOT/scripts/large-tables.txt" ]]
+    status=$?
+    if [[ $status -eq 0 ]]; then
+        grep_status -vE '^[[:space:]]*(#|$)' "$ROOT/scripts/large-tables.txt"
+        status=$?
     fi
-    if [[ ! -s "$ROOT/scripts/large-tables.txt" ]] || ! grep -qvE '^[[:space:]]*(#|$)' "$ROOT/scripts/large-tables.txt"; then
-        finding L11 "$ROOT/scripts/large-tables.txt" 1 "sql: literals exist but scripts/large-tables.txt lists no table"
-    fi
+    [[ $status -eq 0 ]] || finding L11 "$ROOT/scripts/large-tables.txt" 1 "sql: literals exist but scripts/large-tables.txt lists no table"
 }
 
 rule_L12() {
-    local file hit
-    for file in $(swift_files Sources); do
+    local file
+    swift_list Sources || return 0
+    while IFS= read -r file; do
         in_allowlist "$file" read-evidence-allowlist.txt && continue
-        while IFS= read -r hit; do
-            [[ -z "$hit" ]] && continue
-            finding L12 "$file" "${hit%%:*}" "ReadEvidence initialiser outside scripts/read-evidence-allowlist.txt (PN 1.11.3)"
-        done < <(grep -nE '(^|[^A-Za-z0-9_])ReadEvidence\(' "$(nostr_of "$file")" || true)
-    done
+        nostr_of "$file" || continue
+        grep_hits "$WORK/hits.evidence" '(^|[^A-Za-z0-9_])ReadEvidence\(' "$NOSTR" \
+            && report_hits L12 "$file" "$WORK/hits.evidence" "ReadEvidence initialiser outside scripts/read-evidence-allowlist.txt (PN 1.11.3)"
+    done < "$LIST"
 }
 
 rule_L13() {
-    local file hit declares=0
-    for file in $(swift_files Sources); do
-        grep -qE '(^|[^A-Za-z0-9_])mayPark([^A-Za-z0-9_]|$)' "$(code_of "$file")" && declares=1
-    done
+    local file declares=0 status
+    swift_list Sources || return 0
+    while IFS= read -r file; do
+        code_of "$file" || continue
+        grep_status -E '(^|[^A-Za-z0-9_])mayPark([^A-Za-z0-9_]|$)' "$CODE"
+        [[ $? -eq 0 ]] && declares=1
+    done < "$LIST"
     [[ $declares -eq 0 ]] && return 0
-    for file in $(swift_files Tests/FabricRuntimeTests); do
-        grep -qE 'mayPark' "$(code_of "$file")" && grep -qE 'automatic' "$(code_of "$file")" && return 0
-    done
+    swift_list Tests/FabricRuntimeTests || return 0
+    while IFS= read -r file; do
+        code_of "$file" || continue
+        grep_status -E 'mayPark' "$CODE"
+        status=$?
+        [[ $status -eq 0 ]] && { grep_status -E 'automatic' "$CODE" && return 0; }
+    done < "$LIST"
     finding L13 "$ROOT/Tests/FabricRuntimeTests" 1 "userParking .mayPark exists but FabricRuntimeTests has no registration check against LaneClass.automatic (BB 4.3)"
 }
 
 rule_L14() {
-    local file hit
-    for file in $(swift_files Sources); do
-        case "$file" in */MediaLocator.swift) ;; *)
-            while IFS= read -r hit; do
-                [[ -z "$hit" ]] && continue
-                finding L14 "$file" "${hit%%:*}" "_matrix/media outside MediaLocator.swift (ES1)"
-            done < <(grep -nF '_matrix/media' "$(code_of "$file")" || true) ;;
+    local file
+    swift_list Sources || return 0
+    while IFS= read -r file; do
+        code_of "$file" || continue
+        case "$file" in
+            */MediaLocator.swift) ;;
+            *)
+                grep_hits "$WORK/hits.media" '_matrix/media' "$CODE" \
+                    && report_hits L14 "$file" "$WORK/hits.media" "_matrix/media outside MediaLocator.swift (ES1)" ;;
         esac
-        while IFS= read -r hit; do
-            [[ -z "$hit" ]] && continue
-            finding L14 "$file" "${hit%%:*}" "access_token= in a URL (ES2)"
-        done < <(grep -nF 'access_token=' "$(code_of "$file")" || true)
-        while IFS= read -r hit; do
-            [[ -z "$hit" ]] && continue
-            finding L14 "$file" "${hit%%:*}" "WebKit is not used (ES3)"
-        done < <(grep -nE '(^|[^A-Za-z0-9_])(WebKit|WKWebView)([^A-Za-z0-9_]|$)' "$(code_of "$file")" || true)
-    done
-    for file in $(swift_files Sources/FabricUI); do
-        grep -qE 'import[[:space:]]+SwiftUI' "$(code_of "$file")" || continue
-        awk -v rule=L14 -v file="$file" -v root="$ROOT/" '
+        grep_hits "$WORK/hits.token" 'access_token=' "$CODE" \
+            && report_hits L14 "$file" "$WORK/hits.token" "access_token= in a URL (ES2)"
+        grep_hits "$WORK/hits.webkit" '(^|[^A-Za-z0-9_])(WebKit|WKWebView)([^A-Za-z0-9_]|$)' "$CODE" \
+            && report_hits L14 "$file" "$WORK/hits.webkit" "WebKit is not used (ES3)"
+    done < "$LIST"
+    swift_list Sources/FabricUI || return 0
+    while IFS= read -r file; do
+        code_of "$file" || continue
+        grep_status -E 'import[[:space:]]+SwiftUI' "$CODE" || continue
+        capture "$WORK/l14.out" 0 awk -v rule=L14 -v file="$file" -v root="$ROOT/" '
         function indent(s) { match(s, /^[ \t]*/); return RLENGTH }
         { lines[NR] = $0 }
         END {
@@ -467,27 +641,48 @@ rule_L14() {
                 f = file; sub(root, "", f)
                 printf "%s %s:%d: SwiftUI control without a text label or accessibilityLabel (ES4)\n", rule, f, i
             }
-        }' "$(code_of "$file")" > "$WORK/l14.out"
-        while IFS= read -r hit; do [[ -n "$hit" ]] && { FINDINGS=$((FINDINGS + 1)); echo "$hit"; }; done < "$WORK/l14.out"
-    done
+        }' "$CODE" && emit_lines "$WORK/l14.out"
+    done < "$LIST"
 }
 
 rule_L15() {
-    local dir="$ROOT/Sources/Fabric" template="$ROOT/scripts/templates/main.swift" entries
+    local dir="$ROOT/Sources/Fabric" template="$ROOT/scripts/templates/main.swift" entries="" path status
     [[ -d "$dir" ]] || { finding L15 "$dir" 1 "Sources/Fabric does not exist"; return 0; }
-    entries="$(cd "$dir" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ')"
+    capture "$WORK/l15.raw" 0 find "$dir" -mindepth 1 && capture "$WORK/l15.list" 0 env LC_ALL=C sort "$WORK/l15.raw" || return 0
+    while IFS= read -r path; do entries="$entries./${path#$dir/} "; done < "$WORK/l15.list"
     [[ "$entries" == "./main.swift " ]] || finding L15 "$dir" 1 "Sources/Fabric must contain exactly main.swift, found: $entries"
     if [[ ! -f "$template" ]]; then
         finding L15 "$template" 1 "the dispatch template is missing"
-    elif [[ ! -f "$dir/main.swift" ]] || ! cmp -s "$template" "$dir/main.swift"; then
+    elif [[ ! -f "$dir/main.swift" ]]; then
         finding L15 "$dir/main.swift" 1 "differs from scripts/templates/main.swift (BB G8, 1.4.1)"
+    else
+        cmp -s "$template" "$dir/main.swift"
+        status=$?
+        case $status in
+            0) ;;
+            1) finding L15 "$dir/main.swift" 1 "differs from scripts/templates/main.swift (BB G8, 1.4.1)" ;;
+            *) internal_error "cmp exited with status $status" ;;
+        esac
     fi
 }
 
-for rule in L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 L15; do
-    wants "$rule" && "rule_$rule"
-done
+DESCRIPTOR_LIMIT="$(ulimit -n)" || internal_error "cannot read the descriptor limit"
+case "$DESCRIPTOR_LIMIT" in
+    unlimited) ;;
+    *[!0-9]* | "") internal_error "unreadable descriptor limit: $DESCRIPTOR_LIMIT" ;;
+    *) [[ $DESCRIPTOR_LIMIT -ge $MIN_DESCRIPTORS ]] || internal_error "ulimit -n is $DESCRIPTOR_LIMIT, lint needs at least $MIN_DESCRIPTORS" ;;
+esac
 
+if [[ $ERRORS -eq 0 ]]; then
+    for rule in L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 L15; do
+        wants "$rule" && "rule_$rule"
+    done
+fi
+
+if [[ $ERRORS -gt 0 ]]; then
+    echo "lint: $ERRORS internal error(s); the run proves nothing" >&2
+    exit 70
+fi
 if [[ $FINDINGS -gt 0 ]]; then
     echo "lint: $FINDINGS finding(s)" >&2
     exit 1

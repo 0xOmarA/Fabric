@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # The one entry point for Fabric's test suites (ES 1.13.6, BB 1.5).
 #
-# Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [-- extra swift test arguments]
+# Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [-- extra swift test arguments]
+#
+#   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
+#                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
+#                       FABRIC_SCRATCH_PATH environment value does the same, the option wins
 #
 # Suites that run under `swift test` (a test target or name filter each, see `run_suite`):
 #   unit         every library's tests plus the tooling tests
@@ -24,7 +28,8 @@
 #   gui-automation scripts/gui-automation.sh
 #   gui-notify     scripts/gui-automation.sh gui-notify
 #
-# Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_MAX_SERVERS, FABRIC_KEEP_RUN_DIRS=1.
+# Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_MAX_SERVERS, FABRIC_KEEP_RUN_DIRS=1,
+# FABRIC_SCRATCH_PATH.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -40,15 +45,31 @@ SUITE="${1:-}"
 shift
 COVERAGE=0
 OPT_IN=0
+SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 EXTRA=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --coverage) COVERAGE=1; shift ;;
         --opt-in) OPT_IN=1; shift ;;
+        --scratch-path)
+            [[ $# -ge 2 ]] || fail "--scratch-path needs a folder"
+            SCRATCH_PATH="$2"; shift 2 ;;
         --) shift; EXTRA=("$@"); break ;;
         *) fail "unknown argument $1" ;;
     esac
 done
+
+# The build folder is an option of `swift build` and `swift test` alike, but `swift build` never sees EXTRA, so
+# a copy there would split one run across two folders.
+for argument in ${EXTRA[@]+"${EXTRA[@]}"}; do
+    case "$argument" in
+        --scratch-path | --scratch-path=*) fail "pass --scratch-path before the -- separator, not after it" ;;
+    esac
+done
+if [[ -n "$SCRATCH_PATH" ]]; then
+    case "$SCRATCH_PATH" in /*) ;; *) SCRATCH_PATH="$PWD/$SCRATCH_PATH" ;; esac
+    export FABRIC_SCRATCH_PATH="$SCRATCH_PATH"
+fi
 
 case "$SUITE" in
     unit | integration | interop | calls | system | ui | locale | long | all | keychain | platform | gui) ;;
@@ -116,6 +137,7 @@ SWIFT_FLAGS=(--cache-path "$SWIFTPM_CACHE")
 case "$(xcode-select -p 2>/dev/null)" in
     */CommandLineTools*) SWIFT_FLAGS+=(-Xswiftc -load-plugin-library -Xswiftc "$TESTING_MACROS") ;;
 esac
+[[ -n "$SCRATCH_PATH" ]] && SWIFT_FLAGS+=(--scratch-path "$SCRATCH_PATH")
 [[ $COVERAGE -eq 1 ]] && SWIFT_FLAGS+=(--enable-code-coverage)
 
 (cd "$REPO_ROOT" && swift build --build-tests "${SWIFT_FLAGS[@]}") || fail "swift build failed"

@@ -9,8 +9,8 @@ struct UnloggableScriptTests {
         let scratch: URL
     }
 
-    /// Compiles the fixture `Wrap` module with one unloggable and one loggable type.
-    private func compileModule() throws -> WrapperModule {
+    /// Compiles the fixture `Wrap` module with one unloggable and one loggable type under a `-package-name`.
+    private func compileModule(packageName: String = "fixture") throws -> WrapperModule {
         let scratch = try Tooling.makeScratchDirectory()
         let source = """
             package struct Safe: CustomReflectable {
@@ -24,7 +24,7 @@ struct UnloggableScriptTests {
         let build = try Tooling.run(
             URL(filePath: "/usr/bin/env"),
             arguments: [
-                "swiftc", "-emit-module", "-module-name", "Wrap", "-package-name", "fixture", "-swift-version", "6",
+                "swiftc", "-emit-module", "-module-name", "Wrap", "-package-name", packageName, "-swift-version", "6",
                 "-parse-as-library", "-emit-module-path", scratch.appending(path: "Wrap.swiftmodule").path(),
                 scratch.appending(path: "Wrap.swift").path(), "-c", "-o", "/dev/null",
             ])
@@ -43,6 +43,8 @@ struct UnloggableScriptTests {
             ])
     }
 
+    /// A wrapper without a string conversion is rejected by the compiler inside a logger interpolation, which
+    /// is what the check requires.
     @Test func checkPassesWhenTheWrapperFailsToCompileInALogger() throws {
         // Arrange
         let module = try compileModule()
@@ -56,6 +58,7 @@ struct UnloggableScriptTests {
         #expect(result.standardError.contains("Wrap.Safe is unloggable"))
     }
 
+    /// A wrapper that gained `CustomStringConvertible` compiles inside a logger and must fail the check.
     @Test func checkFailsWhenAWrapperCompilesInALogger() throws {
         // Arrange
         let module = try compileModule()
@@ -70,6 +73,8 @@ struct UnloggableScriptTests {
         #expect(result.standardError.contains("Wrap.Leaky compiles inside a logger"))
     }
 
+    /// A compile error for any other reason than the missing conformance proves nothing and must fail the
+    /// check.
     @Test func checkFailsWhenTheWrapperTypeDoesNotExist() throws {
         // Arrange
         let module = try compileModule()
@@ -84,6 +89,7 @@ struct UnloggableScriptTests {
         #expect(result.standardError.contains("cannot find type 'Missing'"))
     }
 
+    /// A table row naming a module that does not exist fails the check instead of counting as unloggable.
     @Test func checkFailsWhenTheModuleCannotBeImported() throws {
         // Arrange
         let module = try compileModule()
@@ -95,5 +101,30 @@ struct UnloggableScriptTests {
         // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("NoSuchModule.Safe failed for an unexpected reason"))
+    }
+
+    /// Runs the script from a checkout folder named like a worktree or a dotted clone, with no `--package-name`.
+    ///
+    /// SwiftPM turns every character outside `[a-z0-9_]` of the lower-cased folder name into `_`, and the script
+    /// has to derive the same `-package-name` or `package` types stop being visible to its snippets.
+    @Test func checkDerivesTheSwiftPMPackageNameFromAFolderWithHyphensAndDots() throws {
+        // Arrange
+        let module = try compileModule(packageName: "verify_copy_v2")
+        defer { try? FileManager.default.removeItem(at: module.scratch) }
+        let scripts = module.scratch.appending(path: "Verify-Copy.v2/scripts", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(
+            at: Tooling.script("check-unloggable.sh"), to: scripts.appending(path: "check-unloggable.sh"))
+        let tableURL = module.scratch.appending(path: "table.txt")
+        try "Wrap Safe\n".write(to: tableURL, atomically: true, encoding: .utf8)
+
+        // Act
+        let result = try Tooling.run(
+            scripts.appending(path: "check-unloggable.sh"),
+            arguments: ["--table", tableURL.path(), "--modules-dir", module.scratch.path()])
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(result.standardError.contains("Wrap.Safe is unloggable"))
     }
 }

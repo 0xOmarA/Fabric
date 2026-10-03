@@ -29,6 +29,14 @@ enum Tooling {
         .deletingLastPathComponent()
         .appending(path: "Fixtures/lint", directoryHint: .isDirectory)
 
+    /// The environment children inherit from the test process.
+    ///
+    /// `FABRIC_SCRATCH_PATH` is dropped: when the suite runs under `scripts/test.sh --scratch-path`, the outer
+    /// `swift test` holds that build folder's lock, so a child that ran SwiftPM there would wait forever.
+    static var inheritedEnvironment: [String: String] {
+        ProcessInfo.processInfo.environment.filter { $0.key != "FABRIC_SCRATCH_PATH" }
+    }
+
     /// A repository script by file name.
     static func script(_ name: String) -> URL {
         repositoryRoot.appending(path: "scripts/\(name)")
@@ -56,7 +64,7 @@ enum Tooling {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
-        process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+        process.environment = inheritedEnvironment.merging(environment) { _, new in new }
         process.currentDirectoryURL = currentDirectory
         let output = try FileHandle(forWritingTo: outputURL)
         let error = try FileHandle(forWritingTo: errorURL)
@@ -81,7 +89,8 @@ enum Tooling {
         return url
     }
 
-    /// Copies a fixture root into a fresh scratch folder so a tool's build products never land in the repository.
+    /// Copies a fixture root into a fresh scratch folder so a tool's build products never land in the
+    /// repository.
     static func copyToScratch(_ source: URL) throws -> URL {
         let target = try makeScratchDirectory().appending(path: "root", directoryHint: .isDirectory)
         try FileManager.default.copyItem(at: source, to: target)
