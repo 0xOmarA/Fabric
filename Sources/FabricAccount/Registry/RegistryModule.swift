@@ -1,0 +1,63 @@
+package import FabricStore
+
+/// FabricAccount's schema module of `registry.sqlite` (EI 1.5, backbone 3.1): one row per account with its
+/// lifecycle stage, and the server logouts still owed after a local wipe (EI 1.11).
+///
+/// The registry is multi-writer and not fenced: the app and the agent both write it, each transition guarded by
+/// `WHERE stage_seq = expected`. It evolves additively only (backbone 3.8): a later build adds tables, columns
+/// with a `DEFAULT` that encodes an enum case, and stage codes; it never renames, drops or repurposes. Readers
+/// decode an unknown stage as `AccountStage.unknown`, never as corruption, so an old agent that outlives an
+/// update sees "not loadable by this build" (`agentOutdated`). PN's `device_preference` module lives in the same
+/// file. `minWriterBuild` is raised only if an older writer's rows would be wrong.
+package enum RegistryModule: SchemaModule {
+    /// `registry`.
+    package static let id = SchemaModuleID.accountRegistry
+    /// Version 1.
+    package static let currentVersion = SchemaVersion.first
+    /// Every build reads version 1.
+    package static let minReaderBuild = BuildFloor.anyBuild
+    /// Every build writes version 1.
+    package static let minWriterBuild = BuildFloor.anyBuild
+    /// The tables of EI 1.5 for `registry.sqlite`.
+    package static let creation: [StaticString] = [
+        """
+        CREATE TABLE account (
+          account_key    TEXT    PRIMARY KEY,    -- AccountKey (backbone 3.1)
+          user_id        TEXT    NOT NULL,
+          device_id      TEXT    NOT NULL,
+          homeserver     TEXT    NOT NULL,       -- validated base URL
+          stage          INTEGER NOT NULL,       -- AccountStage code (EI 1.8)
+          stage_detail   BLOB,                   -- encoded payload of the stage case
+          stage_seq      INTEGER NOT NULL,       -- +1 per transition; every UPDATE is WHERE stage_seq = expected
+          ordinal        INTEGER NOT NULL        -- display order
+        ) STRICT
+        """,
+        """
+        CREATE TABLE pending_server_logout (
+          account_key    TEXT    PRIMARY KEY,
+          homeserver     TEXT    NOT NULL,
+          auth_api       INTEGER NOT NULL,
+          attempts       INTEGER NOT NULL,
+          last_failure   TEXT                    -- FailureClass case name
+        ) STRICT
+        """,
+    ]
+    /// No steps yet.
+    package static let steps: [MigrationStep] = []
+}
+
+/// The registry module's identifier, declared with the module.
+extension SchemaModuleID {
+    /// FabricAccount's tables of `registry.sqlite` (EI 1.5).
+    package static let accountRegistry = SchemaModuleID("registry")
+}
+
+/// The registry's module set, declared with the module.
+extension SchemaModuleSet {
+    /// The modules of `registry.sqlite` this target knows (PN adds `device_preference` in its composition).
+    package static var registry: SchemaModuleSet {
+        get throws(SchemaModuleSetError) {
+            try SchemaModuleSet([RegistryModule.self])
+        }
+    }
+}
