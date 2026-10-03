@@ -376,7 +376,7 @@ rule_L5() {
                 && report_hits L5 "$file" "$WORK/hits.reveal.kept" "reveal or withSecretBytes call outside scripts/reveal-allowlist.txt (BB 7.3)"
         fi
         if [[ $consent -eq 0 ]]; then
-            grep_hits "$WORK/hits.consent" 'DestructiveConsent\(' "$NOSTR" \
+            grep_hits "$WORK/hits.consent" 'DestructiveConsent[[:space:]]*(\.[[:space:]]*init)?[[:space:]]*\(|\.[[:space:]]*init[[:space:]]*\([[:space:]]*confirming:' "$NOSTR" \
                 && report_hits L5 "$file" "$WORK/hits.consent" "DestructiveConsent constructed outside scripts/consent-allowlist.txt (BB 5.4)"
         fi
     done < "$LIST"
@@ -581,7 +581,7 @@ rule_L12() {
     while IFS= read -r file; do
         in_allowlist "$file" read-evidence-allowlist.txt && continue
         nostr_of "$file" || continue
-        grep_hits "$WORK/hits.evidence" '(^|[^A-Za-z0-9_])ReadEvidence\(' "$NOSTR" \
+        grep_hits "$WORK/hits.evidence" '(^|[^A-Za-z0-9_])ReadEvidence[[:space:]]*(\.[[:space:]]*init)?[[:space:]]*\(|\.[[:space:]]*init[[:space:]]*\([[:space:]]*(seen|userAction):' "$NOSTR" \
             && report_hits L12 "$file" "$WORK/hits.evidence" "ReadEvidence initialiser outside scripts/read-evidence-allowlist.txt (PN 1.11.3)"
     done < "$LIST"
 }
