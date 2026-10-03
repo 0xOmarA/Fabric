@@ -25,6 +25,27 @@ package enum IntentRecords {
         return .found(try envelope(plaintext).source)
     }
 
+    /// The decoded payload of an intent of `Kind` in a snapshot (repositories render queued items from it).
+    package static func payload<Kind: IntentKind>(
+        of id: IntentID, as kind: Kind.Type, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> IntentPayloadLookup<Kind.Payload> {
+        guard let loaded = try load(id, in: snapshot) else {
+            return .noRow
+        }
+        guard loaded.header.kind == Kind.id else {
+            return .otherKind(loaded.header.kind)
+        }
+        let readable = (try? PayloadVersionRange(Kind.payloadVersions))?.reads(loaded.header.payloadVersion) ?? false
+        guard readable else {
+            return .unreadableVersion(loaded.header.payloadVersion)
+        }
+        do {
+            return .found(try Kind.decodePayload(loaded.state, version: loaded.header.payloadVersion))
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent.payload", defect: .undecodableJSON))
+        }
+    }
+
     /// The header of an intent inside a write transaction.
     package static func header(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> IntentLookup<IntentHeader>
@@ -83,6 +104,18 @@ package enum IntentLookup<Value: Sendable>: Sendable {
     init(_ value: Value?) {
         self = value.map(IntentLookup.found) ?? .noRow
     }
+}
+
+/// A typed payload read by identity.
+package enum IntentPayloadLookup<Payload: IntentPayload>: Sendable, Equatable {
+    /// The row exists and its payload decoded.
+    case found(Payload)
+    /// No row with this identity exists.
+    case noRow
+    /// The row belongs to another kind.
+    case otherKind(IntentKindID)
+    /// The row's payload version is one this build does not read (a newer build wrote it).
+    case unreadableVersion(PayloadVersion)
 }
 
 /// Lookups of equatable values compare case by case.

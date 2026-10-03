@@ -1,5 +1,6 @@
 internal import FabricCore
-internal import FabricStore
+package import FabricJSON
+package import FabricStore
 internal import os
 
 /// The intent kinds one account's runtime knows, checked at registration (backbone 4.3, lint L13).
@@ -52,6 +53,28 @@ package struct IntentKindRegistry: Sendable {
     /// The identifiers of every registered kind.
     package var registeredKinds: Set<IntentKindID> { Set(kinds.keys) }
 
+    /// Decodes a payload of a released kind and version the way the engine would, for `IntentFixtureTests`:
+    /// every released kind and version must still decode in CI (backbone 4.2, DC 5.6).
+    package func decodeFixture(kind id: IntentKindID, version: PayloadVersion, payload: [UInt8]) -> FixtureDecoding {
+        guard let registered = kinds[id] else {
+            return .unknownKind
+        }
+        guard registered.versions.reads(version) else {
+            return .unknownVersion
+        }
+        let document: JSONDocument
+        do {
+            document = try JSONDocument.parse(payload)
+        } catch {
+            return .malformed(StoredReasonText.violation("work.fixture.grammar"))
+        }
+        do {
+            return .decoded(try registered.behaviour.decodePayload(document.root, version: version).value)
+        } catch {
+            return .malformed(error)
+        }
+    }
+
     /// The registered kind with `id`, if any.
     func kind(_ id: IntentKindID) -> RegisteredKind? {
         kinds[id]
@@ -91,6 +114,18 @@ enum RowCompatibility: Sendable {
     case known(RegisteredKind, StepPlacement)
     /// Written by a build that knows more: neither run nor written; its lane and dependents wait.
     case foreign(ForeignRowReason)
+}
+
+/// The result of decoding a payload fixture.
+package enum FixtureDecoding: Sendable {
+    /// The payload decoded into the kind's payload type.
+    case decoded(any IntentPayload)
+    /// The kind is not registered.
+    case unknownKind
+    /// The version is outside the kind's readable range.
+    case unknownVersion
+    /// The bytes did not decode at that version.
+    case malformed(JSONDecodingError)
 }
 
 /// Why a row is foreign to this build.
