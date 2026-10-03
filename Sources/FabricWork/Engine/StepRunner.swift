@@ -1,0 +1,300 @@
+internal import FabricCore
+internal import FabricStore
+internal import os
+
+/// Runs one `StepPlan` against the store and the kind (backbone 4.4, DC 5.3, 5.4).
+///
+/// A local step runs inside one fenced transaction that re-reads the row and its payload, so an edit or cancel
+/// committed in between is never overwritten. A remote step reads its committed payload in a reader snapshot,
+/// waits for its readiness conditions, issues the one request outside any transaction, and records the outcome
+/// in a following transaction that again checks the row is unchanged. Failures go through
+/// `RetryPolicy.decide`; the runner never chooses a delay itself.
+struct StepRunner: Sendable {
+    /// The fenced writer, proof of ownership.
+    let writer: FencedWriter
+    /// Snapshots for remote steps and observation checks.
+    let readers: ReaderPool
+    /// Path and credential conditions.
+    let conditions: any WorkConditions
+    /// Backoff jitter.
+    let jitter: JitterSource
+    /// The context of the engine's transactions.
+    let context: WriteContextSource
+
+    /// Runs a plan to its completion.
+    func perform(_ plan: StepPlan) async -> StepCompletion {
+        do {
+            switch plan.action {
+            case .local:
+                return try await runLocal(plan)
+            case .freezeThenRemote:
+                return try await freezeThenRemote(plan)
+            case .remote(let origin):
+                return try await runRemote(plan, origin: origin)
+            case .verify:
+                return try await verifyThenRetry(plan)
+            case .checkObservation:
+                return try await checkObservation(plan)
+            case .observationDeadline:
+                return try await readBackObservation(plan)
+            }
+        } catch {
+            return await storeTrouble(error, plan: plan)
+        }
+    }
+
+    /// One local step in one guarded transaction.
+    private func runLocal(_ plan: StepPlan) async throws(StoreFailure) -> StepCompletion {
+        let kind = plan.kind
+        let step = plan.header.step
+        let applied = try await writeGuarded(plan) { loaded, txn throws(StoreFailure) in
+            let payload = try Self.payload(of: loaded, kind: kind)
+            let transition = try kind.behaviour.runLocal(step, payload, in: &txn)
+            return try IntentWrites.apply(transition, to: loaded, kind: kind, in: &txn)
+        }
+        return completion(of: applied)
+    }
+
+    /// A freezing step runs only when its request can go out at once: after the kind's readiness wait and on a
+    /// satisfied path; the remote step follows in the same task (backbone 4.4, attack R2-INTEGRITY-09).
+    private func freezeThenRemote(_ plan: StepPlan) async throws(StoreFailure) -> StepCompletion {
+        guard case .current(_, let payload) = try await readPayload(plan) else {
+            return .superseded
+        }
+        await plan.kind.behaviour.awaitReadiness(for: plan.header.step, payload)
+        guard case .satisfied = conditions.current().path else {
+            return .waitForPath(then: .runStep)
+        }
+        let frozen = try await runLocal(plan)
+        guard case .advanced(.preparedHere) = frozen,
+            case .found(let header) = try await readers.read({ snapshot throws(StoreFailure) in
+                try IntentRecords.header(of: plan.header.id, in: snapshot)
+            }).value,
+            case .remote = plan.kind.behaviour.placement(ofStep: header.step)
+        else {
+            return frozen
+        }
+        let next = StepPlan(header: header, kind: plan.kind, action: .remote(.preparedHere), localFailures: 0)
+        return try await runRemote(next, origin: .preparedHere)
+    }
+
+    /// One remote step: rebase if the committed bytes may already have been sent by someone else, otherwise
+    /// readiness, one request and its recording.
+    private func runRemote(_ plan: StepPlan, origin: RemoteOrigin) async throws(StoreFailure) -> StepCompletion {
+        let behaviour = plan.kind.behaviour
+        let step = plan.header.step
+        guard case .remote(let idempotency, let verification) = behaviour.placement(ofStep: step) else {
+            return .superseded
+        }
+        if case .possiblyAttempted = origin, case .rebaseFrom(let target) = behaviour.resumption(ofStep: step),
+            target != step
+        {
+            return try await rebase(plan, to: target)
+        }
+        guard case .current(_, let payload) = try await readPayload(plan) else {
+            return .superseded
+        }
+        await behaviour.awaitReadiness(for: step, payload)
+        let now = conditions.current()
+        guard case .satisfied = now.path else {
+            return .waitForPath(then: .runStep)
+        }
+        switch await behaviour.runRemote(step, payload, trace: plan.header.trace) {
+        case .response(let response):
+            switch verification {
+            case .response, .observation:
+                return try await record(plan, response: response, payload: payload)
+            case .readBack:
+                return try await confirmByReadBack(plan, payload: payload, epoch: now.credentials)
+            }
+        case .failure(let failure):
+            return try await handleFailure(
+                failure, plan: plan, idempotency: idempotency, epoch: now.credentials, then: .runStep)
+        }
+    }
+
+    /// A `.readBack` step's request succeeded; the effect counts only once a read-back shows it.
+    private func confirmByReadBack(_ plan: StepPlan, payload: ErasedPayload, epoch: CredentialEpoch)
+        async throws(StoreFailure) -> StepCompletion
+    {
+        switch await plan.kind.behaviour.verify(plan.header.step, payload, trace: plan.header.trace) {
+        case .present(let response):
+            return try await record(plan, response: response, payload: payload)
+        case .absent:
+            return try await handleFailure(
+                .classified(.outcomeUnknown), plan: plan, idempotency: .idempotent, epoch: epoch, then: .runStep)
+        case .indeterminate(let failure):
+            return try await handleFailure(
+                .classified(failure), plan: plan, idempotency: .idempotent, epoch: epoch, then: .runStep)
+        }
+    }
+
+    /// `verifyThenRetry`: read back first; present records, absent retries per the kind's resumption.
+    private func verifyThenRetry(_ plan: StepPlan) async throws(StoreFailure) -> StepCompletion {
+        let behaviour = plan.kind.behaviour
+        let step = plan.header.step
+        guard case .current(_, let payload) = try await readPayload(plan),
+            case .remote(let idempotency, _) = behaviour.placement(ofStep: step)
+        else {
+            return .superseded
+        }
+        let epoch = conditions.current().credentials
+        switch await behaviour.verify(step, payload, trace: plan.header.trace) {
+        case .present(let response):
+            return try await record(plan, response: response, payload: payload)
+        case .absent:
+            if case .rebaseFrom(let target) = behaviour.resumption(ofStep: step), target != step {
+                return try await rebase(plan, to: target)
+            }
+            return try await runRemote(plan, origin: .preparedHere)
+        case .indeterminate(let failure):
+            return try await handleFailure(
+                .classified(failure), plan: plan, idempotency: idempotency, epoch: epoch, then: .verifyStep)
+        }
+    }
+
+    /// Checks an awaited effect on a snapshot; `observed` is recorded in a transaction that checks the row is
+    /// still awaiting (DC 5.4; the effects are monotonic, so the snapshot's answer stays true).
+    private func checkObservation(_ plan: StepPlan) async throws(StoreFailure) -> StepCompletion {
+        let kind = plan.kind
+        let header = plan.header
+        let state = try await readers.read { snapshot throws(StoreFailure) -> ObservationCheck in
+            guard let loaded = try IntentRecords.load(header.id, in: snapshot), Self.matches(loaded.header, plan) else {
+                return .superseded
+            }
+            let payload = try Self.payload(of: loaded, kind: kind)
+            switch try kind.behaviour.isObserved(header.step, payload, in: snapshot) {
+            case .observed: return .observed
+            case .notYet: return .notYet
+            }
+        }.value
+        switch state {
+        case .superseded: return .superseded
+        case .notYet: return .notObserved
+        case .observed: return try await settle(plan, .succeeded)
+        }
+    }
+
+    /// The observation deadline passed: the kind's read-back decides (backbone 4.4).
+    private func readBackObservation(_ plan: StepPlan) async throws(StoreFailure) -> StepCompletion {
+        guard case .current(_, let payload) = try await readPayload(plan) else {
+            return .superseded
+        }
+        let epoch = conditions.current().credentials
+        switch await plan.kind.behaviour.verify(plan.header.step, payload, trace: plan.header.trace) {
+        case .present:
+            return try await settle(plan, .succeeded)
+        case .absent:
+            let id = plan.header.id
+            let lane = plan.header.lane
+            let reopened = try await writeGuarded(plan) { _, txn throws(StoreFailure) in
+                try txn.execute(IntentStateStatement.pending, id.bytes, effect: IntentWrites.visibleEffect(lane))
+                try txn.execute(WatchDeleteStatement.ofIntent, id.bytes, effect: .bookkeeping)
+                return AppliedTransition.entered(step: plan.header.step)
+            }
+            return reopened.map { _ in StepCompletion.advanced(.possiblyAttempted) } ?? .superseded
+        case .indeterminate(let failure):
+            return try await handleFailure(
+                .classified(failure), plan: plan, idempotency: .idempotent, epoch: epoch, then: .readBackObservation)
+        }
+    }
+
+    /// Moves a rebase kind back to its rebase step without sending (bookkeeping).
+    private func rebase(_ plan: StepPlan, to target: String) async throws(StoreFailure) -> StepCompletion {
+        let header = plan.header
+        let moved = try await writeGuarded(plan) { _, txn throws(StoreFailure) in
+            try txn.execute(
+                IntentAttemptStatement.record,
+                Parameters(header.attempts, FailureClass.outcomeUnknown.name.rawValue, target, header.id.bytes),
+                effect: .bookkeeping)
+            return AppliedTransition.entered(step: target)
+        }
+        Log.intents.info("intent \(header.id.description, privacy: .public) rebased to \(target, privacy: .public)")
+        return moved.map { _ in StepCompletion.advanced(.preparedHere) } ?? .superseded
+    }
+
+    /// Records a remote response in a guarded transaction; the attempt is complete, so `mustAttemptFirst`
+    /// dependents may run (C31).
+    func record(_ plan: StepPlan, response: ErasedResponse, payload: ErasedPayload) async throws(StoreFailure)
+        -> StepCompletion
+    {
+        let kind = plan.kind
+        let step = plan.header.step
+        let applied = try await writeGuarded(plan) { loaded, txn throws(StoreFailure) in
+            let transition = try kind.behaviour.record(step, response, payload, in: &txn)
+            try IntentWrites.releaseAttemptDependents(of: loaded.header.id, in: &txn)
+            return try IntentWrites.apply(transition, to: loaded, kind: kind, in: &txn)
+        }
+        return completion(of: applied)
+    }
+
+    /// The payload of the plan's row in a snapshot, unless the row changed.
+    private func readPayload(_ plan: StepPlan) async throws(StoreFailure) -> SnapshotPayload {
+        let kind = plan.kind
+        let id = plan.header.id
+        return try await readers.read { snapshot throws(StoreFailure) -> SnapshotPayload in
+            guard let loaded = try IntentRecords.load(id, in: snapshot), Self.matches(loaded.header, plan) else {
+                return .superseded
+            }
+            return .current(loaded.header, try Self.payload(of: loaded, kind: kind))
+        }.value
+    }
+
+    /// Runs `body` in a fenced transaction if the row is still what the plan saw; `nil` when it changed.
+    func writeGuarded(
+        _ plan: StepPlan,
+        _ body: @escaping @Sendable (LoadedIntent, inout WriteTransaction) throws(StoreFailure) -> AppliedTransition
+    ) async throws(StoreFailure) -> AppliedTransition? {
+        try await writer.write(.intent(plan.header.id, plan.header.trace), context: context.context()) {
+            txn throws(StoreFailure) -> AppliedTransition? in
+            guard let loaded = try IntentRecords.load(plan.header.id, in: txn), Self.matches(loaded.header, plan) else {
+                return nil
+            }
+            return try body(loaded, &txn)
+        }.value
+    }
+
+    /// The loop's view of an applied transition (`nil`: the row changed under the plan).
+    func completion(of applied: AppliedTransition?) -> StepCompletion {
+        switch applied {
+        case .none: .superseded
+        case .entered: .advanced(.preparedHere)
+        case .awaitingObservation: .awaitingObservation
+        case .settled(let outcome): .settled(outcome)
+        }
+    }
+
+    /// Whether a stored row is still the one the plan was made for: same state, step and a version this build
+    /// reads (a newer build may have advanced it in between).
+    static func matches(_ stored: IntentHeader, _ plan: StepPlan) -> Bool {
+        stored.state == plan.header.state && stored.step == plan.header.step
+            && plan.kind.versions.reads(stored.payloadVersion)
+    }
+
+    /// Decodes a loaded row's payload; a known version that does not decode is an unreadable row.
+    static func payload(of loaded: LoadedIntent, kind: RegisteredKind) throws(StoreFailure) -> ErasedPayload {
+        do {
+            return try kind.behaviour.decodePayload(loaded.state, version: loaded.header.payloadVersion)
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent.payload", defect: .undecodableJSON))
+        }
+    }
+}
+
+/// A row's payload in a snapshot.
+enum SnapshotPayload: Sendable {
+    /// The row is as planned.
+    case current(IntentHeader, ErasedPayload)
+    /// The row changed.
+    case superseded
+}
+
+/// The result of an observation check on a snapshot.
+private enum ObservationCheck: Sendable {
+    /// The effect is visible.
+    case observed
+    /// Not yet.
+    case notYet
+    /// The row changed.
+    case superseded
+}

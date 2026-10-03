@@ -1,0 +1,173 @@
+package import FabricCore
+package import FabricJSON
+package import FabricStore
+
+/// Why an intent waits for the user or for repair (backbone 4.3), persisted in `intent.park_reason`.
+package enum ParkReason: Sendable, Hashable, JSONCodable {
+    /// User-interactive authentication.
+    case interactiveAuthRequired
+    /// The trust policy blocks it (C69).
+    case blockedByPolicy
+    /// The session ended; resumes after sign-in on the same device.
+    case signedOut
+    /// The account is locked or suspended.
+    case accountRestricted
+    /// A dependency failed.
+    case dependencyFailed(IntentID)
+    /// The store cannot be written (corruption); resumes after repair.
+    case storageUnavailable
+    /// A shared-document edit must change an entry the server's current value does not let Fabric
+    /// decode (C22 forbids writing then; DC 13.2).
+    case documentNeedsAttention(SharedDocumentKey)
+
+    /// Whether the reason waits for the user, which only `.mayPark` kinds may return (lint L13).
+    package var waitsForUser: Bool {
+        switch self {
+        case .interactiveAuthRequired, .blockedByPolicy, .documentNeedsAttention: true
+        case .signedOut, .accountRestricted, .dependencyFailed, .storageUnavailable: false
+        }
+    }
+
+    /// The JSON array form stored in `park_reason`.
+    package func jsonValue() -> JSONValue {
+        switch self {
+        case .interactiveAuthRequired: ["interactiveAuthRequired"]
+        case .blockedByPolicy: ["blockedByPolicy"]
+        case .signedOut: ["signedOut"]
+        case .accountRestricted: ["accountRestricted"]
+        case .dependencyFailed(let intent): ["dependencyFailed", .string(intent.description)]
+        case .storageUnavailable: ["storageUnavailable"]
+        case .documentNeedsAttention(let document): ["documentNeedsAttention", document.jsonValue()]
+        }
+    }
+
+    /// Decodes the JSON array form.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        let parts = try json.elements()
+        guard let head = parts.first else {
+            throw StoredReasonText.violation("work.parkReason.empty")
+        }
+        let rest = Array(parts.dropFirst())
+        switch (try head.string(), rest.count) {
+        case ("interactiveAuthRequired", 0): self = .interactiveAuthRequired
+        case ("blockedByPolicy", 0): self = .blockedByPolicy
+        case ("signedOut", 0): self = .signedOut
+        case ("accountRestricted", 0): self = .accountRestricted
+        case ("dependencyFailed", 1): self = .dependencyFailed(try StoredReasonText.intentID(rest[0]))
+        case ("storageUnavailable", 0): self = .storageUnavailable
+        case ("documentNeedsAttention", 1): self = .documentNeedsAttention(try SharedDocumentKey(json: rest[0]))
+        default: throw StoredReasonText.violation("work.parkReason.unknown")
+        }
+    }
+}
+
+/// Why an intent failed for good (backbone 4.3), persisted in `intent.terminal_reason`.
+///
+/// `localFault` is the terminal reason of the `failAsLocalFault` decision of backbone 4.6 (a Fabric bug,
+/// logged at `fault`), which the frozen sketch has no case for.
+package enum TerminalReason: Sendable, Hashable, JSONCodable {
+    /// The server rejected it with this code.
+    case rejected(ErrorCode)
+    /// A best-effort kind ran out of attempts.
+    case gaveUp
+    /// The user cancelled it.
+    case cancelled
+    /// A Fabric bug stopped it (`FailureClass.localFault`).
+    case localFault
+
+    /// The JSON array form stored in `terminal_reason`.
+    package func jsonValue() -> JSONValue {
+        switch self {
+        case .rejected(let code): ["rejected", code.jsonValue()]
+        case .gaveUp: ["gaveUp"]
+        case .cancelled: ["cancelled"]
+        case .localFault: ["localFault"]
+        }
+    }
+
+    /// Decodes the JSON array form.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        let parts = try json.elements()
+        guard let head = parts.first else {
+            throw StoredReasonText.violation("work.terminalReason.empty")
+        }
+        let rest = Array(parts.dropFirst())
+        switch (try head.string(), rest.count) {
+        case ("rejected", 1): self = .rejected(try ErrorCode(json: rest[0]))
+        case ("gaveUp", 0): self = .gaveUp
+        case ("cancelled", 0): self = .cancelled
+        case ("localFault", 0): self = .localFault
+        default: throw StoredReasonText.violation("work.terminalReason.unknown")
+        }
+    }
+}
+
+/// Why a remote step's request failed, as the kind reports it (backbone 4.3 `runRemote`).
+///
+/// The failure was classified once where it happened (FabricNet, B5); the engine passes the class to
+/// `RetryPolicy.decide` and never chooses a delay itself.
+package enum RemoteFailure: Error, Sendable, Equatable {
+    /// A classified failure. `.permanent` without a code is interpreted as `M_UNKNOWN`, and `.needsUser`
+    /// without a reason parks `interactiveAuthRequired`; kinds that know more throw the cases below.
+    case classified(FailureClass)
+    /// A definitive rejection with the server's error code; the kind's `interpret` decides its meaning.
+    case rejected(ErrorCode)
+    /// The user must act before the step can proceed, with the reason the intent parks with.
+    case needsUser(ParkReason)
+}
+
+/// The lifecycle state of an intent row (`intent.state`, backbone 4.2).
+package enum IntentState: Int64, Sendable, Hashable, CaseIterable, PersistedCode {
+    /// Runnable once its lane, dependencies and retry delay allow.
+    case pending = 1
+    /// Waiting for its effect to appear in the store.
+    case awaitingObservation = 2
+    /// Waiting for the user or for repair.
+    case parked = 3
+    /// Done; kept only by kinds that keep succeeded rows for display.
+    case succeeded = 4
+    /// Failed for good; kept until the user acts.
+    case failed = 5
+    /// Cancelled.
+    case cancelled = 6
+}
+
+/// Helpers for the JSON arrays stored in reason columns.
+enum StoredReasonText {
+    /// A constraint violation with a stable rule name.
+    static func violation(_ rule: String) -> JSONDecodingError {
+        JSONDecodingError(.constraint(JSONConstraintViolation(rule: rule)))
+    }
+
+    /// An intent ID from its 32 hex digits.
+    static func intentID(_ json: JSONView) throws(JSONDecodingError) -> IntentID {
+        let digits = Array(try json.string().utf8)
+        guard digits.count == 32 else {
+            throw violation("work.intentID.length")
+        }
+        let bytes = stride(from: 0, to: 32, by: 2).compactMap { offset in
+            UInt8(String(decoding: digits[offset..<offset + 2], as: UTF8.self), radix: 16)
+        }
+        do {
+            return try IntentID(bytes: bytes)
+        } catch {
+            throw violation("work.intentID.hex")
+        }
+    }
+
+    /// The compact text of a JSON value.
+    static func text(_ value: JSONValue) -> String {
+        String(decoding: value.encoded(), as: UTF8.self)
+    }
+
+    /// Parses stored text into a value of `T`.
+    static func decode<T: JSONDecodable>(_ type: T.Type, _ text: String) throws(JSONDecodingError) -> T {
+        let document: JSONDocument
+        do {
+            document = try JSONDocument.parse(Array(text.utf8))
+        } catch {
+            throw violation("work.storedText.grammar")
+        }
+        return try T(json: document.root)
+    }
+}

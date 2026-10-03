@@ -1,0 +1,99 @@
+internal import FabricCore
+internal import FabricJSON
+package import FabricStore
+
+/// Reads of single intent rows for the engine, the control operations and other subsystems (DC and PN read an
+/// intent's `IntentSource` to tell a notification reply from a UI send, backbone 4.3).
+///
+/// Every read reports a missing row as `IntentLookup.noRow`, never as an empty value (backbone 5.5).
+package enum IntentRecords {
+    /// The header of an intent in a snapshot.
+    package static func header(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> IntentLookup<IntentHeader>
+    {
+        IntentLookup(try snapshot.query(IntentRecordQuery.byID, id.bytes).first?.header)
+    }
+
+    /// The source of an intent in a snapshot, readable whatever the row's payload version.
+    package static func source(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> IntentLookup<IntentSource>
+    {
+        guard let record = try snapshot.query(IntentRecordQuery.byID, id.bytes).first else {
+            return .noRow
+        }
+        let plaintext = try snapshot.unseal(record.payload, column: WorkModule.payloadColumn, rowKey: id.bytes)
+        return .found(try envelope(plaintext).source)
+    }
+
+    /// The header of an intent inside a write transaction.
+    package static func header(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> IntentLookup<IntentHeader>
+    {
+        IntentLookup(try txn.query(IntentRecordQuery.byID, id.bytes).first?.header)
+    }
+
+    /// The source of an intent inside a write transaction.
+    package static func source(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> IntentLookup<IntentSource>
+    {
+        guard let loaded = try load(id, in: txn) else {
+            return .noRow
+        }
+        return .found(loaded.source)
+    }
+
+    /// The record of an intent inside a write transaction, unsealed; `nil` when no row exists.
+    static func load(_ id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> LoadedIntent? {
+        guard let record = try txn.query(IntentRecordQuery.byID, id.bytes).first else {
+            return nil
+        }
+        let plaintext = try txn.unseal(record.payload, column: WorkModule.payloadColumn, rowKey: id.bytes)
+        let decoded = try envelope(plaintext)
+        return LoadedIntent(header: record.header, source: decoded.source, state: decoded.state)
+    }
+
+    /// The record of an intent in a snapshot, unsealed; `nil` when no row exists.
+    static func load(_ id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> LoadedIntent? {
+        guard let record = try snapshot.query(IntentRecordQuery.byID, id.bytes).first else {
+            return nil
+        }
+        let plaintext = try snapshot.unseal(record.payload, column: WorkModule.payloadColumn, rowKey: id.bytes)
+        let decoded = try envelope(plaintext)
+        return LoadedIntent(header: record.header, source: decoded.source, state: decoded.state)
+    }
+
+    /// The envelope of unsealed bytes; bytes that do not decode are an unreadable row.
+    private static func envelope(_ plaintext: [UInt8]) throws(StoreFailure) -> DecodedIntentEnvelope {
+        do {
+            return try IntentEnvelope.decode(plaintext)
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent.payload", defect: .undecodableJSON))
+        }
+    }
+}
+
+/// A row read by identity: found, or certainly absent.
+package enum IntentLookup<Value: Sendable>: Sendable {
+    /// The row exists.
+    case found(Value)
+    /// No row with this identity exists in the snapshot.
+    case noRow
+
+    /// Wraps the result of a query that returns at most one row.
+    init(_ value: Value?) {
+        self = value.map(IntentLookup.found) ?? .noRow
+    }
+}
+
+/// Lookups of equatable values compare case by case.
+extension IntentLookup: Equatable where Value: Equatable {}
+
+/// An intent row with its envelope unsealed.
+struct LoadedIntent: Sendable {
+    /// The header columns.
+    let header: IntentHeader
+    /// Where the intent came from.
+    let source: IntentSource
+    /// The kind's payload, still to be decoded at `header.payloadVersion`.
+    let state: JSONView
+}

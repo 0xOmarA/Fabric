@@ -1,0 +1,238 @@
+package import FabricCore
+package import FabricJSON
+package import FabricStore
+
+/// A kind of durable, resumable work, implemented by the subsystem that owns the work (backbone 4.3).
+///
+/// The engine runs a kind's steps one at a time: a local step inside a fenced transaction, a remote step as one
+/// request built only from the committed payload, outside any transaction, followed by `record` in a fenced
+/// transaction. Everything a kind needs to resume lives in its payload; nothing is in memory only.
+///
+/// Besides the requirements of backbone 4.3, a kind declares the lanes it may use (`permittedLanes`, for the
+/// L13 registration check), its payload versions with a decoder for each (attack R3-INTEGRITY-10), and
+/// optionally a readiness wait, the store changes that can satisfy an observation, and whether a step's
+/// payload may still be edited in place; those three have defaults below.
+///
+/// ```swift
+/// struct PingKind: IntentKind {
+///     static let id = IntentKindID("test.ping")
+///     static let profile = RetryProfile.userVisible
+///     static let initialStep = PingStep.send
+///     static let userParking = UserParking.never
+///     static let permittedLanes: Set<LaneKind> = [.independent]
+///     static let payloadVersions = DeclaredPayloadVersions.firstOnly
+///     func placement(of step: PingStep) -> StepPlacement { .remote(.idempotent, .response) }
+///     // lane(for:), runLocal, runRemote, record, interpret, verify, isObserved, resumption(of:)
+/// }
+/// ```
+package protocol IntentKind: Sendable {
+    /// Persisted state.
+    associatedtype Payload: IntentPayload
+    /// Steps.
+    associatedtype Step: IntentStep
+    /// Responses of remote steps (an enum when steps call different endpoints).
+    associatedtype Response: Sendable
+    /// Stable identifier.
+    static var id: IntentKindID { get }
+    /// Retry profile for the central policy.
+    static var profile: RetryProfile { get }
+    /// The first step of a new intent.
+    static var initialStep: Step { get }
+    /// Whether any step of this kind can park waiting for the user (lint L13).
+    static var userParking: UserParking { get }
+    /// Every lane kind `lane(for:)` can return; registration refuses `.mayPark` with an automatic lane, and
+    /// creating an intent whose lane is not listed is refused as a Fabric bug.
+    static var permittedLanes: Set<LaneKind> { get }
+    /// The payload versions this build reads and the one it writes.
+    static var payloadVersions: DeclaredPayloadVersions { get }
+    /// What happens to the row when the intent succeeds.
+    static var succeededRetention: SucceededRetention { get }
+    /// Decodes a payload stored at `version`, one of `payloadVersions`.
+    static func decodePayload(_ json: JSONView, version: PayloadVersion) throws(JSONDecodingError) -> Payload
+    /// Placement of each step.
+    func placement(of step: Step) -> StepPlacement
+    /// Ordering scope.
+    func lane(for payload: Payload) -> Lane
+    /// Runs a local step inside the fenced transaction.
+    func runLocal(_ step: Step, _ payload: Payload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<Step, Payload>
+    /// Performs the one request of a remote step from committed payload only.
+    func runRemote(_ step: Step, _ payload: Payload, trace: TraceID) async throws(RemoteFailure) -> Response
+    /// Records a remote response inside a fenced transaction.
+    func record(_ step: Step, _ response: Response, _ payload: Payload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<Step, Payload>
+    /// Maps a definitive rejection to its meaning for this step (already done, or failure).
+    func interpret(_ rejection: ErrorCode, at step: Step) -> RejectionMeaning
+    /// Read-back for `.readBack` steps, for outcome-unknown non-idempotent steps and at an observation deadline.
+    func verify(_ step: Step, _ payload: Payload, trace: TraceID) async -> VerificationOutcome<Response>
+    /// Whether the store now shows the effect awaited by an `.observation` step.
+    func isObserved(_ step: Step, _ payload: Payload, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> ObservationState
+    /// Where a remote step resumes after a failed attempt, a restart or a handover (backbone 4.4).
+    func resumption(of step: Step) -> Resumption<Step>
+    /// Waits until every readiness condition of `step` holds: a condition that resolves without the user,
+    /// such as a writable custody mirror (backbone 4.4, attack R3-INTEGRITY-11). The engine calls it before a
+    /// `.freezesRequest` step and before every remote step; it writes nothing and is never a park.
+    func awaitReadiness(for step: Step, _ payload: Payload) async
+    /// The store changes after which an intent awaiting observation at `step` is re-checked (DC 5.4).
+    func watchedChanges(for step: Step, _ payload: Payload) -> ObservationWatch
+    /// Whether the payload of an intent at `step` may still be edited or cancelled in place (backbone 4.4).
+    func editability(at step: Step) -> Editability
+}
+
+extension IntentKind {
+    /// Succeeded intents are deleted in the recording transaction unless a kind keeps them for display.
+    package static var succeededRetention: SucceededRetention { .delete }
+
+    /// A kind with one payload encoding decodes every version with `Payload(json:)`.
+    package static func decodePayload(_ json: JSONView, version: PayloadVersion) throws(JSONDecodingError) -> Payload {
+        try Payload(json: json)
+    }
+
+    /// No readiness condition: the step can run as soon as the engine schedules it.
+    package func awaitReadiness(for step: Step, _ payload: Payload) async {}
+
+    /// Without a narrower declaration, every commit re-checks the observation.
+    package func watchedChanges(for step: Step, _ payload: Payload) -> ObservationWatch { .everyCommit }
+
+    /// By placement: an intent whose current step is local has no committed bytes of its next request yet and
+    /// is edited in place; one whose current step is remote has frozen bytes that count as possibly
+    /// delivered. A kind whose local steps follow an earlier remote step overrides this.
+    package func editability(at step: Step) -> Editability {
+        switch placement(of: step) {
+        case .local: .inPlace
+        case .remote: .bytesFrozen
+        }
+    }
+}
+
+/// Where a step runs (backbone 4.3).
+package enum StepPlacement: Sendable, Hashable {
+    /// Inside a fenced write transaction.
+    case local(LocalStepKind)
+    /// One request outside any transaction, then a recording transaction.
+    case remote(RequestIdempotency, Verification)
+}
+
+/// What a local step commits (backbone 4.4).
+package enum LocalStepKind: Sendable, Hashable {
+    /// Ordinary local work.
+    case ordinary
+    /// Commits the exact bytes (and transaction ID) of the next remote step, such as `encrypt` or `freeze`:
+    /// the engine runs it only when that request can be issued at once, and from its commit on the bytes
+    /// count as possibly delivered, whichever process issues them (attack R2-INTEGRITY-09).
+    case freezesRequest
+}
+
+/// How completion of a remote step is confirmed (backbone 4.3).
+package enum Verification: Sendable, Hashable {
+    /// The response proves the effect (e.g. `/send` returns the event ID).
+    case response
+    /// A read-back must show the effect (trust uploads, shared documents).
+    case readBack
+    /// The effect must appear in the store through sync before the deadline,
+    /// then falls back to read-back (joins, leaves, room creation, state changes, C50).
+    case observation(deadline: Duration)
+}
+
+/// The result of a local step or of recording a remote response (backbone 4.3).
+package enum StepResult<Step: IntentStep, Payload: IntentPayload>: Sendable {
+    /// Continue; the new payload commits before the next step runs.
+    case next(Step, Payload)
+    /// Wait for observation in the store of the given condition.
+    case awaitObservation(Step, Payload)
+    /// Done.
+    case succeeded
+    /// Hold the lane until the user acts.
+    case park(ParkReason)
+    /// Terminal failure, surfaced to the user.
+    case failed(TerminalReason)
+}
+
+/// Outcome of a read-back (backbone 4.3).
+package enum VerificationOutcome<Response: Sendable>: Sendable {
+    /// The effect is present.
+    case present(Response)
+    /// The effect is absent; the remote step may be retried.
+    case absent
+    /// The read-back itself failed; retried under the same policy.
+    case indeterminate(FailureClass)
+}
+
+/// Where an interrupted remote step resumes (backbone 4.3, 4.4).
+package enum Resumption<Step: IntentStep>: Sendable, Hashable {
+    /// Resend exactly the committed bytes (transaction-ID PUTs, membership POSTs, key uploads).
+    case resendCommittedBytes
+    /// Go back to an earlier step and rebuild the bytes from the latest server copy (shared-document
+    /// PUTs, whose frozen bytes are valid only against the base they were merged with, attack R1-IC-07).
+    /// The step may be an earlier check step when the kind's precondition lives there: EI 1.28 resumes
+    /// its secret-storage writes from their check step, so a lost response is never resent without
+    /// re-running the check (attack R2-INTEGRITY-10).
+    case rebaseFrom(Step)
+}
+
+/// Whether a kind can wait for the user (backbone 4.3).
+package enum UserParking: Sendable, Hashable {
+    /// No step returns `.park(.interactiveAuthRequired)`, `.park(.blockedByPolicy)` or
+    /// `.park(.documentNeedsAttention)`.
+    case never
+    /// Some step may.
+    case mayPark
+}
+
+/// What a definitive rejection means for a step (backbone 4.3).
+package enum RejectionMeaning: Sendable, Hashable {
+    /// The effect already exists (e.g. already joined); the intent succeeds.
+    case alreadyDone
+    /// A real failure, surfaced.
+    case failure
+}
+
+/// Whether an awaited effect has appeared (backbone 4.3).
+package enum ObservationState: Sendable, Hashable {
+    /// Seen; the intent succeeds.
+    case observed
+    /// Not yet.
+    case notYet
+}
+
+/// Which commits re-check an intent awaiting observation (DC 5.4).
+package enum ObservationWatch: Sendable, Hashable {
+    /// Commits that changed one of these input kinds at a scope covering one of these scopes; persisted as
+    /// `intent_watch` rows.
+    case changes([WatchedChange])
+    /// Every commit.
+    case everyCommit
+}
+
+/// One input kind at one scope an observation waits for.
+package struct WatchedChange: Sendable, Hashable {
+    /// The input kind.
+    package let kind: InputKind
+    /// The scope; `.account` covers every scope, `.room` every scope inside the room, and a commit marked
+    /// at the account scope (a coarse record) touches every watch of its kind.
+    package let scope: DirtyScope
+
+    /// A watched change.
+    package init(kind: InputKind, scope: DirtyScope) {
+        self.kind = kind
+        self.scope = scope
+    }
+}
+
+/// Whether an intent's payload may still change in place (backbone 4.4, DC 12.7).
+package enum Editability: Sendable, Hashable {
+    /// No bytes of a request have been committed: an edit rewrites the payload, a cancel deletes the intent.
+    case inPlace
+    /// Committed request bytes exist and count as possibly delivered: the kind decides the compensating
+    /// action (an `m.replace`, a redaction with consent) after the step records.
+    case bytesFrozen
+}
+
+/// What happens to a row when its intent succeeds (backbone 4.2).
+package enum SucceededRetention: Sendable, Hashable {
+    /// Deleted in the recording transaction.
+    case delete
+    /// Kept with state `succeeded` for display.
+    case keepForDisplay
+}
