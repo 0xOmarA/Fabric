@@ -1,0 +1,165 @@
+package import CoreText
+package import FabricCore
+package import FabricRichText
+package import Foundation
+
+/// Core Text lines for one item, ready to draw (ES 1.7.8); not `Sendable`.
+///
+/// `TextLayoutEngine.prepare` creates these off the main actor and returns them once with `sending`; the main
+/// actor caches them by layout key and `MessageTextView` draws `lines` with `CTLineDraw`, the `decorations` behind
+/// and over them, and answers hit-tests and selections through the methods of this type. Every range it hands
+/// out is computed from `attributedString`, the one string instance the lines were typeset from, and is snapped
+/// to grapheme clusters (C97).
+package final class PreparedText {
+    /// Typeset lines with their origins and string ranges, top to bottom.
+    package let lines: [PreparedLine]
+    /// The layout width and the measured height.
+    package let size: LayoutSize
+    /// Link, mention, spoiler and disclosure hit regions, in document order.
+    package let interactiveRegions: [InteractiveRegion]
+    /// Backgrounds, bars, rules, strikethroughs and image slots the view draws around the lines.
+    package let decorations: [TextDecoration]
+    /// The attributed string the lines were typeset from, for copying as rich text.
+    package let attributedString: NSAttributedString
+    /// The grapheme boundaries of `attributedString`.
+    let boundaries: GraphemeBoundaries
+    /// Where the glyphs of `lines` sit, for selection geometry.
+    let glyphs: GlyphMap
+    /// The inline images and their alt text, which `text(in:)` puts in place of the object characters.
+    let objects: [InlineObjectText]
+
+    /// A prepared text; only the layout engine creates these.
+    init(
+        lines: [PreparedLine], size: LayoutSize, interactiveRegions: [InteractiveRegion], decorations: [TextDecoration],
+        attributedString: NSAttributedString, boundaries: GraphemeBoundaries, glyphs: GlyphMap, objects: [InlineObjectText]
+    ) {
+        self.lines = lines
+        self.size = size
+        self.interactiveRegions = interactiveRegions
+        self.decorations = decorations
+        self.attributedString = attributedString
+        self.boundaries = boundaries
+        self.glyphs = glyphs
+        self.objects = objects
+    }
+
+    /// The measurement of this text: what `TextLayoutEngine.measure` returns for the same request.
+    package var measurement: TextMeasurement {
+        TextMeasurement(height: size.height, lineCount: lines.count, interactiveRegions: interactiveRegions)
+    }
+
+    /// The whole text as one range.
+    package var fullRange: TextRange {
+        boundaries.all
+    }
+
+    /// The smallest grapheme-aligned range containing the UTF-16 range `utf16Range` (from a mouse drag, the text
+    /// input system or accessibility), clamped to the text.
+    package func snapped(_ utf16Range: Range<Int>) -> TextRange {
+        boundaries.snap(utf16Range)
+    }
+
+    /// The plain text of `range` for copying: inline images become their alt text.
+    package func text(in range: TextRange) -> String {
+        let string = attributedString.string
+        let pieces = objects.filter { range.utf16Range.contains($0.offset) }.reduce(into: TextPieces(start: range.lowerBound.utf16Offset)) { pieces, object in
+            pieces.append(Self.substring(of: string, from: pieces.start, to: object.offset))
+            pieces.append(object.alt.revealForDisplay())
+            pieces.start = object.offset + 1
+        }
+        return pieces.text + Self.substring(of: string, from: pieces.start, to: range.upperBound.utf16Offset)
+    }
+
+    /// The part of `string` between two UTF-16 offsets that lie on grapheme boundaries.
+    private static func substring(of string: String, from start: Int, to end: Int) -> String {
+        let utf16 = string.utf16
+        guard start < end, let lower = utf16.index(utf16.startIndex, offsetBy: start, limitedBy: utf16.endIndex),
+            let upper = utf16.index(utf16.startIndex, offsetBy: end, limitedBy: utf16.endIndex)
+        else {
+            return ""
+        }
+        return String(string[lower..<upper])
+    }
+}
+
+/// One typeset line of a `PreparedText`; not `Sendable` because it holds the `CTLine`.
+package struct PreparedLine {
+    /// The Core Text line, drawn with `CTLineDraw` after moving the text position to `origin`.
+    package let line: CTLine
+    /// The baseline origin: the line's leading edge and its baseline, in the text's flipped coordinate space.
+    package let origin: LayoutPoint
+    /// The text the line shows, snapped to grapheme clusters.
+    package let range: TextRange
+    /// Ascent, descent, leading and width.
+    package let metrics: LineMetrics
+
+    /// The top of the line box.
+    package var top: Double {
+        origin.y - metrics.ascent
+    }
+
+    /// The bottom of the line box.
+    package var bottom: Double {
+        top + metrics.height
+    }
+}
+
+/// Something the view draws around the lines.
+package struct TextDecoration: Sendable, Hashable {
+    /// What to draw.
+    package let kind: DecorationKind
+    /// Where, in the text's flipped coordinate space.
+    package let rects: [LayoutRect]
+}
+
+/// What a decoration is; the view picks the system colour of each kind for the current appearance.
+package enum DecorationKind: Sendable, Hashable {
+    /// A pill background behind a mention.
+    case pill(MentionTarget)
+    /// A cover over a hidden spoiler; the view stops drawing it once the spoiler is revealed.
+    case spoiler(SpoilerID)
+    /// A background behind inline code.
+    case inlineCode
+    /// A `data-mx-bg-color` background.
+    case highlight(RGBColor)
+    /// A line through struck-through text; each rectangle is the line itself.
+    case strikethrough
+    /// The slot of a custom emoji image, sitting on the baseline; the view draws the image once it is fetched and
+    /// the alt text until then.
+    case inlineImage(InlineImage)
+    /// The background of a code or maths block.
+    case codeBlock
+    /// The bar of a quote.
+    case quoteBar
+    /// A horizontal rule; each rectangle is the line itself.
+    case rule
+}
+
+/// A custom emoji image's source and alt text.
+package struct InlineImage: Sendable, Hashable {
+    /// The `mxc` URI the media repository fetches.
+    package let source: MxcUri
+    /// The alt text, shown until the image arrives and announced by accessibility.
+    package let alt: UserText
+}
+
+/// The object character of an inline image and its alt text.
+struct InlineObjectText {
+    /// The UTF-16 offset of the U+FFFC character.
+    let offset: Int
+    /// The alt text.
+    let alt: UserText
+}
+
+/// The copied text built so far and where the next uncopied piece starts.
+private struct TextPieces {
+    /// The UTF-16 offset of the next piece.
+    var start: Int
+    /// The text so far.
+    var text = ""
+
+    /// Appends a piece.
+    mutating func append(_ piece: String) {
+        text += piece
+    }
+}

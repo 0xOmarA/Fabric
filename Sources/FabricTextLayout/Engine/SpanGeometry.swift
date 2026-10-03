@@ -1,0 +1,129 @@
+/// Interactive regions and decorations from the spans and paragraph frames of a typeset text.
+enum SpanGeometry {
+    /// The interactive regions of `spans`: links, pills, spoilers and disclosure summaries, in document order.
+    static func regions(of spans: [Span], glyphs: GlyphMap, boundaries: GraphemeBoundaries) -> [InteractiveRegion] {
+        spans.compactMap { span in
+            let target: RegionTarget? =
+                switch span.kind {
+                case .link(let link): .link(link)
+                case .mention(let mention): .mention(mention)
+                case .spoiler(let id): .spoiler(id)
+                case .disclosure(let id): .disclosure(id)
+                case .inlineCode, .highlight, .strikethrough, .inlineImage: nil
+                }
+            return target.map { target in
+                let range = boundaries.snap(span.range)
+                return InteractiveRegion(target: target, range: range, rects: glyphs.rects(covering: range))
+            }
+        }
+    }
+
+    /// The inline decorations of `spans`: pills, spoiler covers, code and highlight backgrounds, strikethrough
+    /// lines and image slots.
+    static func inlineDecorations(
+        of spans: [Span], glyphs: GlyphMap, boundaries: GraphemeBoundaries, metrics: StyleMetrics
+    ) -> [TextDecoration] {
+        spans.compactMap { span in
+            let range = boundaries.snap(span.range)
+            let boxes = { glyphs.rects(covering: range) }
+            return switch span.kind {
+            case .link, .disclosure: nil
+            case .mention(let target): TextDecoration(kind: .pill(target), rects: boxes())
+            case .spoiler(let id): TextDecoration(kind: .spoiler(id), rects: boxes())
+            case .inlineCode: TextDecoration(kind: .inlineCode, rects: boxes())
+            case .highlight(let color): TextDecoration(kind: .highlight(color), rects: boxes())
+            case .strikethrough:
+                TextDecoration(kind: .strikethrough, rects: glyphs.pieces(covering: range).map { piece in
+                    let thickness = metrics.strikethroughThickness
+                    return LayoutRect(
+                        x: piece.x, y: piece.line.origin.y - metrics.strikethroughRise - thickness / 2, width: piece.width,
+                        height: thickness)
+                })
+            case .inlineImage(let source, let alt, let size):
+                TextDecoration(
+                    kind: .inlineImage(InlineImage(source: source, alt: alt)),
+                    rects: glyphs.pieces(covering: range).map { piece in
+                        LayoutRect(x: piece.x, y: piece.line.origin.y - size.height, width: piece.width, height: size.height)
+                    })
+            }
+        }
+    }
+
+    /// The block decorations of the paragraph frames: code backgrounds, rules and quote bars, a bar running
+    /// unbroken through consecutive paragraphs of the same quote.
+    static func blockDecorations(of frames: [ParagraphFrame], width: Double, metrics: StyleMetrics) -> [TextDecoration] {
+        let blocks = frames.compactMap { frame -> TextDecoration? in
+            let indents = frame.paragraph.format.indents(within: width)
+            let extent = HorizontalExtent.leading(indents.leading, width: width - indents.leading, direction: frame.paragraph.direction, in: width)
+            switch frame.paragraph.format.role {
+            case .code:
+                return TextDecoration(kind: .codeBlock, rects: [LayoutRect(x: extent.x, y: frame.top, width: extent.width, height: frame.bottom - frame.top)])
+            case .rule:
+                let y = frame.top + (frame.bottom - frame.top - metrics.ruleThickness) / 2
+                return TextDecoration(kind: .rule, rects: [LayoutRect(x: extent.x, y: y, width: extent.width, height: metrics.ruleThickness)])
+            case .text, .listItem, .tableRow:
+                return nil
+            }
+        }
+        return blocks + quoteBars(of: frames, width: width, metrics: metrics)
+    }
+
+    /// One decoration per quote bar, merged across consecutive paragraphs that share it.
+    private static func quoteBars(of frames: [ParagraphFrame], width: Double, metrics: StyleMetrics) -> [TextDecoration] {
+        let bars = frames.reduce(into: QuoteBarRuns(barWidth: metrics.quoteBarWidth)) { runs, frame in
+            let positions = frame.paragraph.format.quoteBars.map { position in
+                HorizontalExtent.leading(
+                    min(position, width / 2), width: metrics.quoteBarWidth, direction: frame.paragraph.direction, in: width
+                ).x
+            }
+            runs.continue(with: positions, top: frame.top, bottom: frame.bottom)
+        }
+        return bars.finish().map { TextDecoration(kind: .quoteBar, rects: [$0]) }
+    }
+}
+
+/// A horizontal extent measured from the leading edge, mirrored for right-to-left paragraphs.
+private struct HorizontalExtent {
+    /// The left edge in the text's coordinate space.
+    let x: Double
+    /// The width.
+    let width: Double
+
+    /// The extent that starts `offset` from the leading edge and is `width` wide, in a column of `columnWidth`.
+    static func leading(_ offset: Double, width: Double, direction: TextDirection, in columnWidth: Double) -> HorizontalExtent {
+        switch direction {
+        case .leftToRight: HorizontalExtent(x: offset, width: width)
+        case .rightToLeft: HorizontalExtent(x: columnWidth - offset - width, width: width)
+        }
+    }
+}
+
+/// Quote bars being extended paragraph by paragraph.
+private struct QuoteBarRuns {
+    /// The width of every bar.
+    let barWidth: Double
+    /// Bars still open, by their horizontal position.
+    private var open: [LayoutRect] = []
+    /// Bars that ended.
+    private var closed: [LayoutRect] = []
+
+    /// Extends the open bars at `positions` down to `bottom`, starts new ones at `top`, and closes the bars the
+    /// paragraph does not continue.
+    mutating func `continue`(with positions: [Double], top: Double, bottom: Double) {
+        closed += open.filter { bar in !positions.contains(bar.x) }
+        open = positions.map { position in
+            open.first { $0.x == position }.map { LayoutRect(x: $0.x, y: $0.y, width: $0.width, height: bottom - $0.y) }
+                ?? LayoutRect(x: position, y: top, width: barWidth, height: bottom - top)
+        }
+    }
+
+    /// Bars of `barWidth`, none open yet.
+    init(barWidth: Double) {
+        self.barWidth = barWidth
+    }
+
+    /// Every bar, closed ones first.
+    func finish() -> [LayoutRect] {
+        closed + open
+    }
+}

@@ -1,0 +1,167 @@
+internal import FabricCore
+internal import FabricProtocol
+internal import FabricRichText
+
+/// Inline content: styles become attributes, links, pills, spoilers and decorations become spans.
+extension DocumentWriter {
+    /// The object replacement character an inline image occupies in the text.
+    static let objectReplacement = "\u{FFFC}"
+
+    /// Writes inlines with `attributes` as the inherited style.
+    mutating func inlines(_ content: [RichInline], _ attributes: TextAttributes) {
+        for inline in content {
+            self.inline(inline, attributes)
+        }
+    }
+
+    /// Writes one inline.
+    private mutating func inline(_ inline: RichInline, _ attributes: TextAttributes) {
+        switch inline {
+        case .text(let text):
+            output.append(text.revealForDisplay(), attributes)
+        case .styled(let style, let children):
+            styled(style, children, attributes)
+        case .link(let target, let children):
+            let start = output.markStart()
+            inlines(children, attributes.colored(.link))
+            output.addSpan(.link(target), from: start)
+        case .mention(let target, let children):
+            let start = output.markStart()
+            output.append(pillText(target, children), attributes)
+            output.addSpan(.mention(target), from: start)
+        case .colored(let colors, let children):
+            let start = output.markStart()
+            inlines(children, colors.foregroundColor.map { attributes.colored(.declared($0)) } ?? attributes)
+            if let background = colors.backgroundColor {
+                output.addSpan(.highlight(background), from: start)
+            }
+        case .spoiler(_, let children):
+            let id = SpoilerID(ordinal: spoilerCount)
+            spoilerCount += 1
+            let start = output.markStart()
+            inlines(children, attributes)
+            output.addSpan(.spoiler(id), from: start)
+        case .inlineImage(let source, let alt, let size):
+            let start = output.markStart()
+            let reserved = imageSize(size)
+            output.append(Self.objectReplacement, attributes.reserving(reserved))
+            output.addSpan(.inlineImage(source, alt: alt, size: reserved), from: start)
+        case .maths(let source, _):
+            output.append(source.revealForDisplay(), attributes.family(.monospace))
+        case .lineBreak:
+            output.append("\u{2028}", attributes)
+        }
+    }
+
+    /// Writes styled children: bold and italic change the font, underline is drawn by Core Text, superscript and
+    /// subscript shrink and shift, strikethrough and inline code are decorations the view draws.
+    private mutating func styled(_ style: InlineStyle, _ children: [RichInline], _ attributes: TextAttributes) {
+        switch style {
+        case .bold:
+            inlines(children, attributes.weight(.bold))
+        case .italic:
+            inlines(children, attributes.slant(.italic))
+        case .underline:
+            inlines(children, attributes.underlined())
+        case .superscript:
+            inlines(children, attributes.shifted(scale: metrics.scriptScale, by: metrics.superscriptOffset, within: metrics))
+        case .subscript:
+            inlines(children, attributes.shifted(scale: metrics.scriptScale, by: metrics.subscriptOffset, within: metrics))
+        case .strikethrough:
+            let start = output.markStart()
+            inlines(children, attributes)
+            output.addSpan(.strikethrough, from: start)
+        case .code:
+            let start = output.markStart()
+            inlines(children, attributes.family(.monospace))
+            output.addSpan(.inlineCode, from: start)
+        }
+    }
+
+    /// The text a pill shows: the member store's display name, else the link text, else the identifier itself, so
+    /// a pill is never empty (ES 1.7.4).
+    private func pillText(_ target: MentionTarget, _ children: [RichInline]) -> String {
+        if case .known(let name) = names.name(for: target), !name.revealForDisplay().isEmpty {
+            return name.revealForDisplay()
+        }
+        let linkText = VisibleText.of(children)
+        guard linkText.isEmpty else {
+            return linkText
+        }
+        return switch target {
+        case .user(let user): user.rawValue
+        case .room(let room, _), .event(let room, _, _): room.rawValue
+        case .roomNotification: MentionTarget.roomNotificationText
+        }
+    }
+
+    /// The space a custom emoji reserves: its declared size scaled down to at most two line heights tall
+    /// (ES 1.7.2), or one line height square when the size is absent or unusable.
+    private func imageSize(_ declared: DeclaredSize) -> LayoutSize {
+        let line = metrics.inlineObjectLineHeight
+        switch declared {
+        case .valid(let pixels):
+            let height = min(Double(pixels.height), 2 * line)
+            let width = height * Double(pixels.width) / Double(pixels.height)
+            return LayoutSize(width: min(max(width, 1), 8 * line), height: max(height, 1))
+        case .invalid, .absent:
+            return LayoutSize(width: line, height: line)
+        }
+    }
+}
+
+/// Derived attributes for nested inline styles.
+extension TextAttributes {
+    /// The same attributes in `color`.
+    func colored(_ color: TextColor) -> TextAttributes {
+        TextAttributes(font: font, color: color, underline: underline, baseline: baseline, content: content)
+    }
+
+    /// The same attributes with weight `weight`.
+    func weight(_ weight: FontWeight) -> TextAttributes {
+        with(font: FontKey(family: font.family, weight: weight, slant: font.slant, size: font.size))
+    }
+
+    /// The same attributes with slant `slant`.
+    func slant(_ slant: FontSlant) -> TextAttributes {
+        with(font: FontKey(family: font.family, weight: font.weight, slant: slant, size: font.size))
+    }
+
+    /// The same attributes in the `family` typeface.
+    func family(_ family: FontFamily) -> TextAttributes {
+        with(font: FontKey(family: family, weight: font.weight, slant: font.slant, size: font.size))
+    }
+
+    /// The same attributes, underlined.
+    func underlined() -> TextAttributes {
+        TextAttributes(font: font, color: color, underline: .single, baseline: baseline, content: content)
+    }
+
+    /// The same attributes at `scale` times the size, shifted by `offset` points from the current baseline.
+    ///
+    /// Nested scripts compound, so the size stops at `metrics.minimumScriptSize` and the total shift at
+    /// `metrics.maximumScriptShift` either way: a hundred nested `sup` elements stay a legible, bounded line.
+    func shifted(scale: Double, by offset: Double, within metrics: StyleMetrics) -> TextAttributes {
+        let current: Double =
+            switch baseline {
+            case .none: 0
+            case .offset(let points): points
+            }
+        let limit = metrics.maximumScriptShift
+        return TextAttributes(
+            font: FontKey(
+                family: font.family, weight: font.weight, slant: font.slant,
+                size: max(font.size * scale, metrics.minimumScriptSize)),
+            color: color, underline: underline, baseline: .offset(min(max(current + offset, -limit), limit)), content: content)
+    }
+
+    /// The same attributes reserving `size` for an inline object.
+    func reserving(_ size: LayoutSize) -> TextAttributes {
+        TextAttributes(font: font, color: color, underline: underline, baseline: baseline, content: .object(size))
+    }
+
+    /// The same attributes in `font`.
+    private func with(font: FontKey) -> TextAttributes {
+        TextAttributes(font: font, color: color, underline: underline, baseline: baseline, content: content)
+    }
+}

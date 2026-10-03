@@ -1,0 +1,68 @@
+internal import CoreText
+internal import Foundation
+
+/// Creates the attributed string of built content: each run's shared attribute dictionary (font, colour,
+/// underline, baseline shift, run delegate) and one paragraph style per paragraph.
+///
+/// The string is created once from `BuiltContent.text`, the same instance the grapheme boundaries come from, and
+/// never leaves the layout function that made it except inside the `PreparedText` it typesets. Attributes are set
+/// through Core Foundation with the dictionaries `LayoutResources` keeps, so no run pays for bridging a Swift
+/// dictionary.
+enum AttributedAssembly {
+    /// The attributed string of `content` laid out at `width`.
+    static func attributedString(of content: BuiltContent, metrics: StyleMetrics, width: Double) -> NSAttributedString {
+        let string = NSMutableAttributedString(string: content.text)
+        let mutable = string as CFMutableAttributedString
+        for run in content.runs {
+            let attributes = LayoutResources.attributes(for: run.attributes, metrics: metrics)
+            CFAttributedStringSetAttributes(mutable, CFRange(run.range), attributes as CFDictionary, true)
+        }
+        for paragraph in content.paragraphs where !paragraph.range.isEmpty {
+            let style = LayoutResources.paragraphStyle(
+                direction: paragraph.direction, tabStops: paragraph.format.tabStops(within: width))
+            CFAttributedStringSetAttribute(mutable, CFRange(paragraph.range), kCTParagraphStyleAttributeName, style)
+        }
+        return string
+    }
+}
+
+/// Core Foundation ranges from UTF-16 ranges.
+extension CFRange {
+    /// The range covering `range`.
+    init(_ range: Range<Int>) {
+        self.init(location: range.lowerBound, length: range.count)
+    }
+}
+
+/// Indents and tab stops of a paragraph at a given width.
+extension ParagraphFormat {
+    /// The indents limited to half the width, so a deeply nested paragraph still has at least half the column for
+    /// its text.
+    func indents(within width: Double) -> ParagraphIndents {
+        let limit = width / 2
+        return ParagraphIndents(leading: min(leadingIndent, limit), following: min(followingIndent, limit))
+    }
+
+    /// The tab stops of the paragraph: the text start after a list marker, the column starts of a table row,
+    /// nothing otherwise.
+    func tabStops(within width: Double) -> [Double] {
+        let indents = indents(within: width)
+        switch role {
+        case .listItem:
+            return [indents.following]
+        case .tableRow(let columns) where columns > 1:
+            let column = max((width - indents.following) / Double(columns), 1)
+            return (1..<columns).map { indents.following + Double($0) * column }
+        case .tableRow, .text, .code, .rule:
+            return []
+        }
+    }
+}
+
+/// The effective indents of a paragraph at one width.
+struct ParagraphIndents {
+    /// Where the first line starts.
+    let leading: Double
+    /// Where the following lines start.
+    let following: Double
+}

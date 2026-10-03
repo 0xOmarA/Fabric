@@ -1,0 +1,118 @@
+internal import CoreGraphics
+internal import CoreText
+internal import Foundation
+
+/// Breaks the attributed string into lines paragraph by paragraph and stacks them (ES 1.7.8: typesetting uses
+/// `CTTypesetterSuggestLineBreak` and `CTTypesetterCreateLine`).
+///
+/// Each paragraph's lines start at its indents; right-to-left paragraphs are flush right with their indents on
+/// the right, except a line wider than its column (one cluster wider than a very narrow column), which starts at
+/// the left edge so its start stays visible. Every suggested break is moved forward to a grapheme boundary before the line is created, so no
+/// line splits a cluster and every line holds at least one (C97).
+enum Typesetter {
+    /// The lines and paragraph frames of `attributed`, the string assembled from `content`, at `width`.
+    static func typeset(
+        _ attributed: NSAttributedString, content: BuiltContent, boundaries: GraphemeBoundaries, width: Double,
+        metrics: StyleMetrics
+    ) -> TypesetText {
+        let typesetter = CTTypesetterCreateWithAttributedString(attributed as CFAttributedString)
+        var stack = LineStack()
+        for paragraph in content.paragraphs {
+            stack.beginParagraph(spacing: paragraph.format.spacingBefore)
+            switch paragraph.format.role {
+            case .rule:
+                stack.reserve(metrics.ruleHeight)
+            case .text, .listItem, .code, .tableRow:
+                lines(of: paragraph, typesetter: typesetter, boundaries: boundaries, width: width, into: &stack)
+            }
+            stack.endParagraph(paragraph)
+        }
+        return stack.finish()
+    }
+
+    /// Typesets one paragraph's lines onto `stack`.
+    private static func lines(
+        of paragraph: ParagraphSpec, typesetter: CTTypesetter, boundaries: GraphemeBoundaries, width: Double,
+        into stack: inout LineStack
+    ) {
+        let indents = paragraph.format.indents(within: width)
+        let end = paragraph.range.upperBound
+        var start = paragraph.range.lowerBound
+        while start < end {
+            let indent = start == paragraph.range.lowerBound ? indents.leading : indents.following
+            let available = max(width - indent, 1)
+            let suggested = CTTypesetterSuggestLineBreakWithOffset(typesetter, start, available, indent)
+            let lineEnd = boundaries.lineEnd(start: start, suggestedCount: suggested, limit: end)
+            let line = CTTypesetterCreateLineWithOffset(typesetter, CFRange(location: start, length: lineEnd - start), indent)
+            let x: Double =
+                switch paragraph.direction {
+                case .leftToRight: indent
+                case .rightToLeft: max(Double(CTLineGetPenOffsetForFlush(line, 1, available)), 0)
+                }
+            stack.add(line, x: x, range: boundaries.snap(start..<lineEnd))
+            start = lineEnd
+        }
+    }
+}
+
+/// The result of typesetting: lines, the paragraphs' vertical extents and the total height.
+struct TypesetText {
+    /// Lines top to bottom.
+    let lines: [PreparedLine]
+    /// Each paragraph's vertical extent, in paragraph order.
+    let frames: [ParagraphFrame]
+    /// Total height, rounded up to a whole point.
+    let height: Double
+}
+
+/// Where a paragraph ended up vertically.
+struct ParagraphFrame {
+    /// The paragraph.
+    let paragraph: ParagraphSpec
+    /// The top of its first line (or of its reserved space).
+    let top: Double
+    /// The bottom of its last line.
+    let bottom: Double
+}
+
+/// The lines stacked so far and the current vertical position.
+private struct LineStack {
+    /// Lines so far.
+    private var lines: [PreparedLine] = []
+    /// Paragraph frames so far.
+    private var frames: [ParagraphFrame] = []
+    /// The bottom of the content so far.
+    private var y = 0.0
+    /// The top of the open paragraph.
+    private var paragraphTop = 0.0
+
+    /// Starts a paragraph, after `spacing` unless it is the first.
+    mutating func beginParagraph(spacing: Double) {
+        if !frames.isEmpty {
+            y += spacing
+        }
+        paragraphTop = y
+    }
+
+    /// Reserves `height` of empty space in the open paragraph.
+    mutating func reserve(_ height: Double) {
+        y += height
+    }
+
+    /// Adds a line whose leading edge is at `x` below the content so far.
+    mutating func add(_ line: CTLine, x: Double, range: TextRange) {
+        let metrics = CoreTextBridge.metrics(of: line)
+        lines.append(PreparedLine(line: line, origin: LayoutPoint(x: x, y: y + metrics.ascent), range: range, metrics: metrics))
+        y += metrics.height
+    }
+
+    /// Closes the open paragraph.
+    mutating func endParagraph(_ paragraph: ParagraphSpec) {
+        frames.append(ParagraphFrame(paragraph: paragraph, top: paragraphTop, bottom: y))
+    }
+
+    /// The finished stack.
+    func finish() -> TypesetText {
+        TypesetText(lines: lines, frames: frames, height: y.rounded(.up))
+    }
+}

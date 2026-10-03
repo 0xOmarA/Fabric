@@ -1,0 +1,128 @@
+internal import FabricCore
+internal import Foundation
+
+/// Core Text work, always off the main actor (ES 1.7.8, BB 6.1, 6.2).
+///
+/// `measure` and `prepare` are `@concurrent`: they run on the global concurrent executor whatever the caller's
+/// isolation, so the main actor can only `await` them and never typesets. `measure` fans a batch out over the
+/// processor's cores and returns `Sendable` measurements; `prepare` typesets serially and returns the
+/// non-`Sendable` `PreparedText` once with `sending`, for the main actor's cache (BB 6.5).
+///
+/// The synchronous `measurement(of:)` and `preparedText(for:)` run on the caller's executor (under
+/// `NonisolatedNonsendingByDefault`) and are for callers already off the main actor that must not suspend: the
+/// benchmark harness and the two `@concurrent` entry points themselves.
+///
+/// ```swift
+/// let measurements = await TextLayoutEngine.measure(requests)      // heights for the visible window
+/// let prepared = await TextLayoutEngine.prepare(visibleRequests)   // lines to draw, moved to the main actor
+/// ```
+package enum TextLayoutEngine {
+    /// Measures items in parallel (a task group with one child per chunk of requests); results are in request
+    /// order and equal to measuring each request alone.
+    @concurrent package static func measure(_ requests: [LayoutRequest]) async -> [TextMeasurement] {
+        let interval = Signposts.begin(.timelineLayout)
+        defer { interval.end() }
+        await FontRegistryGate.shared.open()
+        let chunks = RequestChunk.split(requests, into: ProcessInfo.processInfo.activeProcessorCount)
+        let measured = await withTaskGroup(of: MeasuredChunk.self) { group in
+            for chunk in chunks {
+                group.addTask {
+                    MeasuredChunk(position: chunk.position, measurements: chunk.requests.map { measurement(of: $0) })
+                }
+            }
+            return await group.reduce(into: [MeasuredChunk]()) { $0.append($1) }
+        }
+        return measured.sorted { $0.position < $1.position }.flatMap(\.measurements)
+    }
+
+    /// Typesets items serially and returns lines for the main actor's cache, in request order.
+    @concurrent package static func prepare(_ requests: [LayoutRequest]) async -> sending [PreparedText] {
+        let interval = Signposts.begin(.timelineLayout)
+        defer { interval.end() }
+        await FontRegistryGate.shared.open()
+        return requests.map { preparedText(for: $0) }
+    }
+
+    /// Measures one item on the caller's executor.
+    package static func measurement(of request: LayoutRequest) -> TextMeasurement {
+        let layout = LaidOut(request)
+        let spans = layout.content.spans
+        let regions =
+            spans.isEmpty
+            ? [] : SpanGeometry.regions(of: spans, glyphs: GlyphMap(layout.typeset.lines), boundaries: layout.boundaries)
+        return TextMeasurement(height: layout.typeset.height, lineCount: layout.typeset.lines.count, interactiveRegions: regions)
+    }
+
+    /// Typesets one item on the caller's executor, decorations included.
+    package static func preparedText(for request: LayoutRequest) -> PreparedText {
+        let layout = LaidOut(request)
+        let lines = layout.typeset.lines
+        let spans = layout.content.spans
+        let glyphs = GlyphMap(lines)
+        let decorations =
+            SpanGeometry.blockDecorations(of: layout.typeset.frames, width: layout.width, metrics: layout.metrics)
+            + SpanGeometry.inlineDecorations(of: spans, glyphs: glyphs, boundaries: layout.boundaries, metrics: layout.metrics)
+        let objects = spans.compactMap { span -> InlineObjectText? in
+            guard case .inlineImage(_, let alt, _) = span.kind else {
+                return nil
+            }
+            return InlineObjectText(offset: span.range.lowerBound, alt: alt)
+        }
+        return PreparedText(
+            lines: lines, size: LayoutSize(width: layout.width, height: layout.typeset.height),
+            interactiveRegions: SpanGeometry.regions(of: spans, glyphs: glyphs, boundaries: layout.boundaries),
+            decorations: decorations, attributedString: layout.attributed, boundaries: layout.boundaries, glyphs: glyphs,
+            objects: objects)
+    }
+}
+
+/// One request taken through the pipeline: built content, grapheme boundaries, attributed string and lines.
+private struct LaidOut {
+    /// Sizes and colours of the request's sheet.
+    let metrics: StyleMetrics
+    /// The column width in points.
+    let width: Double
+    /// The built text.
+    let content: BuiltContent
+    /// The text's grapheme boundaries.
+    let boundaries: GraphemeBoundaries
+    /// The attributed string made from `content.text`.
+    let attributed: NSAttributedString
+    /// The lines.
+    let typeset: TypesetText
+
+    /// Lays out `request`.
+    init(_ request: LayoutRequest) {
+        metrics = StyleMetrics(sheet: request.style)
+        width = Double(request.width.points)
+        content = AttributedBuilder.content(for: request)
+        boundaries = GraphemeBoundaries(content.text)
+        attributed = AttributedAssembly.attributedString(of: content, metrics: metrics, width: width)
+        typeset = Typesetter.typeset(attributed, content: content, boundaries: boundaries, width: width, metrics: metrics)
+    }
+}
+
+/// A contiguous slice of a batch, measured by one child task.
+private struct RequestChunk: Sendable {
+    /// The slice's position among the chunks, which restores request order.
+    let position: Int
+    /// The requests.
+    let requests: [LayoutRequest]
+
+    /// `requests` split into at most `count` contiguous chunks of nearly equal size, none empty.
+    static func split(_ requests: [LayoutRequest], into count: Int) -> [RequestChunk] {
+        let parts = max(count, 1)
+        let size = max(requests.count / parts + (requests.count % parts == 0 ? 0 : 1), 1)
+        return stride(from: 0, to: requests.count, by: size).enumerated().map { position, start in
+            RequestChunk(position: position, requests: Array(requests[start..<min(start + size, requests.count)]))
+        }
+    }
+}
+
+/// The measurements of one chunk.
+private struct MeasuredChunk: Sendable {
+    /// The chunk's position.
+    let position: Int
+    /// Its measurements in request order.
+    let measurements: [TextMeasurement]
+}
