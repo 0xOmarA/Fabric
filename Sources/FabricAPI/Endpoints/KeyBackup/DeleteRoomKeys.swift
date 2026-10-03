@@ -1,4 +1,4 @@
-
+import FabricCore
 
 /// Delete the keys from the backup.
 ///
@@ -24,11 +24,11 @@ package struct DeleteRoomKeys: SpecEndpoint, Equatable {
     package static let pathTemplate = "/room_keys/keys"
 
     /// The backup from which to delete the key
-    package let version: String
+    package let version: BackupVersionID
 
     /// Creates the request; a missing required parameter does not compile.
     package init(
-        version: String
+        version: BackupVersionID
     ) {
         self.version = version
     }
@@ -41,7 +41,7 @@ package struct DeleteRoomKeys: SpecEndpoint, Equatable {
     /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
-            QueryItem(name: "version", value: version)
+            QueryItem(name: "version", value: version.rawValue)
         ] as [QueryItem?]).compactMap(\.self)
     }
 

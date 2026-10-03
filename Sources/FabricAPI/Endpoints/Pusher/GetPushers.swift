@@ -92,7 +92,7 @@ package struct GetPushersResponsePushersData: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["url", "format"]
 }
 
-/// A JSON object defined by the specification (GetPushersResponsePushers).
+/// An element of the pushers list of GetPushersResponse.
 package struct GetPushersResponsePushers: JSONCodable, Equatable {
     /// This is a unique identifier for this pusher. See /set for more detail. Max length, 512 bytes.
     package let pushkey: String
@@ -176,7 +176,7 @@ package struct GetPushersResponsePushers: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["pushkey", "kind", "app_id", "app_display_name", "device_display_name", "profile_tag", "lang", "data"]
 }
 
-/// A JSON object defined by the specification (GetPushersResponse).
+/// The 200 response of getPushers.
 package struct GetPushersResponse: JSONCodable, Equatable {
     /// An array containing the current pushers for the user
     package let pushers: [GetPushersResponsePushers]?

@@ -82,7 +82,7 @@ package struct PostReceipt: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (PostReceiptRequest).
+/// The JSON request body of postReceipt.
 package struct PostReceiptRequest: JSONCodable, Equatable {
     /// The thread root's event ID (or main) for which thread this receipt is intended to be under. If not
     /// specified, the read receipt is *unthreaded* (default).

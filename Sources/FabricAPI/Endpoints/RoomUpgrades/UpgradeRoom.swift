@@ -69,7 +69,7 @@ package struct UpgradeRoom: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (UpgradeRoomRequest).
+/// The JSON request body of upgradeRoom.
 package struct UpgradeRoomRequest: JSONCodable, Equatable {
     /// The new version for the room.
     package let newVersion: String
@@ -112,7 +112,7 @@ package struct UpgradeRoomRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["new_version", "additional_creators"]
 }
 
-/// A JSON object defined by the specification (UpgradeRoomResponse).
+/// The 200 response of upgradeRoom.
 package struct UpgradeRoomResponse: JSONCodable, Equatable {
     /// The ID of the new room.
     package let replacementRoom: String

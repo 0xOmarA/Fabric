@@ -50,7 +50,7 @@ package struct GetDevices: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetDevicesResponse).
+/// The 200 response of getDevices.
 package struct GetDevicesResponse: JSONCodable, Equatable {
     /// A list of all registered devices for this user.
     package let devices: [ClientDevice]?

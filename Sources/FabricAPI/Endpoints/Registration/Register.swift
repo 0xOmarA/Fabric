@@ -66,58 +66,12 @@ package struct Register: SpecEndpoint, Equatable {
     }
 }
 
-/// Additional authentication information for the user-interactive authentication API. Note that this
-/// information is *not* used to define how the registered user should be authenticated, but is instead used
-/// to authenticate the register call itself.
-package struct RegisterRequestAuth: JSONCodable, Equatable {
-    /// The authentication type that the client is attempting to complete. May be omitted if session is given,
-    /// and the client is reissuing a request which it believes has been completed out-of-band (for example,
-    /// via the fallback mechanism).
-    package let type: String?
-
-    /// The value of the session key given by the homeserver.
-    package let session: String?
-
-    /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
-    package let extensions: JSONObject
-
-    /// Creates the value; optional members default to absent.
-    package init(
-        type: String? = nil,
-        session: String? = nil,
-        extensions: JSONObject = JSONObject()
-    ) {
-        self.type = type
-        self.session = session
-        self.extensions = extensions
-    }
-
-    /// Decodes the object, keeping unmodelled members in `extensions`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        type = try json.decodeOptional(String.self, at: "type")
-        session = try json.decodeOptional(String.self, at: "session")
-        extensions = try json.unmodelledMembers(except: Self.modelledKeys)
-    }
-
-    /// Encodes the modelled members in specification order, then the extensions.
-    package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                type.map { JSONObject.Member(key: "type", value: $0.jsonValue()) },
-                session.map { JSONObject.Member(key: "session", value: $0.jsonValue()) },
-            ], extensions: extensions)
-    }
-
-    /// The keys this model reads; every other member lands in `extensions`.
-    private static let modelledKeys: Set<JSONKey> = ["type", "session"]
-}
-
-/// A JSON object defined by the specification (RegisterRequest).
+/// The JSON request body of register.
 package struct RegisterRequest: JSONCodable, Equatable {
     /// Additional authentication information for the user-interactive authentication API. Note that this
     /// information is *not* used to define how the registered user should be authenticated, but is instead
     /// used to authenticate the register call itself.
-    package let authValue: RegisterRequestAuth?
+    package let authValue: UIAAuthData?
 
     /// The basis for the localpart of the desired Matrix ID. If omitted, the homeserver MUST generate a
     /// Matrix ID local part.
@@ -146,7 +100,7 @@ package struct RegisterRequest: JSONCodable, Equatable {
 
     /// Creates the value; optional members default to absent.
     package init(
-        authValue: RegisterRequestAuth? = nil,
+        authValue: UIAAuthData? = nil,
         username: String? = nil,
         password: Passphrase? = nil,
         deviceId: DeviceId? = nil,
@@ -167,7 +121,7 @@ package struct RegisterRequest: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        authValue = try json.decodeOptional(RegisterRequestAuth.self, at: "auth")
+        authValue = try json.decodeOptional(UIAAuthData.self, at: "auth")
         username = try json.decodeOptional(String.self, at: "username")
         password = try json.decodeOptional(Passphrase.self, at: "password")
         deviceId = try json.decodeOptional(DeviceId.self, at: "device_id")
@@ -195,7 +149,7 @@ package struct RegisterRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["auth", "username", "password", "device_id", "initial_device_display_name", "inhibit_login", "refresh_token"]
 }
 
-/// A JSON object defined by the specification (RegisterResponse).
+/// The 200 response of register.
 package struct RegisterResponse: JSONCodable, Equatable {
     /// The fully-qualified Matrix user ID (MXID) that has been registered.
     package let userId: UserId

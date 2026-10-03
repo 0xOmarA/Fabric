@@ -71,7 +71,7 @@ package struct IsPushRuleEnabled: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (IsPushRuleEnabledResponse).
+/// The 200 response of isPushRuleEnabled.
 package struct IsPushRuleEnabledResponse: JSONCodable, Equatable {
     /// Whether the push rule is enabled or not.
     package let enabled: Bool

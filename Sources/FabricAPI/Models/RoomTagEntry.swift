@@ -1,6 +1,6 @@
 package import FabricJSON
 
-/// A JSON object defined by the specification (RoomTagEntry).
+/// The JSON request body of setRoomTag.
 package struct RoomTagEntry: JSONCodable, Equatable {
     /// A number in a range [0,1] describing a relative position of the room under the given tag.
     package let order: JSONValue?

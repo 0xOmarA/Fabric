@@ -71,7 +71,7 @@ package struct SetRoomVisibilityOnDirectory: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SetRoomVisibilityOnDirectoryRequest).
+/// The JSON request body of setRoomVisibilityOnDirectory.
 package struct SetRoomVisibilityOnDirectoryRequest: JSONCodable, Equatable {
     /// The new visibility setting for the room. Defaults to public.
     package let visibility: SetRoomVisibilityOnDirectoryRequestVisibility?

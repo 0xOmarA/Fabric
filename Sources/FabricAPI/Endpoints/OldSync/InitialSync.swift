@@ -124,7 +124,7 @@ package struct InitialSyncResponseRoomsMessages: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["start", "end", "chunk"]
 }
 
-/// A JSON object defined by the specification (InitialSyncResponseRooms).
+/// An element of the rooms list of InitialSyncResponse.
 package struct InitialSyncResponseRooms: JSONCodable, Equatable {
     /// The ID of this room.
     package let roomId: RoomId
@@ -202,7 +202,7 @@ package struct InitialSyncResponseRooms: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["room_id", "membership", "invite", "messages", "state", "visibility", "account_data"]
 }
 
-/// A JSON object defined by the specification (InitialSyncResponse).
+/// The 200 response of initialSync.
 package struct InitialSyncResponse: JSONCodable, Equatable {
     /// A token which correlates to the end of the timelines returned. This token should be used with the
     /// /events endpoint to listen for new events.

@@ -58,7 +58,7 @@ package struct SearchUserDirectory: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SearchUserDirectoryRequest).
+/// The JSON request body of searchUserDirectory.
 package struct SearchUserDirectoryRequest: JSONCodable, Equatable {
     /// The term to search for
     package let searchTerm: String
@@ -100,7 +100,7 @@ package struct SearchUserDirectoryRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["search_term", "limit"]
 }
 
-/// A JSON object defined by the specification (SearchUserDirectoryResponseResults).
+/// An element of the results list of SearchUserDirectoryResponse.
 package struct SearchUserDirectoryResponseResults: JSONCodable, Equatable {
     /// The user's matrix user ID.
     package let userId: UserId
@@ -149,7 +149,7 @@ package struct SearchUserDirectoryResponseResults: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["user_id", "display_name", "avatar_url"]
 }
 
-/// A JSON object defined by the specification (SearchUserDirectoryResponse).
+/// The 200 response of searchUserDirectory.
 package struct SearchUserDirectoryResponse: JSONCodable, Equatable {
     /// Ordered by rank and then whether or not profile info is available.
     package let results: [SearchUserDirectoryResponseResults]

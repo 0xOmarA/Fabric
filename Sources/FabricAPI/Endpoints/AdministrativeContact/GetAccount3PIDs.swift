@@ -51,7 +51,7 @@ package struct GetAccount3PIDs: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetAccount3PIDsResponseThreepids).
+/// An element of the threepids list of GetAccount3PIDsResponse.
 package struct GetAccount3PIDsResponseThreepids: JSONCodable, Equatable {
     /// The medium of the third-party identifier.
     package let medium: GetAccount3PIDsResponseThreepidsMedium
@@ -108,7 +108,7 @@ package struct GetAccount3PIDsResponseThreepids: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["medium", "address", "validated_at", "added_at"]
 }
 
-/// A JSON object defined by the specification (GetAccount3PIDsResponse).
+/// The 200 response of getAccount3PIDs.
 package struct GetAccount3PIDsResponse: JSONCodable, Equatable {
     /// The threepids member.
     package let threepids: [GetAccount3PIDsResponseThreepids]?

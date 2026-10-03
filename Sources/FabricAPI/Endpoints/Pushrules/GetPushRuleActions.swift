@@ -71,7 +71,7 @@ package struct GetPushRuleActions: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetPushRuleActionsResponse).
+/// The 200 response of getPushRuleActions.
 package struct GetPushRuleActionsResponse: JSONCodable, Equatable {
     /// The action(s) to perform for this rule.
     package let actions: [JSONValue]

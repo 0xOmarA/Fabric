@@ -59,7 +59,7 @@ package struct CheckUsernameAvailability: SpecEndpoint, ReadEndpoint, Equatable 
     }
 }
 
-/// A JSON object defined by the specification (CheckUsernameAvailabilityResponse).
+/// The 200 response of checkUsernameAvailability.
 package struct CheckUsernameAvailabilityResponse: JSONCodable, Equatable {
     /// A flag to indicate that the username is available. This should always be true when the server replies
     /// with 200 OK.

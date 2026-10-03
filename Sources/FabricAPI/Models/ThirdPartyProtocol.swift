@@ -1,6 +1,6 @@
 package import FabricJSON
 
-/// A JSON object defined by the specification (ThirdPartyProtocol).
+/// The 200 response of getProtocolMetadata.
 package struct ThirdPartyProtocol: JSONCodable, Equatable {
     /// Fields which may be used to identify a third-party user. These should be ordered to suggest the way
     /// that entities may be grouped, where higher groupings are ordered first. For example, the name of a

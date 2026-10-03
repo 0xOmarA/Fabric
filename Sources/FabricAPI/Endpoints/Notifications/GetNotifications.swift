@@ -74,7 +74,7 @@ package struct GetNotifications: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetNotificationsResponseNotifications).
+/// An element of the notifications list of GetNotificationsResponse.
 package struct GetNotificationsResponseNotifications: JSONCodable, Equatable {
     /// The action(s) to perform when the conditions for this rule are met. See Push Rules: API.
     package let actions: [JSONValue]
@@ -144,7 +144,7 @@ package struct GetNotificationsResponseNotifications: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["actions", "event", "profile_tag", "read", "room_id", "ts"]
 }
 
-/// A JSON object defined by the specification (GetNotificationsResponse).
+/// The 200 response of getNotifications.
 package struct GetNotificationsResponse: JSONCodable, Equatable {
     /// The token to supply in the from param of the next /notifications request in order to request more
     /// events. If this is absent, there are no more results.

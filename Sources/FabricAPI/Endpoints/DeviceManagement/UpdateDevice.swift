@@ -63,7 +63,7 @@ package struct UpdateDevice: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (UpdateDeviceRequest).
+/// The JSON request body of updateDevice.
 package struct UpdateDeviceRequest: JSONCodable, Equatable {
     /// The new display name for this device. If not given, the display name is unchanged.
     package let displayName: String?

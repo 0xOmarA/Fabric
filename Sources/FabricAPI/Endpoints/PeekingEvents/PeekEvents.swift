@@ -73,7 +73,7 @@ package struct PeekEvents: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (PeekEventsResponse).
+/// The 200 response of peekEvents.
 package struct PeekEventsResponse: JSONCodable, Equatable {
     /// A token which correlates to the first value in chunk. This is usually the same token supplied to
     /// from=.

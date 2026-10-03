@@ -67,7 +67,7 @@ package struct RegistrationTokenValidity: SpecEndpoint, ReadEndpoint, Equatable 
     }
 }
 
-/// A JSON object defined by the specification (RegistrationTokenValidityResponse).
+/// The 200 response of registrationTokenValidity.
 package struct RegistrationTokenValidityResponse: JSONCodable, Equatable {
     /// True if the token is still valid, false otherwise. This should additionally be false if the token is
     /// not a recognised token by the server.

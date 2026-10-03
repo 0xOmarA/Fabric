@@ -747,7 +747,7 @@ package struct DefineFilterRequestRoom: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["not_rooms", "rooms", "ephemeral", "include_leave", "state", "timeline", "account_data"]
 }
 
-/// A JSON object defined by the specification (DefineFilterRequest).
+/// The JSON request body of defineFilter.
 package struct DefineFilterRequest: JSONCodable, Equatable {
     /// List of event fields to include. If this list is absent then all fields are included. The entries are
     /// dot-separated paths for each property to include. So ['content.body'] will include the body field of
@@ -813,7 +813,7 @@ package struct DefineFilterRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["event_fields", "event_format", "presence", "account_data", "room"]
 }
 
-/// A JSON object defined by the specification (DefineFilterResponse).
+/// The 200 response of defineFilter.
 package struct DefineFilterResponse: JSONCodable, Equatable {
     /// The ID of the filter that was created. Cannot start with a { as this character is used to determine if
     /// the filter provided is inline JSON or a previously declared filter by homeservers on some APIs.

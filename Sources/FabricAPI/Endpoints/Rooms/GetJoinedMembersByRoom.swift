@@ -106,7 +106,7 @@ package struct GetJoinedMembersByRoomResponseJoinedValue: JSONCodable, Equatable
     private static let modelledKeys: Set<JSONKey> = ["display_name", "avatar_url"]
 }
 
-/// A JSON object defined by the specification (GetJoinedMembersByRoomResponse).
+/// The 200 response of getJoinedMembersByRoom.
 package struct GetJoinedMembersByRoomResponse: JSONCodable, Equatable {
     /// A map from user ID to a RoomMember object.
     package let joined: JSONMap<GetJoinedMembersByRoomResponseJoinedValue>?

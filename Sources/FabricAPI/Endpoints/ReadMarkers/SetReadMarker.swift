@@ -69,7 +69,7 @@ package struct SetReadMarker: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SetReadMarkerRequest).
+/// The JSON request body of setReadMarker.
 package struct SetReadMarkerRequest: JSONCodable, Equatable {
     /// The event ID the read marker should be located at. The event MUST belong to the room.
     package let mFullyRead: String?

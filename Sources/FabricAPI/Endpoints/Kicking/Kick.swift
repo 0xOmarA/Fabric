@@ -69,7 +69,7 @@ package struct Kick: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (KickRequest).
+/// The JSON request body of kick.
 package struct KickRequest: JSONCodable, Equatable {
     /// The fully qualified user ID of the user being kicked.
     package let userId: UserId

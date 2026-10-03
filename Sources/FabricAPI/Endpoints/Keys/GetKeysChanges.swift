@@ -70,7 +70,7 @@ package struct GetKeysChanges: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetKeysChangesResponse).
+/// The 200 response of getKeysChanges.
 package struct GetKeysChangesResponse: JSONCodable, Equatable {
     /// The Matrix User IDs of all users who updated their device identity keys.
     package let changed: [String]?

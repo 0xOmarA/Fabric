@@ -93,7 +93,7 @@ package struct ThirdPartyProtocolFieldTypesValue: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["regexp", "placeholder"]
 }
 
-/// A JSON object defined by the specification (ThirdPartyProtocolInstances).
+/// An element of the instances list of ThirdPartyProtocol.
 package struct ThirdPartyProtocolInstances: JSONCodable, Equatable {
     /// A human-readable description for the protocol, such as the name.
     package let desc: String

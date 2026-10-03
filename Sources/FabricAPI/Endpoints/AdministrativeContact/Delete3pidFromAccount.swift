@@ -58,7 +58,7 @@ package struct Delete3pidFromAccount: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (Delete3pidFromAccountRequest).
+/// The JSON request body of delete3pidFromAccount.
 package struct Delete3pidFromAccountRequest: JSONCodable, Equatable {
     /// The identity server to unbind from. If not provided, the homeserver MUST use the id_server the
     /// identifier was added through. If the homeserver does not know the original id_server, it MUST return a
@@ -109,7 +109,7 @@ package struct Delete3pidFromAccountRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["id_server", "medium", "address"]
 }
 
-/// A JSON object defined by the specification (Delete3pidFromAccountResponse).
+/// The 200 response of delete3pidFromAccount.
 package struct Delete3pidFromAccountResponse: JSONCodable, Equatable {
     /// An indicator as to whether or not the homeserver was able to unbind the 3PID from the identity server.
     /// success indicates that the identity server has unbound the identifier whereas no-support indicates

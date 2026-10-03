@@ -64,7 +64,7 @@ package struct GetWhoIs: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetWhoIsResponseDevicesValueSessionsConnections).
+/// An element of the connections list of GetWhoIsResponseDevicesValueSessions.
 package struct GetWhoIsResponseDevicesValueSessionsConnections: JSONCodable, Equatable {
     /// Most recently seen IP address of the session.
     package let ip: String?
@@ -113,7 +113,7 @@ package struct GetWhoIsResponseDevicesValueSessionsConnections: JSONCodable, Equ
     private static let modelledKeys: Set<JSONKey> = ["ip", "last_seen", "user_agent"]
 }
 
-/// A JSON object defined by the specification (GetWhoIsResponseDevicesValueSessions).
+/// An element of the sessions list of GetWhoIsResponseDevicesValue.
 package struct GetWhoIsResponseDevicesValueSessions: JSONCodable, Equatable {
     /// Information particular connections in the session.
     package let connections: [GetWhoIsResponseDevicesValueSessionsConnections]?
@@ -183,7 +183,7 @@ package struct GetWhoIsResponseDevicesValue: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["sessions"]
 }
 
-/// A JSON object defined by the specification (GetWhoIsResponse).
+/// The 200 response of getWhoIs.
 package struct GetWhoIsResponse: JSONCodable, Equatable {
     /// The Matrix user ID of the user.
     package let userId: UserId?

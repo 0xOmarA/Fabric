@@ -1,6 +1,6 @@
 package import FabricJSON
 
-/// A JSON object defined by the specification (PushConditionEntry).
+/// An element of the conditions list of PushRuleEntry.
 package struct PushConditionEntry: JSONCodable, Equatable {
     /// The kind of condition to apply. See conditions for more information on the allowed kinds and how they
     /// work.

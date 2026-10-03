@@ -108,7 +108,7 @@ package struct QueryPublicRoomsRequestFilter: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["generic_search_term", "room_types"]
 }
 
-/// A JSON object defined by the specification (QueryPublicRoomsRequest).
+/// The JSON request body of queryPublicRooms.
 package struct QueryPublicRoomsRequest: JSONCodable, Equatable {
     /// Limit the number of results returned.
     package let limit: Int64?

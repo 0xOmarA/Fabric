@@ -109,7 +109,7 @@ struct EndpointEncodingTests {
             Issue.record("body is not JSON")
             return
         }
-        #expect(String(decoding: encoded.bytes, as: UTF8.self) == #"{"msgtype":"m.text","body":"hello"}"#)
+        #expect(String(decoding: encoded.bytes, as: UTF8.self) == "{\"msgtype\":\"m.text\",\"body\":\"hello\"}")
     }
 
     /// A map keyed by data (user IDs, device IDs) encodes its keys sorted by their bytes, so two maps with
@@ -125,7 +125,7 @@ struct EndpointEncodingTests {
 
         // Assert
         #expect(first == second)
-        #expect(String(decoding: first, as: UTF8.self) == #"{"@a:s":["D1"],"@b:s":["D2"],"@é:s":[]}"#)
+        #expect(String(decoding: first, as: UTF8.self) == "{\"@a:s\":[\"D1\"],\"@b:s\":[\"D2\"],\"@é:s\":[]}")
     }
 
     /// A request whose body the spec requires but whose members are all optional can be built without

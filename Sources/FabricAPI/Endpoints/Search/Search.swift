@@ -414,7 +414,7 @@ package struct SearchRequestSearchCategories: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["room_events"]
 }
 
-/// A JSON object defined by the specification (SearchRequest).
+/// The JSON request body of search.
 package struct SearchRequest: JSONCodable, Equatable {
     /// Describes which categories to search in and their criteria.
     package let searchCategories: SearchRequestSearchCategories
@@ -761,7 +761,7 @@ package struct SearchResponseSearchCategories: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["room_events"]
 }
 
-/// A JSON object defined by the specification (SearchResponse).
+/// The 200 response of search.
 package struct SearchResponse: JSONCodable, Equatable {
     /// Describes which categories to search in and their criteria.
     package let searchCategories: SearchResponseSearchCategories

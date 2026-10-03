@@ -92,7 +92,7 @@ package struct SetPushRule: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SetPushRuleRequest).
+/// The JSON request body of setPushRule.
 package struct SetPushRuleRequest: JSONCodable, Equatable {
     /// The action(s) to perform when the conditions for this rule are met.
     package let actions: [JSONValue]

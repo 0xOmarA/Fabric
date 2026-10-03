@@ -51,7 +51,7 @@ package struct GetJoinedRooms: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetJoinedRoomsResponse).
+/// The 200 response of getJoinedRooms.
 package struct GetJoinedRoomsResponse: JSONCodable, Equatable {
     /// The ID of each room in which the user has joined membership.
     package let joinedRooms: [RoomId]

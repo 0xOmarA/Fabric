@@ -68,7 +68,7 @@ package struct GetUrlPreviewAuthed: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetUrlPreviewAuthedResponse).
+/// The 200 response of getUrlPreviewAuthed.
 package struct GetUrlPreviewAuthedResponse: JSONCodable, Equatable {
     /// The byte-size of the image. Omitted if there is no image attached.
     package let matrixImageSize: Int64?

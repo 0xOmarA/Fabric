@@ -51,7 +51,7 @@ package struct GetTokenOwner: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetTokenOwnerResponse).
+/// The 200 response of getTokenOwner.
 package struct GetTokenOwnerResponse: JSONCodable, Equatable {
     /// The user ID that owns the access token.
     package let userId: UserId

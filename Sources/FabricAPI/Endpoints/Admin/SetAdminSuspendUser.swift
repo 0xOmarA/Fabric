@@ -71,7 +71,7 @@ package struct SetAdminSuspendUser: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SetAdminSuspendUserRequest).
+/// The JSON request body of setAdminSuspendUser.
 package struct SetAdminSuspendUserRequest: JSONCodable, Equatable {
     /// Whether to suspend the target account.
     package let suspended: Bool
@@ -106,7 +106,7 @@ package struct SetAdminSuspendUserRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["suspended"]
 }
 
-/// A JSON object defined by the specification (SetAdminSuspendUserResponse).
+/// The 200 response of setAdminSuspendUser.
 package struct SetAdminSuspendUserResponse: JSONCodable, Equatable {
     /// Whether the target account is suspended.
     package let suspended: Bool

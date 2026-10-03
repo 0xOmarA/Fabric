@@ -116,13 +116,23 @@ PARAMETER_TYPES = {
 PARAMETER_NAME_TYPES = {
   'txnId' => 'TransactionId', 'eventType' => 'EventType', 'stateKey' => 'StateKey', 'deviceId' => 'DeviceId',
   'filterId' => 'FilterID', 'roomIdOrAlias' => 'RoomOrAlias', 'userId' => 'UserId', 'roomId' => 'RoomId',
-  'eventId' => 'EventId', 'roomAlias' => 'RoomAlias', 'serverName' => 'ServerName'
+  'eventId' => 'EventId', 'roomAlias' => 'RoomAlias', 'serverName' => 'ServerName',
+  'version' => 'BackupVersionID'
 }.freeze
 
 # Swift type of a string property of a body or response model, by JSON key, when the schema gives no format.
 KEY_TYPES = {
   'device_id' => 'DeviceId', 'user_id' => 'UserId', 'room_id' => 'RoomId', 'event_id' => 'EventId',
   'txn_id' => 'TransactionId'
+}.freeze
+
+# Swift type of a property by `Model.json_key`, where the schema says plain string but the value is a typed
+# open set or identifier.
+PROPERTY_TYPES = {
+  'LoginRequest.type' => 'LoginFlowType',
+  'PostRoomKeysVersionResponse.version' => 'BackupVersionID',
+  'GetRoomKeysVersionCurrentResponse.version' => 'BackupVersionID',
+  'GetRoomKeysVersionResponse.version' => 'BackupVersionID'
 }.freeze
 
 # Secret-bearing properties: the wrapper that keeps them out of logs (BB 7.3), by JSON key.
@@ -206,7 +216,7 @@ OPTIONAL_OVERRIDES = {
 # Swift types that conform to `ByteIdentified`, so their text is `rawValue`.
 IDENTIFIER_TYPES = %w[
   RoomId UserId EventId RoomAlias ServerName MxcUri DeviceId TransactionId EventType StateKey FilterID
-  SyncToken PaginationToken RoomOrAlias
+  SyncToken PaginationToken RoomOrAlias BackupVersionID
 ].to_set.freeze
 
 DOC_WIDTH = 110
@@ -484,11 +494,25 @@ class TypeResolver
 
     return prim('ReceivedEvent') if event_shaped?(flat)
 
+    shaped = known_shape(flat)
+    return prim(shaped) if shaped
+
     shared = ref ? shared_name_for(ref) : nil
     resolve_flat(flat, shared || hint, key: key, depth: depth, shared: !shared.nil?)
   end
 
   private
+
+  # Objects the protocol layer already models: the spec inlines the same schema in several operations, so the
+  # shape decides, and consumers get one typed value (EI 1.4) instead of one anonymous struct per operation.
+  def known_shape(flat)
+    keys = flat[:props].keys
+    return 'UIAAuthData' if keys.include?('session') && keys.include?('type') && keys.length <= 3
+    return 'DeviceKeysObject' if %w[user_id device_id algorithms keys signatures].all? { |k| keys.include?(k) }
+    return 'CrossSigningKeyObject' if %w[user_id usage keys].all? { |k| keys.include?(k) } && keys.length <= 4
+
+    nil
+  end
 
   # A room event object (type, sender, content and an event ID): decoded leniently by `ReceivedEvent`, so a
   # response never fails because one event of it is malformed (C47).
@@ -621,12 +645,34 @@ class TypeResolver
 
   def build_property(json_key, schema, schema_file, flat, parent, depth)
     type = resolve(schema, schema_file, hint: parent + upper_camel(json_key), key: json_key, depth: depth + 1)
+    forced = PROPERTY_TYPES["#{parent}.#{json_key}"]
+    type = prim(forced) if forced
     node, = @loader.deref(schema, schema_file)
+    describe_nested(type, json_key, parent)
     Property.new(
       json_key: json_key, name: property_name(json_key), type: type,
       required: flat[:required].include?(json_key) && !OPTIONAL_OVERRIDES.fetch(parent, []).include?(json_key),
       doc: node.is_a?(Hash) ? node['description'] : nil
     )
+  end
+
+  public
+
+  # Gives a generated model that has no description of its own one, so every declaration says what it is.
+  def describe(name, text)
+    model = @models[name]
+    model.doc = text if model && model.doc.nil?
+  end
+
+  private
+
+  # Documents a nested model by where it sits: the property of its parent, or an element of that property.
+  def describe_nested(type, json_key, parent)
+    inner = type.kind == :array ? type.elem : type
+    return unless inner.kind == :prim
+
+    text = type.kind == :array ? "An element of the `#{json_key}` list of `#{parent}`." : "The `#{json_key}` object of `#{parent}`."
+    describe(inner.spelling, text)
   end
 
   def property_name(json_key)
@@ -749,6 +795,7 @@ class Planner
     schema = media['schema'] || {}
     type = @resolver.resolve(schema, file, hint: "#{op.type_name}Request", key: nil)
     model = type.kind == :prim && @resolver.models.key?(type.spelling)
+    @resolver.describe(type.spelling, "The JSON request body of `#{op.id}`.")
     name = model ? 'request' : 'content'
     all_optional = model && @resolver.models[type.spelling].properties.none?(&:required)
     property = Stored.new(
@@ -784,6 +831,7 @@ class Planner
     end
 
     type = @resolver.resolve(media['schema'] || {}, file, hint: "#{op.type_name}Response", key: nil)
+    @resolver.describe(type.spelling, "The `#{code}` response of `#{op.id}`.")
     ResponsePlan.new(kind: :json, type: type, status: code.to_i, round_trip: true)
   end
 end
@@ -821,11 +869,15 @@ class SwiftEmitter
   # a module only reached for a method (`jsonValue()` of an open enum) needs an internal import.
   def imports(text)
     lines = []
-    lines << 'package import FabricCore' if CORE_TYPES.any? { |name| text.match?(/\b#{name}\b/) }
+    if CORE_TYPES.any? { |name| text.match?(/\b#{name}\b/) }
+      lines << 'package import FabricCore'
+    elsif text.match?(/\bBackupVersionID\b/)
+      lines << 'import FabricCore'
+    end
     lines << 'package import FabricJSON' if text.match?(/\bJSON(Codable|Object|Value|View|Key|DecodingError|Map)\b/)
-    if text.include?('OpenStringEnum')
+    if text.include?('OpenStringEnum') || text.match?(/\b(DeviceKeysObject|CrossSigningKeyObject)\b/)
       lines << 'package import FabricProtocol'
-    elsif @resolver.enums.keys.any? { |name| text.match?(/\b#{name}\b/) }
+    elsif text.match?(/\bLoginFlowType\b/) || @resolver.enums.keys.any? { |name| text.match?(/\b#{name}\b/) }
       lines << 'import FabricProtocol'
     end
     lines.join("\n")
@@ -1277,7 +1329,7 @@ class CatalogEmitter
   end
 
   def catalog
-    out = ["package import FabricJSON\n"]
+    out = ["package import FabricJSON\nimport FabricProtocol\n"]
     out << '/// A function that decodes a spec example into the endpoint\'s model and encodes it again.'
     out << 'package typealias ExampleRoundTrip = @Sendable (JSONView) throws(JSONDecodingError) -> JSONValue'
     out << ''

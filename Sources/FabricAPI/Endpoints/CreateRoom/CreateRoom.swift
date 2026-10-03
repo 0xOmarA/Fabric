@@ -59,7 +59,7 @@ package struct CreateRoom: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (CreateRoomRequestInitialState).
+/// An element of the initial_state list of CreateRoomRequest.
 package struct CreateRoomRequestInitialState: JSONCodable, Equatable {
     /// The type of event to send.
     package let type: String
@@ -108,7 +108,7 @@ package struct CreateRoomRequestInitialState: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["type", "state_key", "content"]
 }
 
-/// A JSON object defined by the specification (CreateRoomRequest).
+/// The JSON request body of createRoom.
 package struct CreateRoomRequest: JSONCodable, Equatable {
     /// The room's visibility in the server's published room directory. Defaults to private.
     package let visibility: CreateRoomRequestVisibility?

@@ -80,7 +80,7 @@ package struct GetEventByTimestamp: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetEventByTimestampResponse).
+/// The 200 response of getEventByTimestamp.
 package struct GetEventByTimestampResponse: JSONCodable, Equatable {
     /// The ID of the event found
     package let eventId: EventId

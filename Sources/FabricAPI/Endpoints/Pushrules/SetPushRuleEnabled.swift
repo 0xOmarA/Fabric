@@ -76,7 +76,7 @@ package struct SetPushRuleEnabled: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SetPushRuleEnabledRequest).
+/// The JSON request body of setPushRuleEnabled.
 package struct SetPushRuleEnabledRequest: JSONCodable, Equatable {
     /// Whether the push rule is enabled or not.
     package let enabled: Bool

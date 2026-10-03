@@ -87,7 +87,7 @@ package struct GetWellknownPolicyResponsePublicKeys: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["ed25519"]
 }
 
-/// A JSON object defined by the specification (GetWellknownPolicyResponse).
+/// The 200 response of getWellknownPolicy.
 package struct GetWellknownPolicyResponse: JSONCodable, Equatable {
     /// The unpadded base64-encoded public keys for the Policy Server. MUST contain at least ed25519.
     package let publicKeys: GetWellknownPolicyResponsePublicKeys

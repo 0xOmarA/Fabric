@@ -1,6 +1,6 @@
 package import FabricJSON
 
-/// A JSON object defined by the specification (Invite3pid).
+/// An element of the invite_3pid list of CreateRoomRequest.
 package struct Invite3pid: JSONCodable, Equatable {
     /// The hostname+port of the identity server which should be used for third-party identifier lookups.
     package let idServer: String

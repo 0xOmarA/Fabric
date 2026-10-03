@@ -23,7 +23,7 @@ struct ErrorKindTests {
             let body = "{\"errcode\":\"\(code)\"\(payloads[code] ?? "")}"
             return try MatrixErrorBody(json: try JSONDocument.parse(Array(body.utf8)).root).kind
         }
-        let custom = try MatrixErrorBody(json: try JSONDocument.parse(Array(#"{"errcode":"com.example.custom"}"#.utf8)).root).kind
+        let custom = try MatrixErrorBody(json: try JSONDocument.parse(Array("{\"errcode\":\"com.example.custom\"}".utf8)).root).kind
 
         // Assert
         #expect(specCodes.count == 52)
@@ -38,9 +38,9 @@ struct ErrorKindTests {
     /// `M_UNKNOWN_TOKEN` keeps the `soft_logout` flag and treats an absent flag as the spec default `false`.
     @Test func unknownTokenReadsSoftLogoutWithHardAsDefault() throws {
         // Arrange
-        let soft = #"{"errcode":"M_UNKNOWN_TOKEN","error":"Soft logged out","soft_logout":true}"#
-        let hard = #"{"errcode":"M_UNKNOWN_TOKEN","error":"Gone","soft_logout":false}"#
-        let absent = #"{"errcode":"M_UNKNOWN_TOKEN","error":"Gone"}"#
+        let soft = "{\"errcode\":\"M_UNKNOWN_TOKEN\",\"error\":\"Soft logged out\",\"soft_logout\":true}"
+        let hard = "{\"errcode\":\"M_UNKNOWN_TOKEN\",\"error\":\"Gone\",\"soft_logout\":false}"
+        let absent = "{\"errcode\":\"M_UNKNOWN_TOKEN\",\"error\":\"Gone\"}"
 
         // Act
         let kinds = try [soft, hard, absent].map { try Self.body($0).kind }
@@ -53,8 +53,8 @@ struct ErrorKindTests {
     /// is `notGiven` when the server named none.
     @Test func limitExceededPrefersHeaderThenBodyDelay() throws {
         // Arrange
-        let withBody = #"{"errcode":"M_LIMIT_EXCEEDED","error":"Too many requests","retry_after_ms":2000}"#
-        let without = #"{"errcode":"M_LIMIT_EXCEEDED"}"#
+        let withBody = "{\"errcode\":\"M_LIMIT_EXCEEDED\",\"error\":\"Too many requests\",\"retry_after_ms\":2000}"
+        let without = "{\"errcode\":\"M_LIMIT_EXCEEDED\"}"
 
         // Act
         let headerWins = try Self.body(withBody, retryAfterHeader: .seconds(7)).kind
@@ -73,9 +73,9 @@ struct ErrorKindTests {
     /// support, the backup version a key upload must use, and the contact of a resource limit.
     @Test func payloadCodesCarryTheirMembers() throws {
         // Arrange
-        let incompatible = #"{"errcode":"M_INCOMPATIBLE_ROOM_VERSION","room_version":"11"}"#
-        let backup = #"{"errcode":"M_WRONG_ROOM_KEYS_VERSION","current_version":"42"}"#
-        let limit = #"{"errcode":"M_RESOURCE_LIMIT_EXCEEDED","admin_contact":"mailto:admin@example.org","limit_type":"monthly_active_user"}"#
+        let incompatible = "{\"errcode\":\"M_INCOMPATIBLE_ROOM_VERSION\",\"room_version\":\"11\"}"
+        let backup = "{\"errcode\":\"M_WRONG_ROOM_KEYS_VERSION\",\"current_version\":\"42\"}"
+        let limit = "{\"errcode\":\"M_RESOURCE_LIMIT_EXCEEDED\",\"admin_contact\":\"mailto:admin@example.org\",\"limit_type\":\"monthly_active_user\"}"
 
         // Act
         let kinds = try [incompatible, backup, limit].map { try Self.body($0).kind }
@@ -90,7 +90,7 @@ struct ErrorKindTests {
     /// classifier can fall back to `noMatrixBody`.
     @Test func bodyWithoutErrcodeFailsOnTheMissingKey() throws {
         // Arrange
-        let view = try JSONDocument.parse(Array(#"{"error":"html page"}"#.utf8)).root
+        let view = try JSONDocument.parse(Array("{\"error\":\"html page\"}".utf8)).root
 
         // Act
         let failure = #expect(throws: JSONDecodingError.self) { try MatrixErrorBody(json: view) }
@@ -102,7 +102,7 @@ struct ErrorKindTests {
     /// Re-encoding an error body gives back the code, the message and every other member.
     @Test func errorBodyReencodesWithItsOtherMembers() throws {
         // Arrange
-        let text = #"{"errcode":"M_FORBIDDEN","error":"You are not in the room","extra":{"a":1}}"#
+        let text = "{\"errcode\":\"M_FORBIDDEN\",\"error\":\"You are not in the room\",\"extra\":{\"a\":1}}"
 
         // Act
         let body = try Self.body(text)

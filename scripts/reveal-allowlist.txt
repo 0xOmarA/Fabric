@@ -11,3 +11,5 @@ Sources/FabricRichText/
 Sources/FabricStrings/L10nFormatter.swift
 Sources/FabricPresentation/
 Sources/FabricUI/
+# FabricAPI: the one file that puts secrets on the wire (login and UIA bodies, OAuth token requests, spec-example JSON).
+Sources/FabricAPI/Auth/AuthenticationSecrets.swift

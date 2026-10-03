@@ -78,7 +78,7 @@ package struct UpdateAppserviceRoomDirectoryVisibility: SpecEndpoint, Equatable 
     }
 }
 
-/// A JSON object defined by the specification (UpdateAppserviceRoomDirectoryVisibilityRequest).
+/// The JSON request body of updateAppserviceRoomDirectoryVisibility.
 package struct UpdateAppserviceRoomDirectoryVisibilityRequest: JSONCodable, Equatable {
     /// Whether the room should be visible (public) in the directory or not (private).
     package let visibility: UpdateAppserviceRoomDirectoryVisibilityRequestVisibility

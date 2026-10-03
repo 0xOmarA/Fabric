@@ -57,7 +57,7 @@ package struct ClaimKeys: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (ClaimKeysRequest).
+/// The JSON request body of claimKeys.
 package struct ClaimKeysRequest: JSONCodable, Equatable {
     /// The time (in milliseconds) to wait when downloading keys from remote servers. 10 seconds is the
     /// recommended default.
@@ -100,7 +100,7 @@ package struct ClaimKeysRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["timeout", "one_time_keys"]
 }
 
-/// A JSON object defined by the specification (ClaimKeysResponse).
+/// The 200 response of claimKeys.
 package struct ClaimKeysResponse: JSONCodable, Equatable {
     /// If any remote homeservers could not be reached, they are recorded here. The names of the properties
     /// are the names of the unreachable servers.

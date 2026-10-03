@@ -94,7 +94,7 @@ package struct GetSpaceHierarchy: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetSpaceHierarchyResponseRooms).
+/// An element of the rooms list of GetSpaceHierarchyResponse.
 package struct GetSpaceHierarchyResponseRooms: JSONCodable, Equatable {
     /// The canonical alias of the room, if any.
     package let canonicalAlias: RoomAlias?
@@ -222,7 +222,7 @@ package struct GetSpaceHierarchyResponseRooms: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["canonical_alias", "name", "num_joined_members", "room_id", "topic", "world_readable", "guest_can_join", "avatar_url", "join_rule", "room_type", "allowed_room_ids", "encryption", "room_version", "children_state"]
 }
 
-/// A JSON object defined by the specification (GetSpaceHierarchyResponse).
+/// The 200 response of getSpaceHierarchy.
 package struct GetSpaceHierarchyResponse: JSONCodable, Equatable {
     /// The rooms for the current page, with the current filters.
     package let rooms: [GetSpaceHierarchyResponseRooms]

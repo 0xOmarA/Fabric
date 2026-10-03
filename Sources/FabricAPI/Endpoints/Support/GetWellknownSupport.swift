@@ -103,7 +103,7 @@ package struct GetWellknownSupportResponseContacts: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["matrix_id", "email_address", "role"]
 }
 
-/// A JSON object defined by the specification (GetWellknownSupportResponse).
+/// The 200 response of getWellknownSupport.
 package struct GetWellknownSupportResponse: JSONCodable, Equatable {
     /// Ways to contact the server administrator.
     package let contacts: [GetWellknownSupportResponseContacts]?

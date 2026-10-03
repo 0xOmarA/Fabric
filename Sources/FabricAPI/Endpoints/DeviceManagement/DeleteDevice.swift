@@ -63,61 +63,17 @@ package struct DeleteDevice: SpecEndpoint, Equatable {
     }
 }
 
-/// Additional authentication information for the user-interactive authentication API.
-package struct DeleteDeviceRequestAuth: JSONCodable, Equatable {
-    /// The authentication type that the client is attempting to complete. May be omitted if session is given,
-    /// and the client is reissuing a request which it believes has been completed out-of-band (for example,
-    /// via the fallback mechanism).
-    package let type: String?
-
-    /// The value of the session key given by the homeserver.
-    package let session: String?
-
-    /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
-    package let extensions: JSONObject
-
-    /// Creates the value; optional members default to absent.
-    package init(
-        type: String? = nil,
-        session: String? = nil,
-        extensions: JSONObject = JSONObject()
-    ) {
-        self.type = type
-        self.session = session
-        self.extensions = extensions
-    }
-
-    /// Decodes the object, keeping unmodelled members in `extensions`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        type = try json.decodeOptional(String.self, at: "type")
-        session = try json.decodeOptional(String.self, at: "session")
-        extensions = try json.unmodelledMembers(except: Self.modelledKeys)
-    }
-
-    /// Encodes the modelled members in specification order, then the extensions.
-    package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                type.map { JSONObject.Member(key: "type", value: $0.jsonValue()) },
-                session.map { JSONObject.Member(key: "session", value: $0.jsonValue()) },
-            ], extensions: extensions)
-    }
-
-    /// The keys this model reads; every other member lands in `extensions`.
-    private static let modelledKeys: Set<JSONKey> = ["type", "session"]
-}
-
-/// A JSON object defined by the specification (DeleteDeviceRequest).
+/// The JSON request body of deleteDevice.
 package struct DeleteDeviceRequest: JSONCodable, Equatable {
     /// Additional authentication information for the user-interactive authentication API.
-    package let authValue: DeleteDeviceRequestAuth?
+    package let authValue: UIAAuthData?
 
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
     /// Creates the value; optional members default to absent.
     package init(
-        authValue: DeleteDeviceRequestAuth? = nil,
+        authValue: UIAAuthData? = nil,
         extensions: JSONObject = JSONObject()
     ) {
         self.authValue = authValue
@@ -126,7 +82,7 @@ package struct DeleteDeviceRequest: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        authValue = try json.decodeOptional(DeleteDeviceRequestAuth.self, at: "auth")
+        authValue = try json.decodeOptional(UIAAuthData.self, at: "auth")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 

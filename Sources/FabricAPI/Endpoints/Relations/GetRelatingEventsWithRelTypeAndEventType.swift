@@ -120,7 +120,7 @@ package struct GetRelatingEventsWithRelTypeAndEventType: SpecEndpoint, ReadEndpo
     }
 }
 
-/// A JSON object defined by the specification (GetRelatingEventsWithRelTypeAndEventTypeResponse).
+/// The 200 response of getRelatingEventsWithRelTypeAndEventType.
 package struct GetRelatingEventsWithRelTypeAndEventTypeResponse: JSONCodable, Equatable {
     /// An opaque string representing a pagination token. The absence of this token means there are no more
     /// results to fetch and the client should stop paginating.

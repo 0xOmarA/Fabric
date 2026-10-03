@@ -118,7 +118,7 @@ package struct RoomInitialSyncResponseMessages: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["start", "end", "chunk"]
 }
 
-/// A JSON object defined by the specification (RoomInitialSyncResponse).
+/// The 200 response of roomInitialSync.
 package struct RoomInitialSyncResponse: JSONCodable, Equatable {
     /// The ID of this room.
     package let roomId: RoomId

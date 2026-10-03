@@ -30,13 +30,13 @@ package struct DeleteRoomKeyBySessionId: SpecEndpoint, Equatable {
     package let sessionId: String
 
     /// The backup from which to delete the key
-    package let version: String
+    package let version: BackupVersionID
 
     /// Creates the request; a missing required parameter does not compile.
     package init(
         roomId: RoomId,
         sessionId: String,
-        version: String
+        version: BackupVersionID
     ) {
         self.roomId = roomId
         self.sessionId = sessionId
@@ -58,7 +58,7 @@ package struct DeleteRoomKeyBySessionId: SpecEndpoint, Equatable {
     /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
-            QueryItem(name: "version", value: version)
+            QueryItem(name: "version", value: version.rawValue)
         ] as [QueryItem?]).compactMap(\.self)
     }
 

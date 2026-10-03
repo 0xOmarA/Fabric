@@ -88,7 +88,7 @@ package struct GetMembersByRoom: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetMembersByRoomResponse).
+/// The 200 response of getMembersByRoom.
 package struct GetMembersByRoomResponse: JSONCodable, Equatable {
     /// The chunk member.
     package let chunk: [ReceivedEvent]?

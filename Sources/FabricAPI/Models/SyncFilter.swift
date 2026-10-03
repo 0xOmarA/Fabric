@@ -1,7 +1,7 @@
 package import FabricJSON
 import FabricProtocol
 
-/// A JSON object defined by the specification (SyncFilter).
+/// The 200 response of getFilter.
 package struct SyncFilter: JSONCodable, Equatable {
     /// List of event fields to include. If this list is absent then all fields are included. The entries are
     /// dot-separated paths for each property to include. So ['content.body'] will include the body field of

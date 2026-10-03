@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricJSON
+import FabricProtocol
 
 /// Authenticates the user.
 ///
@@ -58,10 +59,10 @@ package struct Login: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (LoginRequest).
+/// The JSON request body of login.
 package struct LoginRequest: JSONCodable, Equatable {
     /// The login type being used.
-    package let type: String
+    package let type: LoginFlowType
 
     /// Identification information for a user
     package let identifier: UserIdentifier?
@@ -100,7 +101,7 @@ package struct LoginRequest: JSONCodable, Equatable {
 
     /// Creates the value; optional members default to absent.
     package init(
-        type: String,
+        type: LoginFlowType,
         identifier: UserIdentifier? = nil,
         user: String? = nil,
         medium: String? = nil,
@@ -127,7 +128,7 @@ package struct LoginRequest: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        type = try json.decode(String.self, at: "type")
+        type = try json.decode(LoginFlowType.self, at: "type")
         identifier = try json.decodeOptional(UserIdentifier.self, at: "identifier")
         user = try json.decodeOptional(String.self, at: "user")
         medium = try json.decodeOptional(String.self, at: "medium")
@@ -205,7 +206,7 @@ package struct LoginResponseWellKnown: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["m.homeserver", "m.identity_server"]
 }
 
-/// A JSON object defined by the specification (LoginResponse).
+/// The 200 response of login.
 package struct LoginResponse: JSONCodable, Equatable {
     /// The fully-qualified Matrix ID for the account.
     package let userId: UserId

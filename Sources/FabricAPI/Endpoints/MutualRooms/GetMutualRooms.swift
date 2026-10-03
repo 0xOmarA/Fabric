@@ -67,7 +67,7 @@ package struct GetMutualRooms: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetMutualRoomsResponse).
+/// The 200 response of getMutualRooms.
 package struct GetMutualRoomsResponse: JSONCodable, Equatable {
     /// A list of room IDs where both the authenticated user and user_id have a membership of type join.
     package let joined: [RoomId]

@@ -69,7 +69,7 @@ package struct InviteUser: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (InviteUserRequest).
+/// The JSON request body of inviteUser.
 package struct InviteUserRequest: JSONCodable, Equatable {
     /// The fully qualified user ID of the invitee.
     package let userId: UserId

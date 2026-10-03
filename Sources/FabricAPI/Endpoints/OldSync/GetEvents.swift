@@ -68,7 +68,7 @@ package struct GetEvents: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetEventsResponse).
+/// The 200 response of getEvents.
 package struct GetEventsResponse: JSONCodable, Equatable {
     /// A token which correlates to the start of chunk. This is usually the same token supplied to from=.
     package let start: String?

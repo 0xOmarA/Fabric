@@ -71,7 +71,7 @@ package struct SetAdminLockUser: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SetAdminLockUserRequest).
+/// The JSON request body of setAdminLockUser.
 package struct SetAdminLockUserRequest: JSONCodable, Equatable {
     /// Whether to lock the target account.
     package let locked: Bool
@@ -106,7 +106,7 @@ package struct SetAdminLockUserRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["locked"]
 }
 
-/// A JSON object defined by the specification (SetAdminLockUserResponse).
+/// The 200 response of setAdminLockUser.
 package struct SetAdminLockUserResponse: JSONCodable, Equatable {
     /// Whether the target account is locked.
     package let locked: Bool

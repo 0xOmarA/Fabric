@@ -30,7 +30,7 @@ package struct PutRoomKeyBySessionId: SpecEndpoint, Equatable {
     package let sessionId: String
 
     /// The backup in which to store the key. Must be the current backup.
-    package let version: String
+    package let version: BackupVersionID
 
     /// The JSON request body.
     package let request: KeyBackupData
@@ -39,7 +39,7 @@ package struct PutRoomKeyBySessionId: SpecEndpoint, Equatable {
     package init(
         roomId: RoomId,
         sessionId: String,
-        version: String,
+        version: BackupVersionID,
         request: KeyBackupData
     ) {
         self.roomId = roomId
@@ -63,7 +63,7 @@ package struct PutRoomKeyBySessionId: SpecEndpoint, Equatable {
     /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
-            QueryItem(name: "version", value: version)
+            QueryItem(name: "version", value: version.rawValue)
         ] as [QueryItem?]).compactMap(\.self)
     }
 

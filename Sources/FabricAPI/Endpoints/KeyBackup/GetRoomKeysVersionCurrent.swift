@@ -1,3 +1,4 @@
+import FabricCore
 package import FabricJSON
 package import FabricProtocol
 
@@ -53,7 +54,7 @@ package struct GetRoomKeysVersionCurrent: SpecEndpoint, ReadEndpoint, Equatable 
     }
 }
 
-/// A JSON object defined by the specification (GetRoomKeysVersionCurrentResponse).
+/// The 200 response of getRoomKeysVersionCurrent.
 package struct GetRoomKeysVersionCurrentResponse: JSONCodable, Equatable {
     /// The algorithm used for storing backups.
     package let algorithm: GetRoomKeysVersionCurrentResponseAlgorithm
@@ -71,7 +72,7 @@ package struct GetRoomKeysVersionCurrentResponse: JSONCodable, Equatable {
     package let etag: String
 
     /// The backup version.
-    package let version: String
+    package let version: BackupVersionID
 
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
@@ -82,7 +83,7 @@ package struct GetRoomKeysVersionCurrentResponse: JSONCodable, Equatable {
         authData: JSONObject,
         count: Int64,
         etag: String,
-        version: String,
+        version: BackupVersionID,
         extensions: JSONObject = JSONObject()
     ) {
         self.algorithm = algorithm
@@ -99,7 +100,7 @@ package struct GetRoomKeysVersionCurrentResponse: JSONCodable, Equatable {
         authData = try json.decode(JSONObject.self, at: "auth_data")
         count = try json.decode(Int64.self, at: "count")
         etag = try json.decode(String.self, at: "etag")
-        version = try json.decode(String.self, at: "version")
+        version = try json.decode(BackupVersionID.self, at: "version")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 

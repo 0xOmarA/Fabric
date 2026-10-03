@@ -57,7 +57,7 @@ package struct Bind3PID: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (Bind3PIDRequest).
+/// The JSON request body of bind3PID.
 package struct Bind3PIDRequest: JSONCodable, Equatable {
     /// The client secret used in the session with the identity server.
     package let clientSecret: String

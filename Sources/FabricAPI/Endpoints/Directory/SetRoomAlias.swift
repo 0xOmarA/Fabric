@@ -69,7 +69,7 @@ package struct SetRoomAlias: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SetRoomAliasRequest).
+/// The JSON request body of setRoomAlias.
 package struct SetRoomAliasRequest: JSONCodable, Equatable {
     /// The room ID to set.
     package let roomId: RoomId

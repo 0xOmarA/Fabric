@@ -65,7 +65,7 @@ package struct UploadCrossSigningSignatures: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (UploadCrossSigningSignaturesResponse).
+/// The 200 response of uploadCrossSigningSignatures.
 package struct UploadCrossSigningSignaturesResponse: JSONCodable, Equatable {
     /// A map from user ID to key ID to an error for any signatures that failed. If a signature was invalid,
     /// the errcode will be set to M_INVALID_SIGNATURE.

@@ -1,3 +1,4 @@
+import FabricCore
 package import FabricJSON
 
 /// Store several keys in the backup.
@@ -24,14 +25,14 @@ package struct PutRoomKeys: SpecEndpoint, Equatable {
     package static let pathTemplate = "/room_keys/keys"
 
     /// The backup in which to store the keys. Must be the current backup.
-    package let version: String
+    package let version: BackupVersionID
 
     /// The JSON request body.
     package let request: PutRoomKeysRequest
 
     /// Creates the request; a missing required parameter does not compile.
     package init(
-        version: String,
+        version: BackupVersionID,
         request: PutRoomKeysRequest
     ) {
         self.version = version
@@ -46,7 +47,7 @@ package struct PutRoomKeys: SpecEndpoint, Equatable {
     /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
-            QueryItem(name: "version", value: version)
+            QueryItem(name: "version", value: version.rawValue)
         ] as [QueryItem?]).compactMap(\.self)
     }
 
@@ -101,7 +102,7 @@ package struct PutRoomKeysRequestRoomsValue: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["sessions"]
 }
 
-/// A JSON object defined by the specification (PutRoomKeysRequest).
+/// The JSON request body of putRoomKeys.
 package struct PutRoomKeysRequest: JSONCodable, Equatable {
     /// A map of room IDs to room key backup data.
     package let rooms: JSONMap<PutRoomKeysRequestRoomsValue>

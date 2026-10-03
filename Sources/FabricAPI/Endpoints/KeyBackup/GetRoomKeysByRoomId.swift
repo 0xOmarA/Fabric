@@ -27,12 +27,12 @@ package struct GetRoomKeysByRoomId: SpecEndpoint, ReadEndpoint, Equatable {
     package let roomId: RoomId
 
     /// The backup from which to retrieve the key.
-    package let version: String
+    package let version: BackupVersionID
 
     /// Creates the request; a missing required parameter does not compile.
     package init(
         roomId: RoomId,
-        version: String
+        version: BackupVersionID
     ) {
         self.roomId = roomId
         self.version = version
@@ -52,7 +52,7 @@ package struct GetRoomKeysByRoomId: SpecEndpoint, ReadEndpoint, Equatable {
     /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
-            QueryItem(name: "version", value: version)
+            QueryItem(name: "version", value: version.rawValue)
         ] as [QueryItem?]).compactMap(\.self)
     }
 

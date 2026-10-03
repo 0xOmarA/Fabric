@@ -66,7 +66,7 @@ package struct GetRoomVisibilityOnDirectory: SpecEndpoint, ReadEndpoint, Equatab
     }
 }
 
-/// A JSON object defined by the specification (GetRoomVisibilityOnDirectoryResponse).
+/// The 200 response of getRoomVisibilityOnDirectory.
 package struct GetRoomVisibilityOnDirectoryResponse: JSONCodable, Equatable {
     /// The visibility of the room in the directory.
     package let visibility: GetRoomVisibilityOnDirectoryResponseVisibility?

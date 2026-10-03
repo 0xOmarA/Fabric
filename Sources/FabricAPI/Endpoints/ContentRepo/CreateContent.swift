@@ -53,7 +53,7 @@ package struct CreateContent: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (CreateContentResponse).
+/// The 200 response of createContent.
 package struct CreateContentResponse: JSONCodable, Equatable {
     /// The mxc:// URI at which the content will be available, once it is uploaded.
     package let contentUri: MxcUri

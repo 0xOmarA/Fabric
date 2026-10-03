@@ -72,7 +72,7 @@ package struct KnockRoom: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (KnockRoomRequest).
+/// The JSON request body of knockRoom.
 package struct KnockRoomRequest: JSONCodable, Equatable {
     /// Optional reason to be included as the reason on the subsequent membership event.
     package let reason: String?
@@ -107,7 +107,7 @@ package struct KnockRoomRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["reason"]
 }
 
-/// A JSON object defined by the specification (KnockRoomResponse).
+/// The 200 response of knockRoom.
 package struct KnockRoomResponse: JSONCodable, Equatable {
     /// The knocked room ID.
     package let roomId: RoomId

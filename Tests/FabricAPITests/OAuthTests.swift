@@ -156,7 +156,7 @@ struct OAuthTests {
         // Assert
         #expect(
             json
-                == #"{"application_type":"native","client_name":"Fabric","client_uri":"https://mac.fabric.app","redirect_uris":["app.fabric.mac:/oauth/callback"],"response_types":["code"],"grant_types":["authorization_code","refresh_token","urn:ietf:params:oauth:grant-type:device_code"],"token_endpoint_auth_method":"none"}"#)
+                == "{\"application_type\":\"native\",\"client_name\":\"Fabric\",\"client_uri\":\"https://mac.fabric.app\",\"redirect_uris\":[\"app.fabric.mac:/oauth/callback\"],\"response_types\":[\"code\"],\"grant_types\":[\"authorization_code\",\"refresh_token\",\"urn:ietf:params:oauth:grant-type:device_code\"],\"token_endpoint_auth_method\":\"none\"}")
         #expect(development.redirectURIs == ["app.fabric.mac.dev:/oauth/callback"])
         #expect(OAuthRedirect.ssoCallback(channel: .release) == "app.fabric.mac:/sso/callback")
     }
@@ -166,9 +166,9 @@ struct OAuthTests {
     /// account-management URL for a supported action.
     @Test func oauthAnswersDecodeAndMetadataKnowsItsOffers() throws {
         // Arrange
-        let token = #"{"access_token":"at","token_type":"Bearer","expires_in":300,"refresh_token":"rt","scope":"urn:matrix:client:api:*"}"#
-        let device = #"{"device_code":"dc","user_code":"WDJB-MJHT","verification_uri":"https://account.example.org/device","verification_uri_complete":"https://account.example.org/device?user_code=WDJB-MJHT","expires_in":600,"interval":7}"#
-        let errors = [#"{"error":"invalid_grant","error_description":"Refresh token reused"}"#, #"{"error":"slow_down"}"#, #"{"error":"urn:example:odd"}"#]
+        let token = "{\"access_token\":\"at\",\"token_type\":\"Bearer\",\"expires_in\":300,\"refresh_token\":\"rt\",\"scope\":\"urn:matrix:client:api:*\"}"
+        let device = "{\"device_code\":\"dc\",\"user_code\":\"WDJB-MJHT\",\"verification_uri\":\"https://account.example.org/device\",\"verification_uri_complete\":\"https://account.example.org/device?user_code=WDJB-MJHT\",\"expires_in\":600,\"interval\":7}"
+        let errors = ["{\"error\":\"invalid_grant\",\"error_description\":\"Refresh token reused\"}", "{\"error\":\"slow_down\"}", "{\"error\":\"urn:example:odd\"}"]
         let metadata = try Self.metadata(prompts: ["create"], device: true)
 
         // Act
@@ -195,7 +195,7 @@ struct OAuthTests {
     /// A refresh response that carries no expiry decodes with none, instead of inventing a lifetime.
     @Test func tokenResponseWithoutExpiryHasNoLifetime() throws {
         // Arrange
-        let text = #"{"access_token":"at","token_type":"Bearer"}"#
+        let text = "{\"access_token\":\"at\",\"token_type\":\"Bearer\"}"
 
         // Act
         let response = try OAuthTokenResponse(json: try JSONDocument.parse(Array(text.utf8)).root)

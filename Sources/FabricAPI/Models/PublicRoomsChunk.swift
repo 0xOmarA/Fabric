@@ -1,7 +1,7 @@
 package import FabricCore
 package import FabricJSON
 
-/// A JSON object defined by the specification (PublicRoomsChunk).
+/// An element of the chunk list of PublicRoomsResponse.
 package struct PublicRoomsChunk: JSONCodable, Equatable {
     /// The canonical alias of the room, if any.
     package let canonicalAlias: RoomAlias?

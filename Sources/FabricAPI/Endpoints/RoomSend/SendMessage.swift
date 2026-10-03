@@ -82,7 +82,7 @@ package struct SendMessage: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SendMessageResponse).
+/// The 200 response of sendMessage.
 package struct SendMessageResponse: JSONCodable, Equatable {
     /// A unique identifier for the event.
     package let eventId: EventId

@@ -1,3 +1,4 @@
+import FabricCore
 package import FabricJSON
 package import FabricProtocol
 
@@ -60,7 +61,7 @@ package struct PostRoomKeysVersion: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (PostRoomKeysVersionRequest).
+/// The JSON request body of postRoomKeysVersion.
 package struct PostRoomKeysVersionRequest: JSONCodable, Equatable {
     /// The algorithm used for storing backups.
     package let algorithm: PostRoomKeysVersionRequestAlgorithm
@@ -103,17 +104,17 @@ package struct PostRoomKeysVersionRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["algorithm", "auth_data"]
 }
 
-/// A JSON object defined by the specification (PostRoomKeysVersionResponse).
+/// The 200 response of postRoomKeysVersion.
 package struct PostRoomKeysVersionResponse: JSONCodable, Equatable {
     /// The backup version. This is an opaque string.
-    package let version: String
+    package let version: BackupVersionID
 
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
     /// Creates the value; optional members default to absent.
     package init(
-        version: String,
+        version: BackupVersionID,
         extensions: JSONObject = JSONObject()
     ) {
         self.version = version
@@ -122,7 +123,7 @@ package struct PostRoomKeysVersionResponse: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        version = try json.decode(String.self, at: "version")
+        version = try json.decode(BackupVersionID.self, at: "version")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 

@@ -1,7 +1,7 @@
 package import FabricCore
 package import FabricJSON
 
-/// A JSON object defined by the specification (OpenIdTokenResponse).
+/// The 200 response of requestOpenIdToken.
 package struct OpenIdTokenResponse: JSONCodable, Equatable {
     /// An access token the consumer may use to verify the identity of the person who generated the token.
     /// This is given to the federation API GET /openid/userinfo to verify the user's identity.

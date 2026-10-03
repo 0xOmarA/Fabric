@@ -24,11 +24,11 @@ struct UIAPlannerTests {
         let user = UserIdentifier.user("@alice:example.org")
         let context = UIAContext(homeserver: try Self.homeserver(), user: user)
         let skipsUnsupported = try Self.challenge(
-            #"{"session":"s1","flows":[{"stages":["m.login.msisdn","m.login.dummy"]},{"stages":["m.login.password"]}]}"#)
+            "{\"session\":\"s1\",\"flows\":[{\"stages\":[\"m.login.msisdn\",\"m.login.dummy\"]},{\"stages\":[\"m.login.password\"]}]}")
         let continues = try Self.challenge(
-            #"{"session":"s2","completed":["m.login.sso"],"flows":[{"stages":["m.login.password"]},{"stages":["m.login.sso","m.login.dummy"]}]}"#)
-        let unknown = try Self.challenge(#"{"session":"abc def","flows":[{"stages":["org.example.captcha"]}]}"#)
-        let unsupported = try Self.challenge(#"{"session":"s3","flows":[{"stages":["m.login.msisdn"]}]}"#)
+            "{\"session\":\"s2\",\"completed\":[\"m.login.sso\"],\"flows\":[{\"stages\":[\"m.login.password\"]},{\"stages\":[\"m.login.sso\",\"m.login.dummy\"]}]}")
+        let unknown = try Self.challenge("{\"session\":\"abc def\",\"flows\":[{\"stages\":[\"org.example.captcha\"]}]}")
+        let unsupported = try Self.challenge("{\"session\":\"s3\",\"flows\":[{\"stages\":[\"m.login.msisdn\"]}]}")
         let terms = try Self.challenge(
             """
             {"session":"s4","completed":["m.login.registration_token"],"flows":[{"stages":["m.login.registration_token","m.login.terms","m.login.dummy"]}],
@@ -69,7 +69,7 @@ struct UIAPlannerTests {
         // Arrange
         let context = UIAContext(homeserver: try Self.homeserver(), user: .user("alice"))
         let challenge = try Self.challenge(
-            #"{"session":"s","completed":["m.login.recaptcha"],"flows":[{"stages":["m.login.password"]},{"stages":["m.login.recaptcha","m.login.registration_token"]}]}"#)
+            "{\"session\":\"s\",\"completed\":[\"m.login.recaptcha\"],\"flows\":[{\"stages\":[\"m.login.password\"]},{\"stages\":[\"m.login.recaptcha\",\"m.login.registration_token\"]}]}")
 
         // Act
         let step = UIAPlanner.next(for: challenge, supported: .fabric, context: context)
@@ -86,9 +86,9 @@ struct UIAPlannerTests {
         // Arrange
         let context = UIAContext(homeserver: try Self.homeserver(), user: .user("alice"))
         let oauth = try Self.challenge(
-            #"{"session":"s","flows":[{"stages":["m.oauth"]}],"params":{"m.oauth":{"url":"https://account.example.org/reset?action=org.matrix.cross_signing_reset"}}}"#)
-        let oauthWithoutURL = try Self.challenge(#"{"session":"s","flows":[{"stages":["m.oauth"]}]}"#)
-        let sessionless = try Self.challenge(#"{"flows":[{"stages":["m.login.recaptcha"]}]}"#)
+            "{\"session\":\"s\",\"flows\":[{\"stages\":[\"m.oauth\"]}],\"params\":{\"m.oauth\":{\"url\":\"https://account.example.org/reset?action=org.matrix.cross_signing_reset\"}}}")
+        let oauthWithoutURL = try Self.challenge("{\"session\":\"s\",\"flows\":[{\"stages\":[\"m.oauth\"]}]}")
+        let sessionless = try Self.challenge("{\"flows\":[{\"stages\":[\"m.login.recaptcha\"]}]}")
 
         // Act
         let opened = UIAPlanner.next(for: oauth, supported: .fabric, context: context)
@@ -108,8 +108,8 @@ struct UIAPlannerTests {
     /// the user's confirmation; the dummy stage needs no input.
     @Test func emailStageAsksThenAwaitsAndDummySubmitsAtOnce() throws {
         // Arrange
-        let challenge = try Self.challenge(#"{"session":"s","flows":[{"stages":["m.login.email.identity"]}]}"#)
-        let dummy = try Self.challenge(#"{"session":"s","flows":[{"stages":["m.login.dummy"]}]}"#)
+        let challenge = try Self.challenge("{\"session\":\"s\",\"flows\":[{\"stages\":[\"m.login.email.identity\"]}]}")
+        let dummy = try Self.challenge("{\"session\":\"s\",\"flows\":[{\"stages\":[\"m.login.dummy\"]}]}")
         let user = UserIdentifier.user("alice")
         let pending = ThreePidValidation(sid: "sid1", clientSecret: "secret")
 
@@ -130,7 +130,7 @@ struct UIAPlannerTests {
     @Test func challengeReadsSessionFlowsAndStageError() throws {
         // Arrange
         let text =
-            #"{"session":"xxxxxxyz","flows":[{"stages":["m.login.password"]}],"completed":["m.login.recaptcha"],"params":{"m.login.recaptcha":{"public_key":"6Le"}},"errcode":"M_FORBIDDEN","error":"Invalid password"}"#
+            "{\"session\":\"xxxxxxyz\",\"flows\":[{\"stages\":[\"m.login.password\"]}],\"completed\":[\"m.login.recaptcha\"],\"params\":{\"m.login.recaptcha\":{\"public_key\":\"6Le\"}},\"errcode\":\"M_FORBIDDEN\",\"error\":\"Invalid password\"}"
 
         // Act
         let challenge = try Self.challenge(text)
@@ -161,8 +161,8 @@ struct UIAPlannerTests {
         let decoded = try UIAAuthData(json: try JSONDocument.parse(Array(first.utf8)).root)
 
         // Assert
-        #expect(first == #"{"type":"m.login.password","session":"s1","identifier":{"type":"m.id.user","user":"@alice:example.org"},"password":"hunter2"}"#)
-        #expect(second == #"{"session":"s1"}"#)
+        #expect(first == "{\"type\":\"m.login.password\",\"session\":\"s1\",\"identifier\":{\"type\":\"m.id.user\",\"user\":\"@alice:example.org\"},\"password\":\"hunter2\"}")
+        #expect(second == "{\"session\":\"s1\"}")
         #expect(decoded == password)
     }
 

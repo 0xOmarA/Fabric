@@ -1,3 +1,4 @@
+import FabricCore
 package import FabricJSON
 
 /// Retrieve the keys from the backup.
@@ -24,11 +25,11 @@ package struct GetRoomKeys: SpecEndpoint, ReadEndpoint, Equatable {
     package static let pathTemplate = "/room_keys/keys"
 
     /// The backup from which to retrieve the keys.
-    package let version: String
+    package let version: BackupVersionID
 
     /// Creates the request; a missing required parameter does not compile.
     package init(
-        version: String
+        version: BackupVersionID
     ) {
         self.version = version
     }
@@ -41,7 +42,7 @@ package struct GetRoomKeys: SpecEndpoint, ReadEndpoint, Equatable {
     /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
-            QueryItem(name: "version", value: version)
+            QueryItem(name: "version", value: version.rawValue)
         ] as [QueryItem?]).compactMap(\.self)
     }
 
@@ -96,7 +97,7 @@ package struct GetRoomKeysResponseRoomsValue: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["sessions"]
 }
 
-/// A JSON object defined by the specification (GetRoomKeysResponse).
+/// The 200 response of getRoomKeys.
 package struct GetRoomKeysResponse: JSONCodable, Equatable {
     /// A map of room IDs to room key backup data.
     package let rooms: JSONMap<GetRoomKeysResponseRoomsValue>

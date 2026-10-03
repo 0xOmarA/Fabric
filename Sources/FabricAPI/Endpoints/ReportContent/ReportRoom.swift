@@ -71,7 +71,7 @@ package struct ReportRoom: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (ReportRoomRequest).
+/// The JSON request body of reportRoom.
 package struct ReportRoomRequest: JSONCodable, Equatable {
     /// The reason the room is being reported. May be blank.
     package let reason: String

@@ -58,54 +58,10 @@ package struct DeactivateAccount: SpecEndpoint, Equatable {
     }
 }
 
-/// Additional authentication information for the user-interactive authentication API.
-package struct DeactivateAccountRequestAuth: JSONCodable, Equatable {
-    /// The authentication type that the client is attempting to complete. May be omitted if session is given,
-    /// and the client is reissuing a request which it believes has been completed out-of-band (for example,
-    /// via the fallback mechanism).
-    package let type: String?
-
-    /// The value of the session key given by the homeserver.
-    package let session: String?
-
-    /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
-    package let extensions: JSONObject
-
-    /// Creates the value; optional members default to absent.
-    package init(
-        type: String? = nil,
-        session: String? = nil,
-        extensions: JSONObject = JSONObject()
-    ) {
-        self.type = type
-        self.session = session
-        self.extensions = extensions
-    }
-
-    /// Decodes the object, keeping unmodelled members in `extensions`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        type = try json.decodeOptional(String.self, at: "type")
-        session = try json.decodeOptional(String.self, at: "session")
-        extensions = try json.unmodelledMembers(except: Self.modelledKeys)
-    }
-
-    /// Encodes the modelled members in specification order, then the extensions.
-    package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                type.map { JSONObject.Member(key: "type", value: $0.jsonValue()) },
-                session.map { JSONObject.Member(key: "session", value: $0.jsonValue()) },
-            ], extensions: extensions)
-    }
-
-    /// The keys this model reads; every other member lands in `extensions`.
-    private static let modelledKeys: Set<JSONKey> = ["type", "session"]
-}
-
-/// A JSON object defined by the specification (DeactivateAccountRequest).
+/// The JSON request body of deactivateAccount.
 package struct DeactivateAccountRequest: JSONCodable, Equatable {
     /// Additional authentication information for the user-interactive authentication API.
-    package let authValue: DeactivateAccountRequestAuth?
+    package let authValue: UIAAuthData?
 
     /// The identity server to unbind all of the user's 3PIDs from. If not provided, the homeserver MUST use
     /// the id_server that was originally use to bind each identifier. If the homeserver does not know which
@@ -120,7 +76,7 @@ package struct DeactivateAccountRequest: JSONCodable, Equatable {
 
     /// Creates the value; optional members default to absent.
     package init(
-        authValue: DeactivateAccountRequestAuth? = nil,
+        authValue: UIAAuthData? = nil,
         idServer: String? = nil,
         erase: Bool? = nil,
         extensions: JSONObject = JSONObject()
@@ -133,7 +89,7 @@ package struct DeactivateAccountRequest: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        authValue = try json.decodeOptional(DeactivateAccountRequestAuth.self, at: "auth")
+        authValue = try json.decodeOptional(UIAAuthData.self, at: "auth")
         idServer = try json.decodeOptional(String.self, at: "id_server")
         erase = try json.decodeOptional(Bool.self, at: "erase")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
@@ -153,7 +109,7 @@ package struct DeactivateAccountRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["auth", "id_server", "erase"]
 }
 
-/// A JSON object defined by the specification (DeactivateAccountResponse).
+/// The 200 response of deactivateAccount.
 package struct DeactivateAccountResponse: JSONCodable, Equatable {
     /// An indicator as to whether or not the homeserver was able to unbind the user's 3PIDs from the identity
     /// server(s). success indicates that all identifiers have been unbound from the identity server while

@@ -1,5 +1,5 @@
-package import FabricCore
 package import FabricJSON
+package import FabricProtocol
 
 /// Upload end-to-end encryption keys.
 ///
@@ -58,75 +58,10 @@ package struct UploadKeys: SpecEndpoint, Equatable {
     }
 }
 
-/// Identity keys for the device. May be absent if no new identity keys are required.
-package struct UploadKeysRequestDeviceKeys: JSONCodable, Equatable {
-    /// The ID of the user the device belongs to. Must match the user ID used when logging in.
-    package let userId: UserId
-
-    /// The ID of the device these keys belong to. Must match the device ID used when logging in.
-    package let deviceId: DeviceId
-
-    /// The encryption algorithms supported by this device.
-    package let algorithms: [String]
-
-    /// Public identity keys. The names of the properties should be in the format <algorithm>:<device_id>. The
-    /// keys themselves should be encoded as specified by the key algorithm.
-    package let keys: JSONMap<String>
-
-    /// Signatures for the device key object. A map from user ID, to a map from <algorithm>:<device_id> to the
-    /// signature.
-    package let signatures: JSONMap<JSONMap<String>>
-
-    /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
-    package let extensions: JSONObject
-
-    /// Creates the value; optional members default to absent.
-    package init(
-        userId: UserId,
-        deviceId: DeviceId,
-        algorithms: [String],
-        keys: JSONMap<String>,
-        signatures: JSONMap<JSONMap<String>>,
-        extensions: JSONObject = JSONObject()
-    ) {
-        self.userId = userId
-        self.deviceId = deviceId
-        self.algorithms = algorithms
-        self.keys = keys
-        self.signatures = signatures
-        self.extensions = extensions
-    }
-
-    /// Decodes the object, keeping unmodelled members in `extensions`.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        userId = try json.decode(UserId.self, at: "user_id")
-        deviceId = try json.decode(DeviceId.self, at: "device_id")
-        algorithms = try json.decode([String].self, at: "algorithms")
-        keys = try json.decode(JSONMap<String>.self, at: "keys")
-        signatures = try json.decode(JSONMap<JSONMap<String>>.self, at: "signatures")
-        extensions = try json.unmodelledMembers(except: Self.modelledKeys)
-    }
-
-    /// Encodes the modelled members in specification order, then the extensions.
-    package func jsonValue() -> JSONValue {
-        JSONObject.assembled(
-            [
-                JSONObject.Member(key: "user_id", value: userId.jsonValue()),
-                JSONObject.Member(key: "device_id", value: deviceId.jsonValue()),
-                JSONObject.Member(key: "algorithms", value: algorithms.jsonValue()),
-                JSONObject.Member(key: "keys", value: keys.jsonValue()),
-                JSONObject.Member(key: "signatures", value: signatures.jsonValue()),
-            ], extensions: extensions)
-    }
-
-    /// The keys this model reads; every other member lands in `extensions`.
-    private static let modelledKeys: Set<JSONKey> = ["user_id", "device_id", "algorithms", "keys", "signatures"]
-}
-
-/// A JSON object defined by the specification (UploadKeysRequest).
+/// The JSON request body of uploadKeys.
 package struct UploadKeysRequest: JSONCodable, Equatable {
     /// Identity keys for the device. May be absent if no new identity keys are required.
-    package let deviceKeys: UploadKeysRequestDeviceKeys?
+    package let deviceKeys: DeviceKeysObject?
 
     /// One-time public keys for "pre-key" messages. The names of the properties should be in the format
     /// <algorithm>:<key_id>. The format of the key is determined by the key algorithm.
@@ -142,7 +77,7 @@ package struct UploadKeysRequest: JSONCodable, Equatable {
 
     /// Creates the value; optional members default to absent.
     package init(
-        deviceKeys: UploadKeysRequestDeviceKeys? = nil,
+        deviceKeys: DeviceKeysObject? = nil,
         oneTimeKeys: JSONMap<JSONValue>? = nil,
         fallbackKeys: JSONMap<JSONValue>? = nil,
         extensions: JSONObject = JSONObject()
@@ -155,7 +90,7 @@ package struct UploadKeysRequest: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        deviceKeys = try json.decodeOptional(UploadKeysRequestDeviceKeys.self, at: "device_keys")
+        deviceKeys = try json.decodeOptional(DeviceKeysObject.self, at: "device_keys")
         oneTimeKeys = try json.decodeOptional(JSONMap<JSONValue>.self, at: "one_time_keys")
         fallbackKeys = try json.decodeOptional(JSONMap<JSONValue>.self, at: "fallback_keys")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
@@ -175,7 +110,7 @@ package struct UploadKeysRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["device_keys", "one_time_keys", "fallback_keys"]
 }
 
-/// A JSON object defined by the specification (UploadKeysResponse).
+/// The 200 response of uploadKeys.
 package struct UploadKeysResponse: JSONCodable, Equatable {
     /// For each key algorithm, the number of unclaimed one-time keys of that type currently held on the
     /// server for this device. If an algorithm is not listed, the count for that algorithm is to be assumed

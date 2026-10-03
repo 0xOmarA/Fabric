@@ -51,7 +51,7 @@ package struct GetTurnServer: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetTurnServerResponse).
+/// The 200 response of getTurnServer.
 package struct GetTurnServerResponse: JSONCodable, Equatable {
     /// The username to use.
     package let username: String

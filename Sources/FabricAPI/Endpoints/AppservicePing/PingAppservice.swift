@@ -71,7 +71,7 @@ package struct PingAppservice: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (PingAppserviceRequest).
+/// The JSON request body of pingAppservice.
 package struct PingAppserviceRequest: JSONCodable, Equatable {
     /// An optional transaction ID that is passed through to the /_matrix/app/v1/ping call.
     package let transactionId: String?
@@ -106,7 +106,7 @@ package struct PingAppserviceRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["transaction_id"]
 }
 
-/// A JSON object defined by the specification (PingAppserviceResponse).
+/// The 200 response of pingAppservice.
 package struct PingAppserviceResponse: JSONCodable, Equatable {
     /// The duration in milliseconds that the /_matrix/app/v1/ping request took from the homeserver's point of
     /// view.

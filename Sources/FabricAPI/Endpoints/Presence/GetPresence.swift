@@ -65,7 +65,7 @@ package struct GetPresence: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetPresenceResponse).
+/// The 200 response of getPresence.
 package struct GetPresenceResponse: JSONCodable, Equatable {
     /// This user's presence.
     package let presence: GetPresenceResponsePresence

@@ -58,7 +58,7 @@ package struct GetUserProfile: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetUserProfileResponse).
+/// The 200 response of getUserProfile.
 package struct GetUserProfileResponse: JSONCodable, Equatable {
     /// The user's avatar URL if they have set one, otherwise not present.
     package let avatarUrl: MxcUri?

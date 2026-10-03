@@ -1,4 +1,5 @@
 package import FabricJSON
+import FabricProtocol
 
 /// A function that decodes a spec example into the endpoint's model and encodes it again.
 package typealias ExampleRoundTrip = @Sendable (JSONView) throws(JSONDecodingError) -> JSONValue

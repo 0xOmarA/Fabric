@@ -27,7 +27,7 @@ package struct PutRoomKeysByRoomId: SpecEndpoint, Equatable {
     package let roomId: RoomId
 
     /// The backup in which to store the keys. Must be the current backup.
-    package let version: String
+    package let version: BackupVersionID
 
     /// The JSON request body.
     package let request: RoomKeyBackup
@@ -35,7 +35,7 @@ package struct PutRoomKeysByRoomId: SpecEndpoint, Equatable {
     /// Creates the request; a missing required parameter does not compile.
     package init(
         roomId: RoomId,
-        version: String,
+        version: BackupVersionID,
         request: RoomKeyBackup
     ) {
         self.roomId = roomId
@@ -57,7 +57,7 @@ package struct PutRoomKeysByRoomId: SpecEndpoint, Equatable {
     /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
-            QueryItem(name: "version", value: version)
+            QueryItem(name: "version", value: version.rawValue)
         ] as [QueryItem?]).compactMap(\.self)
     }
 

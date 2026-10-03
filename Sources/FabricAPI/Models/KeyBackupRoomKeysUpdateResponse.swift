@@ -1,6 +1,6 @@
 package import FabricJSON
 
-/// A JSON object defined by the specification (KeyBackupRoomKeysUpdateResponse).
+/// The 200 response of putRoomKeyBySessionId.
 package struct KeyBackupRoomKeysUpdateResponse: JSONCodable, Equatable {
     /// The new etag value representing stored keys in the backup.
     package let etag: String

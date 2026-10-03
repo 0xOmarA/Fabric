@@ -82,7 +82,7 @@ package struct RedactEvent: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (RedactEventRequest).
+/// The JSON request body of redactEvent.
 package struct RedactEventRequest: JSONCodable, Equatable {
     /// The reason for the event being redacted.
     package let reason: String?
@@ -117,7 +117,7 @@ package struct RedactEventRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["reason"]
 }
 
-/// A JSON object defined by the specification (RedactEventResponse).
+/// The 200 response of redactEvent.
 package struct RedactEventResponse: JSONCodable, Equatable {
     /// A unique identifier for the event.
     package let eventId: EventId?

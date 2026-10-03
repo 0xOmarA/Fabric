@@ -69,7 +69,7 @@ package struct Unban: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (UnbanRequest).
+/// The JSON request body of unban.
 package struct UnbanRequest: JSONCodable, Equatable {
     /// The fully qualified user ID of the user being unbanned.
     package let userId: UserId

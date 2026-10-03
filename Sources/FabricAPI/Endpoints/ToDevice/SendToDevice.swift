@@ -75,7 +75,7 @@ package struct SendToDevice: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SendToDeviceRequest).
+/// The JSON request body of sendToDevice.
 package struct SendToDeviceRequest: JSONCodable, Equatable {
     /// The messages to send. A map from user ID, to a map from device ID to message body. The device ID may
     /// also be *, meaning all known devices for the user.

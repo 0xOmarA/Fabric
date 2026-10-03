@@ -64,7 +64,7 @@ package struct GetRoomIdByAlias: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetRoomIdByAliasResponse).
+/// The 200 response of getRoomIdByAlias.
 package struct GetRoomIdByAliasResponse: JSONCodable, Equatable {
     /// The room ID for this room alias.
     package let roomId: RoomId?

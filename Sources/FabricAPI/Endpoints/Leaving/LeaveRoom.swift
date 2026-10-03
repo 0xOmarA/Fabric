@@ -69,7 +69,7 @@ package struct LeaveRoom: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (LeaveRoomRequest).
+/// The JSON request body of leaveRoom.
 package struct LeaveRoomRequest: JSONCodable, Equatable {
     /// Optional reason to be included as the reason on the subsequent membership event.
     package let reason: String?

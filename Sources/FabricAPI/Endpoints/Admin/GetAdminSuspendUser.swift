@@ -66,7 +66,7 @@ package struct GetAdminSuspendUser: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetAdminSuspendUserResponse).
+/// The 200 response of getAdminSuspendUser.
 package struct GetAdminSuspendUserResponse: JSONCodable, Equatable {
     /// Whether the target account is suspended.
     package let suspended: Bool

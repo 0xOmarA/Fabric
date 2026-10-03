@@ -72,7 +72,7 @@ package struct GetRoomTags: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetRoomTagsResponse).
+/// The 200 response of getRoomTags.
 package struct GetRoomTagsResponse: JSONCodable, Equatable {
     /// The tags member.
     package let tags: JSONMap<RoomTagEntry>?

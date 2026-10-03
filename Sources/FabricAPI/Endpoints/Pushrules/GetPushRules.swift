@@ -113,7 +113,7 @@ package struct GetPushRulesResponseGlobal: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["content", "override", "room", "sender", "underride"]
 }
 
-/// A JSON object defined by the specification (GetPushRulesResponse).
+/// The 200 response of getPushRules.
 package struct GetPushRulesResponse: JSONCodable, Equatable {
     /// The global ruleset.
     package let global: GetPushRulesResponseGlobal

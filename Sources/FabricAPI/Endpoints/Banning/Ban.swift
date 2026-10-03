@@ -69,7 +69,7 @@ package struct Ban: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (BanRequest).
+/// The JSON request body of ban.
 package struct BanRequest: JSONCodable, Equatable {
     /// The fully qualified user ID of the user being banned.
     package let userId: UserId

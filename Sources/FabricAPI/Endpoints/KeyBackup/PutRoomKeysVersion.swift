@@ -1,3 +1,4 @@
+import FabricCore
 package import FabricJSON
 package import FabricProtocol
 
@@ -26,14 +27,14 @@ package struct PutRoomKeysVersion: SpecEndpoint, Equatable {
 
     /// The backup version to update, as returned in the version parameter in the response of POST
     /// /_matrix/client/v3/room_keys/version or GET /_matrix/client/v3/room_keys/version/{version}.
-    package let version: String
+    package let version: BackupVersionID
 
     /// The JSON request body.
     package let request: PutRoomKeysVersionRequest
 
     /// Creates the request; a missing required parameter does not compile.
     package init(
-        version: String,
+        version: BackupVersionID,
         request: PutRoomKeysVersionRequest
     ) {
         self.version = version
@@ -47,7 +48,7 @@ package struct PutRoomKeysVersion: SpecEndpoint, Equatable {
             segments: [
                 .literal("room_keys"),
                 .literal("version"),
-                .parameter(version),
+                .parameter(version.rawValue),
             ])
     }
 
@@ -72,7 +73,7 @@ package struct PutRoomKeysVersion: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (PutRoomKeysVersionRequest).
+/// The JSON request body of putRoomKeysVersion.
 package struct PutRoomKeysVersionRequest: JSONCodable, Equatable {
     /// The algorithm used for storing backups. Must be the same as the algorithm currently used by the
     /// backup.

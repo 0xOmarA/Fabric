@@ -66,7 +66,7 @@ package struct GetAdminLockUser: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetAdminLockUserResponse).
+/// The 200 response of getAdminLockUser.
 package struct GetAdminLockUserResponse: JSONCodable, Equatable {
     /// Whether the target account is locked.
     package let locked: Bool

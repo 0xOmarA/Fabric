@@ -104,7 +104,7 @@ package struct PostPusherRequestData: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["url", "format"]
 }
 
-/// A JSON object defined by the specification (PostPusherRequest).
+/// The JSON request body of postPusher.
 package struct PostPusherRequest: JSONCodable, Equatable {
     /// This is a unique identifier for this pusher. The value you should use for this is the routing or
     /// destination address information for the notification, for example, the APNS token for APNS or the

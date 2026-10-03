@@ -75,7 +75,7 @@ package struct SetTyping: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SetTypingRequest).
+/// The JSON request body of setTyping.
 package struct SetTypingRequest: JSONCodable, Equatable {
     /// Whether the user is typing or not. If false, the timeout key can be omitted.
     package let typing: Bool

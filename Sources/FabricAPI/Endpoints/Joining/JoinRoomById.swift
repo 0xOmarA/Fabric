@@ -126,7 +126,7 @@ package struct JoinRoomByIdRequestThirdPartySigned: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["sender", "mxid", "token", "signatures"]
 }
 
-/// A JSON object defined by the specification (JoinRoomByIdRequest).
+/// The JSON request body of joinRoomById.
 package struct JoinRoomByIdRequest: JSONCodable, Equatable {
     /// If supplied, the homeserver must verify that it matches a pending m.room.third_party_invite event in
     /// the room, and perform key validity checking if required by the event.
@@ -169,7 +169,7 @@ package struct JoinRoomByIdRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["third_party_signed", "reason"]
 }
 
-/// A JSON object defined by the specification (JoinRoomByIdResponse).
+/// The 200 response of joinRoomById.
 package struct JoinRoomByIdResponse: JSONCodable, Equatable {
     /// The joined room ID.
     package let roomId: RoomId

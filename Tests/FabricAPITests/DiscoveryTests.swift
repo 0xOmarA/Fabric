@@ -177,7 +177,7 @@ struct DiscoveryTests {
         // Act
         let decodedSecure = try HomeserverURL(json: try JSONDocument.parse(secure.jsonValue().encoded()).root)
         let decodedLocal = try HomeserverURL(json: try JSONDocument.parse(local.jsonValue().encoded()).root)
-        let forged = try JSONDocument.parse(Array(#"{"kind":"secure","url":"http://localhost:8008"}"#.utf8)).root
+        let forged = try JSONDocument.parse(Array("{\"kind\":\"secure\",\"url\":\"http://localhost:8008\"}".utf8)).root
 
         // Assert
         #expect(decodedSecure == secure)

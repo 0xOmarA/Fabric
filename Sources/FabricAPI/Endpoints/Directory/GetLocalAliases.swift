@@ -64,7 +64,7 @@ package struct GetLocalAliases: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetLocalAliasesResponse).
+/// The 200 response of getLocalAliases.
 package struct GetLocalAliasesResponse: JSONCodable, Equatable {
     /// The server's local aliases on the room. Can be empty.
     package let aliases: [RoomAlias]

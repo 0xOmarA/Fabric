@@ -1,3 +1,4 @@
+import FabricCore
 package import FabricJSON
 
 /// Delete an existing key backup.
@@ -25,11 +26,11 @@ package struct DeleteRoomKeysVersion: SpecEndpoint, Equatable {
 
     /// The backup version to delete, as returned in the version parameter in the response of POST
     /// /_matrix/client/v3/room_keys/version or GET /_matrix/client/v3/room_keys/version/{version}.
-    package let version: String
+    package let version: BackupVersionID
 
     /// Creates the request; a missing required parameter does not compile.
     package init(
-        version: String
+        version: BackupVersionID
     ) {
         self.version = version
     }
@@ -41,7 +42,7 @@ package struct DeleteRoomKeysVersion: SpecEndpoint, Equatable {
             segments: [
                 .literal("room_keys"),
                 .literal("version"),
-                .parameter(version),
+                .parameter(version.rawValue),
             ])
     }
 

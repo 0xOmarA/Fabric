@@ -90,7 +90,7 @@ package struct GetThreadRoots: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetThreadRootsResponse).
+/// The 200 response of getThreadRoots.
 package struct GetThreadRootsResponse: JSONCodable, Equatable {
     /// The thread roots, ordered by the latest_event in each event's aggregated children. All events returned
     /// include bundled aggregations.

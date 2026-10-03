@@ -116,7 +116,7 @@ package struct Post3PIDsRequestThreePidCreds: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["client_secret", "id_server", "id_access_token", "sid"]
 }
 
-/// A JSON object defined by the specification (Post3PIDsRequest).
+/// The JSON request body of post3PIDs.
 package struct Post3PIDsRequest: JSONCodable, Equatable {
     /// The third-party credentials to associate with the account.
     package let threePidCreds: Post3PIDsRequestThreePidCreds
@@ -151,7 +151,7 @@ package struct Post3PIDsRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["three_pid_creds"]
 }
 
-/// A JSON object defined by the specification (Post3PIDsResponse).
+/// The 200 response of post3PIDs.
 package struct Post3PIDsResponse: JSONCodable, Equatable {
     /// An optional field containing a URL where the client must submit the validation token to, with
     /// identical parameters to the Identity Service API's POST /validate/email/submitToken endpoint (without

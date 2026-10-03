@@ -127,8 +127,8 @@ struct FailureAndFactsTests {
     /// The login flows and the well-known document decode what discovery needs and keep the rest.
     @Test func loginFlowsAndWellKnownDecode() throws {
         // Arrange
-        let flows = #"{"flows":[{"type":"m.login.password"},{"type":"m.login.token","get_login_token":true},{"type":"m.login.sso","identity_providers":[{"id":"idp1","name":"GitHub","brand":"github"}]}]}"#
-        let wellKnown = #"{"m.homeserver":{"base_url":"https://matrix.example.org"},"m.identity_server":{"base_url":"https://id.example.org"},"org.example.extra":1}"#
+        let flows = "{\"flows\":[{\"type\":\"m.login.password\"},{\"type\":\"m.login.token\",\"get_login_token\":true},{\"type\":\"m.login.sso\",\"identity_providers\":[{\"id\":\"idp1\",\"name\":\"GitHub\",\"brand\":\"github\"}]}]}"
+        let wellKnown = "{\"m.homeserver\":{\"base_url\":\"https://matrix.example.org\"},\"m.identity_server\":{\"base_url\":\"https://id.example.org\"},\"org.example.extra\":1}"
 
         // Act
         let login = try LoginFlows(json: try JSONDocument.parse(Array(flows.utf8)).root)
@@ -147,7 +147,7 @@ struct FailureAndFactsTests {
     /// A well-known document without `m.homeserver` does not decode, so discovery can ask the user.
     @Test func wellKnownWithoutHomeserverFails() throws {
         // Arrange
-        let view = try JSONDocument.parse(Array(#"{"m.identity_server":{"base_url":"https://id.example.org"}}"#.utf8)).root
+        let view = try JSONDocument.parse(Array("{\"m.identity_server\":{\"base_url\":\"https://id.example.org\"}}".utf8)).root
 
         // Act
         let failure = #expect(throws: JSONDecodingError.self) { try ClientWellKnown(json: view) }
@@ -160,8 +160,8 @@ struct FailureAndFactsTests {
     /// a valid one decodes into its typed envelope.
     @Test func receivedEventStaysInertWhenMalformed() throws {
         // Arrange
-        let good = #"{"event_id":"$a:s","room_id":"!r:s","type":"m.room.message","sender":"@u:s","origin_server_ts":1,"content":{"body":"hi"}}"#
-        let bad = #"{"event_id":"$a:s","type":"m.room.message"}"#
+        let good = "{\"event_id\":\"$a:s\",\"room_id\":\"!r:s\",\"type\":\"m.room.message\",\"sender\":\"@u:s\",\"origin_server_ts\":1,\"content\":{\"body\":\"hi\"}}"
+        let bad = "{\"event_id\":\"$a:s\",\"type\":\"m.room.message\"}"
 
         // Act
         let valid = try ReceivedEvent(json: try JSONDocument.parse(Array(good.utf8)).root)

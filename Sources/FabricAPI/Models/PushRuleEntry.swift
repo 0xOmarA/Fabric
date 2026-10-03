@@ -1,6 +1,6 @@
 package import FabricJSON
 
-/// A JSON object defined by the specification (PushRuleEntry).
+/// An element of the content list of GetPushRulesResponseGlobal.
 package struct PushRuleEntry: JSONCodable, Equatable {
     /// The actions to perform when this rule is matched.
     package let actions: [JSONValue]

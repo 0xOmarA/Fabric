@@ -60,7 +60,7 @@ package struct Refresh: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (RefreshRequest).
+/// The JSON request body of refresh.
 package struct RefreshRequest: JSONCodable, Equatable {
     /// The refresh token
     package let refreshToken: RefreshToken
@@ -95,7 +95,7 @@ package struct RefreshRequest: JSONCodable, Equatable {
     private static let modelledKeys: Set<JSONKey> = ["refresh_token"]
 }
 
-/// A JSON object defined by the specification (RefreshResponse).
+/// The 200 response of refresh.
 package struct RefreshResponse: JSONCodable, Equatable {
     /// The new access token to use.
     package let accessToken: AccessToken

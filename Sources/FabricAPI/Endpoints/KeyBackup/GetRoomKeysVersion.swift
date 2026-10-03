@@ -1,3 +1,4 @@
+import FabricCore
 package import FabricJSON
 package import FabricProtocol
 
@@ -26,11 +27,11 @@ package struct GetRoomKeysVersion: SpecEndpoint, ReadEndpoint, Equatable {
 
     /// The backup version to get, as returned in the version parameter of the response in POST
     /// /_matrix/client/v3/room_keys/version or this endpoint.
-    package let version: String
+    package let version: BackupVersionID
 
     /// Creates the request; a missing required parameter does not compile.
     package init(
-        version: String
+        version: BackupVersionID
     ) {
         self.version = version
     }
@@ -42,7 +43,7 @@ package struct GetRoomKeysVersion: SpecEndpoint, ReadEndpoint, Equatable {
             segments: [
                 .literal("room_keys"),
                 .literal("version"),
-                .parameter(version),
+                .parameter(version.rawValue),
             ])
     }
 
@@ -67,7 +68,7 @@ package struct GetRoomKeysVersion: SpecEndpoint, ReadEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (GetRoomKeysVersionResponse).
+/// The 200 response of getRoomKeysVersion.
 package struct GetRoomKeysVersionResponse: JSONCodable, Equatable {
     /// The algorithm used for storing backups.
     package let algorithm: GetRoomKeysVersionResponseAlgorithm
@@ -85,7 +86,7 @@ package struct GetRoomKeysVersionResponse: JSONCodable, Equatable {
     package let etag: String
 
     /// The backup version.
-    package let version: String
+    package let version: BackupVersionID
 
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
@@ -96,7 +97,7 @@ package struct GetRoomKeysVersionResponse: JSONCodable, Equatable {
         authData: JSONObject,
         count: Int64,
         etag: String,
-        version: String,
+        version: BackupVersionID,
         extensions: JSONObject = JSONObject()
     ) {
         self.algorithm = algorithm
@@ -113,7 +114,7 @@ package struct GetRoomKeysVersionResponse: JSONCodable, Equatable {
         authData = try json.decode(JSONObject.self, at: "auth_data")
         count = try json.decode(Int64.self, at: "count")
         etag = try json.decode(String.self, at: "etag")
-        version = try json.decode(String.self, at: "version")
+        version = try json.decode(BackupVersionID.self, at: "version")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 

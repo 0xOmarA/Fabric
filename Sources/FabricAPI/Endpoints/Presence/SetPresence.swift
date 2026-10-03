@@ -70,7 +70,7 @@ package struct SetPresence: SpecEndpoint, Equatable {
     }
 }
 
-/// A JSON object defined by the specification (SetPresenceRequest).
+/// The JSON request body of setPresence.
 package struct SetPresenceRequest: JSONCodable, Equatable {
     /// The new presence state.
     package let presence: SetPresenceRequestPresence
