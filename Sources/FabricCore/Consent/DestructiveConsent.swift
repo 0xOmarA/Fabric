@@ -4,9 +4,10 @@
 /// confirmation flows construct it: the initialiser is callable only from files on
 /// `scripts/consent-allowlist.txt` (lint L5). Dismissing a dialog never constructs one, so no recovery path
 /// can reach deletion. The subject names what was confirmed, so a consent to forget one room cannot be passed
-/// to an API that deletes an account. Always write the type name when constructing one: L5 scans for
-/// `DestructiveConsent(`, so `.init(confirming:)` with an inferred type escapes it until the rule also
-/// matches that form.
+/// to an API that deletes an account. L5 catches `DestructiveConsent(`, `DestructiveConsent.init(` and
+/// `.init(confirming:` only when the call opens on one line, so a construction split across lines (a line
+/// break between the type name and the parenthesis, or between `.init(` and `confirming:`) escapes it: always
+/// write the call on one line.
 package struct DestructiveConsent: Sendable, Equatable {
     /// What the user confirmed.
     package let subject: DestructiveSubject

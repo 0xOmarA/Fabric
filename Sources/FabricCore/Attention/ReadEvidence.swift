@@ -7,8 +7,10 @@
 /// enum whose cases anyone could construct. The agent has no allowlisted file that builds `seen`. PN 1.11.3
 /// still declares a bare enum and spells `ReadEvidence.userAction(.notificationAction)`; the struct shape is
 /// requested as a PN change record (backbone 10.5), and `ReadEvidence(userAction: .notificationAction)` is
-/// the spelling to use. Always write the type name when constructing one: L12 scans for `ReadEvidence(`, so
-/// `.init(seen:)` with an inferred type escapes it until the rule also matches that form.
+/// the spelling to use. L12 catches `ReadEvidence(`, `ReadEvidence.init(`, `.init(seen:` and
+/// `.init(userAction:` only when the call opens on one line, so a construction split across lines (a line
+/// break between the type name and the parenthesis, or between `.init(` and the argument label) escapes it:
+/// always write the call on one line.
 package struct ReadEvidence: Sendable, Equatable {
     /// What the evidence rests on.
     package let basis: ReadEvidenceBasis
