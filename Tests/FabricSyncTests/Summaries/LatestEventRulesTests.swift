@@ -49,6 +49,8 @@ enum LatestEventCase: String, CaseIterable, Sendable, CustomStringConvertible {
     case hiddenAndStateEventsIgnored
     /// The user's own membership change is a candidate without text.
     case ownMembershipChange
+    /// The user's own profile change (`join` after `join`) is not a membership change and is ignored.
+    case ownProfileChangeIgnored
 
     /// The row's name.
     var description: String { rawValue }
@@ -92,13 +94,23 @@ enum LatestEventCase: String, CaseIterable, Sendable, CustomStringConvertible {
                         "leave", type: "m.room.member", sender: SummaryFixture.me, stateKey: SummaryFixture.me.rawValue,
                         content: ["membership": "leave"], unsigned: ["prev_content": ["membership": "join"]])
                 ], in: room)
+        case .ownProfileChangeIgnored:
+            try await fixture.deliver([.message("a", "before", sender: bob)], in: room)
+            try await fixture.deliver(
+                [
+                    TestEvent(
+                        "rename", type: "m.room.member", sender: SummaryFixture.me, stateKey: SummaryFixture.me.rawValue,
+                        content: ["membership": "join", "displayname": "Me again"],
+                        unsigned: ["prev_content": ["membership": "join", "displayname": "Me"]])
+                ], in: room)
         }
     }
 
     /// The latest item the row must show.
     var expectedLatest: LatestItemRecord {
         switch self {
-        case .candidateEdited, .candidateRedacted, .candidateDecryptsToHiddenType, .hiddenAndStateEventsIgnored: .event(EventID.make("a"))
+        case .candidateEdited, .candidateRedacted, .candidateDecryptsToHiddenType, .hiddenAndStateEventsIgnored, .ownProfileChangeIgnored:
+            .event(EventID.make("a"))
         case .candidateUndecryptable, .candidateDecryptedLater: .event(EventID.make("e"))
         case .outgoingNewerThanPlaced: .outgoing(Self.transaction)
         case .ownMembershipChange: .event(EventID.make("leave"))
@@ -116,6 +128,7 @@ enum LatestEventCase: String, CaseIterable, Sendable, CustomStringConvertible {
         case .outgoingNewerThanPlaced: .text(UserText("on its way"))
         case .hiddenAndStateEventsIgnored: .text(UserText("visible"))
         case .ownMembershipChange: .none
+        case .ownProfileChangeIgnored: .text(UserText("before"))
         }
     }
 

@@ -61,16 +61,18 @@ struct LatestEventReading {
             case .thread?, .unresolved?: .thread
             }
         let root = try? JSONDocument.parse(event.raw).root
-        let isReplacement: Bool =
+        let relation: LatestRelation =
             switch event.link {
-            case .relation(.replace): true
-            case .relation, .redacts, .none: false
+            case .relation(.replace): .replacement
+            case .relation, .redacts, .none: .notReplacement
             }
         return LatestEventInput(
             redaction: event.redaction == .none ? .none : .redacted, timeline: timeline,
             stateKey: try? root?.member("state_key").string(), payload: try payload(of: event, in: store),
-            isReplacement: isReplacement, effectiveContent: try effectiveContent(of: nid, in: store),
-            previousMembership: try? root?.member("unsigned").member("prev_content").member("membership").string(),
+            relation: relation, effectiveContent: try effectiveContent(of: nid, in: store),
+            previousMembership: (try? root?.member("unsigned").member("prev_content").member("membership")).flatMap {
+                try? MembershipState(json: $0)
+            },
             ownUser: ownUser)
     }
 
@@ -123,7 +125,7 @@ struct LatestEventReading {
             case .message, .media, .location, .sticker, .reaction, .edit, .redaction, .stateChange, .callSignal: "m.room.message"
             }
         return LatestEventInput(
-            redaction: .none, timeline: .main, stateKey: nil, payload: .readable(type: type, content: content), isReplacement: false,
+            redaction: .none, timeline: .main, stateKey: nil, payload: .readable(type: type, content: content), relation: .notReplacement,
             effectiveContent: nil, previousMembership: nil, ownUser: ownUser)
     }
 }

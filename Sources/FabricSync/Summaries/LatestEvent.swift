@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricJSON
-internal import FabricProtocol
+package import FabricProtocol
 package import FabricRichText
 internal import FabricStore
 
@@ -32,10 +32,12 @@ package enum LatestEvent {
         case .undecryptable:
             return .candidate(.undecryptable)
         case .readable(let type, let content):
-            guard !input.isReplacement else {
+            switch input.relation {
+            case .replacement:
                 return .notCandidate
+            case .notReplacement:
+                return candidacy(type: type, content: content, input: input, words: words)
             }
-            return candidacy(type: type, content: content, input: input, words: words)
         }
     }
 
@@ -63,10 +65,10 @@ package enum LatestEvent {
 
     /// A member event is a candidate when it is the user's own membership change or an invite.
     private static func memberCandidacy(stateKey: String, content: JSONView?, input: LatestEventInput) -> LatestCandidacy {
-        guard let membership = content.flatMap({ try? $0.member("membership").string() }) else {
+        guard let membership = content.flatMap({ try? MembershipState(json: $0.member("membership")) }) else {
             return .notCandidate
         }
-        if membership == "invite" {
+        if membership == .invite {
             return .candidate(.none)
         }
         guard stateKey == input.ownUser.rawValue, membership != input.previousMembership else {
@@ -141,24 +143,25 @@ package struct LatestEventInput: Sendable {
     /// The event's type and content, decrypted when it was encrypted.
     package let payload: LatestPayload
     /// Whether the cleartext `m.relates_to` makes the event an edit (`m.replace`).
-    package let isReplacement: Bool
+    package let relation: LatestRelation
     /// The effective content of an edited message: the winning edit's (or the queued edit's) `m.new_content`.
     package let effectiveContent: JSONView?
-    /// The previous membership of a member event (`unsigned.prev_content.membership`), when stated.
-    package let previousMembership: String?
+    /// The previous membership of a member event (`unsigned.prev_content.membership`), when stated; compared
+    /// with the event's own `content.membership` to tell a membership change from a profile change.
+    package let previousMembership: MembershipState?
     /// The account's user.
     package let ownUser: UserId
 
     /// An input from its parts.
     package init(
-        redaction: LatestRedaction, timeline: LatestTimeline, stateKey: String?, payload: LatestPayload, isReplacement: Bool,
-        effectiveContent: JSONView?, previousMembership: String?, ownUser: UserId
+        redaction: LatestRedaction, timeline: LatestTimeline, stateKey: String?, payload: LatestPayload, relation: LatestRelation,
+        effectiveContent: JSONView?, previousMembership: MembershipState?, ownUser: UserId
     ) {
         self.redaction = redaction
         self.timeline = timeline
         self.stateKey = stateKey
         self.payload = payload
-        self.isReplacement = isReplacement
+        self.relation = relation
         self.effectiveContent = effectiveContent
         self.previousMembership = previousMembership
         self.ownUser = ownUser
@@ -171,6 +174,15 @@ package enum LatestRedaction: Sendable, Equatable {
     case none
     /// Redacted.
     case redacted
+}
+
+/// Whether an event's cleartext relation makes it an edit, which is never a latest-event candidate: the
+/// edited original shows the edit's content instead.
+package enum LatestRelation: Sendable, Equatable {
+    /// An edit (`m.relates_to.rel_type` is `m.replace`).
+    case replacement
+    /// Any other relation, or none.
+    case notReplacement
 }
 
 /// Which timeline an event belongs to, as far as the latest-event rule cares.
