@@ -6,6 +6,7 @@
 # encoders are added by their owners with the files that hold them.
 Sources/FabricCrypto/
 Sources/FabricStore/Sealing/SealingCodec.swift
+Sources/FabricE2EE/CryptoState/Codec/CryptoStateCodec.swift
 # User text: rendering and the rich-text pipeline.
 Sources/FabricRichText/
 Sources/FabricStrings/L10nFormatter.swift
