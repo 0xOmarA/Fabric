@@ -1,0 +1,131 @@
+"""Request counters and the request log of the fault proxy.
+
+``/sync`` requests are counted per access token and separated by whether they carry ``since``: a
+continuation is the request a second sync loop would make, so two in flight for one token is the signal
+tests look for (C19, C55, C75). Tokens appear as given; they are test accounts' tokens.
+"""
+
+import re
+
+LOG_LIMIT = 20000
+SIGILLED = re.compile(r"^[!$@#].*")
+SYNC_PATH = re.compile(r"/_matrix/client/(r0|v3)/sync$")
+
+
+class Entry:
+    """One request, from arrival to answer."""
+
+    def __init__(self, index, context, bytes_in, started):
+        self.index = index
+        self.method = context.method
+        self.path = context.path
+        self.query = context.query
+        self.token = context.token
+        self.sync_kind = context.since if SYNC_PATH.search(context.path) else None
+        self.bytes_in = bytes_in
+        self.bytes_out = 0
+        self.status = None
+        self.faults = []
+        self.started = started
+        self.duration = None
+
+    def describe(self):
+        return {
+            "index": self.index,
+            "method": self.method,
+            "path": self.path,
+            "query": {key: value for key, value in self.query.items() if key != "access_token"},
+            "token": self.token,
+            "status": self.status,
+            "bytes_in": self.bytes_in,
+            "bytes_out": self.bytes_out,
+            "faults": self.faults,
+            "started": self.started,
+            "duration": self.duration,
+        }
+
+
+class Counters:
+    """Counts and logs the requests of one proxy."""
+
+    def __init__(self, clock):
+        self._clock = clock
+        self.reset()
+
+    def reset(self):
+        self._entries = []
+        self._offset = 0
+        self._requests = {}
+        self._operations = {}
+        self._syncs = {}
+        self._bytes_in = 0
+        self._bytes_out = 0
+        self._in_flight = 0
+
+    def begin(self, context, bytes_in):
+        entry = Entry(self._offset + len(self._entries), context, bytes_in, self._clock.now())
+        self._entries.append(entry)
+        if len(self._entries) > LOG_LIMIT:
+            del self._entries[0]
+            self._offset += 1
+        key = f"{context.method} {context.path}"
+        self._requests[key] = self._requests.get(key, 0) + 1
+        operation = f"{context.method} {operation_of(context.path)}"
+        self._operations[operation] = self._operations.get(operation, 0) + 1
+        self._bytes_in += bytes_in
+        self._in_flight += 1
+        if entry.sync_kind is not None:
+            sync = self._syncs.setdefault((entry.token, entry.sync_kind), {"total": 0, "in_flight": 0, "max": 0})
+            sync["total"] += 1
+            sync["in_flight"] += 1
+            sync["max"] = max(sync["max"], sync["in_flight"])
+        return entry
+
+    def end(self, entry):
+        entry.duration = self._clock.now() - entry.started
+        self._bytes_out += entry.bytes_out
+        self._in_flight -= 1
+        if entry.sync_kind is not None:
+            sync = self._syncs.get((entry.token, entry.sync_kind))
+            if sync is not None:
+                sync["in_flight"] -= 1
+
+    def in_flight_total(self):
+        return self._in_flight
+
+    def snapshot(self):
+        return {
+            "requests": dict(self._requests),
+            "operations": dict(self._operations),
+            "syncs": [
+                {
+                    "token": token,
+                    "since": kind,
+                    "total": sync["total"],
+                    "in_flight": sync["in_flight"],
+                    "max_in_flight": sync["max"],
+                }
+                for (token, kind), sync in self._syncs.items()
+            ],
+            "bytes_in": self._bytes_in,
+            "bytes_out": self._bytes_out,
+        }
+
+    def entries_since(self, index):
+        return [entry.describe() for entry in self._entries if entry.index >= index]
+
+
+def operation_of(path):
+    """The path with identifiers collapsed: ``/rooms/!a:x/send/m.room.message/42`` has the operation
+    ``/rooms/{id}/send/{type}/{txn}``."""
+    segments = path.split("/")
+    result = []
+    for position, segment in enumerate(segments):
+        previous = segments[position - 1] if position else ""
+        if SIGILLED.match(segment) or segment.startswith("%21") or segment.startswith("%24"):
+            result.append("{id}")
+        elif previous == "send" or (position >= 2 and segments[position - 2] == "send"):
+            result.append("{type}" if previous == "send" else "{txn}")
+        else:
+            result.append(segment)
+    return "/".join(result)

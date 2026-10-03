@@ -1,0 +1,102 @@
+internal import FabricJSON
+
+/// The proxy's request counts: per path, per operation and per access token for `/sync`.
+///
+/// `/sync` is counted per token and separated by whether the request carries `since`: two continuations in
+/// flight for one token mean two sync loops, which is what C19, C55 and C75 forbid.
+package struct ProxyCounters: Sendable, Equatable {
+    /// Requests per `METHOD path`.
+    package let requests: [String: Int]
+    /// Requests per `METHOD path` with identifiers collapsed (`/rooms/{id}/send/{type}/{txn}`).
+    package let operations: [String: Int]
+    /// One entry per (token, since class) that issued a `/sync`.
+    package let syncs: [SyncCount]
+    /// Request bytes received from clients.
+    package let bytesIn: Int
+    /// Response bytes sent to clients.
+    package let bytesOut: Int
+
+    /// Decodes the answer of the `counters` command.
+    init(_ view: JSONView) throws(JSONDecodingError) {
+        requests = try Self.counts(try view.member("requests"))
+        operations = try Self.counts(try view.member("operations"))
+        syncs = try view.member("syncs").elements().map { element throws(JSONDecodingError) in
+            SyncCount(
+                token: try element.decode(String.self, at: "token"),
+                since: try SinceMatch.decode(try element.member("since")),
+                total: try element.decode(Int.self, at: "total"),
+                inFlight: try element.decode(Int.self, at: "in_flight"),
+                maxInFlight: try element.decode(Int.self, at: "max_in_flight"))
+        }
+        bytesIn = try view.decode(Int.self, at: "bytes_in")
+        bytesOut = try view.decode(Int.self, at: "bytes_out")
+    }
+
+    /// The sync counts of `token` for requests of the given `since` class.
+    package func sync(token: String, since: SinceMatch) -> SyncCount? {
+        syncs.first { $0.token == token && $0.since == since }
+    }
+
+    /// Reads an object of integer counts.
+    private static func counts(_ view: JSONView) throws(JSONDecodingError) -> [String: Int] {
+        try Dictionary(
+            uniqueKeysWithValues: view.members().map { member throws(JSONDecodingError) in
+                (member.key.rawValue, try member.value.decode(Int.self))
+            })
+    }
+}
+
+/// The `/sync` requests of one access token and since class.
+package struct SyncCount: Sendable, Equatable {
+    /// The access token.
+    package let token: String
+    /// Whether these requests carried `since`.
+    package let since: SinceMatch
+    /// Requests seen.
+    package let total: Int
+    /// Requests being served now.
+    package let inFlight: Int
+    /// The most requests that were in flight at once.
+    package let maxInFlight: Int
+}
+
+extension SinceMatch {
+    /// Reads `present` or `absent`.
+    fileprivate static func decode(_ view: JSONView) throws(JSONDecodingError) -> SinceMatch {
+        let text = try view.string()
+        guard let match = SinceMatch(rawValue: text) else {
+            throw JSONDecodingError(.unrecognized)
+        }
+        return match
+    }
+}
+
+/// One request the proxy handled.
+package struct ProxyLogEntry: Sendable, Equatable {
+    /// Position in the proxy's log; pass the last one plus one as `since` to read only newer entries.
+    package let index: Int
+    /// The HTTP method.
+    package let method: String
+    /// The request path.
+    package let path: String
+    /// The status sent to the client, or `nil` when the proxy dropped the connection or has not answered yet.
+    package let status: Int?
+    /// Request bytes.
+    package let bytesIn: Int
+    /// Response bytes.
+    package let bytesOut: Int
+    /// The kinds of the faults that applied.
+    package let faults: [String]
+}
+
+/// What the proxy is holding back right now.
+package struct ProxyPending: Sendable, Equatable {
+    /// Delays waiting on the virtual clock, in milliseconds left.
+    package let waitingMilliseconds: [Int]
+    /// Names of the held responses.
+    package let holds: [String]
+    /// Requests swallowed by a black hole so far.
+    package let blackHoles: Int
+    /// Requests being served now, answered or not.
+    package let inFlight: Int
+}

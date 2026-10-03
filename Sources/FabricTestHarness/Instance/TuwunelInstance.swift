@@ -1,0 +1,188 @@
+internal import FabricCore
+package import Foundation
+
+/// A running tuwunel process (FabricTestHarness; imports nothing above FabricCore).
+///
+/// `start` takes a slot from the `HarnessPool`, clones the variant's template database into a numbered run
+/// folder, starts the server under its stdin lifeline and returns once it answers `/versions`. `stop` ends the
+/// server, returns the slot and deletes the folder. Tests that must not leak a server use `withInstance`.
+///
+/// ```swift
+/// try await TuwunelInstance.withInstance(InstanceVariant()) { instance in
+///     let alice = try await instance.registerUser(prefix: "alice")
+/// }
+/// ```
+package actor TuwunelInstance {
+    /// Base URL, `http://127.0.0.1:<port>`.
+    package nonisolated let baseURL: URL
+    /// Server name of the instance.
+    package nonisolated let serverName: String
+    /// The run folder holding the configuration, database and log.
+    package nonisolated let directory: URL
+    /// The server process (the lifeline wrapper; the server is its child).
+    package nonisolated let process: ManagedProcess
+
+    /// The variant the instance runs.
+    private let variant: InstanceVariant
+    /// The HTTP client for raw requests.
+    private let http: HarnessHTTP
+    /// The token users register with.
+    private let registrationToken: String
+    /// The pool slot, returned on stop.
+    private let slot: PoolSlot
+    /// Users registered so far, the first one being the admin of an admin-room variant.
+    private var accounts: [TestAccount] = []
+    /// Whether the server is up or `stop` already ran.
+    private var lifecycle = Lifecycle.running
+
+    /// Wraps a started server.
+    private init(
+        variant: InstanceVariant, directory: URL, running: TuwunelLauncher.Running, slot: PoolSlot
+    ) {
+        self.variant = variant
+        self.directory = directory
+        process = running.process
+        baseURL = running.baseURL
+        serverName = variant.serverName
+        http = HarnessHTTP(baseURL: running.baseURL)
+        registrationToken = running.configuration.registrationToken
+        self.slot = slot
+    }
+
+    /// Starts an instance of the variant; waits until it answers `/versions`.
+    ///
+    /// The instance takes a slot of the pool, or the one in `slot` when the caller already holds it (a timing
+    /// test that holds every slot so no other test competes for the machine). `stop` releases it either way.
+    package static func start(
+        _ variant: InstanceVariant = InstanceVariant(), using slot: PoolSlot? = nil
+    ) async throws(HarnessFailure) -> TuwunelInstance {
+        let environment = HarnessEnvironment.current
+        let pool = HarnessPool.shared
+        let slot = if let slot { slot } else { await pool.acquire() }
+        do {
+            let directory = try await pool.allocateDirectory(suite: variant.suite)
+            let launcher = TuwunelLauncher(environment: environment)
+            let template = try await databaseSource(for: variant, pool: pool, launcher: launcher)
+            try TemplateBuilder.clone(template, to: directory.appending(path: "db", directoryHint: .isDirectory))
+            let token = UUID().uuidString.lowercased()
+            let running = try await launcher.start(variant: variant, directory: directory, registrationToken: token)
+            return TuwunelInstance(variant: variant, directory: directory, running: running, slot: slot)
+        } catch {
+            await slot.release()
+            throw error
+        }
+    }
+
+    /// Builds the template database of `variant` now, so the next `start` of it only clones. A variant whose
+    /// database comes from a prebuilt folder has nothing to build.
+    package static func prepareTemplate(for variant: InstanceVariant) async throws(HarnessFailure) {
+        let launcher = TuwunelLauncher(environment: HarnessEnvironment.current)
+        _ = try await databaseSource(for: variant, pool: HarnessPool.shared, launcher: launcher)
+    }
+
+    /// Runs `body` against a fresh instance and stops it afterwards, whatever `body` does.
+    package static func withInstance<Result>(
+        _ variant: InstanceVariant = InstanceVariant(),
+        body: (TuwunelInstance) async throws -> Result
+    ) async throws -> Result {
+        let instance = try await start(variant)
+        let result: Result
+        do {
+            result = try await body(instance)
+        } catch {
+            await instance.stop(retaining: .keep)
+            throw error
+        }
+        await instance.stop()
+        return result
+    }
+
+    /// Registers a user by raw two-step UIA with the instance's registration token (never through FabricAPI).
+    package func registerUser(prefix: String) async throws(HarnessFailure) -> TestAccount {
+        let localpart = "\(prefix.lowercased())-\(UUID().uuidString.lowercased().prefix(8))"
+        let account = try await RawUIARegistration(http: http, registrationToken: registrationToken)
+            .register(localpart: localpart, password: "pw-\(UUID().uuidString.lowercased())")
+        accounts.append(account)
+        return account
+    }
+
+    /// The first registered user of an admin-room variant; registers it when nobody has registered yet.
+    package func admin() async throws(HarnessFailure) -> TestAccount {
+        guard variant.adminRoom == .created else {
+            throw .invalidVariant(reason: "this variant has no admin room, so no user is admin")
+        }
+        if let first = accounts.first {
+            return first
+        }
+        return try await registerUser(prefix: "admin")
+    }
+
+    /// Raw admin request as the admin user.
+    package func adminRequest(_ request: RawAdminRequest) async throws(HarnessFailure) -> RawJSONResponse {
+        let admin = try await admin()
+        return try await http.send(request, bearer: admin.accessToken)
+    }
+
+    /// A raw request as `account`, or unauthenticated when `account` is `nil`.
+    package func request(_ request: RawAdminRequest, as account: TestAccount?) async throws(HarnessFailure) -> RawJSONResponse {
+        try await http.send(request, bearer: account?.accessToken)
+    }
+
+    /// Last lines of the server log, attached to failing tests.
+    package nonisolated func logTail(lines: Int) -> String {
+        process.logTail(lines: lines)
+    }
+
+    /// The database path, for tests that inspect or damage the files.
+    package nonisolated var databaseDirectory: URL {
+        directory.appending(path: "db", directoryHint: .isDirectory)
+    }
+
+    /// Ends the server (its lifeline closes, tuwunel gets `SIGINT`, `SIGKILL` after 2 s), returns the pool slot
+    /// and deletes the instance folder unless `retaining` keeps it or `FABRIC_KEEP_RUN_DIRS=1` asks to.
+    package func stop(retaining: DirectoryRetention = .discard) async {
+        guard lifecycle == .running else {
+            return
+        }
+        lifecycle = .stopped
+        await TuwunelLauncher.terminate(process)
+        await slot.release()
+        let keep = retaining == .keep || HarnessEnvironment.keepsRunDirectories
+        if !keep {
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+
+    /// The folder of the database to clone for `variant`, built once per run for template databases.
+    private static func databaseSource(
+        for variant: InstanceVariant, pool: HarnessPool, launcher: TuwunelLauncher
+    ) async throws(HarnessFailure) -> URL {
+        switch variant.database {
+        case .prebuilt(let folder):
+            return folder
+        case .freshTemplate:
+            let runDirectory = try await pool.runDirectory()
+            let builder = TemplateBuilder(environment: launcher.environment, launcher: launcher)
+            return try await TemplateStore.shared.template(key: variant.templateKey) {
+                () async throws(HarnessFailure) -> URL in
+                try await builder.build(for: variant, in: runDirectory)
+            }
+        }
+    }
+}
+
+/// Where an instance is in its life.
+private enum Lifecycle: Sendable, Equatable {
+    /// Started and not yet stopped.
+    case running
+    /// `stop` ran: the slot is back and the folder gone or kept.
+    case stopped
+}
+
+/// Whether a stopped instance's folder is deleted.
+package enum DirectoryRetention: Sendable, Equatable {
+    /// Delete it (unless `FABRIC_KEEP_RUN_DIRS=1`).
+    case discard
+    /// Keep it, for the logs of a failed test.
+    case keep
+}

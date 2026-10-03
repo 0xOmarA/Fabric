@@ -1,0 +1,395 @@
+"""Fault proxy: an aiohttp reverse proxy between Fabric and tuwunel, driven over JSON lines.
+
+Standard input carries commands, standard output carries answers and events, standard error carries logs
+(DC 20.3, ES 1.13.3). The proxy exits when standard input closes, so a crashed test leaves no proxy behind.
+
+    -> {"id": 1, "cmd": "add_rule", "args": {"match": {...}, "fault": {...}, "times": 1}}
+    <- {"id": 1, "ok": true, "result": {"rule": 1}}
+    <- {"event": "listening", "data": {"port": 54321}}
+
+Commands: add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, pending,
+release, advance_clock, refuse, accept, shutdown. See ``rules.py`` for rule matching and faults.
+"""
+
+import argparse
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+import aiohttp
+from aiohttp import web
+
+import profiles as profile_module
+from clock import RealClock, VirtualClock
+from counters import Counters
+from jsonrewrite import apply_rules
+from rules import RuleSet, RuleError
+from spec_schema import SpecIndex
+
+HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authenticate"}
+DROPPED_RESPONSE_HEADERS = HOP_BY_HOP | {"content-length", "content-encoding"}
+DROPPED_REQUEST_HEADERS = HOP_BY_HOP | {"host", "content-length", "accept-encoding"}
+
+
+class RequestContext:
+    """What rule matching and profiles need to know about one request."""
+
+    def __init__(self, request, spec):
+        self.method = request.method
+        self.path = request.rel_url.raw_path
+        self.query = dict(request.rel_url.query)
+        self.token = _token(request)
+        self.spec = spec
+
+    @property
+    def since(self):
+        return "present" if "since" in self.query else "absent"
+
+
+class Proxy:
+    """The proxy state shared by the HTTP handler and the control loop."""
+
+    def __init__(self, upstream, clock, spec_dir):
+        self.upstream = upstream.rstrip("/")
+        self.clock = clock
+        self.spec_dir = spec_dir
+        self._spec = None
+        self.rules = RuleSet()
+        self.profiles = []
+        self.counters = Counters(clock)
+        self.holds = {}
+        self.black_holes = 0
+        self.previous = {}
+        self.session = None
+        self.runner = None
+        self.site = None
+        self.port = 0
+
+    @property
+    def spec(self):
+        if self._spec is None and self.spec_dir is not None:
+            self._spec = SpecIndex(self.spec_dir)
+        return self._spec
+
+    async def start(self, port):
+        self.session = aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=None),
+            auto_decompress=False,
+            connector=aiohttp.TCPConnector(limit=0),
+        )
+        application = web.Application(client_max_size=1024**3)
+        application.router.add_route("*", "/{tail:.*}", self.handle)
+        self.runner = web.AppRunner(application, handler_cancellation=False, access_log=None)
+        await self.runner.setup()
+        await self._listen(port)
+
+    async def _listen(self, port):
+        self.site = web.TCPSite(self.runner, "127.0.0.1", port, reuse_address=True)
+        await self.site.start()
+        self.port = self.site._server.sockets[0].getsockname()[1]
+
+    async def refuse(self):
+        if self.site is not None:
+            await self.site.stop()
+            self.site = None
+
+    async def accept(self):
+        if self.site is None:
+            await self._listen(self.port)
+
+    async def stop(self):
+        for hold in self.holds.values():
+            hold.release()
+        await self.refuse()
+        if self.runner is not None:
+            await self.runner.cleanup()
+        if self.session is not None:
+            await self.session.close()
+
+    async def handle(self, request):
+        context = RequestContext(request, self.spec)
+        body = await request.read()
+        entry = self.counters.begin(context, len(body))
+        try:
+            return await self._pipeline(request, context, body, entry)
+        finally:
+            self.counters.end(entry)
+
+    async def _pipeline(self, request, context, body, entry):
+        faults = self.rules.take_matching(context)
+        entry.faults.extend(fault["kind"] for fault in faults)
+        plan = WritePlan()
+        for fault in faults:
+            kind = fault["kind"]
+            if kind == "delay" and fault.get("at", "request") == "request":
+                await self.clock.sleep(fault["milliseconds"] / 1000)
+            elif kind == "black_hole":
+                self.black_holes += 1
+                await asyncio.get_running_loop().create_future()
+            elif kind == "replace" and fault.get("forward", "never") == "never":
+                return await self._write(request, entry, plan, *_replacement(fault))
+        status, headers, payload = await self._forward(request, context, body)
+        payload = self._rewrite(context, faults, headers, payload)
+        for fault in faults:
+            kind = fault["kind"]
+            if kind == "delay" and fault.get("at") == "first_byte":
+                await self.clock.sleep(fault["milliseconds"] / 1000)
+            elif kind == "hold":
+                await self._hold(fault, context)
+            elif kind == "drop_after_forward":
+                entry.status = None
+                request.transport.close()
+                return web.Response(status=500)
+            elif kind == "replace":
+                status, replaced_headers, payload = _replacement(fault)
+                headers.update(replaced_headers)
+            elif kind == "duplicate":
+                payload = self.previous.get((context.method, context.path), payload)
+            elif kind == "delay" and fault.get("at") == "body":
+                plan.body_delay = fault["milliseconds"] / 1000
+            elif kind == "throttle":
+                plan.bytes_per_second = fault["bytes_per_second"]
+            elif kind == "truncate":
+                plan.truncate_at = fault["at_byte"]
+        self.previous[(context.method, context.path)] = payload
+        return await self._write(request, entry, plan, status, headers, payload)
+
+    async def _forward(self, request, context, body):
+        query = profile_module.rewrite_request(self.profiles, context.method, context.path, context.query)
+        headers = {k: v for k, v in request.headers.items() if k.lower() not in DROPPED_REQUEST_HEADERS}
+        headers["Accept-Encoding"] = "identity"
+        async with self.session.request(
+            request.method, self.upstream + context.path, params=query, headers=headers, data=body or None
+        ) as response:
+            payload = await response.read()
+            forwarded = {k: v for k, v in response.headers.items() if k.lower() not in DROPPED_RESPONSE_HEADERS}
+            return response.status, forwarded, payload
+
+    def _rewrite(self, context, faults, headers, payload):
+        rewrite_rules = [rule for fault in faults if fault["kind"] == "rewrite" for rule in fault["rules"]]
+        is_json = "json" in headers.get("Content-Type", headers.get("content-type", ""))
+        if is_json and (self.profiles or rewrite_rules):
+            try:
+                document = json.loads(payload)
+            except ValueError:
+                return payload
+            document = profile_module.rewrite_document(self.profiles, context, document)
+            document = apply_rules(document, rewrite_rules)
+            payload = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        shifted = profile_module.rewrite_date_header(self.profiles, headers.get("Date"))
+        if shifted is not None:
+            headers["Date"] = shifted
+        return payload
+
+    async def _hold(self, fault, context):
+        hold = Hold(fault.get("name"), fault.get("until"), context)
+        self.holds[hold.id] = hold
+        try:
+            await hold.wait(self)
+        finally:
+            self.holds.pop(hold.id, None)
+
+    async def _write(self, request, entry, plan, status, headers, payload):
+        entry.status = status
+        entry.bytes_out = len(payload)
+        if plan.plain:
+            return web.Response(status=status, headers=headers, body=payload)
+        response = web.StreamResponse(status=status, headers=headers)
+        response.content_length = len(payload)
+        await response.prepare(request)
+        if plan.body_delay is not None:
+            await self.clock.sleep(plan.body_delay)
+        data = payload if plan.truncate_at is None else payload[: plan.truncate_at]
+        if plan.bytes_per_second is None:
+            await response.write(data)
+        else:
+            step = max(1, plan.bytes_per_second // 10)
+            for offset in range(0, len(data), step):
+                await response.write(data[offset : offset + step])
+                await self.clock.sleep(0.1)
+        if plan.truncate_at is not None:
+            request.transport.close()
+            return response
+        await response.write_eof()
+        return response
+
+
+class WritePlan:
+    """How the response body is written."""
+
+    def __init__(self):
+        self.body_delay = None
+        self.bytes_per_second = None
+        self.truncate_at = None
+
+    @property
+    def plain(self):
+        return self.body_delay is None and self.bytes_per_second is None and self.truncate_at is None
+
+
+class Hold:
+    """A response waiting for a release command or an upstream condition."""
+
+    _next = 1
+
+    def __init__(self, name, until, context):
+        self.id = Hold._next
+        Hold._next += 1
+        self.name = name
+        self.until = until
+        self.context = context
+        self._event = asyncio.Event()
+
+    def release(self):
+        self._event.set()
+
+    async def wait(self, proxy):
+        condition = self.until
+        if not condition:
+            await self._event.wait()
+            return
+        while not self._event.is_set():
+            headers = {"Authorization": f"Bearer {condition['token']}"} if condition.get("token") else {}
+            async with proxy.session.get(proxy.upstream + condition["path"], headers=headers) as response:
+                if response.status == condition.get("status", 200):
+                    return
+            await asyncio.sleep(condition.get("interval_seconds", 0.1))
+
+    def describe(self):
+        return {"id": self.id, "name": self.name, "path": self.context.path}
+
+
+def _replacement(fault):
+    body = fault.get("body", "")
+    payload = body.encode("utf-8") if isinstance(body, str) else json.dumps(body).encode("utf-8")
+    headers = {"Content-Type": fault.get("content_type", "application/json"), **fault.get("headers", {})}
+    return fault.get("status", 500), headers, payload
+
+
+def _token(request):
+    authorization = request.headers.get("Authorization", "")
+    if authorization.lower().startswith("bearer "):
+        return authorization[7:].strip()
+    return request.rel_url.query.get("access_token")
+
+
+class ControlLoop:
+    """Reads commands from standard input and answers on standard output."""
+
+    def __init__(self, proxy):
+        self.proxy = proxy
+        self.finished = asyncio.Event()
+
+    async def run(self):
+        reader = asyncio.StreamReader(limit=1024**3)
+        loop = asyncio.get_running_loop()
+        await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
+        while not self.finished.is_set():
+            line = await reader.readline()
+            if not line:
+                break
+            await self._dispatch(line)
+
+    async def _dispatch(self, line):
+        identifier = None
+        try:
+            message = json.loads(line)
+            identifier = message["id"]
+            handler = getattr(self, "cmd_" + message["cmd"], None)
+            if handler is None:
+                raise RuleError(f"unknown command {message['cmd']!r}")
+            result = await handler(message.get("args") or {})
+            _emit({"id": identifier, "ok": True, "result": result})
+        except Exception as error:  # one bad command is answered with its error and never stops the proxy
+            _emit({"id": identifier, "ok": False, "error": {"kind": type(error).__name__, "message": str(error)}})
+
+    async def cmd_add_rule(self, args):
+        return {"rule": self.proxy.rules.add(args["match"], args["fault"], args.get("times"))}
+
+    async def cmd_remove_rule(self, args):
+        self.proxy.rules.remove(args["rule"])
+        return {}
+
+    async def cmd_clear_rules(self, args):
+        self.proxy.rules.clear()
+        return {}
+
+    async def cmd_set_profiles(self, args):
+        profiles = args.get("profiles", [])
+        for profile in profiles:
+            profile_module.validate(profile)
+        if any(profile["name"] == "spec-minimum" for profile in profiles) and self.proxy.spec is None:
+            raise RuleError("spec-minimum needs --spec-dir")
+        self.proxy.profiles = profiles
+        return {}
+
+    async def cmd_counters(self, args):
+        return self.proxy.counters.snapshot()
+
+    async def cmd_reset_counters(self, args):
+        self.proxy.counters.reset()
+        return {}
+
+    async def cmd_log(self, args):
+        return {"entries": self.proxy.counters.entries_since(args.get("since", 0))}
+
+    async def cmd_pending(self, args):
+        proxy = self.proxy
+        return {
+            "waiting": proxy.clock.waiting(),
+            "holds": [hold.describe() for hold in proxy.holds.values()],
+            "black_holes": proxy.black_holes,
+            "in_flight": proxy.counters.in_flight_total(),
+        }
+
+    async def cmd_release(self, args):
+        released = 0
+        for hold in list(self.proxy.holds.values()):
+            if args.get("hold") in (None, hold.id) and args.get("name") in (None, hold.name):
+                hold.release()
+                released += 1
+        return {"released": released}
+
+    async def cmd_advance_clock(self, args):
+        self.proxy.clock.advance(args["milliseconds"] / 1000)
+        return {"now": self.proxy.clock.now()}
+
+    async def cmd_refuse(self, args):
+        await self.proxy.refuse()
+        return {}
+
+    async def cmd_accept(self, args):
+        await self.proxy.accept()
+        return {"port": self.proxy.port}
+
+    async def cmd_shutdown(self, args):
+        self.finished.set()
+        return {}
+
+
+def _emit(message):
+    sys.stdout.write(json.dumps(message, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
+async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--upstream", required=True)
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--clock", choices=("real", "virtual"), default="real")
+    parser.add_argument("--spec-dir")
+    arguments = parser.parse_args()
+    clock = VirtualClock() if arguments.clock == "virtual" else RealClock()
+    spec_dir = Path(arguments.spec_dir) if arguments.spec_dir else None
+    proxy = Proxy(arguments.upstream, clock, spec_dir)
+    await proxy.start(arguments.port)
+    _emit({"event": "listening", "data": {"port": proxy.port, "clock": clock.kind}})
+    try:
+        await ControlLoop(proxy).run()
+    finally:
+        await proxy.stop()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
