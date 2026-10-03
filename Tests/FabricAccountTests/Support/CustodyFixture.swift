@@ -82,6 +82,11 @@ struct CustodyFixture {
         CryptoOracle.keyCheck(key: keyBytes, storeID: storeID)
     }
 
+    /// The store as the watermark mirror names it: its ID and the CryptoKit key check of the fixture's key.
+    func mirroredStore() throws -> MirroredStore {
+        MirroredStore(storeID: storeID, keyCheck: try KeyCheck(bytes: expectedKeyCheck))
+    }
+
     /// EI 1.6's item layout: version 1, store ID, key, big-endian watermark.
     func itemBytes(watermark: UInt64, storeID other: StoreID? = nil, key: [UInt8]? = nil) -> [UInt8] {
         let counter = (0..<8).reversed().map { UInt8(truncatingIfNeeded: watermark >> (UInt64($0) * 8)) }

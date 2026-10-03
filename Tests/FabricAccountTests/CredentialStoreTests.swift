@@ -12,7 +12,8 @@ import Testing
 struct CredentialStoreTests {
     /// A 401 for a generation that was already replaced is answered with the newer generation and no refresh;
     /// a 401 for the current generation goes to the owner's refresher in an owning process, and in a
-    /// non-owning process asks the owner and waits; the generation stream announces the replacement.
+    /// non-owning process asks the owner and waits; the generation stream replays nothing and stays quiet on a
+    /// re-read of the unchanged generation, so its first element is the replacement.
     @Test func rejectedTokenIsRetriedRefreshedOrHandedToTheOwnerByGeneration() async throws {
         // Arrange
         let fixture = try await CustodyFixture.make()
@@ -27,28 +28,27 @@ struct CredentialStoreTests {
         await owner.attach(fixture.account, readers: try fixture.readers(), route: .owner(refresher))
         await reader.attach(fixture.account, readers: try fixture.readers(), route: .nonOwner(requests))
         var generations = reader.generationChanges(fixture.account).makeAsyncIterator()
-        let first = await generations.next()
 
         // Act
         let ownerRecovery = await owner.tokenRejected(
             TokenRejection(account: fixture.account, generation: try CredentialGeneration(1), softLogout: .hard))
         let readerRecovery = await reader.tokenRejected(
             TokenRejection(account: fixture.account, generation: try CredentialGeneration(1), softLogout: .hard))
+        await reader.credentialsMayHaveChanged(fixture.account)
         try await CustodyFixture.storeCredentials(writer, token: "syt_second", generation: 2)
         await reader.credentialsMayHaveChanged(fixture.account)
-        let second = await generations.next()
+        let first = await generations.next()
         let staleRecovery = await reader.tokenRejected(
             TokenRejection(account: fixture.account, generation: try CredentialGeneration(1), softLogout: .hard))
         let current = await reader.current(for: fixture.account)
         await writer.release()
 
         // Assert
-        try #expect(first == CredentialGeneration(1))
+        try #expect(first == CredentialGeneration(2))
         #expect(ownerRecovery == .retry(with: try CredentialGeneration(7)))
         #expect(refresher.calls == 1)
         #expect(readerRecovery == .waitForOwner)
         #expect(requests.calls == 1)
-        try #expect(second == CredentialGeneration(2))
         #expect(staleRecovery == .retry(with: try CredentialGeneration(2)))
         #expect(refresher.calls == 1)
         #expect(requests.calls == 1)
@@ -58,6 +58,59 @@ struct CredentialStoreTests {
         }
         #expect(token.revealForAuthorizationHeader() == "syt_second")
         try #expect(generation == CredentialGeneration(2))
+    }
+
+    /// A locked keychain makes the token unreadable without changing its generation: re-reads while locked
+    /// announce nothing, and when the custody check publishes the key again the unchanged generation is
+    /// announced exactly once (the next element is the following commit's generation), so a request waiting
+    /// through `unavailable` resumes on unlock and never spins while the keychain stays locked.
+    @Test(.timeLimit(.minutes(1)))
+    func unlockAnnouncesTheUnchangedGenerationOnceAndLockedRereadsStayQuiet() async throws {
+        // Arrange
+        let fixture = try await CustodyFixture.make()
+        _ = await fixture.custody.check(fixture.account, deadline: .launch)
+        let writer = try await fixture.writer()
+        try await CustodyFixture.storeCredentials(writer, token: "syt_locked", generation: 3)
+        let registry = try await fixture.activeRegistry(as: .agent)
+        let credentials = CredentialStore(registry: registry)
+        await credentials.attach(fixture.account, readers: try fixture.readers(), route: .owner(CountingRefresher()))
+        let sealingKey = fixture.custodian.sealingKey(for: fixture.account)
+        var generations = credentials.generationChanges(fixture.account).makeAsyncIterator()
+        let unlockSignal = credentials.generationChanges(fixture.account)
+
+        // Act
+        fixture.keychain.failEveryCall(with: .interactionNotAllowed)
+        _ = await fixture.custody.check(fixture.account, deadline: .launch)
+        let lockedRead = await credentials.current(for: fixture.account)
+        await credentials.credentialsMayHaveChanged(fixture.account)
+        let signalled = try await whileFollowing(credentials, account: fixture.account, sealingKey: sealingKey) {
+            fixture.keychain.answerNormally()
+            _ = await fixture.custody.check(fixture.account, deadline: .launch)
+            var unlock = unlockSignal.makeAsyncIterator()
+            return await unlock.next()
+        }
+        await credentials.credentialsMayHaveChanged(fixture.account)
+        try await CustodyFixture.storeCredentials(writer, token: "syt_after", generation: 4)
+        await credentials.credentialsMayHaveChanged(fixture.account)
+        let announced = await generations.next()
+        let next = await generations.next()
+        let unlockedRead = await credentials.current(for: fixture.account)
+        await writer.release()
+
+        // Assert
+        guard case .unavailable(.interactionRequired) = lockedRead else {
+            Issue.record("expected the locked read to be unavailable, got \(lockedRead)")
+            return
+        }
+        try #expect(signalled == CredentialGeneration(3))
+        try #expect(announced == CredentialGeneration(3))
+        try #expect(next == CredentialGeneration(4))
+        guard case .token(let token, let generation) = unlockedRead else {
+            Issue.record("expected the token after the unlock, got \(unlockedRead)")
+            return
+        }
+        #expect(token.revealForAuthorizationHeader() == "syt_after")
+        try #expect(generation == CredentialGeneration(4))
     }
 
     /// The registry stage decides whether a token may be attached at all: soft logged out, retired and
@@ -94,6 +147,17 @@ struct CredentialStoreTests {
         #expect(softRecovery == .softLoggedOut)
         #expect(retiredRecovery == .deviceRevoked)
         #expect(refresher.calls == 0)
+    }
+}
+
+/// Runs `body` while `credentials` follows the account's sealing key, then ends the follower.
+func whileFollowing<Result: Sendable>(
+    _ credentials: CredentialStore, account: AccountKey, sealingKey: AccountSealingKey, body: () async throws -> Result
+) async throws -> Result {
+    try await withThrowingTaskGroup(of: Void.self) { group in
+        group.addTask { await credentials.follow(account, sealingKey: sealingKey) }
+        defer { group.cancelAll() }
+        return try await body()
     }
 }
 

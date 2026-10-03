@@ -12,6 +12,10 @@ internal import Synchronization
 /// `sealingKeyUnavailable` and nothing reads as absent (C29). Before the first check it reports
 /// `interactionRequired`, the same answer a read still pending past its deadline gives.
 ///
+/// Whoever holds data sealed under the key follows `availabilityChanges()`: an unlock makes the same sealed rows
+/// readable again without any commit, so a reader waiting through `unavailable` would otherwise never learn
+/// that it can read (the `CredentialStore` re-reads the account's token on `.available`, EI 1.10).
+///
 /// ```swift
 /// let keys = custodian.sealingKey(for: account)
 /// let readers = try ReaderPool(store: store, connections: .forRole(.agent), profile: .agent, sealing: keys)
@@ -21,6 +25,8 @@ package final class AccountSealingKey: SealingKeyProvider {
     package let account: AccountKey
     /// The current answer.
     private let read = Mutex(SealingKeyRead.unavailable(.interactionRequired))
+    /// The availability transitions, for readers waiting through `unavailable`.
+    private let changes = Broadcast<KeyAvailability>()
 
     /// A slot with no answer yet.
     init(account: AccountKey) {
@@ -32,10 +38,35 @@ package final class AccountSealingKey: SealingKeyProvider {
         read.withLock { $0 }
     }
 
-    /// Replaces the answer (the custody check, after each Keychain read).
-    func publish(_ answer: SealingKeyRead) {
-        read.withLock { $0 = answer }
+    /// Every change between available and unavailable from now on: `.available` when a published key follows an
+    /// unavailable answer, `.unavailable` when an unavailability follows a key. A republished key or a new reason
+    /// for the same unavailability is not a change.
+    package func availabilityChanges() -> AsyncStream<KeyAvailability> {
+        changes.subscribe()
     }
+
+    /// Replaces the answer (the custody check, after each Keychain read) and announces an availability change.
+    func publish(_ answer: SealingKeyRead) {
+        let change = read.withLock { current -> KeyAvailability? in
+            defer { current = answer }
+            switch (current, answer) {
+            case (.unavailable, .available): return .available
+            case (.available, .unavailable(let reason)): return .unavailable(reason)
+            case (.available, .available), (.unavailable, .unavailable): return nil
+            }
+        }
+        if let change {
+            changes.send(change)
+        }
+    }
+}
+
+/// Whether an account's sealing key can be used, as `AccountSealingKey.availabilityChanges()` announces it.
+package enum KeyAvailability: Sendable, Equatable {
+    /// The key is in memory again: sealed rows that read `unavailable` can be read now.
+    case available
+    /// The key can no longer be used, for this reason.
+    case unavailable(Unavailability)
 }
 
 /// The custodian's slots, one per account, shared without the actor so the provider answers synchronously.

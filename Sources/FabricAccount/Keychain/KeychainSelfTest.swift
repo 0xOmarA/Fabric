@@ -15,7 +15,7 @@ internal import Foundation
 /// |------|--------|-------------|
 /// | `create` | adds a test item at watermark 0 | `outcome` |
 /// | `read` | reads it with the background deadline (2 s); a dialog shows as `interactionRequired` | `outcome`, `milliseconds` |
-/// | `mirror-latency` | 50 watermark mirror writes | `outcome`, `p50Microseconds`, `p99Microseconds` |
+/// | `mirror-latency` | reads the test item, then 50 watermark mirror writes | `outcome`, `p50Microseconds`, `p99Microseconds` |
 /// | `cleanup` | deletes the test item | `outcome` |
 package enum KeychainSelfTest {
     /// Runs the case named by `arguments` (`<case> <run> <result-file>`) and writes its result file.
@@ -69,16 +69,21 @@ package enum KeychainSelfTest {
         }
     }
 
-    /// Fifty mirror writes of increasing watermarks, timed one by one.
+    /// Fifty mirror writes of increasing watermarks, timed one by one. The item `create` added holds a random
+    /// key, so it is read once first and the writes name the store by its ID and that key's check, as the
+    /// mirror names its store.
     private static func mirrorLatency(account: AccountKey, custodian: KeyCustodian) async -> [String] {
-        guard let storeID = try? StoreID(bytes: storeBytes) else {
+        guard case .present(let item) = await custodian.readSealingItem(account, deadline: .background),
+            item.storeID.bytes == storeBytes
+        else {
             return ["outcome=invalidItem"]
         }
+        let store = MirroredStore(storeID: item.storeID, keyCheck: KeyCheck.of(item))
         var micros: [Double] = []
         for value in 1...UInt64(50) {
             let start = ContinuousClock.now
             do {
-                _ = try await custodian.maintainer.recordWatermark(CustodyWatermark(value), for: account, store: storeID)
+                _ = try await custodian.maintainer.recordWatermark(CustodyWatermark(value), for: account, store: store)
             } catch {
                 return ["outcome=failed:\(error)"]
             }

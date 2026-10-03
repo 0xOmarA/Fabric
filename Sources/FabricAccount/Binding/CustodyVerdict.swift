@@ -30,11 +30,19 @@ package struct BoundIdentity: Sendable, Equatable {
     package let keychainWatermark: CustodyWatermark
     /// The key, published to the account's `AccountSealingKey` by the check.
     package let sealingKey: SealingKey
+    /// The store's `key_check`, which the item's key matched; the mirror compares the item with it again before
+    /// every rewrite, so an item overwritten mid-lease with another key is never rewritten (EI 1.6).
+    package let keyCheck: KeyCheck
+
+    /// The store the Keychain item must belong to before `CustodyMirror` rewrites its watermark.
+    package var mirroredStore: MirroredStore {
+        MirroredStore(storeID: storeID, keyCheck: keyCheck)
+    }
 
     /// Compares the identity, never the key (secrets are not `Equatable`).
     package static func == (lhs: BoundIdentity, rhs: BoundIdentity) -> Bool {
         lhs.storeID == rhs.storeID && lhs.storeWatermark == rhs.storeWatermark
-            && lhs.keychainWatermark == rhs.keychainWatermark
+            && lhs.keychainWatermark == rhs.keychainWatermark && lhs.keyCheck == rhs.keyCheck
     }
 }
 

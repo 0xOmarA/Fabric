@@ -1,9 +1,10 @@
 internal import Synchronization
 
 /// Delivery of values to every live subscriber without blocking the sender: the custodian's late-answer
-/// announcements (EI 1.6: an account waiting for its key retries "when the outstanding call returns") and the
+/// announcements (EI 1.6: an account waiting for its key retries "when the outstanding call returns"), the
 /// custody mirror's state changes (EI 1.7: a send shows `waiting(.custodyMirrorWritable)` while the mirror is
-/// unavailable).
+/// unavailable) and a sealing key's availability changes (a token read waiting through a locked keychain
+/// resumes on unlock, EI 1.10).
 ///
 /// Each subscriber gets every value sent after it subscribed, buffered up to the newest 16; a subscriber that
 /// stops iterating is removed when its stream terminates.

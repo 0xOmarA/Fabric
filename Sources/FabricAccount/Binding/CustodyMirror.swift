@@ -30,8 +30,8 @@ internal import Synchronization
 package actor CustodyMirror {
     /// The account whose item is mirrored.
     package nonisolated let account: AccountKey
-    /// The store the item must name.
-    private let storeID: StoreID
+    /// The store the item must name, and the key check its key must match.
+    private let store: MirroredStore
     /// The committed watermark.
     private let watermarks: any WatermarkSource
     /// The Keychain capability.
@@ -56,7 +56,7 @@ package actor CustodyMirror {
         lease: FencedWriter, identity: BoundIdentity, watermarks: any WatermarkSource, maintainer: SealingKeyMaintainer
     ) {
         account = lease.store.account
-        storeID = identity.storeID
+        store = identity.mirroredStore
         self.watermarks = watermarks
         self.maintainer = maintainer
         mirrored = identity.keychainWatermark
@@ -160,7 +160,7 @@ package actor CustodyMirror {
             }
             let target = wanted
             do {
-                let write = try await maintainer.recordWatermark(target, for: account, store: storeID)
+                let write = try await maintainer.recordWatermark(target, for: account, store: store)
                 mirrored = max(mirrored, write.recorded)
                 update(.writable)
             } catch {

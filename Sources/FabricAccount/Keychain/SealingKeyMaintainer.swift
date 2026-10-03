@@ -5,12 +5,12 @@ internal import os
 /// The Keychain capability every process holds, app and agent alike (EI 1.6): it maintains existing items and
 /// can neither create nor replace a sealing key.
 ///
-/// The watermark mirror rewrites only the watermark field of an item that already names this store, and only
-/// upwards; an item that is absent, belongs to another store or has an unknown layout is reported and left as
-/// it is. Deletion needs the user's `DestructiveConsent` for this account (backbone 5.4, E5).
+/// The watermark mirror rewrites only the watermark field of an item that already names this store and holds
+/// the store's key, and only upwards; an item that is absent, belongs to another store, holds another key or
+/// has an unknown layout is reported and left as it is. Deletion needs the user's `DestructiveConsent` for this account (backbone 5.4, E5).
 ///
 /// ```swift
-/// try await custodian.maintainer.recordWatermark(committed, for: account, store: storeID)
+/// try await custodian.maintainer.recordWatermark(committed, for: account, store: identity.mirroredStore)
 /// ```
 package struct SealingKeyMaintainer: Sendable {
     /// The custodian whose threads and deadlines every call uses.
@@ -21,10 +21,12 @@ package struct SealingKeyMaintainer: Sendable {
     /// 1.7), which finishes its in-flight write before the writer closes, so two processes never write the
     /// mirror at once. The read and the update run as one job on the item's thread.
     ///
-    /// EI 1.6 sketches `recordWatermark(_:for:)`; the store is named as well so that a value another store's
-    /// item holds (K5) is refused instead of being given this store's watermark.
+    /// EI 1.6 sketches `recordWatermark(_:for:)`; the store is named as well, by its ID and its key check, so that
+    /// an item another process overwrote (K5) is refused with `itemMismatched` instead of being given this
+    /// store's watermark: one that embeds another store's ID (`otherStore`), and one that embeds this store's ID
+    /// but holds another key (`keyCheckFailed`).
     package func recordWatermark(
-        _ watermark: CustodyWatermark, for account: AccountKey, store: StoreID
+        _ watermark: CustodyWatermark, for account: AccountKey, store: MirroredStore
     ) async throws(CustodyFailure) -> MirrorWrite {
         let item = custodian.namespace.sealingKeyItem(account)
         let wait = await custodian.perform(on: item, account: account, deadline: .background) { backend in
@@ -67,7 +69,7 @@ package struct SealingKeyMaintainer: Sendable {
 
     /// The blocking read-compare-update of the mirror, on the item's thread.
     private static func rewrite(
-        _ item: KeychainItemName, to watermark: CustodyWatermark, store: StoreID, on backend: any KeychainBackend
+        _ item: KeychainItemName, to watermark: CustodyWatermark, store: MirroredStore, on backend: any KeychainBackend
     ) -> Result<MirrorWrite, CustodyFailure> {
         let current: SealingItem
         switch backend.read(item) {
@@ -83,8 +85,11 @@ package struct SealingKeyMaintainer: Sendable {
             case .decoded(let decoded): current = decoded
             }
         }
-        guard current.storeID == store else {
+        guard current.storeID == store.storeID else {
             return .failure(.itemMismatched(.otherStore))
+        }
+        guard KeyCheck.of(current).matches(store.keyCheck) else {
+            return .failure(.itemMismatched(.keyCheckFailed))
         }
         guard current.watermark < watermark else {
             return .success(.alreadyAtLeast(current.watermark))
@@ -96,6 +101,22 @@ package struct SealingKeyMaintainer: Sendable {
         case .unavailable(let reason): return .failure(.unavailable(reason))
         case .duplicateItem: return .failure(.unavailable(.transient(code: status.code)))
         }
+    }
+}
+
+/// The store a sealing-key item must belong to before its watermark is rewritten (EI 1.6: a mismatched item is
+/// never overwritten). Both halves are needed: the embedded store ID catches a value copied from another store,
+/// and the key check catches a value that names this store but holds another key.
+package struct MirroredStore: Sendable, Equatable {
+    /// The store ID the item must embed.
+    package let storeID: StoreID
+    /// The store's `key_check`, which the item's key must match.
+    package let keyCheck: KeyCheck
+
+    /// The store `storeID` whose key has the check `keyCheck`.
+    package init(storeID: StoreID, keyCheck: KeyCheck) {
+        self.storeID = storeID
+        self.keyCheck = keyCheck
     }
 }
 

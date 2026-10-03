@@ -59,6 +59,7 @@ struct KeyCustodianTests {
         let foreignStoreBytes = fixture.itemBytes(watermark: 9, storeID: otherStore)
         let foreignKeyBytes = fixture.itemBytes(watermark: 9, key: otherKey)
         let creator = SealingKeyCreator(custodian: fixture.custodian)
+        let store = try fixture.mirroredStore()
 
         // Act
         fixture.keychain.overwrite(fixture.item, with: foreignStoreBytes)
@@ -68,7 +69,7 @@ struct KeyCustodianTests {
         }
         let refusedMirror = await captured { () async throws(CustodyFailure) in
             try await fixture.custodian.maintainer.recordWatermark(
-                CustodyWatermark(12), for: fixture.account, store: fixture.storeID)
+                CustodyWatermark(12), for: fixture.account, store: store)
         }
         let afterStoreOverwrite = fixture.keychain.value(of: fixture.item)
         fixture.keychain.overwrite(fixture.item, with: foreignKeyBytes)
@@ -84,6 +85,34 @@ struct KeyCustodianTests {
         #expect(fixture.keychain.counts.updates == 0)
         #expect(fixture.keychain.counts.deletes == 0)
         #expect(fixture.custodian.sealingKey(for: fixture.account).isUnavailable)
+    }
+
+    /// An item that names this store but holds another key (K5) fails the store's key check, so the watermark
+    /// mirror refuses it as `keyCheckFailed` and leaves the foreign bytes exactly as written, while the same
+    /// write over the store's own item goes through (EI 1.6: a mismatched item is never overwritten).
+    @Test func mirrorRefusesItemNamingThisStoreWithAnotherKey() async throws {
+        // Arrange
+        let fixture = try await CustodyFixture.make()
+        let store = try fixture.mirroredStore()
+        let foreignKeyBytes = fixture.itemBytes(watermark: 3, key: Array(repeating: UInt8(0x5A), count: 32))
+        fixture.keychain.overwrite(fixture.item, with: foreignKeyBytes)
+
+        // Act
+        let refused = await captured { () async throws(CustodyFailure) in
+            try await fixture.custodian.maintainer.recordWatermark(CustodyWatermark(12), for: fixture.account, store: store)
+        }
+        let afterRefusal = fixture.keychain.value(of: fixture.item)
+        let updatesAfterRefusal = fixture.keychain.counts.updates
+        fixture.keychain.overwrite(fixture.item, with: fixture.itemBytes(watermark: 3))
+        let accepted = try await fixture.custodian.maintainer.recordWatermark(
+            CustodyWatermark(12), for: fixture.account, store: store)
+
+        // Assert
+        #expect(throws: CustodyFailure.itemMismatched(.keyCheckFailed)) { try refused.get() }
+        #expect(afterRefusal == foreignKeyBytes)
+        #expect(updatesAfterRefusal == 0)
+        #expect(accepted == .written(CustodyWatermark(12)))
+        #expect(fixture.keychain.value(of: fixture.item) == fixture.itemBytes(watermark: 12))
     }
 
     /// Every status EI 1.6's table names lands in its class, `errSecItemNotFound` is the only "no item", and an

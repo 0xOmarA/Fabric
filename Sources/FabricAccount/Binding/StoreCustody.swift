@@ -117,7 +117,7 @@ package struct StoreCustody: Sendable {
         }
         let identity = BoundIdentity(
             storeID: binding.storeID, storeWatermark: binding.watermark, keychainWatermark: keychainWatermark,
-            sealingKey: key)
+            sealingKey: key, keyCheck: binding.keyCheck)
         return .decided(.usable(identity), key: .matched(key))
     }
 

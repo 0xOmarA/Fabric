@@ -1,7 +1,6 @@
 package import FabricAPI
 package import FabricCore
 package import FabricStore
-internal import Synchronization
 
 /// The `CredentialSource` of every process (EI 1.10): tokens are read from the account store's sealed
 /// `credentials` row, keyed by `CredentialGeneration`, and only the owner refreshes.
@@ -13,9 +12,20 @@ internal import Synchronization
 /// in the refresher, PLAN W4.3), and a non-owner asks the owner through a command and waits for the
 /// generation change, which `generationChanges(_:)` delivers.
 ///
+/// `generationChanges(_:)` announces only what happens after the subscription: a newly committed generation,
+/// and the current generation once more when credentials that read `unavailable` become readable at the same
+/// generation (the account is attached, or its sealing key is published again after a locked keychain). An
+/// unlock commits nothing, so without the second signal a request waiting for a token would never resume; and a
+/// replay of the last generation would wake such a request at once into another `unavailable` read, a busy loop
+/// for as long as the keychain stays locked. The runtime therefore runs `follow(_:feed:)` and
+/// `follow(_:sealingKey:)` for as long as the account is attached.
+///
 /// ```swift
 /// let credentials = CredentialStore(registry: registry)
 /// await credentials.attach(account, readers: readers, route: .nonOwner(commandSubmitter))
+/// // in the account runtime's task group, until detach:
+/// group.addTask { await credentials.follow(account, feed: feed) }
+/// group.addTask { await credentials.follow(account, sealingKey: custodian.sealingKey(for: account)) }
 /// let coordinator = RequestCoordinator(credentials: credentials, ...)
 /// ```
 package actor CredentialStore: CredentialSource {
@@ -23,7 +33,7 @@ package actor CredentialStore: CredentialSource {
     private let registry: AccountRegistry
     /// The accounts whose stores are open in this process.
     private var attached: [AccountKey: AttachedAccount] = [:]
-    /// The generation each account was last seen at, and the streams that follow it.
+    /// What each account's reads found, and the streams that follow it.
     private nonisolated let generations = GenerationBroadcast()
 
     /// A store over `registry`.
@@ -38,9 +48,11 @@ package actor CredentialStore: CredentialSource {
         await credentialsMayHaveChanged(account)
     }
 
-    /// Forgets `account` (its runtime was torn down); reads answer `unavailable` until it is attached again.
+    /// Forgets `account` (its runtime was torn down); reads answer `unavailable` until it is attached again, and
+    /// the next attach announces the generation it reads.
     package func detach(_ account: AccountKey) {
         attached.removeValue(forKey: account)
+        generations.record(.unreadable, for: account, readStarted: generations.startRead())
     }
 
     /// The credentials the account can use now. An account whose store is not attached in this process (its
@@ -50,9 +62,10 @@ package actor CredentialStore: CredentialSource {
             return .notSignedIn(reason)
         }
         guard let readers = attached[account]?.readers else {
+            generations.record(.unreadable, for: account, readStarted: generations.startRead())
             return .unavailable(.interactionRequired)
         }
-        switch await Self.stored(in: readers) {
+        switch await readRecorded(account, in: readers) {
         case .token(let token, let generation): return .token(token, generation)
         case .notWritten: return .notSignedIn(.creating)
         case .failed(let failure): return Self.read(after: failure)
@@ -71,7 +84,7 @@ package actor CredentialStore: CredentialSource {
         guard let account = attached[rejection.account] else {
             return .waitForOwner
         }
-        switch await Self.stored(in: account.readers) {
+        switch await readRecorded(rejection.account, in: account.readers) {
         case .token(_, let generation) where generation > rejection.generation:
             return .retry(with: generation)
         case .token, .notWritten, .failed:
@@ -86,20 +99,21 @@ package actor CredentialStore: CredentialSource {
         }
     }
 
-    /// The generations of the account's credentials as they change, starting with the one last seen.
+    /// The account's credential changes after this call: each newly committed generation, and the current one
+    /// again when the credentials become readable after reading `unavailable`. Nothing seen before the call is
+    /// replayed, so a caller subscribes first and then reads `current(for:)`.
     package nonisolated func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration> {
         generations.subscribe(account)
     }
 
-    /// Re-reads the generation of `account` and announces it when it changed: called after a commit of the
-    /// store (by this process's owner, or seen from another process by the commit watcher).
+    /// Re-reads the credentials of `account` and announces the generation when it changed or became readable
+    /// again: called after a commit of the store (by this process's owner, or seen from another process by the
+    /// commit watcher), on attach and when the sealing key is published again.
     package func credentialsMayHaveChanged(_ account: AccountKey) async {
-        guard let readers = attached[account]?.readers,
-            case .token(_, let generation) = await Self.stored(in: readers)
-        else {
+        guard let readers = attached[account]?.readers else {
             return
         }
-        generations.observe(generation, for: account)
+        _ = await readRecorded(account, in: readers)
     }
 
     /// Re-reads the account's generation after every commit of `feed` until the calling task is cancelled.
@@ -109,6 +123,30 @@ package actor CredentialStore: CredentialSource {
             _ = subscription.drain()
             await credentialsMayHaveChanged(account)
         }
+    }
+
+    /// Re-reads the account's credentials each time `sealingKey` (the provider its readers were built with)
+    /// becomes available again, until the calling task is cancelled: an unlock makes the same generation readable
+    /// without a commit, and only this re-read announces it to the requests waiting through `unavailable`. It
+    /// re-reads once right after subscribing, so a key published before the subscription is not missed.
+    package func follow(_ account: AccountKey, sealingKey: AccountSealingKey) async {
+        let changes = sealingKey.availabilityChanges()
+        await credentialsMayHaveChanged(account)
+        for await change in changes {
+            switch change {
+            case .available: await credentialsMayHaveChanged(account)
+            case .unavailable: continue
+            }
+        }
+    }
+
+    /// Reads the stored credentials through `readers` and records what the read found, so a generation that is
+    /// new or readable again is announced to the account's followers.
+    private func readRecorded(_ account: AccountKey, in readers: ReaderPool) async -> StoredCredentials {
+        let started = generations.startRead()
+        let stored = await Self.stored(in: readers)
+        generations.record(stored.sighting, for: account, readStarted: started)
+        return stored
     }
 
     /// Whether the registry shows the account signed in. An account the registry no longer names finished its
@@ -218,6 +256,14 @@ private enum StoredCredentials: Sendable {
     case notWritten
     /// The read failed.
     case failed(StoreFailure)
+
+    /// What the read tells the followers: a token is readable at its generation, anything else is not.
+    var sighting: CredentialSighting {
+        switch self {
+        case .token(_, let generation): .readable(generation)
+        case .notWritten, .failed: .unreadable
+        }
+    }
 }
 
 /// The `credentials` columns the transport needs.
@@ -253,60 +299,4 @@ private enum CredentialsQuery: StoreQuery {
 
     /// `account`.
     var module: SchemaModuleID { .account }
-}
-
-/// The last generation seen per account and the streams following it.
-private final class GenerationBroadcast: Sendable {
-    /// The state behind a lock.
-    private let state = Mutex(GenerationTable())
-
-    /// No accounts yet.
-    init() {}
-
-    /// A stream of `account`'s generations, starting with the last one seen.
-    func subscribe(_ account: AccountKey) -> AsyncStream<CredentialGeneration> {
-        let (stream, continuation) = AsyncStream<CredentialGeneration>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let known = state.withLock { table -> CredentialGeneration? in
-            table.next += 1
-            table.followers[account, default: [:]][table.next] = continuation
-            let number = table.next
-            continuation.onTermination = { [weak self] _ in
-                self?.remove(number, of: account)
-            }
-            return table.last[account]
-        }
-        if let known {
-            continuation.yield(known)
-        }
-        return stream
-    }
-
-    /// Records `generation` for `account` and announces it when it differs from the last one.
-    func observe(_ generation: CredentialGeneration, for account: AccountKey) {
-        let followers = state.withLock { table -> [AsyncStream<CredentialGeneration>.Continuation] in
-            guard table.last[account] != generation else {
-                return []
-            }
-            table.last[account] = generation
-            return Array(table.followers[account, default: [:]].values)
-        }
-        followers.forEach { $0.yield(generation) }
-    }
-
-    /// Forgets one stream.
-    private func remove(_ number: Int, of account: AccountKey) {
-        state.withLock { table in
-            _ = table.followers[account]?.removeValue(forKey: number)
-        }
-    }
-}
-
-/// The table of `GenerationBroadcast`.
-private struct GenerationTable {
-    /// The last generation seen per account.
-    var last: [AccountKey: CredentialGeneration] = [:]
-    /// The streams per account, by number.
-    var followers: [AccountKey: [Int: AsyncStream<CredentialGeneration>.Continuation]] = [:]
-    /// The last number handed out.
-    var next = 0
 }
