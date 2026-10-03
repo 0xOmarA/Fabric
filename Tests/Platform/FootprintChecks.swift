@@ -18,19 +18,20 @@ extension PlatformChecks {
             // Act
             let linkedMeasurement = try await Skeleton.measure(linked)
             let baselineMeasurement = try await Skeleton.measure(baseline)
+            let attributedDirtyBytes = try linkedMeasurement.attributedDirtyBytes()
             try PlatformSuite.recordFacts(
                 "W0-11",
                 [
                     "linkedFootprintBytes": String(linkedMeasurement.footprintBytes),
                     "baselineFootprintBytes": String(baselineMeasurement.footprintBytes),
-                    "attributedDirtyBytes": String(linkedMeasurement.attributedDirtyBytes),
+                    "attributedDirtyBytes": String(attributedDirtyBytes),
                 ])
 
             // Assert
             let bound: Int64 = 3 * 1024 * 1024
             #expect(linkedMeasurement.webRTCMapping == .mapped)
             #expect(baselineMeasurement.webRTCMapping == .notMapped)
-            #expect(linkedMeasurement.attributedDirtyBytes < bound)
+            #expect(attributedDirtyBytes < bound)
             #expect(linkedMeasurement.footprintBytes - baselineMeasurement.footprintBytes < bound)
         }
     }

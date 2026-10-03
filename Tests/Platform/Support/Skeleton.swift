@@ -65,33 +65,54 @@ enum Skeleton {
 struct SkeletonMeasurement {
     /// The physical footprint in bytes.
     let footprintBytes: Int64
-    /// Dirty plus compressed bytes of the regions of `Skeleton.attributedImages`.
-    let attributedDirtyBytes: Int64
     /// Whether any region of `WebRTC.framework` was mapped, which proves the framework was loaded at all, so a
     /// small attributed figure cannot come from a skeleton that never linked WebRTC.
     let webRTCMapping: WebRTCMapping
+    /// Dirty plus compressed bytes of each report category that belongs to `Skeleton.attributedImages`, one entry
+    /// per category, every one read from a numeric `dirty` and `swapped` value; empty when the process mapped none
+    /// of those images, which `attributedDirtyBytes()` refuses rather than reading as zero.
+    private let attributedCategoryBytes: [Int64]
 
     /// Reads a `footprint -j … -v -f bytes` report of one process.
+    ///
+    /// A category of `Skeleton.attributedImages` without a numeric `dirty` or `swapped` value is refused, because
+    /// counting it as zero would let the W0-11 bound pass on a report it never measured.
     init(report: URL) throws(PlatformCheckError) {
+        let object: Any
         do {
-            let object = try JSONSerialization.jsonObject(with: Data(contentsOf: report))
-            guard let process = ((object as? [String: Any])?["processes"] as? [[String: Any]])?.first,
-                let footprint = process["footprint"] as? Int64,
-                let categories = process["categories"] as? [String: [String: Any]]
-            else {
-                throw PlatformCheckError.fileFailed("unexpected footprint report shape")
-            }
-            let attributed = categories.filter { entry in Skeleton.attributedImages.contains { entry.key.contains($0) } }
-            footprintBytes = footprint
-            attributedDirtyBytes = attributed.values.reduce(0) { total, values in
-                total + ((values["dirty"] as? Int64) ?? 0) + ((values["swapped"] as? Int64) ?? 0)
-            }
-            webRTCMapping = categories.keys.contains { $0.contains("/WebRTC.framework/") } ? .mapped : .notMapped
-        } catch let error as PlatformCheckError {
-            throw error
+            object = try JSONSerialization.jsonObject(with: Data(contentsOf: report))
         } catch {
             throw .fileFailed("cannot read the footprint report: \(error)")
         }
+        guard let process = ((object as? [String: Any])?["processes"] as? [[String: Any]])?.first,
+            let footprint = process["footprint"] as? Int64,
+            let categories = process["categories"] as? [String: [String: Any]]
+        else {
+            throw .fileFailed("unexpected footprint report shape")
+        }
+        footprintBytes = footprint
+        webRTCMapping = categories.keys.contains { $0.contains("/WebRTC.framework/") } ? .mapped : .notMapped
+        attributedCategoryBytes = try categories
+            .filter { entry in Skeleton.attributedImages.contains { entry.key.contains($0) } }
+            .map { (name, values) throws(PlatformCheckError) in
+                guard let dirty = values["dirty"] as? Int64, let swapped = values["swapped"] as? Int64 else {
+                    throw .fileFailed("footprint category \(name) has no numeric dirty and swapped values")
+                }
+                return dirty + swapped
+            }
+    }
+
+    /// Dirty plus compressed bytes of the regions of `Skeleton.attributedImages`, the figure W0-11 bounds.
+    ///
+    /// Throws when no category of those images appeared in the report: a process that mapped none of them was not
+    /// the skeleton the check means to measure, and a total of zero would pass the bound without measuring
+    /// anything. A method rather than a stored figure, so the AppKit-only baseline, which need not map any of
+    /// them, can still be measured for its footprint.
+    func attributedDirtyBytes() throws(PlatformCheckError) -> Int64 {
+        guard !attributedCategoryBytes.isEmpty else {
+            throw .fileFailed("the footprint report has no category of WebRTC or the UI frameworks")
+        }
+        return attributedCategoryBytes.reduce(0, +)
     }
 }
 
