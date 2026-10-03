@@ -32,12 +32,12 @@ package struct StateValidationRules: Sendable, Hashable {
         return try stored(room: room, in: txn)
     }
 
-    /// The rules of the room's stored create event in this transaction or snapshot.
+    /// The rules of the room's stored create event in this transaction or snapshot; stored bytes that no longer
+    /// parse are `corruptRow`.
     static func stored<T: RoomStateQuerying & ~Copyable>(room: RoomNid, in txn: borrowing T) throws(StoreFailure)
         -> StateValidationRules
     {
-        let row = try txn.query(StateContentQuery.byKey, Parameters(room, StateTypes.create, "")).first
-        guard let row, case .valid = row.validity, let content = try? RawJSON(bytes: row.raw).document().root["content"],
+        guard let content = try txn.query(StateContentQuery.byKey, Parameters(room, StateTypes.create, "")).first?.validContent(),
             let version = version(of: content)
         else {
             return StateValidationRules(version: .none)

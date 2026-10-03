@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricJSON
 package import FabricStore
 
 // The decoded rows of the room-state statements (`RoomStateStatements.swift`). Every decoder reports a
@@ -49,6 +50,27 @@ struct StateContentRow: Sendable, SQLRowDecodable {
         validity = try row.code(StateContentValidity.self, 0)
         event = try StoredNid.event(row, 1)
         raw = try row.blob(2)
+    }
+
+    /// The stored event's `content` member, nil when the event has none.
+    ///
+    /// Fabric stores only bytes that parsed; content the server sent invalid is classified by `validity` when it
+    /// is written. Bytes that no longer parse are therefore store damage and fail as `corruptRow` at
+    /// `event.raw`, never reading as a missing key (DC 2.2).
+    func storedContent() throws(StoreFailure) -> JSONView? {
+        do {
+            return try RawJSON(bytes: raw).document().root["content"]
+        } catch {
+            throw .corruptRow(RowLocation(module: .sync, column: "event.raw", defect: .undecodableJSON))
+        }
+    }
+
+    /// The content when the key's content is valid and an object; nil when the key reads as absent (C47).
+    func validContent() throws(StoreFailure) -> JSONView? {
+        guard let content = try storedContent(), case .valid = validity, content.kind == .object else {
+            return nil
+        }
+        return content
     }
 }
 

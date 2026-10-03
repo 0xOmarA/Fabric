@@ -1,5 +1,4 @@
 package import FabricCore
-internal import FabricJSON
 internal import FabricProtocol
 package import FabricStore
 internal import os
@@ -51,7 +50,8 @@ package enum RoomEncryptionStore {
     }
 
     /// Writes `value`: deletes the row for `unknown`, keeps the stored evidence when an encrypted room only
-    /// records a downgrade.
+    /// records a downgrade. The rotation limits written for an encrypted room are its settings', which
+    /// `observing(_:)` takes from the event that moved the room into `encrypted` and never replaces.
     private static func persist(
         _ value: RoomEncryption, keeping row: EncryptionRow?, evidence: EncryptionEvidence, room: RoomId, nid: RoomNid,
         in txn: inout WriteTransaction
@@ -64,7 +64,7 @@ package enum RoomEncryptionStore {
             try txn.execute(
                 EncryptionUpsert.upsert,
                 Parameters(nid, RoomEncryptionState.unencrypted, confirmation.evidence, confirmation.commit, String?.none, EventNid?.none,
-                    DowngradeObservation.none),
+                    DowngradeObservation.none, Int64?.none, Int64?.none),
                 effect: effect)
         case .encrypted(let settings, let downgrade):
             let recorded = try encryptedEvidence(row: row, observed: evidence, in: txn)
@@ -72,7 +72,7 @@ package enum RoomEncryptionStore {
                 EncryptionUpsert.upsert,
                 Parameters(
                     nid, RoomEncryptionState.encrypted, recorded.evidence, recorded.commit, Optional(settings.algorithm.wireValue),
-                    Optional(settings.event), downgrade),
+                    Optional(settings.event), downgrade, settings.rotation.period.stored, settings.rotation.messages.stored),
                 effect: effect)
         }
     }
@@ -89,6 +89,9 @@ package enum RoomEncryptionStore {
     }
 
     /// The domain value of a stored row; an encrypted row without its algorithm or event is `corruptRow`.
+    ///
+    /// The rotation limits come from the row's own columns, never from the settings event's current bytes: a
+    /// redaction strips that event's content (DC 8.7) and must only record the downgrade (DC 9.4).
     private static func decode(_ row: EncryptionRow) throws(StoreFailure) -> RoomEncryption {
         switch row.state {
         case .unencrypted:
@@ -98,20 +101,9 @@ package enum RoomEncryptionStore {
                 throw .corruptRow(RowLocation(module: .sync, column: "algorithm", defect: .outOfRange))
             }
             return .encrypted(
-                EncryptionSettings(algorithm: EncryptionAlgorithm(wireValue: algorithm), rotation: rotation(from: row.settingsRaw), event: event),
+                EncryptionSettings(algorithm: EncryptionAlgorithm(wireValue: algorithm), rotation: row.rotation, event: event),
                 downgrade: row.downgrade)
         }
-    }
-
-    /// The rotation limits stated by the settings event's stored content, or the spec defaults when the event
-    /// is not stored or its content no longer decodes (a redaction strips it).
-    private static func rotation(from raw: [UInt8]?) -> MegolmRotation {
-        guard let raw, let document = try? RawJSON(bytes: raw).document(), let content = document.root["content"],
-            let decoded = try? RoomEncryptionContent(json: content)
-        else {
-            return .specDefaults
-        }
-        return MegolmRotation(content: decoded)
     }
 }
 

@@ -141,7 +141,7 @@ enum StreamTouchUpdate: StoreStatement {
     var heat: StatementHeat { .hot }
 }
 
-/// Reads a room's encryption row with the bytes of the event its settings came from.
+/// Reads a room's encryption row.
 enum EncryptionRowQuery: StoreQuery {
     /// By room.
     case byRoom
@@ -154,8 +154,9 @@ enum EncryptionRowQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT c.state, c.confirmed_by, c.confirmed_commit, c.algorithm, c.settings_event_nid, c.downgrade, e.raw
-        FROM room_encryption AS c LEFT JOIN event AS e ON e.event_nid = c.settings_event_nid WHERE c.room_nid = ?
+        SELECT state, confirmed_by, confirmed_commit, algorithm, settings_event_nid, downgrade, rotation_period_ms,
+          rotation_period_msgs
+        FROM room_encryption WHERE room_nid = ?
         """
     }
     /// The sync module.
@@ -169,17 +170,21 @@ enum EncryptionUpsert: StoreStatement {
     /// Inserts or replaces the row.
     case upsert
 
-    /// Room, state, evidence, commit, algorithm, settings event and downgrade.
-    typealias Bindings = Parameters<RoomNid, RoomEncryptionState, EncryptionEvidence, CommitSeq, String?, EventNid?, DowngradeObservation>
+    /// Room, state, evidence, commit, algorithm, settings event, downgrade and the two declared rotation limits.
+    typealias Bindings = Parameters<
+        RoomNid, RoomEncryptionState, EncryptionEvidence, CommitSeq, String?, EventNid?, DowngradeObservation, Int64?, Int64?
+    >
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO room_encryption (room_nid, state, confirmed_by, confirmed_commit, algorithm, settings_event_nid, downgrade)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        INSERT INTO room_encryption (room_nid, state, confirmed_by, confirmed_commit, algorithm, settings_event_nid, downgrade,
+          rotation_period_ms, rotation_period_msgs)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
         ON CONFLICT (room_nid) DO UPDATE SET state = excluded.state, confirmed_by = excluded.confirmed_by,
           confirmed_commit = excluded.confirmed_commit, algorithm = excluded.algorithm,
-          settings_event_nid = excluded.settings_event_nid, downgrade = excluded.downgrade
+          settings_event_nid = excluded.settings_event_nid, downgrade = excluded.downgrade,
+          rotation_period_ms = excluded.rotation_period_ms, rotation_period_msgs = excluded.rotation_period_msgs
         """
     }
     /// The sync module.

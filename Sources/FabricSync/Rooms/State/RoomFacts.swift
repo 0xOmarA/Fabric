@@ -114,17 +114,15 @@ package struct RoomFacts: Sendable {
         }
     }
 
-    /// The content of the room's state key `type` with state key `""`, or what its absence means.
+    /// The content of the room's state key `type` with state key `""`, or what its absence means; stored bytes
+    /// that no longer parse are `corruptRow`, not an absent key.
     package func state<T: RoomStateQuerying & ~Copyable>(_ type: String, stateKey: String = "", of room: RoomId, in txn: borrowing T)
         throws(StoreFailure) -> StateKeyReading
     {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
             return .absent(.unknown(.notYetLoaded))
         }
-        let row = try txn.query(StateContentQuery.byKey, Parameters(nid, type, stateKey)).first
-        if let row, case .valid = row.validity, let content = (try? RawJSON(bytes: row.raw).document())?.root["content"],
-            content.kind == .object
-        {
+        if let content = try txn.query(StateContentQuery.byKey, Parameters(nid, type, stateKey)).first?.validContent() {
             return .content(content)
         }
         guard type != StateTypes.member else {

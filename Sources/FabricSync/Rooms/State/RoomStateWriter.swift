@@ -69,7 +69,8 @@ package enum RoomStateWriter {
     }
 
     /// Validates the stored key of `type` (state key `""`) again under `rules`, after the room's create event
-    /// named its version; returns the new validity when the row exists.
+    /// named its version; returns the new validity when the row exists. Stored bytes that no longer parse are
+    /// `corruptRow`.
     @discardableResult
     package static func revalidate(_ type: String, rules: StateValidationRules, context: StateWriteContext, in txn: inout WriteTransaction)
         throws(StoreFailure) -> FabricStore.StateContentValidity?
@@ -79,8 +80,7 @@ package enum RoomStateWriter {
         else {
             return nil
         }
-        let content: StateItemContent =
-            (try? RawJSON(bytes: row.raw).document())?.root["content"].map(StateItemContent.decoded) ?? .unreadable
+        let content = try row.storedContent().map(StateItemContent.decoded) ?? .unreadable
         let validity = contentValidity(type: eventType, content: content, rules: rules)
         guard validity != row.validity else {
             return validity

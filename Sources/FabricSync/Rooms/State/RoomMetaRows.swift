@@ -34,7 +34,7 @@ struct RoomMetaRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// The columns of `room_encryption` with the settings event's bytes.
+/// The columns of `room_encryption`.
 struct EncryptionRow: Sendable, SQLRowDecodable {
     /// The state code.
     let state: RoomEncryptionState
@@ -48,10 +48,10 @@ struct EncryptionRow: Sendable, SQLRowDecodable {
     let settingsEvent: EventNid?
     /// The downgrade code.
     let downgrade: DowngradeObservation
-    /// The settings event's stored bytes, when the event is stored.
-    let settingsRaw: [UInt8]?
+    /// The rotation limits captured when the room became encrypted; both `specDefault` for other states.
+    let rotation: MegolmRotation
 
-    /// Decodes the seven columns.
+    /// Decodes the eight columns.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         state = try row.code(RoomEncryptionState.self, 0)
         evidence = try row.code(EncryptionEvidence.self, 1)
@@ -65,7 +65,7 @@ struct EncryptionRow: Sendable, SQLRowDecodable {
             }
         }
         downgrade = try row.code(DowngradeObservation.self, 5)
-        settingsRaw = try row.optionalBlob(6)
+        rotation = MegolmRotation(period: RotationSetting(try row.optionalInt64(6)), messages: RotationSetting(try row.optionalInt64(7)))
     }
 }
 

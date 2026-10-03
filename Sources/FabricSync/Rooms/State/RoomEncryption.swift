@@ -56,7 +56,9 @@ package struct EncryptionSettings: Sendable, Hashable {
     /// The algorithm; an algorithm Fabric does not implement stays `unknown(raw)`, so EI refuses the send
     /// instead of choosing plaintext (EI 1.17).
     package let algorithm: EncryptionAlgorithm
-    /// When an outbound Megolm session must be replaced.
+    /// When an outbound Megolm session must be replaced: the limits the first event stated, kept in
+    /// `room_encryption` from the moment the room became encrypted, so a later redaction of that event (which
+    /// strips its content) leaves them unchanged.
     package let rotation: MegolmRotation
     /// The event the settings came from (`room_encryption.settings_event_nid`).
     package let event: EventNid
@@ -103,9 +105,17 @@ package enum RotationSetting: Sendable, Hashable {
     /// The integer the event stated.
     case declared(Int64)
 
-    /// The setting of an optional content member.
+    /// The setting of an optional content member or `room_encryption` rotation column.
     init(_ value: Int64?) {
         self = value.map(RotationSetting.declared) ?? .specDefault
+    }
+
+    /// The value of the `room_encryption` rotation column: the declared integer, NULL for the spec default.
+    var stored: Int64? {
+        switch self {
+        case .specDefault: nil
+        case .declared(let value): value
+        }
     }
 }
 

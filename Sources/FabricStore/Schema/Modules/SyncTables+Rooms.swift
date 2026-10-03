@@ -1,6 +1,12 @@
 extension SyncTables {
     /// DC 3.2: the stream position, per-room metadata, current state, members, encryption, invites and
     /// server hints.
+    ///
+    /// `room_encryption` has two columns DC 3.2 does not list (backbone 10.5): `rotation_period_ms` and
+    /// `rotation_period_msgs` hold the rotation limits of the room's first valid `m.room.encryption`, captured
+    /// when the room becomes encrypted. A redaction rewrites the settings event's stored bytes in place (DC 8.7),
+    /// so limits read back from those bytes would fall to the spec defaults and anyone allowed to redact could
+    /// weaken Megolm rotation; the stored limits keep "the settings of the first event" (DC 9.4).
     static let positionAndRooms: [StaticString] = [
         """
         CREATE TABLE sync_position (
@@ -78,9 +84,12 @@ extension SyncTables {
           algorithm          TEXT,                -- present iff encrypted
           settings_event_nid INTEGER,             -- present iff encrypted
           downgrade          INTEGER NOT NULL,    -- DowngradeObservation
+          rotation_period_ms   INTEGER,           -- present iff encrypted and the settings event stated it
+          rotation_period_msgs INTEGER,           -- present iff encrypted and the settings event stated it
           CHECK ((state = 2) = (algorithm IS NOT NULL)),
           CHECK ((state = 2) = (settings_event_nid IS NOT NULL)),
-          CHECK (state = 2 OR downgrade = 1)
+          CHECK (state = 2 OR downgrade = 1),
+          CHECK (state = 2 OR (rotation_period_ms IS NULL AND rotation_period_msgs IS NULL))
         ) STRICT
         """,
         """
