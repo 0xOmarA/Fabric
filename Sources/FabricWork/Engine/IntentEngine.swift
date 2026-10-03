@@ -56,6 +56,8 @@ package actor IntentEngine {
     private var pendingChanges = DirtySet()
     /// Intents with an observation check in flight.
     private var checking: Set<IntentID> = []
+    /// Intents a control operation is writing; their handles are resolved by that operation.
+    private var controlled: Set<IntentID> = []
     /// Handles waiting for intents to settle.
     private var waiters: [IntentID: [CheckedContinuation<IntentOutcome, Never>]] = [:]
     /// The last timer token handed out.
@@ -127,6 +129,18 @@ package actor IntentEngine {
         if case .running(let sink) = runState {
             sink.yield(.poke)
         }
+    }
+
+    /// Marks an intent as being written by a control operation, so a snapshot that no longer shows it does not
+    /// resolve its handles before the operation does.
+    func beginControl(of id: IntentID) {
+        controlled.insert(id)
+    }
+
+    /// Ends a control operation and wakes the loop.
+    func endControl(of id: IntentID) {
+        controlled.remove(id)
+        poke()
     }
 
     /// Resolves the handles of an intent a control operation cancelled.
@@ -297,8 +311,13 @@ package actor IntentEngine {
         lastLive = snapshot.headers
         let live = Dictionary(snapshot.headers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         seen.formUnion(live.keys)
-        tracking = tracking.filter { live[$0.key] != nil }
-        for id in waiters.keys {
+        let busy = checking.union(controlled).union(
+            tracking.compactMap { id, entry in
+                guard case .running = entry.activity else { return nil }
+                return id
+            })
+        tracking = tracking.filter { live[$0.key] != nil || busy.contains($0.key) }
+        for id in waiters.keys where !busy.contains(id) {
             if let header = live[id] {
                 switch (header.state, header.parkReason, header.terminalReason) {
                 case (.parked, .known(let reason), _): settle(id, .parked(reason))

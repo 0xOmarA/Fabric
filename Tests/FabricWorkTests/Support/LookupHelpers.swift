@@ -60,3 +60,13 @@ extension IntentLookup<IntentHeader> {
         return header.payloadVersion.value
     }
 }
+
+extension StoredLane {
+    /// The lane position of a serial row, 0 for an independent one.
+    var position: Int64 {
+        switch self {
+        case .independent: 0
+        case .serial(_, let position): position
+        }
+    }
+}

@@ -126,13 +126,14 @@ extension IntentEngine {
     /// Cancels an intent (see `IntentControl.cancel`); handles of a cancelled intent resolve `cancelled`.
     package func cancel(_ id: IntentID) async throws(StoreFailure) -> CancelOutcome {
         let control = IntentControl(kinds: kinds)
+        beginControl(of: id)
+        defer { endControl(of: id) }
         let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context()) {
             txn throws(StoreFailure) in try control.cancel(id, in: &txn)
         }.value
         if case .cancelled = outcome {
             resolveCancelled(id)
         }
-        poke()
         return outcome
     }
 
