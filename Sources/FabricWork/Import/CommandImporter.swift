@@ -251,35 +251,18 @@ package enum InboxPosition: Sendable, Hashable {
 
 /// The inbox database is the importer's inbox.
 ///
-/// `InboxWriter` (FabricStore) reads only the oldest rows, so a read after a position reads the oldest rows
-/// and drops those up to the position, widening the read until it holds `limit` later rows or the whole
-/// inbox. The importer keeps few rows in the inbox (waiting and unreadable rows, one page's last row, rows
-/// whose delete failed), so the rows read and dropped stay few. A package request asks FabricStore for
-/// `InboxWriter.entries(after:limit:)` (`WHERE seq > ? ORDER BY seq LIMIT ?`), which this conformance then
-/// forwards to.
+/// `.oldest` forwards to `InboxWriter.entries(limit:)` and `.after` to `InboxWriter.entries(after:limit:)`
+/// (`WHERE seq > ? ORDER BY seq LIMIT ?`), so a page after the first reads only the rows past the cursor.
+/// `seq` is a reusable rowid: once the row holding the largest `seq` is deleted, the next append may reuse
+/// that number, so a sequence works only as a cursor within one scan. That is why `importPending` keeps each
+/// page's last row in the inbox as the anchor until the next page has been read.
 extension InboxWriter: CommandInbox {
     /// The rows from `position` on.
     package func entries(from position: InboxPosition, limit: Int) async throws(StoreFailure) -> [InboxEntry] {
         switch position {
         case .oldest: try await entries(limit: limit)
-        case .after(let sequence): try await entries(after: sequence, limit: limit, reading: limit)
+        case .after(let sequence): try await entries(after: sequence, limit: limit)
         }
-    }
-
-    /// Up to `limit` rows after `sequence`, out of the oldest `window` rows, widened to the rows up to
-    /// `sequence` plus `limit` while the window is full and holds fewer than `limit` later rows; every
-    /// widening reads at least one more row, so the reads end.
-    private func entries(after sequence: InboxSequence, limit: Int, reading window: Int)
-        async throws(StoreFailure) -> [InboxEntry]
-    {
-        let oldest = try await entries(limit: window)
-        let passed = oldest.prefix { $0.sequence <= sequence }.count
-        let later = Array(oldest.dropFirst(passed).prefix(limit))
-        let widened = passed.addingReportingOverflow(limit)
-        guard later.count < limit, oldest.count >= window, !widened.overflow, widened.partialValue > window else {
-            return later
-        }
-        return try await entries(after: sequence, limit: limit, reading: widened.partialValue)
     }
 }
 
