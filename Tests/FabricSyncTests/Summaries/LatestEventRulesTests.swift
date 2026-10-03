@@ -22,10 +22,12 @@ struct LatestEventRulesTests {
         // Act
         try await row.drive(fixture, room: room)
         let summary = try await fixture.summary(room)
+        let audit = try await fixture.audit([room])
 
         // Assert
         #expect(summary?.latest == row.expectedLatest, "\(row)")
         #expect(summary?.preview == row.expectedPreview, "\(row)")
+        #expect(audit.isEmpty, "\(row): \(audit)")
     }
 }
 

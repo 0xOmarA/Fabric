@@ -31,35 +31,52 @@ struct LatestEventPointer {
         guard let main = try store.query(MainSequenceQuery.ofRoom, room).first?.sequence else {
             return LatestResolution(item: .none, preview: .none, scan: .complete)
         }
-        var best: FoundCandidate?
-        var scan = ScanState.complete
-        if case .event(let pointer) = old, let slot = try store.query(EventSlotQuery.ofEvent, pointer).first, slot.sequence == main,
-            case .candidate(let preview) = try reading.candidacy(of: pointer, in: store)
-        {
-            best = FoundCandidate(event: pointer, order: slot.order, preview: preview)
-        } else {
-            let start: OrderKey? =
-                switch old {
-                case .event(let pointer): try store.query(EventSlotQuery.ofEvent, pointer).first.flatMap { $0.sequence == main ? $0.order : nil }
-                case .none, .outgoing: nil
-                }
-            switch try boundedScan(main, below: start, limit: Self.scanBound, in: store) {
-            case .found(let found): best = found
-            case .reachedStart: scan = .complete
-            case .stopped(let last): scan = .continueBelow(last)
+        let fromPointer = try fromPointer(old, main: main, in: store)
+        let base: FoundCandidate? =
+            switch fromPointer {
+            case .found(let found): found
+            case .reachedStart, .stopped: nil
             }
+        if let newest = try newestCandidate(among: changed, in: main, above: base?.order, in: store) ?? base {
+            return LatestResolution(item: .event(newest.event), preview: newest.preview, scan: .complete)
         }
-        for event in changed {
+        let scan: ScanState =
+            switch fromPointer {
+            case .stopped(let last): .continueBelow(last)
+            case .found, .reachedStart: .complete
+            }
+        return LatestResolution(item: .none, preview: .none, scan: scan)
+    }
+
+    /// The candidate the stored pointer leads to: the pointed event while it still qualifies, else the first
+    /// candidate of a bounded scan below it (below the newest item when there is no placed pointer).
+    private func fromPointer<Store: SummaryReading & ~Copyable>(_ old: LatestItem, main: SequenceID, in store: borrowing Store)
+        throws(StoreFailure) -> BoundedScan
+    {
+        guard case .event(let pointer) = old, let slot = try store.query(EventSlotQuery.ofEvent, pointer).first, slot.sequence == main
+        else {
+            return try boundedScan(main, below: nil, limit: Self.scanBound, in: store)
+        }
+        guard case .candidate(let preview) = try reading.candidacy(of: pointer, in: store) else {
+            return try boundedScan(main, below: slot.order, limit: Self.scanBound, in: store)
+        }
+        return .found(FoundCandidate(event: pointer, order: slot.order, preview: preview))
+    }
+
+    /// The newest candidate among `events` placed in `main` above `bound` (any placed candidate without one).
+    private func newestCandidate<Store: SummaryReading & ~Copyable>(
+        among events: [EventNid], in main: SequenceID, above bound: OrderKey?, in store: borrowing Store
+    ) throws(StoreFailure) -> FoundCandidate? {
+        var candidates: [FoundCandidate] = []
+        for event in events {
             guard let slot = try store.query(EventSlotQuery.ofEvent, event).first, slot.sequence == main,
-                best.map({ slot.order > $0.order }) ?? true, case .candidate(let preview) = try reading.candidacy(of: event, in: store)
+                bound.map({ slot.order > $0 }) ?? true, case .candidate(let preview) = try reading.candidacy(of: event, in: store)
             else {
                 continue
             }
-            best = FoundCandidate(event: event, order: slot.order, preview: preview)
-            scan = .complete
+            candidates.append(FoundCandidate(event: event, order: slot.order, preview: preview))
         }
-        return best.map { LatestResolution(item: .event($0.event), preview: $0.preview, scan: .complete) }
-            ?? LatestResolution(item: .none, preview: .none, scan: scan)
+        return candidates.max { $0.order < $1.order }
     }
 
     /// The latest item of `room` computed from primary data alone (rebuild, digest).

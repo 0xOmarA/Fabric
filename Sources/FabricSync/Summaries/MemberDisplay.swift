@@ -43,22 +43,28 @@ enum MemberDisplay {
         for orphan in orphans {
             affected.insert(baseName(of: orphan.name, user: orphan.id))
         }
-        let members: [MemberNameInput]
-        if affected.count > fullRecomputeThreshold {
-            members = try txn.query(MemberNameInputQuery.ofRoom, MemberNameBindings(room))
-        } else {
-            var collected = Dictionary(uniqueKeysWithValues: changed.map { ($0.user, $0) })
-            for name in affected.sorted() {
-                for member in try txn.query(MemberNameInputQuery.named, MemberNameBindings(room, name)) {
-                    collected[member.user] = member
-                }
-            }
-            members = collected.values.sorted { $0.user < $1.user }
-        }
+        let members = try members(sharing: affected, with: changed, room: room, in: txn)
         try write(names(of: members), room: room, scopes: scopes, in: &txn)
         for orphan in orphans {
             try txn.execute(MemberDisplayDelete.one, Parameters(room, orphan.user), effect: .changes([.summary: scopes]))
         }
+    }
+
+    /// The changed members and every member whose display name is one of `names`: complete for each of those
+    /// names, so their uniqueness counts are exact. Past `fullRecomputeThreshold` names, every member.
+    private static func members(
+        sharing names: Set<String>, with changed: [MemberNameInput], room: RoomNid, in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> [MemberNameInput] {
+        guard names.count <= fullRecomputeThreshold else {
+            return try txn.query(MemberNameInputQuery.ofRoom, MemberNameBindings(room))
+        }
+        var collected = Dictionary(uniqueKeysWithValues: changed.map { ($0.user, $0) })
+        for name in names.sorted() {
+            for member in try txn.query(MemberNameInputQuery.named, MemberNameBindings(room, name)) {
+                collected[member.user] = member
+            }
+        }
+        return collected.values.sorted { $0.user < $1.user }
     }
 
     /// Rewrites every name of the room from its member index (rebuild).

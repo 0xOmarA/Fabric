@@ -51,32 +51,37 @@ extension RoomNameFacts {
         let hint = try store.query(ServerHintQuery.ofRoom, room.nid).first
         let hinted = (hint?.heroes).map { heroIDs(in: $0, excluding: room.account) } ?? []
         let local = Int(try store.query(PresentCountQuery.others, Parameters(room.nid, room.accountNid)).first ?? 0)
-        let othersPresent: Int
-        switch (room.meta.memberCoverage, hint) {
-        case (.complete, _):
-            othersPresent = local
-        case (.partial, .some(let hint)) where hint.joined != nil || hint.invited != nil:
-            othersPresent = max(0, Int((hint.joined ?? 0) + (hint.invited ?? 0)) - 1)
-        case (.partial, _) where local > 0 || !hinted.isEmpty:
-            othersPresent = max(local, hinted.count)
-        case (.partial, _):
+        guard let othersPresent = othersPresent(coverage: room.meta.memberCoverage, hint: hint, local: local, hinted: hinted.count) else {
             return .unknown
         }
-        let heroes: [NamingHero]
-        if hinted.isEmpty {
-            heroes = try heroRows(.present, room: room, names: names, in: store)
-        } else {
-            heroes = try hinted.map { user throws(StoreFailure) in try hero(user, room: room, names: names, in: store) }
-        }
-        let former: [NamingHero]
-        if othersPresent > 0 {
-            former = []
-        } else if hinted.isEmpty {
-            former = try heroRows(.former, room: room, names: names, in: store)
-        } else {
-            former = heroes
-        }
+        let heroes: [NamingHero] =
+            if hinted.isEmpty {
+                try heroRows(.present, room: room, names: names, in: store)
+            } else {
+                try hinted.map { user throws(StoreFailure) in try hero(user, room: room, names: names, in: store) }
+            }
+        let former: [NamingHero] =
+            if othersPresent > 0 {
+                []
+            } else if hinted.isEmpty {
+                try heroRows(.former, room: room, names: names, in: store)
+            } else {
+                heroes
+            }
         return .known(NamingMemberFacts(heroes: othersPresent > 0 ? heroes : [], othersPresent: othersPresent, formerMembers: former.map(\.name)))
+    }
+
+    /// How many members other than the user are present: the local count when the member list is complete,
+    /// else the server's counts, else what the partial list and the hinted heroes show; nil when nothing is
+    /// known.
+    private static func othersPresent(coverage: Completeness, hint: ServerHintRow?, local: Int, hinted: Int) -> Int? {
+        switch (coverage, hint) {
+        case (.complete, _): local
+        case (.partial, .some(let hint)) where hint.joined != nil || hint.invited != nil:
+            max(0, Int(truncatingIfNeeded: (hint.joined ?? 0) &+ (hint.invited ?? 0)) &- 1)
+        case (.partial, _) where local > 0 || hinted > 0: max(local, hinted)
+        case (.partial, _): nil
+        }
     }
 
     /// The members a hero query names, with their names.

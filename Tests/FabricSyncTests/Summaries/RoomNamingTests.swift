@@ -21,10 +21,12 @@ struct RoomNamingTests {
         // Act
         try await row.drive(fixture, room: room)
         let summary = try await fixture.summary(room)
+        let audit = try await fixture.audit([room])
 
         // Assert
         #expect(summary?.displayName == row.expected(room), "\(row)")
         #expect(summary?.health == .healthy)
+        #expect(audit.isEmpty, "\(row): \(audit)")
     }
 }
 

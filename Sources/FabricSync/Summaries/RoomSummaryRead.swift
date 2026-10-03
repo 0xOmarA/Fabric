@@ -98,8 +98,8 @@ package struct RoomSummaryRecord: Sendable, Equatable {
         activity = value.activity
         sendQueue = value.sendQueue
         tags = value.tags
-        predecessor = try Self.room(value.predecessor, in: snapshot)
-        successor = try Self.room(value.successor, in: snapshot)
+        predecessor = try Self.room(value.predecessor, column: "room_summary.predecessor_nid", in: snapshot)
+        successor = try Self.room(value.successor, column: "room_summary.successor_nid", in: snapshot)
         health = value.health
     }
 
@@ -112,13 +112,15 @@ package struct RoomSummaryRecord: Sendable, Equatable {
     }
 
     /// A linked room's ID.
-    private static func room(_ reference: RoomReference?, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomId? {
+    private static func room(_ reference: RoomReference?, column: String, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> RoomId?
+    {
         switch reference {
         case .none: return nil
         case .notInterned(let room)?: return room
         case .interned(let nid)?:
             guard case .interned(let id) = try snapshot.identifier(of: nid) else {
-                throw .corruptRow(RowLocation(module: .sync, column: "room_summary.successor_nid", defect: .missingColumn))
+                throw .corruptRow(RowLocation(module: .sync, column: column, defect: .missingColumn))
             }
             return id
         }

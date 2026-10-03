@@ -85,7 +85,6 @@ package struct RoomListOrder: Projection {
         guard let summary = try store.query(ListSummaryQuery.ofRoom, room).first else {
             return .excluded(.notSummarised)
         }
-        let section: ListSection
         switch membership {
         case .left, .banned:
             return .excluded(.notAMember)
@@ -93,14 +92,18 @@ package struct RoomListOrder: Projection {
             if let exclusion = try inviteExclusion(of: room, in: store) {
                 return .excluded(exclusion)
             }
-            section = .invites
+            return listed(room, in: .invites, summary: summary)
         case .joined:
             if try isSuperseded(room, summary: summary, in: store) {
                 return .excluded(.upgraded)
             }
-            section = Self.section(of: RoomTags(encoded: summary.tags) ?? .untagged)
+            return listed(room, in: section(of: RoomTags(encoded: summary.tags) ?? .untagged), summary: summary)
         }
-        return .listed(ListEntryRow(section: section, key: RoomSortKey(section: section, activity: summary.activity, room: room)))
+    }
+
+    /// The entry of `room` in `section`, positioned by its activity key.
+    private static func listed(_ room: RoomNid, in section: ListSection, summary: ListSummaryRow) -> RoomListPlacement {
+        .listed(ListEntryRow(section: section, key: RoomSortKey(section: section, activity: summary.activity, room: room)))
     }
 
     /// The first of favourites, low priority and server notices the tags name, else rooms (DC 10.5).

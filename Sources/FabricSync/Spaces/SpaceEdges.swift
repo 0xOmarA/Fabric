@@ -17,19 +17,16 @@ enum SpaceEdges {
     static func edge<Store: SummaryReading & ~Copyable>(_ pair: EdgePair, in store: borrowing Store) throws(StoreFailure)
         -> SpaceEdgeValue?
     {
-        let child = try childLink(pair, in: store)
-        let parent = try parentLink(pair, in: store)
-        let origin: EdgeOrigin
-        switch (child, parent) {
-        case (.some, .some): origin = .both
-        case (.some, .none): origin = .child
-        case (.none, .some(.canonical)): origin = .parentCanonical
-        case (.none, .some(.claim)): origin = .parentClaim
-        case (.none, .none): return nil
+        switch (try childLink(pair, in: store), try parentLink(pair, in: store)) {
+        case (.some(let child), .some):
+            SpaceEdgeValue(parent: pair.parent, child: pair.child, origin: .both, order: child.order, timestamp: child.timestamp)
+        case (.some(let child), .none):
+            SpaceEdgeValue(parent: pair.parent, child: pair.child, origin: .child, order: child.order, timestamp: child.timestamp)
+        case (.none, .some(let parent)):
+            SpaceEdgeValue(parent: pair.parent, child: pair.child, origin: parent.origin, order: nil, timestamp: parent.timestamp)
+        case (.none, .none):
+            nil
         }
-        return SpaceEdgeValue(
-            parent: pair.parent, child: pair.child, origin: origin, order: child?.order,
-            timestamp: child?.timestamp ?? parent?.timestamp ?? 0)
     }
 
     /// The pairs whose edge may involve `room`: its own child and parent events and its stored edges.
@@ -100,15 +97,10 @@ enum SpaceEdges {
         guard let creators = try? rules.creators(createSender: creator, content: createContent) else {
             return false
         }
-        let levels: RoomPowerLevels
-        if let content = try store.query(StateContentQuery.byKey, Parameters(space, "m.room.power_levels", "")).first?.validContent() {
-            guard let read = try? rules.powerLevels(from: content, creators: creators) else {
-                return false
-            }
-            levels = read
-        } else {
-            levels = rules.powerLevelsWithoutEvent()
-        }
+        /* The state writer validated a stored power-levels event under the room's version, so a key that does not
+           read is absent and the defaults apply (spec: a room without power levels). */
+        let levels = try store.query(StateContentQuery.byKey, Parameters(space, "m.room.power_levels", "")).first?.validContent()
+            .flatMap { try? rules.powerLevels(from: $0, creators: creators) } ?? rules.powerLevelsWithoutEvent()
         return levels.effectivePower(of: user, creators: creators).satisfies(levels.requiredLevel(toSend: childType, as: .state))
     }
 
@@ -216,6 +208,14 @@ private enum ParentLink {
     var timestamp: Int64 {
         switch self {
         case .claim(let timestamp), .canonical(let timestamp): timestamp
+        }
+    }
+
+    /// The origin of an edge this link establishes alone.
+    var origin: EdgeOrigin {
+        switch self {
+        case .claim: .parentClaim
+        case .canonical: .parentCanonical
         }
     }
 }
