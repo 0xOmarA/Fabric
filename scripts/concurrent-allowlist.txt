@@ -1,0 +1,3 @@
+# async free or static functions named parse, decode, decrypt, layout, measure or index that are not
+# @concurrent (BB 1.7, lint L7). One entry per line: <path>:<function name> <reason, required>
+# Example: Sources/FabricSync/Reader.swift:indexRooms runs on the store actor that owns the data

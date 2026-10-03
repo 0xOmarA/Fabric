@@ -1,0 +1,201 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+/// Settings applied to every target so the conventions of BB 0.2 are compiler-enforced (BB F12).
+let strict: [SwiftSetting] = [
+    .swiftLanguageMode(.v6),
+    .enableUpcomingFeature("ExistentialAny"),
+    .enableUpcomingFeature("InternalImportsByDefault"),
+    .enableUpcomingFeature("MemberImportVisibility"),
+    .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+    .enableUpcomingFeature("InferIsolatedConformances"),
+    .strictMemorySafety(),
+    .treatAllWarnings(as: .error),
+]
+
+/// What a node becomes in the package.
+enum NodeKind {
+    /// A library target with `strict` settings.
+    case library
+    /// A library target whose declarations default to the main actor.
+    case mainActorLibrary
+    /// A library linked only by tests, the host and the benchmark.
+    case testSupport
+    /// An executable target with its default isolation, linker settings and the modules the compiler imports
+    /// implicitly into every file (the role dispatch names `LaunchRole` of FabricCore without importing it, G8).
+    case executable(TargetIsolation, linker: [LinkerSetting], implicitImports: [String])
+    /// A prebuilt XCFramework at a path inside the package.
+    case binary(path: String)
+}
+
+/// Default actor isolation of a target's declarations.
+enum TargetIsolation {
+    /// No default isolation (`strict` settings).
+    case none
+    /// `.defaultIsolation(MainActor.self)` added to `strict`.
+    case mainActor
+}
+
+/// One target of the graph with its level and direct dependencies.
+struct Node {
+    /// Target name.
+    let name: String
+    /// Layer; dependencies must have a strictly lower level (G1).
+    let level: Int
+    /// Target kind.
+    let kind: NodeKind
+    /// Direct dependencies by name, without the implicit ones.
+    let deps: [String]
+}
+
+/// Linker settings of an executable that links the WebRTC binary framework (BB F9).
+let webRTCRpaths: [LinkerSetting] = [
+    .unsafeFlags([
+        "-Xlinker", "-rpath", "-Xlinker", "@executable_path",
+        "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
+    ])
+]
+
+/// The graph of BB 1.1, one row per target.
+let nodes: [Node] = [
+    Node(name: "FabricJSON", level: 0, kind: .library, deps: []),
+    Node(name: "FabricSQLite", level: 0, kind: .library, deps: []),
+    Node(name: "WebRTC", level: 0, kind: .binary(path: ".tools/vendor/WebRTC.xcframework"), deps: []),
+    Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON"]),
+    Node(name: "FabricProtocol", level: 2, kind: .library, deps: []),
+    Node(name: "FabricCrypto", level: 2, kind: .library, deps: []),
+    Node(name: "FabricStore", level: 2, kind: .library, deps: ["FabricSQLite"]),
+    Node(name: "FabricTestHarness", level: 2, kind: .testSupport, deps: []),
+    Node(name: "FabricAPI", level: 3, kind: .library, deps: ["FabricProtocol"]),
+    Node(name: "FabricWork", level: 3, kind: .library, deps: ["FabricStore"]),
+    Node(name: "FabricPush", level: 3, kind: .library, deps: ["FabricProtocol"]),
+    Node(name: "FabricRichText", level: 3, kind: .library, deps: ["FabricProtocol"]),
+    Node(name: "FabricStrings", level: 3, kind: .library, deps: []),
+    Node(name: "FabricNet", level: 4, kind: .library, deps: ["FabricAPI", "FabricProtocol"]),
+    Node(name: "FabricE2EE", level: 4, kind: .library, deps: ["FabricCrypto", "FabricProtocol", "FabricStore", "FabricWork", "FabricAPI"]),
+    Node(name: "FabricAccount", level: 4, kind: .library, deps: ["FabricAPI", "FabricStore", "FabricWork", "FabricCrypto", "FabricProtocol"]),
+    Node(name: "FabricVoIP", level: 4, kind: .library, deps: ["FabricProtocol", "FabricStore", "FabricWork", "FabricAPI"]),
+    Node(name: "FabricMedia", level: 4, kind: .library, deps: ["FabricAPI", "FabricCrypto", "FabricProtocol", "FabricSQLite"]),
+    Node(name: "FabricTextLayout", level: 4, kind: .library, deps: ["FabricRichText", "FabricProtocol"]),
+    Node(name: "FabricSync", level: 5, kind: .library, deps: ["FabricE2EE", "FabricCrypto", "FabricWork", "FabricStore", "FabricAPI", "FabricProtocol", "FabricPush", "FabricRichText"]),
+    Node(name: "FabricSearch", level: 5, kind: .library, deps: ["FabricE2EE", "FabricStore", "FabricWork", "FabricRichText", "FabricProtocol"]),
+    Node(name: "FabricCallMedia", level: 5, kind: .library, deps: ["FabricVoIP", "FabricProtocol", "WebRTC"]),
+    Node(name: "FabricNotify", level: 6, kind: .library, deps: ["FabricSync", "FabricE2EE", "FabricVoIP", "FabricPush", "FabricRichText", "FabricStrings", "FabricWork", "FabricStore", "FabricProtocol"]),
+    Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricNet", "FabricVoIP", "FabricWork", "FabricStore", "FabricAPI", "FabricPush", "FabricProtocol"]),
+    Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricRuntime", "FabricNotify", "FabricStore"]),
+    Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["FabricRuntime", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricWork", "FabricStore", "FabricProtocol", "FabricAPI", "FabricVoIP", "FabricMedia", "FabricRichText", "FabricTextLayout", "FabricStrings"]),
+    Node(name: "FabricTestDoubles", level: 8, kind: .testSupport, deps: ["FabricRuntime", "FabricAPI", "FabricAccount", "FabricNotify", "FabricStore", "FabricVoIP", "FabricE2EE", "FabricPush"]),
+    Node(name: "FabricUI", level: 9, kind: .mainActorLibrary, deps: ["FabricPresentation", "FabricPlatform", "FabricAccount", "FabricRichText", "FabricTextLayout", "FabricMedia", "FabricCallMedia"]),
+    Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime"]),
+    Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime"]),
+    Node(name: "FabricHost", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricPlatform", "FabricTestDoubles"]),
+    Node(name: "FabricBench", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricTestDoubles", "FabricTextLayout", "FabricMedia"]),
+    Node(name: "FabricPlatformProbe", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricPlatform", "FabricAccount"]),
+    Node(name: "Fabric", level: 11, kind: .executable(.none, linker: webRTCRpaths, implicitImports: ["FabricCore"]), deps: ["FabricAppRole", "FabricAgentRole"]),
+]
+
+/// Dependencies every target at level 2 or above gets without listing them (G1).
+let implicitDeps = ["FabricCore", "FabricJSON"]
+
+/// Direct dependencies of a node, implicit ones included.
+func directDeps(_ node: Node) -> [String] {
+    node.level >= 2 ? node.deps + implicitDeps : node.deps
+}
+
+/// Lookup by name.
+let byName = Dictionary(uniqueKeysWithValues: nodes.map { ($0.name, $0) })
+
+/// Every target reachable from `root`, `root` included.
+func closure(of root: String) -> Set<String> {
+    var seen: Set<String> = []
+    var stack = [root]
+    while let next = stack.popLast() {
+        guard seen.insert(next).inserted, let node = byName[next] else { continue }
+        stack.append(contentsOf: directDeps(node))
+    }
+    return seen
+}
+
+for node in nodes {
+    for dep in directDeps(node) {
+        precondition(byName[dep] != nil, "unknown dependency \(node.name) -> \(dep)")
+        precondition(byName[dep]!.level < node.level, "layering violation: \(node.name) -> \(dep)")  // G1
+    }
+}
+let agentForbidden: Set<String> = [
+    "FabricPresentation", "FabricUI", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "WebRTC",
+    "FabricAppRole", "FabricTestHarness", "FabricTestDoubles",
+]
+precondition(
+    closure(of: "FabricAgentRole").isDisjoint(with: agentForbidden),
+    "agent role reaches app-only code")  // G3
+let testSupport: Set<String> = ["FabricTestHarness", "FabricTestDoubles"]
+precondition(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support")  // G4
+precondition(
+    byName["Fabric"]!.deps.sorted() == ["FabricAgentRole", "FabricAppRole"],
+    "the executable only dispatches roles")  // G8
+
+/// Swift settings of a node: the strict set, plus main-actor default isolation and implicit imports where the
+/// node asks for them.
+func settings(of node: Node) -> [SwiftSetting] {
+    switch node.kind {
+    case .mainActorLibrary:
+        strict + [.defaultIsolation(MainActor.self)]
+    case .executable(.mainActor, _, let implicitImports):
+        strict + [.defaultIsolation(MainActor.self)] + implicitImportSettings(implicitImports)
+    case .executable(.none, _, let implicitImports):
+        strict + implicitImportSettings(implicitImports)
+    case .library, .testSupport, .binary:
+        strict
+    }
+}
+
+/// Compiler flags that import the given modules into every file of a target.
+func implicitImportSettings(_ modules: [String]) -> [SwiftSetting] {
+    modules.map { .unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", $0]) }
+}
+
+/// The package target a node becomes.
+func target(of node: Node) -> Target {
+    let dependencies = directDeps(node).map { Target.Dependency.target(name: $0) }
+    return switch node.kind {
+    case .library, .mainActorLibrary, .testSupport:
+        .target(name: node.name, dependencies: dependencies, swiftSettings: settings(of: node))
+    case .executable(_, let linker, _):
+        .executableTarget(
+            name: node.name, dependencies: dependencies, swiftSettings: settings(of: node), linkerSettings: linker)
+    case .binary(let path):
+        .binaryTarget(name: node.name, path: path)
+    }
+}
+
+/// Whether a node is a library that gets its own `<Library>Tests` target (BB 1.5).
+func hasUnitTests(_ node: Node) -> Bool {
+    switch node.kind {
+    case .library, .mainActorLibrary: true
+    case .testSupport, .executable, .binary: false
+    }
+}
+
+/// A test target over the given dependencies, with the strict settings.
+func testTarget(_ name: String, depending dependencies: [String], exclude: [String] = []) -> Target {
+    .testTarget(
+        name: name,
+        dependencies: dependencies.map { Target.Dependency.target(name: $0) },
+        exclude: exclude,
+        swiftSettings: strict)
+}
+
+let unitTests: [Target] = nodes.filter(hasUnitTests).map { testTarget("\($0.name)Tests", depending: [$0.name]) }
+let suiteTests: [Target] = [
+    testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
+    testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
+    testTarget("FabricSystemTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
+    testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),
+]
+
+let package = Package(
+    name: "Fabric",
+    platforms: [.macOS(.v26)],
+    targets: nodes.map(target(of:)) + unitTests + suiteTests
+)

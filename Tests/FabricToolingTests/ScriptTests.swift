@@ -1,0 +1,228 @@
+import Foundation
+import Testing
+
+/// `scripts/test.sh`: preflight failures name the missing tool and nothing runs afterwards.
+struct TestRunnerScriptTests {
+    @Test("testScriptFailsWhenAToolIsMissing")
+    func runnerScriptFailsNamingTheMissingTuwunel() throws {
+        // Arrange
+        let environment = ["FABRIC_TUWUNEL": "/nonexistent/tuwunel"]
+
+        // Act
+        let result = try Tooling.run(
+            Tooling.script("test.sh"), arguments: ["unit"], environment: environment)
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("test.sh: tuwunel is missing or does not run: /nonexistent/tuwunel"))
+        #expect(!result.standardError.contains("lint"))
+    }
+
+    @Test func runnerScriptFailsNamingAMissingPythonModule() throws {
+        // Arrange
+        let environment = ["FABRIC_PYTHON": "/usr/bin/python3"]
+
+        // Act
+        let result = try Tooling.run(
+            Tooling.script("test.sh"), arguments: ["unit"], environment: environment)
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("test.sh: python module nio is missing in /usr/bin/python3"))
+    }
+
+    @Test func runnerScriptFailsNamingAMissingPython() throws {
+        // Arrange
+        let environment = ["FABRIC_PYTHON": "/nonexistent/python"]
+
+        // Act
+        let result = try Tooling.run(
+            Tooling.script("test.sh"), arguments: ["unit"], environment: environment)
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("test.sh: python is missing: /nonexistent/python"))
+    }
+
+    @Test func runnerScriptRefusesAnOptInSuiteWithoutTheFlag() throws {
+        // Arrange
+        let suite = "platform"
+
+        // Act
+        let result = try Tooling.run(Tooling.script("test.sh"), arguments: [suite])
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(
+            result.standardError.contains("the platform suite is opt-in and needs the owner present; pass --opt-in"))
+    }
+
+    @Test func runnerScriptRefusesAnUnknownSuite() throws {
+        // Arrange
+        let suite = "everything"
+
+        // Act
+        let result = try Tooling.run(Tooling.script("test.sh"), arguments: [suite])
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("test.sh: unknown suite everything"))
+    }
+
+    @Test func runnerScriptDispatchesProfilingToItsScriptWhenPresent() throws {
+        // Arrange
+        let scratch = try Tooling.makeScratchDirectory()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let copy = scratch.appending(path: "scripts", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: Tooling.script("test.sh"), to: copy.appending(path: "test.sh"))
+        let stand = "#!/usr/bin/env bash\necho \"dispatched with: $*\"\n"
+        let standURL = copy.appending(path: "gui-automation.sh")
+        try stand.write(to: standURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: standURL.path())
+
+        // Act
+        let result = try Tooling.run(copy.appending(path: "test.sh"), arguments: ["gui-notify"])
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(result.standardOutput == "dispatched with: gui-notify\n")
+    }
+
+    @Test func runnerScriptReportsADispatchTargetThatDoesNotExistYet() throws {
+        // Arrange
+        let scratch = try Tooling.makeScratchDirectory()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let copy = scratch.appending(path: "scripts", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: Tooling.script("test.sh"), to: copy.appending(path: "test.sh"))
+
+        // Act
+        let result = try Tooling.run(copy.appending(path: "test.sh"), arguments: ["profile"])
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("scripts/profile.sh is not present yet"))
+    }
+}
+
+/// `scripts/fetch-webrtc.sh`: the archive is installed only when its SHA-256 matches.
+struct FetchWebRTCScriptTests {
+    /// A scratch folder holding a one-file archive that stands in for the XCFramework zip.
+    private struct FakeArchive {
+        /// Scratch folder removed by the caller.
+        let scratch: URL
+        /// `file://` URL of the archive.
+        let url: String
+        /// SHA-256 of the archive bytes.
+        let sha256: String
+        /// Folder the script is told to install into.
+        let destination: URL
+    }
+
+    /// Zips a one-file framework folder and records the archive digest, so the script can be pointed at it.
+    private func makeArchive() throws -> FakeArchive {
+        let scratch = try Tooling.makeScratchDirectory()
+        let payload = scratch.appending(path: "payload/WebRTC.xcframework", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: payload, withIntermediateDirectories: true)
+        try "fake framework".write(to: payload.appending(path: "Info.plist"), atomically: true, encoding: .utf8)
+        let archive = scratch.appending(path: "WebRTC.xcframework.zip")
+        let zip = try Tooling.run(
+            URL(filePath: "/usr/bin/zip"), arguments: ["-q", "-r", archive.path(), "WebRTC.xcframework"],
+            currentDirectory: scratch.appending(path: "payload"))
+        #expect(zip.status == 0)
+        let digest = try Tooling.run(URL(filePath: "/usr/bin/shasum"), arguments: ["-a", "256", archive.path()])
+        let sha256 = String(digest.standardOutput.prefix(64))
+        return FakeArchive(
+            scratch: scratch, url: archive.absoluteString, sha256: sha256,
+            destination: scratch.appending(path: "vendor", directoryHint: .isDirectory))
+    }
+
+    /// The environment that points the script at the fake archive and the scratch destination.
+    private func environment(for archive: FakeArchive, sha256: String) -> [String: String] {
+        [
+            "FABRIC_WEBRTC_URL": archive.url,
+            "FABRIC_WEBRTC_SHA256": sha256,
+            "FABRIC_WEBRTC_DEST": archive.destination.path(),
+        ]
+    }
+
+    @Test func fetchFailsAndInstallsNothingWhenTheHashDoesNotMatch() throws {
+        // Arrange
+        let archive = try makeArchive()
+        defer { try? FileManager.default.removeItem(at: archive.scratch) }
+        let wrong = String(repeating: "0", count: 64)
+
+        // Act
+        let result = try Tooling.run(
+            Tooling.script("fetch-webrtc.sh"), environment: environment(for: archive, sha256: wrong))
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("SHA-256 mismatch: expected \(wrong), got \(archive.sha256)"))
+        #expect(
+            !FileManager.default.fileExists(atPath: archive.destination.appending(path: "WebRTC.xcframework").path()))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: archive.destination.path()).isEmpty)
+    }
+
+    @Test func fetchInstallsTheFrameworkWhenTheHashMatches() throws {
+        // Arrange
+        let archive = try makeArchive()
+        defer { try? FileManager.default.removeItem(at: archive.scratch) }
+
+        // Act
+        let result = try Tooling.run(
+            Tooling.script("fetch-webrtc.sh"), environment: environment(for: archive, sha256: archive.sha256))
+        let installed = try String(
+            contentsOf: archive.destination.appending(path: "WebRTC.xcframework/Info.plist"), encoding: .utf8)
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(installed == "fake framework")
+    }
+
+    @Test func fetchDoesNothingWhenTheFrameworkIsAlreadyPresent() throws {
+        // Arrange
+        let archive = try makeArchive()
+        defer { try? FileManager.default.removeItem(at: archive.scratch) }
+        let present = archive.destination.appending(path: "WebRTC.xcframework", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: present, withIntermediateDirectories: true)
+        let wrong = String(repeating: "0", count: 64)
+
+        // Act
+        let result = try Tooling.run(
+            Tooling.script("fetch-webrtc.sh"), environment: environment(for: archive, sha256: wrong))
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(result.standardError.isEmpty)
+    }
+
+    @Test func fetchFailsWhenTheArchiveCannotBeDownloaded() throws {
+        // Arrange
+        let archive = try makeArchive()
+        defer { try? FileManager.default.removeItem(at: archive.scratch) }
+        var settings = environment(for: archive, sha256: archive.sha256)
+        settings["FABRIC_WEBRTC_URL"] = "file:///nonexistent/WebRTC.zip"
+
+        // Act
+        let result = try Tooling.run(Tooling.script("fetch-webrtc.sh"), environment: settings)
+
+        // Assert
+        #expect(result.status != 0)
+        #expect(
+            !FileManager.default.fileExists(atPath: archive.destination.appending(path: "WebRTC.xcframework").path()))
+    }
+
+    @Test func checkedInScriptPinsThePublishedDigestOfTheM154Archive() throws {
+        // Arrange
+        let script = try String(contentsOf: Tooling.script("fetch-webrtc.sh"), encoding: .utf8)
+
+        // Act
+        let pinned = script.contains("a2bcdda93578c82452ceb6e49d54a2746e1bcb4caf7c2fa601ffac8028b58c16")
+
+        // Assert
+        #expect(pinned)
+        #expect(script.contains("WebRTC-M154.xcframework.zip"))
+    }
+}

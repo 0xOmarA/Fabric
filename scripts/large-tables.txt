@@ -1,0 +1,8 @@
+# Tables whose full scan fails a statement tagged hot (DC 2.2, lint L11).
+event
+timeline_item
+room_state
+receipt
+event_relation
+search_doc
+room_member

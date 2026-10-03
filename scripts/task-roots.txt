@@ -1,0 +1,3 @@
+# Files that may start a Task { } or Task.detached (BB 6.4, lint L8): the roots that own every other task.
+# One repository-relative path per line; an entry ending in / allows a whole folder.
+# Owners request their root files (AccountRuntime, engines, view models, role entry points).

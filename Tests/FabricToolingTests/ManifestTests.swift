@@ -1,0 +1,132 @@
+import Foundation
+import Testing
+
+/// A scratch edit of `Package.swift` that must make manifest evaluation fail.
+struct ManifestViolation: Sendable, CustomTestStringConvertible {
+    /// What the edit does.
+    let name: String
+    /// Text of the checked-in manifest that is replaced.
+    let original: String
+    /// Replacement text.
+    let replacement: String
+    /// Fragment the evaluation error must contain.
+    let expectedMessage: String
+
+    /// The name shown in the test report.
+    var testDescription: String { name }
+
+    /// The manifest edits of BB-A20 and the further graph rules the manifest enforces.
+    static let all: [ManifestViolation] = [
+        ManifestViolation(
+            name: "upward edge from FabricCore to FabricProtocol",
+            original: #"Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON"])"#,
+            replacement: #"Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON", "FabricProtocol"])"#,
+            expectedMessage: "layering violation: FabricCore -> FabricProtocol"),
+        ManifestViolation(
+            name: "FabricUI added to FabricAgentRole",
+            original: #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime"])"#,
+            replacement:
+                #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime", "FabricUI"])"#,
+            expectedMessage: "layering violation: FabricAgentRole -> FabricUI"),
+        ManifestViolation(
+            name: "FabricPresentation added to FabricAgentRole",
+            original: #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime"])"#,
+            replacement:
+                #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime", "FabricPresentation"])"#,
+            expectedMessage: "agent role reaches app-only code"),
+        ManifestViolation(
+            name: "third dependency on the Fabric executable",
+            original: #"deps: ["FabricAppRole", "FabricAgentRole"]),"#,
+            replacement: #"deps: ["FabricAppRole", "FabricAgentRole", "FabricUI"]),"#,
+            expectedMessage: "the executable only dispatches roles"),
+        ManifestViolation(
+            name: "test support reachable from the Fabric executable",
+            original: #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime"])"#,
+            replacement:
+                #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricTestDoubles"])"#,
+            expectedMessage: "bundled executable links test support"),
+    ]
+}
+
+/// BB-A20: the manifest refuses layering, agent-closure and dispatch violations, and lint L15 refuses a
+/// changed dispatch file.
+struct ManifestGraphTests {
+    /// Evaluates a manifest copy placed alone in a scratch package folder.
+    private func evaluate(manifest: String) throws -> ProcessResult {
+        let scratch = try Tooling.makeScratchDirectory()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        try manifest.write(to: scratch.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
+        return try Tooling.run(
+            URL(filePath: "/usr/bin/env"),
+            arguments: ["swift", "package", "--package-path", scratch.path(), "dump-package"])
+    }
+
+    /// The checked-in manifest.
+    private func checkedInManifest() throws -> String {
+        try String(contentsOf: Tooling.repositoryRoot.appending(path: "Package.swift"), encoding: .utf8)
+    }
+
+    @Test(arguments: ManifestViolation.all)
+    func manifestRejectsLayeringAndAgentClosureViolations(violation: ManifestViolation) throws {
+        // Arrange
+        let manifest = try checkedInManifest()
+        let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
+
+        // Act
+        let result = try evaluate(manifest: edited)
+
+        // Assert
+        #expect(edited != manifest)
+        #expect(result.status != 0)
+        #expect(result.standardError.contains(violation.expectedMessage))
+    }
+
+    /// Guards the checked-in manifest itself, so the failures above prove the edits and not a broken baseline.
+    @Test func checkedInManifestEvaluatesAndListsTheDispatchingExecutable() throws {
+        // Arrange
+        let manifest = try checkedInManifest()
+
+        // Act
+        let result = try evaluate(manifest: manifest)
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(result.standardOutput.contains(#""name" : "Fabric""#))
+        #expect(result.standardOutput.contains(#""name" : "FabricPlatformProbe""#))
+    }
+
+    @Test func dispatchFileThatDiffersByOneStatementFailsLintFifteen() throws {
+        // Arrange
+        let root = try Tooling.makeScratchDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let template = try String(
+            contentsOf: Tooling.repositoryRoot.appending(path: "scripts/templates/main.swift"), encoding: .utf8)
+        try FileManager.default.createDirectory(
+            at: root.appending(path: "scripts/templates"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: root.appending(path: "Sources/Fabric"), withIntermediateDirectories: true)
+        try template.write(
+            to: root.appending(path: "scripts/templates/main.swift"), atomically: true, encoding: .utf8)
+        try (template + "AppRole.run()\n").write(
+            to: root.appending(path: "Sources/Fabric/main.swift"), atomically: true, encoding: .utf8)
+
+        // Act
+        let result = try Tooling.run(
+            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L15"])
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardOutput.contains("L15 Sources/Fabric/main.swift:1: differs from scripts/templates/main.swift"))
+    }
+
+    @Test func checkedInDispatchFileIsByteIdenticalToTheTemplate() throws {
+        // Arrange
+        let template = try Data(contentsOf: Tooling.repositoryRoot.appending(path: "scripts/templates/main.swift"))
+
+        // Act
+        let dispatch = try Data(contentsOf: Tooling.repositoryRoot.appending(path: "Sources/Fabric/main.swift"))
+
+        // Assert
+        #expect(dispatch == template)
+    }
+}
