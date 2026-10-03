@@ -1,0 +1,4173 @@
+[
+  {
+    "operationId": "setAccountData",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "custom_account_data_key": "custom_config_value"
+    }
+  },
+  {
+    "operationId": "setAccountData",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "setAccountData",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_JSON",
+      "error": "Content must be a JSON object."
+    }
+  },
+  {
+    "operationId": "setAccountData",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Cannot add account data for other users."
+    }
+  },
+  {
+    "operationId": "setAccountData",
+    "kind": "response",
+    "status": 405,
+    "name": "response",
+    "value": {
+      "errcode": "M_BAD_JSON",
+      "error": "Cannot set m.fully_read through this API."
+    }
+  },
+  {
+    "operationId": "getAccountData",
+    "kind": "response",
+    "status": 200,
+    "name": "schema.example",
+    "value": {
+      "custom_account_data_key": "custom_config_value"
+    }
+  },
+  {
+    "operationId": "getAccountData",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Cannot add account data for other users."
+    }
+  },
+  {
+    "operationId": "getAccountData",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Account data not found."
+    }
+  },
+  {
+    "operationId": "setAccountDataPerRoom",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "custom_account_data_key": "custom_account_data_value"
+    }
+  },
+  {
+    "operationId": "setAccountDataPerRoom",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "setAccountDataPerRoom",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_JSON",
+      "error": "Content must be a JSON object."
+    }
+  },
+  {
+    "operationId": "setAccountDataPerRoom",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Cannot add account data for other users."
+    }
+  },
+  {
+    "operationId": "setAccountDataPerRoom",
+    "kind": "response",
+    "status": 405,
+    "name": "response",
+    "value": {
+      "errcode": "M_BAD_JSON",
+      "error": "Cannot set m.fully_read through this API."
+    }
+  },
+  {
+    "operationId": "getAccountDataPerRoom",
+    "kind": "response",
+    "status": 200,
+    "name": "schema.example",
+    "value": {
+      "custom_account_data_key": "custom_config_value"
+    }
+  },
+  {
+    "operationId": "getAccountDataPerRoom",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "@notaroomid:example.org is not a valid room ID."
+    }
+  },
+  {
+    "operationId": "getAccountDataPerRoom",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Cannot add account data for other users."
+    }
+  },
+  {
+    "operationId": "getAccountDataPerRoom",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Room account data not found."
+    }
+  },
+  {
+    "operationId": "getWhoIs",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "user_id": "@peter:rabbit.rocks",
+      "devices": {
+        "teapot": {
+          "sessions": [
+            {
+              "connections": [
+                {
+                  "ip": "127.0.0.1",
+                  "last_seen": 1411996332123,
+                  "user_agent": "curl/7.31.0-DEV"
+                },
+                {
+                  "ip": "10.0.0.2",
+                  "last_seen": 1411996332123,
+                  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/37.0.2062.120 Safari/537.36"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "operationId": "getAdminSuspendUser",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "suspended": true
+    }
+  },
+  {
+    "operationId": "getAdminSuspendUser",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "User does not belong to the local server."
+    }
+  },
+  {
+    "operationId": "getAdminSuspendUser",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Requesting user is not a server administrator."
+    }
+  },
+  {
+    "operationId": "getAdminSuspendUser",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "User not found."
+    }
+  },
+  {
+    "operationId": "setAdminSuspendUser",
+    "kind": "request",
+    "status": null,
+    "name": "request",
+    "value": {
+      "suspended": true
+    }
+  },
+  {
+    "operationId": "setAdminSuspendUser",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "suspended": true
+    }
+  },
+  {
+    "operationId": "setAdminSuspendUser",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "User does not belong to the local server."
+    }
+  },
+  {
+    "operationId": "setAdminSuspendUser",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Requesting user is not a server administrator."
+    }
+  },
+  {
+    "operationId": "setAdminSuspendUser",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "User not found."
+    }
+  },
+  {
+    "operationId": "getAdminLockUser",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "locked": true
+    }
+  },
+  {
+    "operationId": "getAdminLockUser",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "User does not belong to the local server."
+    }
+  },
+  {
+    "operationId": "getAdminLockUser",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Requesting user is not a server administrator."
+    }
+  },
+  {
+    "operationId": "getAdminLockUser",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "User not found."
+    }
+  },
+  {
+    "operationId": "setAdminLockUser",
+    "kind": "request",
+    "status": null,
+    "name": "request",
+    "value": {
+      "locked": true
+    }
+  },
+  {
+    "operationId": "setAdminLockUser",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "locked": true
+    }
+  },
+  {
+    "operationId": "setAdminLockUser",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "User does not belong to the local server."
+    }
+  },
+  {
+    "operationId": "setAdminLockUser",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Requesting user is not a server administrator."
+    }
+  },
+  {
+    "operationId": "setAdminLockUser",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "User not found."
+    }
+  },
+  {
+    "operationId": "getAccount3PIDs",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "threepids": [
+        {
+          "medium": "email",
+          "address": "monkey@banana.island",
+          "validated_at": 1535176800000,
+          "added_at": 1535336848756
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "post3PIDs",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "three_pid_creds": {
+        "id_server": "matrix.org",
+        "id_access_token": "abc123_OpaqueString",
+        "sid": "abc123987",
+        "client_secret": "d0nt-T3ll"
+      }
+    }
+  },
+  {
+    "operationId": "post3PIDs",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "submit_url": "https://example.org/path/to/submitToken"
+    }
+  },
+  {
+    "operationId": "post3PIDs",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_AUTH_FAILED",
+      "error": "The third-party credentials could not be verified by the identity server."
+    }
+  },
+  {
+    "operationId": "add3PID",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "bind3PID",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "id_server": "example.org",
+      "id_access_token": "abc123_OpaqueString",
+      "sid": "abc123987",
+      "client_secret": "d0nt-T3ll"
+    }
+  },
+  {
+    "operationId": "bind3PID",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "requestTokenTo3PIDEmail",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_IN_USE",
+      "error": "Third-party identifier already in use"
+    }
+  },
+  {
+    "operationId": "requestTokenTo3PIDEmail",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_DENIED",
+      "error": "Third-party identifier is not allowed"
+    }
+  },
+  {
+    "operationId": "requestTokenTo3PIDMSISDN",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_IN_USE",
+      "error": "Third-party identifier already in use"
+    }
+  },
+  {
+    "operationId": "requestTokenTo3PIDMSISDN",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_DENIED",
+      "error": "Third-party identifier is not allowed"
+    }
+  },
+  {
+    "operationId": "pingAppservice",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "duration_ms": 123
+    }
+  },
+  {
+    "operationId": "pingAppservice",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_URL_NOT_SET",
+      "error": "Application service doesn't have a URL configured"
+    }
+  },
+  {
+    "operationId": "pingAppservice",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Provided access token is not the appservice's as_token"
+    }
+  },
+  {
+    "operationId": "pingAppservice",
+    "kind": "response",
+    "status": 502,
+    "name": "response",
+    "value": {
+      "errcode": "M_BAD_STATUS",
+      "error": "Ping returned status 401",
+      "status": 401,
+      "body": "{\"errcode\": \"M_UNKNOWN_TOKEN\"}"
+    }
+  },
+  {
+    "operationId": "pingAppservice",
+    "kind": "response",
+    "status": 504,
+    "name": "response",
+    "value": {
+      "errcode": "M_CONNECTION_TIMEOUT",
+      "error": "Connection to application service timed out"
+    }
+  },
+  {
+    "operationId": "updateAppserviceRoomDirectoryVisibility",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "getContentAuthed",
+    "kind": "response",
+    "status": 502,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOO_LARGE",
+      "error": "Content is too large to serve"
+    }
+  },
+  {
+    "operationId": "getContentAuthed",
+    "kind": "response",
+    "status": 504,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_YET_UPLOADED",
+      "error": "Content has not yet been uploaded"
+    }
+  },
+  {
+    "operationId": "getContentOverrideNameAuthed",
+    "kind": "response",
+    "status": 502,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOO_LARGE",
+      "error": "Content is too large to serve"
+    }
+  },
+  {
+    "operationId": "getContentOverrideNameAuthed",
+    "kind": "response",
+    "status": 504,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_YET_UPLOADED",
+      "error": "Content has not yet been uploaded"
+    }
+  },
+  {
+    "operationId": "getContentThumbnailAuthed",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNKNOWN",
+      "error": "Cannot generate thumbnails for the requested content"
+    }
+  },
+  {
+    "operationId": "getContentThumbnailAuthed",
+    "kind": "response",
+    "status": 413,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOO_LARGE",
+      "error": "Content is too large to thumbnail"
+    }
+  },
+  {
+    "operationId": "getContentThumbnailAuthed",
+    "kind": "response",
+    "status": 502,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOO_LARGE",
+      "error": "Content is too large to thumbnail"
+    }
+  },
+  {
+    "operationId": "getContentThumbnailAuthed",
+    "kind": "response",
+    "status": 504,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_YET_UPLOADED",
+      "error": "Content has not yet been uploaded"
+    }
+  },
+  {
+    "operationId": "getUrlPreviewAuthed",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "og:title": "Matrix Blog Post",
+      "og:description": "This is a really cool blog post from matrix.org",
+      "og:image": "mxc://example.com/ascERGshawAWawugaAcauga",
+      "og:image:type": "image/png",
+      "og:image:height": 48,
+      "og:image:width": 48,
+      "matrix:image:size": 102400
+    }
+  },
+  {
+    "operationId": "getConfigAuthed",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "m.upload.size": 50000000
+    }
+  },
+  {
+    "operationId": "ban",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "reason": "Telling unfunny jokes",
+      "user_id": "@cheeky_monkey:matrix.org"
+    }
+  },
+  {
+    "operationId": "ban",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "ban",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You do not have a high enough power level to ban from this room."
+    }
+  },
+  {
+    "operationId": "unban",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "user_id": "@cheeky_monkey:matrix.org",
+      "reason": "They've been banned long enough"
+    }
+  },
+  {
+    "operationId": "unban",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "unban",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You do not have a high enough power level to unban from this room."
+    }
+  },
+  {
+    "operationId": "getCapabilities",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "capabilities": {
+        "m.change_password": {
+          "enabled": false
+        },
+        "m.room_versions": {
+          "default": "1",
+          "available": {
+            "1": "stable",
+            "2": "stable",
+            "3": "unstable",
+            "test-version": "unstable"
+          }
+        },
+        "com.example.custom.ratelimit": {
+          "max_requests_per_hour": 600
+        }
+      }
+    }
+  },
+  {
+    "operationId": "uploadContent",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "content_uri": "mxc://example.com/AQwafuaFswefuhsfAFAgsw"
+    }
+  },
+  {
+    "operationId": "uploadContent",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Cannot upload this content"
+    }
+  },
+  {
+    "operationId": "uploadContent",
+    "kind": "response",
+    "status": 413,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOO_LARGE",
+      "error": "Cannot upload files larger than 100mb"
+    }
+  },
+  {
+    "operationId": "uploadContentToMXC",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "uploadContentToMXC",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Cannot upload this content"
+    }
+  },
+  {
+    "operationId": "uploadContentToMXC",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unknown media ID"
+    }
+  },
+  {
+    "operationId": "uploadContentToMXC",
+    "kind": "response",
+    "status": 409,
+    "name": "response",
+    "value": {
+      "errcode": "M_CANNOT_OVERWRITE_MEDIA",
+      "error": "Media already uploaded"
+    }
+  },
+  {
+    "operationId": "uploadContentToMXC",
+    "kind": "response",
+    "status": 413,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOO_LARGE",
+      "error": "Cannot upload files larger than 100mb"
+    }
+  },
+  {
+    "operationId": "createContent",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Cannot upload this content"
+    }
+  },
+  {
+    "operationId": "getContent",
+    "kind": "response",
+    "status": 502,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOO_LARGE",
+      "error": "Content is too large to serve"
+    }
+  },
+  {
+    "operationId": "getContent",
+    "kind": "response",
+    "status": 504,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_YET_UPLOADED",
+      "error": "Content has not yet been uploaded"
+    }
+  },
+  {
+    "operationId": "getContentOverrideName",
+    "kind": "response",
+    "status": 502,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOO_LARGE",
+      "error": "Content is too large to serve"
+    }
+  },
+  {
+    "operationId": "getContentOverrideName",
+    "kind": "response",
+    "status": 504,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_YET_UPLOADED",
+      "error": "Content has not yet been uploaded"
+    }
+  },
+  {
+    "operationId": "getContentThumbnail",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNKNOWN",
+      "error": "Cannot generate thumbnails for the requested content"
+    }
+  },
+  {
+    "operationId": "getContentThumbnail",
+    "kind": "response",
+    "status": 413,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOO_LARGE",
+      "error": "Content is too large to thumbnail"
+    }
+  },
+  {
+    "operationId": "getContentThumbnail",
+    "kind": "response",
+    "status": 502,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOO_LARGE",
+      "error": "Content is too large to thumbnail"
+    }
+  },
+  {
+    "operationId": "getContentThumbnail",
+    "kind": "response",
+    "status": 504,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_YET_UPLOADED",
+      "error": "Content has not yet been uploaded"
+    }
+  },
+  {
+    "operationId": "getUrlPreview",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "og:title": "Matrix Blog Post",
+      "og:description": "This is a really cool blog post from matrix.org",
+      "og:image": "mxc://example.com/ascERGshawAWawugaAcauga",
+      "og:image:type": "image/png",
+      "og:image:height": 48,
+      "og:image:width": 48,
+      "matrix:image:size": 102400
+    }
+  },
+  {
+    "operationId": "getConfig",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "m.upload.size": 50000000
+    }
+  },
+  {
+    "operationId": "createRoom",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "preset": "public_chat",
+      "room_alias_name": "thepub",
+      "name": "The Grand Duke Pub",
+      "topic": "All about happy hour",
+      "creation_content": {
+        "m.federate": false
+      }
+    }
+  },
+  {
+    "operationId": "createRoom",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "room_id": "!sefiuhWgwghwWgh:example.com"
+    }
+  },
+  {
+    "operationId": "uploadCrossSigningKeys",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "auth": {
+        "type": "example.type.foo",
+        "session": "xxxxx",
+        "example_credential": "verypoorsharedsecret"
+      },
+      "master_key": {
+        "user_id": "@alice:example.com",
+        "usage": [
+          "master"
+        ],
+        "keys": {
+          "ed25519:base64+master+public+key": "base64+master+public+key"
+        }
+      },
+      "self_signing_key": {
+        "user_id": "@alice:example.com",
+        "usage": [
+          "self_signing"
+        ],
+        "keys": {
+          "ed25519:base64+self+signing+public+key": "base64+self+signing+master+public+key"
+        },
+        "signatures": {
+          "@alice:example.com": {
+            "ed25519:base64+master+public+key": "signature+of+self+signing+key"
+          }
+        }
+      },
+      "user_signing_key": {
+        "user_id": "@alice:example.com",
+        "usage": [
+          "user_signing"
+        ],
+        "keys": {
+          "ed25519:base64+user+signing+public+key": "base64+user+signing+master+public+key"
+        },
+        "signatures": {
+          "@alice:example.com": {
+            "ed25519:base64+master+public+key": "signature+of+user+signing+key"
+          }
+        }
+      }
+    }
+  },
+  {
+    "operationId": "uploadCrossSigningKeys",
+    "kind": "response",
+    "status": 200,
+    "name": "schema.example",
+    "value": {
+    }
+  },
+  {
+    "operationId": "uploadCrossSigningKeys",
+    "kind": "response",
+    "status": 400,
+    "name": "schema.example",
+    "value": {
+      "errcode": "M_INVALID_SIGNATURE",
+      "error": "Invalid signature"
+    }
+  },
+  {
+    "operationId": "uploadCrossSigningKeys",
+    "kind": "response",
+    "status": 403,
+    "name": "schema.example",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Key ID in use"
+    }
+  },
+  {
+    "operationId": "uploadCrossSigningSignatures",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "@alice:example.com": {
+        "HIJKLMN": {
+          "user_id": "@alice:example.com",
+          "device_id": "HIJKLMN",
+          "algorithms": [
+            "m.olm.v1.curve25519-aes-sha2",
+            "m.megolm.v1.aes-sha2"
+          ],
+          "keys": {
+            "curve25519:HIJKLMN": "base64+curve25519+key",
+            "ed25519:HIJKLMN": "base64+ed25519+key"
+          },
+          "signatures": {
+            "@alice:example.com": {
+              "ed25519:base64+self+signing+public+key": "base64+signature+of+HIJKLMN"
+            }
+          }
+        },
+        "base64+master+public+key": {
+          "user_id": "@alice:example.com",
+          "usage": [
+            "master"
+          ],
+          "keys": {
+            "ed25519:base64+master+public+key": "base64+master+public+key"
+          },
+          "signatures": {
+            "@alice:example.com": {
+              "ed25519:HIJKLMN": "base64+signature+of+master+key"
+            }
+          }
+        }
+      },
+      "@bob:example.com": {
+        "bobs+base64+master+public+key": {
+          "user_id": "@bob:example.com",
+          "keys": {
+            "ed25519:bobs+base64+master+public+key": "bobs+base64+master+public+key"
+          },
+          "usage": [
+            "master"
+          ],
+          "signatures": {
+            "@alice:example.com": {
+              "ed25519:base64+user+signing+public+key": "base64+signature+of+bobs+master+key"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "operationId": "getDevices",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "devices": [
+        {
+          "device_id": "QBUAZIFURK",
+          "display_name": "android",
+          "last_seen_ip": "1.2.3.4",
+          "last_seen_ts": 1474491775024
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "getDevice",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "device_id": "QBUAZIFURK",
+      "display_name": "android",
+      "last_seen_ip": "1.2.3.4",
+      "last_seen_ts": 1474491775024
+    }
+  },
+  {
+    "operationId": "updateDevice",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "display_name": "My other phone"
+    }
+  },
+  {
+    "operationId": "updateDevice",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "updateDevice",
+    "kind": "response",
+    "status": 201,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "deleteDevice",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "deleteDevices",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "setRoomAlias",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "room_id": "!abnjk1jdasj98:capuchins.com"
+    }
+  },
+  {
+    "operationId": "setRoomAlias",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "setRoomAlias",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "Room alias invalid"
+    }
+  },
+  {
+    "operationId": "setRoomAlias",
+    "kind": "response",
+    "status": 409,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNKNOWN",
+      "error": "Room alias #monkeys:matrix.org already exists."
+    }
+  },
+  {
+    "operationId": "getRoomIdByAlias",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "room_id": "!abnjk1jdasj98:capuchins.com",
+      "servers": [
+        "capuchins.com",
+        "matrix.org",
+        "another.com"
+      ]
+    }
+  },
+  {
+    "operationId": "getRoomIdByAlias",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "Room alias invalid"
+    }
+  },
+  {
+    "operationId": "getRoomIdByAlias",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Room alias #monkeys:matrix.org not found."
+    }
+  },
+  {
+    "operationId": "deleteRoomAlias",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "deleteRoomAlias",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Room alias #monkeys:example.org not found."
+    }
+  },
+  {
+    "operationId": "getLocalAliases",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "aliases": [
+        "#somewhere:example.com",
+        "#another:example.com",
+        "#hat_trick:example.com"
+      ]
+    }
+  },
+  {
+    "operationId": "getLocalAliases",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "Room alias invalid"
+    }
+  },
+  {
+    "operationId": "getLocalAliases",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You are not a member of the room."
+    }
+  },
+  {
+    "operationId": "getEventContext",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "end": "t29-57_2_0_2",
+      "events_after": [
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml"
+        }
+      ],
+      "event": {
+        "event_id": "$f3h4d129462ha:example.com",
+        "room_id": "!636q39766251:example.com",
+        "$ref": "../../event-schemas/examples/m.room.message$m.image.yaml"
+      },
+      "events_before": [
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.message$m.file.yaml"
+        }
+      ],
+      "start": "t27-54_2_0_2",
+      "state": [
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.create.yaml"
+        },
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.member.yaml"
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "defineFilter",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "room": {
+        "state": {
+          "types": [
+            "m.room.*"
+          ],
+          "not_rooms": [
+            "!726s6s6q:example.com"
+          ]
+        },
+        "timeline": {
+          "limit": 10,
+          "types": [
+            "m.room.message"
+          ],
+          "not_rooms": [
+            "!726s6s6q:example.com"
+          ],
+          "not_senders": [
+            "@spam:example.com"
+          ]
+        },
+        "ephemeral": {
+          "types": [
+            "m.receipt",
+            "m.typing"
+          ],
+          "not_rooms": [
+            "!726s6s6q:example.com"
+          ],
+          "not_senders": [
+            "@spam:example.com"
+          ]
+        }
+      },
+      "presence": {
+        "types": [
+          "m.presence"
+        ],
+        "not_senders": [
+          "@alice:example.com"
+        ]
+      },
+      "event_format": "client",
+      "event_fields": [
+        "type",
+        "content",
+        "sender"
+      ]
+    }
+  },
+  {
+    "operationId": "getFilter",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "room": {
+        "state": {
+          "types": [
+            "m.room.*"
+          ],
+          "not_rooms": [
+            "!726s6s6q:example.com"
+          ]
+        },
+        "timeline": {
+          "limit": 10,
+          "types": [
+            "m.room.message"
+          ],
+          "not_rooms": [
+            "!726s6s6q:example.com"
+          ],
+          "not_senders": [
+            "@spam:example.com"
+          ]
+        },
+        "ephemeral": {
+          "types": [
+            "m.receipt",
+            "m.typing"
+          ],
+          "not_rooms": [
+            "!726s6s6q:example.com"
+          ],
+          "not_senders": [
+            "@spam:example.com"
+          ]
+        }
+      },
+      "presence": {
+        "types": [
+          "m.presence"
+        ],
+        "not_senders": [
+          "@alice:example.com"
+        ]
+      },
+      "event_format": "client",
+      "event_fields": [
+        "type",
+        "content",
+        "sender"
+      ]
+    }
+  },
+  {
+    "operationId": "inviteUser",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "user_id": "@cheeky_monkey:matrix.org",
+      "reason": "Welcome to the team!"
+    }
+  },
+  {
+    "operationId": "inviteUser",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "inviteUser",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "@cheeky_monkey:matrix.org is banned from the room"
+    }
+  },
+  {
+    "operationId": "joinRoomById",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "room_id": "!d41d8cd:matrix.org"
+    }
+  },
+  {
+    "operationId": "joinRoomById",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You are not invited to this room."
+    }
+  },
+  {
+    "operationId": "joinRoom",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "room_id": "!d41d8cd:matrix.org"
+    }
+  },
+  {
+    "operationId": "joinRoom",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You are not invited to this room."
+    }
+  },
+  {
+    "operationId": "getRoomKeysVersionCurrent",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "No current backup version"
+    }
+  },
+  {
+    "operationId": "getRoomKeysVersion",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unknown backup version"
+    }
+  },
+  {
+    "operationId": "putRoomKeysVersion",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "putRoomKeysVersion",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "Algorithm does not match"
+    }
+  },
+  {
+    "operationId": "putRoomKeysVersion",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unknown backup version"
+    }
+  },
+  {
+    "operationId": "deleteRoomKeysVersion",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unknown backup version"
+    }
+  },
+  {
+    "operationId": "putRoomKeyBySessionId",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_WRONG_ROOM_KEYS_VERSION",
+      "error": "Wrong backup version.",
+      "current_version": "42"
+    }
+  },
+  {
+    "operationId": "getRoomKeyBySessionId",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Key not found."
+    }
+  },
+  {
+    "operationId": "deleteRoomKeyBySessionId",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unknown backup version"
+    }
+  },
+  {
+    "operationId": "putRoomKeysByRoomId",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_WRONG_ROOM_KEYS_VERSION",
+      "error": "Wrong backup version.",
+      "current_version": "42"
+    }
+  },
+  {
+    "operationId": "putRoomKeysByRoomId",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unknown backup version"
+    }
+  },
+  {
+    "operationId": "getRoomKeysByRoomId",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unknown backup version"
+    }
+  },
+  {
+    "operationId": "deleteRoomKeysByRoomId",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unknown backup version"
+    }
+  },
+  {
+    "operationId": "putRoomKeys",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_WRONG_ROOM_KEYS_VERSION",
+      "error": "Wrong backup version.",
+      "current_version": "42"
+    }
+  },
+  {
+    "operationId": "putRoomKeys",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unknown backup version"
+    }
+  },
+  {
+    "operationId": "getRoomKeys",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unknown backup version."
+    }
+  },
+  {
+    "operationId": "deleteRoomKeys",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unknown backup version"
+    }
+  },
+  {
+    "operationId": "kick",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "reason": "Telling unfunny jokes",
+      "user_id": "@cheeky_monkey:matrix.org"
+    }
+  },
+  {
+    "operationId": "kick",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "kick",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You do not have a high enough power level to kick from this room."
+    }
+  },
+  {
+    "operationId": "knockRoom",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "room_id": "!d41d8cd:matrix.org"
+    }
+  },
+  {
+    "operationId": "knockRoom",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You are not allowed to knock on this room."
+    }
+  },
+  {
+    "operationId": "knockRoom",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "That room does not appear to exist."
+    }
+  },
+  {
+    "operationId": "leaveRoom",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "reason": "Saying farewell - thanks for the support!"
+    }
+  },
+  {
+    "operationId": "leaveRoom",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "forgetRoom",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "forgetRoom",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNKNOWN",
+      "error": "User @example:matrix.org is in room !au1ba7o:matrix.org"
+    }
+  },
+  {
+    "operationId": "getJoinedRooms",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "joined_rooms": [
+        "!foo:example.com"
+      ]
+    }
+  },
+  {
+    "operationId": "getRoomVisibilityOnDirectory",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "visibility": "public"
+    }
+  },
+  {
+    "operationId": "getRoomVisibilityOnDirectory",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Room not found"
+    }
+  },
+  {
+    "operationId": "setRoomVisibilityOnDirectory",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "visibility": "public"
+    }
+  },
+  {
+    "operationId": "setRoomVisibilityOnDirectory",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "setRoomVisibilityOnDirectory",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Room not found"
+    }
+  },
+  {
+    "operationId": "getPublicRooms",
+    "kind": "response",
+    "status": 200,
+    "name": "schema.example",
+    "value": {
+      "chunk": [
+        {
+          "avatar_url": "mxc://bleecker.street/CHEDDARandBRIE",
+          "guest_can_join": false,
+          "name": "CHEESE",
+          "num_joined_members": 37,
+          "room_id": "!ol19s:bleecker.street",
+          "topic": "Tasty tasty cheese",
+          "world_readable": true,
+          "join_rule": "public",
+          "room_type": "m.space"
+        }
+      ],
+      "next_batch": "p190q",
+      "prev_batch": "p1902",
+      "total_room_count_estimate": 115
+    }
+  },
+  {
+    "operationId": "queryPublicRooms",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "limit": 10,
+      "filter": {
+        "generic_search_term": "foo",
+        "room_types": [
+          null,
+          "m.space"
+        ]
+      },
+      "include_all_networks": false,
+      "third_party_instance_id": "irc-freenode"
+    }
+  },
+  {
+    "operationId": "queryPublicRooms",
+    "kind": "response",
+    "status": 200,
+    "name": "schema.example",
+    "value": {
+      "chunk": [
+        {
+          "avatar_url": "mxc://bleecker.street/CHEDDARandBRIE",
+          "guest_can_join": false,
+          "name": "CHEESE",
+          "num_joined_members": 37,
+          "room_id": "!ol19s:bleecker.street",
+          "topic": "Tasty tasty cheese",
+          "world_readable": true,
+          "join_rule": "public",
+          "room_type": "m.space"
+        }
+      ],
+      "next_batch": "p190q",
+      "prev_batch": "p1902",
+      "total_room_count_estimate": 115
+    }
+  },
+  {
+    "operationId": "getLoginFlows",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "flows": [
+        {
+          "type": "m.login.password"
+        },
+        {
+          "type": "m.login.token",
+          "get_login_token": true
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "getLoginFlows",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNRECOGNIZED",
+      "error": "OAuth 2.0 authentication is in use on this homeserver."
+    }
+  },
+  {
+    "operationId": "login",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "type": "m.login.password",
+      "identifier": {
+        "type": "m.id.user",
+        "user": "cheeky_monkey"
+      },
+      "password": "ilovebananas",
+      "initial_device_display_name": "Jungle Phone"
+    }
+  },
+  {
+    "operationId": "login",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "user_id": "@cheeky_monkey:matrix.org",
+      "access_token": "abc123",
+      "refresh_token": "def456",
+      "expires_in_ms": 60000,
+      "device_id": "GHTYAJCE",
+      "well_known": {
+        "m.homeserver": {
+          "base_url": "https://example.org"
+        },
+        "m.identity_server": {
+          "base_url": "https://id.example.org"
+        }
+      }
+    }
+  },
+  {
+    "operationId": "login",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNKNOWN",
+      "error": "Bad login type."
+    }
+  },
+  {
+    "operationId": "login",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN"
+    }
+  },
+  {
+    "operationId": "generateLoginToken",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "login_token": "<opaque string>",
+      "expires_in_ms": 120000
+    }
+  },
+  {
+    "operationId": "getRoomEvents",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "start": "t47429-4392820_219380_26003_2265",
+      "end": "t47409-4357353_219380_26003_2265",
+      "chunk": [
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml"
+        },
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.name.yaml"
+        },
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.message$m.video.yaml"
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "getMutualRooms",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "The user ID provided was invalid"
+    }
+  },
+  {
+    "operationId": "getNotifications",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "next_token": "abcdef",
+      "notifications": [
+        {
+          "actions": [
+            "notify"
+          ],
+          "profile_tag": "hcbvkzxhcvb",
+          "read": true,
+          "room_id": "!abcdefg:example.com",
+          "ts": 1475508881945,
+          "event": {
+            "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "getAuthMetadata",
+    "kind": "response",
+    "status": 200,
+    "name": "schema.example",
+    "value": {
+      "issuer": "https://account.example.com/",
+      "authorization_endpoint": "https://account.example.com/oauth2/auth",
+      "token_endpoint": "https://account.example.com/oauth2/token",
+      "registration_endpoint": "https://account.example.com/oauth2/clients/register",
+      "device_authorization_endpoint": "https://account.example.com/oauth2/device",
+      "revocation_endpoint": "https://account.example.com/oauth2/revoke",
+      "response_types_supported": [
+        "code"
+      ],
+      "grant_types_supported": [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:device_code"
+      ],
+      "response_modes_supported": [
+        "query",
+        "fragment"
+      ],
+      "code_challenge_methods_supported": [
+        "S256"
+      ],
+      "account_management_uri": "https://account.example.com/manage",
+      "account_management_actions_supported": [
+        "org.matrix.profile",
+        "org.matrix.devices_list",
+        "org.matrix.device_view",
+        "org.matrix.device_delete",
+        "org.matrix.account_deactivate",
+        "org.matrix.cross_signing_reset"
+      ]
+    }
+  },
+  {
+    "operationId": "getAuthMetadata",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNRECOGNIZED",
+      "error": "Legacy authentication is in use on this homeserver."
+    }
+  },
+  {
+    "operationId": "getEvents",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "start": "s3456_9_0",
+      "end": "s3457_9_0",
+      "chunk": [
+        {
+          "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml"
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "initialSync",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "end": "s3456_9_0",
+      "presence": [
+        {
+          "$ref": "../../event-schemas/examples/m.presence.yaml"
+        }
+      ],
+      "account_data": [
+        {
+          "type": "org.example.custom.config",
+          "content": {
+            "custom_config_key": "custom_config_value"
+          }
+        }
+      ],
+      "rooms": [
+        {
+          "membership": "join",
+          "messages": {
+            "chunk": [
+              {
+                "room_id": "!TmaZBKYIFrIPVGoUYp:localhost",
+                "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml"
+              },
+              {
+                "room_id": "!TmaZBKYIFrIPVGoUYp:localhost",
+                "$ref": "../../event-schemas/examples/m.room.message$m.video.yaml"
+              }
+            ],
+            "end": "s3456_9_0",
+            "start": "t44-3453_9_0"
+          },
+          "room_id": "!TmaZBKYIFrIPVGoUYp:localhost",
+          "state": [
+            {
+              "room_id": "!TmaZBKYIFrIPVGoUYp:localhost",
+              "$ref": "../../event-schemas/examples/m.room.join_rules.yaml"
+            },
+            {
+              "room_id": "!TmaZBKYIFrIPVGoUYp:localhost",
+              "$ref": "../../event-schemas/examples/m.room.member.yaml"
+            },
+            {
+              "room_id": "!TmaZBKYIFrIPVGoUYp:localhost",
+              "$ref": "../../event-schemas/examples/m.room.create.yaml"
+            },
+            {
+              "room_id": "!TmaZBKYIFrIPVGoUYp:localhost",
+              "$ref": "../../event-schemas/examples/m.room.power_levels.yaml"
+            }
+          ],
+          "visibility": "private",
+          "account_data": [
+            {
+              "type": "m.tag",
+              "content": {
+                "tags": {
+                  "work": {
+                    "order": 1
+                  }
+                }
+              }
+            },
+            {
+              "type": "org.example.custom.room.config",
+              "content": {
+                "custom_config_key": "custom_config_value"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "getOneEvent",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml"
+    }
+  },
+  {
+    "operationId": "requestOpenIdToken",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+    }
+  },
+  {
+    "operationId": "requestOpenIdToken",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "access_token": "SomeT0kenHere",
+      "token_type": "Bearer",
+      "matrix_server_name": "example.com",
+      "expires_in": 3600
+    }
+  },
+  {
+    "operationId": "changePassword",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "requestTokenToResetPasswordEmail",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_NOT_FOUND",
+      "error": "Email not found"
+    }
+  },
+  {
+    "operationId": "requestTokenToResetPasswordEmail",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_DENIED",
+      "error": "Third-party identifier is not allowed"
+    }
+  },
+  {
+    "operationId": "requestTokenToResetPasswordMSISDN",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_NOT_FOUND",
+      "error": "Phone number not found"
+    }
+  },
+  {
+    "operationId": "requestTokenToResetPasswordMSISDN",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_DENIED",
+      "error": "Third-party identifier is not allowed"
+    }
+  },
+  {
+    "operationId": "peekEvents",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "start": "s3456_9_0",
+      "end": "s3457_9_0",
+      "chunk": [
+        {
+          "room_id": "!somewhere:over.the.rainbow",
+          "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml"
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "getWellknownPolicy",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "public_keys": {
+        "ed25519": "6yhHGKhCiXTSEN2ksjV7kX_N6rBQZ3Xb-M7LlC6NS-s"
+      }
+    }
+  },
+  {
+    "operationId": "setPresence",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "presence": "online",
+      "status_msg": "I am here."
+    }
+  },
+  {
+    "operationId": "setPresence",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "getPresence",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "presence": "unavailable",
+      "last_active_ago": 420845
+    }
+  },
+  {
+    "operationId": "getPresence",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You are not allowed to see their presence"
+    }
+  },
+  {
+    "operationId": "setProfileField",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "displayname": "Alice Wonderland"
+    }
+  },
+  {
+    "operationId": "setProfileField",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "setProfileField",
+    "kind": "response",
+    "status": 400,
+    "name": "bad_json",
+    "value": {
+      "errcode": "M_BAD_JSON",
+      "error": "Malformed JSON payload."
+    }
+  },
+  {
+    "operationId": "setProfileField",
+    "kind": "response",
+    "status": 400,
+    "name": "invalid_key",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "Invalid profile key."
+    }
+  },
+  {
+    "operationId": "setProfileField",
+    "kind": "response",
+    "status": 403,
+    "name": "forbidden",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Profile modification is not permitted."
+    }
+  },
+  {
+    "operationId": "getProfileField",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "displayname": "Alice"
+    }
+  },
+  {
+    "operationId": "getProfileField",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Profile lookup is disabled on this homeserver"
+    }
+  },
+  {
+    "operationId": "deleteProfileField",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "deleteProfileField",
+    "kind": "response",
+    "status": 400,
+    "name": "bad_json",
+    "value": {
+      "errcode": "M_BAD_JSON",
+      "error": "Malformed request."
+    }
+  },
+  {
+    "operationId": "deleteProfileField",
+    "kind": "response",
+    "status": 400,
+    "name": "invalid_key",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "Invalid profile key."
+    }
+  },
+  {
+    "operationId": "deleteProfileField",
+    "kind": "response",
+    "status": 403,
+    "name": "forbidden",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Profile deletion is not permitted."
+    }
+  },
+  {
+    "operationId": "getUserProfile",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "avatar_url": "mxc://matrix.org/SDGdghriugerRg",
+      "displayname": "Alice Margatroid",
+      "m.tz": "Europe/London",
+      "m.example_field": "custom_value"
+    }
+  },
+  {
+    "operationId": "getUserProfile",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Profile lookup is disabled on this homeserver"
+    }
+  },
+  {
+    "operationId": "getUserProfile",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Profile not found"
+    }
+  },
+  {
+    "operationId": "getPushers",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "pushers": [
+        {
+          "pushkey": "Xp/MzCt8/9DcSNE9cuiaoT5Ac55job3TdLSSmtmYl4A=",
+          "kind": "http",
+          "app_id": "face.mcapp.appy.prod",
+          "app_display_name": "Appy McAppface",
+          "device_display_name": "Alice's Phone",
+          "profile_tag": "xyz",
+          "lang": "en-US",
+          "data": {
+            "url": "https://example.com/_matrix/push/v1/notify"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "postPusher",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "lang": "en",
+      "kind": "http",
+      "app_display_name": "Mat Rix",
+      "device_display_name": "iPhone 9",
+      "profile_tag": "xxyyzz",
+      "app_id": "com.example.app.ios",
+      "pushkey": "APA91bHPRgkF3JUikC4ENAHEeMrd41Zxv3hVZjC9KtT8OvPVGJ-hQMRKRrZuJAEcl7B338qju59zJMjw2DELjzEvxwYv7hH5Ynpc1ODQ0aT4U4OFEeco8ohsN5PjL1iC2dNtk2BAokeMCg2ZXKqpc8FXKmhX94kIxQ",
+      "data": {
+        "url": "https://push-gateway.location.here/_matrix/push/v1/notify",
+        "format": "event_id_only"
+      },
+      "append": false
+    }
+  },
+  {
+    "operationId": "postPusher",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "postPusher",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "error": "Missing parameters: lang, data",
+      "errcode": "M_MISSING_PARAM"
+    }
+  },
+  {
+    "operationId": "getPushRulesGlobal",
+    "kind": "response",
+    "status": 200,
+    "name": "schema.example",
+    "value": {
+      "override": [
+        {
+          "actions": [
+
+          ],
+          "conditions": [
+
+          ],
+          "default": true,
+          "enabled": false,
+          "rule_id": ".m.rule.master"
+        },
+        {
+          "actions": [
+
+          ],
+          "conditions": [
+            {
+              "key": "content.msgtype",
+              "kind": "event_match",
+              "pattern": "m.notice"
+            }
+          ],
+          "default": true,
+          "enabled": true,
+          "rule_id": ".m.rule.suppress_notices"
+        }
+      ],
+      "room": [
+
+      ],
+      "sender": [
+
+      ],
+      "underride": [
+        {
+          "actions": [
+            "notify",
+            {
+              "set_tweak": "sound",
+              "value": "ring"
+            },
+            {
+              "set_tweak": "highlight",
+              "value": false
+            }
+          ],
+          "conditions": [
+            {
+              "key": "type",
+              "kind": "event_match",
+              "pattern": "m.call.invite"
+            }
+          ],
+          "default": true,
+          "enabled": true,
+          "rule_id": ".m.rule.call"
+        },
+        {
+          "actions": [
+            "notify",
+            {
+              "set_tweak": "sound",
+              "value": "default"
+            },
+            {
+              "set_tweak": "highlight"
+            }
+          ],
+          "conditions": [
+            {
+              "kind": "event_property_contains",
+              "key": "content.m\\.mentions.user_ids",
+              "value": "@alice:example.com"
+            }
+          ],
+          "default": true,
+          "enabled": true,
+          "rule_id": ".m.rule.is_user_mention"
+        },
+        {
+          "actions": [
+            "notify",
+            {
+              "set_tweak": "sound",
+              "value": "default"
+            },
+            {
+              "set_tweak": "highlight",
+              "value": false
+            }
+          ],
+          "conditions": [
+            {
+              "kind": "room_member_count",
+              "is": "2"
+            },
+            {
+              "kind": "event_match",
+              "key": "type",
+              "pattern": "m.room.message"
+            }
+          ],
+          "default": true,
+          "enabled": true,
+          "rule_id": ".m.rule.room_one_to_one"
+        },
+        {
+          "actions": [
+            "notify",
+            {
+              "set_tweak": "sound",
+              "value": "default"
+            },
+            {
+              "set_tweak": "highlight",
+              "value": false
+            }
+          ],
+          "conditions": [
+            {
+              "key": "type",
+              "kind": "event_match",
+              "pattern": "m.room.member"
+            },
+            {
+              "key": "content.membership",
+              "kind": "event_match",
+              "pattern": "invite"
+            },
+            {
+              "key": "state_key",
+              "kind": "event_match",
+              "pattern": "@alice:example.com"
+            }
+          ],
+          "default": true,
+          "enabled": true,
+          "rule_id": ".m.rule.invite_for_me"
+        },
+        {
+          "actions": [
+            "notify",
+            {
+              "set_tweak": "highlight",
+              "value": false
+            }
+          ],
+          "conditions": [
+            {
+              "key": "type",
+              "kind": "event_match",
+              "pattern": "m.room.member"
+            }
+          ],
+          "default": true,
+          "enabled": true,
+          "rule_id": ".m.rule.member_event"
+        },
+        {
+          "actions": [
+            "notify",
+            {
+              "set_tweak": "highlight",
+              "value": false
+            }
+          ],
+          "conditions": [
+            {
+              "key": "type",
+              "kind": "event_match",
+              "pattern": "m.room.message"
+            }
+          ],
+          "default": true,
+          "enabled": true,
+          "rule_id": ".m.rule.message"
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "getPushRule",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "actions": [
+
+      ],
+      "pattern": "cake*lie",
+      "rule_id": "nocake",
+      "enabled": true,
+      "default": false
+    }
+  },
+  {
+    "operationId": "getPushRule",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "The push rule was not found."
+    }
+  },
+  {
+    "operationId": "deletePushRule",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "deletePushRule",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "The push rule was not found."
+    }
+  },
+  {
+    "operationId": "setPushRule",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "pattern": "cake*lie",
+      "actions": [
+        "notify"
+      ]
+    }
+  },
+  {
+    "operationId": "setPushRule",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "setPushRule",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "error": "before/after rule not found: someRuleId",
+      "errcode": "M_UNKNOWN"
+    }
+  },
+  {
+    "operationId": "setPushRule",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "The push rule was not found."
+    }
+  },
+  {
+    "operationId": "isPushRuleEnabled",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "enabled": true
+    }
+  },
+  {
+    "operationId": "isPushRuleEnabled",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "The push rule was not found."
+    }
+  },
+  {
+    "operationId": "setPushRuleEnabled",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "enabled": true
+    }
+  },
+  {
+    "operationId": "setPushRuleEnabled",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "setPushRuleEnabled",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "The push rule was not found."
+    }
+  },
+  {
+    "operationId": "getPushRuleActions",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "actions": [
+        "notify",
+        {
+          "set_tweak": "sound",
+          "value": "bing"
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "getPushRuleActions",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "The push rule was not found."
+    }
+  },
+  {
+    "operationId": "setPushRuleActions",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "actions": [
+        "notify",
+        {
+          "set_tweak": "highlight"
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "setPushRuleActions",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "setPushRuleActions",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "The push rule was not found."
+    }
+  },
+  {
+    "operationId": "postReceipt",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "thread_id": "main"
+    }
+  },
+  {
+    "operationId": "postReceipt",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "postReceipt",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "thread_id field must be a non-empty string"
+    }
+  },
+  {
+    "operationId": "redactEvent",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "reason": "Indecent material"
+    }
+  },
+  {
+    "operationId": "redactEvent",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "event_id": "$YUwQidLecu:example.com"
+    }
+  },
+  {
+    "operationId": "refresh",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "refresh_token": "some_token"
+    }
+  },
+  {
+    "operationId": "refresh",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "access_token": "a_new_token",
+      "expires_in_ms": 60000,
+      "refresh_token": "another_new_token"
+    }
+  },
+  {
+    "operationId": "refresh",
+    "kind": "response",
+    "status": 401,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNKNOWN_TOKEN",
+      "error": "Soft logged out",
+      "soft_logout": true
+    }
+  },
+  {
+    "operationId": "register",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "user_id": "@cheeky_monkey:matrix.org",
+      "access_token": "abc123",
+      "device_id": "GHTYAJCE"
+    }
+  },
+  {
+    "operationId": "register",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_USER_IN_USE",
+      "error": "Desired user ID is already taken."
+    }
+  },
+  {
+    "operationId": "register",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Registration is disabled"
+    }
+  },
+  {
+    "operationId": "requestTokenToRegisterEmail",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_IN_USE",
+      "error": "The specified address is already in use"
+    }
+  },
+  {
+    "operationId": "requestTokenToRegisterEmail",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_DENIED",
+      "error": "Third-party identifier is not allowed"
+    }
+  },
+  {
+    "operationId": "requestTokenToRegisterMSISDN",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_IN_USE",
+      "error": "The specified address is already in use"
+    }
+  },
+  {
+    "operationId": "requestTokenToRegisterMSISDN",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_DENIED",
+      "error": "Third-party identifier is not allowed"
+    }
+  },
+  {
+    "operationId": "checkUsernameAvailability",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "available": true
+    }
+  },
+  {
+    "operationId": "checkUsernameAvailability",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_USER_IN_USE",
+      "error": "Desired user ID is already taken."
+    }
+  },
+  {
+    "operationId": "registrationTokenValidity",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "valid": true
+    }
+  },
+  {
+    "operationId": "registrationTokenValidity",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Registration is not enabled on this homeserver."
+    }
+  },
+  {
+    "operationId": "getRelatingEvents",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "chunk": [
+        {
+          "room_id": "!636q39766251:matrix.org",
+          "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml",
+          "content": {
+            "m.relates_to": {
+              "rel_type": "org.example.my_relation",
+              "event_id": "$asfDuShaf7Gafaw"
+            }
+          }
+        }
+      ],
+      "next_batch": "page2_token",
+      "prev_batch": "page1_token"
+    }
+  },
+  {
+    "operationId": "getRelatingEvents",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Event not found."
+    }
+  },
+  {
+    "operationId": "getRelatingEventsWithRelType",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "chunk": [
+        {
+          "room_id": "!636q39766251:matrix.org",
+          "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml",
+          "content": {
+            "m.relates_to": {
+              "rel_type": "org.example.my_relation",
+              "event_id": "$asfDuShaf7Gafaw"
+            }
+          }
+        }
+      ],
+      "next_batch": "page2_token",
+      "prev_batch": "page1_token"
+    }
+  },
+  {
+    "operationId": "getRelatingEventsWithRelType",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Event not found."
+    }
+  },
+  {
+    "operationId": "getRelatingEventsWithRelTypeAndEventType",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "chunk": [
+        {
+          "room_id": "!636q39766251:matrix.org",
+          "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml",
+          "content": {
+            "m.relates_to": {
+              "rel_type": "org.example.my_relation",
+              "event_id": "$asfDuShaf7Gafaw"
+            }
+          }
+        }
+      ],
+      "next_batch": "page2_token",
+      "prev_batch": "page1_token"
+    }
+  },
+  {
+    "operationId": "getRelatingEventsWithRelTypeAndEventType",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Event not found."
+    }
+  },
+  {
+    "operationId": "reportRoom",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "reason": "this makes me sad"
+    }
+  },
+  {
+    "operationId": "reportRoom",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "reportRoom",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "The room was not found."
+    }
+  },
+  {
+    "operationId": "reportEvent",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "reason": "this makes me sad"
+    }
+  },
+  {
+    "operationId": "reportEvent",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "reportEvent",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "The event was not found or you are not joined to the room."
+    }
+  },
+  {
+    "operationId": "reportUser",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "reason": "this makes me sad"
+    }
+  },
+  {
+    "operationId": "reportUser",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "reportUser",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "The user was not found."
+    }
+  },
+  {
+    "operationId": "getEventByTimestamp",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "event_id": "$143273582443PhrSn:example.org",
+      "origin_server_ts": 1432735824653
+    }
+  },
+  {
+    "operationId": "getEventByTimestamp",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Unable to find event from 1432684800000 in forward direction"
+    }
+  },
+  {
+    "operationId": "roomInitialSync",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "membership": "join",
+      "messages": {
+        "chunk": [
+          {
+            "room_id": "!636q39766251:example.com",
+            "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml"
+          },
+          {
+            "room_id": "!636q39766251:example.com",
+            "$ref": "../../event-schemas/examples/m.room.message$m.file.yaml"
+          }
+        ],
+        "end": "s3456_9_0",
+        "start": "t44-3453_9_0"
+      },
+      "room_id": "!636q39766251:example.com",
+      "state": [
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.join_rules.yaml"
+        },
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.member.yaml"
+        },
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.create.yaml"
+        },
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.power_levels.yaml"
+        }
+      ],
+      "visibility": "private",
+      "account_data": [
+        {
+          "type": "m.tag",
+          "content": {
+            "tags": {
+              "work": {
+                "order": "1"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "sendMessage",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "msgtype": "m.text",
+      "body": "hello"
+    }
+  },
+  {
+    "operationId": "sendMessage",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "event_id": "$YUwRidLecu:example.com"
+    }
+  },
+  {
+    "operationId": "setRoomStateWithKey",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "membership": "join",
+      "avatar_url": "mxc://localhost/SEsfnsuifSDFSSEF",
+      "displayname": "Alice Margatroid"
+    }
+  },
+  {
+    "operationId": "setRoomStateWithKey",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "event_id": "$YUwRidLecu:example.com"
+    }
+  },
+  {
+    "operationId": "setRoomStateWithKey",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_BAD_ALIAS",
+      "error": "The alias '#hello:example.org' does not point to this room."
+    }
+  },
+  {
+    "operationId": "setRoomStateWithKey",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You do not have permission to send the event."
+    }
+  },
+  {
+    "operationId": "getRoomSummary",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "room_id": "!ol19s:bleecker.street",
+      "avatar_url": "mxc://bleecker.street/CHEDDARandBRIE",
+      "guest_can_join": false,
+      "name": "CHEESE",
+      "num_joined_members": 37,
+      "topic": "Tasty tasty cheese",
+      "world_readable": true,
+      "join_rule": "public",
+      "room_type": "m.space",
+      "membership": "invite",
+      "encryption": "m.megolm.v1.aes-sha2",
+      "room_version": "9001"
+    }
+  },
+  {
+    "operationId": "getRoomSummary",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Room not found."
+    }
+  },
+  {
+    "operationId": "upgradeRoom",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "new_version": "2"
+    }
+  },
+  {
+    "operationId": "upgradeRoom",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "replacement_room": "!newroom:example.org"
+    }
+  },
+  {
+    "operationId": "upgradeRoom",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNSUPPORTED_ROOM_VERSION",
+      "error": "This server does not support that room version"
+    }
+  },
+  {
+    "operationId": "upgradeRoom",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You cannot upgrade this room"
+    }
+  },
+  {
+    "operationId": "getOneRoomEvent",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "room_id": "!636q39766251:matrix.org",
+      "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml"
+    }
+  },
+  {
+    "operationId": "getOneRoomEvent",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "Event not found."
+    }
+  },
+  {
+    "operationId": "getRoomStateWithKey",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "name": "Example room name"
+    }
+  },
+  {
+    "operationId": "getRoomState",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": [
+      {
+        "room_id": "!636q39766251:example.com",
+        "$ref": "../../event-schemas/examples/m.room.join_rules.yaml"
+      },
+      {
+        "room_id": "!636q39766251:example.com",
+        "$ref": "../../event-schemas/examples/m.room.member.yaml"
+      },
+      {
+        "room_id": "!636q39766251:example.com",
+        "$ref": "../../event-schemas/examples/m.room.create.yaml"
+      },
+      {
+        "room_id": "!636q39766251:example.com",
+        "$ref": "../../event-schemas/examples/m.room.power_levels.yaml"
+      }
+    ]
+  },
+  {
+    "operationId": "getMembersByRoom",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "chunk": [
+        {
+          "room_id": "!636q39766251:example.com",
+          "$ref": "../../event-schemas/examples/m.room.member.yaml"
+        }
+      ]
+    }
+  },
+  {
+    "operationId": "getJoinedMembersByRoom",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "joined": {
+        "@bar:example.com": {
+          "display_name": "Bar",
+          "avatar_url": "mxc://riot.ovh/printErCATzZijQsSDWorRaK"
+        }
+      }
+    }
+  },
+  {
+    "operationId": "search",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "search_categories": {
+        "room_events": {
+          "keys": [
+            "content.body"
+          ],
+          "search_term": "martians and men",
+          "order_by": "recent",
+          "groupings": {
+            "group_by": [
+              {
+                "key": "room_id"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "operationId": "search",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "search_categories": {
+        "room_events": {
+          "groups": {
+            "room_id": {
+              "!qPewotXpIctQySfjSy:localhost": {
+                "order": 1,
+                "next_batch": "BdgFsdfHSf-dsFD",
+                "results": [
+                  "$144429830826TWwbB:localhost"
+                ]
+              }
+            }
+          },
+          "highlights": [
+            "martians",
+            "men"
+          ],
+          "next_batch": "5FdgFsd234dfgsdfFD",
+          "count": 1224,
+          "results": [
+            {
+              "rank": 0.00424866,
+              "result": {
+                "room_id": "!qPewotXpIctQySfjSy:localhost",
+                "event_id": "$144429830826TWwbB:localhost",
+                "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "operationId": "getSpaceHierarchy",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "rooms": [
+        {
+          "room_id": "!space:example.org",
+          "avatar_url": "mxc://example.org/abcdef",
+          "guest_can_join": false,
+          "name": "The First Space",
+          "topic": "No other spaces were created first, ever",
+          "world_readable": true,
+          "join_rule": "public",
+          "room_type": "m.space",
+          "num_joined_members": 42,
+          "canonical_alias": "#general:example.org",
+          "children_state": [
+            {
+              "type": "m.space.child",
+              "state_key": "!a:example.org",
+              "content": {
+                "via": [
+                  "example.org"
+                ]
+              },
+              "sender": "@alice:example.org",
+              "origin_server_ts": 1629413349153
+            }
+          ]
+        }
+      ],
+      "next_batch": "next_batch_token"
+    }
+  },
+  {
+    "operationId": "getSpaceHierarchy",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "suggested_only and max_depth cannot change on paginated requests"
+    }
+  },
+  {
+    "operationId": "getSpaceHierarchy",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You are not allowed to view this room."
+    }
+  },
+  {
+    "operationId": "getWellknownSupport",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "contacts": [
+        {
+          "matrix_id": "@admin:example.org",
+          "email_address": "admin@example.org",
+          "role": "m.role.admin"
+        },
+        {
+          "email_address": "security@example.org",
+          "role": "m.role.security"
+        }
+      ],
+      "support_page": "https://example.org/support.html"
+    }
+  },
+  {
+    "operationId": "sync",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "next_batch": "s72595_4483_1934",
+      "presence": {
+        "events": [
+          {
+            "$ref": "../../event-schemas/examples/m.presence.yaml"
+          }
+        ]
+      },
+      "account_data": {
+        "events": [
+          {
+            "type": "org.example.custom.config",
+            "content": {
+              "custom_config_key": "custom_config_value"
+            }
+          }
+        ]
+      },
+      "rooms": {
+        "join": {
+          "!726s6s6q:example.com": {
+            "summary": {
+              "m.heroes": [
+                "@alice:example.com",
+                "@bob:example.com"
+              ],
+              "m.joined_member_count": 2,
+              "m.invited_member_count": 0
+            },
+            "state": {
+              "events": [
+                {
+                  "content": {
+                    "avatar_url": "mxc://example.org/SFHyPlCeYUSFFxlgbQYZmoEoe",
+                    "displayname": "Example user",
+                    "membership": "join"
+                  },
+                  "event_id": "$143273976499sgjks:example.org",
+                  "origin_server_ts": 1432735824653,
+                  "sender": "@example:example.org",
+                  "state_key": "@example:example.org",
+                  "type": "m.room.member",
+                  "unsigned": {
+                    "age": 45603,
+                    "membership": "join"
+                  }
+                }
+              ]
+            },
+            "timeline": {
+              "events": [
+                {
+                  "content": {
+                    "avatar_url": "mxc://example.org/SEsfnsuifSDFSSEF",
+                    "displayname": "Alice Margatroid",
+                    "membership": "join",
+                    "reason": "Looking for support"
+                  },
+                  "event_id": "$143273582443PhrSn:example.org",
+                  "origin_server_ts": 1432735824653,
+                  "sender": "@alice:example.org",
+                  "state_key": "@alice:example.org",
+                  "type": "m.room.member",
+                  "unsigned": {
+                    "age": 1234,
+                    "membership": "join"
+                  }
+                },
+                {
+                  "content": {
+                    "body": "This is an example text message",
+                    "format": "org.matrix.custom.html",
+                    "formatted_body": "<b>This is an example text message</b>",
+                    "msgtype": "m.text"
+                  },
+                  "event_id": "$143273582443PhrSn:example.org",
+                  "origin_server_ts": 1432735824653,
+                  "sender": "@example:example.org",
+                  "type": "m.room.message",
+                  "unsigned": {
+                    "age": 1234,
+                    "membership": "join"
+                  }
+                }
+              ],
+              "limited": true,
+              "prev_batch": "t34-23535_0_0"
+            },
+            "ephemeral": {
+              "events": [
+                {
+                  "$ref": "../../event-schemas/examples/m.typing.yaml"
+                },
+                {
+                  "$ref": "../../event-schemas/examples/m.receipt.yaml"
+                }
+              ]
+            },
+            "account_data": {
+              "events": [
+                {
+                  "$ref": "../../event-schemas/examples/m.tag.yaml"
+                },
+                {
+                  "type": "org.example.custom.room.config",
+                  "content": {
+                    "custom_config_key": "custom_config_value"
+                  }
+                }
+              ]
+            },
+            "unread_notifications": {
+              "highlight_count": 1,
+              "notification_count": 5
+            },
+            "unread_thread_notifications": {
+              "$threadroot": {
+                "highlight_count": 3,
+                "notification_count": 6
+              }
+            }
+          }
+        },
+        "invite": {
+          "!696r7674:example.com": {
+            "invite_state": {
+              "events": [
+                {
+                  "sender": "@alice:example.com",
+                  "type": "m.room.name",
+                  "state_key": "",
+                  "content": {
+                    "name": "My Room Name"
+                  }
+                },
+                {
+                  "sender": "@alice:example.com",
+                  "type": "m.room.member",
+                  "state_key": "@bob:example.com",
+                  "content": {
+                    "membership": "invite"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "knock": {
+          "!223asd456:example.com": {
+            "knock_state": {
+              "events": [
+                {
+                  "sender": "@alice:example.com",
+                  "type": "m.room.name",
+                  "state_key": "",
+                  "content": {
+                    "name": "My Room Name"
+                  }
+                },
+                {
+                  "sender": "@bob:example.com",
+                  "type": "m.room.member",
+                  "state_key": "@bob:example.com",
+                  "content": {
+                    "membership": "knock"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "leave": {
+        }
+      }
+    }
+  },
+  {
+    "operationId": "getRoomTags",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "tags": {
+        "m.favourite": {
+          "order": 0.1
+        },
+        "u.Work": {
+          "order": 0.7
+        },
+        "u.Customers": {
+        }
+      }
+    }
+  },
+  {
+    "operationId": "setRoomTag",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "deleteRoomTag",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "getProtocols",
+    "kind": "response",
+    "status": 200,
+    "name": "schema.example",
+    "value": {
+      "irc": {
+        "user_fields": [
+          "network",
+          "nickname"
+        ],
+        "location_fields": [
+          "network",
+          "channel"
+        ],
+        "icon": "mxc://example.org/aBcDeFgH",
+        "field_types": {
+          "network": {
+            "regexp": "([a-z0-9]+\\.)*[a-z0-9]+",
+            "placeholder": "irc.example.org"
+          },
+          "nickname": {
+            "regexp": "[^\\s]+",
+            "placeholder": "username"
+          },
+          "channel": {
+            "regexp": "#[^\\s]+",
+            "placeholder": "#foobar"
+          }
+        },
+        "instances": [
+          {
+            "network_id": "freenode",
+            "desc": "Freenode",
+            "icon": "mxc://example.org/JkLmNoPq",
+            "instance_id": "irc-freenode",
+            "fields": {
+              "network": "freenode.net"
+            }
+          }
+        ]
+      },
+      "gitter": {
+        "user_fields": [
+          "username"
+        ],
+        "location_fields": [
+          "room"
+        ],
+        "field_types": {
+          "username": {
+            "regexp": "@[^\\s]+",
+            "placeholder": "@username"
+          },
+          "room": {
+            "regexp": "[^\\s]+\\/[^\\s]+",
+            "placeholder": "matrix-org/matrix-spec"
+          }
+        },
+        "instances": [
+          {
+            "network_id": "gitter",
+            "desc": "Gitter",
+            "icon": "mxc://example.org/zXyWvUt",
+            "instance_id": "gitter-gitter",
+            "fields": {
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "operationId": "getProtocolMetadata",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND"
+    }
+  },
+  {
+    "operationId": "queryLocationByProtocol",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND"
+    }
+  },
+  {
+    "operationId": "queryUserByProtocol",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND"
+    }
+  },
+  {
+    "operationId": "queryLocationByAlias",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND"
+    }
+  },
+  {
+    "operationId": "queryUserByID",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND"
+    }
+  },
+  {
+    "operationId": "inviteBy3PID",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "id_server": "matrix.org",
+      "id_access_token": "abc123_OpaqueString",
+      "medium": "email",
+      "address": "cheeky@monkey.com"
+    }
+  },
+  {
+    "operationId": "inviteBy3PID",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "inviteBy3PID",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "@cheeky_monkey:matrix.org is banned from the room"
+    }
+  },
+  {
+    "operationId": "getThreadRoots",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "chunk": [
+        {
+          "$ref": "../../event-schemas/examples/m.room.message$m.text.yaml"
+        }
+      ],
+      "next_batch": "next_batch_token"
+    }
+  },
+  {
+    "operationId": "getThreadRoots",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PARAM",
+      "error": "Unknown pagination token"
+    }
+  },
+  {
+    "operationId": "getThreadRoots",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "You are not allowed to view this room."
+    }
+  },
+  {
+    "operationId": "sendToDevice",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "setTyping",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "typing": true,
+      "timeout": 30000
+    }
+  },
+  {
+    "operationId": "setTyping",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "searchUserDirectory",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "results": [
+        {
+          "user_id": "@foo:bar.com",
+          "display_name": "Foo",
+          "avatar_url": "mxc://bar.com/foo"
+        }
+      ],
+      "limited": false
+    }
+  },
+  {
+    "operationId": "getVersions",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "versions": [
+        "r0.0.1",
+        "v1.1"
+      ],
+      "unstable_features": {
+        "org.example.my_feature": true
+      }
+    }
+  },
+  {
+    "operationId": "getTurnServer",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "username": "1443779631:@user:example.com",
+      "password": "JlKfBy1QwLrO20385QyAtEyIv0=",
+      "uris": [
+        "turn:turn.example.com:3478?transport=udp",
+        "turn:10.20.30.40:3478?transport=tcp",
+        "turns:10.20.30.40:443?transport=tcp"
+      ],
+      "ttl": 86400
+    }
+  },
+  {
+    "operationId": "getWellknown",
+    "kind": "response",
+    "status": 200,
+    "name": "schema.example",
+    "value": {
+      "m.homeserver": {
+        "base_url": "https://matrix.example.com"
+      },
+      "m.identity_server": {
+        "base_url": "https://identity.example.com"
+      },
+      "org.example.custom.property": {
+        "app_url": "https://custom.app.example.org"
+      }
+    }
+  },
+  {
+    "operationId": "getTokenOwner",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "user_id": "@joe:example.org",
+      "device_id": "ABC1234"
+    }
+  },
+  {
+    "operationId": "getTokenOwner",
+    "kind": "response",
+    "status": 401,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNKNOWN_TOKEN",
+      "error": "Unrecognised access token."
+    }
+  },
+  {
+    "operationId": "getTokenOwner",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Application service has not registered this user."
+    }
+  }
+]

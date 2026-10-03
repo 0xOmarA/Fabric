@@ -1,0 +1,173 @@
+import FabricAPI
+import FabricCore
+import FabricJSON
+import Foundation
+import Testing
+
+/// The choice of a user-interactive authentication flow and the objects that answer it.
+struct UIAPlannerTests {
+    /// The homeserver the fallback pages belong to.
+    private static func homeserver() throws -> HomeserverURL {
+        try HomeserverURL(validating: "https://matrix.example.org")
+    }
+
+    /// A URL from text known to be valid.
+    private static func url(_ text: String) throws -> URL {
+        try #require(URL(string: text))
+    }
+
+    /// The planner skips flows with a stage Fabric cannot complete (MSISDN), prefers the first flow that
+    /// keeps the stages already completed, completes unknown stages through the fallback page and answers
+    /// the first remaining stage of the chosen flow.
+    @Test func uiaPlannerChoosesSupportedFlow() throws {
+        // Arrange
+        let user = UserIdentifier.user("@alice:example.org")
+        let context = UIAContext(homeserver: try Self.homeserver(), user: user)
+        let skipsUnsupported = try Self.challenge(
+            #"{"session":"s1","flows":[{"stages":["m.login.msisdn","m.login.dummy"]},{"stages":["m.login.password"]}]}"#)
+        let continues = try Self.challenge(
+            #"{"session":"s2","completed":["m.login.sso"],"flows":[{"stages":["m.login.password"]},{"stages":["m.login.sso","m.login.dummy"]}]}"#)
+        let unknown = try Self.challenge(#"{"session":"abc def","flows":[{"stages":["org.example.captcha"]}]}"#)
+        let unsupported = try Self.challenge(#"{"session":"s3","flows":[{"stages":["m.login.msisdn"]}]}"#)
+        let terms = try Self.challenge(
+            """
+            {"session":"s4","completed":["m.login.registration_token"],"flows":[{"stages":["m.login.registration_token","m.login.terms","m.login.dummy"]}],
+             "params":{"m.login.terms":{"policies":{"privacy_policy":{"version":"1.2","en":{"name":"Privacy Policy","url":"https://example.org/privacy-1.2-en.html"},"fr":{"name":"Politique","url":"https://example.org/privacy-1.2-fr.html"}}}}}}
+            """)
+
+        // Act
+        let first = UIAPlanner.next(for: skipsUnsupported, supported: .fabric, context: context)
+        let second = UIAPlanner.next(for: continues, supported: .fabric, context: context)
+        let third = UIAPlanner.next(for: unknown, supported: .fabric, context: context)
+        let fourth = UIAPlanner.next(for: unsupported, supported: .fabric, context: context)
+        let fifth = UIAPlanner.next(for: terms, supported: .fabric, context: context)
+
+        // Assert
+        #expect(first == .collectPassword(user))
+        #expect(second == .submitDummy)
+        #expect(
+            third
+                == .completeInBrowser(
+                    try Self.url("https://matrix.example.org/_matrix/client/v3/auth/org.example.captcha/fallback/web?session=abc%20def"),
+                    .fallback(.unknown("org.example.captcha"))))
+        #expect(fourth == .unsupported(unsupported.flows))
+        #expect(
+            fifth
+                == .acceptTerms([
+                    TermsPolicy(
+                        id: "privacy_policy", version: "1.2",
+                        translations: [
+                            TermsTranslation(language: "en", name: "Privacy Policy", url: "https://example.org/privacy-1.2-en.html"),
+                            TermsTranslation(language: "fr", name: "Politique", url: "https://example.org/privacy-1.2-fr.html"),
+                        ])
+                ]))
+    }
+
+    /// Whatever the server lists first, a flow that contains the stages already completed is preferred over
+    /// an earlier flow that does not, and the answer is that flow's next stage.
+    @Test func plannerPrefersTheFlowThatExtendsCompletedStages() throws {
+        // Arrange
+        let context = UIAContext(homeserver: try Self.homeserver(), user: .user("alice"))
+        let challenge = try Self.challenge(
+            #"{"session":"s","completed":["m.login.recaptcha"],"flows":[{"stages":["m.login.password"]},{"stages":["m.login.recaptcha","m.login.registration_token"]}]}"#)
+
+        // Act
+        let step = UIAPlanner.next(for: challenge, supported: .fabric, context: context)
+        let flow = UIAPlanner.chosenFlow(of: challenge, supported: .fabric)
+
+        // Assert
+        #expect(step == .collectRegistrationToken)
+        #expect(flow?.stages == [.recaptcha, .registrationToken])
+    }
+
+    /// `m.oauth` opens the account-management URL of its parameters; without a URL, or a browser stage
+    /// without a session, nothing can be completed.
+    @Test func browserStagesNeedTheirUrlAndSession() throws {
+        // Arrange
+        let context = UIAContext(homeserver: try Self.homeserver(), user: .user("alice"))
+        let oauth = try Self.challenge(
+            #"{"session":"s","flows":[{"stages":["m.oauth"]}],"params":{"m.oauth":{"url":"https://account.example.org/reset?action=org.matrix.cross_signing_reset"}}}"#)
+        let oauthWithoutURL = try Self.challenge(#"{"session":"s","flows":[{"stages":["m.oauth"]}]}"#)
+        let sessionless = try Self.challenge(#"{"flows":[{"stages":["m.login.recaptcha"]}]}"#)
+
+        // Act
+        let opened = UIAPlanner.next(for: oauth, supported: .fabric, context: context)
+        let missingURL = UIAPlanner.next(for: oauthWithoutURL, supported: .fabric, context: context)
+        let missingSession = UIAPlanner.next(for: sessionless, supported: .fabric, context: context)
+
+        // Assert
+        #expect(
+            opened
+                == .completeInBrowser(
+                    try Self.url("https://account.example.org/reset?action=org.matrix.cross_signing_reset"), .accountManagement))
+        #expect(missingURL == .unsupported(oauthWithoutURL.flows))
+        #expect(missingSession == .unsupported(sessionless.flows))
+    }
+
+    /// The email stage asks for an address until the executor has started a validation, then waits for
+    /// the user's confirmation; the dummy stage needs no input.
+    @Test func emailStageAsksThenAwaitsAndDummySubmitsAtOnce() throws {
+        // Arrange
+        let challenge = try Self.challenge(#"{"session":"s","flows":[{"stages":["m.login.email.identity"]}]}"#)
+        let dummy = try Self.challenge(#"{"session":"s","flows":[{"stages":["m.login.dummy"]}]}"#)
+        let user = UserIdentifier.user("alice")
+        let pending = ThreePidValidation(sid: "sid1", clientSecret: "secret")
+
+        // Act
+        let asking = UIAPlanner.next(for: challenge, supported: .fabric, context: UIAContext(homeserver: try Self.homeserver(), user: user))
+        let waiting = UIAPlanner.next(
+            for: challenge, supported: .fabric, context: UIAContext(homeserver: try Self.homeserver(), user: user, pendingEmail: pending))
+        let submitting = UIAPlanner.next(for: dummy, supported: .fabric, context: UIAContext(homeserver: try Self.homeserver(), user: user))
+
+        // Assert
+        #expect(asking == .collectEmailAddress)
+        #expect(waiting == .awaitEmailValidation(pending))
+        #expect(submitting == .submitDummy)
+    }
+
+    /// A 401 body reads into the session, flows, completed stages, parameters and the error of the last
+    /// attempt, and encodes back to the members it had.
+    @Test func challengeReadsSessionFlowsAndStageError() throws {
+        // Arrange
+        let text =
+            #"{"session":"xxxxxxyz","flows":[{"stages":["m.login.password"]}],"completed":["m.login.recaptcha"],"params":{"m.login.recaptcha":{"public_key":"6Le"}},"errcode":"M_FORBIDDEN","error":"Invalid password"}"#
+
+        // Act
+        let challenge = try Self.challenge(text)
+
+        // Assert
+        #expect(challenge.session?.rawValue == "xxxxxxyz")
+        #expect(challenge.flows == [UIAFlow(stages: [.password])])
+        #expect(challenge.completed == [.recaptcha])
+        #expect(challenge.params.recaptchaPublicKey == "6Le")
+        #expect(challenge.stageError == .rejected(.forbidden))
+        #expect(
+            SpecFixtures.normalised(challenge.jsonValue())
+                == SpecFixtures.normalised(try JSONDocument.parse(Array(text.utf8)).root.value()))
+    }
+
+    /// The `auth` object of a password answer carries the type, the session, the identifier and the
+    /// password, and a session-only answer carries only the session.
+    @Test func authDataEncodesPasswordAndSessionOnlyAnswers() throws {
+        // Arrange
+        let password = UIAAuthData(
+            session: try UIASessionID("s1"),
+            stage: .password(identifier: .user("@alice:example.org"), password: Passphrase("hunter2")))
+        let sessionOnly = UIAAuthData(session: try UIASessionID("s1"), stage: .sessionOnly)
+
+        // Act
+        let first = String(decoding: password.jsonValue().encoded(), as: UTF8.self)
+        let second = String(decoding: sessionOnly.jsonValue().encoded(), as: UTF8.self)
+        let decoded = try UIAAuthData(json: try JSONDocument.parse(Array(first.utf8)).root)
+
+        // Assert
+        #expect(first == #"{"type":"m.login.password","session":"s1","identifier":{"type":"m.id.user","user":"@alice:example.org"},"password":"hunter2"}"#)
+        #expect(second == #"{"session":"s1"}"#)
+        #expect(decoded == password)
+    }
+
+    /// A challenge from JSON text.
+    private static func challenge(_ text: String) throws -> UIAChallenge {
+        try UIAChallenge(json: try JSONDocument.parse(Array(text.utf8)).root)
+    }
+}

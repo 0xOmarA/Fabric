@@ -1,0 +1,37 @@
+Fabric includes examples and generated endpoint documentation adapted from Matrix Specification v1.19.
+https://github.com/matrix-org/matrix-spec/tree/v1.19
+
+Copyright 2016 OpenMarket Ltd
+Copyright 2016, 2021 The Matrix.org Foundation C.I.C.
+Copyright 2017 Kamax.io
+Copyright 2017 Michael Telatynski <7t3chguy@gmail.com>
+Copyright 2017 New Vector Ltd
+Copyright 2017 Travis Ralston
+Copyright 2018 Kamax Sàrl
+Copyright 2018 New Vector Ltd
+Copyright 2018 Travis Ralston
+Copyright 2018, 2021 The Matrix.org Foundation C.I.C.
+Copyright 2018-2019 New Vector Ltd
+Copyright 2018-2020 New Vector Ltd
+Copyright 2018-2026 The Matrix.org Foundation C.I.C.
+Copyright 2019 New Vector Ltd
+Copyright 2019 The Matrix.org Foundation C.I.C.
+Copyright 2019-2020 The Matrix.org Foundation C.I.C.
+Copyright 2019-2023 The Matrix.org Foundation C.I.C.
+Copyright 2019-2024 The Matrix.org Foundation C.I.C.
+Copyright 2020 The Matrix.org Foundation C.I.C.
+Copyright 2020-2024 The Matrix.org Foundation C.I.C.
+Copyright 2021 The Matrix.org Foundation C.I.C.
+Copyright 2022 The Matrix.org Foundation C.I.C
+Copyright 2022 The Matrix.org Foundation C.I.C.
+Copyright 2022,2024 The Matrix.org Foundation C.I.C.
+Copyright 2023 The Matrix.org Foundation C.I.C.
+Copyright 2023 Tulir Asokan
+Copyright 2024 Kévin Commaille
+Copyright 2024 The Matrix.org Foundation C.I.C.
+Copyright 2025 The Matrix.org Foundation C.I.C
+Copyright 2025 The Matrix.org Foundation C.I.C.
+Copyright 2026 Logan Devine <logan@zirco.dev>
+Copyright 2026 The Matrix.org Foundation C.I.C.
+
+Redistributed under the Apache License, Version 2.0. See LICENSE.
