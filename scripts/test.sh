@@ -127,10 +127,10 @@ CPUS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 FABRIC_MAX_SERVERS="${FABRIC_MAX_SERVERS:-$(( CPUS / 2 > 4 ? 4 : (CPUS / 2 < 1 ? 1 : CPUS / 2) ))}"
 export FABRIC_REPO_ROOT="$REPO_ROOT" FABRIC_TUWUNEL FABRIC_PYTHON FABRIC_RUN_DIR FABRIC_MAX_SERVERS
 
-# The platform suite's interface driver (PN 4.2), reached over the JSON-lines files of its channel folder, and its
-# pid once it said hello.
+# The platform suite's interface driver (PN 4.2), reached over the JSON-lines files of its channel folder. A check
+# whose driver died starts a replacement on the same folder (Tests/Platform/Support/TestDriver.swift), which says
+# hello there too, so the runner always asks the folder which drivers are alive instead of remembering one pid.
 DRIVER_CHANNEL=""
-DRIVER_PID=""
 
 # The platform suite's machine-wide state (Tests/Platform/Support/PlatformState.swift): the driver's settings
 # journal, PN-M8's record and the run lock, a symbolic link whose target is the pid of the runner that holds it.
@@ -184,19 +184,36 @@ platform_unlock() {
     return 1
 }
 
+# driver_pids: prints every live driver of this run's channel, one pid per line: the pid of the latest hello in the
+# response file (the driver a check started last, if the first one died) and every process whose command line names
+# the channel (a driver that has not said hello yet, or an earlier one still running).
+driver_pids() {
+    local hello
+    hello="$(jq -r 'select(.id == "hello") | .result.status.report.pid' "$DRIVER_CHANNEL/responses.jsonl" 2>/dev/null \
+        | tail -n 1)"
+    {
+        [[ "$hello" =~ ^[0-9]+$ ]] && kill -0 "$hello" 2>/dev/null && echo "$hello"
+        pgrep -f -- "--channel $DRIVER_CHANNEL"
+    } | sort -u
+}
+
 # driver_await ID SECONDS: prints the driver's response line with ID once it appears; fails after SECONDS, or at
-# once when the driver that said hello has exited.
+# once when a driver has said hello on the channel and none of its drivers is alive any more. Liveness is looked at
+# before the response file, so an answer the last driver wrote just before exiting (as `quit` does) is still read.
 driver_await() {
-    local id="$1" limit=$(( $2 * 10 )) waited=0 line
+    local id="$1" limit=$(( $2 * 10 )) waited=0 line gone
     while [[ $waited -lt $limit ]]; do
+        gone=0
+        if jq -e 'select(.id == "hello")' "$DRIVER_CHANNEL/responses.jsonl" >/dev/null 2>&1 \
+            && [[ -z "$(driver_pids)" ]]; then
+            gone=1
+        fi
         line="$(jq -c --arg id "$id" 'select(.id == $id)' "$DRIVER_CHANNEL/responses.jsonl" 2>/dev/null | tail -n 1)"
         if [[ -n "$line" ]]; then
             printf '%s\n' "$line"
             return 0
         fi
-        if [[ -n "$DRIVER_PID" ]] && ! kill -0 "$DRIVER_PID" 2>/dev/null; then
-            return 1
-        fi
+        [[ $gone -eq 0 ]] || return 1
         sleep 0.1
         waited=$((waited + 1))
     done
@@ -211,31 +228,39 @@ driver_request() {
     driver_await "$id" $(( $3 / 1000 + 15 ))
 }
 
-# driver_kill: ends this run's driver whether or not it answers (its hello pid, else the process whose command
-# line names this run's channel), so a driver that hangs or never said hello never outlives the run.
+# driver_kill: ends every live driver of this run's channel (`driver_pids`) whether or not it answers, so neither a
+# driver that hangs or never said hello nor a replacement a check started ever outlives the run.
 driver_kill() {
-    local pids="$DRIVER_PID"
-    [[ -n "$pids" ]] || pids="$(pgrep -f -- "--channel $DRIVER_CHANNEL" || true)"
+    local pids
+    pids="$(driver_pids)"
     [[ -n "$pids" ]] || return 0
     kill -TERM $pids 2>/dev/null || true
     sleep 1
-    kill -KILL $pids 2>/dev/null || true
+    kill -KILL $(driver_pids) 2>/dev/null || true
 }
 
-# driver_quit: asks the driver to quit, kills it if it does not answer, and forgets the channel.
+# driver_quit: asks the driver to quit, gives every driver of the channel 5 s to exit, kills whichever is still
+# running, and forgets the channel; so when it returns no driver of this run is working any more.
 driver_quit() {
-    driver_request quit '{"quit":{}}' 5000 >/dev/null || driver_kill
+    local waited=0
+    driver_request quit '{"quit":{}}' 5000 >/dev/null
+    while [[ -n "$(driver_pids)" && $waited -lt 50 ]]; do
+        sleep 0.1
+        waited=$((waited + 1))
+    done
+    driver_kill
     DRIVER_CHANNEL=""
-    DRIVER_PID=""
 }
 
-# driver_restore: sends restoreAll; succeeds when every journaled setting was restored or its target is gone
-# (each dropped one is named), otherwise names every setting that stays changed and how to settle it, and fails.
+# driver_restore: sends restoreAll; succeeds only on a `restored` answer with nothing remaining (each setting dropped
+# because its target is gone is named), otherwise (settings remaining, or any other answer, such as `failed`,
+# `accessibilityNotGranted` or `timedOut`, or none) names every setting that stays changed and how to settle it, and
+# fails.
 driver_restore() {
     local answer
     if answer="$(driver_request restore '{"restoreAll":{}}' 120000)" \
-        && jq -e '.result.restored.report.remaining | length == 0' <<<"$answer" >/dev/null; then
-        jq -r '.result.restored.report.dropped[] | "test.sh: NOTICE dropped a journaled setting whose target is gone: \(tojson)"' \
+        && jq -e '.result.restored.report.remaining | type == "array" and length == 0' <<<"$answer" >/dev/null; then
+        jq -r '.result.restored.report.dropped // [] | .[] | "test.sh: NOTICE dropped a journaled setting whose target is gone: \(tojson)"' \
             <<<"$answer" >&2
         return 0
     fi
@@ -286,7 +311,6 @@ driver_start() {
         DRIVER_CHANNEL=""
         fail "the test driver did not answer in $FABRIC_RUN_DIR/driver/responses.jsonl"
     fi
-    DRIVER_PID="$(jq -r '.result.status.report.pid' <<<"$hello")"
     trust="$(jq -r '.result.status.report.accessibility' <<<"$hello")"
     journal="$(jq -r '.result.status.report.journalPath' <<<"$hello")"
     if [[ "$journal" != "$DRIVER_JOURNAL" ]]; then
