@@ -189,27 +189,21 @@ package actor CredentialStore: CredentialSource {
         }
     }
 
-    /// The read a storage failure leaves: a missing key is the keychain's unavailability; any other failure is
-    /// reported as transient with SQLite's result code, so requests wait instead of signing the user out.
+    /// The read a storage failure leaves: a missing key is the keychain's unavailability; any other failure
+    /// is the store's own unavailability with its backbone 5.2 class, so requests wait instead of signing the
+    /// user out and the reason says which storage problem holds the token. The account store is salvaged
+    /// read-only, so its corruption is fatal. A store failure carries no OS status and is never reported as
+    /// `transient(code:)` (backbone 10.5 change record, `Unavailability.storeFailed`).
     private static func read(after failure: StoreFailure) -> CredentialRead {
         switch failure {
         case .sealingKeyUnavailable(let reason): .unavailable(reason)
-        case .io(let code): .unavailable(.transient(code: code))
-        case .busy: .unavailable(.transient(code: sqliteBusy))
-        case .diskFull: .unavailable(.transient(code: sqliteFull))
-        case .corrupt, .corruptRow, .corruptProjection: .unavailable(.transient(code: sqliteCorrupt))
-        case .fenced, .positionMoved, .schemaTooNew, .constraint, .projectionOrder: .unavailable(.transient(code: sqliteError))
+        case .io, .busy, .corruptProjection: .unavailable(.storeFailed(.transient))
+        case .diskFull: .unavailable(.storeFailed(.full))
+        case .corrupt, .schemaTooNew: .unavailable(.storeFailed(.fatal))
+        case .fenced: .unavailable(.storeFailed(.ownershipLost))
+        case .positionMoved, .corruptRow, .constraint, .projectionOrder: .unavailable(.storeFailed(.localFault))
         }
     }
-
-    /// `SQLITE_ERROR`.
-    private static let sqliteError: Int32 = 1
-    /// `SQLITE_BUSY`.
-    private static let sqliteBusy: Int32 = 5
-    /// `SQLITE_CORRUPT`.
-    private static let sqliteCorrupt: Int32 = 11
-    /// `SQLITE_FULL`.
-    private static let sqliteFull: Int32 = 13
 }
 
 /// How a rejected token is refreshed in this process.

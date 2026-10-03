@@ -42,8 +42,9 @@ package struct CredentialGeneration: Sendable, Hashable, Comparable, CustomStrin
 package enum CredentialRead: Sendable {
     /// A token with the generation it belongs to; requests carry the generation.
     case token(AccessToken, CredentialGeneration)
-    /// The sealing key is not available, so the sealed token cannot be read; requests wait for the next
-    /// credential change and never fail into a sign-in prompt (C56, C99).
+    /// The sealing key is not available, so the sealed token cannot be read, or the store holding it failed
+    /// (`Unavailability.storeFailed`, backbone 10.5); requests wait for the next credential change and never
+    /// fail into a sign-in prompt (C56, C99).
     case unavailable(Unavailability)
     /// No token can be attached because of the account's stage.
     case notSignedIn(SignedOutReason)

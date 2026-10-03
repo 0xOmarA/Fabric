@@ -38,8 +38,9 @@ final class GenerationBroadcast: Sendable {
     /// The position of a read that starts now, before it touches the store.
     func startRead() -> ReadOrder {
         state.withLock { table in
-            table.nextRead = table.nextRead.successor()
-            return table.nextRead
+            let started = table.lastRead.map { $0.successor() } ?? .first
+            table.lastRead = started
+            return started
         }
     }
 
@@ -89,8 +90,8 @@ private struct GenerationTable {
     var followers: [AccountKey: [Int: AsyncStream<CredentialGeneration>.Continuation]] = [:]
     /// The last follower number handed out.
     var nextFollower = 0
-    /// The position of the last read started.
-    var nextRead = ReadOrder.none
+    /// The position of the last read started; `nil` until the first read starts.
+    var lastRead: ReadOrder?
 }
 
 /// What one read of an account's credentials found, as the followers see it.
@@ -115,8 +116,8 @@ struct ReadOrder: Sendable, Comparable {
     /// The position; wrapping after 2^64 reads is not a concern for one process's lifetime.
     private let position: UInt64
 
-    /// Before any read.
-    static let none = ReadOrder(position: 0)
+    /// The position of the first read this process starts.
+    static let first = ReadOrder(position: 0)
 
     /// The position of the next read.
     func successor() -> ReadOrder {

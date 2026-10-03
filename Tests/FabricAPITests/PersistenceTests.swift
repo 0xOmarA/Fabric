@@ -66,6 +66,27 @@ struct PersistenceTests {
         #expect(fromOlder.mediaEndpointGeneration == .unknown)
     }
 
+    /// Every store failure class of an unavailable fact persists under its own name and decodes to the same
+    /// class, so a store failure is never written or read back as an OS status code.
+    @Test func storeFailureUnavailabilityKeepsItsClass() throws {
+        // Arrange
+        let reasons = StoreUnavailability.allCases.map { Unavailability.storeFailed($0) }
+        let documents = try reasons.map { reason in
+            ServerFacts(
+                versions: .unavailable(reason), capabilities: .confirmedAbsent, mediaConfig: .unknown(.notYetLoaded),
+                authMetadata: .unknown(.notYetLoaded), refreshedAt: try CommitSeq(1))
+        }
+
+        // Act
+        let persisted = try documents.map { try JSONDocument.parse($0.jsonValue().encoded()).root }
+        let names = try persisted.map { try $0["versions"]?.decode(String.self, at: "reason") }
+        let decoded = try persisted.map { try ServerFacts(json: $0) }
+
+        // Assert
+        #expect(names == ["storeFailed:transient", "storeFailed:full", "storeFailed:fatal", "storeFailed:ownershipLost", "storeFailed:localFault"])
+        #expect(decoded.map(\.versions) == reasons.map { Knowledge<SupportedVersions>.unavailable($0) })
+    }
+
     /// A persisted state of a fact this build does not know fails on the state key.
     @Test func unknownKnowledgeStateFailsOnItsKey() throws {
         // Arrange

@@ -105,6 +105,18 @@ enum KnowledgeJSON {
         case .interactionRequired: "interactionRequired"
         case .denied: "denied"
         case .transient(let code): "transient:\(code)"
+        case .storeFailed(let store): "storeFailed:\(name(of: store))"
+        }
+    }
+
+    /// The persisted name of a store failure class.
+    private static func name(of store: StoreUnavailability) -> String {
+        switch store {
+        case .transient: "transient"
+        case .full: "full"
+        case .fatal: "fatal"
+        case .ownershipLost: "ownershipLost"
+        case .localFault: "localFault"
         }
     }
 
@@ -115,6 +127,9 @@ enum KnowledgeJSON {
         case "interactionRequired": return .interactionRequired
         case "denied": return .denied
         default:
+            if let store = StoreUnavailability.allCases.first(where: { self.name(of: .storeFailed($0)) == name }) {
+                return .storeFailed(store)
+            }
             guard name.hasPrefix("transient:"), let code = Int32(name.dropFirst("transient:".count)) else {
                 throw JSONDecodingError(path: [.key("reason")], failure: .constraint(JSONConstraintViolation(rule: "knowledge.unavailability")))
             }
