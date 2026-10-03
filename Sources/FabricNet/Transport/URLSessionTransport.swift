@@ -26,6 +26,13 @@ package final class URLSessionTransport: HTTPTransport {
         api = SessionPair(configuration: Self.configuration(maximumConnections: 6, userAgent: userAgent))
     }
 
+    /// A session retains its delegate until it is invalidated, so the transport that owns the sessions ends
+    /// them when it goes away (Law 20): running tasks finish, nothing new starts.
+    deinit {
+        api.session.finishTasksAndInvalidate()
+        transfer.withLock { $0 }?.session.finishTasksAndInvalidate()
+    }
+
     /// Starts `request` on its session.
     package func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
         let pair = session(for: request.session)

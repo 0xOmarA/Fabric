@@ -115,6 +115,47 @@ struct FactsAndTransferIntegrationTests {
         }
     }
 
+    /// A `/sync` body above 4 MiB is collected in `staging/spill/sync.json` of the account (backbone 2.1, DC 6.3
+    /// step 3): the answer's body reads from that file byte for byte as the server's proxy sent it, and no
+    /// partial file is left behind; a small body stays in memory.
+    @Test(.timeLimit(.minutes(1)))
+    func largeSyncBodySpillsToTheAccountSpillFile() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "fabric-spill-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try await NetFixture.with(variant: InstanceVariant(suite: "net-spill"), spill: .accounts(FabricPaths(root: root))) { fixture in
+            // Arrange
+            let padding = String(repeating: "y", count: 5 * 1_024 * 1_024)
+            let small = await netOutcome { () throws(NetworkFailure) in
+                try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
+            }
+            try await fixture.proxy.addRule(
+                ProxyMatch(path: "^/_matrix/client/v3/sync$"),
+                .replace(ReplacementResponse(status: 200, body: .json(["next_batch": "s-large", "fabric_padding": .string(padding)])), forward: .after),
+                times: 1)
+            let files = FabricPaths(root: root).account(fixture.account)
+
+            // Act
+            let large = await netOutcome { () throws(NetworkFailure) in
+                try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
+            }
+
+            // Assert
+            guard case .success(let smallAnswer) = small, case .success(let largeAnswer) = large else {
+                Issue.record("a sync failed: \(String(describing: small.networkFailure)) \(String(describing: large.networkFailure))")
+                return
+            }
+            guard case .memory = smallAnswer.value.body, case .source(let source) = largeAnswer.value.body else {
+                Issue.record("bodies were not collected where expected")
+                return
+            }
+            let spilled = try Data(contentsOf: files.spillFile(.sync))
+            #expect(source.byteCount == spilled.count)
+            #expect(spilled.count > 5 * 1_024 * 1_024)
+            #expect(String(decoding: spilled, as: UTF8.self).contains(#""next_batch":"s-large""#))
+            #expect(!FileManager.default.fileExists(atPath: files.partialSpillFile(.sync).path(percentEncoded: false)))
+        }
+        try? FileManager.default.removeItem(at: root)
+    }
+
     /// The first progress value that reaches `total`.
     static func last(of stream: AsyncStream<TransferProgress>, reaching total: Int64) async -> TransferProgress? {
         for await progress in stream where progress.completedBytes >= total {

@@ -31,7 +31,7 @@ struct NetFixture: Sendable {
     /// Runs `body` against a fresh server, proxy and coordinator, and tears everything down afterwards.
     static func with<Result: Sendable>(
         variant: InstanceVariant = InstanceVariant(suite: "net"), proxyClock: ProxyClock = .real,
-        body: @Sendable (NetFixture) async throws -> Result
+        spill: SpillLocation = .memoryOnly, body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
@@ -50,7 +50,7 @@ struct NetFixture: Sendable {
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: account, homeserver: homeserver),
                 credentials: StaticToken(token: AccessToken(alice.accessToken)),
-                transport: URLSessionTransport(appVersion: "test"), time: clocks.timeSource, spill: .memoryOnly))
+                transport: URLSessionTransport(appVersion: "test"), time: clocks.timeSource, spill: spill))
         let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
         let fixture = NetFixture(
             instance: instance, proxy: proxy, alice: alice, clocks: clocks, coordinator: coordinator, account: account,
