@@ -46,14 +46,14 @@ package struct WALCheckpointer: Sendable {
         guard let row = rows.first else {
             return .deferred
         }
-        return row.busy == 0 ? .truncated(framesCheckpointed: row.checkpointed) : .deferred
+        return row.busy == 0 ? .truncated : .deferred
     }
 }
 
 /// What a `TRUNCATE` checkpoint achieved.
 package enum CheckpointOutcome: Sendable, Equatable {
     /// Every frame was copied into the database and the WAL was truncated to zero bytes.
-    case truncated(framesCheckpointed: Int64)
+    case truncated
     /// A reader (in any process) holds the WAL; nothing was waited for, the next compaction retries.
     case deferred
 }
@@ -62,13 +62,10 @@ package enum CheckpointOutcome: Sendable, Equatable {
 private struct CheckpointRow: SQLRowDecodable, Sendable {
     /// 1 when the checkpoint could not complete.
     let busy: Int64
-    /// Frames copied into the database.
-    let checkpointed: Int64
 
-    /// Decodes `busy, log, checkpointed`.
+    /// Decodes `busy`; the frame counts are not used (TRUNCATE reports them as zero once the log is reset).
     init(row: borrowing RowCursor) throws(StoreFailure) {
         busy = try row.int64(0)
-        checkpointed = try row.int64(2)
     }
 }
 

@@ -40,20 +40,18 @@ package actor FencedWriter {
         store: StoreLocation, lease: consuming OwnershipLease, registry: ProjectionRegistry,
         sealing: any SealingKeyProvider, feed: ChangeFeed
     ) throws(StoreFailure) {
-        let generation = lease.generation
-        let role = lease.role
         guard lease.store == store else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the lease covers another store"))
         }
         self.store = store
-        self.generation = generation
+        generation = lease.generation
+        connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(lease.role))
+            .open(store.paths.store, as: .writer, mode: .existingOnly)
         self.lease = lease
         self.registry = registry
         self.sealing = sealing
         self.feed = feed
         queue = StoreQueue(label: "app.fabric.store.writer")
-        connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(role))
-            .open(store.paths.store, as: .writer, mode: .existingOnly)
     }
 
     /// BEGIN IMMEDIATE, fence check, body, projections by stage, commit_seq + 1, COMMIT, publish.

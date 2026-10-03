@@ -1,0 +1,120 @@
+import FabricCore
+import FabricStore
+import Foundation
+import Testing
+
+/// The change feed and the cross-process watcher (backbone 2.5, 3.5; C14).
+struct ChangeFeedTests {
+    @Test func burstOfCommitsIsDrainedAtOnceAfterOneWakeup() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let feed = ChangeFeed()
+        let subscription = feed.subscribe([.timeline])
+        let writer = try await fixture.writer(feed: feed)
+        for index in 0..<300 {
+            try await writer.insertProbe(label: "burst \(index)")
+        }
+        var wakeups = subscription.wakeups.makeAsyncIterator()
+
+        // Act
+        let woke: Void? = await wakeups.next()
+        let drained = subscription.drain()
+        let second = subscription.drain()
+
+        // Assert
+        #expect(woke != nil)
+        #expect(drained.map(\.commitSeq.value) == Array(1...300))
+        #expect(second == [])
+    }
+
+    @Test func subscriberReceivesOnlyRecordsOfItsInterest() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let feed = ChangeFeed()
+        let timeline = feed.subscribe([.timeline])
+        let trust = feed.subscribe([.trust])
+        let writer = try await fixture.writer(feed: feed)
+
+        // Act
+        let record = try await writer.insertProbe(label: "timeline only")
+
+        // Assert
+        #expect(timeline.drain() == [record])
+        #expect(trust.drain() == [])
+    }
+
+    @Test func releasedSubscriptionLeavesTheFeed() {
+        // Arrange
+        let feed = ChangeFeed()
+        var subscription: ChangeSubscription? = feed.subscribe([.summary])
+        let before = feed.subscriberCount
+
+        // Act
+        subscription = nil
+
+        // Assert
+        #expect(before == 1)
+        #expect(subscription == nil)
+        #expect(feed.subscriberCount == 0)
+    }
+
+    /// C14 storage part: a process that only reads sees another writer's commit as a version change and a
+    /// coarse record, never as stale data.
+    @Test func watcherPublishesACoarseRecordWhenAnotherConnectionCommits() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let readers = try fixture.readers()
+        let writer = try await fixture.writer()
+        let baseline = try await readers.read { _ in () }.version
+        let readerFeed = ChangeFeed()
+        let subscription = readerFeed.subscribe([.summary])
+        let watcher = CrossProcessCommitWatcher(
+            readers: readers, feed: readerFeed, signals: SilentSignals(), account: fixture.account,
+            clock: ContinuousClock(), baseline: baseline)
+        let unchanged = try await watcher.check()
+        let written = try await writer.insertProbe(label: "from the owner")
+
+        // Act
+        let changed = try await watcher.check()
+
+        // Assert
+        #expect(unchanged == .unchanged(baseline))
+        guard case .published(let record) = changed else {
+            Issue.record("no coarse record was published")
+            return
+        }
+        #expect(record.version == written.version)
+        #expect(record.origin == .otherProcess)
+        #expect(record.changes == .everything)
+        #expect(subscription.drain() == [record])
+    }
+
+    @Test func readerSnapshotShowsTheVersionOfTheLatestCommit() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let readers = try fixture.readers()
+        let writer = try await fixture.writer()
+        let first = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }
+
+        // Act
+        let record = try await writer.insertProbe(label: "new")
+        let second = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }
+
+        // Assert
+        #expect(first.value == [])
+        #expect(first.version == StoreVersion(generation: try OwnershipGeneration(1), commitSeq: try CommitSeq(0)))
+        #expect(second.value == ["new"])
+        #expect(second.version == record.version)
+    }
+}
+
+/// Process signals that never arrive.
+private struct SilentSignals: ProcessSignals {
+    /// Drops the signal.
+    func post(_ signal: ProcessSignal) {}
+
+    /// A stream that finishes at once.
+    func incoming() -> AsyncStream<ProcessSignal> {
+        AsyncStream { $0.finish() }
+    }
+}

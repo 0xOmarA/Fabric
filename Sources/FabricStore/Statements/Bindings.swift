@@ -31,6 +31,7 @@ package struct Parameters<each Value: SQLBindable>: SQLBindable {
     }
 }
 
+/// `Int64` binds directly, so statements take it without a conversion at the call site.
 extension Int64: SQLBindable {
     /// Binds the integer.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -38,6 +39,7 @@ extension Int64: SQLBindable {
     }
 }
 
+/// `Int` binds directly, so statements take it without a conversion at the call site.
 extension Int: SQLBindable {
     /// Binds the integer as 64 bits.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -45,6 +47,7 @@ extension Int: SQLBindable {
     }
 }
 
+/// `Double` binds directly, so statements take it without a conversion at the call site.
 extension Double: SQLBindable {
     /// Binds the double.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -52,6 +55,7 @@ extension Double: SQLBindable {
     }
 }
 
+/// `String` binds directly, so statements take it without a conversion at the call site.
 extension String: SQLBindable {
     /// Binds the text.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -59,6 +63,7 @@ extension String: SQLBindable {
     }
 }
 
+/// `[UInt8]` binds directly as a blob, so statements take bytes without a conversion at the call site.
 extension Array: SQLBindable where Element == UInt8 {
     /// Binds the bytes as a blob.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -66,6 +71,7 @@ extension Array: SQLBindable where Element == UInt8 {
     }
 }
 
+/// An `Optional` of a bindable value binds the value or `NULL`, for columns whose absence is certain.
 extension Optional: SQLBindable where Wrapped: SQLBindable {
     /// Binds the wrapped value, or `NULL` for a column whose absence is certain.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -76,6 +82,7 @@ extension Optional: SQLBindable where Wrapped: SQLBindable {
     }
 }
 
+/// `CommitSeq` binds directly, so statements take it without a conversion at the call site.
 extension CommitSeq: SQLBindable {
     /// Binds the counter.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -83,6 +90,7 @@ extension CommitSeq: SQLBindable {
     }
 }
 
+/// `OwnershipGeneration` binds directly, so statements take it without a conversion at the call site.
 extension OwnershipGeneration: SQLBindable {
     /// Binds the generation.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -90,6 +98,7 @@ extension OwnershipGeneration: SQLBindable {
     }
 }
 
+/// `BuildNumber` binds directly, so statements take it without a conversion at the call site.
 extension BuildNumber: SQLBindable {
     /// Binds the build number.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -97,6 +106,7 @@ extension BuildNumber: SQLBindable {
     }
 }
 
+/// `TraceID` binds directly, so statements take it without a conversion at the call site.
 extension TraceID: SQLBindable {
     /// Binds the 16 bytes.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -104,6 +114,7 @@ extension TraceID: SQLBindable {
     }
 }
 
+/// `RoomId` binds directly, so statements take it without a conversion at the call site.
 extension RoomId: SQLBindable {
     /// Binds the identifier's exact bytes as text.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -111,6 +122,7 @@ extension RoomId: SQLBindable {
     }
 }
 
+/// `UserId` binds directly, so statements take it without a conversion at the call site.
 extension UserId: SQLBindable {
     /// Binds the identifier's exact bytes as text.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -118,6 +130,7 @@ extension UserId: SQLBindable {
     }
 }
 
+/// `EventId` binds directly, so statements take it without a conversion at the call site.
 extension EventId: SQLBindable {
     /// Binds the identifier's exact bytes as text.
     package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {

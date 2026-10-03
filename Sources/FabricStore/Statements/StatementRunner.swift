@@ -77,6 +77,7 @@ enum StatementRunner {
     }
 }
 
+/// A one-column row decodes to `Int64`, for queries that select a single value.
 extension Int64: SQLRowDecodable {
     /// The integer in the first column.
     package init(row: borrowing RowCursor) throws(StoreFailure) {
@@ -84,6 +85,7 @@ extension Int64: SQLRowDecodable {
     }
 }
 
+/// A one-column row decodes to `String`, for queries that select a single value.
 extension String: SQLRowDecodable {
     /// The text in the first column.
     package init(row: borrowing RowCursor) throws(StoreFailure) {
@@ -91,6 +93,7 @@ extension String: SQLRowDecodable {
     }
 }
 
+/// A one-column row decodes to `[UInt8]`, for queries that select a single blob.
 extension Array: SQLRowDecodable where Element == UInt8 {
     /// The bytes in the first column.
     package init(row: borrowing RowCursor) throws(StoreFailure) {

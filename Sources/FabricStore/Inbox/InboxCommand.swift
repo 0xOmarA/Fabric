@@ -149,6 +149,11 @@ package struct InboxSequence: Sendable, Hashable, Comparable {
     /// The sequence number.
     package let value: Int64
 
+    /// A position.
+    package init(value: Int64) {
+        self.value = value
+    }
+
     /// Orders by arrival.
     package static func < (lhs: InboxSequence, rhs: InboxSequence) -> Bool { lhs.value < rhs.value }
 }

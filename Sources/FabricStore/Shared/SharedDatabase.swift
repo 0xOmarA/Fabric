@@ -40,7 +40,9 @@ package actor SharedDatabase {
     ) async throws(StoreFailure) -> SharedDatabaseOpening {
         let result = await DedicatedThread.run {
             Result { () throws(StoreFailure) in
-                try SharedDatabase(url, kind: kind, modules: modules, profile: profile, sealing: sealing, build: build)
+                SharedDatabase(
+                    url, kind: kind, sealing: sealing,
+                    prepared: try prepare(url, kind: kind, modules: modules, profile: profile, build: build))
             }
         }
         let database = try result.get()
@@ -50,12 +52,8 @@ package actor SharedDatabase {
         }
     }
 
-    /// Integrity, creation, catalog check and pending additive steps; blocks the calling thread.
-    private init(
-        _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile, sealing: DatabaseSealing,
-        build: BuildNumber
-    ) throws(StoreFailure) {
-        let prepared = try Self.prepare(url, kind: kind, modules: modules, profile: profile, build: build)
+    /// Wraps a database prepared on the opening thread.
+    private init(_ url: URL, kind: StoreFileKind, sealing: DatabaseSealing, prepared: PreparedDatabase) {
         self.url = url
         self.kind = kind
         self.sealing = sealing

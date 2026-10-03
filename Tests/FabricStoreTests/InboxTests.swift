@@ -1,0 +1,151 @@
+import FabricCore
+import FabricStore
+import Foundation
+import Testing
+
+/// The command inbox (backbone 3.8, 4.2; attacks R2-INTEGRITY-08, R1-IC-09).
+struct InboxTests {
+    /// The inbox never refuses an older writer: a newer build has stepped the inbox to version 2 and written a
+    /// command of payload version 3; an older build that knows only version 1 still appends its command of
+    /// payload version 1, and reads both rows back in order with their kinds and payload versions intact.
+    @Test func inboxAcceptsRowOfNewerPayloadVersionFromOlderWriterBuild() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let paths = fixture.store.paths
+        let newerModules = try SchemaModuleSet([InboxModuleV2.self])
+        let newerCommand = try InboxFixtures.command(kind: "sync.sendRoomEvent", version: 3, lane: .serial("room:!r:example.org"))
+        let olderCommand = try InboxFixtures.command(kind: "sync.sendRoomEvent", version: 1, lane: .serial("room:!r:example.org"), origin: .agent)
+        let newer = try await InboxWriter.open(paths, profile: .app, sealing: fixture.keys, modules: newerModules, build: Builds.newer)
+        let newerAppend = try await newer.append(newerCommand)
+        let older = try await InboxWriter.open(paths, profile: .agent, sealing: fixture.keys, modules: .inbox, build: Builds.older)
+
+        // Act
+        let olderAppend = try await older.append(olderCommand)
+        let seenByOlder = try await older.entries(limit: 10)
+
+        // Assert
+        #expect(older.database.access == .writable)
+        #expect(newerAppend == .appended(InboxSequence(value: 1)))
+        #expect(olderAppend == .appended(InboxSequence(value: 2)))
+        let rows = seenByOlder.compactMap { entry -> InboxRow? in
+            guard case .readable(let row) = entry else { return nil }
+            return row
+        }
+        #expect(rows.map(\.id) == [newerCommand.id, olderCommand.id])
+        #expect(rows.map(\.payloadVersion.value) == [3, 1])
+        #expect(rows.map(\.origin) == [.role(.app), .role(.agent)])
+        #expect(rows.map(\.envelope) == [newerCommand.envelope, olderCommand.envelope])
+    }
+
+    /// The stamp of backbone 3.8: a build that raises the inbox's writer floor fails here.
+    @Test func inboxPinsItsWriterFloorAtEveryBuild() {
+        // Arrange
+        let module = InboxModule.self
+
+        // Act
+        let floors = [module.minWriterBuild, module.minReaderBuild]
+
+        // Assert
+        #expect(floors == [.anyBuild, .anyBuild])
+    }
+
+    @Test func appendingTheSameCommandTwiceWritesOneRow() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let inbox = try await InboxWriter.open(fixture.store.paths, profile: .app, sealing: fixture.keys, modules: .inbox)
+        let command = try InboxFixtures.command(kind: "sync.markRead", version: 1)
+
+        // Act
+        let first = try await inbox.append(command)
+        let second = try await inbox.append(command)
+
+        // Assert
+        #expect(first == .appended(InboxSequence(value: 1)))
+        #expect(second == .alreadyPresent)
+        #expect(try await inbox.entries(limit: 10).count == 1)
+    }
+
+    @Test func deletingImportedCommandsLeavesTheRestInOrder() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let inbox = try await InboxWriter.open(fixture.store.paths, profile: .app, sealing: fixture.keys, modules: .inbox)
+        let commands = try (1...4).map { try InboxFixtures.command(kind: "sync.kind\($0)", version: 1) }
+        for command in commands {
+            _ = try await inbox.append(command)
+        }
+
+        // Act
+        try await inbox.deleteImported([commands[0].id, commands[2].id])
+        let remaining = try await inbox.entries(limit: 10)
+
+        // Assert
+        #expect(remaining.map(Self.kind) == ["sync.kind2", "sync.kind4"])
+    }
+
+    @Test func envelopeSealedUnderAnotherKeyReadsAsUnreadableNeverAbsent() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let inbox = try await InboxWriter.open(fixture.store.paths, profile: .app, sealing: fixture.keys, modules: .inbox)
+        let command = try InboxFixtures.command(kind: "sync.markRead", version: 1)
+        _ = try await inbox.append(command)
+        let otherKeys = OtherKeys()
+        let reader = try await InboxWriter.open(fixture.store.paths, profile: .app, sealing: otherKeys, modules: .inbox)
+
+        // Act
+        let entries = try await reader.entries(limit: 10)
+
+        // Assert
+        #expect(entries == [.unreadable(InboxSequence(value: 1), command.id, RowLocation(module: .inbox, column: "command.payload", defect: .sealedAuthenticationFailed))])
+    }
+
+    @Test func unavailableKeyFailsTheAppendAndWritesNothing() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let inbox = try await InboxWriter.open(fixture.store.paths, profile: .app, sealing: fixture.keys, modules: .inbox)
+        fixture.keys.makeUnavailable(.locked)
+
+        // Act
+        let failure = await #expect(throws: StoreFailure.self) {
+            _ = try await inbox.append(try InboxFixtures.command(kind: "sync.markRead", version: 1))
+        }
+
+        // Assert
+        #expect(failure == .sealingKeyUnavailable(.locked))
+        #expect(try await inbox.database.read { txn throws(StoreFailure) in try txn.query(InboxCount.rows, NoBindings()) } == [0])
+    }
+
+    /// The kind of a readable entry, or a marker for an unreadable one.
+    private static func kind(_ entry: InboxEntry) -> String {
+        switch entry {
+        case .readable(let row): row.kind.rawValue
+        case .unreadable: "unreadable"
+        }
+    }
+}
+
+/// Counts inbox rows.
+private enum InboxCount: StoreQuery {
+    /// Every row.
+    case rows
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM command" }
+    /// The inbox module.
+    var module: SchemaModuleID { .inbox }
+}
+
+/// A key source holding a different key than the fixture's.
+private struct OtherKeys: SealingKeyProvider {
+    /// A constant key unlike the fixture's.
+    func currentSealingKey() -> SealingKeyRead {
+        guard let key = try? SealingKey(SecretBytes(Array(repeating: 0x42, count: 32))) else {
+            return .unavailable(.denied)
+        }
+        return .available(key)
+    }
+}
