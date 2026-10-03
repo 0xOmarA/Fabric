@@ -1,0 +1,103 @@
+internal import CoreGraphics
+internal import CoreText
+
+/// The Core Text calls that take out-pointers, buffers or C callbacks: the one unsafe island of FabricTextLayout
+/// (BB 1.6, lint L2).
+///
+/// Everything else in the target uses Core Text's value-returning functions, which strict memory safety accepts.
+/// Each function here wraps one pointer-based call, returns Swift values, and keeps every pointer inside its own
+/// scope, so no caller ever holds one.
+enum CoreTextBridge {
+    /// The typographic metrics of a line: `CTLineGetTypographicBounds` reports ascent, descent and leading
+    /// through out-pointers.
+    static func metrics(of line: CTLine) -> LineMetrics {
+        var ascent = CGFloat.zero
+        var descent = CGFloat.zero
+        var leading = CGFloat.zero
+        let width = unsafe CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+        return LineMetrics(ascent: Double(ascent), descent: Double(descent), leading: Double(leading), width: Double(width))
+    }
+
+    /// The string index, horizontal position and advance of every glyph of a run, read through the buffer
+    /// functions `CTRunGetStringIndices`, `CTRunGetPositions` and `CTRunGetAdvances`.
+    ///
+    /// Positions are relative to the line's origin. Span and selection geometry are built from these, so a
+    /// span inside a right-to-left run or across a ligature gets the glyphs it really covers.
+    static func glyphExtents(of run: CTRun) -> [GlyphExtent] {
+        let count = CTRunGetGlyphCount(run)
+        guard count > 0 else {
+            return []
+        }
+        let all = CFRange(location: 0, length: 0)
+        var indices = [CFIndex](repeating: 0, count: count)
+        var positions = [CGPoint](repeating: .zero, count: count)
+        var advances = [CGSize](repeating: .zero, count: count)
+        unsafe CTRunGetStringIndices(run, all, &indices)
+        unsafe CTRunGetPositions(run, all, &positions)
+        unsafe CTRunGetAdvances(run, all, &advances)
+        return zip(indices, zip(positions, advances)).map { index, geometry in
+            GlyphExtent(stringIndex: index, x: Double(geometry.0.x), advance: Double(geometry.1.width))
+        }
+    }
+
+    /// A paragraph style with an explicit base writing direction and, when `tabStops` is not empty, tab stops
+    /// aligned to the writing direction at those positions; `CTParagraphStyleCreate` reads its settings through
+    /// raw value pointers.
+    ///
+    /// The direction is explicit rather than natural so the bidi algorithm and the alignment the typesetter
+    /// applies agree on it (`TextDirection.strongDirection(of:)`).
+    static func paragraphStyle(direction: TextDirection, tabStops: [Double]) -> CTParagraphStyle {
+        var writingDirection: CTWritingDirection =
+            switch direction {
+            case .leftToRight: .leftToRight
+            case .rightToLeft: .rightToLeft
+            }
+        var tabs = tabStops.map { CTTextTabCreate(.natural, $0, nil) } as CFArray
+        return withUnsafeBytes(of: &writingDirection) { directionBytes in
+            withUnsafeBytes(of: &tabs) { tabBytes in
+                guard let directionValue = directionBytes.baseAddress, let tabValue = tabBytes.baseAddress else {
+                    return CTParagraphStyleCreate(nil, 0)
+                }
+                let directionSetting = unsafe CTParagraphStyleSetting(
+                    spec: .baseWritingDirection, valueSize: directionBytes.count, value: directionValue)
+                let tabSetting = unsafe CTParagraphStyleSetting(spec: .tabStops, valueSize: tabBytes.count, value: tabValue)
+                let settings = unsafe tabStops.isEmpty ? [directionSetting] : [directionSetting, tabSetting]
+                return unsafe CTParagraphStyleCreate(settings, settings.count)
+            }
+        }
+    }
+
+    /// A run delegate that reserves `size` for an inline object (a custom emoji image) sitting on the baseline.
+    ///
+    /// Core Text asks for the object's metrics through C callbacks that receive an opaque reference; the reference
+    /// is a retained `ReservedExtent`, released by the delegate's own deallocation callback. `nil` only when Core
+    /// Text refuses to create a delegate, in which case the object character is measured as an ordinary glyph.
+    static func runDelegate(reserving size: LayoutSize) -> CTRunDelegate? {
+        var callbacks = unsafe CTRunDelegateCallbacks(
+            version: kCTRunDelegateVersion1,
+            dealloc: { reference in unsafe Unmanaged<ReservedExtent>.fromOpaque(reference).release() },
+            getAscent: { reference in unsafe CGFloat(Unmanaged<ReservedExtent>.fromOpaque(reference).takeUnretainedValue().height) },
+            getDescent: { _ in CGFloat.zero },
+            getWidth: { reference in unsafe CGFloat(Unmanaged<ReservedExtent>.fromOpaque(reference).takeUnretainedValue().width) })
+        let reference = unsafe Unmanaged.passRetained(ReservedExtent(width: size.width, height: size.height)).toOpaque()
+        guard let delegate = unsafe CTRunDelegateCreate(&callbacks, reference) else {
+            unsafe Unmanaged<ReservedExtent>.fromOpaque(reference).release()
+            return nil
+        }
+        return delegate
+    }
+}
+
+/// The extent a run delegate reports, kept alive by the delegate's reference until Core Text releases it.
+private final class ReservedExtent {
+    /// Width in points.
+    let width: Double
+    /// Height above the baseline in points.
+    let height: Double
+
+    /// An extent of `width` by `height`.
+    init(width: Double, height: Double) {
+        self.width = width
+        self.height = height
+    }
+}

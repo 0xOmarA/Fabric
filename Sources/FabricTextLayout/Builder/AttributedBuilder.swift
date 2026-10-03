@@ -1,0 +1,279 @@
+internal import FabricCore
+internal import FabricRichText
+
+/// Turns a `RichDocument` into the built text a layout is made from (ES 1.7.8: `AttributedBuilder` builds the
+/// attributed string inside the layout functions, so it never crosses isolation).
+///
+/// Blocks become paragraphs with indents, quote bars and spacing; inlines become attribute runs and spans. The
+/// walk is total: every document, however deep or odd, yields some text (C97). It is the only part of the target
+/// that reads user text (lint L5).
+enum AttributedBuilder {
+    /// The built text of `request`'s document.
+    static func content(for request: LayoutRequest) -> BuiltContent {
+        var writer = DocumentWriter(request: request)
+        writer.write(request.document)
+        return writer.finish()
+    }
+}
+
+/// The state of one document walk: the output so far and the running spoiler and `details` counters.
+struct DocumentWriter {
+    /// Sizes and colours.
+    let metrics: StyleMetrics
+    /// Pill names.
+    let names: any MentionNameLookup
+    /// Which `details` blocks are open.
+    let details: DetailsDisclosure
+    /// The text so far.
+    var output = TextAccumulator()
+    /// Spoilers met so far, which numbers the next one.
+    var spoilerCount = 0
+    /// `details` blocks met so far, which numbers the next one.
+    var detailsCount = 0
+
+    /// A writer for `request`.
+    init(request: LayoutRequest) {
+        metrics = StyleMetrics(sheet: request.style)
+        names = request.names
+        details = request.details
+    }
+
+    /// Writes the whole document: an emoji-only message as one large paragraph in the emoji font, anything else
+    /// block by block.
+    mutating func write(_ document: RichDocument) {
+        switch EmojiClassifier.classify(document) {
+        case .emojiOnly:
+            let font = FontKey(family: .emoji, weight: .regular, slant: .upright, size: metrics.largeEmojiSize)
+            let attributes = TextAttributes.plain(font)
+            output.append(VisibleText.of(document), attributes)
+            output.closeParagraph(BlockContext.root(metrics).format(.text), separatorAttributes: attributes)
+        case .mixed:
+            blocks(document.blocks, in: .root(metrics))
+        }
+    }
+
+    /// The finished content.
+    func finish() -> BuiltContent {
+        output.finish()
+    }
+
+    /// The body text attributes.
+    var bodyAttributes: TextAttributes {
+        .plain(FontKey(family: .text, weight: .regular, slant: .upright, size: metrics.base))
+    }
+
+    /// Writes blocks in `context`; each block after the first of a sequence gets the block spacing.
+    mutating func blocks(_ blocks: [RichBlock], in context: BlockContext) {
+        for (position, block) in blocks.enumerated() {
+            self.block(block, in: position == 0 ? context : context.spaced(metrics.blockSpacing))
+        }
+    }
+
+    /// Writes one block.
+    mutating func block(_ block: RichBlock, in context: BlockContext) {
+        switch block {
+        case .paragraph(let content):
+            inlines(content, bodyAttributes)
+            close(context.format(.text))
+        case .heading(let level, let content):
+            let font = FontKey(family: .text, weight: .bold, slant: .upright, size: metrics.headingSize(level))
+            inlines(content, .plain(font))
+            close(context.format(.text))
+        case .quote(let inner):
+            blocks(inner, in: context.quoted(metrics))
+        case .codeBlock(_, let code):
+            codeParagraph(code.revealForDisplay(), in: context)
+        case .maths(let source, _):
+            codeParagraph(source.revealForDisplay(), in: context)
+        case .list(let style, let items):
+            list(style, items: items, in: context)
+        case .table(let table):
+            self.table(table, in: context)
+        case .details(let summary, let body):
+            self.details(summary: summary, body: body, in: context)
+        case .rule:
+            output.closeParagraph(context.format(.rule), separatorAttributes: bodyAttributes)
+        }
+    }
+
+    /// Closes the open paragraph with `format`, separated by a body-font separator.
+    mutating func close(_ format: ParagraphFormat) {
+        output.closeParagraph(format, separatorAttributes: bodyAttributes)
+    }
+
+    /// Writes a code or maths block as one monospace paragraph whose line breaks are hard line breaks, so the
+    /// block keeps one background and the typesetter treats it as one unit.
+    private mutating func codeParagraph(_ code: String, in context: BlockContext) {
+        let normalized = code.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
+        let trimmed = normalized.hasSuffix("\n") ? String(normalized.dropLast()) : normalized
+        let font = FontKey(family: .monospace, weight: .regular, slant: .upright, size: metrics.base)
+        output.append(trimmed.replacing("\n", with: "\u{2028}"), .plain(font))
+        close(context.format(.code))
+    }
+
+    /// Writes a list: each item's first paragraph starts with its marker and a tab, and everything else of the
+    /// item is indented to the text after the marker.
+    private mutating func list(_ style: ListStyle, items: [[RichBlock]], in context: BlockContext) {
+        let nested = context.listed(metrics)
+        for (offset, item) in items.enumerated() {
+            let itemContext = offset == 0 ? context : context.spaced(metrics.itemSpacing)
+            let marker: String =
+                switch style {
+                case .bulleted: metrics.bullet(depth: nested.listDepth)
+                case .numbered(let start): "\(start.number(at: offset))."
+                }
+            output.append(marker + "\t", bodyAttributes)
+            let format = itemContext.listItemFormat(contentIndent: nested.indent)
+            switch item.first {
+            case .paragraph(let content):
+                inlines(content, bodyAttributes)
+                close(format)
+                blocks(Array(item.dropFirst()), in: nested.spaced(metrics.blockSpacing))
+            case .some, .none:
+                close(format)
+                blocks(item, in: nested.spaced(metrics.blockSpacing))
+            }
+        }
+    }
+
+    /// Writes a table: an italic caption, then one paragraph per row with its cells separated by tabs and the
+    /// header cells in bold. Cell blocks are flattened into one line of inline content.
+    private mutating func table(_ table: RichTable, in context: BlockContext) {
+        if case .present(let caption) = table.caption {
+            let font = FontKey(family: .text, weight: .regular, slant: .italic, size: metrics.base)
+            inlines(caption, .plain(font))
+            close(context.format(.text))
+        }
+        let rows = table.header + table.body
+        let columns = max(rows.map(\.cells.count).max() ?? 1, 1)
+        for (offset, row) in rows.enumerated() {
+            let rowContext = offset == 0 ? context : context.spaced(metrics.itemSpacing)
+            for (position, cell) in row.cells.enumerated() {
+                if position > 0 {
+                    output.append("\t", bodyAttributes)
+                }
+                let weight: FontWeight =
+                    switch cell.role {
+                    case .header: .bold
+                    case .data: .regular
+                    }
+                inlines(Self.flattened(cell.content), .plain(FontKey(family: .text, weight: weight, slant: .upright, size: metrics.base)))
+            }
+            close(rowContext.format(.tableRow(columns: columns)))
+        }
+    }
+
+    /// Writes a `details` block: a disclosure marker and the summary as one region, then the body indented when
+    /// the block is open. A closed body is still counted, so the identifiers of later spoilers and blocks do not
+    /// change when this one opens.
+    private mutating func details(summary: [RichInline], body: [RichBlock], in context: BlockContext) {
+        let id = DetailsID(ordinal: detailsCount)
+        detailsCount += 1
+        let state = details.state(of: id)
+        let start = output.markStart()
+        output.append(metrics.disclosureMarker(state), bodyAttributes)
+        inlines(summary, bodyAttributes)
+        output.addSpan(.disclosure(id), from: start)
+        close(context.format(.text))
+        switch state {
+        case .expanded:
+            blocks(body, in: context.indented(metrics.quoteStep).spaced(metrics.itemSpacing))
+        case .collapsed:
+            let skipped = SkippedCounts.of(body)
+            spoilerCount += skipped.spoilers
+            detailsCount += skipped.details
+        }
+    }
+
+    /// Block content as one line of inlines, blocks separated by spaces: what a table cell shows.
+    private static func flattened(_ blocks: [RichBlock]) -> [RichInline] {
+        let parts = blocks.map { block -> [RichInline] in
+            switch block {
+            case .paragraph(let content), .heading(_, let content): content
+            case .quote(let inner): flattened(inner)
+            case .codeBlock(_, let code), .maths(let code, _): [.styled(.code, [.text(code)])]
+            case .list(_, let items): flattened(items.flatMap { $0 })
+            case .table(let table): flattened((table.header + table.body).flatMap(\.cells).flatMap(\.content))
+            case .details(let summary, let body): summary + [.text(" ")] + flattened(body)
+            case .rule: []
+            }
+        }
+        return parts.filter { !$0.isEmpty }.enumerated().flatMap { offset, part in
+            offset == 0 ? part : [.text(" ")] + part
+        }
+    }
+}
+
+/// Plain attributes for a font: context colour, no underline, on the baseline, glyphs.
+extension TextAttributes {
+    /// Plain text in `font`.
+    static func plain(_ font: FontKey) -> TextAttributes {
+        TextAttributes(font: font, color: .context, underline: .none, baseline: .none, content: .glyphs)
+    }
+}
+
+/// The spoilers and `details` blocks inside content that is not written (a closed `details` body).
+private struct SkippedCounts {
+    /// Spoilers.
+    var spoilers = 0
+    /// `details` blocks.
+    var details = 0
+
+    /// The counts inside `blocks`, in the order the writer would have met them.
+    static func of(_ blocks: [RichBlock]) -> SkippedCounts {
+        var counts = SkippedCounts()
+        counts.add(blocks)
+        return counts
+    }
+
+    /// Adds the counts of blocks. Table cells are flattened by the writer, so a `details` inside one is not a
+    /// block there and is not counted here either.
+    private mutating func add(_ blocks: [RichBlock]) {
+        for block in blocks {
+            switch block {
+            case .paragraph(let content), .heading(_, let content): add(content)
+            case .quote(let inner): add(inner)
+            case .list(_, let items): items.forEach { add($0) }
+            case .table(let table):
+                if case .present(let caption) = table.caption {
+                    add(caption)
+                }
+                (table.header + table.body).flatMap(\.cells).forEach { addFlattened($0.content) }
+            case .details(let summary, let body):
+                details += 1
+                add(summary)
+                add(body)
+            case .codeBlock, .maths, .rule: break
+            }
+        }
+    }
+
+    /// Adds the counts of blocks the writer flattens into inlines, where `details` is just text.
+    private mutating func addFlattened(_ blocks: [RichBlock]) {
+        for block in blocks {
+            switch block {
+            case .paragraph(let content), .heading(_, let content): add(content)
+            case .quote(let inner): addFlattened(inner)
+            case .list(_, let items): items.forEach { addFlattened($0) }
+            case .table(let table): (table.header + table.body).flatMap(\.cells).forEach { addFlattened($0.content) }
+            case .details(let summary, let body):
+                add(summary)
+                addFlattened(body)
+            case .codeBlock, .maths, .rule: break
+            }
+        }
+    }
+
+    /// Adds the spoilers of inlines; the writer writes a maths span's source, never its fallback.
+    private mutating func add(_ inlines: [RichInline]) {
+        for inline in inlines {
+            switch inline {
+            case .spoiler(_, let children):
+                spoilers += 1
+                add(children)
+            case .styled(_, let children), .link(_, let children), .colored(_, let children): add(children)
+            case .mention, .text, .inlineImage, .maths, .lineBreak: break
+            }
+        }
+    }
+}

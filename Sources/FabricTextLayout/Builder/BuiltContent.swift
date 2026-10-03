@@ -1,0 +1,143 @@
+internal import FabricCore
+internal import FabricRichText
+
+/// A document flattened into one string with everything the typesetter needs to know about it, before any Core
+/// Text object exists.
+///
+/// `AttributedBuilder` produces it from a `LayoutRequest`; `AttributedAssembly` turns it into the attributed
+/// string and `Typesetter` lays that string out. Every offset is a UTF-16 offset into `text`, the one string
+/// instance the attributed string is created from, so the grapheme boundaries computed from `text` index exactly
+/// what Core Text sees (ES 1.7.8).
+struct BuiltContent {
+    /// The whole text: paragraphs separated by `\n`, hard line breaks as U+2028, inline images as U+FFFC.
+    let text: String
+    /// The paragraphs in order; together they cover `text`.
+    let paragraphs: [ParagraphSpec]
+    /// Attribute runs in order, adjacent runs with equal attributes merged.
+    let runs: [AttributeRun]
+    /// Links, pills, spoilers, disclosure summaries and inline decorations, in document order.
+    let spans: [Span]
+}
+
+/// One paragraph of the built text and how to lay it out.
+struct ParagraphSpec {
+    /// The paragraph's UTF-16 range, its trailing `\n` separator included.
+    var range: Range<Int>
+    /// Indents, spacing, quote bars and role.
+    let format: ParagraphFormat
+    /// The base direction its first strong character gives (left to right when it has none).
+    let direction: TextDirection
+}
+
+/// How a paragraph is placed: what it is, where its lines start, the space before it and its quote bars.
+struct ParagraphFormat: Hashable {
+    /// What the paragraph is.
+    let role: ParagraphRole
+    /// Where the first line starts, measured from the leading edge.
+    let leadingIndent: Double
+    /// Where the following lines start; for a list item this is where the text after the marker starts.
+    let followingIndent: Double
+    /// The leading-edge positions of the bars of the quotes the paragraph is inside, outermost first.
+    let quoteBars: [Double]
+    /// The space above the paragraph when it is not the first.
+    let spacingBefore: Double
+}
+
+/// What a paragraph is, which decides its tab stops and decorations.
+enum ParagraphRole: Hashable {
+    /// Body text, a heading, a caption or a `details` summary.
+    case text
+    /// A list item's first paragraph: a marker, a tab to `followingIndent`, then the text.
+    case listItem
+    /// A code block or a maths block: monospace text on a background.
+    case code
+    /// A table row: cells separated by tabs, `columns` equal columns.
+    case tableRow(columns: Int)
+    /// A horizontal rule: no text, a fixed height and a line.
+    case rule
+}
+
+/// A range of the built text and the attributes it carries.
+struct AttributeRun {
+    /// The UTF-16 range.
+    var range: Range<Int>
+    /// The attributes.
+    let attributes: TextAttributes
+}
+
+/// The character attributes of a run.
+struct TextAttributes: Hashable {
+    /// The font.
+    let font: FontKey
+    /// Where the colour comes from.
+    let color: TextColor
+    /// Whether the text is underlined.
+    let underline: UnderlineStyle
+    /// Vertical shift for superscript and subscript.
+    let baseline: BaselineShift
+    /// Whether the run is text or a reserved inline object.
+    let content: RunContent
+}
+
+/// Where a run's colour comes from.
+enum TextColor: Hashable {
+    /// The drawing context's fill colour, so the view can draw ordinary text in the label colour of its current
+    /// state (selected rows, vibrancy) without a new layout.
+    case context
+    /// The appearance's link colour.
+    case link
+    /// A `data-mx-color` the sender declared.
+    case declared(RGBColor)
+}
+
+/// Whether a run is underlined.
+enum UnderlineStyle: Hashable {
+    /// Not underlined.
+    case none
+    /// A single underline, which Core Text draws with the glyphs.
+    case single
+}
+
+/// A run's vertical shift.
+enum BaselineShift: Hashable {
+    /// On the baseline.
+    case none
+    /// Shifted up (positive) or down (negative) by this many points.
+    case offset(Double)
+}
+
+/// Whether a run shows glyphs or reserves space for an object.
+enum RunContent: Hashable {
+    /// Glyphs of the run's text.
+    case glyphs
+    /// An inline image of this size on the baseline, through a run delegate.
+    case object(LayoutSize)
+}
+
+/// A range of the built text with a meaning beyond its attributes.
+struct Span {
+    /// The UTF-16 range, not yet snapped to grapheme clusters.
+    let range: Range<Int>
+    /// What the range is.
+    let kind: SpanKind
+}
+
+/// What a span is.
+enum SpanKind {
+    /// A link.
+    case link(LinkTarget)
+    /// A pill.
+    case mention(MentionTarget)
+    /// A spoiler.
+    case spoiler(SpoilerID)
+    /// A `details` summary that opens or closes the block.
+    case disclosure(DetailsID)
+    /// Inline code, drawn on a background.
+    case inlineCode
+    /// A `data-mx-bg-color` background.
+    case highlight(RGBColor)
+    /// Struck-through text.
+    case strikethrough
+    /// A custom emoji image of the reserved size, with its alt text, which copying puts in its place.
+    case inlineImage(MxcUri, alt: UserText, size: LayoutSize)
+}
