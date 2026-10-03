@@ -56,9 +56,9 @@ struct L10nTemplateTests {
         #expect(
             template.segments == [
                 .literal("a"),
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("b"),
-                .placeholder(L10nPlaceholder(position: 2, kind: .integer)),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" 100% %1$@"),
             ])
     }
@@ -86,7 +86,43 @@ struct L10nTemplateTests {
         // Assert
         #expect(
             template.placeholders == [
-                L10nPlaceholder(position: 12, kind: .text), L10nPlaceholder(position: 99, kind: .integer),
+                L10nPlaceholder(position: .p12, kind: .text), L10nPlaceholder(position: .p99, kind: .integer),
             ])
+    }
+
+    /// Only 1 to 99 name a position, so the extremes of `Int` cannot be built into one.
+    @Test func positionsOutsideTheGrammarCannotBeBuilt() {
+        // Arrange
+        let raw = [Int.min, -1, 0, 1, 99, 100, Int.max]
+
+        // Act
+        let positions = raw.map { L10nPosition(rawValue: $0) }
+
+        // Assert
+        #expect(positions == [nil, nil, nil, .p1, .p99, nil, nil])
+    }
+
+    /// Every position maps to its own zero-based argument index, from 0 to 98.
+    @Test func positionIndexesAreZeroBasedAndContiguous() {
+        // Arrange
+        let expected = Array(0...98)
+
+        // Act
+        let indexes = L10nPosition.allCases.map(\.index)
+
+        // Assert
+        #expect(indexes == expected)
+    }
+
+    /// A placeholder at the last position with no argument renders as nothing instead of failing.
+    @Test func lastPositionWithoutArgumentsRendersNothing() throws {
+        // Arrange
+        let template = try L10nTemplate(parsing: "a%99$@b")
+
+        // Act
+        let text = L10nFormatter.format(template, arguments: [])
+
+        // Assert
+        #expect(text == "ab")
     }
 }

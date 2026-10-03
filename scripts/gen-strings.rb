@@ -389,7 +389,7 @@ class SwiftWriter
       if segment[0] == :literal
         "                .literal(#{literal(segment[1])}),"
       else
-        "                .placeholder(L10nPlaceholder(position: #{segment[1]}, kind: #{SWIFT_KIND[segment[2]]})),"
+        "                .placeholder(L10nPlaceholder(position: .p#{segment[1]}, kind: #{SWIFT_KIND[segment[2]]})),"
       end
     end
     "            L10nTemplate(segments: [\n#{segments.join("\n")}\n            ])"

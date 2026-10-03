@@ -34,8 +34,8 @@ struct LocaleCoverageTests {
                 text.replacingOccurrences(of: "%", with: "%%")
             case .placeholder(let placeholder):
                 switch placeholder.kind {
-                case .text: "%\(placeholder.position)$@"
-                case .integer: "%\(placeholder.position)$d"
+                case .text: "%\(placeholder.position.rawValue)$@"
+                case .integer: "%\(placeholder.position.rawValue)$d"
                 }
             }
         }.joined()

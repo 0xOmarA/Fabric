@@ -74,7 +74,9 @@ package struct L10nTemplate: Sendable, Equatable {
         let offending = L10nTemplateError.unsupportedSpecifier(String(String.UnicodeScalarView(rest.prefix(6))))
         let digits = rest.prefix { ("0"..."9").contains($0) }
         guard (1...2).contains(digits.count), let first = digits.first, first != "0" else { throw offending }
-        let position = digits.reduce(0) { $0 * 10 + Int($1.value - 48) }
+        guard let position = L10nPosition(rawValue: digits.reduce(0) { $0 * 10 + Int($1.value - 48) }) else {
+            throw offending
+        }
         rest.removeFirst(digits.count)
         guard rest.popFirst() == "$", let specifier = rest.popFirst() else { throw offending }
         switch specifier {
@@ -95,14 +97,14 @@ package enum L10nSegment: Sendable, Equatable {
 
 /// A positional slot in a template: which argument, and what kind of value it takes.
 package struct L10nPlaceholder: Sendable, Hashable {
-    /// The one-based position of the argument, as in `%2$@`. A position beyond the arguments passed renders
-    /// as nothing, which the generated functions and validated translations never produce.
-    package let position: Int
+    /// The position of the argument, as in `%2$@`. A position beyond the arguments passed renders as
+    /// nothing, which the generated functions and validated translations never produce.
+    package let position: L10nPosition
     /// The kind of value the slot takes.
     package let kind: L10nPlaceholderKind
 
     /// A slot for the argument at `position` of the given kind.
-    package init(position: Int, kind: L10nPlaceholderKind) {
+    package init(position: L10nPosition, kind: L10nPlaceholderKind) {
         self.position = position
         self.kind = kind
     }

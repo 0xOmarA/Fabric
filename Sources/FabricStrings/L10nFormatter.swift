@@ -32,9 +32,8 @@ package enum L10nFormatter {
 
     /// The text for one placeholder, empty when there is no argument of the right kind at its position.
     private static func rendering(_ placeholder: L10nPlaceholder, arguments: [L10nArgument]) -> String {
-        let index = placeholder.position - 1
-        guard arguments.indices.contains(index) else { return "" }
-        return arguments[index].rendering(as: placeholder.kind) ?? ""
+        guard let argument = arguments.dropFirst(placeholder.position.index).first else { return "" }
+        return argument.rendering(as: placeholder.kind) ?? ""
     }
 }
 

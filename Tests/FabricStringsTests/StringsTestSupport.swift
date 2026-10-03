@@ -49,10 +49,10 @@ enum StringsFixtures {
     /// number for integer slots, in position order.
     static func sampleArguments(for key: L10nKey) -> [L10nArgument] {
         key.base.placeholders
-            .sorted { $0.position < $1.position }
+            .sorted { $0.position.rawValue < $1.position.rawValue }
             .map { placeholder in
                 switch placeholder.kind {
-                case .text: .user(UserText("Ada \(placeholder.position)"))
+                case .text: .user(UserText("Ada \(placeholder.position.rawValue)"))
                 case .integer: .integer(7)
                 }
             }

@@ -179,7 +179,7 @@ struct StringsGeneratorTests {
         #expect(swift.contains("resolver.render(.tally, arguments: [.user(who), .plain(file), .integer(count)])"))
         #expect(swift.contains("package static func fixed(resolver: L10nResolver = .main) -> String {"))
         #expect(swift.contains("resolver.render(.fixed, arguments: [])"))
-        #expect(swift.contains(".placeholder(L10nPlaceholder(position: 3, kind: .integer)),"))
+        #expect(swift.contains(".placeholder(L10nPlaceholder(position: .p3, kind: .integer)),"))
         #expect(swift.contains(".literal(\" x \\\"\"),"))
         #expect(swift.contains(".literal(\", 100%\\n\\u{2068}\"),"))
         #expect(swift.contains("/// Tally of a person's files."))

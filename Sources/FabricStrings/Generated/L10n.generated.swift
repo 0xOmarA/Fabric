@@ -104,9 +104,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .previewEmote:
             L10nTemplate(segments: [
                 .literal("* "),
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" "),
-                .placeholder(L10nPlaceholder(position: 2, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .previewImage:
             L10nTemplate(segments: [
@@ -131,54 +131,54 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .previewFile:
             L10nTemplate(segments: [
                 .literal("File: "),
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .previewPoll:
             L10nTemplate(segments: [
                 .literal("Poll: "),
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .inviteBody:
             L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" invited you to join"),
             ])
         case .incomingVoiceCall:
             L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling"),
             ])
         case .incomingVideoCall:
             L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling with video"),
             ])
         case .callWaiting:
             L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling while you are on another call"),
             ])
         case .missedVoiceCall:
             L10nTemplate(segments: [
                 .literal("Missed call from "),
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .missedVideoCall:
             L10nTemplate(segments: [
                 .literal("Missed video call from "),
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .unsupportedCall:
             L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" is calling in a way Fabric cannot answer"),
             ])
         case .roomSummary:
             L10nTemplate(segments: [
                 .literal("New messages in "),
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(": "),
-                .placeholder(L10nPlaceholder(position: 2, kind: .integer)),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
         case .verificationRequestOwnDevice:
             L10nTemplate(segments: [
@@ -186,7 +186,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .verificationRequestUser:
             L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: 1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" wants to verify"),
             ])
         case .responseNotSent:
