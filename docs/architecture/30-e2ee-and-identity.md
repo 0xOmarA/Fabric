@@ -38,6 +38,7 @@ Contents
 5. Interfaces with other subsystems
 6. Backbone issues
 7. Backbone changes requested
+Appendix. Superseded facts
 
 ---
 
@@ -50,15 +51,11 @@ restored and checked.
 
 | # | Fact | How verified | Consequence |
 |---|------|--------------|-------------|
-| K1 | With an ad-hoc signature the Keychain item ACL records `cdhash H"..."`. Any rebuild changes the cdhash, and the rebuilt binary no longer matches the ACL. | `keychain/kc.swift`, `security dump-keychain -a` | Ad-hoc bundles lose silent access to the sealing key on every rebuild (1.6). |
 | K2 | For file-based keychain items neither `kSecUseAuthenticationUIFail` nor `LAContext.interactionNotAllowed` suppresses the ACL confirmation dialog: `SecItemCopyMatching` blocks the calling thread until the user answers. | `kc readla`, `kc read` with `timeout` | Every Keychain call runs on a dedicated thread with a deadline; a deadline miss is `unavailable(.interactionRequired)`, never `absent` (1.6). |
 | K3 | Only the deprecated `SecKeychainSetUserInteractionAllowed(false)` turns that dialog into `errSecAuthFailed` (-25293); a locked keychain then also returns -25293. | `kc noui ...` | Fabric does not use it (deprecated API under warnings-as-errors); K11 and K12 remove the need. |
-| K4 | Withdrawn: measured a self-signed identity, which Fabric never uses (K10, K11). | | Number kept so references stay stable. |
 | K5 | The default ACL grants the `encrypt` authorization to any application: another process of the same user can overwrite an item's value without a dialog (`SecItemUpdate` returned 0 and the creator then read the new value). Deletion by an unlisted application fails with -25244. | `kc update` from a second binary | The Keychain cannot be trusted for integrity: the item embeds the store ID and the store holds a key-check value; a mismatch is never used and never "repaired" by overwriting (1.6). |
 | K6 | Restricting the `encrypt` ACL entry through `SecACLSetContents` did not stop a foreign overwrite in the probe. | `kc addstrict` | No reliance on ACL restriction for integrity. |
 | K7 | Reading or changing an item's ACL (`SecKeychainItemCopyAccess`) needs user authorization even for the creating application. | `kc grant` | The app cannot silently re-grant the agent after a signature change. |
-| K8 | Withdrawn: signing from a keychain file outside the search list is no longer used; the identity is the owner's Apple Development certificate in the login keychain (K11; backbone F23, 1.4). | | Number kept so references stay stable. |
-| K9 | Withdrawn: measured two bundles sharing a self-signed identity; replaced by K12 for the single bundle (backbone F23, 1.4). | | Number kept so references stay stable. |
 | K10 | A bundle signed with a self-signed (untrusted) certificate gets `UNErrorDomain` code 1 from `requestAuthorization` with no prompt, and `SecItemAdd` fails with -60008. | REQUIREMENTS "Verified platform behaviour", `.tools/experiments/agent-auth`, `devsign` | Self-signed signing is forbidden for real bundles (1.6). |
 | K11 | Signed with the owner's free Apple Development certificate (Personal Team, private key in the login keychain), the designated requirement is `identifier "<bundle id>" and anchor apple generic and certificate leaf[subject.CN] = "<identity>" and certificate 1[field.1.2.840.113635.100.6.2.1]`, with no per-build hash. | same | Rebuilds keep the same code identity, so Keychain ACLs and the notification permission survive rebuilds (1.6). |
 | K12 | The `SMAppService.agent` launchd job whose `BundleProgram` is the main app's own executable, started with the argument that selects the headless role, runs with the main bundle identifier: it posts notifications under the permission the owner granted to the app, and reads an item the app created through LaunchServices with `SecItemCopyMatching` status 0 and no prompt, also after a rebuild and re-sign. A nested helper bundle with its own identifier can never obtain notification permission. | same | One bundle, one bundle identifier, one code identity for both roles (1.6); the agent is a process role, not a bundle (PN 1.2). |
@@ -136,7 +133,7 @@ These refine the backbone rules B1 to B7 for crypto and identity.
 | Rule | Statement | Enforced by |
 |------|-----------|-------------|
 | E1 Mutate crypto only in a fenced transaction | Every API that changes Olm, Megolm, key, device-list, trust or verification state takes `inout WriteTransaction` and reads the state it changes inside that transaction. Read-only paths (pre-decryption with inbound sessions, decrypted payloads, trust evaluation) take `borrowing ReadTransaction` and have no way to write back. | API shape (backbone 3.4); `CryptoState/` repositories take `borrowing ReadTransaction` or `inout WriteTransaction` only. |
-| E2 Successor state before output | FabricCrypto operations return the successor state together with the output in one struct. The caller persists the successor in the same transaction that stores or releases the output. A ciphertext, a plaintext acted upon, or a published key never exists without its successor committed first (power-safe, backbone 2.4). | Return types (`OlmEncryption`, `MegolmEncryption`, `InboundCreation`); test A12 and 4.3. |
+| E2 Successor state before output | FabricCrypto operations return the successor state together with the output in one struct. The caller persists the successor in the same transaction that stores or releases the output. A ciphertext, a plaintext acted upon, or a published key never exists without its successor committed first (power-safe, backbone 2.4). | Return types (`OlmEncryption`, `MegolmEncryption`, `InboundCreation`); test BB-A12 and 4.3. |
 | E3 No Optional in crypto lookups | Repository queries return domain enums (`found`, `confirmedAbsent`, ...). | Lint L3 over `CryptoState/`. |
 | E4 Provenance is recorded, never inferred | Every inbound Megolm session, decrypted event and verified key records where it came from. Authenticity is computed from those records at read time. | Schema columns `provenance`, `sender_evidence`; `MessageTrustEvaluator`. |
 | E5 Nothing is destroyed without consent | No Keychain item, store, key, backup version or device is deleted except through `DestructiveConsent` (backbone 5.4) or the logout journal. Unavailability never writes. | Lint L5; custody tests 4.3. |
@@ -743,7 +740,7 @@ CREATE TABLE pending_server_logout (     -- server logout after the local wipe (
 Without a provisioning profile Fabric cannot use the data-protection keychain
 (v1 fact, backbone 0.3): items live in the file-based login keychain under
 ACLs, `ThisDeviceOnly` has no meaning, and items move with Migration
-Assistant. K1 to K13 refine what that means.
+Assistant. K2 to K13 refine what that means (K1, K4, K8 and K9 are superseded and listed in the appendix).
 
 What lives where:
 
@@ -764,7 +761,7 @@ unseal rows (C6's bad-MAC boot loops cannot start).
 ```swift
 /// The one Keychain gateway; every call runs on its dedicated thread (K2) and returns typed results.
 /// Writes are split into capabilities so that the agent can maintain but never create or replace a
-/// sealing key (C6, attack B8).
+/// sealing key (C6, attack R1-B8).
 package actor KeyCustodian: SealingKeyProvider {
     /// Reads the sealing key of one account; never collapses unavailable into absent (backbone 5.3).
     package func readSealingKey(_ account: AccountKey, deadline: KeychainDeadline) async -> CustodyRead
@@ -852,7 +849,7 @@ designated requirement names the bundle identifier and Apple's anchor and
 contains no per-build hash (K11). Both roles therefore have one code identity:
 an item the UI role created with plain `SecItemAdd` is read and updated by the
 headless role with no dialog, after every rebuild and re-sign (K12; read and
-update are re-checked with the owner present in wave 0: PN 4.2 P5 and
+update are re-checked with the owner present in wave 0: PN-P5 and
 `headlessRoleUpdatesAppKeychainItemSilently`, PLAN W0.7). Nothing in
 the design depends on two identities agreeing, so no shared-identifier rule
 exists any more.
@@ -866,8 +863,8 @@ Signing rules that follow:
   identity is refused outright: it breaks both notifications and Keychain
   writes (K10).
 - Ad-hoc signing is allowed only for unit-test bundles whose secret store is
-  `EphemeralSecretStore`; they never touch the login keychain (K1: every
-  rebuild would raise an "Always Allow" dialog, K2).
+  `EphemeralSecretStore`; they never touch the login keychain (an ad-hoc build
+  would raise an "Always Allow" dialog on every rebuild, K2; superseded K1).
 - Changing the certificate (yearly renewal, another Apple ID) can change the
   designated requirement. The first read by the UI role then raises one
   Keychain dialog, which the launch path reports as
@@ -888,7 +885,7 @@ the owner commits a watermark to the store before it mirrors that value into
 the Keychain, so a store read that follows a Keychain read can never be behind
 it unless the store really is older. A `rolledBack(.keychainAhead)` outcome is
 acted on only after one repeat of both reads in the same order agrees (attack
-IC-11).
+R1-IC-11).
 
 ```swift
 /// What a process may do with an account's store after the custody check.
@@ -1029,7 +1026,7 @@ and the dangerous effects of rollback are outbound (key and nonce reuse).
 Notifications are therefore never delayed by the gate. Because the gate's
 intent has a lane of its own, no parked intent (a dismissed UIA prompt for
 "remove old devices" or a password change in `.serial(.accountSecurity)`) can
-stand in front of it (attack IC-02).
+stand in front of it (attack R1-IC-02).
 
 Residual window and its containment. A revert of both store and Keychain to a
 snapshot taken after the last marker write is not detected. Every disk
@@ -1132,8 +1129,8 @@ errors per stage.
 | Step | Operation | Failure handling |
 |------|-----------|------------------|
 | Discovery | `GET /.well-known/matrix/client` (optional), then `GET /versions` against the candidate base URL; `GET /login` and `GET /auth_metadata` decide the available APIs. | Each step has its own `DiscoveryFailure` case; timeouts 30 s and cancellable; `.well-known` absence is not an error; no host other than the homeserver, its declared identity server and auth issuer is contacted. |
-| Password | `POST /login` with `m.login.password`, `refresh_token: false`, no `device_id` (the server allocates a fresh one; C9). Legacy logins take no refresh token: a non-expiring legacy token cannot be revoked by a lost refresh response (tuwunel applies `access_token_ttl` only to refresh-capable sessions, T3, ES E12; attack P12); a server that still expires it answers with `soft_logout` and the same-device re-login of 1.11 follows. | `M_FORBIDDEN` wrong password; `M_USER_DEACTIVATED`; `M_USER_LOCKED`; transport failures never touch any existing account. |
-| Legacy SSO | `GET /login/sso/redirect[/{idpId}]` through `WebAuthenticator` with the `fabric://sso` callback, then `POST /login` with `m.login.token`. | One exchange per callback; duplicate callbacks ignored. |
+| Password | `POST /login` with `m.login.password`, `refresh_token: false`, no `device_id` (the server allocates a fresh one; C9). Legacy logins take no refresh token: a non-expiring legacy token cannot be revoked by a lost refresh response (tuwunel applies `access_token_ttl` only to refresh-capable sessions, T3, ES E12; attack R1-P12); a server that still expires it answers with `soft_logout` and the same-device re-login of 1.11 follows. | `M_FORBIDDEN` wrong password; `M_USER_DEACTIVATED`; `M_USER_LOCKED`; transport failures never touch any existing account. |
+| Legacy SSO | `GET /login/sso/redirect[/{idpId}]` through `WebAuthenticator` with the bundle-identifier callback `<bundle id>:/sso/callback` (the one scheme of OAuth and SSO, ES 1.4.3), then `POST /login` with `m.login.token`. | One exchange per callback; duplicate callbacks ignored. |
 | OAuth 2.0 | `GET /auth_metadata` (persisted with the session for offline refresh, C58); dynamic client registration with `response_types: ["code"]`, `grant_types: ["authorization_code", "refresh_token"]` and the custom-scheme redirect; authorisation code with PKCE S256, `state` single use, `response_mode=query`; scope `urn:matrix:client:api:* urn:matrix:client:device:<fresh 10-char ID>`; token exchange; `GET /account/whoami` for the user ID. The device authorisation grant is used when no browser session can be presented. `prompt=create` for sign-up. | No `openid` scope and no local-clock token validation (auth report A6); typed `OAuthFailure` per stage. |
 | Registration (legacy) | `POST /register` UIA flows: `m.login.registration_token` (with `GET .../validity`), `m.login.terms`, `m.login.email.identity` (`/register/email/requestToken`), `m.login.dummy`, unknown stages through the fallback page; `GET /register/available`. | Each stage is a `UIAStage` case; unknown stages use fallback, never a dead end. |
 | QR and login tokens | `POST /login/get_token` (UIA) to sign in another device; `m.login.token` accepted on this device. | Capability `m.get_login_token` gates the UI. |
@@ -1240,7 +1237,7 @@ Refresh sequence (single flight per account inside the owner):
    `refresh_state = inFlight` and replays the same refresh token as its very
    first request, before sync or any intent, so a kill, yield or `SIGTERM`
    between the server's rotation and Fabric's commit is repaired within
-   seconds, inside the grace window (attack P12). A yield waits up to 5 s for
+   seconds, inside the grace window (attack R1-P12). A yield waits up to 5 s for
    an in-flight refresh to commit before closing the writer (backbone 3.3).
    The only remaining revocation is a lost response followed by a path outage
    longer than 15 s; it is reported as `deviceRevoked` with the store kept and
@@ -1259,7 +1256,7 @@ A non-owner that receives `M_UNKNOWN_TOKEN` gets `waitForOwner` from
 `tokenRejected` and submits the `refreshCredentials` command so the owner
 refreshes now instead of at its next long-poll failure.
 
-Proactive refresh (attacks B11, P12, R2-PERFORMANCE-06). The schedule is
+Proactive refresh (attacks R1-B11, R1-P12, R2-PERFORMANCE-06). The schedule is
 persisted, so every owner can act on it, whichever process received the token:
 a lease-scoped `ProactiveRefreshTimer` in the owner compares the server-time
 estimate (the newest `Date` seen in this process plus `ContinuousClock` time
@@ -1570,7 +1567,7 @@ package struct EncryptionService: Sendable {
     /// with its transaction ID (E2) and the transaction's custody watermark (1.7). Never rotates and never creates
     /// a session: if the room's row no longer holds `prepared.sessionId`, or holds it marked retiring (any 1.19
     /// trigger, a boot-session change included), it throws `.sessionReplaced` and the send returns to
-    /// `prepareShares` (attacks IC-06, B6, R2-INTEGRITY-12).
+    /// `prepareShares` (attacks R1-IC-06, R1-B6, R2-INTEGRITY-12).
     package func encrypt(room: RoomId, purpose: SendPurpose, content: OutgoingContent, prepared: OutboundSessionRef,
                          in txn: inout WriteTransaction) throws(EncryptFailure) -> EncryptedContent
 }
@@ -1717,7 +1714,7 @@ Creation inserts the own inbound copy (provenance `ownOutbound`, matching
 `pending` shares for current recipients with `from_index` equal to the next
 index. Each encryption advances the ratchet and commits the successor with
 the ciphertext and transaction ID before the request can be issued (E2,
-backbone A12); only the owner can call `encrypt` (backbone 3.4), so no second
+BB-A12); only the owner can call `encrypt` (backbone 3.4), so no second
 process can reuse an index (C41).
 
 ### 1.20 Decryption, replay guard, undecryptable index and late keys
@@ -1731,7 +1728,7 @@ prepare stage (owner, reader snapshot at StoreVersion v, @concurrent per room)
 batch transaction, room savepoint
   .found(v) unchanged → apply outcome; changed (a better copy or a new session arrived in step 2) → decrypt again here
   .absent → look the session up again inside the transaction (an import or backup fetch may have committed
-            between v and now, attack B15); found → decrypt here; still absent → undecryptable row
+            between v and now, attack R1-B15); found → decrypt here; still absent → undecryptable row
   index-use check → decrypted_event | undecryptable row → mark `decryption` (.event, .room)
 ```
 
@@ -2075,7 +2072,7 @@ After the MACs (or the QR check) pass:
 3. `done(.verified)` only when steps 1 and 2 are confirmed; otherwise
    `done(.verifiedWithoutSecrets(missing:))` after the timeout.
 
-Requests while the app is closed (attack B10): when the agent owns, an
+Requests while the app is closed (attack R1-B10): when the agent owns, an
 incoming request (to-device from an own device, or in-room addressed to the
 user) creates the flow row in phase `requested` with role responder and marks
 `trust` at `.user(own)` in the same transaction; PN's ledger presents a
@@ -2252,7 +2249,7 @@ patches; the published master is re-read immediately before each group of
 secret-storage writes and after the default switch, and every write step
 resumes by going back to that check (`resumption = .rebaseFrom(check)`, backbone
 4.3), so a precondition can never be skipped by a retry, restart or handover
-(attacks B7, R2-NOTIFICATIONS-07, R2-NOTIFICATIONS-08, R2-INTEGRITY-10). The
+(attacks R1-B7, R2-NOTIFICATIONS-07, R2-NOTIFICATIONS-08, R2-INTEGRITY-10). The
 backup is carried forward rather than replaced, so no key of any backup is
 ever held only by this Mac's store and the reset has no long step (attack
 R3-NOTIFICATIONS-06):
@@ -2389,7 +2386,7 @@ sessions become eligible for backup upload.
 
 | Category | Content (levels per backbone 7.1) |
 |----------|-----------------------------------|
-| `crypto` | per event at `debug` only: to-device receipt (type, hash-masked sender device, `org.matrix.msgid`/`app.fabric.trace`, outcome case), decryption outcome, UTD reason with session and sender hash. Per batch at `notice`: counts per to-device outcome and per UTD reason (attack P17). At `info`/`notice`: Olm session created, repaired; Megolm session created, rotated (reason case), shared (session ID hash, index, recipient count, withheld count); key upload and claim outcomes; gate transitions at `notice`; retirements at `fault`. |
+| `crypto` | per event at `debug` only: to-device receipt (type, hash-masked sender device, `org.matrix.msgid`/`app.fabric.trace`, outcome case), decryption outcome, UTD reason with session and sender hash. Per batch at `notice`: counts per to-device outcome and per UTD reason (attack R1-P17). At `info`/`notice`: Olm session created, repaired; Megolm session created, rotated (reason case), shared (session ID hash, index, recipient count, withheld count); key upload and claim outcomes; gate transitions at `notice`; retirements at `fault`. |
 | `verification` | flow transitions with flow ID hash, method and cancel code; signature upload confirmations. |
 | `backup` | version reads, trust verdict changes, upload and restore chunk counts, import outcome counts per reason. |
 | `identity` | registry stage transitions, custody verdicts, Keychain OSStatus classification, refresh outcomes with generation numbers, login stage failures. |
@@ -2455,7 +2452,7 @@ Intent kinds (backbone 4.7), with profile, lane and verification:
 
 Only `.serial(.accountSecurity)` holds kinds with `userParking == .mayPark`;
 every lane that outbound crypto or the gate waits on is `automatic`, and lint
-L13 rejects a registration that breaks this (attack IC-02, backbone A26).
+L13 rejects a registration that breaks this (attack R1-IC-02, BB-A26).
 
 Deferred jobs: `e2ee.redecrypt` (anyOwner), `e2ee.backupUpload` (anyOwner),
 `e2ee.backupRestore` (appOnly), `e2ee.importBundle` (appOnly),
@@ -2558,7 +2555,7 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | 19 | Sends and key shares race per room | Room sends are serialized in the room lane; shares are dependencies of the send (1.18). | | `blockedSendsQueueInOrderAndDeliverAfterAcknowledge` (IT) |
 | 21 | Thousands of key requests delay room keys | Requests and cancellations collapse into `incoming_request` rows before any answer is built (1.16). | Element processed 31,550 requests FIFO before room keys (element-desktop#1571). | `requestBacklogDoesNotDelayRoomKey` (IT; 5,000 requests and one key from nio) |
 | 22 | Crypto performance regresses unnoticed | Budgets of 1.33 in `FabricBench` with a 10% gate. | Element had no budgets. | `FabricBench` EI suite |
-| 23 | UTDs undiagnosable; secrets in logs | Correlation IDs inside to-device content, hashed session IDs, typed UTD reasons, unloggable secret types (1.32). | Element added `org.matrix.msgid` in 2022 and redacted `Debug` per type after leaks. Leaks do not compile here. | `utdTraceableAcrossSenderAndReceiverLogs` (ST), backbone A17 |
+| 23 | UTDs undiagnosable; secrets in logs | Correlation IDs inside to-device content, hashed session IDs, typed UTD reasons, unloggable secret types (1.32). | Element added `org.matrix.msgid` in 2022 and redacted `Debug` per type after leaks. Leaks do not compile here. | `utdTraceableAcrossSenderAndReceiverLogs` (ST), BB-A17 |
 | 24 | Locale-dependent handling of recovery input | Recovery keys decode with an ASCII alphabet and Unicode whitespace stripping; passphrases are used as their exact UTF-8 bytes; no locale APIs (backbone 8.6). | | `recoveryInputDecodesUnderTurkishAndArabicLocales` (CT) |
 
 ### 2.2 Critical failure modes
@@ -2571,10 +2568,10 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | C8 | Several processes mutate crypto concurrently | E1 plus the fence; non-owners submit commands only (backbone 4.2). | Element iOS removed the share extension after two fixes (element-ios#7618). Here a second process cannot encrypt even if it tries: it has no transaction to pass. | `twoProcessesSendingNeverReuseMegolmIndexOrOlmChain` (ST; app, agent, harness process, 10 min, handover every 3 s; proxy capture parsed by the vodozemac-based checker) |
 | C9 | Credentials survive while the store is lost; new identity keys under the old device ID | Credentials are sealed inside the store (1.6); a missing store yields `retired(.storeMissing)` and a new device login; device IDs are allocated fresh on every login (1.9). | Element moved stores out of `Library/Caches` and added checks, keeping tokens in a separate keychain; each platform found a new way to lose one half (element-x-ios#389, element-ios#2361). Here there is no second half. | `deletedStoreNeverReusesDeviceIdentity` (ST; proxy asserts no `/keys/upload` for the old device, new device ID, old device removed after scripted UIA, nio sees the removal) |
 | C10 | Ratchet state and position not persisted atomically and durably | Successor states commit with their outputs and with the batch position; every commit is power-safe (backbone 2.4); logout and identity operations are journaled (1.11, 1.28). | Element relied on IndexedDB relaxed durability and non-journaled logout (element-web#35064). | `cryptoEffectsAndPositionAtomicAtEveryKillPoint` (ST; 1,000 iterations of random nio batch, random send, kill at a random EI crash point; invariants: position equals applied effects, Olm agrees with nio, no orphan share, every message decrypts) |
-| C11 | Lease locks fail under suspension | Backbone 3.2 (kernel lock and fence); EI holds no lease state of its own and no timer-renewed lock. | rust-sdk's lease row was outlived by suspended holders (#6404). | backbone A2 with an Olm-heavy workload |
-| C12 | Two sync consumers for one device | Backbone 2.6, 3.3; EI's `CryptoIngest` is reachable only from the batch transaction. | Element's single-tab lock (2023) did not cover proxies and probes. | backbone A6; `secondAppCopyNeverDecryptsToDevice` (ST) |
+| C11 | Lease locks fail under suspension | Backbone 3.2 (kernel lock and fence); EI holds no lease state of its own and no timer-renewed lock. | rust-sdk's lease row was outlived by suspended holders (#6404). | BB-A2 with an Olm-heavy workload |
+| C12 | Two sync consumers for one device | Backbone 2.6, 3.3; EI's `CryptoIngest` is reachable only from the batch transaction. | Element's single-tab lock (2023) did not cover proxies and probes. | BB-A6; `secondAppCopyNeverDecryptsToDevice` (ST) |
 | C13 | A restored or copied store rolls back Olm state | Host UUID binding; a custody watermark advanced by every outbound-crypto transaction and mirrored into the Keychain item before any output leaves the process, so any restore of the store alone is behind the mirror (read Keychain first, re-checked before acting); a server rollback marker checked once per boot session on its own automatic lane for restores of store and Keychain together; a boot-session change marks every outbound session retiring and jumps the key counter, containing the undetected window (1.7, 1.13, 1.19); `accounts/` excluded from backup. | Element only excluded files from backups and had no detection (element-web#3822). | `copiedStoreIsRetiredBeforeAnyOlmUse` (ST; `HostIdentity` double), `sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUse` (ST; copy the store directory, send 30 messages and upload one-time keys, restore it in the same boot session: retired, proxy sees no send, to-device or key upload from the restored store), `directoryRestoreWithoutLaterOutboundUseStaysUsable` (AT; no false retirement), `restoredStoreAndKeychainDetectedByServerMarker` (ST; snapshot of store and ephemeral secret store, 10 messages, restore with a changed boot session: retired, new login decrypts from backup), `bootChangeRetiresSessionOfSendPreparedBeforeSnapshot` (IT; a send held between `prepareShares` and `encrypt`, snapshot and boot change: it re-prepares on a new session, the vodozemac checker sees no index twice), `concurrentWatermarkMirrorNeverRetiresHealthyStore` (AT; custody read interleaved with a commit and its mirror write), `transmitWaitsForCustodyMirror` (IT; the Keychain double delays the mirror write: an encrypted send's PUT is issued only after the mirror reached the send's watermark; with the mirror held `unavailable` no send freezes bytes and a frozen one waits without parking, then goes out once after unlock; R2-INTEGRITY-03, R3-INTEGRITY-11) |
-| C14 | Caches stale after another process writes | No crypto cache; reader caches keyed by store version (backbone 3.5); the only EI cache (`MegolmRatchetCache`) is keyed by session row version. | Element cleared caches on foreground and regeneration and missed cases. | backbone A7; `agentReceivedOlmSessionUsedByAppAfterHandover` |
+| C14 | Caches stale after another process writes | No crypto cache; reader caches keyed by store version (backbone 3.5); the only EI cache (`MegolmRatchetCache`) is keyed by session row version. | Element cleared caches on foreground and regeneration and missed cases. | BB-A7; `agentReceivedOlmSessionUsedByAppAfterHandover` |
 | C15 | Running with a broken store or recording transient errors as permanent | `StoreFailure` classes (backbone 5.2): transient failures roll back the savepoint and are never written as UTD reasons; `corrupt` stops sync and encrypted sends; a failed share step blocks its send visibly (1.18). | Element Android kept sending without shared keys after AEAD errors (element-android#8785). Here the send depends on the share intent; no share, no send. | `keyShareWriteFailureBlocksSendVisibly`, `corruptStoreStopsEncryptedSends` (IT; store hook) |
 | C29 | Store key inaccessible makes the store unreadable | Key created before the store; key check distinguishes wrong key from corruption; `waitingForKey` and `keyMissing` never wipe (1.6, 1.7). | Element added error messages only. | `keychainUnavailable30sThenOpens`, `itemNotFoundWithStoreKeepsStoreUntouched` (AT) |
 | C30, C59 | Recovery wipes data on error | Retirement is recorded in the registry and keeps the store byte-identical; deletion needs `DestructiveConsent` (E5). | Element's default recovery was "start fresh" (element-web#34866, #35272). | `definitiveAuthAndStorageFaultsLeaveStoreAndKeyByteIdentical` (ST; invalid_grant, soft_logout false, newer schema, Keychain unavailable, all-500; store directory checksums and item value unchanged, device ID unchanged) |
@@ -2593,10 +2590,10 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | C60 | Unauthenticated key sources and unknown senders | `SessionProvenance` on every session; forwarded keys only from own cross-signed devices answering requests; Olm payload checks; `sender_device_keys` stored; authenticity computed at read (1.16, 1.21, 1.23). | Element restricted forwards (2022) but froze shields at decryption time, so backup-sourced history stayed flagged. | `unsolicitedForwardedKeyIgnored` (OT; vodozemac driver as another user), `backupSessionUpgradesToAuthenticatedOnDirectKey`, `deletedDeviceMessagesKeepRecordedSender` (IT) |
 | C61 | Untrusted markup and file names | Owned by ES (FabricRichText sanitiser, safe leaf names). EI's part: decrypted attachment plaintext is exposed only after the ciphertext hash matches (1.29). | | `tamperedAttachmentNeverExposed` (IT; proxy flips a byte) |
 | C62, C86, C94 | Plaintext into encrypted rooms when state is unknown or lost | One decision from DC's sticky tri-state; `unknown` waits for a fetched state; unsupported algorithms refuse; every content type and the attachment path use it (1.17, 1.29). | rust-sdk moved to a tri-state in 2025 after years of boolean patches; Element iOS fixed the image path with a timing hack. There is no boolean and no second path here. | `strippedEncryptionStateNeverSendsPlaintext` (IT; proxy strips the event from sync and `/state`; text, image, reaction all `m.room.encrypted`, warning shown), `sendWithin5msOfEnablingEncryptionIsEncrypted`, `killBetweenCreateAndRemainingStateLeavesUnknown` (IT) |
-| C63 | Secrets leak into logs | Backbone 7.3 types; EI's secret types listed in 1.32; recovery-key scan in export. | Element redacted `Debug` per type after leaks. | backbone A17 extended with the recovery key, secret-storage key, backup key and a marker body; `secretTypesPrintNothing` (CT) |
+| C63 | Secrets leak into logs | Backbone 7.3 types; EI's secret types listed in 1.32; recovery-key scan in export. | Element redacted `Debug` per type after leaks. | BB-A17 extended with the recovery key, secret-storage key, backup key and a marker body; `secretTypesPrintNothing` (CT) |
 | C64 | A malicious server weakens E2EE | Trust from cryptographic identity: non-cross-signed devices of users with identities get withheld notices; device key changes refused; sticky encryption; bundles only to cross-signed devices (1.14, 1.18, 1.30). | Element relied on server-provided device lists and membership. | `uncrossSignedDeviceOfVerifiedUserWithheld` (IT; vodozemac driver uploads an unsigned nio device), `serverChangedDeviceKeysRefused` (IT; proxy rewrites keys) |
 | C65 | Hand-written crypto hygiene | Constant-time compare and Base64 for secrets; low-order and zero key rejection; vodozemac limits; strict padding; unloggable secret types (1.3). | vodozemac fixed these by advisories; Fabric copies the decisions and checks them against vodozemac case by case. | `lowOrderAndZeroKeysRejectedLikeVodozemac`, `malformedInputsAcceptRejectAgreeWithVodozemac` (OT; Olm, Megolm, SAS, backup) |
-| C66 | Secrets survive logout; logout non-atomic | Logout journal completing locally first, server logout from the registry journal (1.11); owners stop at `stoppingOwners`, the wipe takes its lease from its own process's coordinator and acquisition refuses accounts that are logging out; notifications are removed under the wipe lease, after which no owner exists to present; a reinstall without Application Support finds only an orphan item. | Element destroyed the key first, then waited on the network (element-web#35064). | `logoutWithoutNetworkWipesLocallyThenLogsOutServer`, `killAtEachLogoutStepCompletesWipe`, `reinstallWithoutAppSupportResumesNothing` (ST; tuwunel, proxy), `agentStandbyNeverOwnsLoggingOutAccountAndWipeCompletes` (ST; sign-out confirmed while the agent's standby thread is blocked on the lock, app quits at once: the agent never owns the account, its journal runner wipes), `ownerYieldsAtOnceWhenItsAccountEntersLoggingOut` (IT; the owner of an account whose stage becomes `loggingOut(.stoppingOwners)` while a `/sync` response is flowing cancels it, runs no reconciler pass, finishes the mirror write and releases; no process acquires the account again, and `acquireForWipe` then obtains the lease without a second open), PN S41 `logoutRemovesEveryNotificationOfTheAccount` (ST; notifications posted by both roles while nio sends throughout the logout: none of the account's identifiers survives the wipe, and none is added after `stoppingOwners`) |
+| C66 | Secrets survive logout; logout non-atomic | Logout journal completing locally first, server logout from the registry journal (1.11); owners stop at `stoppingOwners`, the wipe takes its lease from its own process's coordinator and acquisition refuses accounts that are logging out; notifications are removed under the wipe lease, after which no owner exists to present; a reinstall without Application Support finds only an orphan item. | Element destroyed the key first, then waited on the network (element-web#35064). | `logoutWithoutNetworkWipesLocallyThenLogsOutServer`, `killAtEachLogoutStepCompletesWipe`, `reinstallWithoutAppSupportResumesNothing` (ST; tuwunel, proxy), `agentStandbyNeverOwnsLoggingOutAccountAndWipeCompletes` (ST; sign-out confirmed while the agent's standby thread is blocked on the lock, app quits at once: the agent never owns the account, its journal runner wipes), `ownerYieldsAtOnceWhenItsAccountEntersLoggingOut` (IT; the owner of an account whose stage becomes `loggingOut(.stoppingOwners)` while a `/sync` response is flowing cancels it, runs no reconciler pass, finishes the mirror write and releases; no process acquires the account again, and `acquireForWipe` then obtains the lease without a second open), PN-S41 `logoutRemovesEveryNotificationOfTheAccount` (ST; notifications posted by both roles while nio sends throughout the logout: none of the account's identifiers survives the wipe, and none is added after `stoppingOwners`) |
 | C67 | Cross-signing bootstrap and reset non-atomic | Journaled identity operations; generated material committed first; nothing destroyed before replacement confirmed; UIA as parked step; secret storage written only with additive or compare-and-set patches whose inverses compensate a concurrent reset; the published master re-read before every group of writes and after the default switch, and every write resumes from its check; the new keys never encrypted under the old key; the default switches seconds after the secrets are stored (1.25, 1.28). | Element's 2020 reset bug returned in 2026 (element-web#34642). The order here is data, not code paths, no slow step sits between writing secrets and switching to them, and no retry can skip a check. | `identityResetConvergesAfterKillAtEveryStep` (ST; kill or cancel at each of the 13 steps and each compensation step; the vodozemac-based checker confirms published master equals the 4S copy, the default key decrypts every secret, no secret has a copy under another key, the backup is signed by the master key and the 4S backup key opens it; its single-process variant `identityResetConvergesAfterCrashAtEveryStepInOneProcess` stops at each crash point `afterIdentityStep(k)` and resumes the journal on the same store), `concurrentResetFromOtherDeviceAbortsBeforeDefaultKeyWrite` (IT; driver resets between steps 7 and 9), `concurrentResetDuringSecretWritesLeavesOtherDevicesSecretsIntact` (IT; driver resets between steps 5 and 7: its secrets under its key survive, ours are removed by compensation), `resetNeverEncryptsNewKeysUnderOldRecoveryKey` (IT; the old key held: the checker decrypts nothing new with it at any step), `lostDefaultKeyResponseThenOtherDeviceResetNeverSwitchesToStaleKey` (IT; proxy drops step 9's response while the driver completes a reset: compensation, default stays the driver's), `wrongUiaPasswordRepromptsWithoutPartialState` (IT; tuwunel UIA) |
 | C68 | Verification reports success but the device stays unverified | `verified` only after signature read-back and validated secrets; secret requests are upserts in separate rows; `verifiedWithoutSecrets` keeps the result (1.24). | rust-sdk shared one transaction between the request insert and verification state; a constraint error failed both for two years (#6518, #6631). | `selfVerificationWithoutSecretsEndsTypedThenSucceeds` (IT; vodozemac driver as device A), `droppedSignatureUploadResponseRetriesUntilReadBack`, `rejectedSignatureShowsTypedFailure` (IT; proxy) |
 | C69 | Unverified-device policy drops sends | Policy outcome stored on the queued send; `blocked` parks in order with named users; followers wait (1.18). | Element X evaluated policy as an error inside the send path and lost the first of two messages (element-x-ios#3473). | `blockedSendsQueueInOrderAndDeliverAfterAcknowledge` (IT; driver changes a verified nio identity; two sends 5 ms apart) |
@@ -2640,7 +2637,7 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | Backup 5: imports from other implementations fail as a batch | Per-session outcomes, lenient non-security fields (1.27). | `malformedBackupSessionsImportedOrRejectedLikeVodozemac` (OT; 100 sessions, 3 malformed) |
 | Backup 11: dehydrated devices | Not in v1.19; Fabric implements none. A dehydrated device of the user appears as an ordinary listed device, and no EI flow depends on it. | covered by device-list tests |
 | Backup 13: manual export and import | Streaming in the spec format (1.31). | `export100kSessionsImportIntoFabricAndNio` (OT) |
-| Multi-process 10: SQLite contention | Backbone (one writer, fenced; chunked jobs). | backbone A1, `uploadDoesNotDelaySends` |
+| Multi-process 10: SQLite contention | Backbone (one writer, fenced; chunked jobs). | BB-A1, `uploadDoesNotDelaySends` |
 | Multi-process 13: agent effects invisible to the app | Everything the agent learns is committed (keys, decrypted events, verification requests, outbox) and published by the cross-process watcher (backbone 2.5). | `agentOnlyKeyVerificationAndReplyVisibleInAppWithoutRestart` (ST) |
 | Multi-process 12: one undecodable stored value | Open enums, raw bytes, per-row codec version; `corruptRow` isolates one row. | `unknownAlgorithmAndCodecVersionIsolatedPerRow` (ET) |
 | Multi-process 14: agent leaks | No EI caches beyond the bounded ratchet cache (64 entries in the agent). | backbone agent budget test with an encrypted workload |
@@ -2652,7 +2649,7 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | Auth A8: logout incomplete | Journal plus runtime teardown (1.11). | `logoutWhileServerDownCompletesLocallyThenServer` (ST) |
 | Auth A10: UIA dead ends | One resumable UIA engine with fallback and `m.oauth` (1.9). | `crossSigningResetKilledAfterUia401ResumesToCompletion` (IT) |
 | Auth A12: requests bypassing the central client | EI issues every request, including discovery and token endpoints, through `RequestSender`. | ES's egress test |
-| Auth A11: tokens leak | Backbone 7.3. | backbone A17 |
+| Auth A11: tokens leak | Backbone 7.3. | BB-A17 |
 
 ---
 
@@ -2764,7 +2761,7 @@ decisions). Every EI test states its level in its documentation comment.
 | Key export | nio `export_keys`/`import_keys` | | | | `export100kSessionsImportIntoFabricAndNio` |
 | Credentials, refresh, soft logout | tuwunel rotation, grace, revocation, TTLs (T3) | | | | `concurrent401sProduceExactlyOneRefresh`, `softLogoutReauthKeepsDeviceKeysAndHistory` |
 | Login, OAuth, UIA | tuwunel password, registration token, native OIDC (reserved-port mode, test browser), UIA | | | | `oauthLoginWithClockSkewAndDuplicateCallback`, `crossSigningResetKilledAfterUia401ResumesToCompletion` |
-| Keychain custody, binding | none possible (OS behaviour) | | | | Keychain double in AT; opt-in keychain suite against the login keychain with `app.fabric.test.<uuid>` services, deleted on teardown, whose writes run in the signed bundle launched through LaunchServices (`open -n -W build/Fabric.app --args --self-test keychain <case>`), never from a shell-launched test process (K13); PN 4.2 P5 and `headlessRoleUpdatesAppKeychainItemSilently` in wave 0 (PLAN W0.7) |
+| Keychain custody, binding | none possible (OS behaviour) | | | | Keychain double in AT; opt-in keychain suite against the login keychain with `app.fabric.test.<uuid>` services, deleted on teardown, whose writes run in the signed bundle launched through LaunchServices (`open -n -W build/Fabric.app --args --self-test keychain <case>`), never from a shell-launched test process (K13); PN-P5 and `headlessRoleUpdatesAppKeychainItemSilently` in wave 0 (PLAN W0.7) |
 | Rollback and copy detection | tuwunel account data | | | | `restoredStoreAndKeychainDetectedByServerMarker` |
 
 ### 4.3 Fault injection and system tests
@@ -2778,8 +2775,8 @@ decisions). Every EI test states its level in its documentation comment.
 | Clocks | `TestTimeSource` jumps ±2 h; server-time advance through crafted `origin_server_ts` | Law 14, fallback retention, revalidation, rotation by time |
 | Fault proxy profiles (DC's proxy, EI rules) | strip `device_one_time_keys_count`; strip `device_lists.changed`; strip `m.room.encryption` from sync and `/state`; drop the response of `sendToDevice`, `keys/signatures/upload`, `refresh`, `keys/upload`; 500 bursts; hold syncs carrying `m.room_key`; duplicate a sync response; rewrite a device's keys in `/keys/query`; add `failures`; answer `M_WRONG_ROOM_KEYS_VERSION` once; delay invites; flip a byte of downloaded media | most IT rows |
 | tuwunel configs | `access_token_ttl = 5`, `refresh_token_ttl`, `refresh_token_reuse_grace` 0 and 15, `refresh_token_reuse_revoke`, `refresh_token_hard_logout` true and false, `one_time_key_limit = 60`, native OIDC with `well_known.client` (reserved port), UIA password | C57, C58, A5, T2 pruning, OAuth |
-| Disk full and storage faults | backbone A10 with an encrypted workload | C15, C59 |
-| Locale | backbone A18 locales for recovery input and login | Law 24 |
+| Disk full and storage faults | BB-A10 with an encrypted workload | C15, C59 |
+| Locale | BB-A18 locales for recovery input and login | Law 24 |
 
 ### 4.4 Harness additions (EI owner folder)
 
@@ -2854,8 +2851,8 @@ From PN:
 | P1 | The ownership coordinator runs `StoreCustody.check` before acquisition and `IdentityGate.onAcquire(bootSession:)` in the first fenced transaction; tears down EI owner components on yield and fence, after an in-flight refresh committed or 5 s (1.10) and after `CustodyMirror` finished its in-flight Keychain write (1.7); re-reads the registry stage under `owner.lock` and refuses accounts that are not `active` or `softLoggedOut`; yields an owned account at once when its stage becomes `loggingOut(_)` (cancel `/sync` work, no reconciler last pass, mirror finished, lock released); provides `acquireForWipe(account)` for the logout journal, which consumes the process's own lease when it still owns the account (1.11) | 1.7, 1.11 |
 | P2 | Health notices while the app is closed for `waitingForKey` (interaction required, denied, locked), `keyMissing`, `retired(reason)` and `softLoggedOut` | C2, C56 |
 | P3 | `NotificationWipe.removeDelivered(account:)`, conforming to EI's `NotificationWiping` protocol and called by `wipingLocal` under the wipe lease, removes every delivered notification with the account's prefix and writes nothing to the store; `RegistryJournalRunner` hosted in both app and agent runtimes | 1.11 |
-| P4 | A notification for verification requests recorded by the agent; activating it opens the flow in the app after handover (designed: PN 1.7.3 `verificationRequest` alert, S49) | 1.24 |
-| P5 | One bundle and one executable for both roles: the launchd job runs `Contents/MacOS/Fabric` with the headless-role argument (K12); `bundle.sh` (ES 1.12) signs with the owner's Apple Development certificate and refuses a designated requirement without `anchor apple generic` or with a `cdhash`; the OAuth and SSO callback scheme in the app's `Info.plist` (backbone 1.4). With the owner present in wave 0 (PLAN W0.7), PN 4.2 P5 `headlessRoleSharesPermissionAndKeychainAcrossRebuilds` (headless-role permission and silent Keychain read of an item the UI role created, before and after a rebuild) re-checks K12's read on the real bundle, and EI's `headlessRoleUpdatesAppKeychainItemSilently` checks the update the custody mirror needs | 1.6 |
+| P4 | A notification for verification requests recorded by the agent; activating it opens the flow in the app after handover (designed: PN 1.7.3 `verificationRequest` alert, PN-S49) | 1.24 |
+| P5 | One bundle and one executable for both roles: the launchd job runs `Contents/MacOS/Fabric` with the headless-role argument (K12); `bundle.sh` (ES 1.12) signs with the owner's Apple Development certificate and refuses a designated requirement without `anchor apple generic` or with a `cdhash`; the OAuth and SSO callback scheme in the app's `Info.plist` (backbone 1.4). With the owner present in wave 0 (PLAN W0.7), PN-P5 `headlessRoleSharesPermissionAndKeychainAcrossRebuilds` (headless-role permission and silent Keychain read of an item the UI role created, before and after a rebuild) re-checks K12's read on the real bundle, and EI's `headlessRoleUpdatesAppKeychainItemSilently` checks the update the custody mirror needs | 1.6 |
 | P6 | `SystemEvents` session-unlock and wake events delivered to `KeyCustodian` | 1.6 |
 | P7 | `NotificationRelevance` (`candidate`, `muted`) for an encrypted event, so UTDs of notify candidates get `RedecryptPriority.notifyCandidate` and on-demand backup fetches in the agent | 1.20, 1.27 |
 
@@ -2904,3 +2901,18 @@ Each issue was decided in the integration revision and applied in place:
 | R10 | `SecretBytes` zeroes its buffer on deinit | Applied: FabricCore `SecretBytes` contract (best effort, documented as defence in depth). |
 | R11 | `KeychainDouble`, `HostIdentityDouble` (with a boot-session control), seeded `RandomBytes` | Applied (FabricTestDoubles EI folder). |
 | R12 | Reveal allowlist entries | Applied (`scripts/reveal-allowlist.txt`, plus `RegistryJournalRunner` on the consent allowlist, 1.11). |
+
+---
+
+## Appendix. Superseded facts
+
+These rows measured ad-hoc, self-signed or two-bundle signing setups that the
+design no longer uses. They keep their numbers so references resolve; the last
+column names what replaced each one.
+
+| Id | What it recorded | Replaced by |
+|----|------------------|-------------|
+| K1 | With an ad-hoc signature the Keychain item ACL records `cdhash`, so any rebuild loses silent access to the item. | K11 and K12: the Apple Development designated requirement has no per-build hash (backbone F23, 1.4). |
+| K4 | A measurement with a self-signed identity, which Fabric never uses. | K10 and K11. |
+| K8 | Signing from a keychain file outside the search list. | K11: the owner's Apple Development certificate in the login keychain (backbone F23, 1.4). |
+| K9 | Two bundles sharing a self-signed identity. | K12 for the single bundle (backbone F23, 1.4). |

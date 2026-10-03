@@ -107,12 +107,12 @@ by linking alone, so it is enforced in three layers:
    because the executable links it; that costs the framework's dirty data
    pages and nothing else (no WebRTC object, thread or audio device exists
    until FabricCallMedia creates a factory, which only the UI role can do).
-   PN's platform test P7 `headlessRoleFootprintStaysSmall` (PN 1.2.5, wave-0
+   PN's platform test PN-P7 `headlessRoleFootprintStaysSmall` (PN 1.2.5, wave-0
    check W0-11) launches the signed bundle's executable in the agent role and
    bounds its footprint (under 25 MB idle) and the dirty memory attributed to
-   WebRTC and the UI frameworks (under 3 MB), and backbone A28 checks that no
+   WebRTC and the UI frameworks (under 3 MB), and BB-A28 checks that no
    WebRTC, AV, SwiftUI or window object and no media or render thread exists in
-   that process; ES runs both in its bundle acceptance (4.3 S6). If that bound is ever exceeded, WebRTC moves
+   that process; ES runs both in its bundle acceptance (ES-S6 of 4.3). If that bound is ever exceeded, WebRTC moves
    behind a loadable plug-in (1.12.1); until then the simpler linked form
    stays.
 
@@ -217,7 +217,7 @@ package enum RateClass: Sendable, Hashable, CaseIterable {
 
 /// How long a request may wait for bytes (E10: `URLRequest.timeoutInterval` is a first-byte and idle deadline).
 /// A first-byte deadline must cover what the server does before its first byte: waiting (long polls) or
-/// computing (tuwunel builds a whole `/sync` response before sending anything, backbone F21, attack P1).
+/// computing (tuwunel builds a whole `/sync` response before sending anything, backbone F21, attack R1-P1).
 package enum TimeoutProfile: Sendable, Hashable {
     /// First byte and idle deadline 30 s; no total limit.
     case standard
@@ -961,7 +961,7 @@ Rate-limit gate: a 429 sets `pausedUntil[scope, operation] = max(current, now +
 delay)` with `delay = clamp(retryAfter ?? 5 s, 1 s, 1 h)`, keyed by the
 request's `RequestScope` and its `OperationID`; every request of that operation
 for that account in the process waits, and every other operation continues
-(backbone A16). Servers limit joins, invites, messages, receipts, media
+(BB-A16). Servers limit joins, invites, messages, receipts, media
 creation and logins with separate limiters, so pausing by operation follows
 the server: "Join all rooms of this space" answered with 429 on `joinRoom`
 pauses only further joins, while messages and receipts in other rooms keep
@@ -1011,7 +1011,7 @@ Connectivity (backbone enum `online`, `pathUnsatisfied`, `serverUnreachable`,
 The model publishes only on change. The UI shows "offline" only after 3 s in a
 non-`online` state, so a single failed request never flashes a banner (N2).
 
-Network epochs (attacks P11, R2-PERFORMANCE-03, R3-PERFORMANCE-01). `NetworkEpoch` increments
+Network epochs (attacks R1-P11, R2-PERFORMANCE-03, R3-PERFORMANCE-01). `NetworkEpoch` increments
 for one of three causes:
 
 ```swift
@@ -1075,7 +1075,7 @@ no second path through the inbox (attack R3-PERFORMANCE-10).
 Stable-path hold: requests of `RateClass.authentication` that refresh tokens
 (`refresh`, the OAuth token endpoint with a refresh grant) are admitted only
 after the path has been satisfied continuously for 5 s, so a refresh is never
-sent into a network that is still associating (EI 1.10, attacks B11, P12).
+sent into a network that is still associating (EI 1.10, attacks R1-B11, R1-P12).
 
 #### 1.3.8 Transfers
 
@@ -1109,7 +1109,7 @@ package protocol TransferSender: Sendable {
   second per transfer, keyed by `TransferID` (intent ID plus part). The same
   board publishes received-byte counts for every `/sync` request keyed by its
   `RequestTrace`, which the sync engine forwards to the supervisor as liveness
-  (backbone 6.4, attack P2). Progress is never persisted; after a restart the
+  (backbone 6.4, attack R1-P2). Progress is never persisted; after a restart the
   UI shows "resuming" until bytes flow.
 - Memory is O(chunk): URLSession streams from and to files (MEM-05).
 
@@ -1199,7 +1199,7 @@ authorisation server are ever contacted (A9, STARTUP-04).
 | Password (legacy) | `POST /login` `{type: m.login.password, identifier: {type: m.id.user, user}, password, refresh_token: false, initial_device_display_name}` (legacy logins take no refresh token, EI 1.9). Response: `access_token`, `expires_in_ms` (optional), `device_id`. |
 | OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 (registration cached per issuer in the registry by EI). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
 | OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
-| Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback` (the same single scheme as OAuth; EI 1.9's `fabric://sso` becomes this, 6.1 O3); the callback's `loginToken` goes to `POST /login {type: m.login.token}`. |
+| Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3); the callback's `loginToken` goes to `POST /login {type: m.login.token}`. |
 | Registration | OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages). |
 
 Store creation after the first successful sign-in is EI's and DC's (backbone
@@ -1208,7 +1208,7 @@ segment: each segment commits whole rooms with their summaries (backbone 2.2),
 so the room list renders them as they commit, most active first, with the
 `catchingUp` freshness state and a "Loading rooms" line until the store reports
 `initialized`. The first segment commits only after the whole skeleton was
-computed, received and indexed (1.10, B18), so this shortens only the apply
+computed, received and indexed (1.10, ES-B18), so this shortens only the apply
 time of later segments (attacks R2-PERFORMANCE-09, R3-PERFORMANCE-05). Notifications are not affected:
 the skeleton is behind every room's horizon (PN 1.7.3).
 
@@ -1219,7 +1219,7 @@ owner refreshes, backbone 3.4, so at most one refresh is in flight across
 processes). Tokens live only in the sealed `credentials` row of the account
 store and are rotated in one fenced transaction; nothing about tokens is ever
 written to the Keychain, so there is no two-store update to tear (attack
-IC-14):
+R1-IC-14):
 
 ```
 coordinator: request with generation g ─▶ 401 M_UNKNOWN_TOKEN
@@ -1295,7 +1295,7 @@ handed to the pending session or ignored. One session at a time (a second
 request fails `.alreadyInProgress`); `canceledLogin` maps to
 `.cancelledByUser`; anything else maps to a typed failure shown in the sheet.
 `AuthenticationServices` is imported only here (G5). Its behaviour in the
-signed bundle (Apple Development certificate, 1.12) is acceptance test S1 of
+signed bundle (Apple Development certificate, 1.12) is acceptance test ES-S1 of
 the bundle suite (4.3).
 
 ### 1.5 Media
@@ -1853,7 +1853,7 @@ package enum CallSessionPhase: Sendable, Equatable {
 | any non-ended | user hangs up | send hangup `user_hangup` | `ended(.localHangup)` |
 | any non-ended | remote hangup, or the other party leaves the room | | `ended(.remoteHangup(reason))` |
 | any non-ended | capture or engine failure | send hangup `user_media_failed` | `ended(.mediaFailed(reason))` |
-| any non-ended | a signalling send whose transmit request has been attempted and has not succeeded within 10 s of its first attempt (time spent before the first transmit attempt, waiting for key shares or the once-per-boot identity gate, does not count, attack IC-12), or an invite or answer still unsent when the invite's lifetime ends | cancel pending signalling intents | `ended(.signallingFailed)` |
+| any non-ended | a signalling send whose transmit request has been attempted and has not succeeded within 10 s of its first attempt (time spent before the first transmit attempt, waiting for key shares or the once-per-boot identity gate, does not count, attack R1-IC-12), or an invite or answer still unsent when the invite's lifetime ends | cancel pending signalling intents | `ended(.signallingFailed)` |
 
 Signalling sends are commands into DC's room-send intent kind (backbone 10.4)
 on a dedicated lane per call (`LaneKey.call(RoomId, CallID)`, requested, 6.3):
@@ -2339,7 +2339,7 @@ https, mailto only), with failures shown.
   its scopes it starts one off-main job: one `ReaderPool.read` for the whole
   page (never per row, PERF-07), then a `@concurrent` pure builder and differ.
   The resulting diff is applied at a later frame. One application per model per
-  frame, so a catch-up of 300 commits is one update (backbone A8).
+  frame, so a catch-up of 300 commits is one update (BB-A8).
 - Every list and timeline model carries DC's `ViewFreshness` (`live`,
   `catchingUp`, `offline`, `neverLoaded`) and renders it (STARTUP-06).
 
@@ -2363,7 +2363,7 @@ https, mailto only), with failures shown.
   inside the table, VoiceOver cursor included), reorders are frozen: inserts,
   removals and badge updates apply in place, moves wait until focus leaves the
   list or the user asks for a refresh (VO action "Update list"), and one
-  announcement "Room list updated" is posted when they apply (attack P16). A
+  announcement "Room list updated" is posted when they apply (attack R1-P16). A
   mouse user who clicks a room and reads it therefore never freezes the list
   (attack R2-PERFORMANCE-14).
 - Badges from DC's counts: `exact(n)` shows n, `atLeast(n)` shows "n+"; a
@@ -2394,7 +2394,7 @@ https, mailto only), with failures shown.
   focus; apply inserts, removes and height changes; in the same run-loop pass,
   scroll so the item keeps its offset, and if the focused item's row view was
   replaced, move focus to the new row view of the same `TimelineItemID` and post
-  `focusedUIElementChanged` for it (attack P16). Prepends,
+  `focusedUIElementChanged` for it (attack R1-P16). Prepends,
   image-height corrections, preview insertions and pill re-measures therefore
   never move what the user is reading (C93). At the live edge (within 2 pt) the
   view stays pinned; otherwise a "new messages" pill appears.
@@ -2457,7 +2457,7 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
    256 KiB.
 9. Send: `ComposerSerializer` → `CommandSubmitter.submit` (backbone 4.2). The
    echo renders from the in-memory submission in the same frame (p95 16 ms even
-   under parallel disk load, attack P7); the composer clears at once and the
+   under parallel disk load, attack R1-P7); the composer clears at once and the
    submission keeps the document in memory until the power-safe inbox commit
    returns; on `CommandSubmitFailure.diskFull` (or any failure) the document is
    restored into the composer with a banner (backbone 5.2), and the echo is
@@ -2581,7 +2581,7 @@ chain.
   independent of appearance (DESKTOP-08).
 - Dock badge: the Dock badge is PN 1.11.2's `DockBadge.value` (rooms with
   notifications or highlights plus pending invites, "99+" above 99, hidden at
-  0; tested by PN T8), applied at most once a second. ES states no formula and
+  0; tested by PN-T8), applied at most once a second. ES states no formula and
   computes the number nowhere else (attack R2-NOTIFICATIONS-14). The dock menu
   lists rooms with highlights, opening `Destination.room` (DESKTOP-09). The
   headless role has no Dock tile (activation policy `.prohibited`); the badge
@@ -2642,7 +2642,7 @@ at most once per frame:
   "recent" or "idle": consumers judge recency against their own clock, so a
   user who walks away is not focused after 5 minutes and sends no receipts
   after 120 s of system-wide idle even though no event and no frame happens
-  (attack B2, R2-NOTIFICATIONS-06);
+  (attack R1-B2, R2-NOTIFICATIONS-06);
 - `timeline`: the account, room and thread shown, whether the newest row is
   visible, and each row that is at least 50% visible with the instant it became
   so (`visibleSince`, kept while it stays visible) and whether the user sent it.
@@ -2682,7 +2682,7 @@ crash-safe, backbone 2.4) holds UI state only: drafts, scroll anchors and the
 selection. No decision that changes behaviour lives here (the
 background-delivery preference and the registration stamp are in
 `registry.sqlite`, PN 1.2.3), so losing this file can never turn background
-syncing back on (attack IC-15). A missing file is created empty. The file's
+syncing back on (attack R1-IC-15). A missing file is created empty. The file's
 `CorruptionPolicy` is `.recreate` (backbone 2.4): a corrupt file is renamed
 aside to `ui.sqlite.corrupt-<n>` and kept (never deleted, backbone 5.4) and a
 new one is created, so the UI starts with defaults (STARTUP-04; attack
@@ -2779,33 +2779,33 @@ or memory-only UI (C81).
 Release builds on this machine (backbone 0.3 environment). Budgets may only be
 tightened (backbone 9.1); each gating row has a scenario that fails the build
 when missed or regressed by more than 10% against its committed baseline (Law
-22). B18 and B19 are reporting rows (backbone 9.1): they run in the same
+22). ES-B18 and ES-B19 are reporting rows (backbone 9.1): they run in the same
 suites and their results are recorded, but a missed time budget is reported to
-the owner as the sliding-sync trigger and gates no package; only B18's clause
+the owner as the sliding-sync trigger and gates no package; only ES-B18's clause
 "no main-thread interval over 50 ms" fails the build (attack
 R3-PERFORMANCE-05).
 
 | ID | Metric | Budget | Scenario |
 |----|--------|--------|----------|
-| B1 | Cold launch to first frame, 2,000 cached rooms, network blocked | p50 250 ms, p95 350 ms; zero requests and zero decryptions before the paint | `app.coldLaunch` |
-| B2 | Room switch, warm room | p95 16 ms from click to first timeline frame | `app.roomSwitchWarm` |
-| B3 | Room switch, cold room with 100,000 events | p95 60 ms | `app.roomSwitchCold` |
-| B4 | Scrolling 10,000 mixed messages at 120 Hz | frame time p99 under 8.3 ms, none over 16.7 ms; main-thread work per frame p99 under 4 ms | `app.scroll10k` |
-| B5 | Typing at 30 keys/s in a room with 10,000 members while 50 events/s arrive elsewhere | main-thread time per keystroke p99 under 8 ms; no store, crypto or network signpost interval starts on the main thread | `app.typing` |
-| B6 | Send to echo visible | p95 16 ms (backbone) | `app.sendEcho` |
-| B7 | HTML to `RichDocument` | p50 20 µs typical; 64 KiB worst case under 5 ms | `richtext.parse` |
-| B8 | Measuring a typical message at 600 pt | p50 60 µs | `layout.measure` |
-| B9 | 4000 × 3000 JPEG decoded to 400 px | under 15 ms | `media.decode` |
-| B10 | Coordinator overhead per request (admission, classification; fake transport) | p99 under 50 µs | `net.coordinator` |
-| B11 | App idle CPU with 1,000 rooms, receipts and typing streaming into another room: window frontmost and static / occluded / minimised | under 2% / 0.5% / 0.5%; no Core Animation animation on a layer outside the visible bounds | `app.idleCPU` |
-| B12 | Requests in 10 idle minutes (counting proxy) | owner: long polls (at most 21 with 30 s polls) and scheduled token refreshes (one per half token lifetime: none in the scenario, whose tokens outlive the window; 4 per 10 minutes with 5-minute OAuth tokens), nothing else; non-owner: none | `idleProcessesMakeOnlyLongPolls` (2.1) |
-| B13 | App memory, 1,000 rooms, 100,000 cached events, one room open, idle | physical footprint under 200 MB, decoded images extra within their cap | `app.memory` |
-| B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | `app.mediaScroll` |
-| B15 | Upload and download of a 4 GB encrypted file | footprint delta under 64 MB; decrypted file equals the source | `media.transfer4G` (long suite) |
-| B16 | Catch-up of 300 updated rooms | one UI application per frame; no main-thread interval over 50 ms | backbone A8 |
-| B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | `call.setup` |
-| B18 (reporting) | First sign-in to a large account: seeded tuwunel (`seeded(.largeAccount)`, 1.13.1: 3,000 rooms, 200 encrypted rooms of 300 members), loopback | first 60 rooms rendered p95 under 10 s after the token arrives; store `initialized` under 120 s; no main-thread interval over 50 ms | `app.firstSyncLargeAccount` (gui) |
-| B19 (reporting) | Wake to live on the same account after 48 h asleep (20,000 events in 1,500 rooms arrived meanwhile), agent role owning | a message nio sends 30 s after wake is notified p95 within 30 s of being sent; a call invite sent then rings with at least 20 s of its 60 s lifetime left | `system.wakeToLiveLargeAccount` (system) |
+| ES-B1 | Cold launch to first frame, 2,000 cached rooms, network blocked | p50 250 ms, p95 350 ms; zero requests and zero decryptions before the paint | `app.coldLaunch` |
+| ES-B2 | Room switch, warm room | p95 16 ms from click to first timeline frame | `app.roomSwitchWarm` |
+| ES-B3 | Room switch, cold room with 100,000 events | p95 60 ms | `app.roomSwitchCold` |
+| ES-B4 | Scrolling 10,000 mixed messages at 120 Hz | frame time p99 under 8.3 ms, none over 16.7 ms; main-thread work per frame p99 under 4 ms | `app.scroll10k` |
+| ES-B5 | Typing at 30 keys/s in a room with 10,000 members while 50 events/s arrive elsewhere | main-thread time per keystroke p99 under 8 ms; no store, crypto or network signpost interval starts on the main thread | `app.typing` |
+| ES-B6 | Send to echo visible | p95 16 ms (backbone) | `app.sendEcho` |
+| ES-B7 | HTML to `RichDocument` | p50 20 µs typical; 64 KiB worst case under 5 ms | `richtext.parse` |
+| ES-B8 | Measuring a typical message at 600 pt | p50 60 µs | `layout.measure` |
+| ES-B9 | 4000 × 3000 JPEG decoded to 400 px | under 15 ms | `media.decode` |
+| ES-B10 | Coordinator overhead per request (admission, classification; fake transport) | p99 under 50 µs | `net.coordinator` |
+| ES-B11 | App idle CPU with 1,000 rooms, receipts and typing streaming into another room: window frontmost and static / occluded / minimised | under 2% / 0.5% / 0.5%; no Core Animation animation on a layer outside the visible bounds | `app.idleCPU` |
+| ES-B12 | Requests in 10 idle minutes (counting proxy) | owner: long polls (at most 21 with 30 s polls) and scheduled token refreshes (one per half token lifetime: none in the scenario, whose tokens outlive the window; 4 per 10 minutes with 5-minute OAuth tokens), nothing else; non-owner: none | `idleProcessesMakeOnlyLongPolls` (2.1) |
+| ES-B13 | App memory, 1,000 rooms, 100,000 cached events, one room open, idle | physical footprint under 200 MB, decoded images extra within their cap | `app.memory` |
+| ES-B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | `app.mediaScroll` |
+| ES-B15 | Upload and download of a 4 GB encrypted file | footprint delta under 64 MB; decrypted file equals the source | `media.transfer4G` (long suite) |
+| ES-B16 | Catch-up of 300 updated rooms | one UI application per frame; no main-thread interval over 50 ms | BB-A8 |
+| ES-B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | `call.setup` |
+| ES-B18 (reporting) | First sign-in to a large account: seeded tuwunel (`seeded(.largeAccount)`, 1.13.1: 3,000 rooms, 200 encrypted rooms of 300 members), loopback | first 60 rooms rendered p95 under 10 s after the token arrives; store `initialized` under 120 s; no main-thread interval over 50 ms | `app.firstSyncLargeAccount` (gui) |
+| ES-B19 (reporting) | Wake to live on the same account after 48 h asleep (20,000 events in 1,500 rooms arrived meanwhile), agent role owning | a message nio sends 30 s after wake is notified p95 within 30 s of being sent; a call invite sent then rings with at least 20 s of its 60 s lifetime left | `system.wakeToLiveLargeAccount` (system) |
 
 Harness:
 
@@ -2832,19 +2832,19 @@ Harness:
   interval over 100 ms fails the test; over 16 ms emits a `ui.mainThreadStall`
   signpost event) and, in system tests, the fault proxy's request counters.
 
-B18 and B19 are the measurement the owner's sliding-sync decision depends on
+ES-B18 and ES-B19 are the measurement the owner's sliding-sync decision depends on
 (REQUIREMENTS, owner decisions: classic `/v3/sync` "is revisited only if
 first-sync benchmarks on large accounts miss their budget"): both run against
 real tuwunel compute on a seeded account, never a synthetic delay, and a miss is
 reported to the owner as that decision's trigger rather than tuned away (attack
-R2-PERFORMANCE-09). B18 counts rooms as rendered when they are on screen. Its
+R2-PERFORMANCE-09). ES-B18 counts rooms as rendered when they are on screen. Its
 time is dominated by what classic sync cannot shorten: tuwunel computes the
 whole skeleton response before its first byte (backbone F21), and the two-pass
 reader indexes the whole body before the first segment commits (DC 6.3 step 4),
 so the first rooms appear only after compute and transfer of the entire
 skeleton. Rendering each segment as it commits removes only the apply time of
 the later segments; it is kept because it is free, not claimed as a fix. That
-is exactly the cost sliding sync would remove, which is why B18 reports to the
+is exactly the cost sliding sync would remove, which is why ES-B18 reports to the
 owner instead of gating the build (attack R3-PERFORMANCE-05).
 
 #### 1.10.1 Optional Instruments and UI-automation layer
@@ -2855,9 +2855,9 @@ with `swift test` and the CLT; this layer adds evidence where the in-process
 harness is weakest and is never required for a package's Done rule except
 where a test below says so.
 
-| Tool | Use | Command (owner `scripts/test.sh profile`, `scripts/test.sh gui-automation`) | What it strengthens |
+| Tool | Use | Command (owner `scripts/test.sh profile`, which dispatches to `scripts/profile.sh`, and `scripts/test.sh gui-automation`, which dispatches to `scripts/gui-automation.sh`) | What it strengthens |
 |------|-----|--------------------------------------------------------------|---------------------|
-| `xctrace` (Instruments) | Records a trace of any `app.*` scenario or of the agent role under load with the Time Profiler, Allocations, Leaks, VM Tracker and `os_signpost` instruments; `xctrace export` turns the signpost intervals into JSON that `scripts/bench.sh --compare --from-trace` checks against the same budgets | `scripts/test.sh profile <scenario> [--template <name>]`, traces under `.tools/traces/<run>/` | Budgets measured by Apple's tooling instead of self-reported timestamps; a regression found by `bench.sh` comes with a trace that shows where the time went; agent growth over a soak (backbone 9.1, PN S28) is attributed per allocation site |
+| `xctrace` (Instruments) | Records a trace of any `app.*` scenario or of the agent role under load with the Time Profiler, Allocations, Leaks, VM Tracker and `os_signpost` instruments; `xctrace export` turns the signpost intervals into JSON that `scripts/bench.sh --compare --from-trace` checks against the same budgets | `scripts/test.sh profile <scenario> [--template <name>]`, traces under `.tools/traces/<run>/` | Budgets measured by Apple's tooling instead of self-reported timestamps; a regression found by `bench.sh` comes with a trace that shows where the time went; agent growth over a soak (backbone 9.1, PN-S28) is attributed per allocation site |
 | XCTest UI testing (`XCUIApplication`) | A small checked-in `Tests/XCUI/FabricXCUI.xcodeproj` with one UI-test bundle that launches the already assembled `build/Fabric.app` by URL, drives it through the accessibility layer out of process, and runs `performAccessibilityAudit()` | `scripts/test.sh gui-automation` (runs `xcodebuild test`; needs Accessibility permission for the runner once) | SwiftUI forms, whose accessibility tree is empty in process (E8), get a real audit instead of lint ES4 alone; end-to-end GUI flows run against the real bundle: room list ordering after a mouse selection (R2-PERFORMANCE-14), sign-in sheet, verification sheet, health banners |
 | `xcodebuild -scheme Fabric-Package test` | Builds and runs the SwiftPM test targets with Xcode's toolchain, where Swift Testing needs no plugin flag | used by `scripts/test.sh` when `xcode-select -p` points into Xcode | Same tests, same results under either toolchain; the CLT path keeps the plugin flag (F16) |
 
@@ -2897,7 +2897,7 @@ against itself; nio and tuwunel remain the counterparts behind the app.
   7.6). ES tests: `exportLogsAfterAppCrashContainsCrashedInstanceEntries`
   (system suite: the app host logs a marker, is killed with SIGKILL, relaunches
   and exports; the marker must be in the file) and the audit run below.
-- The secrets audit (backbone A17) can fail because it runs from an audit
+- The secrets audit (BB-A17) can fail because it runs from an audit
   bundle whose `OSLogPreferences` persist debug entries and private values, and
   a canary logged at `debug` with `.private` must be found. ES adds to the run:
   distinctive access and refresh tokens through login, refresh and OAuth code
@@ -2937,7 +2937,7 @@ permission.
    template `Packaging/agent.plist.template`, backbone 1.4.1, PN 1.2.1). There
    is no `Contents/Library/LoginItems` and no nested bundle. `bundle.sh` fails
    unless the rendered array equals the template's (backbone 1.4.1), and backbone
-   A32 `roleDispatchSelectsOnlyByTheCanonicalArgument` runs the parser on the
+   BB-A32 `roleDispatchSelectsOnlyByTheCanonicalArgument` runs the parser on the
    template's `ProgramArguments`: they yield the agent role, every malformed
    role argument is refused (`EX_USAGE` at launch), and none yields the app
    role (attacks R3-NOTIFICATIONS-02, R3-INTEGRITY-05).
@@ -2945,7 +2945,7 @@ permission.
    `@rpath/WebRTC.framework/...` and `otool -l` lists the
    `@executable_path/../Frameworks` rpath (WebRTC is listed for the one
    executable; there is no "the agent links no WebRTC" check, which PN's
-   platform test P7 replaces by a footprint bound, 1.1); the role dispatcher
+   platform test PN-P7 replaces by a footprint bound, 1.1); the role dispatcher
    check (lint L15) and the agent-role closure check (backbone G3) have already
    run in the build.
 7. Sign inside out: `WebRTC.framework`, then the app (`codesign --force --sign
@@ -2969,7 +2969,7 @@ permission.
 
 #### 1.12.1 WebRTC as a plug-in (contingency, not built)
 
-If PN's platform test P7 (wave-0 check W0-11, and S6 of 4.3) ever shows the
+If PN's platform test PN-P7 (wave-0 check W0-11, and ES-S6 of 4.3) ever shows the
 mapped-but-unused WebRTC and UI frameworks costing the agent role more than
 3 MB of dirty memory, FabricCallMedia
 and WebRTC move out of the executable into `Contents/PlugIns/FabricCallMedia.bundle`,
@@ -3071,7 +3071,7 @@ log_colors = false
 | `media: .createRateLimited` | `media_rc_create_per_second = 1`, `media_rc_create_burst_count = 1` | real 429 with retry delay (E11) |
 | `previews: .localFixtures` | `ip_range_denylist = []`, `url_preview_domain_explicit_allowlist = ["127.0.0.1"]` | URL preview suite |
 | `bundling: .editsAndReferences` | `bundle_edit_relations`, `bundle_reference_relations` | relations (DC) |
-| `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API through the harness's registration: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, a recent message per room) and cached as `.tools/templates/large-account-<seed script SHA-256>/`, then cloned per run like every template; `seed_traffic(hours:events:rooms:)` adds the 48 h backlog of B19 through nio | B18, B19 (1.10) |
+| `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API through the harness's registration: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, a recent message per room) and cached as `.tools/templates/large-account-<seed script SHA-256>/`, then cloned per run like every template; `seed_traffic(hours:events:rooms:)` adds the 48 h backlog of ES-B19 through nio | ES-B18, ES-B19 (1.10) |
 
 Lifecycle: `HarnessPool` caps concurrent instances at `FABRIC_MAX_SERVERS`
 (default 8); per (server name, admin room) a template database is created once
@@ -3123,7 +3123,7 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `rewrite(path, jq_like_rules)` | strip `unsigned.age`, shift the `Date` header, remove `failures`, flip `limited`, remove capabilities |
 | `profile("spec-minimum")` | remove every optional field, turn empty arrays into absent keys, omit `end` at the room start and one-time key counts (C46) |
 | `serve_ranges(path)` | answer `Range` requests from its own buffered copy (resume oracle; weaker, 4.2) |
-| `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, B12) |
+| `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12) |
 
 #### 1.13.4 Browser stand-in for OAuth and SSO
 
@@ -3132,7 +3132,7 @@ submits tuwunel's native OAuth login, registration and approval forms, and
 captures the redirect to `app.fabric.mac:/oauth/callback`; `TestBrowser`
 (FabricTestDoubles) adapts it to `WebAuthenticator`. The legacy SSO suite runs
 two instances (one as the identity provider). The production
-`SystemWebAuthenticator` is exercised by bundle acceptance test S1 (4.3).
+`SystemWebAuthenticator` is exercised by bundle acceptance test ES-S1 (4.3).
 
 #### 1.13.5 Other helpers
 
@@ -3149,8 +3149,10 @@ crash points (backbone `CrashPoint`).
 bundle launched through LaunchServices, EI 4.2), `platform` (opt-in, owner
 present: the wave-0 probes of PLAN W0.7 and PN's platform tests, on a scratch
 bundle identifier), `gui` (bundled app and app benchmarks, needs the logged-in
-session), `profile` (optional, needs Xcode: `xctrace` recordings of BB 1.5; 1.10.1),
-`gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5; 1.10.1),
+session), `profile` (optional, needs Xcode: `xctrace` recordings of BB 1.5; 1.10.1;
+dispatches to `scripts/profile.sh`),
+`gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5; 1.10.1;
+dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand also runs),
 `long` (4 GB transfers, soak), `bench`, `all` (everything except `keychain`,
 `platform`, `gui`, `profile`, `gui-automation`, `long`):
 
@@ -3190,24 +3192,24 @@ in section 4.
 | Mode | Failure | Fabric mechanism (impossible by construction because ...) | Why Element's fix did not hold, and why this does | Regression test |
 |------|---------|-----------------------------------------------------------|---------------------------------------------------|-----------------|
 | C51 | Must-succeed work not retried; never-succeed work loops | Side effects are reachable only from intent steps (backbone 4.1); `RequestSender.read` accepts only `ReadEndpoint`, so dedup and coordinator retries cannot apply to side effects; per-server breakers and the negative cache sit in front of every request, and EI asks the breaker before batching a server's users. | Element chose retry behaviour per feature and fixed storms one by one (persistent to-device queue on web only, loop suppression in rust-sdk). Here no request path exists outside the coordinator and the intent engine, and the breaker is in the admission path, not in a feature. | X `deadRemoteServerYieldsAtMostTwoKeyQueriesPerTenMinutes` (proxy fails one server in `failures`); I `thumbnailAnswering500IsRequestedAtMostFiveTimesPerHour`; DC/EI's `sendToDeviceRetriesWithSameTransactionId` |
-| C52 | Sync loop stalls silently | Every long poll has a first-byte deadline of timeout + 15 s and every computed request one that covers server compute (`TimeoutProfile.longPoll`, `.computed`, E10); wake and real path transitions bump the network epoch, which cancels every request that has received no byte, whatever its profile, and flushes connections, but never a response that is arriving; a long poll that missed its first byte is repeated as a long poll with a longer deadline, never relabelled as server work, so a black-holed request is recovered at the next interface change (1.2.1, 1.3.7); received bytes are reported as liveness; every outcome is a typed `NetworkFailure` handed back to the supervised loop (backbone 6.4); connectivity UI is driven only by connectivity failures and the path. | Element added keep-alives and restart-on-foreground, but had no deadline and no epoch, and a misclassified error could end the loop. Here no request can wait longer than its profile, no failure type ends a loop, and nothing cuts a flowing response. | S backbone A21, A24; I `wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond`; I `errorSequence503HtmlRateLimitMalformedJsonKeepsSyncing`; I `vpnRekeyEveryMinuteNeverRestartsFlowingDownload`; I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; I `wakeCancelsComputedRequestIssuedBeforeSleep`; DC `blackHoledLongPollThenInterfaceChangeReissuesWithinTwoSeconds` (DC 18.3) |
-| C53 | Catch-up after sleep loses or garbles history | ES side: catch-up commits are applied once per frame (backbone A8); gap items are explicit timeline rows with fill state; view freshness shows `catchingUp`; reads re-arm on the wake epoch. DC owns gaps and positions. | Element's accumulator concatenated across gaps and UIs replayed per event. Here the UI renders DC's persisted gaps and cannot concatenate, and catch-up is one coalesced application. | I `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (with DC) |
-| C54 | Offline queue loses, duplicates, reorders | ES side: echoes render from the in-memory submission, then the inbox row, then the outgoing projection under one transaction-ID identity; the composer's document is retained in memory until the inbox commit returns and restored on failure; a parked head renders Retry and Cancel. DC owns lanes, txn IDs and the import tombstone. | Element kept pending events in view memory and cleared the composer at submit without a durable row behind it. Here the text exists in the composer, in the submission awaiting its commit, or in a power-safe row at every instant. | S backbone A11; I A15; U `composerKeepsTextWhenInboxReportsDiskFull` |
-| C55 | Probes and parallel connections consume the device stream | Capability detection uses only `getVersions`, `getCapabilities`, `getAuthMetadata`, `getConfigAuthed` (reads with no stream effect); the sync rate class admits one request per account and only the owner's `SyncEngine` (constructible only from a writer) issues `/sync`. | Element's feature probe started a proxy sync; locks were added per platform. Here there is no code path that sends `/sync` without ownership. | S backbone A6; S `nonOwnerProcessIssuesNoSyncRequests` (proxy counts per token) |
+| C52 | Sync loop stalls silently | Every long poll has a first-byte deadline of timeout + 15 s and every computed request one that covers server compute (`TimeoutProfile.longPoll`, `.computed`, E10); wake and real path transitions bump the network epoch, which cancels every request that has received no byte, whatever its profile, and flushes connections, but never a response that is arriving; a long poll that missed its first byte is repeated as a long poll with a longer deadline, never relabelled as server work, so a black-holed request is recovered at the next interface change (1.2.1, 1.3.7); received bytes are reported as liveness; every outcome is a typed `NetworkFailure` handed back to the supervised loop (backbone 6.4); connectivity UI is driven only by connectivity failures and the path. | Element added keep-alives and restart-on-foreground, but had no deadline and no epoch, and a misclassified error could end the loop. Here no request can wait longer than its profile, no failure type ends a loop, and nothing cuts a flowing response. | S BB-A21, A24; I `wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond`; I `errorSequence503HtmlRateLimitMalformedJsonKeepsSyncing`; I `vpnRekeyEveryMinuteNeverRestartsFlowingDownload`; I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; I `wakeCancelsComputedRequestIssuedBeforeSleep`; DC `blackHoledLongPollThenInterfaceChangeReissuesWithinTwoSeconds` (DC 18.3) |
+| C53 | Catch-up after sleep loses or garbles history | ES side: catch-up commits are applied once per frame (BB-A8); gap items are explicit timeline rows with fill state; view freshness shows `catchingUp`; reads re-arm on the wake epoch. DC owns gaps and positions. | Element's accumulator concatenated across gaps and UIs replayed per event. Here the UI renders DC's persisted gaps and cannot concatenate, and catch-up is one coalesced application. | I `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (with DC) |
+| C54 | Offline queue loses, duplicates, reorders | ES side: echoes render from the in-memory submission, then the inbox row, then the outgoing projection under one transaction-ID identity; the composer's document is retained in memory until the inbox commit returns and restored on failure; a parked head renders Retry and Cancel. DC owns lanes, txn IDs and the import tombstone. | Element kept pending events in view memory and cleared the composer at submit without a durable row behind it. Here the text exists in the composer, in the submission awaiting its commit, or in a power-safe row at every instant. | S BB-A11; I A15; U `composerKeepsTextWhenInboxReportsDiskFull` |
+| C55 | Probes and parallel connections consume the device stream | Capability detection uses only `getVersions`, `getCapabilities`, `getAuthMetadata`, `getConfigAuthed` (reads with no stream effect); the sync rate class admits one request per account and only the owner's `SyncEngine` (constructible only from a writer) issues `/sync`. | Element's feature probe started a proxy sync; locks were added per platform. Here there is no code path that sends `/sync` without ownership. | S BB-A6; S `nonOwnerProcessIssuesNoSyncRequests` (proxy counts per token) |
 | C56 | Secure storage unreadable treated as logged out | `CredentialRead.unavailable` makes requests wait and the UI shows `credentialsUnavailable` with no sign-in action; only EI's definitive states reach `softLoggedOut` or `deviceRevoked`. | Element mapped a locked keyring to "no session". Here "unavailable" is a distinct case all the way to the view model. | U `keychainUnavailableShowsWaitingStateWithoutSignIn` (EphemeralSecretStore: interaction not allowed, then present); EI's tests |
 | C57 | Refresh races reuse a consumed refresh token | Requests carry the credential generation; only the owner refreshes; a 401 for an older generation retries with the current token without refreshing; `inFlight` committed before the refresh and replayed first by the next owner; the new pair is persisted in the account store before first use; refresh requests wait for a stable path (1.3.7, 1.4.4). | rust-sdk added a cross-process lock and token hash after the fact; idle processes still missed rotations. Here a reader cannot refresh at all, the coordinator cannot reuse a stale token because the generation travels with the request, and a refresh interrupted by a kill is replayed inside the grace window. | S `concurrentTokenRejectionsInAppAndAgentCauseOneRefresh` (OAuth, short TTL, 20 cycles, injected 503 and dropped refresh response); S `killBetweenTokenResponseAndPersistNeverDeletesData` (grace 15 s and 0); EI's `proactiveRefreshFiresInAgentAfterHandoverAtHalfLife` |
 | C58 | Transient failures end the session; startup needs auth metadata | The classifier maps transport, timeout, 5xx and HTML failures of the token endpoint to transient classes and `retryLater`; only `invalid_grant` or `M_UNKNOWN_TOKEN` after a re-read, a refresh attempt and EI's `whoami` confirmation ends a session; `HomeserverProfile` and auth metadata are persisted; launch makes no request before the first frame. | Element patched each path (lazy refresher, offline startup) with no classification layer, so each new path regressed. Here classification is one pure function every request passes through. | S `offlineLaunchPastTokenLifetimeKeepsSessionAndDevice`; I `tokenEndpoint503Html502AndResetNeverEndSession`; I `softLogoutTrueShowsReauthenticationWithDataKept` |
-| C59 | Destructive auto-recovery | `SessionPresentation` has no state that deletes; removal and "Clear Media Cache" are separate confirmed actions, the only constructors of `DestructiveConsent` in ES (lint L5); dismissing a sheet constructs nothing. | Element wiped by default because it had no per-component repair. Here deletion cannot be reached without the type. | S backbone A10; U `dismissingDeviceRevokedSheetDeletesNothing` (store and secret bytes identical) |
-| C74 | Decryption storms on the wrong thread | ES never decrypts: view models read decrypted rows persisted by the owner (backbone 3.4); pages are one query per view update; the first frame performs no decryption; bulk re-decryption reaches the UI as coalesced change records. EI owns decryption order and the session index. | Element decrypted in UI-adjacent code at launch to build previews. Here decryption APIs take `inout WriteTransaction`, which no UI type can obtain (backbone 3.4), and previews are persisted summaries. | I `firstFrameMakesZeroDecryptCalls` (decrypt counter in the host); B5 with 5,000 encrypted messages from nio |
-| C75 | Request storms and feedback loops | Single flight, negative cache, breakers, per-operation rate-limit pauses and the connectivity gate are admission steps every request passes; observable models publish only on change; offline pagination waits at the gate; media retries are budgeted per resource. | Element fixed each storm locally (no-op emits, server-side restoration of `failures`). Here the defenses are properties of the only request path. | S `idleProcessesMakeOnlyLongPolls` (B12); I `offlineScrollIssuesNoPaginationRequests`; I thumbnail and key-query tests of C51 |
-| C76 | Stop-the-world snapshot saves | The main actor never persists; ES's only writes are drafts and scroll anchors (small rows, debounced, off-main, `ui.sqlite`); DC persists each batch in one transaction. | Element serialised whole-account blobs on the main thread. Here no ES type can reach SQLite from the main actor (G5, actor APIs). | B4, B5 with the stall detector; backbone A8 |
-| C77 | Memory proportional to the account | View models hold pages (room summaries of about 1 KB each, timeline windows of at most 400 items); caches are byte-capped LRUs; no per-room model objects exist. | Element kept a replica of the account in memory; lazy loading never bounded the working set. Here the database is the model (B1) and every in-memory structure has a cap. | B13; U `openingAndClosing100RoomsReturnsToBaselineFootprint` |
-| C78 | Timeline and media work proportional to history | Rows are O(visible) with cell reuse; media interest is released beyond 4 screens; images decode at display size; waveforms come only from event data. | Element decoded every voice tile and kept loaded timelines. Here a row that is not near the viewport has no media interest at all. | B14 `app.mediaScroll` (2,000 voice messages and 2,000 photos from nio) |
-| C79 | Disk full fatal, silent or destructive | ES side: an inbox write failure keeps composer text; media-cache write failures are `MediaFailure.storage` placeholders isolated from the store; the storage banner renders `StorageHealth`. | Element's write failures were swallowed or wiped data. Here the cache is separate from the store and its failures are typed. | S backbone A10; I `mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact` (64 MB image) |
-| C80 | Notification process leaks until killed | The agent role is the same executable, so the subset is enforced in three layers (1.1): its entry point's closure excludes every ES UI, layout, media and WebRTC target (G3, manifest-checked) and `main.swift` only dispatches (lint L15); nothing constructs ES components outside a composition root, which the agent role never runs; its footprint is measured on the real bundle. In the agent role FabricNet holds no URL cache, creates no transfer session unless it resumes an upload, and its maps are bounded (4,096-entry negative cache; single-flight entries die with their requests). | Element's extensions shared app SDK code and leaked per push. Here the agent role's code is a strict subset chosen by the manifest and the dispatcher, and the shared binary is measured, not assumed. | backbone A20, A28; PN P7 `headlessRoleFootprintStaysSmall` (also S6 of 4.3); PN's agent soak S28 (1,000,000 events, under 40 MB at every hourly sample, backbone 9.1) |
+| C59 | Destructive auto-recovery | `SessionPresentation` has no state that deletes; removal and "Clear Media Cache" are separate confirmed actions, the only constructors of `DestructiveConsent` in ES (lint L5); dismissing a sheet constructs nothing. | Element wiped by default because it had no per-component repair. Here deletion cannot be reached without the type. | S BB-A10; U `dismissingDeviceRevokedSheetDeletesNothing` (store and secret bytes identical) |
+| C74 | Decryption storms on the wrong thread | ES never decrypts: view models read decrypted rows persisted by the owner (backbone 3.4); pages are one query per view update; the first frame performs no decryption; bulk re-decryption reaches the UI as coalesced change records. EI owns decryption order and the session index. | Element decrypted in UI-adjacent code at launch to build previews. Here decryption APIs take `inout WriteTransaction`, which no UI type can obtain (backbone 3.4), and previews are persisted summaries. | I `firstFrameMakesZeroDecryptCalls` (decrypt counter in the host); ES-B5 with 5,000 encrypted messages from nio |
+| C75 | Request storms and feedback loops | Single flight, negative cache, breakers, per-operation rate-limit pauses and the connectivity gate are admission steps every request passes; observable models publish only on change; offline pagination waits at the gate; media retries are budgeted per resource. | Element fixed each storm locally (no-op emits, server-side restoration of `failures`). Here the defenses are properties of the only request path. | S `idleProcessesMakeOnlyLongPolls` (ES-B12); I `offlineScrollIssuesNoPaginationRequests`; I thumbnail and key-query tests of C51 |
+| C76 | Stop-the-world snapshot saves | The main actor never persists; ES's only writes are drafts and scroll anchors (small rows, debounced, off-main, `ui.sqlite`); DC persists each batch in one transaction. | Element serialised whole-account blobs on the main thread. Here no ES type can reach SQLite from the main actor (G5, actor APIs). | ES-B4, ES-B5 with the stall detector; BB-A8 |
+| C77 | Memory proportional to the account | View models hold pages (room summaries of about 1 KB each, timeline windows of at most 400 items); caches are byte-capped LRUs; no per-room model objects exist. | Element kept a replica of the account in memory; lazy loading never bounded the working set. Here the database is the model (BB ES-B1) and every in-memory structure has a cap. | ES-B13; U `openingAndClosing100RoomsReturnsToBaselineFootprint` |
+| C78 | Timeline and media work proportional to history | Rows are O(visible) with cell reuse; media interest is released beyond 4 screens; images decode at display size; waveforms come only from event data. | Element decoded every voice tile and kept loaded timelines. Here a row that is not near the viewport has no media interest at all. | ES-B14 `app.mediaScroll` (2,000 voice messages and 2,000 photos from nio) |
+| C79 | Disk full fatal, silent or destructive | ES side: an inbox write failure keeps composer text; media-cache write failures are `MediaFailure.storage` placeholders isolated from the store; the storage banner renders `StorageHealth`. | Element's write failures were swallowed or wiped data. Here the cache is separate from the store and its failures are typed. | S BB-A10; I `mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact` (64 MB image) |
+| C80 | Notification process leaks until killed | The agent role is the same executable, so the subset is enforced in three layers (1.1): its entry point's closure excludes every ES UI, layout, media and WebRTC target (G3, manifest-checked) and `main.swift` only dispatches (lint L15); nothing constructs ES components outside a composition root, which the agent role never runs; its footprint is measured on the real bundle. In the agent role FabricNet holds no URL cache, creates no transfer session unless it resumes an upload, and its maps are bounded (4,096-entry negative cache; single-flight entries die with their requests). | Element's extensions shared app SDK code and leaked per push. Here the agent role's code is a strict subset chosen by the manifest and the dispatcher, and the shared binary is measured, not assumed. | BB-A20, BB-A28; PN-P7 `headlessRoleFootprintStaysSmall` (also ES-S6 of 4.3); PN's agent soak PN-S28 (1,000,000 events, under 40 MB at every hourly sample, backbone 9.1) |
 | C81 | Startup hangs with no escape | The UI never waits on the network or on ownership; launch states are rendered with actions; a store that cannot open is an error state; no host other than the account's homeserver, identity server and issuer is contacted. | Element's linear startup waited on default servers and swallowed errors. Here the first frame depends on a local query only. | S PN's launch fault matrix; ES asserts the rendered surface in each case |
-| C82 | Initial sync killed by total-duration timeouts | `TimeoutProfile` has no total deadline: long polls bound the first byte by the server timeout, computed requests by a deadline that covers server compute (120 s doubling to 15 minutes), transfers bound idle time; the watchdog counts received bytes; DC commits initial sync in chunks and segments. | Element's SDK aborted responses mid-download, and its deadlines assumed the server answers fast. Here no deadline cuts a response that is computing or flowing; only a network epoch or a yield cancels a request that has no byte yet, and the request is reissued at once (1.3.7). | I `throttledInitialSyncCompletesWithNoAbortedRequest` (proxy at 20 KB/s, 5 MB body); A24 (first byte after 90 s); I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; B18 on a seeded large account |
-| C83 | Cold launch does O(account) work | The first frame is one reader query of 200 summary rows plus the selected room's cached window; no request, decryption, Keychain prompt, WebRTC factory or SwiftUI view precedes it. | Element replayed whole-account state. Here the launch path is fixed by 1.9 and gated by B1. | B1 `app.coldLaunch`; I `firstFrameMakesZeroRequestsAndZeroDecryptCalls` |
+| C82 | Initial sync killed by total-duration timeouts | `TimeoutProfile` has no total deadline: long polls bound the first byte by the server timeout, computed requests by a deadline that covers server compute (120 s doubling to 15 minutes), transfers bound idle time; the watchdog counts received bytes; DC commits initial sync in chunks and segments. | Element's SDK aborted responses mid-download, and its deadlines assumed the server answers fast. Here no deadline cuts a response that is computing or flowing; only a network epoch or a yield cancels a request that has no byte yet, and the request is reissued at once (1.3.7). | I `throttledInitialSyncCompletesWithNoAbortedRequest` (proxy at 20 KB/s, 5 MB body); BB-A24 (first byte after 90 s); I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; ES-B18 on a seeded large account |
+| C83 | Cold launch does O(account) work | The first frame is one reader query of 200 summary rows plus the selected room's cached window; no request, decryption, Keychain prompt, WebRTC factory or SwiftUI view precedes it. | Element replayed whole-account state. Here the launch path is fixed by 1.9 and gated by ES-B1. | ES-B1 `app.coldLaunch`; I `firstFrameMakesZeroRequestsAndZeroDecryptCalls` |
 | C84 | Blocking migrations at launch | ES renders DC's deferred-job progress in Settings and a non-blocking banner; the app stays interactive. DC owns the schema steps. | Element ran migrations before UI. Here migrations are jobs after the first frame. | I `uiStaysInteractiveDuringDeferredMigrationJob` |
 | C91 | Uploads outside the durable queue | `MediaPreparer` stages files, as ciphertext only, before the command; upload stages are DC intent steps using `TransferSender` with known `Content-Length`, idle-only timeouts, size preflight and progress; cancellation at every stage; thumbnail failure never changes the kind. | Element's uploads were owned by views and timed out by duration; the Content-Length bug recurred in 2026. Here the upload path has one implementation and it streams from a file. | I `killDuringEncryptedVideoUploadSendsExactlyOnce` (50 MB, 20 KB/s, 5% drops, kill at 30%); I `cancelMidUploadSendsNoEventAndEmptiesQueue`; I `fileAboveUploadLimitFailsBeforeAnyTransfer`; I `stagedMediaIsNeverPlaintextOnDisk` (encrypted and unencrypted room sends with a marker byte pattern in the file: no file under the account directory or the cache ever contains it; nio decrypts the encrypted one, downloads the plain one byte-identical) |
 | C92 | Several media URL builders | `MediaLocator` is the only builder (lint ES1); it chooses authenticated endpoints when the server advertises v1.11 or later; tokens go only into the header; cross-origin redirects drop the header; other processes receive local files. | Element migrated each surface separately and relied on a service worker. Here there is one file to migrate. | I `everyMediaSurfaceUsesAuthenticatedEndpoints` (tuwunel with legacy media disabled; proxy sees no `/_matrix/media/v3` or `r0` read; timeline, gallery, avatars, Quick Look, drag-out, previews) |
@@ -3216,12 +3218,12 @@ in section 4.
 | C97 | Poison events crash the room | Decoding (DC) and every ES stage are total; failures become unsupported rows; ranges are grapheme-snapped on one string instance; fuzzing runs on every test run. | Element shipped a hotfix per crash. Here the row pipeline has no partial function. | U fuzz targets (1.7.9); I `fuzzCorpusOf10000EventsRendersEveryRow` (nio sends, UI test scrolls end to end) |
 | C98 | User text re-scanned by templates or Markdown | `L10nFormatter` is single-pass; no backtracking regex on user text; Markdown applies visibly as shortcuts; a send-time check falls back to the literal text when the produced HTML's visible text differs. | Element patched each engine. Here no engine re-scans user text, and what is sent is what is shown. | U `adversarialComposerCorpusSendsVisibleText` (nio verifies `body`: `%(message)s`, `[a]:[b]`, `<client>`, `$5 and $10`, `$$x$$`, 100 KB of `((((`) |
 | C99 | OS secret-store failures read as no secret | Same mechanism as C56; the agent backs off on `denied`. | As C56. | U `keychainDeniedInAgentBacksOffWithoutPrompting` |
-| C100 | Single-instance and ownership locks hang or race | ES renders `OwnershipState`; a second UI-role instance stays `.accessory`, yields activation to the running UI, posts `activationRequested` and exits without a window, forwarding no URL (backbone 3.3, PN 1.8.7). | Element used wall-clock leases. Here the kernel lock and fence are the backbone's. | S backbone A2, A3; S `secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow` |
+| C100 | Single-instance and ownership locks hang or race | ES renders `OwnershipState`; a second UI-role instance stays `.accessory`, yields activation to the running UI, posts `activationRequested` and exits without a window, forwarding no URL (backbone 3.3, PN 1.8.7). | Element used wall-clock leases. Here the kernel lock and fence are the backbone's. | S BB-A2, A3; S `secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow` |
 | C101 | Credentials and crypto split | EI binds them; ES's sign-in flow offers a new login without reusing the old device ID when EI reports an orphan. | As EI. | EI's tests; U `orphanedStoreOffersFreshSignIn` |
 | C102 | Screen readers cannot use the timeline | AppKit row elements with labels, link children, custom actions and rotors; summarised receipts; rate-limited announcements; list reorders frozen while the list has keyboard focus (reached only by the keyboard, since a click never focuses the list) or accessibility focus; accessibility focus re-posted to the same item after window shifts; SwiftUI limited to standard controls with labels (lint ES4); in-process audit (E8) that also mutates data while focus is set. | Element fixed views after reports and regressed on refactors. Here the audit runs on every test run over real views, including under live updates. | U `accessibilityAuditFindsLabelsAndActionsOnEveryRow`; U `messageFloodStaysWithinAnnouncementLimit`; U `focusedRowSurvivesReorderAndWindowShift`; U `mouseSelectedRoomKeepsListUnfrozenAndReorders`; optional gui-automation `swiftUIFormsPassAccessibilityAudit` |
 | C103 | IME composition broken | Composer rule 1: while text is marked, no command is interpreted and no text mutated; reactions run after commit. | Every Element composer rewrite reintroduced IME bugs because the editor owned the document. Here `NSTextStorage` is the document. | U `imeCompositionIsNeverSentOrTransformed` (Japanese, Korean jamo ending with Return, pinyin candidates, dead-key acute plus e, accent-picker replacement range) |
 | C104 | Broken translations crash features | Typed `L10n` per key, base fallback, a formatter that cannot throw, placeholder checks for every locale, the same strings in the agent through `FabricStrings`. | Element accepted translations without validation. Here a bad translation degrades to the base string, never to a missing notification. | U `everyLocaleFormatsEveryKeyWithMatchingPlaceholders`; U `notificationStringsAreNonEmptyInEveryLocale` |
-| C105 | Locale-sensitive operations on protocol data | Endpoint paths and queries are built by FabricAPI with FabricJSON number formatting; locale APIs are forbidden outside Presentation and UI (L4). | Element fixed per bug. Here wire bytes cannot depend on the locale. | X backbone A18 under `tr_TR`, `ar_EG`, `fa_IR` |
+| C105 | Locale-sensitive operations on protocol data | Endpoint paths and queries are built by FabricAPI with FabricJSON number formatting; locale APIs are forbidden outside Presentation and UI (L4). | Element fixed per bug. Here wire bytes cannot depend on the locale. | X BB-A18 under `tr_TR`, `ar_EG`, `fa_IR` |
 | C106 | Incoming call ring missed or late | The call projection reduces the whole batch after decryption; to-device keys apply before room events; a late key re-runs the projection in its transaction; the records carry server age so PN's ring decider measures the lifetime in server time; per-item decoding and per-room savepoints keep other events' failures away from the call; PN posts the ring with Answer and Decline from whichever process owns sync. | Element rang from per-event handlers, missed context, dropped whole batches on one bad event, and depended on push timing. Here the ring is a projection of committed state, so it cannot be missed or ghosted by event order. | S `encryptedDmInviteRingsWithinSixSecondsDespiteHeldKeyAndPoisonEvent`; S `invitePlusHangupDeliveredTogetherNeverRings`; S `ringStopsWhenAnsweredOnAnotherOwnDevice`; S `inviteVersionVariantsEachRingOnce` |
 
 ### 2.2 Laws in scope
@@ -3230,17 +3232,17 @@ in section 4.
 |-----|--------------|------|
 | 8 Explicit uncertainty, never destructive | `Knowledge` in `ServerFacts`; `Declared*` media metadata; `MediaEndpointGeneration.unknown`; connectivity `unknown` until an answer; `CallRecord.ageAtReceipt` as `Knowledge` (a missing age is never zero); `SessionPresentation` without destructive states | U `failedFactsRefreshNeverOverwritesKnownValues`; C59 tests |
 | 9 Lenient, isolated parsing | Spec-optional response fields; error bodies parsed only when JSON; total rich-text pipeline; unsupported rows | U classification table tests; C97 tests |
-| 11 Cost scales with the visible | O(visible) rows, bounded windows, page queries, display-size decoding, per-frame application | B4, B13, B14 |
-| 12 Main thread only draws | Builders, decoding, layout, parsing and network are `@concurrent` or actor-isolated; WebRTC work runs on its own threads; the stall detector fails tests | stall detector in every test; B4, B5 |
+| 11 Cost scales with the visible | O(visible) rows, bounded windows, page queries, display-size decoding, per-frame application | ES-B4, ES-B13, ES-B14 |
+| 12 Main thread only draws | Builders, decoding, layout, parsing and network are `@concurrent` or actor-isolated; WebRTC work runs on its own threads; the stall detector fails tests | stall detector in every test; ES-B4, ES-B5 |
 | 13 One request coordinator | `URLSession` only in FabricNet (G5); all requests through `RequestSender` | lint L1, L4; C51 and C75 tests |
 | 14 Monotonic time, server freshness | Breakers, pauses, deadlines, media retries on `ContinuousClock`; `Retry-After` dates against the response's `Date`; `Received.serverDate` is the source of `ServerInstant`; call records carry clamped age as evidence only; no `Date()` outside Presentation and UI (L4) | S `skewedAgeLiveInviteRingsWithinBounds` (with PN); I `retryAfterHttpDateUsesServerDate` |
 | 15 Surface every failure | `SessionPresentation`, health banners, typed media failures, call end reasons, `UIANextStep.unsupported` | U banner tests per health case |
 | 18 Platform, one path per concern | `NSTextView`, `NSAccessibility`, `ASWebAuthenticationSession`, ImageIO, AVFoundation; one renderer, one locator, one coordinator, one preview policy | lint ES1 to ES4 |
 | 19 Cancel stale work | Media interest cancellation; search sequence numbers; view-model jobs discarded when a newer `StoreVersion` arrived | U `staleQueryResultIsDiscarded` |
 | 20 Every resource has an owner | View models own subscriptions (isolated `deinit`); media interest reference counts; call sessions own capture, power activity and track wrappers | U `endedCallReleasesCaptureAndPowerActivity` (fake engine and capture) |
-| 21 Coalesce | `FrameScheduler`; fixed-size receipt and typing elements; progress at 10 Hz; badge at 1 Hz | backbone A8; U `receiptStreamDoesNotRelayoutRows` |
+| 21 Coalesce | `FrameScheduler`; fixed-size receipt and typing elements; progress at 10 Hz; badge at 1 Hz | BB-A8; U `receiptStreamDoesNotRelayoutRows` |
 | 22 Budgets enforced | 1.10 | `scripts/bench.sh --compare` |
-| 23 Observability without secrets | 1.11 | backbone A17 with ES additions |
+| 23 Observability without secrets | 1.11 | BB-A17 with ES additions |
 | 24 Safe strings and locales | `FabricStrings`, positional formatting, bidi isolation, L4 | C104, C105 tests |
 
 ### 2.3 Major modes of the ES domains
@@ -3248,9 +3250,9 @@ in section 4.
 | Mode | Fabric mechanism | Test |
 |------|------------------|------|
 | N2 error misclassification | Classifier (1.3.4); connectivity model fed only by connectivity failures and the path; 3 s banner hysteresis | I `storageFaultDuringSyncKeepsConnectivityOnline`; I `html502ShowsServerErrorNotOffline` |
-| N4 rate limits per call site | Rate-limit gate for every request, paused per operation as servers limit them; HTML 429 classified by status | I backbone A16; I `mediaCreateRateLimitedByTuwunelHonoursRetryAfter`; I `joinRateLimitDoesNotDelayMessageSends` (proxy answers 429 with `Retry-After: 30` to joins: messages and receipts in other rooms go out at once) |
+| N4 rate limits per call site | Rate-limit gate for every request, paused per operation as servers limit them; HTML 429 classified by status | I BB-A16; I `mediaCreateRateLimitedByTuwunelHonoursRetryAfter`; I `joinRateLimitDoesNotDelayMessageSends` (proxy answers 429 with `Retry-After: 30` to joins: messages and receipts in other rooms go out at once) |
 | N6 slow or captive links | Idle and first-byte deadlines only; 504 and 524 are `serverUnavailable`, retried | C82 test |
-| N7 busy loops, wakeups | No sub-minute timers; one long poll per owner; backoff floor 1 s (backbone) | B11, B12 |
+| N7 busy loops, wakeups | No sub-minute timers; one long poll per owner; backoff floor 1 s (backbone) | ES-B11, ES-B12 |
 | N10 startup blocked on network | 1.9 | C83 tests |
 | N11 network environment | System proxy settings, default TLS, `insecureLocal` only for local hosts, URLError codes preserved in `ConnectivityFailure` | I `integrationSuiteRunsThroughLocalHttpProxy`; U `publicHttpHomeserverIsRefused` |
 | N12 server delivery failures | Missing optional fields tolerated (spec-minimum profile); `failures` absence handled by breakers; every request logged with status and timing | I spec-minimum profile run; C51 test |
@@ -3260,11 +3262,11 @@ in section 4.
 | A8 logout incomplete | ES renders EI's journal progress; local completion without network; after logout no view model references the account (weak-reference check) | S `logoutWhileServerUnreachableCompletesLocally` (with EI) |
 | A9 discovery failures | Spec discovery with typed problems, 30 s cancellable deadlines, no foreign hosts | I `wellKnownOnOtherPortIsFollowed`; I `slowVersionsWaitsAndSucceeds` |
 | A10 UIA dead ends | `UIAPlanner` over every stage type with fallback pages; parked intents with `UIAProgress`; typed outcome | I `crossSigningResetUiaSurvivesKillAndCompletes` (with EI) |
-| A11 tokens in logs or URLs | Header-only tokens (one file), lint ES2, unloggable types, audit | backbone A17 |
+| A11 tokens in logs or URLs | Header-only tokens (one file), lint ES2, unloggable types, audit | BB-A17 |
 | A12 requests bypassing the client | `URLSession` only in FabricNet; media, TURN, OAuth through the coordinator | I `everyRequestToTuwunelCarriesAuthorizationExceptAllowlist` (proxy) |
-| PERF-04 keystroke path | Composer rule 4 | B5 |
-| PERF-05 idle CPU | Display link only while pending; animation policy; no backdrop blur over scrolling content | B11 |
-| PERF-06 per-event UI fan-out | Per-frame application of coalesced records with stable-ID diffs | backbone A8 |
+| PERF-04 keystroke path | Composer rule 4 | ES-B5 |
+| PERF-05 idle CPU | Display link only while pending; animation policy; no backdrop blur over scrolling content | ES-B11 |
+| PERF-06 per-event UI fan-out | Per-frame application of coalesced records with stable-ID diffs | BB-A8 |
 | PERF-07 N+1 queries | One reader hop per view-model update; DC's plan checks | U `viewModelUpdateUsesOneReaderTransaction` |
 | PERF-08 hidden-event floods | Collapsed runs as single items; pagination targets visible items (DC) | I `roomWith5000HiddenEventsOpensWithinColdBudget` |
 | PERF-09 crypto head-of-line | EI; ES sends never wait on other rooms (lanes) | EI's tests |
@@ -3272,15 +3274,15 @@ in section 4.
 | PERF-11 logging cost | Lazy `Logger` interpolation; one line per request; transitions only | U `retryLoopLogsTransitionsNotAttempts` |
 | PERF-12 slow servers as frozen UI | Long operations are intents or jobs with progress; UI never awaits a request | I `slowJoinShowsProgressAndUiStaysResponsive` |
 | PERF-13 unmeasured regressions | 1.10 | `scripts/bench.sh --compare` |
-| PERF-14 slow room switching | Same-frame acknowledgement, warm LRU, cold budget, stored anchors | B2, B3 |
+| PERF-14 slow room switching | Same-frame acknowledgement, warm LRU, cold budget, stored anchors | ES-B2, ES-B3 |
 | PERF-15 ephemeral data | Fixed-size receipt and typing elements; DC's latest-value maps | U `receiptStreamDoesNotRelayoutRows` |
 | MEM-03 leaks over uptime | Owned subscriptions, interest reference counts, sessions released on `ended` | U `closedRoomReleasesViewModelAndSubscriptions` (weak references) |
-| MEM-05 whole files in memory | Streaming transfers and chunked decryption | B15 |
+| MEM-05 whole files in memory | Streaming transfers and chunked decryption | ES-B15 |
 | MEM-06 unbounded disk | Pool budgets, LRU eviction, separate cache directory, Clear Media Cache | I `mediaCacheStaysWithinBudgetAfterEviction` |
-| MEM-07 unbounded catch-up memory | Per-frame application; pages, not batches, reach the UI | backbone A8 |
+| MEM-07 unbounded catch-up memory | Per-frame application; pages, not batches, reach the UI | BB-A8 |
 | MEM-09 rare-path allocations | Log export streams (PN); paste above 64 KiB offered as a file | U `largePasteOffersFileInsteadOfInserting` |
 | MEM-11 uncosted decoded caches | Byte-costed caches with pressure purges; no full-resolution timeline decodes | U `memoryPressureWarningPurgesDecodedCache` |
-| STARTUP-03 critical path contended | First frame before runtime start; prefetch after | B1 |
+| STARTUP-03 critical path contended | First frame before runtime start; prefetch after | ES-B1 |
 | STARTUP-05 unexpected full resyncs | DC; ES never asks for one | DC's tests |
 | STARTUP-06 stale data shown as current | `ViewFreshness` rendered per list and timeline | U `catchingUpStateIsRendered` |
 | STARTUP-07 new-device history work blocks | UI interactive throughout; backup and decryption progress in Settings (EI) | EI's tests; stall detector |
@@ -3492,7 +3494,7 @@ persisted metadata (1.2.1).
 | Rich text in | nio (sends the HTML corpus as real events) | Wire round trip; rendering goldens are spec-derived (weaker, 4.2) | integration, unit |
 | Rich text out, Markdown shortcuts, mentions | nio; the spec event schemas (jsonschema in the venv) | nio receives exactly the visible text, `m.mentions` and `matrix.to` links; content validates against the spec schema | interop |
 | Composer, focus, menus, accessibility | AppKit itself (in-process, E8, E9); nio for wire effects | Input methods through `NSTextInputClient`, the accessibility tree, the responder chain | ui |
-| Attention publication | AppKit itself (a real window, table and `AttentionPublisher` in-process) with PN's predicates and a `TestTimeSource` | `idleUserIsNotFocusedThroughRealPublisher`: the room is shown, input stops and the test idle source grows with the clock; past 120 s no receipt is produced and past 5 minutes the writer's predicate says not focused, with no event and no frame; a row inserted into the visible table before 120 s yields `seen` 1 s later with no further frame (attack B2). Reading without input: 3 minutes with no Fabric input and the system idle source under 5 minutes (other input elsewhere) is still focused | ui |
+| Attention publication | AppKit itself (a real window, table and `AttentionPublisher` in-process) with PN's predicates and a `TestTimeSource` | `idleUserIsNotFocusedThroughRealPublisher`: the room is shown, input stops and the test idle source grows with the clock; past 120 s no receipt is produced and past 5 minutes the writer's predicate says not focused, with no event and no frame; a row inserted into the visible table before 120 s yields `seen` 1 s later with no further frame (attack R1-B2). Reading without input: 3 minutes with no Fabric input and the system idle source under 5 minutes (other input elsewhere) is still focused | ui |
 | Localisation | the `en_US_POSIX` wire bytes (A18) | Requests byte-identical under `tr_TR`, `ar_EG`, `fa_IR` | locale |
 | Budgets | OS tools (`footprint`, `ps`, display link, signposts) | Measured, not self-reported, numbers | bench, gui |
 | Logging | `OSLogStore` with the audit bundle; the compiler | No secret or marker in any entry; wrappers fail to compile in a logger | system |
@@ -3505,7 +3507,7 @@ persisted metadata (1.2.1).
 | Download resume with `Range` | tuwunel has no `Range` support (E11) | The fault proxy's `serve_ranges` from its own buffer |
 | TURN relay | No TURN server among the counterparts | tuwunel issues real TURN credentials; tests assert fetch, TTL refresh, validation and the engine's ICE server configuration; relayed media is not tested |
 | Microphone and camera capture | Automated runs must not trigger TCC prompts (E5) | Opt-in `calls-mic` suite on a machine where the test bundle was granted access once; aiortc verifies received audio energy |
-| `ASWebAuthenticationSession` (S1) | It drives Safari and needs a click | Owner-run acceptance step in the `gui` checklist; the protocol itself is covered by `HeadlessBrowser` |
+| `ASWebAuthenticationSession` (ES-S1) | It drives Safari and needs a click | Owner-run acceptance step in the `gui` checklist; the protocol itself is covered by `HeadlessBrowser` |
 | SwiftUI forms' accessibility | SwiftUI builds no accessibility tree in-process (E8) | Lint ES4 in every run; with Xcode, the optional `gui-automation` suite's `swiftUIFormsPassAccessibilityAudit` runs `performAccessibilityAudit()` out of process over every form (1.10.1), which replaces the earlier hand-written `AXUIElement` client |
 | Localisation placeholders | No counterpart has Fabric's strings | Self-consistency against the base strings |
 | Coordinator internals (breaker transitions, epochs) | Internal state | Unit tests with a fake transport, confirmed end to end by proxy counters |
@@ -3514,26 +3516,26 @@ persisted metadata (1.2.1).
 
 | ID | Check |
 |----|-------|
-| S1 | OAuth sign-in against tuwunel (`oauth: .native`) completes through `ASWebAuthenticationSession` in the bundled app (owner clicks Continue); the device ID equals the one in the scope |
-| S2 | `Fabric --self-test webrtc` in the bundle creates an `RTCPeerConnectionFactory` and a peer connection (proves rpath and signing of `Contents/Frameworks/WebRTC.framework`) |
-| S3 | `Info.plist` keys of 1.12 present; no `OSLogPreferences` in the production bundle; icon present; `codesign --verify --deep --strict` passes; the designated requirement contains `anchor apple generic` and the bundle identifier and no `cdhash`; no nested bundle exists |
-| S4 | `app.*` benchmarks (B1 to B6, B11, B13, B14) within budget |
-| S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
-| S6 | PN's P7 `headlessRoleFootprintStaysSmall` and backbone A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel stays under 25 MB idle and 40 MB after a 10,000-event catch-up, the dirty memory attributed to WebRTC and the UI frameworks stays under 3 MB (1.1, 1.12.1); ES adds that `NSApp.windows` is empty and the activation policy reads `.prohibited` |
-| S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) |
+| ES-S1 | OAuth sign-in against tuwunel (`oauth: .native`) completes through `ASWebAuthenticationSession` in the bundled app (owner clicks Continue); the device ID equals the one in the scope |
+| ES-S2 | `Fabric --self-test webrtc` in the bundle creates an `RTCPeerConnectionFactory` and a peer connection (proves rpath and signing of `Contents/Frameworks/WebRTC.framework`) |
+| ES-S3 | `Info.plist` keys of 1.12 present; no `OSLogPreferences` in the production bundle; icon present; `codesign --verify --deep --strict` passes; the designated requirement contains `anchor apple generic` and the bundle identifier and no `cdhash`; no nested bundle exists |
+| ES-S4 | `app.*` benchmarks (ES-B1 to ES-B6, ES-B11, ES-B13, ES-B14) within budget |
+| ES-S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
+| ES-S6 | PN-P7 `headlessRoleFootprintStaysSmall` and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel stays under 25 MB idle and 40 MB after a 10,000-event catch-up, the dirty memory attributed to WebRTC and the UI frameworks stays under 3 MB (1.1, 1.12.1); ES adds that `NSApp.windows` is empty and the activation policy reads `.prohibited` |
+| ES-S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) |
 
 ### 4.4 Fault-injection tests
 
 | Test | Fault | Assertion |
 |------|-------|-----------|
-| A21 (backbone) | black-holed long poll 10 min, then 500, HTML 429, malformed JSON | the long poll times out at its first-byte deadline (timeout + 15 s) and is repeated as a long poll with an escalated deadline (1.2.1); the supervised loop restarts after twice the current deadline without progress (backbone 6.4); nio's message within two polls after the fault clears |
+| BB-A21 | black-holed long poll 10 min, then 500, HTML 429, malformed JSON | the long poll times out at its first-byte deadline (timeout + 15 s) and is repeated as a long poll with an escalated deadline (1.2.1); the supervised loop restarts after twice the current deadline without progress (backbone 6.4); nio's message within two polls after the fault clears |
 | `wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond` | stale connection (no reset) plus a synthetic wake | new `/sync` within 1 s |
-| A15, A19 (backbone) | response dropped after forwarding `/send`, `createRoom` | one event, one room |
-| A16 (backbone) and `mediaCreateRateLimitedByTuwunelHonoursRetryAfter` | HTML 429 every third request; real media-create limiter | no request of the paused operation before the delay; other operations continue |
+| BB-A15, BB-A19 | response dropped after forwarding `/send`, `createRoom` | one event, one room |
+| BB-A16 and `mediaCreateRateLimitedByTuwunelHonoursRetryAfter` | HTML 429 every third request; real media-create limiter | no request of the paused operation before the delay; other operations continue |
 | `joinRateLimitDoesNotDelayMessageSends` | proxy answers `joinRoom` with 429 and `Retry-After: 30` during "Join all rooms of this space" | joins wait 30 s; a message and a receipt in another room are sent within 1 s |
 | `interfaceChangeReissuesByteLessComputedRequestAtOnce` | proxy delays the first byte of a `timeout=0` `/sync` by 90 s; a `primaryInterfaceChanged` epoch at 15 s | the request is cancelled at the epoch and reissued on a new connection within 1 s; the proxy counts two `since`-carrying `/sync` requests and the second response is applied (attack R3-PERFORMANCE-01; replaces round two's `computedSyncSurvivesInterfaceChangeWhileServerComputes`) |
 | `wakeCancelsComputedRequestIssuedBeforeSleep` | computed `/sync` black-holed, then a synthetic sleep and wake | the request is cancelled at the wake epoch and reissued within 1 s |
-| backbone A33 `yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse` (system, replaces round two's `appLaunchDuringAgentComputeWaitsForResponseNotRestart`) | the proxy delays the first byte of the agent's catch-up `/sync` by 90 s, and in a second run throttles a flowing 5 MB response; the app launches meanwhile and the user sends a message | byte-less: the agent cancels at once and the app owns within 300 ms; flowing: the agent finishes the response, the message goes out through the agent's import, the app owns within the completion plus 300 ms and the proxy counts one request for that `since` (attacks R3-PERFORMANCE-01, R3-PERFORMANCE-10) |
+| BB-A33 `yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse` (system, replaces round two's `appLaunchDuringAgentComputeWaitsForResponseNotRestart`) | the proxy delays the first byte of the agent's catch-up `/sync` by 90 s, and in a second run throttles a flowing 5 MB response; the app launches meanwhile and the user sends a message | byte-less: the agent cancels at once and the app owns within 300 ms; flowing: the agent finishes the response, the message goes out through the agent's import, the app owns within the completion plus 300 ms and the proxy counts one request for that `since` (attacks R3-PERFORMANCE-01, R3-PERFORMANCE-10) |
 | `stagedMediaIsNeverPlaintextOnDisk` | image and video sends with a marker pattern, kill mid-upload, relaunch | no file under `accounts/` or the cache contains the pattern at any sampled point; the send completes once |
 | `offlineLaunchPastTokenLifetimeKeepsSessionAndDevice` | proxy refuses all connections at launch, token expired | cached UI, session kept; after reconnect one refresh and the same device |
 | `tokenEndpoint503Html502AndResetNeverEndSession` | token endpoint faults | session unchanged; refresh retried |
@@ -3553,7 +3555,7 @@ persisted metadata (1.2.1).
 | `appKilledDuringCallLeavesNoSessionAfterRelaunch` | SIGKILL during a connected call with aiortc | relaunch shows no active session; aiortc observes ICE failure or Fabric's hangup after recovery |
 | `deadRemoteServerYieldsAtMostTwoKeyQueriesPerTenMinutes` | `failures` names one server, or is removed | bounded key queries |
 | `mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact` | 64 MB disk image filled | placeholder; store bytes unchanged; resumes after freeing space |
-| A18 (backbone) | locale runs | byte-identical requests |
+| BB-A18 | locale runs | byte-identical requests |
 | `vpnRekeyEveryMinuteNeverRestartsFlowingDownload` | path flaps (interface change every 60 s) during a 5 MB catch-up at 20 KB/s and a 200 MB download | neither request is restarted; idle long polls are reissued at once |
 | `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` | byte-flipped `ui.sqlite` with background delivery off | the agent stays unregistered; the damaged file is renamed aside; drafts recoverable |
 
@@ -3611,7 +3613,7 @@ backbone in place.
 |---|---------|----------|
 | O1 | Test infrastructure ownership | Accepted: DC keeps the harness core, the FabricBench framework, `SyntheticTimeline` and `scripts/lint.sh`; ES owns `scripts/test.sh` and the `Calls/`, `Auth/`, `Media/` harness folders (backbone 1.1, 1.5, 10.1). |
 | O2 | Bundle assembly | Accepted: PN's `scripts/bundle.sh` sources ES's `scripts/bundle-app.sh`; one signing rule (backbone 1.4). |
-| O3 | Authentication split and one callback scheme | Accepted (1.4.1); EI's `fabric://sso` is replaced by the bundle-identifier scheme. |
+| O3 | Authentication split and one callback scheme | Accepted (1.4.1); EI 1.9 and ES use the bundle-identifier scheme for OAuth and SSO. |
 | O4 | `FabricStrings` target | Accepted (backbone 1.1, level 3). |
 | O5 | Document names | Accepted (backbone header). |
 | O6 | The receipt gate is PN's | Accepted (backbone 10.1); ES publishes `AttentionFacts` (1.8.12). |
@@ -3620,7 +3622,7 @@ backbone in place.
 
 | # | Flaw | Decision |
 |---|------|----------|
-| F-1 | Call signalling behind a parked room message | Accepted: `LaneKey.call(RoomId, CallID)` (backbone 4.3); the two lanes share the room's outbound session safely because `encrypt` takes the prepared session reference (EI 1.17, attack IC-06). |
+| F-1 | Call signalling behind a parked room message | Accepted: `LaneKey.call(RoomId, CallID)` (backbone 4.3); the two lanes share the room's outbound session safely because `encrypt` takes the prepared session reference (EI 1.17, attack R1-IC-06). |
 | F-2 | `CallState` inputs | Accepted: `membership`, `roomState` added (backbone 2.3). |
 | F-3 | `CredentialRecovery.retryLater`, `AuthenticationFailure.notSignedIn` | Accepted (backbone 5.1). |
 | F-4 | Focus without an account | Accepted, folded into `AttentionFacts` (`VisibleTimeline.account`, backbone 2.3). |
@@ -3651,10 +3653,10 @@ DC changes are applied by their owners:
 
 | # | Request | Why |
 |---|---------|-----|
-| R2-1 | One bundle, one executable: the agent role in a library whose closure G3 checks, the app role in `FabricAppRole`, `main.swift` as the dispatch template (G8, lint L15); backbone 1.4 layout without the nested bundle; signing with the Apple Development certificate (the same request as PN section 6 B17) | EI K10 to K12; 1.1, 1.12 |
-| R2-2 | The 429 pause keyed by operation, not by rate class (backbone A16 wording, FabricNet responsibility "per-operation 429 pause") | attack R2-PERFORMANCE-13; 1.3.5 |
+| R2-1 | One bundle, one executable: the agent role in a library whose closure G3 checks, the app role in `FabricAppRole`, `main.swift` as the dispatch template (G8, lint L15); backbone 1.4 layout without the nested bundle; signing with the Apple Development certificate (the same request as PN-B17) | EI K10 to K12; 1.1, 1.12 |
+| R2-2 | The 429 pause keyed by operation, not by rate class (BB-A16 wording, FabricNet responsibility "per-operation 429 pause") | attack R2-PERFORMANCE-13; 1.3.5 |
 | R2-3 | A yield finishes a `/sync` response that was sent with `.computed` or is receiving bytes; escalation by liveness, not a fixed 10 s (superseded in round three by R3-1: only a response receiving bytes is finished) | attack R2-PERFORMANCE-03; 1.3.7 |
-| R2-4 | Budget rows B18 and B19 in backbone 9.1, marked as the owner's sliding-sync trigger | attack R2-PERFORMANCE-09; 1.10 |
+| R2-4 | Budget rows ES-B18 and ES-B19 in backbone 9.1, marked as the owner's sliding-sync trigger | attack R2-PERFORMANCE-09; 1.10 |
 | R2-5 | Staged media is ciphertext only, with random names (backbone 3.1 file table; DC 12.5, 16) | attack R2-NOTIFICATIONS-17; 1.5.7 |
 
 
@@ -3667,4 +3669,4 @@ DC changes are applied by the integrator:
 |---|---------|-----|
 | R3-1 | One rule for requests without a response byte, whatever their profile: every network epoch and every yield cancels them; a response receiving bytes is never cut (backbone 3.3, DC 6.3 steps 3 and 5, PN 1.3.2 and 1.10.2 cite ES 1.3.7); a long poll that missed its first byte is repeated as `.longPoll(serverTimeout:attempt:)` | attacks R3-PERFORMANCE-01, R3-PERFORMANCE-10; 1.2.1, 1.3.7 |
 | R3-2 | One agent-role argument, one parser and one library name, defined in backbone 1.1 and 1.4.1 only (PN, ES and PLAN cite them; ES and PLAN never spell the argument) | attacks R3-NOTIFICATIONS-02, R3-INTEGRITY-05; 1.9, 1.12 |
-| R3-3 | B18 and B19 marked as reporting rows outside the build gate in backbone 9.1; B12's owner allowance includes scheduled token refreshes | attack R3-PERFORMANCE-05; 1.10 |
+| R3-3 | ES-B18 and ES-B19 marked as reporting rows outside the build gate in backbone 9.1; ES-B12's owner allowance includes scheduled token refreshes | attack R3-PERFORMANCE-05; 1.10 |
