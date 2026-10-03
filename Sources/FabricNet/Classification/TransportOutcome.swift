@@ -1,0 +1,88 @@
+package import FabricAPI
+package import FabricJSON
+
+/// What one HTTP exchange produced, as the transport saw it: the input of `FailureClassifier` (ES 1.3.4).
+///
+/// Every classifier rule is a unit test over a recorded value of this type, so it carries only facts the
+/// transport measures: the response, or the URL-loading error with whether the request ever left the
+/// machine, or the reason Fabric itself stopped the exchange.
+package enum TransportOutcome: Sendable {
+    /// The server answered (any status).
+    case response(TransportResponse)
+    /// URL loading failed; `start` says whether the server can have seen the request (E10).
+    case transportError(TransportErrorCode, RequestStart)
+    /// Fabric cancelled the exchange itself.
+    case cancelledByFabric(FabricCancellation)
+}
+
+/// A server answer: status, headers and the body, in memory or spilled to a file.
+package struct TransportResponse: Sendable {
+    /// The HTTP status code.
+    package let status: Int
+    /// The response headers.
+    package let headers: ResponseHeaders
+    /// The body bytes.
+    package let body: JSONBody
+
+    /// A response of `status` with `headers` and `body`.
+    package init(status: Int, headers: ResponseHeaders, body: JSONBody) {
+        self.status = status
+        self.headers = headers
+        self.body = body
+    }
+
+    /// The response as FabricAPI's decoders take it.
+    package var http: HTTPResponse {
+        HTTPResponse(status: status, headers: headers, body: body)
+    }
+}
+
+/// Whether a request left the machine, read from URLSession's task metrics (`requestStartDate`, E10).
+package enum RequestStart: Sendable, Hashable {
+    /// No request start was recorded: the server cannot have seen the request, whatever its effect.
+    case notStarted
+    /// The request started; it may have been processed.
+    case started
+}
+
+/// The URL-loading error codes the classifier distinguishes; everything else keeps its raw code.
+package enum TransportErrorCode: Sendable, Hashable {
+    /// `notConnectedToInternet`.
+    case notConnectedToInternet
+    /// `dataNotAllowed` (cellular data off).
+    case dataNotAllowed
+    /// `internationalRoamingOff`.
+    case internationalRoamingOff
+    /// `cannotFindHost`.
+    case cannotFindHost
+    /// `dnsLookupFailed`.
+    case dnsLookupFailed
+    /// `cannotConnectToHost` (refused).
+    case cannotConnectToHost
+    /// A TLS handshake or certificate failure.
+    case tls(TLSFailure)
+    /// `timedOut`, or a coordinator deadline that expired (first byte or idle, ES 1.2.1).
+    case timedOut
+    /// `networkConnectionLost`.
+    case networkConnectionLost
+    /// `badServerResponse`.
+    case badServerResponse
+    /// `cannotParseResponse`.
+    case cannotParseResponse
+    /// The staged file of an upload could not be read (`fileDoesNotExist`, `noPermissionsToReadFile`).
+    case stagedFileUnreadable
+    /// A download or spill file could not be written (`cannotCreateFile`, `cannotWriteToFile`, a full disk).
+    case destinationUnwritable
+    /// Any other URL-loading code, kept for the log.
+    case other(code: Int)
+}
+
+/// Why Fabric cancelled an exchange (ES 1.3.4 "the task was cancelled by Fabric").
+package enum FabricCancellation: Sendable, Hashable {
+    /// Every caller waiting on it was cancelled.
+    case caller
+    /// A network epoch cancelled it before its first response byte or after its bytes stopped (ES 1.3.7).
+    case networkEpoch
+    /// An ownership yield cancelled the `/sync` request before its first response byte (backbone 3.3).
+    case yield
+}

@@ -1,0 +1,253 @@
+import FabricAPI
+internal import Synchronization
+
+/// Concurrency slots per account (or anonymous homeserver) and rate class, the last admission step
+/// (ES 1.3.5).
+///
+/// A `Mutex`-guarded class, not actor state, because an exchange returns its slot from the transport's
+/// completion callback the moment the answer is in, even when every caller has already left. Waiters are
+/// resumed in the class's order: priority then arrival for most classes, arrival only for maintenance and
+/// authentication, and for media downloads priority then the newest interest first, with two extra slots
+/// that only prefetches use and only while no visible download waits.
+final class RateClassGate: Sendable {
+    /// Pools by key.
+    private let pools = Mutex<[SlotKey: SlotPool]>([:])
+
+    /// An empty gate.
+    init() {}
+
+    /// Waits for a slot of `key`; throws when the task is cancelled first.
+    func acquire(_ key: SlotKey, priority: RequestPriority) async throws(CancellationError) -> SlotGrant {
+        let ticket = pools.withLock { pools in pools[key, default: SlotPool(key: key)].issueTicket() }
+        let result = await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<SlotWaitResult, Never>) in
+                let immediate = pools.withLock { pools in
+                    pools[key, default: SlotPool(key: key)].arrive(
+                        SlotWaiter(ticket: ticket, priority: priority, continuation: continuation),
+                        cancelled: Task.isCancelled)
+                }
+                if let immediate {
+                    continuation.resume(returning: immediate)
+                }
+            }
+        } onCancel: {
+            let removed = pools.withLock { pools in pools[key]?.withdraw(ticket) }
+            removed?.resume(returning: .cancelled)
+        }
+        switch result {
+        case .granted(let grant): return grant
+        case .cancelled: throw CancellationError()
+        }
+    }
+
+    /// Returns a slot and starts the waiters it makes eligible.
+    func release(_ grant: SlotGrant) {
+        let started = pools.withLock { pools -> [GrantedWaiter] in
+            guard var pool = pools[grant.key] else {
+                return []
+            }
+            let started = pool.release(grant)
+            pools[grant.key] = pool.isIdle ? nil : pool
+            return started
+        }
+        started.forEach { $0.continuation.resume(returning: .granted($0.grant)) }
+    }
+
+    /// The slots of `key` in use, for tests.
+    func running(_ key: SlotKey) -> Int {
+        pools.withLock { $0[key]?.runningCount ?? 0 }
+    }
+}
+
+/// Which pool a request takes a slot from.
+struct SlotKey: Sendable, Hashable {
+    /// The account or anonymous homeserver.
+    let scope: RequestScope
+    /// The endpoint's rate class.
+    let rateClass: RateClass
+}
+
+/// A held slot; returning it twice is harmless.
+struct SlotGrant: Sendable, Hashable {
+    /// The pool.
+    let key: SlotKey
+    /// The ticket it was granted to.
+    let ticket: Int
+    /// Whether it is one of the media-download prefetch slots.
+    let lane: SlotLane
+}
+
+/// The two lanes of the media-download pool.
+enum SlotLane: Sendable, Hashable {
+    /// The pool's main slots.
+    case main
+    /// The media-download slots reserved for prefetches.
+    case prefetch
+}
+
+/// How a slot wait ended.
+private enum SlotWaitResult: Sendable {
+    /// The slot is held.
+    case granted(SlotGrant)
+    /// The task was cancelled first.
+    case cancelled
+}
+
+/// A request waiting for a slot.
+private struct SlotWaiter {
+    /// Its ticket, also its arrival order.
+    let ticket: Int
+    /// Its priority.
+    let priority: RequestPriority
+    /// How to start it.
+    let continuation: CheckedContinuation<SlotWaitResult, Never>
+}
+
+/// A waiter that was granted a slot by a release.
+private struct GrantedWaiter {
+    /// The grant.
+    let grant: SlotGrant
+    /// How to start it.
+    let continuation: CheckedContinuation<SlotWaitResult, Never>
+}
+
+/// One pool's slots and queue.
+private struct SlotPool {
+    /// The scope and class the pool serves.
+    let key: SlotKey
+    /// Tickets holding main slots.
+    private var mainRunning: Set<Int> = []
+    /// Tickets holding prefetch slots (media downloads only).
+    private var prefetchRunning: Set<Int> = []
+    /// Waiting requests.
+    private var waiters: [SlotWaiter] = []
+    /// Tickets cancelled before they arrived.
+    private var withdrawn: Set<Int> = []
+    /// The next ticket.
+    private var nextTicket = 0
+
+    /// A pool for `key`.
+    init(key: SlotKey) {
+        self.key = key
+    }
+
+    /// The class the pool serves.
+    private var rateClass: RateClass { key.rateClass }
+
+    /// Slots in use.
+    var runningCount: Int { mainRunning.count + prefetchRunning.count }
+
+    /// Whether the pool holds nothing and can be dropped.
+    var isIdle: Bool { mainRunning.isEmpty && prefetchRunning.isEmpty && waiters.isEmpty && withdrawn.isEmpty }
+
+    /// A new ticket.
+    mutating func issueTicket() -> Int {
+        defer { nextTicket += 1 }
+        return nextTicket
+    }
+
+    /// A request arrives: granted at once when a slot is free for it, otherwise queued.
+    mutating func arrive(_ waiter: SlotWaiter, cancelled: Bool) -> SlotWaitResult? {
+        if cancelled || withdrawn.remove(waiter.ticket) != nil {
+            return .cancelled
+        }
+        if let lane = freeLane(for: waiter.priority, ignoringQueue: false) {
+            return .granted(take(lane, ticket: waiter.ticket))
+        }
+        waiters.append(waiter)
+        return nil
+    }
+
+    /// A waiter's task was cancelled: its continuation, or a note when it has not arrived yet.
+    mutating func withdraw(_ ticket: Int) -> CheckedContinuation<SlotWaitResult, Never>? {
+        guard let index = waiters.firstIndex(where: { $0.ticket == ticket }) else {
+            if !mainRunning.contains(ticket) && !prefetchRunning.contains(ticket) {
+                withdrawn.insert(ticket)
+            }
+            return nil
+        }
+        return waiters.remove(at: index).continuation
+    }
+
+    /// Frees `grant`'s slot and grants every waiter that now fits, in the pool's order.
+    mutating func release(_ grant: SlotGrant) -> [GrantedWaiter] {
+        mainRunning.remove(grant.ticket)
+        prefetchRunning.remove(grant.ticket)
+        var started: [GrantedWaiter] = []
+        while let next = nextEligible() {
+            let waiter = waiters.remove(at: next.index)
+            started.append(GrantedWaiter(grant: take(next.lane, ticket: waiter.ticket), continuation: waiter.continuation))
+        }
+        return started
+    }
+
+    /// The first waiter in the pool's order that fits a free slot.
+    private func nextEligible() -> EligibleWaiter? {
+        ordered().lazy.compactMap { index in
+            freeLane(for: waiters[index].priority, ignoringQueue: true).map { EligibleWaiter(index: index, lane: $0) }
+        }.first
+    }
+
+    /// Waiter indices in the pool's order.
+    private func ordered() -> [Int] {
+        let indices = Array(waiters.indices)
+        switch rateClass {
+        case .maintenance, .authentication, .mediaUpload:
+            return indices.sorted { waiters[$0].ticket < waiters[$1].ticket }
+        case .mediaDownload:
+            return indices.sorted {
+                waiters[$0].priority != waiters[$1].priority
+                    ? waiters[$0].priority > waiters[$1].priority : waiters[$0].ticket > waiters[$1].ticket
+            }
+        case .sync, .send, .pagination, .fetch, .keys:
+            return indices.sorted {
+                waiters[$0].priority != waiters[$1].priority
+                    ? waiters[$0].priority > waiters[$1].priority : waiters[$0].ticket < waiters[$1].ticket
+            }
+        }
+    }
+
+    /// The lane a request of `priority` may take now, if any. A newcomer also yields to a non-prefetch waiter
+    /// queued for the main lane.
+    private func freeLane(for priority: RequestPriority, ignoringQueue: Bool) -> SlotLane? {
+        let capacity = Self.mainCapacity(of: rateClass)
+        switch (rateClass, priority) {
+        case (.mediaDownload, .prefetch):
+            let visibleWaiting = waiters.contains { $0.priority != .prefetch }
+            return prefetchRunning.count < Self.prefetchCapacity && !visibleWaiting ? .prefetch : nil
+        default:
+            let queueAhead = !ignoringQueue && waiters.contains { $0.priority >= priority }
+            return mainRunning.count < capacity && !queueAhead ? .main : nil
+        }
+    }
+
+    /// Takes a slot in `lane` for `ticket`.
+    private mutating func take(_ lane: SlotLane, ticket: Int) -> SlotGrant {
+        switch lane {
+        case .main: mainRunning.insert(ticket)
+        case .prefetch: prefetchRunning.insert(ticket)
+        }
+        return SlotGrant(key: key, ticket: ticket, lane: lane)
+    }
+
+    /// The main slots of a class (ES 1.3.5).
+    private static func mainCapacity(of rateClass: RateClass) -> Int {
+        switch rateClass {
+        case .sync, .authentication: 1
+        case .send, .fetch, .mediaDownload: 6
+        case .pagination, .keys: 4
+        case .maintenance, .mediaUpload: 2
+        }
+    }
+
+    /// The media-download slots reserved for prefetches.
+    private static let prefetchCapacity = 2
+}
+
+/// A waiter that fits a free slot.
+private struct EligibleWaiter {
+    /// Its index in the queue.
+    let index: Int
+    /// The lane it takes.
+    let lane: SlotLane
+}
