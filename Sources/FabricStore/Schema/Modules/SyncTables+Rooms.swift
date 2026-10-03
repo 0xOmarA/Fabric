@@ -2,11 +2,15 @@ extension SyncTables {
     /// DC 3.2: the stream position, per-room metadata, current state, members, encryption, invites and
     /// server hints.
     ///
-    /// `room_encryption` has two columns DC 3.2 does not list (backbone 10.5): `rotation_period_ms` and
-    /// `rotation_period_msgs` hold the rotation limits of the room's first valid `m.room.encryption`, captured
-    /// when the room becomes encrypted. A redaction rewrites the settings event's stored bytes in place (DC 8.7),
-    /// so limits read back from those bytes would fall to the spec defaults and anyone allowed to redact could
-    /// weaken Megolm rotation; the stored limits keep "the settings of the first event" (DC 9.4).
+    /// `room_encryption`'s `rotation_period_ms` and `rotation_period_msgs` (backbone 10.6, CR-W2-1) hold the
+    /// rotation limits of the room's first valid `m.room.encryption`, captured when the room becomes encrypted.
+    /// A redaction rewrites the settings event's stored bytes in place (DC 8.7), so limits read back from those
+    /// bytes would fall to the spec defaults and anyone allowed to redact could weaken Megolm rotation; the
+    /// stored limits keep "the settings of the first event" (DC 9.4).
+    ///
+    /// Changing this DDL without a version bump is allowed only while `sync`'s version is unreleased, and then
+    /// every account-store fixture is regenerated: `everyFixtureSchemaEqualsItsModulesDDL` fails on any
+    /// fixture whose schema differs from what the modules create at its catalog's versions.
     static let positionAndRooms: [StaticString] = [
         """
         CREATE TABLE sync_position (

@@ -71,6 +71,8 @@ enum FixtureInsert: StoreStatement, CaseIterable {
     case roomState
     /// `room_member`.
     case roomMember
+    /// `room_encryption`, with the rotation limits of the encrypted room.
+    case roomEncryption
     /// `receipt`.
     case receipt
     /// `account_data`.
@@ -102,8 +104,8 @@ enum FixtureInsert: StoreStatement, CaseIterable {
         switch self {
         case .storeIdentity: .dataCore
         case .quarantine, .quarantineItem: .core
-        case .syncPosition, .roomMeta, .events, .sequence, .gap, .items, .roomState, .roomMember, .receipt, .accountData,
-            .summaries, .unread, .listEntries:
+        case .syncPosition, .roomMeta, .events, .sequence, .gap, .items, .roomState, .roomMember, .roomEncryption, .receipt,
+            .accountData, .summaries, .unread, .listEntries:
             .sync
         case .searchDoc, .searchTokens, .searchCoverage, .roomDirectory: .search
         case .intent, .jobMark: SchemaModuleID("work")
@@ -154,6 +156,12 @@ enum FixtureInsert: StoreStatement, CaseIterable {
             "INSERT INTO room_state VALUES (2, 'm.room.member', '@alice:fixture.example', 3, 1, 2, 1)"
         case .roomMember:
             "INSERT INTO room_member VALUES (2, 1, 1, 'Alice', NULL, 'alice')"
+        case .roomEncryption:
+            """
+            INSERT INTO room_encryption (room_nid, state, confirmed_by, confirmed_commit, algorithm, settings_event_nid,
+                                         downgrade, rotation_period_ms, rotation_period_msgs) VALUES
+              (1, 2, 5, 1, 'm.megolm.v1.aes-sha2', 1, 2, 3600000, 50), (2, 1, 1, 1, NULL, NULL, 1, NULL, NULL)
+            """
         case .receipt:
             "INSERT INTO receipt VALUES (1, 2, 1, 'm.read', 1, -1, 2, 1700000001500, x'80', 1)"
         case .accountData:

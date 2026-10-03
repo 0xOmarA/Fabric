@@ -449,9 +449,14 @@ CREATE TABLE room_encryption (           -- absent row = unknown; never leaves s
   algorithm          TEXT,                -- present iff encrypted
   settings_event_nid INTEGER,             -- the first m.room.encryption seen; present iff encrypted
   downgrade          INTEGER NOT NULL,    -- DowngradeObservation: 1 none, 2 encryptionStateMissingOrInvalid
+  rotation_period_ms   INTEGER,           -- the settings event's rotation_period_ms; present iff encrypted and stated
+  rotation_period_msgs INTEGER,           -- the settings event's rotation_period_msgs; present iff encrypted and stated
+                                          --   (both captured when the room becomes encrypted, so a redaction of the
+                                          --   settings event cannot lower rotation to the spec defaults, 9.4)
   CHECK ((state = 2) = (algorithm IS NOT NULL)),
   CHECK ((state = 2) = (settings_event_nid IS NOT NULL)),
-  CHECK (state = 2 OR downgrade = 1)
+  CHECK (state = 2 OR downgrade = 1),
+  CHECK (state = 2 OR (rotation_period_ms IS NULL AND rotation_period_msgs IS NULL))
 ) STRICT;
 
 CREATE TABLE room_invite (               -- stripped state of an invite or knock (9.2)

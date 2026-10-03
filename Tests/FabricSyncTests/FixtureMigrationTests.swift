@@ -50,6 +50,31 @@ struct FixtureMigrationTests {
         #expect(inboxLines == FixtureSamples.expectedInbox)
     }
 
+    /// Every checked-in fixture holds exactly the objects its modules create at the versions its catalog
+    /// records (`sqlite_schema` DDL, normalised), so a module's `creation` cannot change under an unchanged
+    /// version without the unreleased fixture being regenerated; the fixture of each DC module at this build's
+    /// version is among them and judged, every other fixture's own module is judged unless this target cannot
+    /// see it or its version is superseded, and no test leaves side files in the folder.
+    @Test func everyFixtureSchemaEqualsItsModulesDDL() async throws {
+        // Arrange
+        let admitted: [FixtureCoverage] = [.judged, .outsideThisTarget, .superseded]
+        let currentFixtures = Set(FixtureContent.modules.map { FixtureCase(module: $0.id, version: $0.current).description })
+
+        // Act
+        let checks = try await FixtureSchema.checkAll()
+        let sideFiles = try FixtureSchema.sideFiles()
+
+        // Assert
+        let current = checks.filter { currentFixtures.contains($0.fixture.description) }
+        #expect(current.map(\.fixture.description).sorted() == currentFixtures.sorted(), "\(checks)")
+        #expect(current.allSatisfy { $0.coverage == .judged }, "\(current)")
+        for check in checks {
+            #expect(check.drift.isEmpty, "\(check): \(check.drift)")
+            #expect(admitted.contains(check.coverage), "\(check)")
+        }
+        #expect(sideFiles.isEmpty, "side files: \(sideFiles)")
+    }
+
     /// Writes the fixture of every module at this build's version that has none yet; runs only when
     /// `FABRIC_GENERATE_SCHEMA_FIXTURES=1`, and never rewrites an existing (released) fixture.
     @Test(.enabled(if: ProcessInfo.processInfo.environment[FixtureMigrationTests.generateVariable] == "1"))

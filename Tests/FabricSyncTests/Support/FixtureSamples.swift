@@ -1,4 +1,5 @@
 import FabricCore
+import FabricProtocol
 import FabricStore
 import FabricSync
 import Foundation
@@ -23,6 +24,8 @@ enum FixtureSamples {
                 "position streaming s72_fixture epoch 3 digest 32",
                 "list !beta:fixture.example favourites Beta failed degraded notCounted",
                 "list !alpha:fixture.example rooms Alpha empty healthy 2/1/0 bits 0 no",
+                "encryption room#1 encrypted m.megolm.v1.aes-sha2 event#1 period 3600000 messages 50 encryptionStateMissingOrInvalid",
+                "encryption room#2 unencrypted initialSyncSnapshot commit 1",
                 "items 3 gaps 1 receipts 1 accountData 2 members 1 state 1",
             ]
         case .search:
@@ -61,14 +64,16 @@ enum FixtureSamples {
         ["command \(FixtureContent.commandID) fixture.send v1 {\"body\":\"fixture\"}"]
     }
 
-    /// The sync lines: the stream position, the room list's first page and row counts.
+    /// The sync lines: the stream position, the room list's first page, each room's encryption and row counts.
     private static func syncLines(_ readers: ReaderPool) async throws -> [String] {
         let pages = RoomListPages(reader: RepositoryReader(readers: readers, area: .roomList, migrations: .empty))
         let page = try await pages.firstPage(limit: try PageLimit(60)).value
-        let head = try await readers.read { txn throws(StoreFailure) in
-            [positionLine(try txn.streamPosition())] + [try countLine(txn)]
+        let snapshot = try await readers.read { txn throws(StoreFailure) in
+            SyncSnapshotLines(
+                position: positionLine(try txn.streamPosition()), encryption: try encryptionLines(txn),
+                counts: try countLine(txn))
         }.value
-        return [head[0]] + page.items.map(listLine) + [head[1]]
+        return [snapshot.position] + page.items.map(listLine) + snapshot.encryption + [snapshot.counts]
     }
 
     /// The lines of the modules read in one snapshot.
@@ -141,6 +146,36 @@ enum FixtureSamples {
         }
     }
 
+    /// Each sample room's encryption as `RoomEncryptionStore` reads it, rotation limits included.
+    private static func encryptionLines(_ txn: borrowing ReadTransaction) throws(StoreFailure) -> [String] {
+        try (1...Int64(FixtureContent.rooms.count)).map { value throws(StoreFailure) in
+            guard let room = try? RoomNid(value) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "room#\(value)"))
+            }
+            return encryptionLine(room, try RoomEncryptionStore.encryption(of: room, in: txn))
+        }
+    }
+
+    /// One room's encryption as text.
+    private static func encryptionLine(_ room: RoomNid, _ encryption: RoomEncryption) -> String {
+        switch encryption {
+        case .unknown:
+            "encryption \(room) unknown"
+        case .unencrypted(let confirmation):
+            "encryption \(room) unencrypted \(confirmation.evidence) commit \(confirmation.commit)"
+        case .encrypted(let settings, let downgrade):
+            "encryption \(room) encrypted \(settings.algorithm.wireValue) \(settings.event) period \(rotationText(settings.rotation.period)) messages \(rotationText(settings.rotation.messages)) \(downgrade)"
+        }
+    }
+
+    /// One rotation limit as text.
+    private static func rotationText(_ setting: RotationSetting) -> String {
+        switch setting {
+        case .specDefault: "default"
+        case .declared(let value): "\(value)"
+        }
+    }
+
     /// One room-list row as text.
     private static func listLine(_ row: RoomListRow) -> String {
         let unread =
@@ -160,6 +195,16 @@ enum FixtureSamples {
         }
         return "items \(counts[0]) gaps \(counts[1]) receipts \(counts[2]) accountData \(counts[3]) members \(counts[4]) state \(counts[5])"
     }
+}
+
+/// The sync lines read in one snapshot.
+private struct SyncSnapshotLines {
+    /// The stream position.
+    let position: String
+    /// Each sample room's encryption.
+    let encryption: [String]
+    /// The row counts.
+    let counts: String
 }
 
 /// Single integers of the core and work samples.
