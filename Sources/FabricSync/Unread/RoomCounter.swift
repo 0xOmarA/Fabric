@@ -1,0 +1,110 @@
+internal import FabricCore
+internal import FabricStore
+
+/// Counts the scopes of one room from primary data (DC 11.3, 11.4): the formula both `rebuild` and the
+/// incremental path's rescans use, so a rescanned scope equals a rebuilt one by construction.
+///
+/// A scope is counted by walking it newest first down to its read position (`ScopeWalk`) and classifying
+/// every event passed (`UnreadRules`), stopping once more than 1,000 events count (DC 11.4: the scope then
+/// reports `atLeast(1000, ...)`). The certainty flags come from the same pass: gaps after the position, the
+/// undecryptable events counted, and an own receipt not loaded yet while the room's bootstrap chunk is
+/// pending. For the main scope of an unencrypted room in that last state the server's notification counts
+/// are the floor of notify and highlight (U1); they never lower a local value and never apply to encrypted
+/// rooms (Law 17, C42).
+struct RoomCounter: Sendable {
+    /// The room.
+    let room: RoomNid
+    /// The walk, with the room's receipt and join terms.
+    let walk: ScopeWalk
+    /// The classification.
+    let rules: UnreadRules
+    /// The room's gaps in main, oldest first.
+    let gaps: [GapKeyRow]
+    /// Whether the room's bootstrap chunk is still pending.
+    let bootstrap: RoomBootstrap
+    /// The server's counts when the room is confirmed unencrypted, the only rooms they may floor.
+    let floor: ServerCountHint?
+
+    /// Counted events at which a scope stops counting and reports a lower bound (DC 11.4).
+    static let cap = 1_000
+
+    /// Reads everything counting `room` needs.
+    static func prepare<Store: UnreadReading & ~Copyable>(
+        room: RoomNid, roomId: RoomId, account: UserId, facts: AccountCountingFacts, plaintext: any RelationPlaintextSource,
+        bootstrap: RoomBootstrap, in store: borrowing Store
+    ) throws(StoreFailure) -> RoomCounter {
+        let walk = try ScopeWalk.prepare(room: room, account: account, in: store)
+        let rules = try UnreadRules.prepare(
+            room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: store),
+            facts: facts, plaintext: plaintext, in: store)
+        let gaps = try walk.main.map { sequence throws(StoreFailure) in try store.query(SequenceGapsQuery.all, sequence) } ?? []
+        let floor: ServerCountHint? =
+            switch try RoomEncryptionStore.encryption(of: room, in: store) {
+            case .unencrypted: try store.query(ServerHintQuery.ofRoom, room).first?.floor
+            case .unknown, .encrypted: nil
+            }
+        return RoomCounter(room: room, walk: walk, rules: rules, gaps: gaps, bootstrap: bootstrap, floor: floor)
+    }
+
+    /// The row of `scope`, counted from primary data.
+    func count<Store: UnreadReading & ~Copyable>(_ scope: TimelineScope, marked: MarkedUnread, in store: borrowing Store)
+        throws(StoreFailure) -> UnreadRow
+    {
+        var tally = ScopeTally.zero
+        var capped = CapState.underCap
+        let end = try walk.walk(scope, in: store) { event throws(StoreFailure) in
+            guard case .counted(let counted) = try rules.counts(event, in: store) else {
+                return .continue
+            }
+            guard tally.unread < Self.cap else {
+                capped = .overCap
+                return .stop
+            }
+            tally.add(counted)
+            return .continue
+        }
+        var flags = Set<CertaintyFlag>()
+        if !gapsAfter(end.position).isEmpty {
+            flags.insert(.gap)
+        }
+        if tally.undecryptable > 0 {
+            flags.insert(.undecryptable)
+        }
+        if capped == .overCap {
+            flags.insert(.capped)
+        }
+        if bootstrap == .pending, !walk.hasReceipt(for: scope) {
+            flags.insert(.ownReceiptUnknown)
+            if scope == .main, let floor {
+                tally = tally.floored(by: floor)
+            }
+        }
+        return UnreadRow(scope: .timeline(scope), tally: tally, flags: flags, markedUnread: marked)
+    }
+
+    /// The gaps of main after `position`.
+    func gapsAfter(_ position: ReadPositionResult) -> [GapID] {
+        switch position {
+        case .beforeEverything: gaps.map(\.gap)
+        case .at(let position): gaps.filter { $0.key > position.key }.map(\.gap)
+        }
+    }
+}
+
+/// Whether a count stopped at the cap.
+enum CapState: Sendable, Equatable {
+    /// Every counted event was counted.
+    case underCap
+    /// More than the cap count; the scan stopped.
+    case overCap
+}
+
+/// The total row of a room: the sum of its timeline rows, with every uncertainty any of them has (U3).
+enum RoomTotal {
+    /// The total of `rows`, which hold the main row and every thread row of a room.
+    static func row(of rows: [UnreadRow], marked: MarkedUnread) -> UnreadRow {
+        let tally = rows.reduce(ScopeTally.zero) { $0.adding($1.tally) }
+        let flags = rows.reduce(into: Set<CertaintyFlag>()) { $0.formUnion($1.flags) }
+        return UnreadRow(scope: .roomTotal, tally: tally, flags: flags, markedUnread: marked)
+    }
+}

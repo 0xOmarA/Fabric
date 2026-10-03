@@ -1,0 +1,207 @@
+import FabricCore
+import FabricProtocol
+import FabricStore
+import FabricSync
+import Testing
+
+/// Uncertainty, threads, the cap, push-rule changes, the marked-unread flag, membership and the own-join term
+/// of the counts (DC 11.3, 11.4, 4.2; U3, U6, U7, U13).
+struct UnreadScopeTests {
+    /// The room every test uses.
+    static let room = try! RoomId("!scopes:example.org")
+
+    /// A limited batch leaves a gap after the read position: the count is a lower bound naming the gap, and
+    /// filling the gap makes it exact with the gap's events counted (U6).
+    @Test func limitedBatchMakesCountsALowerBoundUntilTheGapIsFilled() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.sync(Self.room, [.message("$g1")], edges: try UnreadEdges.first())
+        let limited = try await fixture.sync(
+            Self.room, [.message("$g4")], edges: try UnreadEdges.next(since: 1, limit: 1, limited: .limited, prevBatch: 3))
+        let gap = try #require(limited.gapsPlaced.first?.gap)
+        let during = try await fixture.mainCounts(Self.room)
+
+        // Act
+        try await fixture.fillGap(Self.room, with: [.message("$g2"), .message("$g3")])
+        let after = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(during.unread == .atLeast(2, UnreadUncertainty(causes: [.gap(gap)])))
+        #expect(after.unread == .exact(4))
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
+    /// An undecryptable event counts by its envelope (it notifies as an encrypted message in a two-member
+    /// room) and flags the count; once it decrypts as a notice it still counts but no longer notifies (U7,
+    /// attack R1-B13).
+    @Test func undecryptableEventCountsByItsEnvelopeUntilItDecrypts() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.sync(Self.room, [.encrypted("$x1")], edges: try UnreadEdges.first())
+        let before = try await fixture.mainCounts(Self.room)
+
+        // Act
+        try await fixture.decrypt(try EventId("$x1"), in: Self.room, type: "m.room.message", content: #"{"msgtype":"m.notice","body":"bot"}"#)
+        let after = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(before.unread == .atLeast(1, UnreadUncertainty(causes: [.undecryptable(count: 1)])))
+        #expect(before.notify == .atLeast(1, UnreadUncertainty(causes: [.undecryptable(count: 1)])))
+        #expect(after.unread == .exact(1))
+        #expect(after.notify == .exact(0))
+    }
+
+    /// Thread replies count in their thread, the root in main, and the total is their sum; a receipt in the
+    /// thread clears the thread and leaves main as it was (U3, spec threaded receipts).
+    @Test func threadReceiptClearsOnlyItsThread() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let root = try EventId("$root")
+        try await fixture.sync(
+            Self.room, [.message("$root"), .threadReply("$t1", root: root), .threadReply("$t2", root: root)], edges: try UnreadEdges.first())
+        let rootNid = try await fixture.nid(root)
+        guard case .counted(let before) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Act
+        try await fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$t2"), thread: .thread(root))
+        guard case .counted(let after) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Assert
+        #expect(before.main.unread == .exact(1))
+        #expect(before.threads[rootNid]?.unread == .exact(2))
+        #expect(before.total.unread == .exact(3))
+        #expect(after.threads[rootNid] == nil)
+        #expect(after.main.unread == .exact(1))
+        #expect(after.total.unread == .exact(1))
+    }
+
+    /// More than 1,000 counted events stop the count at 1,000 as a lower bound with no other cause; a further
+    /// message keeps it there (DC 11.4).
+    @Test func scopeOverTheCapReportsAtLeastAThousand() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let events = (0..<1_001).map { UnreadEvent.message("$c\($0)") }
+        try await fixture.sync(
+            Self.room, events, edges: SyncTimelineEdges(limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(1_100), since: nil, epoch: 1))
+        let capped = try await fixture.mainCounts(Self.room)
+
+        // Act
+        try await fixture.sync(Self.room, [.message("$c1001")], edges: try UnreadEdges.next(since: 1_001, limit: 20))
+        let later = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(capped.unread == .atLeast(1_000, UnreadUncertainty(causes: [])))
+        #expect(later.unread == .atLeast(1_000, UnreadUncertainty(causes: [])))
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
+    /// A push-rule change recounts nothing in its transaction: the room is flagged `rulesChanged` and keeps its
+    /// old notify count; the recount job then applies the new rules (muting the room) and clears the flag
+    /// (DC 4.2, attack R1-P6).
+    @Test func pushRuleChangeFlagsRoomsAndTheRecountJobAppliesTheNewRules() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.sync(Self.room, [.message("$p1"), .message("$p2")], edges: try UnreadEdges.first())
+        try await fixture.setPushRules(#"{"global":{"room":[{"rule_id":"!scopes:example.org","default":false,"enabled":true,"actions":[]}]}}"#)
+        let flagged = try await fixture.mainCounts(Self.room)
+
+        // Act
+        let recounted = try await fixture.drainRecount()
+        let after = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(flagged.notify == .atLeast(2, UnreadUncertainty(causes: [.rulesChanged])))
+        #expect(recounted == 1)
+        #expect(after.notify == .exact(0))
+        #expect(after.unread == .exact(2))
+    }
+
+    /// The room's `m.marked_unread` flag is carried with the counts and cleared locally by the account's
+    /// unthreaded receipt (U13).
+    @Test func markedUnreadFlagFollowsAccountDataAndClearsOnOwnUnthreadedReceipt() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.sync(Self.room, [.message("$u1")], edges: try UnreadEdges.first())
+        try await fixture.setRoomAccountData(Self.room, type: "m.marked_unread", content: #"{"unread":true}"#)
+        guard case .counted(let marked) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Act
+        try await fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$u1"))
+        guard case .counted(let cleared) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Assert
+        #expect(marked.markedUnread == .yes)
+        #expect(cleared.markedUnread == .no)
+        #expect(cleared.main.unread == .exact(0))
+    }
+
+    /// A room the account left has no counts (PN 1.11.1 "Excluded").
+    @Test func leavingTheRoomRemovesItsCounts() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.sync(Self.room, [.message("$l1")], edges: try UnreadEdges.first())
+
+        // Act
+        try await fixture.applyOwnMembership(.left, room: Self.room)
+        let reading = try await fixture.counts(Self.room)
+
+        // Assert
+        #expect(reading == .notCounted)
+    }
+
+    /// The account's join transition, placed in main, covers the events before it, while a later profile
+    /// change does not move the position past events that followed the join (DC 11.3, round 2:
+    /// R2-NOTIFICATIONS-01).
+    @Test func ownJoinTransitionCoversEventsBeforeItButAProfileChangeDoesNot() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let join = Self.ownMember("$join", content: #"{"membership":"join"}"#, previous: #""leave""#, replaces: nil)
+        let profile = Self.ownMember("$profile", content: #"{"membership":"join","displayname":"New"}"#, previous: #""join""#, replaces: "$join")
+        try await fixture.applyState(try RoomEvents.join(RoomEvents.legacy([]), timeline: [try RoomEvents.decode(join.json, in: Self.room)], in: Self.room))
+        try await fixture.sync(Self.room, [.message("$j1"), .message("$j2"), join.event], edges: try UnreadEdges.first())
+
+        // Act
+        try await fixture.applyState(try RoomEvents.join(RoomEvents.legacy([]), timeline: [try RoomEvents.decode(profile.json, in: Self.room)], in: Self.room))
+        try await fixture.sync(Self.room, [.message("$j3"), profile.event, .message("$j4")], edges: try UnreadEdges.next(since: 3, limit: 20))
+        let counts = try await fixture.mainCounts(Self.room)
+        let position = try await fixture.position(Self.room, scope: .main)
+
+        // Assert
+        #expect(counts.unread == .exact(2))
+        #expect(position == .at(EffectiveReadPosition(key: try #require(try await fixture.orderKey(of: "$join")), term: .ownJoin(try await fixture.nid(try EventId("$join"))))))
+    }
+
+    /// An own member event as delivered in a timeline, with its JSON for the state ingest.
+    static func ownMember(_ id: String, content: String, previous: String, replaces: String?) -> OwnMemberFixture {
+        let replacesMember = replaces.map { #","replaces_state":"\#($0)""# } ?? ""
+        let json = #"{"event_id":"\#(id)","type":"m.room.member","state_key":"@me:example.org","sender":"@me:example.org","origin_server_ts":1700000000000,"content":\#(content),"unsigned":{"prev_content":{"membership":\#(previous)}\#(replacesMember)}}"#
+        let event = UnreadEvent(
+            id: try! EventId(id), sender: UnreadFixture.me, type: "m.room.member", stateKey: "@me:example.org", content: content,
+            unsigned: #"{"prev_content":{"membership":\#(previous)}\#(replacesMember)}"#)
+        return OwnMemberFixture(event: event, json: json)
+    }
+}
+
+/// An own member event in both forms the tests need.
+struct OwnMemberFixture {
+    /// The event as a batch carries it.
+    let event: UnreadEvent
+    /// Its JSON text.
+    let json: String
+}
