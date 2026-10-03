@@ -89,17 +89,25 @@ struct FieldElement: Equatable {
         ).carried()
     }
 
-    /// The product, reduced with 2^255 ≡ 19.
+    /// The product, reduced with 2^255 ≡ 19. Written out limb by limb without arrays: key validation runs
+    /// some 270 of these per Ed25519 key.
     static func * (lhs: FieldElement, rhs: FieldElement) -> FieldElement {
-        let a = [lhs.l0, lhs.l1, lhs.l2, lhs.l3, lhs.l4]
-        let b = [rhs.l0, rhs.l1, rhs.l2, rhs.l3, rhs.l4]
-        let b19 = b.map { $0 &* 19 }
-        let r0 = sum([product(a[0], b[0]), product(a[1], b19[4]), product(a[2], b19[3]), product(a[3], b19[2]), product(a[4], b19[1])])
-        let r1 = sum([product(a[0], b[1]), product(a[1], b[0]), product(a[2], b19[4]), product(a[3], b19[3]), product(a[4], b19[2])])
-        let r2 = sum([product(a[0], b[2]), product(a[1], b[1]), product(a[2], b[0]), product(a[3], b19[4]), product(a[4], b19[3])])
-        let r3 = sum([product(a[0], b[3]), product(a[1], b[2]), product(a[2], b[1]), product(a[3], b[0]), product(a[4], b19[4])])
-        let r4 = sum([product(a[0], b[4]), product(a[1], b[3]), product(a[2], b[2]), product(a[3], b[1]), product(a[4], b[0])])
-        return reduceWide([r0, r1, r2, r3, r4])
+        let b1 = rhs.l1 &* 19
+        let b2 = rhs.l2 &* 19
+        let b3 = rhs.l3 &* 19
+        let b4 = rhs.l4 &* 19
+        let r0 = sum(
+            product(lhs.l0, rhs.l0), product(lhs.l1, b4), product(lhs.l2, b3), product(lhs.l3, b2), product(lhs.l4, b1))
+        let r1 = sum(
+            product(lhs.l0, rhs.l1), product(lhs.l1, rhs.l0), product(lhs.l2, b4), product(lhs.l3, b3), product(lhs.l4, b2))
+        let r2 = sum(
+            product(lhs.l0, rhs.l2), product(lhs.l1, rhs.l1), product(lhs.l2, rhs.l0), product(lhs.l3, b4), product(lhs.l4, b3))
+        let r3 = sum(
+            product(lhs.l0, rhs.l3), product(lhs.l1, rhs.l2), product(lhs.l2, rhs.l1), product(lhs.l3, rhs.l0), product(lhs.l4, b4))
+        let r4 = sum(
+            product(lhs.l0, rhs.l4), product(lhs.l1, rhs.l3), product(lhs.l2, rhs.l2), product(lhs.l3, rhs.l1),
+            product(lhs.l4, rhs.l0))
+        return reduceWide(WideLimbs(r0: r0, r1: r1, r2: r2, r3: r3, r4: r4))
     }
 
     /// The square.
@@ -146,7 +154,7 @@ struct FieldElement: Equatable {
 
     /// The same value with every limb below 2^51 plus a small carry into limb 0.
     private func carried() -> FieldElement {
-        Self.reduceWide([l0, l1, l2, l3, l4].map { UInt128($0) })
+        Self.reduceWide(WideLimbs(r0: UInt128(l0), r1: UInt128(l1), r2: UInt128(l2), r3: UInt128(l3), r4: UInt128(l4)))
     }
 
     /// The full 128-bit product of two limbs (below 2^52 and 2^57, so it never wraps).
@@ -155,23 +163,23 @@ struct FieldElement: Equatable {
     }
 
     /// The sum of five products (below 2^112, so it never wraps).
-    private static func sum(_ terms: [UInt128]) -> UInt128 {
-        terms.reduce(0, &+)
+    private static func sum(_ a: UInt128, _ b: UInt128, _ c: UInt128, _ d: UInt128, _ e: UInt128) -> UInt128 {
+        a &+ b &+ c &+ d &+ e
     }
 
     /// Carries five wide partial sums into 51-bit limbs, folding the top carry back with the factor 19.
-    private static func reduceWide(_ wide: [UInt128]) -> FieldElement {
+    private static func reduceWide(_ wide: WideLimbs) -> FieldElement {
         let wideMask = UInt128(mask)
-        let c0 = wide[0] >> 51
-        let s1 = wide[1] &+ c0
+        let c0 = wide.r0 >> 51
+        let s1 = wide.r1 &+ c0
         let c1 = s1 >> 51
-        let s2 = wide[2] &+ c1
+        let s2 = wide.r2 &+ c1
         let c2 = s2 >> 51
-        let s3 = wide[3] &+ c2
+        let s3 = wide.r3 &+ c2
         let c3 = s3 >> 51
-        let s4 = wide[4] &+ c3
+        let s4 = wide.r4 &+ c3
         let c4 = s4 >> 51
-        let folded = (wide[0] & wideMask) &+ c4 &* 19
+        let folded = (wide.r0 & wideMask) &+ c4 &* 19
         let carry = folded >> 51
         return FieldElement(
             l0: UInt64(truncatingIfNeeded: folded & wideMask),
@@ -180,4 +188,18 @@ struct FieldElement: Equatable {
             l3: UInt64(truncatingIfNeeded: s3 & wideMask),
             l4: UInt64(truncatingIfNeeded: s4 & wideMask))
     }
+}
+
+/// Five 128-bit partial sums of a product, before carrying into 51-bit limbs.
+private struct WideLimbs {
+    /// Weight 2^0.
+    let r0: UInt128
+    /// Weight 2^51.
+    let r1: UInt128
+    /// Weight 2^102.
+    let r2: UInt128
+    /// Weight 2^153.
+    let r3: UInt128
+    /// Weight 2^204.
+    let r4: UInt128
 }

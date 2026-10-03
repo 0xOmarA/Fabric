@@ -16,6 +16,8 @@ internal import Foundation
 package struct Ed25519PublicKey: Sendable, Hashable {
     /// The 32 key bytes.
     package let bytes: [UInt8]
+    /// Whether the point has small order, decided once at parse time instead of at every verification.
+    private let order: PointOrder
 
     /// The key length in bytes.
     package static let length = 32
@@ -29,6 +31,7 @@ package struct Ed25519PublicKey: Sendable, Hashable {
             throw .notOnCurve
         }
         self.bytes = bytes
+        order = SmallOrder.isEdwards(bytes) ? .small : .large
     }
 
     /// Decodes and validates the Base64 form used in key objects and as the Megolm session ID.
@@ -47,7 +50,7 @@ package struct Ed25519PublicKey: Sendable, Hashable {
 
     /// Verifies a signature over exact bytes; never compares signature bytes (CryptoKit signs randomised).
     package func verifies(_ signature: Ed25519Signature, over message: [UInt8]) -> SignatureCheck {
-        guard !SmallOrder.isEdwards(bytes), !SmallOrder.isEdwards(Array(signature.bytes.prefix(32))) else {
+        guard order == .large, !SmallOrder.isEdwards(Array(signature.bytes.prefix(32))) else {
             return .invalid
         }
         guard let key = try? Curve25519.Signing.PublicKey(rawRepresentation: bytes) else {
@@ -59,7 +62,16 @@ package struct Ed25519PublicKey: Sendable, Hashable {
     /// A key derived from a private key, which is always a valid point of large order.
     fileprivate init(derived bytes: [UInt8]) {
         self.bytes = bytes
+        order = .large
     }
+}
+
+/// Whether a curve point lies in the small subgroup of order dividing 8.
+private enum PointOrder: Sendable, Hashable {
+    /// One of the eight small-order points; nothing verifies under it.
+    case small
+    /// A point of the prime-order subgroup (or a mixed point), usable as a key.
+    case large
 }
 
 /// An Ed25519 signature: the 32-byte nonce point R followed by the 32-byte scalar S.

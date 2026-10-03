@@ -36,41 +36,53 @@ package enum Base64Padding: Sendable, Equatable {
 /// branches, so the time taken does not depend on the (possibly secret) data, only on its length and on
 /// where the padding starts, both of which are public (C65, vodozemac#156).
 enum Base64Core {
-    /// The unpadded ASCII encoding of `bytes`.
+    /// The unpadded ASCII encoding of `bytes`: input bits are shifted into an accumulator and every
+    /// complete six bits become one character.
     static func encode(_ bytes: [UInt8]) -> [UInt8] {
-        stride(from: 0, to: bytes.count, by: 3).flatMap { start in
-            let chunk = bytes[start..<min(start + 3, bytes.count)].map(Int32.init)
-            let first = chunk[0]
-            let second = chunk.count > 1 ? chunk[1] : 0
-            let third = chunk.count > 2 ? chunk[2] : 0
-            let symbols = [
-                first >> 2, ((first << 4) | (second >> 4)) & 63, ((second << 2) | (third >> 6)) & 63, third & 63,
-            ]
-            return symbols.prefix(chunk.count + 1).map(encodeSymbol)
+        let groups = bytes.count.quotientAndRemainder(dividingBy: 3)
+        var output: [UInt8] = []
+        output.reserveCapacity(groups.quotient * 4 + 3)
+        let state = bytes.reduce(into: BitAccumulator()) { state, byte in
+            state.value = (state.value << 8) | UInt32(byte)
+            state.bits += 8
+            while state.bits >= 6 {
+                state.bits -= 6
+                output.append(encodeSymbol(Int32((state.value >> UInt32(state.bits)) & 63)))
+            }
         }
+        if state.bits > 0 {
+            output.append(encodeSymbol(Int32((state.value << UInt32(6 - state.bits)) & 63)))
+        }
+        return output
     }
 
-    /// The bytes encoded by the ASCII characters `text`, padded (when `padding` allows it) or unpadded.
+    /// The bytes encoded by the ASCII characters `text`, padded (when `padding` allows it) or unpadded: six
+    /// bits per character are shifted into an accumulator and every complete byte is emitted. Invalid
+    /// characters are collected without branching on them and reported after the whole input is read.
     static func decode(_ text: [UInt8], padding policy: Base64Padding) throws(Base64Error) -> [UInt8] {
         let symbols = try unpadded(text, policy: policy)
         guard symbols.count % 4 != 1 else {
             throw .invalidLength
         }
-        let values = symbols.map { decodeSymbol(Int32($0)) }
-        let invalid = values.reduce(Int32(0)) { $0 | ($1 >> 8) }
-        let decoded = stride(from: 0, to: values.count, by: 4).flatMap { start in
-            let group = Array(values[start..<min(start + 4, values.count)]) + [0, 0, 0]
-            let packed = (group[0] << 18) | (group[1] << 12) | (group[2] << 6) | group[3]
-            let produced = min(start + 4, values.count) - start - 1
-            return [packed >> 16, packed >> 8, packed].prefix(produced).map { UInt8(truncatingIfNeeded: $0) }
+        var output: [UInt8] = []
+        output.reserveCapacity(symbols.count * 3 / 4)
+        let state = symbols.reduce(into: BitAccumulator()) { state, symbol in
+            let value = decodeSymbol(Int32(symbol))
+            state.invalid |= value >> 8
+            state.value = (state.value << 6) | UInt32(truncatingIfNeeded: value & 63)
+            state.bits += 6
+            if state.bits >= 8 {
+                state.bits -= 8
+                output.append(UInt8(truncatingIfNeeded: state.value >> UInt32(state.bits)))
+            }
         }
-        guard invalid == 0 else {
+        guard state.invalid == 0 else {
             throw .invalidCharacter
         }
-        guard trailingBits(of: values) == 0 else {
+        guard state.value & ((1 << UInt32(state.bits)) - 1) == 0 else {
             throw .nonCanonicalTrailingBits
         }
-        return decoded
+        return output
     }
 
     /// `text` without its padding, after checking that padding, if present and allowed, completes the last
@@ -88,15 +100,6 @@ enum Base64Core {
             throw .invalidPadding
         }
         return symbols
-    }
-
-    /// The bits of the last symbol that encode no output byte; non-zero means a second spelling.
-    private static func trailingBits(of values: [Int32]) -> Int32 {
-        switch (values.count % 4, values.last) {
-        case (2, let last?): last & 0x0F
-        case (3, let last?): last & 0x03
-        case (_, _): 0
-        }
     }
 
     /// The six-bit value of an ASCII character, or a negative number when it is outside the alphabet.
@@ -123,6 +126,16 @@ enum Base64Core {
         offset &+= ((62 &- value) >> 8) & 3
         return UInt8(truncatingIfNeeded: value &+ offset)
     }
+}
+
+/// The bit buffer of the Base64 transforms: at most 13 bits are pending at any time.
+private struct BitAccumulator {
+    /// Pending bits in the low positions (older bits above newer ones).
+    var value: UInt32 = 0
+    /// How many low bits of `value` are pending.
+    var bits = 0
+    /// The OR of every decoded symbol shifted right by 8: negative once any symbol was invalid.
+    var invalid: Int32 = 0
 }
 
 /// Why a Base64 string was refused.

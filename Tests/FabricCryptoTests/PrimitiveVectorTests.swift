@@ -56,6 +56,32 @@ struct PrimitiveVectorTests {
         #expect(outputs.map(Hex.string) == vectors.map(\.okm))
     }
 
+    /// HMAC-SHA-256 reproduces RFC 4231 test cases 1, 2 and 6 (a key longer than the block, hashed first),
+    /// and verification accepts the 8-byte truncation Olm uses and refuses a changed or empty tag.
+    @Test func hmacMatchesRfc4231() {
+        // Arrange
+        let cases = [
+            (Array(repeating: UInt8(0x0B), count: 20), "Hi There", "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"),
+            (Array("Jefe".utf8), "what do ya want for nothing?", "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"),
+            (
+                Array(repeating: UInt8(0xAA), count: 131), "Test Using Larger Than Block-Size Key - Hash Key First",
+                "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+            ),
+        ]
+        let key = SecretBytes(Array("Jefe".utf8))
+        let message = Array("what do ya want for nothing?".utf8)
+
+        // Act
+        let tags = cases.map { HMACSHA256.tag(key: SecretBytes($0.0), message: Array($0.1.utf8)) }
+        let truncated = HMACSHA256.verify(Hex.bytes("5bdcc146bf60754e"), key: key, message: message)
+        let changed = HMACSHA256.verify(Hex.bytes("5bdcc146bf60754f"), key: key, message: message)
+        let empty = HMACSHA256.verify([], key: key, message: message)
+
+        // Assert
+        #expect(tags.map(Hex.string) == cases.map(\.2))
+        #expect([truncated, changed, empty] == [.equal, .different, .different])
+    }
+
     /// HKDF refuses output lengths outside what RFC 5869 allows for SHA-256.
     @Test func hkdfRefusesLengthsOutsideTheRfcRange() {
         // Arrange
