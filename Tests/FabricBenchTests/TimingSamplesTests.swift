@@ -142,4 +142,16 @@ struct TimingSamplesTests {
         #expect(p99 == 99)
         #expect(refused == .nonPositiveLimit(.zero))
     }
+
+    /// A limit beyond what whole nanoseconds in an `Int64` can hold is refused rather than trapping.
+    @Test func budgetRefusesLimitsTooLargeForWholeNanoseconds() {
+        // Arrange
+        let beyondRange = Duration.seconds(Int64.max / 1_000_000_000 + 1)
+
+        // Act
+        let refused = #expect(throws: BudgetError.self) { try Budget(.p95, limit: beyondRange) }
+
+        // Assert
+        #expect(refused == .limitTooLarge(beyondRange))
+    }
 }

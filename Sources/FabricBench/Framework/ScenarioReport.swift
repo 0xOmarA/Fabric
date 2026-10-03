@@ -72,7 +72,7 @@ package struct TimingSamples: Sendable, Equatable {
         guard !durations.isEmpty else {
             throw .empty
         }
-        sorted = durations.map(\.wholeNanoseconds).sorted()
+        sorted = durations.map(\.saturatedNanoseconds).sorted()
     }
 
     /// The number of samples.
@@ -87,7 +87,11 @@ package struct TimingSamples: Sendable, Equatable {
     /// The middle sample, or the mean of the two middle samples when the count is even.
     package var median: Int64 {
         let middle = sorted.count / 2
-        return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+        guard sorted.count.isMultiple(of: 2) else {
+            return sorted[middle]
+        }
+        let sum = Int128(sorted[middle - 1]) + Int128(sorted[middle])
+        return Int64(truncatingIfNeeded: sum / 2)
     }
 
     /// The figure `statistic` names.

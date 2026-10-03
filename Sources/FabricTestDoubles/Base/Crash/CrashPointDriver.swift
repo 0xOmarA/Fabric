@@ -28,8 +28,12 @@ package enum CrashPointDriver {
         }
         defer { try? FileManager.default.removeItem(at: output) }
         let ending = try await spawn(launch, standardOutput: output)
-        let text = (try? String(contentsOf: output, encoding: .utf8)) ?? ""
-        return CrashRunResult(outcome: CrashRunOutcome(ending), standardOutput: text)
+        do {
+            let text = try String(contentsOf: output, encoding: .utf8)
+            return CrashRunResult(outcome: CrashRunOutcome(ending), standardOutput: text)
+        } catch {
+            throw .outputUnreadable(output, SystemFailure(error))
+        }
     }
 
     /// Spawns the process with the rules in its environment and waits for it without blocking a thread.
@@ -171,6 +175,9 @@ extension CrashPointRule {
 package enum CrashDriverError: Error, Sendable, Equatable {
     /// The file the child's output goes to could not be created.
     case outputUnavailable(URL)
+    /// The child ended but what it wrote could not be read back as UTF-8 text, so the output is lost rather
+    /// than empty.
+    case outputUnreadable(URL, SystemFailure)
     /// The child could not be started or waited for.
     case launchFailed(URL, SystemFailure)
 }

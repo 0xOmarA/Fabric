@@ -79,4 +79,22 @@ struct CrashPointDriverTests {
         #expect(program == missing)
         #expect(cause == SystemFailure(domain: NSCocoaErrorDomain, code: CocoaError.fileNoSuchFile.rawValue))
     }
+
+    /// Output that cannot be read back as text is reported as lost, not returned as an empty string.
+    @Test func outputThatIsNotUTF8IsReportedAsUnreadable() async {
+        // Arrange
+        let launch = CrashLaunch(
+            executable: URL(filePath: "/bin/sh"), arguments: ["-c", "printf '\\377\\376'"], rules: [])
+
+        // Act
+        let failure = await #expect(throws: CrashDriverError.self) { try await CrashPointDriver.run(launch) }
+
+        // Assert
+        guard case .outputUnreadable(let output, let cause) = failure else {
+            Issue.record("expected unreadable output, got \(String(describing: failure))")
+            return
+        }
+        #expect(output.lastPathComponent.hasPrefix("fabric-crash-"))
+        #expect(cause == SystemFailure(domain: NSCocoaErrorDomain, code: CocoaError.fileReadCorruptFile.rawValue))
+    }
 }
