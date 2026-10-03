@@ -52,8 +52,10 @@ struct ProcessControllerTests {
         // Act
         let controller = try ProcessController.launch(spec, crashPoints: rules)
         _ = await controller.process.waitForExit(timeout: .seconds(10))
-        let line = controller.process.output.lines.first { $0.hasPrefix("FABRIC_CRASH_POINTS=") }
-        let parsed = try CrashPoints.parse(String(line?.dropFirst("FABRIC_CRASH_POINTS=".count) ?? ""))
+        let line = try await eventuallyFinds("the crash-point variable in env's output") {
+            () async throws -> String? in controller.process.output.lines.first { $0.hasPrefix("FABRIC_CRASH_POINTS=") }
+        }
+        let parsed = try CrashPoints.parse(String(line.dropFirst("FABRIC_CRASH_POINTS=".count)))
 
         // Assert
         #expect(line == "FABRIC_CRASH_POINTS=sync.afterSegment(2)=terminate,sync.afterParse=fail")
