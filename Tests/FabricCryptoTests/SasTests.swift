@@ -35,7 +35,7 @@ struct SasTests {
     /// the expected values were computed by slicing the bit strings, not with the spec's shift formulas.
     @Test func decimalCodeTakesThreeThirteenBitGroupsPlusOneThousand() {
         // Arrange
-        let inputs: [[UInt8]] = [[0xAA, 0xCC, 0xF0, 0x0F, 0x55], [0x12, 0x34, 0x56, 0x78, 0x9A], [0xFF, 0xFF, 0xFF, 0xFF, 0xFF], [0, 0, 0, 0, 0]]
+        let inputs: [InlineArray<5, UInt8>] = [[0xAA, 0xCC, 0xF0, 0x0F, 0x55], [0x12, 0x34, 0x56, 0x78, 0x9A], [0xFF, 0xFF, 0xFF, 0xFF, 0xFF], [0, 0, 0, 0, 0]]
 
         // Act
         let codes = inputs.map(SasDecimalCode.init(bytes:)).map { [$0.first, $0.second, $0.third] }
@@ -48,7 +48,7 @@ struct SasTests {
     /// significant first; the last six bits are unused.
     @Test func emojiCodeTakesSevenSixBitGroupsOfTheFirstFortyTwoBits() {
         // Arrange
-        let inputs: [[UInt8]] = [
+        let inputs: [InlineArray<6, UInt8>] = [
             [0xAA, 0xCC, 0xF0, 0x0F, 0x55, 0x3C], [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC], [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xC0],
         ]
 

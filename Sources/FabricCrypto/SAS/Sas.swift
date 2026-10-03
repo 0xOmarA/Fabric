@@ -49,22 +49,29 @@ package enum Sas {
     package static func emoji(_ secret: SasSharedSecret, exchange: SasExchange, agreement: SasKeyAgreement)
         -> SasEmojiCode
     {
-        SasEmojiCode(bytes: bytes(secret, info: exchange.info(for: agreement), count: 6))
+        SasEmojiCode(bytes: bytes(secret, info: exchange.info(for: agreement)))
     }
 
     /// The three numbers of the `decimal` method: three 13-bit groups of five HKDF bytes, each plus 1000.
     package static func decimals(_ secret: SasSharedSecret, exchange: SasExchange, agreement: SasKeyAgreement)
         -> SasDecimalCode
     {
-        SasDecimalCode(bytes: bytes(secret, info: exchange.info(for: agreement), count: 5))
+        SasDecimalCode(bytes: bytes(secret, info: exchange.info(for: agreement)))
     }
 
-    /// The first `count` (at most 32) bytes of HKDF-SHA-256 over the shared secret with no salt.
+    /// The first `count` bytes of HKDF-SHA-256 over the shared secret with no salt, as the fixed-length
+    /// input the code types require.
     ///
     /// HKDF's expansion of a longer output starts with the shorter one, so one 32-byte expansion serves
-    /// every SAS length; the bytes are public once shown on screen.
-    static func bytes(_ secret: SasSharedSecret, info: [UInt8], count: Int) -> [UInt8] {
-        HKDF.sha256(input: secret.bytes, salt: .zero, info: info, length: .key).withSecretBytes { Array($0.prefix(count)) }
+    /// every SAS length; the bytes are public once shown on screen. The only instantiations are the six
+    /// emoji bytes and the five decimal bytes, both shorter than the 32-byte expansion, so the zip writes
+    /// every element and none keeps its initial zero.
+    private static func bytes<let count: Int>(_ secret: SasSharedSecret, info: [UInt8]) -> InlineArray<count, UInt8> {
+        HKDF.sha256(input: secret.bytes, salt: .zero, info: info, length: .key).withSecretBytes { derived in
+            var prefix = InlineArray<count, UInt8>(repeating: 0)
+            zip(prefix.indices, derived).forEach { prefix[$0] = $1 }
+            return prefix
+        }
     }
 }
 
@@ -159,8 +166,10 @@ package struct SasEmojiCode: Sendable, Hashable {
 
     /// The indices from six bytes: the first 42 of their 48 bits in seven groups of six, most significant
     /// first, as the spec's `emoji` method splits them.
-    package init(bytes: [UInt8]) {
-        let bits = bytes.prefix(6).reduce(UInt64(0)) { ($0 << 8) | UInt64($1) } << UInt64(8 * max(6 - bytes.count, 0))
+    ///
+    /// The input's type fixes its length at six, so bytes of any other length cannot become a code.
+    package init(bytes: InlineArray<6, UInt8>) {
+        let bits = bytes.bigEndianValue
         indices = (0..<Self.length).map { Int((bits >> UInt64(42 - 6 * $0)) & 0x3F) }
     }
 
@@ -179,12 +188,26 @@ package struct SasDecimalCode: Sendable, Hashable {
     /// The third number.
     package let third: Int
 
-    /// The numbers from five bytes B0 to B4, following the bit layout of the spec's `decimal` method.
-    package init(bytes: [UInt8]) {
-        let b = (0..<5).map { Int(bytes.dropFirst($0).first ?? 0) }
-        first = (b[0] << 5 | b[1] >> 3) + 1000
-        second = ((b[1] & 0x7) << 10 | b[2] << 2 | b[3] >> 6) + 1000
-        third = ((b[3] & 0x3F) << 7 | b[4] >> 1) + 1000
+    /// The numbers from five bytes B0 to B4: the first 39 of their 40 bits in three groups of 13, most
+    /// significant first, each plus 1000, which is the bit layout of the spec's `decimal` method.
+    ///
+    /// The input's type fixes its length at five, so bytes of any other length cannot become a code.
+    package init(bytes: InlineArray<5, UInt8>) {
+        let bits = bytes.bigEndianValue
+        first = Int((bits >> 27) & 0x1FFF) + 1000
+        second = Int((bits >> 14) & 0x1FFF) + 1000
+        third = Int((bits >> 1) & 0x1FFF) + 1000
+    }
+}
+
+/// The byte arithmetic shared by the two SAS code types, which slice bit groups out of fixed-length input.
+extension InlineArray where Element == UInt8 {
+    /// The bytes read as one big-endian unsigned integer, so the SAS codes slice bit groups with shifts.
+    ///
+    /// The SAS inputs are at most six bytes; a longer array would keep only its last eight bytes, as the
+    /// shifts drop the high bits rather than trapping.
+    fileprivate var bigEndianValue: UInt64 {
+        indices.reduce(UInt64(0)) { value, index in (value << 8) | UInt64(self[index]) }
     }
 }
 
