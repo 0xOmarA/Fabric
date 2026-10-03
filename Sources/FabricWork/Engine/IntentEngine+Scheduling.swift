@@ -34,12 +34,11 @@ extension IntentEngine {
                 }
                 startDue(header, registered, placement, action: action, sink: sink, group: &group)
             case .awaitingObservation:
-                observe(header, registered, placement, touched: touched.contains(header.id), sink: sink, group: &group)
+                observe(header, registered, placement, touched: touched, sink: sink, group: &group)
             case .parked, .failed, .succeeded, .cancelled:
                 continue
             }
         }
-
     }
 
     /// Records a snapshot's live set and resolves handles of intents that settled.
@@ -77,17 +76,17 @@ extension IntentEngine {
         _ header: IntentHeader, _ registered: RegisteredKind, _ placement: StepPlacement, action: RetryAction,
         sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup
     ) {
-        let planned: PlannedAction
-        switch (placement, action) {
-        case (.local(.ordinary), _):
+        let planned: PlannedAction =
+            switch (placement, action) {
+            case (.local(.ordinary), _): .local
+            case (.local(.freezesRequest), _): .freezeThenRemote
+            case (.remote, .verifyStep): .verify
+            case (.remote, .runStep), (.remote, .readBackObservation):
+                .remote(tracking[header.id]?.origin ?? .possiblyAttempted)
+            }
+        if case .local = planned {
             start(header, registered, .local, slot: .local, sink: sink, group: &group)
             return
-        case (.local(.freezesRequest), _):
-            planned = .freezeThenRemote
-        case (.remote, .verifyStep):
-            planned = .verify
-        case (.remote, .runStep), (.remote, .readBackObservation):
-            planned = .remote(tracking[header.id]?.origin ?? .possiblyAttempted)
         }
         guard case .satisfied = path else {
             tracking[header.id]?.activity = .waitingForPath(then: action)
@@ -100,9 +99,10 @@ extension IntentEngine {
         start(header, registered, planned, slot: .remote(pool), sink: sink, group: &group)
     }
 
-    /// Starts watching an awaiting intent, checks it after matching changes, and reads back at its deadline.
+    /// Starts watching an awaiting intent, checks it after matching changes (`touched`: the intents whose
+    /// watches the latest commits can satisfy), and reads back at its deadline.
     func observe(
-        _ header: IntentHeader, _ registered: RegisteredKind, _ placement: StepPlacement, touched: Bool,
+        _ header: IntentHeader, _ registered: RegisteredKind, _ placement: StepPlacement, touched: Set<IntentID>,
         sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup
     ) {
         switch tracking[header.id]?.activity {
@@ -133,7 +133,7 @@ extension IntentEngine {
                 }
             }
             check(header, registered, sink: sink, group: &group)
-        case .observing where touched:
+        case .observing where touched.contains(header.id):
             check(header, registered, sink: sink, group: &group)
         default:
             return
