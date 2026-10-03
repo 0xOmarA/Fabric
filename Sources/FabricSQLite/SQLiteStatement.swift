@@ -126,26 +126,37 @@ internal import SQLite3
     }
 
     /// Binds UTF-8 text with an explicit byte length, so text containing NUL bytes stays intact.
+    ///
+    /// The 64-bit form takes the length as `sqlite3_uint64`, so no conversion can trap: text longer than
+    /// `SQLITE_LIMIT_LENGTH` (or than 2 GiB) comes back from SQLite as `SQLITE_TOOBIG`, which `bind` throws.
     private func bindText(_ text: String, at index: Int32) -> Int32 {
         let utf8 = Array(text.utf8)
         let terminated = utf8 + [0]
         return terminated.withUnsafeBufferPointer { buffer in
             unsafe buffer.withMemoryRebound(to: CChar.self) { characters in
-                unsafe sqlite3_bind_text(
-                    handle, index, characters.baseAddress, Int32(utf8.count), SQLiteStatement.transient)
+                unsafe sqlite3_bind_text64(
+                    handle, index, characters.baseAddress, sqlite3_uint64(UInt(bitPattern: utf8.count)),
+                    SQLiteStatement.transient, SQLiteStatement.utf8Encoding)
             }
         }
     }
 
     /// Binds bytes; an empty array binds a zero-length blob rather than `NULL`.
+    ///
+    /// Like `bindText`, the 64-bit form leaves an oversized blob to SQLite, which answers `SQLITE_TOOBIG`.
     private func bindBlob(_ bytes: [UInt8], at index: Int32) -> Int32 {
         guard !bytes.isEmpty else {
             return unsafe sqlite3_bind_zeroblob(handle, index, 0)
         }
         return bytes.withUnsafeBytes { buffer in
-            unsafe sqlite3_bind_blob(handle, index, buffer.baseAddress, Int32(buffer.count), SQLiteStatement.transient)
+            unsafe sqlite3_bind_blob64(
+                handle, index, buffer.baseAddress, sqlite3_uint64(UInt(bitPattern: buffer.count)),
+                SQLiteStatement.transient)
         }
     }
+
+    /// `SQLITE_UTF8` as the `unsigned char` encoding argument of `sqlite3_bind_text64`.
+    private static let utf8Encoding = UInt8(truncatingIfNeeded: SQLITE_UTF8)
 
     /// `SQLITE_TRANSIENT`: SQLite copies the bound bytes before the call returns.
     private static var transient: sqlite3_destructor_type {

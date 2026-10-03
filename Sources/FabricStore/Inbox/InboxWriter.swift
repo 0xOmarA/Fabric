@@ -57,6 +57,23 @@ package struct InboxWriter: Sendable {
         }
     }
 
+    /// Up to `limit` rows whose `seq` is greater than `sequence`, in arrival order, each readable or reported as
+    /// unreadable like `entries(limit:)`.
+    ///
+    /// Lets the importer page past rows that stay in the inbox (an unknown kind, a waiting lane) without
+    /// re-reading them from the oldest row on every page. `seq` is a reusable rowid (`INTEGER PRIMARY KEY`
+    /// without `AUTOINCREMENT`): once the row holding the largest `seq` is deleted, the next append may reuse
+    /// that number, so a sequence is a cursor within one scan, never a durable identity of a command or a
+    /// watermark that later appends are guaranteed to exceed; `CommandID` is the identity.
+    package func entries(after sequence: InboxSequence, limit: Int) async throws(StoreFailure) -> [InboxEntry] {
+        try await database.read { transaction throws(StoreFailure) in
+            try transaction.query(InboxSelectAfterQuery.after, Parameters(sequence.value, Int64(limit))).map {
+                row throws(StoreFailure) in
+                try row.entry(unsealingWith: transaction)
+            }
+        }
+    }
+
     /// Deletes imported rows (the owner, after the import transaction committed, backbone 4.2).
     package func deleteImported(_ ids: [CommandID]) async throws(StoreFailure) {
         try await database.write { transaction throws(StoreFailure) in
@@ -86,7 +103,7 @@ private struct InboxStoredRow: SQLRowDecodable, Sendable {
     /// `trace`, validated.
     let trace: TraceID
 
-    /// Decodes the eight columns of `InboxSelectQuery`.
+    /// Decodes the eight columns of `InboxSelectQuery` and `InboxSelectAfterQuery`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         sequence = InboxSequence(value: try row.int64(0))
         let rawID = try row.blob(1)
@@ -162,6 +179,27 @@ private enum InboxSelectQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         "SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace FROM command ORDER BY seq LIMIT ?"
+    }
+    /// The inbox module.
+    var module: SchemaModuleID { .inbox }
+}
+
+/// Reads the rows after a position, a range scan of the rowid.
+private enum InboxSelectAfterQuery: StoreQuery {
+    /// Rows with a greater `seq`, in `seq` order, limited.
+    case after
+
+    /// The position the page starts after, and the limit.
+    typealias Bindings = Parameters<Int64, Int64>
+    /// One stored row.
+    typealias Row = InboxStoredRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace FROM command
+        WHERE seq > ? ORDER BY seq LIMIT ?
+        """
     }
     /// The inbox module.
     var module: SchemaModuleID { .inbox }

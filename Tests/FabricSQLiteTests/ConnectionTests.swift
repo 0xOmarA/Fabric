@@ -225,4 +225,32 @@ struct ConnectionTests {
         #expect(step == .row)
         #expect(second.column(at: 0) == .null)
     }
+
+    /// Text and a blob one byte past `SQLITE_LIMIT_LENGTH` fail to bind with `tooBig` instead of trapping on a length
+    /// conversion, the path a value of 2 GiB or more takes; values exactly at the limit still bind and read back.
+    @Test func valuesPastTheLengthLimitFailToBindWithTooBig() throws {
+        // Arrange
+        let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
+        try connection.setLimit(.length, to: 100)
+        let statement = try connection.prepareUncached("SELECT ?, ?")
+
+        // Act
+        let text = #expect(throws: SQLiteFailure.self) {
+            try statement.bind(.text(String(repeating: "a", count: 101)), at: 1)
+        }
+        let blob = #expect(throws: SQLiteFailure.self) {
+            try statement.bind(.blob(Array(repeating: 7, count: 101)), at: 2)
+        }
+        try statement.bind(.text(String(repeating: "a", count: 100)), at: 1)
+        try statement.bind(.blob(Array(repeating: 7, count: 100)), at: 2)
+        let step = try statement.step()
+
+        // Assert
+        #expect(try connection.limit(of: .length) == 100)
+        #expect(text?.code == .tooBig)
+        #expect(blob?.code == .tooBig)
+        #expect(step == .row)
+        #expect(statement.column(at: 0) == .text(String(repeating: "a", count: 100)))
+        #expect(statement.column(at: 1) == .blob(Array(repeating: 7, count: 100)))
+    }
 }

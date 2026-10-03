@@ -85,6 +85,54 @@ struct InboxTests {
         #expect(remaining.map(Self.kind) == ["sync.kind2", "sync.kind4"])
     }
 
+    /// A page after a position starts at the first remaining row with a greater `seq`, skips deleted rows, stops at
+    /// the limit and never returns the rows at or before the position, so the importer pages past rows that stay in
+    /// the inbox without reading them again.
+    @Test func pageAfterAPositionReturnsOnlyLaterRowsUpToTheLimit() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let inbox = try await InboxWriter.open(fixture.store.paths, profile: .app, sealing: fixture.keys, modules: .inbox)
+        let commands = try (1...5).map { try InboxFixtures.command(kind: "sync.kind\($0)", version: 1) }
+        for command in commands {
+            _ = try await inbox.append(command)
+        }
+        try await inbox.deleteImported([commands[2].id])
+
+        // Act
+        let page = try await inbox.entries(after: InboxSequence(value: 2), limit: 1)
+        let rest = try await inbox.entries(after: InboxSequence(value: 4), limit: 10)
+        let past = try await inbox.entries(after: InboxSequence(value: 5), limit: 10)
+
+        // Assert
+        #expect(page.map(Self.kind) == ["sync.kind4"])
+        #expect(page.map(Self.sequence) == [InboxSequence(value: 4)])
+        #expect(rest.map(Self.kind) == ["sync.kind5"])
+        #expect(past.isEmpty)
+    }
+
+    /// `seq` is a reusable rowid: after the row with the largest `seq` is deleted, the next append takes the same
+    /// number, which is why a sequence is only a cursor within one scan and never the identity of a command.
+    @Test func sequenceOfDeletedNewestRowIsReusedByTheNextAppend() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let inbox = try await InboxWriter.open(fixture.store.paths, profile: .app, sealing: fixture.keys, modules: .inbox)
+        let first = try InboxFixtures.command(kind: "sync.first", version: 1)
+        let second = try InboxFixtures.command(kind: "sync.second", version: 1)
+        let third = try InboxFixtures.command(kind: "sync.third", version: 1)
+        _ = try await inbox.append(first)
+        let deleted = try await inbox.append(second)
+        try await inbox.deleteImported([second.id])
+
+        // Act
+        let reused = try await inbox.append(third)
+        let page = try await inbox.entries(after: InboxSequence(value: 1), limit: 10)
+
+        // Assert
+        #expect(deleted == .appended(InboxSequence(value: 2)))
+        #expect(reused == .appended(InboxSequence(value: 2)))
+        #expect(page.map(Self.kind) == ["sync.third"])
+    }
+
     /// An envelope sealed under another key reads as an `unreadable` entry with its sequence, command ID and the
     /// authentication defect, never as a missing row, so the importer cannot skip past it (backbone 4.2, DC 2.3).
     @Test func envelopeSealedUnderAnotherKeyReadsAsUnreadableNeverAbsent() async throws {
@@ -119,6 +167,14 @@ struct InboxTests {
         // Assert
         #expect(failure == .sealingKeyUnavailable(.locked))
         #expect(try await inbox.database.read { txn throws(StoreFailure) in try txn.query(InboxCount.rows, NoBindings()) } == [0])
+    }
+
+    /// The position of an entry, readable or not.
+    private static func sequence(_ entry: InboxEntry) -> InboxSequence {
+        switch entry {
+        case .readable(let row): row.sequence
+        case .unreadable(let sequence, _, _): sequence
+        }
     }
 
     /// The kind of a readable entry, or a marker for an unreadable one.

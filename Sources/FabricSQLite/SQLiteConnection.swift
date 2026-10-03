@@ -90,6 +90,20 @@ internal import SQLite3
         }
     }
 
+    /// Sets a run-time limit of this connection (`sqlite3_limit`), for example the largest string or blob a
+    /// statement may bind or produce. SQLite silently lowers a value above its compile-time bound to that
+    /// bound, so `limit(of:)` reports what actually applies; values above `Int32.max` clamp to it.
+    package func setLimit(_ limit: SQLiteLimit, to value: UInt32) throws(SQLiteFailure) {
+        let handle = try unsafe openHandle()
+        unsafe sqlite3_limit(handle, limit.code, Int32(clamping: value))
+    }
+
+    /// The value a run-time limit of this connection currently has.
+    package func limit(of limit: SQLiteLimit) throws(SQLiteFailure) -> Int32 {
+        let handle = try unsafe openHandle()
+        return unsafe sqlite3_limit(handle, limit.code, -1)
+    }
+
     /// Rows changed by the most recent `INSERT`, `UPDATE` or `DELETE` on this connection; compare-and-set
     /// writers read it, so a closed connection throws `misuse` rather than reporting that no row changed.
     package func changes() throws(SQLiteFailure) -> Int64 {
@@ -215,6 +229,19 @@ package enum SQLiteConnectionOption: Sendable, Hashable, CaseIterable {
         case .defensive: SQLITE_DBCONFIG_DEFENSIVE
         case .trustedSchema: SQLITE_DBCONFIG_TRUSTED_SCHEMA
         case .noCheckpointOnClose: SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE
+        }
+    }
+}
+
+/// The run-time limits of `sqlite3_limit` that Fabric adjusts.
+package enum SQLiteLimit: Sendable, Hashable, CaseIterable {
+    /// `SQLITE_LIMIT_LENGTH`: the largest string or blob in bytes; a larger bound value fails with `tooBig`.
+    case length
+
+    /// The limit category code.
+    var code: Int32 {
+        switch self {
+        case .length: SQLITE_LIMIT_LENGTH
         }
     }
 }
