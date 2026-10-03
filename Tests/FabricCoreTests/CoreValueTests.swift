@@ -4,6 +4,8 @@ import Testing
 
 /// Time values, counters, paths, crash points and uncertainty (backbone 2.1, 3.1, 3.7, 5.5).
 struct CoreValueTests {
+    /// `unsigned.age` is skewed by the sending server's clock (F21), so it is clamped at zero and at a
+    /// continuous window's span, and an absent age is unknown rather than zero (backbone 3.7, PN 1.3.4).
     @Test func eventAgeIsClampedBelowAtZeroAndAboveAtAContinuousWindow() {
         // Arrange
         let window = ObservationWindow.continuous(span: .seconds(30))
@@ -20,6 +22,9 @@ struct CoreValueTests {
         #expect(ages.map { $0.map(\.duration) } == [.known(.zero), .known(.seconds(30)), .known(.seconds(90)), .unknown(.notReportedByServer)])
     }
 
+    /// Persisted deadlines are homeserver milliseconds (backbone 3.7); advancing saturates at both ends of
+    /// the `Int64` range, including durations whose milliseconds or seconds do not fit in an `Int64`, instead
+    /// of trapping.
     @Test func serverInstantsAdvanceAndMeasureOnTheHomeserverClock() {
         // Arrange
         let start = ServerInstant(milliseconds: 1_700_000_000_000)
@@ -27,14 +32,22 @@ struct CoreValueTests {
         // Act
         let later = start.advanced(by: .seconds(600))
         let saturated = ServerInstant(milliseconds: .max - 1).advanced(by: .seconds(1))
+        let farFuture = start.advanced(by: .seconds(Int64.max))
+        let farPast = start.advanced(by: .seconds(Int64.min))
+        let beyondInt64Seconds = start.advanced(by: .seconds(Int64.max) * 4)
 
         // Assert
         #expect(later.milliseconds == 1_700_000_600_000)
         #expect(start.duration(to: later) == .seconds(600))
         #expect(start < later)
         #expect(saturated.milliseconds == .max)
+        #expect(farFuture.milliseconds == .max)
+        #expect(farPast.milliseconds == .min)
+        #expect(beyondInt64Seconds.milliseconds == .max)
     }
 
+    /// Commit sequences and generations are validated counters (backbone 3.1): a negative value is a typed
+    /// error, and `next` advances by exactly one.
     @Test func countersRefuseNegativeValuesAndAdvanceByOne() throws {
         // Arrange
         let sequence = try CommitSeq(41)
@@ -50,6 +63,8 @@ struct CoreValueTests {
         #expect(TraceID.random().description.count == 32)
     }
 
+    /// Every file other packages open comes from `FabricPaths`, so the layout of backbone 2.1 is checked once
+    /// here for an arbitrary root, along with the per-channel names.
     @Test func pathsFollowTheBackboneLayoutUnderAnyRoot() throws {
         // Arrange
         let root = URL(filePath: "/tmp/fabric-root", directoryHint: .isDirectory)
@@ -70,6 +85,8 @@ struct CoreValueTests {
         #expect(Channel.development.agentLabel == "app.fabric.mac.dev.agent")
     }
 
+    /// The standard root of a channel lives under its own Application Support and Caches folders, so the
+    /// development channel never touches the release channel's data.
     @Test func standardPathsUseTheChannelsDataRoot() throws {
         // Arrange
         let channel = Channel.development
@@ -82,6 +99,8 @@ struct CoreValueTests {
         #expect(paths.cachesRoot.path(percentEncoded: false).hasSuffix("/Library/Caches/Fabric Dev/"))
     }
 
+    /// Crash tests depend on rules matching exactly the occurrence they name (BB-A4, PN-S4): an indexed
+    /// `fail` rule fires only at that index and an unarmed point proceeds.
     @Test func armedFailRuleMakesOnlyItsOccurrenceFail() throws {
         // Arrange
         let rules = try CrashPoints.parse("test.only(2)=fail, other.point")
@@ -104,6 +123,34 @@ struct CoreValueTests {
         #expect(CrashPoint("sync.afterSegment", index: 3).text == "sync.afterSegment(3)")
     }
 
+    /// A typo in `FABRIC_CRASH_POINTS` must not let a crash test pass without its crash: the malformed value
+    /// becomes a refusal at every point, which arming or disarming in process cannot undo, while an absent
+    /// value arms nothing.
+    @Test func malformedEnvironmentRulesRefuseEveryPointInsteadOfArmingNothing() {
+        // Arrange
+        let typo = "sync.afterSegment(2=terminate"
+        let point = CrashPoint("sync.afterSegment", index: 2)
+        let rescue = CrashPointRule(name: "sync.afterSegment", index: .any, action: .fail)
+
+        // Act
+        let malformed = CrashPointArming(environment: typo)
+        let rearmed = malformed.arming(rescue).disarming(name: "sync.afterSegment")
+        let absent = CrashPointArming(environment: nil)
+        let wellFormed = CrashPointArming(environment: "sync.afterSegment(2)")
+
+        // Assert
+        #expect(malformed == .malformedEnvironment(.malformed(typo)))
+        #expect(malformed.decision(for: CrashPoint("unrelated.point")) == .refuseMalformedEnvironment(.malformed(typo)))
+        #expect(rearmed.decision(for: point) == .refuseMalformedEnvironment(.malformed(typo)))
+        #expect(absent == .rules([]))
+        #expect(absent.decision(for: point) == .proceed)
+        #expect(wellFormed.decision(for: point) == .terminate)
+        #expect(wellFormed.decision(for: CrashPoint("sync.afterSegment", index: 3)) == .proceed)
+        #expect(CrashPointArming(environment: "sync.after)Segment").decision(for: point) == .refuseMalformedEnvironment(.malformed("sync.after)Segment")))
+    }
+
+    /// `Knowledge` keeps its four answers distinct through `map` (backbone 5.5), so callers can never mistake
+    /// "not known yet" for "confirmed absent".
     @Test func knowledgeKeepsUnknownUnavailableAndAbsentApart() {
         // Arrange
         let answers: [Knowledge<Int>] = [.known(3), .confirmedAbsent, .unknown(.partialData), .unavailable(.locked)]
@@ -116,6 +163,9 @@ struct CoreValueTests {
         #expect(Set(mapped).count == 4)
     }
 
+    /// The skeleton digest identifies one catch-up episode across yields, kills and crashes, so its preimage
+    /// layout (the tag followed by the big-endian continuity epoch) is fixed byte for byte, and a digest of
+    /// the wrong length is refused.
     @Test func skeletonDigestPreimageCarriesTheBigEndianEpoch() throws {
         // Arrange
         let epoch: Int64 = 0x0102_0304_0506_0708

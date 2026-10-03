@@ -1,4 +1,3 @@
-import Darwin
 import FabricCore
 import FabricJSON
 import Foundation
@@ -44,17 +43,6 @@ import Testing
         return url
     }
 
-    /// The process's physical footprint in bytes (what `footprint` and Activity Monitor report).
-    private func physicalFootprint() -> UInt64 {
-        var info = rusage_info_v4()
-        let status = withUnsafeMutablePointer(to: &info) { pointer in
-            unsafe pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { raw in
-                unsafe proc_pid_rusage(getpid(), RUSAGE_INFO_V4, raw)
-            }
-        }
-        return status == 0 ? info.ri_phys_footprint : 0
-    }
-
     /// Writes a 50 MB body in tuwunel's order: 5,000 rooms of 10 events of about 1 KB, then the head sections.
     private func writeLargeRoomsBody(to url: URL) throws {
         var writer = try StreamingFileWriter(url: url)
@@ -90,7 +78,7 @@ import Testing
     }
 
     /// Footprint bound: a 50 MB spill file is read with the physical footprint growing by less than 24 MB,
-    /// far below the body itself (weaker oracle: an in-process probe of the process footprint).
+    /// far below the body itself (weaker oracle: the system `footprint` tool sampling this process).
     @Test func streamReaderYieldsRoomsWithinFixedMemory() throws {
         // Arrange
         let scratch = try scratchDirectory()
@@ -98,12 +86,13 @@ import Testing
         let spill = scratch.appending(path: "sync.json")
         try writeLargeRoomsBody(to: spill)
         let source = try FileByteSource(url: spill)
-        let baseline = physicalFootprint()
+        let probe = FootprintProbe()
+        let baseline = try probe.physicalFootprint()
 
         // Act
         let reader = try JSONStreamReader(body: .source(source), layout: .syncResponse)
         var items = reader.items()
-        var peak = physicalFootprint()
+        var peak = try probe.physicalFootprint()
         var order: [String] = []
         var eventCounts: [Int] = []
         while let item = try items.next() {
@@ -115,7 +104,7 @@ import Testing
                 eventCounts.append(try view.member("timeline").member("events").count)
             }
             if order.count % 250 == 0 {
-                peak = max(peak, physicalFootprint())
+                peak = max(peak, try probe.physicalFootprint())
             }
         }
 
@@ -129,14 +118,16 @@ import Testing
     }
 
     /// Footprint bound: a 40,000-member state array (about 11 MB) is yielded in parts of at most 2,000 events
-    /// with the footprint growing by less than 8 MB (weaker oracle: an in-process probe).
+    /// with the footprint growing by less than 8 MB (weaker oracle: the system `footprint` tool sampling
+    /// this process).
     @Test func stateArrayStreamsInPartsWithinFixedMemory() throws {
         // Arrange
         let scratch = try scratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
         let spill = scratch.appending(path: "sync.json")
         try writeLargeStateBody(to: spill, members: 40_000)
-        let baseline = physicalFootprint()
+        let probe = FootprintProbe()
+        let baseline = try probe.physicalFootprint()
 
         // Act
         let reader = try JSONStreamReader(body: .source(try FileByteSource(url: spill)), layout: .syncResponse)
@@ -146,7 +137,7 @@ import Testing
         var parts = try reader.parts(of: state)
         var sizes: [Int] = []
         var outOfOrderParts: [Int] = []
-        var peak = physicalFootprint()
+        var peak = try probe.physicalFootprint()
         while let part = try parts.next() {
             let first = sizes.reduce(0, +)
             sizes.append(part.elements.count)
@@ -154,7 +145,7 @@ import Testing
             if keys != (first..<(first + keys.count)).map({ "@member\($0):example.org" }) {
                 outOfOrderParts.append(part.index)
             }
-            peak = max(peak, physicalFootprint())
+            peak = max(peak, try probe.physicalFootprint())
         }
 
         // Assert
@@ -168,6 +159,8 @@ import Testing
         #expect(peak - min(peak, baseline) < 8_000_000, "footprint grew by \(peak - min(peak, baseline)) bytes")
     }
 
+    /// A spill file that vanished or was shortened after it was opened is reported as missing or unreadable
+    /// at the failing offset, never read as an empty or truncated body (backbone 2.1).
     @Test func missingOrShortenedSpillFileIsUnreadableNotEmpty() throws {
         // Arrange
         let scratch = try scratchDirectory()

@@ -39,6 +39,9 @@ extension FabricJSONSuite {
             return raws
         }
 
+        /// Reader level of the acceptance test: tuwunel writes `rooms` before `to_device` and `account_data`
+        /// (attack R2-PERFORMANCE-10), and the reader still yields every head section before any room, for
+        /// in-memory and source bodies alike; the sync-level variant runs in W6.1.
         @Test func roomsBeforeHeadBodyAppliesHeadFirst() throws {
             // Arrange
             let bytes = Array(Self.roomsFirstBody.utf8)
@@ -59,6 +62,9 @@ extension FabricJSONSuite {
             #expect(memory.members.first?.arrays.map(\.placement) == [.inline])
         }
 
+        /// Parts honour both the element and byte limits of the part budget, an element larger than the byte
+        /// budget is yielded alone rather than split or dropped, and in-memory and source bodies part
+        /// identically.
         @Test func partsRespectTheByteBudgetAndKeepOversizedElementsAlone() throws {
             // Arrange
             let big = String(repeating: "b", count: 3_000)
@@ -86,6 +92,8 @@ extension FabricJSONSuite {
             #expect(partKeys[1] == partKeys[0])
         }
 
+        /// Pass 1 validates the whole body before pass 2 yields anything, so a grammar error late in the body
+        /// fails the read before any section is applied, at the same offset for memory and source bodies.
         @Test func brokenGrammarAnywhereFailsBeforeAnythingIsYielded() throws {
             // Arrange
             let body = #"{"to_device":{"events":[]},"rooms":{"join":{"!a:x":{"timeline":{"events":[1,2,]}}}}}"#
@@ -100,6 +108,8 @@ extension FabricJSONSuite {
             #expect(throws: JSONStreamError.grammar(.unexpectedByte(UInt8(ascii: "]"), offset: offset))) { try file.get() }
         }
 
+        /// A source that stops being readable partway through is an unreadable body at that offset, never a
+        /// shorter valid one.
         @Test func sourceThatFailsMidBodyIsReportedAsUnreadable() throws {
             // Arrange
             let bytes = Array(Self.roomsFirstBody.utf8)

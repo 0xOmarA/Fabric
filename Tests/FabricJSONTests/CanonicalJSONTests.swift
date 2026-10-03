@@ -51,6 +51,8 @@ extension FabricJSONSuite {
             #expect(mismatches.isEmpty, "first mismatching documents: \(mismatches.prefix(5))")
         }
 
+        /// The canonical JSON examples printed in the specification's appendices produce exactly their
+        /// printed canonical forms.
         @Test func specificationExamplesProduceTheirCanonicalForms() throws {
             // Arrange
             let examples: [(String, String)] = [
@@ -76,6 +78,9 @@ extension FabricJSONSuite {
             #expect(produced == examples.map(\.1))
         }
 
+        /// Canonical JSON allows only integers in [-(2^53)+1, (2^53)-1] (spec appendices): integers beyond
+        /// the range and numbers with a fractional part are refused with their original text instead of being
+        /// rounded, while an integral spelling such as `12.50e1` canonicalises to `125`.
         @Test func numbersOutsideTheIntegerRangeOrWithFractionsAreRefused() throws {
             // Arrange
             let inputs = ["9007199254740992", "-9007199254740992", "1.5", "1e400", "12.5e0"]
@@ -102,6 +107,9 @@ extension FabricJSONSuite {
             #expect(try canonical("-0.0") == "0")
         }
 
+        /// Signature checks run in strict mode, where a duplicate key or a repaired string makes the bytes
+        /// ambiguous and is refused; lenient mode, used for display, keeps the last value of a duplicated
+        /// key.
         @Test func strictModeRefusesDuplicateKeysAndRepairedStringsWhileLenientKeepsLastValue() throws {
             // Arrange
             let duplicated = try JSONDocument.parse(Array(#"{"a":1,"b":2,"a":3}"#.utf8)).root
@@ -118,6 +126,9 @@ extension FabricJSONSuite {
             #expect(String(decoding: lenient, as: UTF8.self) == #"{"a":3,"b":2}"#)
         }
 
+        /// Signing and verification canonicalise the received bytes without the top-level `signatures` and
+        /// `unsigned` members only, keeping unknown fields and nested members with those names, so signatures
+        /// cover what the sender signed.
         @Test func signedObjectIsCanonicalisedWithoutSignaturesAndUnsignedFromOriginalBytes() throws {
             // Arrange
             let text = #"{"unsigned":{"age":5},"z":{"signatures":1},"signatures":{"s":{"k":"v"}},"content":{"x-unknown":true,"body":"hi"}}"#

@@ -3,8 +3,12 @@
 ///
 /// Its initialisers are callable only from files on `scripts/read-evidence-allowlist.txt` (lint L12:
 /// `ReceiptGate.swift`, `NotificationResponseRouter.swift` and the explicit mark-read actions); that is why
-/// it is a struct with two initialisers over a private `basis`, which the lint can see, rather than a bare
-/// enum whose cases anyone could construct. The agent has no allowlisted file that builds `seen`.
+/// it is a struct with two initialisers over a read-only `basis`, which the lint can see, rather than a bare
+/// enum whose cases anyone could construct. The agent has no allowlisted file that builds `seen`. PN 1.11.3
+/// still declares a bare enum and spells `ReadEvidence.userAction(.notificationAction)`; the struct shape is
+/// requested as a PN change record (backbone 10.5), and `ReadEvidence(userAction: .notificationAction)` is
+/// the spelling to use. Always write the type name when constructing one: L12 scans for `ReadEvidence(`, so
+/// `.init(seen:)` with an inferred type escapes it until the rule also matches that form.
 package struct ReadEvidence: Sendable, Equatable {
     /// What the evidence rests on.
     package let basis: ReadEvidenceBasis

@@ -34,10 +34,14 @@ package struct ServerInstant: Sendable, Hashable, Comparable {
         self.milliseconds = milliseconds
     }
 
-    /// The instant `duration` later (saturating).
+    /// The instant `duration` later, saturating at the ends of the `Int64` range rather than trapping, so
+    /// a "never" deadline written as a huge duration stays representable. The sum is taken in `Int128`
+    /// milliseconds (whole milliseconds of the duration, truncated toward zero), which no `Duration` can
+    /// overflow, and only the result is clamped, so a huge negative duration from a recent instant still
+    /// lands on `.min`.
     package func advanced(by duration: Duration) -> ServerInstant {
-        let (milliseconds, overflow) = self.milliseconds.addingReportingOverflow(Self.milliseconds(of: duration))
-        return ServerInstant(milliseconds: overflow ? (duration < .zero ? .min : .max) : milliseconds)
+        let sum = Int128(milliseconds) + duration.attoseconds / 1_000_000_000_000_000
+        return ServerInstant(milliseconds: Int64(clamping: sum))
     }
 
     /// The duration from `self` to `later`.
@@ -47,12 +51,6 @@ package struct ServerInstant: Sendable, Hashable, Comparable {
 
     /// Orders by milliseconds.
     package static func < (lhs: Self, rhs: Self) -> Bool { lhs.milliseconds < rhs.milliseconds }
-
-    /// Whole milliseconds of a duration, truncated.
-    private static func milliseconds(of duration: Duration) -> Int64 {
-        let components = duration.components
-        return components.seconds * 1_000 + components.attoseconds / 1_000_000_000_000_000
-    }
 }
 
 /// How long an event waited at its homeserver before this process received it (backbone 3.7, PN 1.3.4).

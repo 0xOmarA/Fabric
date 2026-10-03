@@ -7,6 +7,8 @@ struct LaunchRoleTests {
     /// The executable path at `argv[0]`.
     private static let path = "/Applications/Fabric.app/Contents/MacOS/Fabric"
 
+    /// A launch without the role argument is the app, whatever other arguments AppKit or a debugger passes
+    /// (backbone 1.4.1).
     @Test func absentRoleArgumentSelectsTheAppAndOtherArgumentsAreIgnored() throws {
         // Arrange
         let launches = [[Self.path], [Self.path, "-NSDocumentRevisionsDebugMode", "YES"], [Self.path, "--self-test", "case"], []]
@@ -18,6 +20,8 @@ struct LaunchRoleTests {
         #expect(roles == [.app, .app, .app, .app])
     }
 
+    /// Only the exact `--fabric-role=agent` argument of the launch-agent plist selects the agent role,
+    /// wherever it appears after `argv[0]` (backbone 1.4.1).
     @Test func exactAgentArgumentSelectsTheAgent() throws {
         // Arrange
         let arguments = [Self.path, "-NSDocumentRevisionsDebugMode", "YES", "--fabric-role=agent"]
@@ -30,6 +34,9 @@ struct LaunchRoleTests {
         #expect(LaunchRole.agentArgument == "--fabric-role=agent")
     }
 
+    /// A near miss of the role argument must never fall back to the app, which would start a second UI from
+    /// launchd (attacks R3-INTEGRITY-05, R3-NOTIFICATIONS-02): each variant throws with the position it was
+    /// found at.
     @Test func everyMalformedRoleArgumentThrowsAndNoneSelectsTheApp() {
         // Arrange
         let malformed: [[String]] = [
@@ -51,16 +58,8 @@ struct LaunchRoleTests {
         #expect(errors == expected)
     }
 
-    /// The error `parse` throws for `arguments`, or `nil` when it selects a role.
-    private static func failure(_ arguments: [String]) -> LaunchArgumentError? {
-        do {
-            _ = try LaunchRole.parse(arguments)
-            return nil
-        } catch {
-            return error
-        }
-    }
-
+    /// `argv[0]` is the executable path and is never parsed as a role argument, even when it happens to spell
+    /// one.
     @Test func argumentZeroIsNeverReadAsARole() throws {
         // Arrange
         let arguments = ["--fabric-role=agent"]
@@ -70,5 +69,15 @@ struct LaunchRoleTests {
 
         // Assert
         #expect(role == .app)
+    }
+
+    /// The error `parse` throws for `arguments`, or `nil` when it selects a role.
+    private static func failure(_ arguments: [String]) -> LaunchArgumentError? {
+        do {
+            _ = try LaunchRole.parse(arguments)
+            return nil
+        } catch {
+            return error
+        }
     }
 }

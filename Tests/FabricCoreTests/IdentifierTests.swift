@@ -31,6 +31,8 @@ struct IdentifierTests {
         #expect(try RoomId("!\(precomposed)") == rooms[0])
     }
 
+    /// Received user ids follow the lenient historical grammar so old rooms keep working, while ids Fabric
+    /// creates or sends use the strict grammar (spec appendices, "User Identifiers").
     @Test func receivedUserIdsAcceptHistoricalLocalpartsAndStrictOnesDoNot() throws {
         // Arrange
         let historical = ["@Upper:example.org", "@:example.org", "@sp ace!:matrix.org:8448", "@caf\u{E9}:[1234:5678::abcd]"]
@@ -46,6 +48,8 @@ struct IdentifierTests {
         #expect(valid.server.rawValue == "example.org")
     }
 
+    /// Every grammar rule that can fail reports its own `IdentifierError` case, so callers and logs can tell
+    /// why an identifier was refused (backbone 8.5).
     @Test func identifierGrammarViolationsAreTypedErrors() throws {
         // Arrange
         let tooLong = "@" + String(repeating: "a", count: 243) + ":example.org"
@@ -72,6 +76,8 @@ struct IdentifierTests {
             ])
     }
 
+    /// An `mxc://` URI keeps its exact text while exposing its server name, port included, and its media id,
+    /// which media download and caching key on.
     @Test func contentUriSplitsIntoServerAndMediaId() throws {
         // Arrange
         let text = "mxc://matrix.org:8448/AbC-12_x"
@@ -85,6 +91,8 @@ struct IdentifierTests {
         #expect(uri.rawValue == text)
     }
 
+    /// Transaction ids carry Fabric's prefix and a URL-safe random body of fixed length, so retries can reuse
+    /// them verbatim and two sends never collide.
     @Test func generatedTransactionIdsHaveFabricsFormatAndDiffer() throws {
         // Arrange
         let alphabet = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
@@ -98,6 +106,8 @@ struct IdentifierTests {
         #expect(Set(identifiers).count == 100)
     }
 
+    /// An identifier that fails its grammar inside a received document becomes a constraint violation at its
+    /// JSON path, so only that item is kept inert and the rest still decode (backbone 8.2, C47).
     @Test func malformedIdentifierInJSONDecodesAsConstraintViolation() throws {
         // Arrange
         let document = try JSONDocument.parse(Array(#"[{"sender":"@ok:example.org"},{"sender":"no-sigil"}]"#.utf8))
@@ -117,6 +127,8 @@ struct IdentifierTests {
         }
     }
 
+    /// Notification identifiers start with the format version and the account key (PN), the prefix that one
+    /// account's reconciler owns, and identifiers in any other format are refused.
     @Test func notificationIdentifiersCarryTheFormatPrefixAndAccountPrefix() throws {
         // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")

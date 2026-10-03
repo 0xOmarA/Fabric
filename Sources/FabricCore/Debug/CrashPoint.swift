@@ -1,4 +1,5 @@
 internal import Foundation
+internal import os
 internal import Synchronization
 
 /// A named place where a debug build can be made to die or fail on purpose (backbone 11, DC 20.3).
@@ -39,16 +40,25 @@ package struct CrashPoint: Sendable, Hashable {
 
     /// Reaches the point: an armed `terminate` rule kills the process with `SIGKILL` (no cleanup runs,
     /// B6); an armed `fail` rule returns `.fail` for the caller to throw its own injected failure.
+    ///
+    /// A process whose `FABRIC_CRASH_POINTS` value did not parse exits with `EX_CONFIG` at the first point
+    /// it reaches, whatever the point: a crash test with a typo in its rule then fails visibly (the driver
+    /// sees an exit status where it expected `SIGKILL`) instead of passing without the crash happening.
     package func reach() -> CrashPointOutcome {
         #if DEBUG
-            switch CrashPoints.action(for: self) {
-            case .some(.terminate):
+            switch CrashPoints.decision(for: self) {
+            case .proceed:
+                return .proceed
+            case .fail:
+                return .fail
+            case .terminate:
                 kill(getpid(), SIGKILL)
                 _exit(EXIT_FAILURE)
-            case .some(.fail):
-                return .fail
-            case .none:
-                return .proceed
+            case .refuseMalformedEnvironment(let error):
+                Log.launch.fault(
+                    "exiting at crash point \(text, privacy: .public): \(CrashPoints.environmentVariable, privacy: .public) is malformed (\(error.entry, privacy: .public))"
+                )
+                _exit(EX_CONFIG)
             }
         #else
             return .proceed
@@ -72,118 +82,110 @@ package enum CrashPointOutcome: Sendable, Equatable {
     case fail
 }
 
-/// What an armed rule does at a matching point.
-package enum CrashPointAction: Sendable, Equatable {
-    /// Kill the process with `SIGKILL`.
-    case terminate
-    /// Make `reach()` return `.fail`.
-    case fail
-}
-
-/// Which occurrences of a point a rule matches.
-package enum CrashPointIndexPattern: Sendable, Equatable {
-    /// Every occurrence, and points without an index.
-    case any
-    /// Only this occurrence.
-    case exactly(Int)
-}
-
-/// One armed rule.
-package struct CrashPointRule: Sendable, Equatable {
-    /// The point name to match.
-    package let name: String
-    /// The occurrences to match.
-    package let index: CrashPointIndexPattern
-    /// What happens on a match.
-    package let action: CrashPointAction
-
-    /// A rule.
-    package init(name: String, index: CrashPointIndexPattern, action: CrashPointAction) {
-        self.name = name
-        self.index = index
-        self.action = action
-    }
-
-    /// Whether the rule applies to `point`.
-    package func matches(_ point: CrashPoint) -> Bool {
-        guard name == point.name else {
-            return false
-        }
-        switch (index, point.index) {
-        case (.any, _): return true
-        case (.exactly(let wanted), .at(let actual)): return wanted == actual
-        case (.exactly, .none): return false
-        }
-    }
-}
-
-/// The process-wide set of armed crash-point rules.
+/// The process-wide crash-point configuration: the rules armed so far, starting with the environment's.
 package enum CrashPoints {
     /// The environment value a spawned process reads its rules from, such as
     /// `sync.afterSegment(2)=terminate,sync.afterParse=fail` (the action defaults to `terminate`; a name
     /// without an index, or with `(*)`, matches every occurrence).
     package static let environmentVariable = "FABRIC_CRASH_POINTS"
 
-    /// Rules armed so far, starting with the environment's.
-    private static let armed = Mutex<[CrashPointRule]>(
-        (try? parse(ProcessInfo.processInfo.environment[environmentVariable] ?? "")) ?? [])
+    /// The arming state, read from the environment on first use.
+    private static let arming = Mutex<CrashPointArming>(environmentArming())
 
-    /// Arms a rule in this process.
+    /// Arms a rule in this process; a process whose environment rules were malformed stays refused.
     package static func arm(_ rule: CrashPointRule) {
-        armed.withLock { $0.append(rule) }
+        arming.withLock { $0 = $0.arming(rule) }
     }
 
     /// Removes every rule whose name is `name`.
     package static func disarm(name: String) {
-        armed.withLock { rules in rules.removeAll { $0.name == name } }
+        arming.withLock { $0 = $0.disarming(name: name) }
     }
 
-    /// The action of the last armed rule matching `point`; `nil` when no rule matches.
-    static func action(for point: CrashPoint) -> CrashPointAction? {
-        armed.withLock { rules in rules.last { $0.matches(point) }?.action }
+    /// What reaching `point` does under the current arming.
+    static func decision(for point: CrashPoint) -> CrashPointDecision {
+        arming.withLock { $0.decision(for: point) }
     }
 
     /// Parses the environment format.
     package static func parse(_ text: String) throws(CrashPointRuleError) -> [CrashPointRule] {
-        var rules: [CrashPointRule] = []
-        for entry in text.split(separator: ",") {
-            rules.append(try rule(String(entry).trimmingCharacters(in: .whitespaces)))
+        try text.split(separator: ",").map { entry throws(CrashPointRuleError) in
+            try CrashPointRule(parsing: entry.trimmingCharacters(in: .whitespaces))
         }
-        return rules
     }
 
-    /// Parses one `name[(k|*)][=terminate|fail]` entry.
-    private static func rule(_ entry: String) throws(CrashPointRuleError) -> CrashPointRule {
-        let sides = entry.split(separator: "=", maxSplits: 1).map(String.init)
-        guard let point = sides.first, !point.isEmpty else {
-            throw .malformed(entry)
+    /// The arming of this process's environment, with a `fault` logged when the value does not parse, so
+    /// the refusal is visible in the log as well as in the exit status.
+    private static func environmentArming() -> CrashPointArming {
+        let arming = CrashPointArming(environment: ProcessInfo.processInfo.environment[environmentVariable])
+        if case .malformedEnvironment(let error) = arming {
+            Log.launch.fault(
+                "\(environmentVariable, privacy: .public) is malformed at \(error.entry, privacy: .public); crash points refuse to proceed"
+            )
         }
-        let action: CrashPointAction =
-            switch sides.dropFirst().first {
-            case .none, .some("terminate"): .terminate
-            case .some("fail"): .fail
-            case .some: throw .malformed(entry)
-            }
-        guard let open = point.firstIndex(of: "(") else {
-            return CrashPointRule(name: point, index: .any, action: action)
-        }
-        guard point.hasSuffix(")") else {
-            throw .malformed(entry)
-        }
-        let name = String(point[..<open])
-        let inner = point[point.index(after: open)..<point.index(before: point.endIndex)]
-        if inner == "*" {
-            return CrashPointRule(name: name, index: .any, action: action)
-        }
-        guard let value = Int(inner), !name.isEmpty else {
-            throw .malformed(entry)
-        }
-        return CrashPointRule(name: name, index: .exactly(value), action: action)
+        return arming
     }
 }
 
-/// Why a crash-point rule text was refused.
-package enum CrashPointRuleError: Error, Sendable, Equatable {
-    /// The entry is not `name[(k|*)][=terminate|fail]`.
-    case malformed(String)
+/// The crash-point configuration of one process.
+///
+/// A malformed `FABRIC_CRASH_POINTS` value is its own state rather than an empty rule list, so it fails
+/// closed: every point refuses, and arming more rules in process cannot hide the typo.
+package enum CrashPointArming: Sendable, Equatable {
+    /// Rules in arming order; the last matching rule wins.
+    case rules([CrashPointRule])
+    /// The environment value did not parse.
+    case malformedEnvironment(CrashPointRuleError)
+
+    /// The arming described by an environment value; an absent value arms nothing.
+    package init(environment text: String?) {
+        do {
+            self = .rules(try CrashPoints.parse(text ?? ""))
+        } catch {
+            self = .malformedEnvironment(error)
+        }
+    }
+
+    /// This arming with `rule` added last.
+    package func arming(_ rule: CrashPointRule) -> CrashPointArming {
+        switch self {
+        case .rules(let rules): .rules(rules + [rule])
+        case .malformedEnvironment: self
+        }
+    }
+
+    /// This arming without the rules named `name`.
+    package func disarming(name: String) -> CrashPointArming {
+        switch self {
+        case .rules(let rules): .rules(rules.filter { $0.name != name })
+        case .malformedEnvironment: self
+        }
+    }
+
+    /// What reaching `point` does: the action of the last matching rule, or a refusal for every point when
+    /// the environment was malformed.
+    package func decision(for point: CrashPoint) -> CrashPointDecision {
+        switch self {
+        case .rules(let rules):
+            switch rules.last(where: { $0.matches(point) })?.action {
+            case .some(.terminate): .terminate
+            case .some(.fail): .fail
+            case .none: .proceed
+            }
+        case .malformedEnvironment(let error):
+            .refuseMalformedEnvironment(error)
+        }
+    }
+}
+
+/// What `reach()` does at one point.
+package enum CrashPointDecision: Sendable, Equatable {
+    /// No rule matches.
+    case proceed
+    /// A matching rule asks the caller to fail.
+    case fail
+    /// A matching rule kills the process with `SIGKILL`.
+    case terminate
+    /// The environment's rules were malformed: exit with `EX_CONFIG`.
+    case refuseMalformedEnvironment(CrashPointRuleError)
 }

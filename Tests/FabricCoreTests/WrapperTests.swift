@@ -20,6 +20,28 @@ struct WrapperTests {
         return [String(describing: value), "\(value)", String(reflecting: value), dumped, "\([value])"]
     }
 
+    /// The `-package-name` SwiftPM gives the modules of the package checked out at `root`: the package
+    /// identity (the lower-cased folder name) made a C99 extended identifier, every character that cannot
+    /// appear in one becoming `_` and a leading digit too. A checkout named `verify-copy` builds its
+    /// modules with `verify_copy`, so passing the folder name unchanged would hide every `package` type
+    /// from the snippets.
+    private func swiftPMPackageName(ofCheckoutAt root: URL) -> String {
+        let identity = root.lastPathComponent.lowercased().precomposedStringWithCanonicalMapping.unicodeScalars
+        let mangled = String(
+            String.UnicodeScalarView(
+                identity.map { scalar in
+                    switch scalar {
+                    case "a"..."z", "A"..."Z", "0"..."9", "_": scalar
+                    case _ where !scalar.isASCII && scalar.properties.isAlphabetic: scalar
+                    default: "_"
+                    }
+                }))
+        guard let first = mangled.first, first.isWholeNumber else {
+            return mangled
+        }
+        return "_" + mangled.dropFirst()
+    }
+
     /// Weaker oracle: Swift's own printing paths (`String(describing:)`, interpolation, `dump`, reflection)
     /// are the counterpart; a marker secret must appear in none of them (C63).
     @Test func wrappersPrintNothing() throws {
@@ -40,6 +62,8 @@ struct WrapperTests {
         #expect(String(describing: AccessToken(marker)).contains("AccessToken"))
     }
 
+    /// The allowlisted reveal accessors (lint L5) return exactly the wrapped value, so code that legitimately
+    /// needs the secret gets it unchanged.
     @Test func revealAccessorsReturnTheWrappedValueOnly() throws {
         // Arrange
         let bytes: [UInt8] = [1, 2, 3, 250]
@@ -78,7 +102,7 @@ struct WrapperTests {
         process.executableURL = root.appending(path: "scripts/check-unloggable.sh")
         process.arguments = [
             "--table", table.path(percentEncoded: false), "--modules-dir",
-            modules.path(percentEncoded: false), "--package-name", root.lastPathComponent.lowercased(),
+            modules.path(percentEncoded: false), "--package-name", swiftPMPackageName(ofCheckoutAt: root),
         ]
         let errors = Pipe()
         process.standardError = errors

@@ -144,30 +144,28 @@ package struct JSONStreamReader: Sendable {
 
 /// Pass 2 in head-first order.
 package struct JSONStreamItems {
-    /// The reader.
+    /// The reader whose values are read.
     private let reader: JSONStreamReader
-    /// The next section to yield.
-    private var nextSection = 0
-    /// The next member to yield.
-    private var nextMember = 0
+    /// The sections not yet yielded.
+    private var sections: IndexingIterator<[IndexedSection]>
+    /// The members not yet yielded; read only after the last section.
+    private var members: IndexingIterator<[IndexedMember]>
 
     /// Starts at the first section.
     init(reader: JSONStreamReader) {
         self.reader = reader
+        sections = reader.sections.makeIterator()
+        members = reader.members.makeIterator()
     }
 
     /// The next item, or `nil` after the last member.
     package mutating func next() throws(JSONStreamError) -> JSONStreamItem? {
-        if nextSection < reader.sections.count {
-            let section = reader.sections[nextSection]
-            nextSection += 1
+        if let section = sections.next() {
             return .section(section, try reader.view(of: section))
         }
-        guard nextMember < reader.members.count else {
+        guard let member = members.next() else {
             return nil
         }
-        let member = reader.members[nextMember]
-        nextMember += 1
         return .member(member, try reader.view(of: member))
     }
 }

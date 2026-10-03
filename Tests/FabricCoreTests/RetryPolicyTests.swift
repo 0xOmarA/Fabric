@@ -21,7 +21,7 @@ struct RetryPolicyTests {
             case .bestEffort: 600
             case .maintenance: 3_600
             }
-        let backoff: Duration = .seconds(min(cap, Int64(1) << min(attempt - 1, 30)))
+        let backoff: Duration = .seconds(min(cap, Int64(1) << min(attempt, 30)))
         let exhausted = profile == .bestEffort && attempt >= 8
         switch failure {
         case .connectivity: return .waitForConnectivity
@@ -71,24 +71,31 @@ struct RetryPolicyTests {
         #expect(mismatches.isEmpty, "\(mismatches.prefix(3))")
     }
 
+    /// The backoff follows backbone 4.6's `jitter × min(cap, 1 s × 2^attempt)`: the first retry waits 2 s,
+    /// jitter scales the delay, the cap bounds it, random jitter stays within (0, 1] of the bound, and
+    /// invalid inputs are typed errors.
     @Test func jitterScalesTheBackoffAndCapsBoundIt() throws {
         // Arrange
         let half = try Jitter(0.5)
         let fourth = try RetryAttempt(4)
 
         // Act
+        let first = RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none)
         let early = RetryPolicy.backoff(profile: .userVisible, attempt: try RetryAttempt(3), jitter: half)
         let capped = RetryPolicy.backoff(profile: .userVisible, attempt: try RetryAttempt(20), jitter: half)
         let random = (0..<200).map { _ in RetryPolicy.backoff(profile: .maintenance, attempt: fourth, jitter: .random()) }
 
         // Assert
-        #expect(early == .seconds(2))
+        #expect(first == .seconds(2))
+        #expect(early == .seconds(4))
         #expect(capped == .seconds(30))
-        #expect(random.allSatisfy { $0 > .zero && $0 <= .seconds(8) })
+        #expect(random.allSatisfy { $0 > .zero && $0 <= .seconds(16) })
         #expect(throws: RetryValueError.jitterOutOfRange(0)) { try Jitter(0) }
         #expect(throws: RetryValueError.attemptBelowOne(0)) { try RetryAttempt(0) }
     }
 
+    /// Each retry profile reports where its continued failure becomes visible and when it gives up, as the
+    /// backbone 4.6 profile table states.
     @Test func profilesStateWhereContinuedFailureIsSurfaced() {
         // Arrange
         let profiles = RetryProfile.allCases
@@ -102,6 +109,8 @@ struct RetryPolicyTests {
         #expect(profiles.map(\.giveUp) == [.never, .never, .afterAttempts(8), .never])
     }
 
+    /// Failure class names are written to the store, so every class has its own stable spelling and the
+    /// spellings cover `FailureClassName` exactly.
     @Test func failureClassNamesArePersistedSpellings() {
         // Arrange
         let classes = Self.classes

@@ -68,6 +68,9 @@ struct AttentionTests {
         #expect(!facts.isFocused(account: account, room: room, thread: .thread(root: try EventId("$root")), at: clock.start))
     }
 
+    /// The published input instant and the system-wide idle reading are merged by keeping the later one, so a
+    /// stale published fact cannot hide recent input elsewhere and an idle reading cannot move recency
+    /// backwards (backbone 2.3); the agent's `.none` facts stay `.none`.
     @Test func refreshKeepsTheLaterOfPublishedAndSystemWideInput() throws {
         // Arrange
         let clock = ManualClock()
@@ -91,6 +94,9 @@ struct AttentionTests {
         #expect(agent == .none)
     }
 
+    /// Each missing condition on its own (window not key, session inactive, no input ever, agent facts) makes
+    /// both predicates false, because a receipt or a suppressed notification needs every condition at once
+    /// (PN 1.11.3, C5).
     @Test func nothingIsFocusedOrSeenWhenTheSessionIsInactiveOrTheWindowNotKey() throws {
         // Arrange
         let clock = ManualClock()

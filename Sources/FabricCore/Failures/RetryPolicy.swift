@@ -57,9 +57,11 @@ package enum RetryPolicy {
         }
     }
 
-    /// `jitter × min(cap, 1 s × 2^(attempt − 1))`.
+    /// `jitter × min(cap, 1 s × 2^attempt)`, the formula of backbone 4.6 with `attempt` the 1-based number
+    /// of the attempt that just failed, so the first retry waits up to 2 s. The exponent stops at 30 because
+    /// every cap is reached long before; it keeps the shift from overflowing on a long-failing intent.
     package static func backoff(profile: RetryProfile, attempt: RetryAttempt, jitter: Jitter) -> Duration {
-        let exponent = min(attempt.ordinal - 1, 30)
+        let exponent = min(attempt.ordinal, 30)
         let uncapped: Duration = .seconds(Int64(1) << exponent)
         return min(profile.cap, uncapped) * jitter.factor
     }

@@ -1,10 +1,12 @@
 /// Proof that the user confirmed one destructive action (backbone 5.4, C30, C59).
 ///
-/// Every API that deletes a store, a key, a token, a backup or a whole cache takes one, and only the
-/// explicit confirmation flows construct it: the initialiser is callable only from files on
-/// `scripts/consent-allowlist.txt` (lint L5). Dismissing a dialog never constructs one, so no recovery
-/// path can reach deletion. The subject names what was confirmed, so a consent to forget one room cannot
-/// be passed to an API that deletes an account.
+/// Every API that deletes a store, a key, a token, a backup or a whole cache takes one, and only the explicit
+/// confirmation flows construct it: the initialiser is callable only from files on
+/// `scripts/consent-allowlist.txt` (lint L5). Dismissing a dialog never constructs one, so no recovery path
+/// can reach deletion. The subject names what was confirmed, so a consent to forget one room cannot be passed
+/// to an API that deletes an account. Always write the type name when constructing one: L5 scans for
+/// `DestructiveConsent(`, so `.init(confirming:)` with an inferred type escapes it until the rule also
+/// matches that form.
 package struct DestructiveConsent: Sendable, Equatable {
     /// What the user confirmed.
     package let subject: DestructiveSubject
