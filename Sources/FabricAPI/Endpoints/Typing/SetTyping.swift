@@ -81,7 +81,7 @@ package struct SetTypingRequest: JSONCodable, Equatable {
     package let typing: Bool
 
     /// The length of time in milliseconds to mark this user as typing.
-    package let timeoutValue: Int64?
+    package let timeout: Int64?
 
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
@@ -89,18 +89,18 @@ package struct SetTypingRequest: JSONCodable, Equatable {
     /// Creates the value; optional members default to absent.
     package init(
         typing: Bool,
-        timeoutValue: Int64? = nil,
+        timeout: Int64? = nil,
         extensions: JSONObject = JSONObject()
     ) {
         self.typing = typing
-        self.timeoutValue = timeoutValue
+        self.timeout = timeout
         self.extensions = extensions
     }
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
         typing = try json.decode(Bool.self, at: "typing")
-        timeoutValue = try json.decodeOptional(Int64.self, at: "timeout")
+        timeout = try json.decodeOptional(Int64.self, at: "timeout")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 
@@ -109,7 +109,7 @@ package struct SetTypingRequest: JSONCodable, Equatable {
         JSONObject.assembled(
             [
                 JSONObject.Member(key: "typing", value: typing.jsonValue()),
-                timeoutValue.map { JSONObject.Member(key: "timeout", value: $0.jsonValue()) },
+                timeout.map { JSONObject.Member(key: "timeout", value: $0.jsonValue()) },
             ], extensions: extensions)
     }
 

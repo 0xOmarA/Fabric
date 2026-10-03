@@ -82,7 +82,7 @@ package struct UploadCrossSigningKeysRequest: JSONCodable, Equatable {
     package let userSigningKey: CrossSigningKeyObject?
 
     /// Additional authentication information for the user-interactive authentication API.
-    package let authValue: UIAAuthData?
+    package let auth: UIAAuthData?
 
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
@@ -92,13 +92,13 @@ package struct UploadCrossSigningKeysRequest: JSONCodable, Equatable {
         masterKey: CrossSigningKeyObject? = nil,
         selfSigningKey: CrossSigningKeyObject? = nil,
         userSigningKey: CrossSigningKeyObject? = nil,
-        authValue: UIAAuthData? = nil,
+        auth: UIAAuthData? = nil,
         extensions: JSONObject = JSONObject()
     ) {
         self.masterKey = masterKey
         self.selfSigningKey = selfSigningKey
         self.userSigningKey = userSigningKey
-        self.authValue = authValue
+        self.auth = auth
         self.extensions = extensions
     }
 
@@ -107,7 +107,7 @@ package struct UploadCrossSigningKeysRequest: JSONCodable, Equatable {
         masterKey = try json.decodeOptional(CrossSigningKeyObject.self, at: "master_key")
         selfSigningKey = try json.decodeOptional(CrossSigningKeyObject.self, at: "self_signing_key")
         userSigningKey = try json.decodeOptional(CrossSigningKeyObject.self, at: "user_signing_key")
-        authValue = try json.decodeOptional(UIAAuthData.self, at: "auth")
+        auth = try json.decodeOptional(UIAAuthData.self, at: "auth")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 
@@ -118,7 +118,7 @@ package struct UploadCrossSigningKeysRequest: JSONCodable, Equatable {
                 masterKey.map { JSONObject.Member(key: "master_key", value: $0.jsonValue()) },
                 selfSigningKey.map { JSONObject.Member(key: "self_signing_key", value: $0.jsonValue()) },
                 userSigningKey.map { JSONObject.Member(key: "user_signing_key", value: $0.jsonValue()) },
-                authValue.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
+                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
             ], extensions: extensions)
     }
 

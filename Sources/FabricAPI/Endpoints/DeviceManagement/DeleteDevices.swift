@@ -63,7 +63,7 @@ package struct DeleteDevicesRequest: JSONCodable, Equatable {
     package let devices: [String]
 
     /// Additional authentication information for the user-interactive authentication API.
-    package let authValue: UIAAuthData?
+    package let auth: UIAAuthData?
 
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
@@ -71,18 +71,18 @@ package struct DeleteDevicesRequest: JSONCodable, Equatable {
     /// Creates the value; optional members default to absent.
     package init(
         devices: [String],
-        authValue: UIAAuthData? = nil,
+        auth: UIAAuthData? = nil,
         extensions: JSONObject = JSONObject()
     ) {
         self.devices = devices
-        self.authValue = authValue
+        self.auth = auth
         self.extensions = extensions
     }
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
         devices = try json.decode([String].self, at: "devices")
-        authValue = try json.decodeOptional(UIAAuthData.self, at: "auth")
+        auth = try json.decodeOptional(UIAAuthData.self, at: "auth")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 
@@ -91,7 +91,7 @@ package struct DeleteDevicesRequest: JSONCodable, Equatable {
         JSONObject.assembled(
             [
                 JSONObject.Member(key: "devices", value: devices.jsonValue()),
-                authValue.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
+                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
             ], extensions: extensions)
     }
 

@@ -186,8 +186,11 @@ DURATION_QUERY = { 'timeout' => 'serverTimeout', 'timeout_ms' => 'serverTimeout'
 # Swift names a stored property may not take: the endpoint's own members, or a model's.
 RESERVED_PROPERTY_NAMES = %w[
   path query body method auth effect rateClass operation timeout decode location pathTemplate profile Response
-  self Type init description hashValue extensions jsonValue
+  base self Type init description hashValue extensions jsonValue
 ].to_set.freeze
+
+# Swift names a model's stored property may not take.
+MODEL_RESERVED_NAMES = %w[self Type init hashValue extensions jsonValue modelledKeys].to_set.freeze
 
 SWIFT_KEYWORDS = %w[
   associatedtype class deinit enum extension fileprivate func import init inout internal let open operator
@@ -679,7 +682,7 @@ class TypeResolver
 
   def property_name(json_key)
     name = lower_camel(json_key)
-    RESERVED_PROPERTY_NAMES.include?(name) ? "#{name}Value" : name
+    MODEL_RESERVED_NAMES.include?(name) ? "#{name}Value" : name
   end
 
   def dedupe(props)

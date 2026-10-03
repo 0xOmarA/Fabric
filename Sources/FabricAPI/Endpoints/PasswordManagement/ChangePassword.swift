@@ -68,7 +68,7 @@ package struct ChangePasswordRequest: JSONCodable, Equatable {
     package let logoutDevices: Bool?
 
     /// Additional authentication information for the user-interactive authentication API.
-    package let authValue: UIAAuthData?
+    package let auth: UIAAuthData?
 
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
@@ -77,12 +77,12 @@ package struct ChangePasswordRequest: JSONCodable, Equatable {
     package init(
         newPassword: Passphrase,
         logoutDevices: Bool? = nil,
-        authValue: UIAAuthData? = nil,
+        auth: UIAAuthData? = nil,
         extensions: JSONObject = JSONObject()
     ) {
         self.newPassword = newPassword
         self.logoutDevices = logoutDevices
-        self.authValue = authValue
+        self.auth = auth
         self.extensions = extensions
     }
 
@@ -90,7 +90,7 @@ package struct ChangePasswordRequest: JSONCodable, Equatable {
     package init(json: JSONView) throws(JSONDecodingError) {
         newPassword = try json.decode(Passphrase.self, at: "new_password")
         logoutDevices = try json.decodeOptional(Bool.self, at: "logout_devices")
-        authValue = try json.decodeOptional(UIAAuthData.self, at: "auth")
+        auth = try json.decodeOptional(UIAAuthData.self, at: "auth")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 
@@ -100,7 +100,7 @@ package struct ChangePasswordRequest: JSONCodable, Equatable {
             [
                 JSONObject.Member(key: "new_password", value: newPassword.jsonValue()),
                 logoutDevices.map { JSONObject.Member(key: "logout_devices", value: $0.jsonValue()) },
-                authValue.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
+                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
             ], extensions: extensions)
     }
 

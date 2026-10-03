@@ -62,23 +62,23 @@ package struct GenerateLoginToken: SpecEndpoint, Equatable {
 /// The JSON request body of generateLoginToken.
 package struct GenerateLoginTokenRequest: JSONCodable, Equatable {
     /// Additional authentication information for the user-interactive authentication API.
-    package let authValue: UIAAuthData?
+    package let auth: UIAAuthData?
 
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
     /// Creates the value; optional members default to absent.
     package init(
-        authValue: UIAAuthData? = nil,
+        auth: UIAAuthData? = nil,
         extensions: JSONObject = JSONObject()
     ) {
-        self.authValue = authValue
+        self.auth = auth
         self.extensions = extensions
     }
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        authValue = try json.decodeOptional(UIAAuthData.self, at: "auth")
+        auth = try json.decodeOptional(UIAAuthData.self, at: "auth")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 
@@ -86,7 +86,7 @@ package struct GenerateLoginTokenRequest: JSONCodable, Equatable {
     package func jsonValue() -> JSONValue {
         JSONObject.assembled(
             [
-                authValue.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
+                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
             ], extensions: extensions)
     }
 

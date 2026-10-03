@@ -61,7 +61,7 @@ package struct ClaimKeys: SpecEndpoint, Equatable {
 package struct ClaimKeysRequest: JSONCodable, Equatable {
     /// The time (in milliseconds) to wait when downloading keys from remote servers. 10 seconds is the
     /// recommended default.
-    package let timeoutValue: Int64?
+    package let timeout: Int64?
 
     /// The keys to be claimed. A map from user ID, to a map from device ID to algorithm name.
     package let oneTimeKeys: JSONMap<JSONMap<String>>
@@ -71,18 +71,18 @@ package struct ClaimKeysRequest: JSONCodable, Equatable {
 
     /// Creates the value; optional members default to absent.
     package init(
-        timeoutValue: Int64? = nil,
+        timeout: Int64? = nil,
         oneTimeKeys: JSONMap<JSONMap<String>>,
         extensions: JSONObject = JSONObject()
     ) {
-        self.timeoutValue = timeoutValue
+        self.timeout = timeout
         self.oneTimeKeys = oneTimeKeys
         self.extensions = extensions
     }
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        timeoutValue = try json.decodeOptional(Int64.self, at: "timeout")
+        timeout = try json.decodeOptional(Int64.self, at: "timeout")
         oneTimeKeys = try json.decode(JSONMap<JSONMap<String>>.self, at: "one_time_keys")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
@@ -91,7 +91,7 @@ package struct ClaimKeysRequest: JSONCodable, Equatable {
     package func jsonValue() -> JSONValue {
         JSONObject.assembled(
             [
-                timeoutValue.map { JSONObject.Member(key: "timeout", value: $0.jsonValue()) },
+                timeout.map { JSONObject.Member(key: "timeout", value: $0.jsonValue()) },
                 JSONObject.Member(key: "one_time_keys", value: oneTimeKeys.jsonValue()),
             ], extensions: extensions)
     }

@@ -61,7 +61,7 @@ package struct DeactivateAccount: SpecEndpoint, Equatable {
 /// The JSON request body of deactivateAccount.
 package struct DeactivateAccountRequest: JSONCodable, Equatable {
     /// Additional authentication information for the user-interactive authentication API.
-    package let authValue: UIAAuthData?
+    package let auth: UIAAuthData?
 
     /// The identity server to unbind all of the user's 3PIDs from. If not provided, the homeserver MUST use
     /// the id_server that was originally use to bind each identifier. If the homeserver does not know which
@@ -76,12 +76,12 @@ package struct DeactivateAccountRequest: JSONCodable, Equatable {
 
     /// Creates the value; optional members default to absent.
     package init(
-        authValue: UIAAuthData? = nil,
+        auth: UIAAuthData? = nil,
         idServer: String? = nil,
         erase: Bool? = nil,
         extensions: JSONObject = JSONObject()
     ) {
-        self.authValue = authValue
+        self.auth = auth
         self.idServer = idServer
         self.erase = erase
         self.extensions = extensions
@@ -89,7 +89,7 @@ package struct DeactivateAccountRequest: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        authValue = try json.decodeOptional(UIAAuthData.self, at: "auth")
+        auth = try json.decodeOptional(UIAAuthData.self, at: "auth")
         idServer = try json.decodeOptional(String.self, at: "id_server")
         erase = try json.decodeOptional(Bool.self, at: "erase")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
@@ -99,7 +99,7 @@ package struct DeactivateAccountRequest: JSONCodable, Equatable {
     package func jsonValue() -> JSONValue {
         JSONObject.assembled(
             [
-                authValue.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
+                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
                 idServer.map { JSONObject.Member(key: "id_server", value: $0.jsonValue()) },
                 erase.map { JSONObject.Member(key: "erase", value: $0.jsonValue()) },
             ], extensions: extensions)

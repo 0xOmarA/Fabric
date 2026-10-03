@@ -71,7 +71,7 @@ package struct RegisterRequest: JSONCodable, Equatable {
     /// Additional authentication information for the user-interactive authentication API. Note that this
     /// information is *not* used to define how the registered user should be authenticated, but is instead
     /// used to authenticate the register call itself.
-    package let authValue: UIAAuthData?
+    package let auth: UIAAuthData?
 
     /// The basis for the localpart of the desired Matrix ID. If omitted, the homeserver MUST generate a
     /// Matrix ID local part.
@@ -100,7 +100,7 @@ package struct RegisterRequest: JSONCodable, Equatable {
 
     /// Creates the value; optional members default to absent.
     package init(
-        authValue: UIAAuthData? = nil,
+        auth: UIAAuthData? = nil,
         username: String? = nil,
         password: Passphrase? = nil,
         deviceId: DeviceId? = nil,
@@ -109,7 +109,7 @@ package struct RegisterRequest: JSONCodable, Equatable {
         refreshToken: Bool? = nil,
         extensions: JSONObject = JSONObject()
     ) {
-        self.authValue = authValue
+        self.auth = auth
         self.username = username
         self.password = password
         self.deviceId = deviceId
@@ -121,7 +121,7 @@ package struct RegisterRequest: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        authValue = try json.decodeOptional(UIAAuthData.self, at: "auth")
+        auth = try json.decodeOptional(UIAAuthData.self, at: "auth")
         username = try json.decodeOptional(String.self, at: "username")
         password = try json.decodeOptional(Passphrase.self, at: "password")
         deviceId = try json.decodeOptional(DeviceId.self, at: "device_id")
@@ -135,7 +135,7 @@ package struct RegisterRequest: JSONCodable, Equatable {
     package func jsonValue() -> JSONValue {
         JSONObject.assembled(
             [
-                authValue.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
+                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
                 username.map { JSONObject.Member(key: "username", value: $0.jsonValue()) },
                 password.map { JSONObject.Member(key: "password", value: $0.jsonValue()) },
                 deviceId.map { JSONObject.Member(key: "device_id", value: $0.jsonValue()) },

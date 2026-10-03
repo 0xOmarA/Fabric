@@ -60,7 +60,7 @@ package struct Add3PID: SpecEndpoint, Equatable {
 /// The JSON request body of add3PID.
 package struct Add3PIDRequest: JSONCodable, Equatable {
     /// Additional authentication information for the user-interactive authentication API.
-    package let authValue: UIAAuthData?
+    package let auth: UIAAuthData?
 
     /// The client secret used in the session with the homeserver.
     package let clientSecret: String
@@ -73,12 +73,12 @@ package struct Add3PIDRequest: JSONCodable, Equatable {
 
     /// Creates the value; optional members default to absent.
     package init(
-        authValue: UIAAuthData? = nil,
+        auth: UIAAuthData? = nil,
         clientSecret: String,
         sid: String,
         extensions: JSONObject = JSONObject()
     ) {
-        self.authValue = authValue
+        self.auth = auth
         self.clientSecret = clientSecret
         self.sid = sid
         self.extensions = extensions
@@ -86,7 +86,7 @@ package struct Add3PIDRequest: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        authValue = try json.decodeOptional(UIAAuthData.self, at: "auth")
+        auth = try json.decodeOptional(UIAAuthData.self, at: "auth")
         clientSecret = try json.decode(String.self, at: "client_secret")
         sid = try json.decode(String.self, at: "sid")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
@@ -96,7 +96,7 @@ package struct Add3PIDRequest: JSONCodable, Equatable {
     package func jsonValue() -> JSONValue {
         JSONObject.assembled(
             [
-                authValue.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
+                auth.map { JSONObject.Member(key: "auth", value: $0.jsonValue()) },
                 JSONObject.Member(key: "client_secret", value: clientSecret.jsonValue()),
                 JSONObject.Member(key: "sid", value: sid.jsonValue()),
             ], extensions: extensions)
