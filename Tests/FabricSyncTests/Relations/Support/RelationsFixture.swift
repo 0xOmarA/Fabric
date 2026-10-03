@@ -7,8 +7,8 @@ import Foundation
 import Synchronization
 
 /// An account store with `RelationsIndex` registered, and the writes the projection's inputs come from:
-/// storing events the way DC's ingest does (through `RedactionCascade.arrival` and `apply`, marking
-/// `timeline` at the event), decryption results, and outgoing reactions and edits.
+/// storing events the way DC's ingest does (the received bytes if absent, marking `timeline` at the
+/// event, then `RedactionCascade.settle`), decryption results, and outgoing reactions and edits.
 ///
 /// Every helper commits one fenced transaction, so the projection runs exactly as in production; reads go
 /// through `RelationsRead` on a reader snapshot.
@@ -47,40 +47,24 @@ struct RelationsFixture {
             schema: schema, writer: writer, readers: try schema.readers(), registry: registry, plaintexts: plaintexts, rules: rules)
     }
 
-    /// Stores `events` in `room` in one transaction, in order, and applies each redaction among them.
+    /// Stores `events` in `room` in one transaction, in order, then settles their redactions.
     @discardableResult
     func store(_ events: [TestEvent], in room: RoomId) async throws -> CommitRecord {
         let commit = commits.next()
         let rules = rules
         return try await writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
-            let cascade = RedactionCascade(eraser: NoStoredPayloads())
             let roomNid = try txn.intern(room)
-            var batchRedactions: [EventId: EventNid] = [:]
             for event in events {
-                let raw = RawJSON(bytes: event.raw)
-                let form = try cascade.arrival(of: event.id, raw: raw, room: room, rules: rules, redactionsInBatch: batchRedactions, in: txn)
                 let reference = try txn.intern(event.id, receivedIn: roomNid)
                 let sender = try txn.intern(event.sender)
-                let stored: StoredForm
-                switch form {
-                case .alreadyStored:
-                    continue
-                case .asReceived:
-                    stored = StoredForm(bytes: event.raw, redaction: 1, redactedBy: nil)
-                case .redacted(let redacted):
-                    stored = StoredForm(bytes: redacted.bytes, redaction: 2, redactedBy: redacted.redaction.value)
-                }
                 try txn.execute(
-                    TestEventInsert.event,
+                    TestEventInsert.ifAbsent,
                     Parameters(
-                        reference.nid, roomNid, sender, event.type, event.stateKey, event.timestamp, stored.redaction,
-                        stored.redactedBy, stored.bytes, Int64(stored.bytes.count), commit),
+                        reference.nid, roomNid, sender, event.type, event.stateKey, event.timestamp, event.raw, Int64(event.raw.count),
+                        commit),
                     effect: .changes([.timeline: [.room(room), .event(room, event.id)]]))
-                if case .redaction(let target) = event.kind {
-                    batchRedactions[target] = reference.nid
-                    _ = try cascade.apply(redaction: reference.nid, target: target, room: room, rules: rules, in: &txn)
-                }
             }
+            _ = try RedactionCascade(eraser: NoStoredPayloads()).settle(stored: events.map(\.id), room: room, rules: rules, in: &txn)
         }.record
     }
 
@@ -186,16 +170,6 @@ private final class CommitCounter: Sendable {
             return current
         }
     }
-}
-
-/// The bytes and redaction columns an event is stored with.
-private struct StoredForm {
-    /// The stored bytes.
-    let bytes: [UInt8]
-    /// `event.redaction`.
-    let redaction: Int64
-    /// `event.redacted_by`.
-    let redactedBy: Int64?
 }
 
 /// The decrypted payloads a test has recorded, served from memory and keyed by event ID.
@@ -368,20 +342,21 @@ enum TestOrderKey {
     }
 }
 
-/// Inserts one event the way DC's ingest stores it.
+/// Inserts one event the way DC's writers store it: the received bytes, unless the event is stored.
 private enum TestEventInsert: StoreStatement {
     /// The insert.
-    case event
+    case ifAbsent
 
-    /// event, room, sender, type, state key, timestamp, redaction, redacted by, bytes, size, first commit.
-    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, String, String?, Int64, Int64, Int64?, [UInt8], Int64, Int64>
+    /// event, room, sender, type, state key, timestamp, bytes, size, first commit.
+    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, String, String?, Int64, [UInt8], Int64, Int64>
 
     /// The SQL.
     var sql: StaticString {
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
                            raw, raw_size, first_arrival, first_commit)
-        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, 1, ?)
+        VALUES (?, ?, ?, ?, ?, ?, 1, 1, NULL, ?, ?, 1, ?)
+        ON CONFLICT (event_nid) DO NOTHING
         """
     }
 

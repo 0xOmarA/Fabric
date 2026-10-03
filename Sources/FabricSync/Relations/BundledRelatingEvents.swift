@@ -9,8 +9,8 @@ package import FabricProtocol
 /// decryption and relation paths as events from sync. Nothing else of a bundle feeds the relations index
 /// except `m.thread.count`, which `ThreadSummaryFormula` reads from the root's stored bytes as an
 /// approximate count; reference chunks name only IDs and annotation counts are never bundled by the spec
-/// (and ignored when a server sends them). The ingest stores each event through
-/// `RedactionCascade.arrival`, so a bundled copy never resurrects an event Fabric has seen redacted.
+/// (and ignored when a server sends them). The ingest stores each event if absent and passes it to
+/// `RedactionCascade.settle`, so a bundled copy never resurrects an event Fabric has seen redacted.
 ///
 /// ```swift
 /// for relating in BundledRelatingEvents.of(event).events { try store(relating) }

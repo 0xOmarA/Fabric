@@ -1,21 +1,30 @@
 package import FabricCore
-package import FabricJSON
+internal import FabricJSON
 package import FabricProtocol
 package import FabricStore
 
-/// The primary writes of a redaction (DC 8.7 steps 1 and 2), in the transaction that stores the redaction
-/// or its target; the projections then cascade (step 3): `RelationsIndex` drops the relation of a redacted
-/// event (edits, reactions, poll responses lose their effect) and the edited original reverts, and the later
-/// stages re-select summaries, delete search rows and recount.
+/// The primary writes of a redaction (DC 8.7 steps 1, 2 and 4), in the transaction that stores the
+/// redaction or its target; the projections then cascade (step 3): `RelationsIndex` drops the relation of a
+/// redacted event (edits, reactions, poll responses lose their effect) and the edited original reverts, and
+/// the later stages re-select summaries, delete search rows and recount.
 ///
-/// No unredacted copy of a redacted event is ever written: a stored target is replaced by the room version's
-/// redacted form in place (`apply`), and a target that arrives after its redaction is stored redacted
-/// (`arrival`). The same check keeps a bundled or re-fetched copy from resurrecting an event Fabric has seen
-/// redacted, because a stored event is never overwritten (8.9).
+/// No unredacted copy of a redacted event is ever committed. The event writers (`TimelineMerge.apply`,
+/// `RoomStateWriter.write`, the fetch and bundle paths) store the bytes they received, and `settle` is the
+/// one integration point that makes their rows obey the redactions: every transaction that stores events of
+/// a room calls `settle` with those events after the room's last writer of the transaction ran, and before
+/// it commits. `settle` applies the redactions among the events and replaces every stored event that an
+/// earlier redaction waits for by its redacted form, so the committed row is redacted and its earlier
+/// redaction takes effect. A stored event is never overwritten by a writer (8.9), so a bundled or re-fetched
+/// copy cannot resurrect an event Fabric has seen redacted.
+///
+/// Redacting the room's current `m.room.encryption` (state key `""`) feeds `invalidOrRedacted` to
+/// `RoomEncryptionStore` in the same transaction: an encrypted room stays encrypted and records its
+/// downgrade (step 4, C90, C62).
 ///
 /// ```swift
 /// let cascade = RedactionCascade(eraser: decryption)
-/// switch try cascade.apply(redaction: nid, target: target, room: room, rules: rules, in: &txn) { ... }
+/// let report = try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn)
+/// let settlement = try cascade.settle(stored: batch.events.map(\.id), room: room, rules: rules, in: &txn)
 /// ```
 package struct RedactionCascade: Sendable {
     /// Deletes decrypted payloads of redacted events (EI 1.20).
@@ -26,13 +35,52 @@ package struct RedactionCascade: Sendable {
         self.eraser = eraser
     }
 
+    /// Applies DC 8.7 to `events`, which the transaction's writers just stored (or found stored) in `room`.
+    ///
+    /// First every redaction among the events is applied to its target (`apply`); then every event of the
+    /// list that is still unredacted and that a stored redaction of the room waits for
+    /// (`event_thread.waits_on`, written by the relations index when that redaction was committed) is
+    /// replaced by its redacted form. Events of another room and events not stored are skipped, and calling
+    /// it again changes nothing, so a caller may pass every event of a batch, the known ones included.
+    ///
+    /// Precondition for callers (the sync batch applier, pagination, `/context`, fetch by ID): call it after
+    /// the room's last event writer of the transaction, with every event those writers stored; a writer that
+    /// runs after it could store a target whose redaction is not applied until the next call.
+    package func settle(
+        stored events: some Sequence<EventId>, room: RoomId, rules: RoomVersionRules, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> RedactionSettlement {
+        let roomNid = try txn.intern(room)
+        let stored = try Self.storedEvents(events, in: roomNid, txn)
+        var redacted: [EventId] = []
+        for event in stored {
+            guard event.type == EventTypeNames.redaction, case .redacts(let target) = event.link else {
+                continue
+            }
+            switch try apply(redaction: event.nid, target: target, room: room, rules: rules, in: &txn) {
+            case .redacted: redacted.append(target)
+            case .alreadyRedacted, .awaitingTarget, .targetInAnotherRoom: break
+            }
+        }
+        for event in stored {
+            guard let current = try txn.query(RelationEventQuery.byNid, event.nid).first, case .none = current.redaction,
+                let waiting = try txn.query(AwaitingRedactionQuery.ofTarget, Parameters(event.nid, roomNid)).first
+            else {
+                continue
+            }
+            try redact(current, by: waiting, room: room, rules: rules, in: &txn)
+            redacted.append(current.id)
+        }
+        return RedactionSettlement(redacted: redacted)
+    }
+
     /// Applies the stored redaction event `redaction` of `room` to `target` (step 1, or step 2 when the
     /// target is unknown).
     ///
     /// A stored target of the same room gets the redacted form of `rules`, `redaction = redacted` and
-    /// `redacted_by`; its decrypted payload is erased in the same transaction (C90) and `redactions` is
-    /// marked at `.event(room, target)`. An unknown target is left to `arrival`: the relations index records
-    /// the redaction as waiting for it (`event_thread.waits_on`).
+    /// `redacted_by`; its decrypted payload is erased in the same transaction (C90), `redactions` is marked
+    /// at `.event(room, target)`, and a target that is the room's current `m.room.encryption` downgrades the
+    /// room's encryption (step 4). An unknown target is left to `settle`: the relations index records the
+    /// redaction as waiting for it (`event_thread.waits_on`).
     package func apply(
         redaction: EventNid, target: EventId, room: RoomId, rules: RoomVersionRules, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> RedactionOutcome {
@@ -47,42 +95,55 @@ package struct RedactionCascade: Sendable {
         guard case .none = stored.redaction else {
             return .alreadyRedacted
         }
-        let redacted = try Self.redactedBytes(of: stored.raw, rules: rules)
-        try txn.execute(
-            RedactionWrite.redact, Parameters(redacted, Int64(redacted.count), redaction, reference.nid),
-            effect: .changes([.redactions: [.event(room, target)]]))
-        try eraser.eventRedacted(reference.nid, in: &txn)
+        try redact(stored, by: redaction, room: room, rules: rules, in: &txn)
         return .redacted
     }
 
-    /// What an event arriving in `room` must be stored as (step 2 and 8.9).
+    /// Replaces the unredacted stored event `stored` of `room` by its redacted form under `redaction`,
+    /// erases its decrypted payload and feeds a redacted current `m.room.encryption` to the encryption
+    /// state, all in the caller's transaction.
+    private func redact(
+        _ stored: RelationEvent, by redaction: EventNid, room: RoomId, rules: RoomVersionRules, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        let redacted = try Self.redactedBytes(of: stored.raw, rules: rules)
+        try txn.execute(
+            RedactionWrite.redact, Parameters(redacted, Int64(redacted.count), redaction, stored.nid),
+            effect: .changes([.redactions: [.event(room, stored.id)]]))
+        try eraser.eventRedacted(stored.nid, in: &txn)
+        try Self.observeEncryptionRedaction(of: stored, room: room, in: &txn)
+    }
+
+    /// Records step 4 when `stored` is the event in effect for the room's `m.room.encryption` key `""`.
     ///
-    /// An event already stored is never written again, redacted or not. An event a stored redaction is
-    /// waiting for is stored in its redacted form; `redactionsInBatch` names the redactions the caller
-    /// stored earlier in the same transaction (target to redaction), whose waiting rows the relations index
-    /// writes only when its stage runs at the end of the transaction.
-    package func arrival(
-        of event: EventId, raw: RawJSON, room: RoomId, rules: RoomVersionRules,
-        redactionsInBatch: [EventId: EventNid] = [:], in txn: borrowing WriteTransaction
-    ) throws(StoreFailure) -> ArrivalForm {
-        guard case .interned(let reference) = try txn.lookup(event) else {
-            return .asReceived
+    /// Only the current event counts: a superseded encryption event, or one that only appeared in the
+    /// timeline, says nothing about the room's state. The evidence passed along is never recorded, because
+    /// `invalidOrRedacted` neither makes a room encrypted nor confirms it unencrypted (DC 9.4).
+    private static func observeEncryptionRedaction(of stored: RelationEvent, room: RoomId, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        guard stored.type == StateTypes.encryption, case .state = stored.category,
+            let current = try txn.query(StateRowQuery.byKey, Parameters(stored.room, StateTypes.encryption, "")).first,
+            current.event == stored.nid
+        else {
+            return
         }
-        if try txn.query(RelationEventQuery.byNid, reference.nid).first != nil {
-            return .alreadyStored
+        try RoomEncryptionStore.observe(.invalidOrRedacted, evidence: .streamStateEvent, room: room, nid: stored.room, in: &txn)
+    }
+
+    /// The stored events of `room` among `events`, in the order given.
+    private static func storedEvents(_ events: some Sequence<EventId>, in room: RoomNid, _ txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> [RelationEvent]
+    {
+        var stored: [RelationEvent] = []
+        for event in events {
+            guard case .interned(let reference) = try txn.lookup(event),
+                let row = try txn.query(RelationEventQuery.byNid, reference.nid).first, row.room == room
+            else {
+                continue
+            }
+            stored.append(row)
         }
-        let waiting: EventNid?
-        if let inBatch = redactionsInBatch[event] {
-            waiting = inBatch
-        } else if case .interned(let roomNid) = try txn.lookup(room) {
-            waiting = try txn.query(AwaitingRedactionQuery.ofTarget, Parameters(reference.nid, roomNid)).first
-        } else {
-            waiting = nil
-        }
-        guard let waiting else {
-            return .asReceived
-        }
-        return .redacted(RedactedArrival(bytes: try Self.redactedBytes(of: raw.bytes, rules: rules), redaction: waiting))
+        return stored
     }
 
     /// The redacted form of stored bytes; bytes that no longer parse as an event are `corruptRow`.
@@ -95,34 +156,24 @@ package struct RedactionCascade: Sendable {
     }
 }
 
+/// What `RedactionCascade.settle` changed.
+package struct RedactionSettlement: Sendable, Equatable {
+    /// The events this call replaced by their redacted form, in the order it redacted them: first the
+    /// targets of the redactions among the settled events, then the settled events earlier redactions
+    /// waited for.
+    package let redacted: [EventId]
+}
+
 /// What applying a redaction did.
 package enum RedactionOutcome: Sendable, Equatable {
     /// The stored target now holds its redacted form.
     case redacted
     /// The target was already redacted; nothing changed.
     case alreadyRedacted
-    /// The target is not stored; it is stored redacted when it arrives.
+    /// The target is not stored; `settle` redacts it in the transaction that stores it.
     case awaitingTarget
     /// The target is stored in another room, so this room's redaction does not apply to it.
     case targetInAnotherRoom
-}
-
-/// How an arriving event is stored.
-package enum ArrivalForm: Sendable, Equatable {
-    /// The event is stored already; the stored row is kept as it is.
-    case alreadyStored
-    /// No redaction waits for it: store the bytes as received.
-    case asReceived
-    /// A redaction waits for it: store these redacted bytes with `redaction = redacted`.
-    case redacted(RedactedArrival)
-}
-
-/// The redacted form an arriving event is stored in.
-package struct RedactedArrival: Sendable, Equatable {
-    /// The room version's redacted form of the received bytes.
-    package let bytes: [UInt8]
-    /// The redaction event, stored as `redacted_by`.
-    package let redaction: EventNid
 }
 
 /// Deletes the decrypted payload and undecryptable row of a redacted event in the redaction's transaction
