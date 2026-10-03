@@ -1,0 +1,184 @@
+package import FabricCore
+
+/// What a pill points at: a user, a room, an event in a room, or the whole room through `@room`.
+///
+/// Parsed from matrix.to permalinks and `matrix:` URIs (spec appendices, "URIs") and from bare identifiers in
+/// text; written back as matrix.to links by `HTMLSerializer`, so a parsed and a composed pill are equal.
+package enum MentionTarget: Sendable, Hashable {
+    /// A user.
+    case user(UserId)
+    /// A room by ID or alias, with the servers to route a join through.
+    case room(RoomOrAlias, via: [ServerName])
+    /// An event of a room (a permalink).
+    case event(RoomOrAlias, EventId, via: [ServerName])
+    /// `@room`: every member of the room.
+    case roomNotification
+
+    /// The text `@room` that names the whole room.
+    package static let roomNotificationText = "@room"
+
+    /// The matrix.to link of the target, or `nil` for `@room`, which is written as text.
+    ///
+    /// Identifiers are percent-encoded except for unreserved characters and `@ : ! $` (RFC 3986 allows them
+    /// in a fragment), so `#` of an alias becomes `%23` as in the spec's examples.
+    package var matrixToURL: String? {
+        switch self {
+        case .user(let user): MatrixPermalink.prefix + MatrixPermalink.encode(user.rawValue)
+        case .room(let room, let via): MatrixPermalink.prefix + MatrixPermalink.encode(room.rawValue) + MatrixPermalink.query(via)
+        case .event(let room, let event, let via):
+            MatrixPermalink.prefix + MatrixPermalink.encode(room.rawValue) + "/" + MatrixPermalink.encode(event.rawValue)
+                + MatrixPermalink.query(via)
+        case .roomNotification: nil
+        }
+    }
+
+    /// The target a link destination names, when it is a matrix.to permalink or a `matrix:` URI.
+    static func fromLink(_ text: String) -> MentionTarget? {
+        let trimmed = text.trimmingASCIIWhitespace()
+        let bytes = Array(trimmed.utf8)
+        if HTMLBytes.hasCaseInsensitivePrefix(bytes, MatrixPermalink.prefixBytes) {
+            return MatrixPermalink.parseMatrixTo(bytes[MatrixPermalink.prefixBytes.count...])
+        }
+        if HTMLBytes.hasCaseInsensitivePrefix(bytes, MatrixPermalink.schemePrefixBytes) {
+            return MatrixPermalink.parseMatrixURI(bytes[MatrixPermalink.schemePrefixBytes.count...])
+        }
+        return nil
+    }
+}
+
+/// A room named by its ID or by an alias.
+package enum RoomOrAlias: Sendable, Hashable {
+    /// `!room:server` or an opaque v12 room ID.
+    case id(RoomId)
+    /// `#alias:server`.
+    case alias(RoomAlias)
+
+    /// The identifier text with its sigil.
+    package var rawValue: String {
+        switch self {
+        case .id(let room): room.rawValue
+        case .alias(let alias): alias.rawValue
+        }
+    }
+}
+
+/// Parsing and writing of matrix.to permalinks and `matrix:` URIs.
+enum MatrixPermalink {
+    /// The start of every matrix.to permalink.
+    static let prefix = "https://matrix.to/#/"
+    /// `prefix` as bytes.
+    static let prefixBytes = Array(prefix.utf8)
+    /// The start of a `matrix:` URI.
+    static let schemePrefixBytes = Array("matrix:".utf8)
+
+    /// The target of the part of a matrix.to link after `#/`: an identifier, an optional event ID and an
+    /// optional `?via=` query, each segment percent-decoded after splitting on `/`.
+    static func parseMatrixTo(_ rest: ArraySlice<UInt8>) -> MentionTarget? {
+        let path = rest.prefix { $0 != UInt8(ascii: "?") }
+        let via = servers(inQuery: rest.dropFirst(path.count + 1))
+        let segments = path.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false).map(percentDecoded)
+        guard let identifier = segments.first else {
+            return nil
+        }
+        let event = segments.dropFirst().first.flatMap { try? EventId($0) }
+        return target(identifier: identifier, event: event, via: via)
+    }
+
+    /// The target of the part of a `matrix:` URI after the scheme: an optional `//authority/`, then `type/id`
+    /// pairs (`u`, `r`, `roomid`, `e`, and the legacy `user`, `room`, `event`), then a query.
+    static func parseMatrixURI(_ rest: ArraySlice<UInt8>) -> MentionTarget? {
+        let withoutFragment = rest.prefix { $0 != UInt8(ascii: "#") }
+        let path = withoutFragment.prefix { $0 != UInt8(ascii: "?") }
+        let via = servers(inQuery: withoutFragment.dropFirst(path.count + 1))
+        let hierarchy =
+            path.starts(with: Array("//".utf8))
+            ? path.dropFirst(2).drop(while: { $0 != UInt8(ascii: "/") }).dropFirst() : path
+        let segments = hierarchy.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false).map(percentDecoded)
+        let pairs = stride(from: 0, to: segments.count - 1, by: 2).map { PathPair(type: segments[$0], id: segments[$0 + 1]) }
+        guard segments.count >= 2, segments.count.isMultiple(of: 2), let first = pairs.first else {
+            return nil
+        }
+        let event = pairs.dropFirst().first.flatMap { pair in
+            pair.type == "e" || pair.type == "event" ? try? EventId("$" + pair.id) : nil
+        }
+        let sigil: String? =
+            switch first.type {
+            case "u", "user": "@"
+            case "r", "room": "#"
+            case "roomid": "!"
+            default: nil
+            }
+        guard let sigil else {
+            return nil
+        }
+        return target(identifier: sigil + first.id, event: event, via: via)
+    }
+
+    /// One `type/id` pair of a `matrix:` URI path.
+    private struct PathPair {
+        /// The type qualifier.
+        let type: String
+        /// The identifier without its sigil.
+        let id: String
+    }
+
+    /// The target of a decoded identifier with an optional event.
+    private static func target(identifier: String, event: EventId?, via: [ServerName]) -> MentionTarget? {
+        switch identifier.first {
+        case "@": (try? UserId(identifier)).map(MentionTarget.user)
+        case "#": (try? RoomAlias(identifier)).map { room(.alias($0), event: event, via: via) }
+        case "!": (try? RoomId(identifier)).map { room(.id($0), event: event, via: via) }
+        default: nil
+        }
+    }
+
+    /// A room or event target.
+    private static func room(_ room: RoomOrAlias, event: EventId?, via: [ServerName]) -> MentionTarget {
+        event.map { .event(room, $0, via: via) } ?? .room(room, via: via)
+    }
+
+    /// The valid server names of the `via=` parameters of a query.
+    private static func servers(inQuery query: ArraySlice<UInt8>) -> [ServerName] {
+        query.split(separator: UInt8(ascii: "&")).compactMap { item in
+            guard item.starts(with: Array("via=".utf8)) else {
+                return nil
+            }
+            return try? ServerName(percentDecoded(item.dropFirst(4)))
+        }
+    }
+
+    /// The text of percent-encoded bytes; a `%` not followed by two hexadecimal digits stays as written.
+    static func percentDecoded(_ bytes: ArraySlice<UInt8>) -> String {
+        var decoded: [UInt8] = []
+        decoded.reserveCapacity(bytes.count)
+        var index = bytes.startIndex
+        while index < bytes.endIndex {
+            let byte = bytes[index]
+            if byte == UInt8(ascii: "%"), bytes.distance(from: index, to: bytes.endIndex) >= 3,
+                let high = HTMLBytes.hexValue(bytes[index + 1]), let low = HTMLBytes.hexValue(bytes[index + 2])
+            {
+                decoded.append(high << 4 | low)
+                index += 3
+            } else {
+                decoded.append(byte)
+                index += 1
+            }
+        }
+        return String(decoding: decoded, as: UTF8.self)
+    }
+
+    /// `text` percent-encoded for a matrix.to fragment segment.
+    static func encode(_ text: String) -> String {
+        let kept = Array("-._~@:!$".utf8)
+        let bytes = text.utf8.flatMap { byte -> [UInt8] in
+            HTMLBytes.isASCIIAlphanumeric(byte) || kept.contains(byte)
+                ? [byte] : [UInt8(ascii: "%"), HTMLBytes.upperHexDigit(byte >> 4), HTMLBytes.upperHexDigit(byte & 0x0F)]
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// The `?via=a&via=b` query of `servers`, empty when there are none.
+    static func query(_ servers: [ServerName]) -> String {
+        servers.isEmpty ? "" : "?" + servers.map { "via=" + encode($0.rawValue) }.joined(separator: "&")
+    }
+}

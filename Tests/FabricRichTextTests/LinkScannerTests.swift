@@ -1,0 +1,82 @@
+import Testing
+
+@testable import FabricRichText
+
+/// Link and mention detection in plain text (ES 1.7.4).
+///
+/// Weaker oracle (ES 4.2): the expected splits are written from the rules of ES 1.7.4 and the spec's
+/// identifier grammar; no counterpart detects links.
+struct LinkScannerTests {
+    /// One scanning case.
+    struct Case: Sendable, CustomTestStringConvertible {
+        /// What the case shows.
+        let rule: String
+        /// The text.
+        let text: String
+        /// The dump of the scanned inlines.
+        let golden: String
+
+        /// The rule, as the argument label.
+        var testDescription: String { rule }
+    }
+
+    /// The cases.
+    static let cases: [Case] = [
+        Case(rule: "trailing punctuation is trimmed", text: "see https://example.org/a_b.", golden: #""see " a<https://example.org/a_b>("https://example.org/a_b") ".""#),
+        Case(
+            rule: "balanced parentheses stay, an unbalanced closing one is trimmed",
+            text: "(https://en.wikipedia.org/wiki/Foo_(bar))",
+            golden: #""(" a<https://en.wikipedia.org/wiki/Foo_(bar)>("https://en.wikipedia.org/wiki/Foo_(bar)") ")""#),
+        Case(rule: "www. links read as https", text: "www.example.org/path", golden: #"a<https://www.example.org/path>("www.example.org/path")"#),
+        Case(rule: "mailto addresses", text: "mailto:a@example.org,", golden: #"a<mailto:a@example.org>("mailto:a@example.org") ",""#),
+        Case(rule: "a bare user ID is a mention", text: "ping @alice:example.org.", golden: #""ping " @<@alice:example.org>("@alice:example.org") ".""#),
+        Case(
+            rule: "bare aliases and room IDs are mentions",
+            text: "#room:example.org and !abc:example.org:8448",
+            golden: ##"@<#room:example.org>("#room:example.org") " and " @<!abc:example.org:8448>("!abc:example.org:8448")"##),
+        Case(rule: "an e-mail address is not a user ID", text: "write bob@example.org", golden: #""write bob@example.org""#),
+        Case(rule: "@room mentions the room", text: "@room please read", golden: #"@<@room>("@room") " please read""#),
+        Case(rule: "@roomy is a word", text: "@roomy", golden: #""@roomy""#),
+        Case(rule: "a matrix: URI is a mention", text: "matrix:u/alice:example.org", golden: #"@<@alice:example.org>("matrix:u/alice:example.org")"#),
+        Case(rule: "a matrix.to permalink is a mention", text: "https://matrix.to/#/@alice:example.org", golden: #"@<@alice:example.org>("https://matrix.to/#/@alice:example.org")"#),
+        Case(rule: "an unbalanced quote is trimmed", text: "'https://a.org'", golden: #""'" a<https://a.org>("https://a.org") "'""#),
+        Case(rule: "angle brackets end a URL", text: "<https://a.org>", golden: #""<" a<https://a.org>("https://a.org") ">""#),
+        Case(rule: "a scheme without a host is text", text: "https:// and http://", golden: #""https:// and http://""#),
+        Case(rule: "other schemes are text", text: "javascript:alert(1) ftp://x.org", golden: #""javascript:alert(1) ftp://x.org""#),
+        Case(rule: "a match never starts inside an ASCII word", text: "xhttps://a.org", golden: #""xhttps://a.org""#),
+        Case(
+            rule: "text without spaces in other scripts still links",
+            text: "\u{898B}\u{3066}https://a.org",
+            golden: "\"\u{898B}\u{3066}\" a<https://a.org>(\"https://a.org\")"),
+        Case(rule: "an identifier followed by a letter or a sigil is not matched", text: "!id:e!id:example.org @a:b.c#x", golden: #""!id:e!id:example.org @a:b.c#x""#),
+    ]
+
+    /// Every case scans to its golden.
+    @Test(arguments: cases) func textScansIntoTextLinksAndMentions(_ entry: Case) {
+        // Arrange
+        let text = entry.text
+
+        // Act
+        let inlines = LinkScanner.inlines(in: text)
+
+        // Assert
+        #expect(DocumentDump.inlines(inlines) == entry.golden)
+    }
+
+    /// Scanning 100 KB of brackets and dots finishes quickly and finds nothing: the scanner is linear and has
+    /// no backtracking (C98).
+    @Test func hundredKilobytesOfPunctuationScanInLinearTime() {
+        // Arrange
+        let text = "https://a.org/" + String(repeating: "(.)", count: 34_000)
+        let clock = ContinuousClock()
+
+        // Act
+        let start = clock.now
+        let matches = LinkScanner.matches(in: text)
+        let elapsed = clock.now - start
+
+        // Assert
+        #expect(matches.count == 1)
+        #expect(elapsed < .seconds(2))
+    }
+}

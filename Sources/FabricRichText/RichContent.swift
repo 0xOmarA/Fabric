@@ -1,0 +1,61 @@
+package import FabricCore
+package import FabricProtocol
+
+/// The one content pipeline from message fields to a `RichDocument` (ES 1.7.1).
+///
+/// A reply first loses its fallback (`ReplyFallback`); a formatted body in `org.matrix.custom.html` goes
+/// through `HTMLTokenizer`, `TreeBuilder` and `Sanitizer`; anything else uses `body` through
+/// `PlainBodyParser`. A formatted body that sanitises to nothing (only scripts, only an external image without
+/// `alt`) falls back to `body`, so a message never renders empty while its body has text. Every function is
+/// total and pure: any input yields a document, from any isolation (C97).
+///
+/// ```swift
+/// let document = RichContent.document(for: message)
+/// ```
+package enum RichContent {
+    /// The document of an `m.room.message`: its formatted body or caption when it has one, its body
+    /// otherwise, with the reply fallback stripped when the message is a reply.
+    package static func document(for message: RoomMessageContent) -> RichDocument {
+        let reply: ReplyRelation = message.relatesTo?.inReplyTo == nil ? .standalone : .reply
+        return document(body: UserText(message.body), formatted: formattedBody(of: message.kind), reply: reply)
+    }
+
+    /// The document of a body and an optional formatted body.
+    package static func document(body: UserText, formatted: FormattedBody?, reply: ReplyRelation) -> RichDocument {
+        let plain = {
+            let text = body.revealForDisplay()
+            return switch reply {
+            case .reply: PlainBodyParser.document(from: ReplyFallback.strip(body: text))
+            case .standalone: PlainBodyParser.document(from: text)
+            }
+        }
+        guard let formatted, case .customHTML = formatted.format else {
+            return plain()
+        }
+        let document = self.document(html: formatted.body)
+        return document.blocks.isEmpty ? plain() : document
+    }
+
+    /// The document of HTML: a formatted body, or HTML from the pasteboard (ES 1.7.7).
+    package static func document(html: String) -> RichDocument {
+        let interval = Signposts.begin(.richtextParse)
+        defer { interval.end() }
+        return Sanitizer.document(from: TreeBuilder.build(html))
+    }
+
+    /// The document of a plain body, read literally.
+    package static func document(plainBody: String) -> RichDocument {
+        PlainBodyParser.document(from: plainBody)
+    }
+
+    /// The formatted body of the msgtypes whose model carries one (spec v1.10: text, emote, notice and the
+    /// media captions). An in-room verification request is shown from its body: its model keeps no formatted
+    /// body.
+    private static func formattedBody(of kind: MessageKind) -> FormattedBody? {
+        switch kind {
+        case .text(let message), .emote(let message), .notice(let message): message.formatted
+        case .image(let media), .video(let media), .audio(let media), .file(let media): media.caption
+        case .keyVerificationRequest, .location, .serverNotice, .unknown: nil
+        }
+    }
+}
