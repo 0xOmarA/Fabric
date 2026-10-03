@@ -8,8 +8,8 @@ package import FabricStore
 /// The machine is pure. `RoomStateIngest` gathers the evidence of one delta, asks for a decision and writes
 /// it; a `mismatch` changes nothing and asks for a targeted read of the own member event
 /// (`GET /rooms/{roomId}/state/m.room.member/{self}`), whose answer comes back through
-/// `RoomStateIngest.applyOwnMembership(_:origin:room:in:)`. A server that forgets to send a leave therefore
-/// never removes a room, and a server that drops a room from a section by mistake never makes Fabric leave it.
+/// `RoomStateIngest.applyOwnMembership(_:room:in:)`. A server that forgets to send a leave therefore never
+/// removes a room, and a server that drops a room from a section by mistake never makes Fabric leave it.
 ///
 /// ```swift
 /// switch OwnMembershipMachine.decide(prior: .stored(.joined), evidence: .sectionOnly(.leave)) {
