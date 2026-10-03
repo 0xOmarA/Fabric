@@ -1,0 +1,147 @@
+import FabricCore
+import FabricStore
+import FabricSync
+import Testing
+
+/// Timeline windows (DC 7.8): gaps are rows in every window, identities survive insertions (C44).
+@Suite(.serialized)
+struct TimelineWindowTests {
+    /// C44: E0..E50 stored; the server gains E51..E150; a limited sync delivers E141..E150. After a cold restart
+    /// (new readers) the latest window shows E0..E50, one gap row and E141..E150. Filling the gap page by page
+    /// keeps every earlier row's identity and order and the gap's ID while it lasts, never shows events on both
+    /// sides of a hole as adjacent, and ends with E0..E150 contiguous at a continuous live edge.
+    @Test func windowIdentitiesStableAcrossInsertions() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "c44", head: 51)
+        let initial = try server.sync(since: nil, limit: 60, epoch: 1)
+        server.head = 151
+        let limited = try server.sync(since: 51, limit: 10, epoch: 1)
+        let pages = try stride(from: 141, to: 51, by: -30).map { try server.backwardPage(from: $0, to: 51, size: 30) }
+        let scripted = server
+        _ = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            return try TimelineFixture.applySync(limited, &txn)
+        }
+        let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
+        let rows = try WindowRows(TimelineWindow.maximumRows)
+
+        // Act
+        var snapshots = [try await Self.latest(windows, scripted.room, rows)]
+        for page in pages {
+            _ = try await fixture.write { txn throws(StoreFailure) in
+                guard let gap = try ShapeReader.read(scripted.room, tag: scripted.tag, txn).gaps.last else {
+                    throw Fixture.failure("the gap closed early")
+                }
+                return try TimelineFixture.applyPage(page, into: gap.id, .backward, &txn)
+            }
+            snapshots.append(try await Self.latest(windows, scripted.room, rows))
+        }
+
+        // Assert
+        let first = snapshots[0]
+        let gapRows = first.items.filter { if case .gap = $0.content { true } else { false } }
+        #expect(Self.events(first) == Array(0...50) + Array(141...150))
+        #expect(gapRows.count == 2)
+        #expect(Self.eventBefore(gapRows[1], in: first) == 50)
+        #expect(first.liveEdge == .continuous)
+        #expect(zip(snapshots, snapshots.dropFirst()).allSatisfy { Self.keepsIdentities(from: $0.0, to: $0.1) })
+        #expect(snapshots.allSatisfy(Self.showsNoHole))
+        #expect(snapshots.dropFirst().dropLast().allSatisfy { $0.items.contains { $0.id == gapRows[1].id } })
+        #expect(Self.events(snapshots[snapshots.count - 1]) == Array(0...150))
+        #expect(snapshots[snapshots.count - 1].items.filter { $0.id == gapRows[1].id }.isEmpty)
+    }
+
+    /// A window around a placed event holds the rows before and from it, in order; paging before its first
+    /// row continues without overlap; a focus that is not placed reports `focusNotPlaced`, and a window that
+    /// ends at a live-end gap reports it.
+    @Test func windowsAroundAndBeforeACursorJoinWithoutOverlap() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "nav", head: 30)
+        let initial = try server.sync(since: nil, limit: 40, epoch: 1)
+        server.head = 39
+        let overtaken = try server.sync(since: 30, limit: 1, epoch: 1)
+        server.head = 40
+        let sealing = try server.context(around: 39, before: 1, after: 0)
+        let scripted = server
+        _ = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            _ = try TimelineFixture.applyContext(sealing, &txn)
+            return try TimelineFixture.applySync(overtaken, &txn)
+        }
+        let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
+
+        // Act
+        let around = try await windows.window(room: scripted.room, .around(try scripted.eventID(15), try WindowRows(6))).value
+        let aroundRows = Self.window(around)
+        let before = try await windows.window(
+            room: scripted.room, .before(try #require(aroundRows?.items.first?.cursor), try WindowRows(4))).value
+        let missing = try await windows.window(room: scripted.room, .around(try scripted.eventID(35), try WindowRows(6))).value
+        let latest = try await windows.window(room: scripted.room, .latest(try WindowRows(2))).value
+
+        // Assert
+        #expect(aroundRows.map(Self.events) == [12, 13, 14, 15, 16, 17])
+        #expect(aroundRows?.liveEdge == .notAtLiveEnd)
+        #expect(Self.window(before).map(Self.events) == [8, 9, 10, 11])
+        #expect(missing == .focusNotPlaced)
+        #expect(Self.window(latest).map(Self.events) == [39])
+        #expect(Self.window(latest)?.items.last.map { if case .gap = $0.content { true } else { false } } == true)
+        #expect(Self.window(latest).map { if case .gapAtEnd = $0.liveEdge { true } else { false } } == true)
+    }
+
+    /// The latest window of a room.
+    private static func latest(_ windows: TimelineWindows, _ room: RoomId, _ rows: WindowRows) async throws -> TimelineWindow {
+        try #require(window(try await windows.window(room: room, .latest(rows)).value))
+    }
+
+    /// The window of a read, if any.
+    private static func window(_ read: TimelineWindowRead) -> TimelineWindow? {
+        switch read {
+        case .window(let window): window
+        case .focusNotPlaced: nil
+        }
+    }
+
+    /// The server positions of a window's event rows.
+    private static func events(_ window: TimelineWindow) -> [Int] {
+        window.items.compactMap(position)
+    }
+
+    /// The server position of an event row (event IDs are `$<tag>e<i>`).
+    private static func position(_ row: TimelineRow) -> Int? {
+        guard case .event(let event) = row.content, let marker = event.id.rawValue.lastIndex(of: "e") else {
+            return nil
+        }
+        return Int(event.id.rawValue[event.id.rawValue.index(after: marker)...])
+    }
+
+    /// The position of the event row right before `row`.
+    private static func eventBefore(_ row: TimelineRow, in window: TimelineWindow) -> Int? {
+        guard let index = window.items.firstIndex(of: row), index > 0 else {
+            return nil
+        }
+        return position(window.items[index - 1])
+    }
+
+    /// Whether every row of `older` that `newer` still holds keeps its identity and relative order.
+    private static func keepsIdentities(from older: TimelineWindow, to newer: TimelineWindow) -> Bool {
+        let newerIDs = newer.items.map(\.id)
+        let kept = older.items.map(\.id).filter(newerIDs.contains)
+        let events = older.items.filter { if case .event = $0.content { true } else { false } }.map(\.id)
+        return events.allSatisfy(newerIDs.contains) && kept == newerIDs.filter(kept.contains)
+    }
+
+    /// Whether no two adjacent event rows have server events missing between them.
+    private static func showsNoHole(_ window: TimelineWindow) -> Bool {
+        let positions = window.items.map(position)
+        return zip(positions, positions.dropFirst()).allSatisfy { pair in
+            guard let low = pair.0, let high = pair.1 else {
+                return true
+            }
+            return high == low + 1
+        }
+    }
+}
