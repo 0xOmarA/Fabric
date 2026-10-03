@@ -17,6 +17,16 @@ Everything here is derived from `docs/REQUIREMENTS.md`,
 tuwunel's source and the experiments of section 0. Element and its SDKs appear
 only as evidence of what failed.
 
+Round-two revision (2026-10-03): the breaks of `attacks/round2/` assigned to
+data-core are fixed in place (decisions in
+`attacks/round2/RESOLUTION-data-core.md`). The main changes: stream batches
+always land in `main` (7.3), a quarantined room delta becomes a gap (6.9),
+oversized room deltas apply in bounded state parts (6.4), unknown senders are
+resolved on demand (9.3), search orders by message time and scopes by room
+inside FTS5 (14), eviction leaves no unbounded residue (16), unknown command
+kinds wait in the inbox (5.6), and frozen request bytes are never rewritten
+(12.7).
+
 Contents
 
 0. Facts verified for this document
@@ -72,6 +82,10 @@ means `.tools/src/tuwunel` at v1.9.3.
 | D18 | `BLOB` keys of 8 big-endian bytes plus optional fraction bytes sort as designed in a `STRICT, WITHOUT ROWID` table; a partial unique index rejects a second slot for one event; `CHECK ((kind = 1) = (ev IS NOT NULL))` rejects mismatched rows; `auto_vacuum=INCREMENTAL` and `journal_size_limit` apply at creation; the window query plan is `SEARCH ... USING PRIMARY KEY (seq=? AND k>?)`. | `schema.c` | The order-key and uniqueness design of 7.1 is enforced by the database. |
 | D19 | The spec allows `prev_batch` and `next_batch` of `/sync` as `from` and `to` of `/messages`, recommends closing a gap with `from=<since>&to=<prev_batch>`, and states that `/sync` orders by arrival while other APIs may order topologically, so clients de-duplicate by event ID. | `data/api/client-server/message_pagination.yaml`, `_index.md` Syncing | The merge algorithm of 7.3 never moves a stored event and de-duplicates by event ID. |
 | D20 | The most recent valid replacement is selected by `origin_server_ts`, then the lexicographically largest event ID (`event_replacements.md` 197-202). Edits are valid only with the same sender, type, no `state_key`, and an original that is not itself an edit. | spec source | Edit selection uses `origin_server_ts` as the spec mandates; it only ranks one sender's own edits (8.3). All uses of `origin_server_ts` in an ordering decision are listed under Law 14 (18.2). |
+| D21 | tuwunel serialises the `/sync` body in ruma's field order: `next_batch`, `rooms`, `presence`, `account_data`, `to_device`, `device_lists`, key counts; the room section precedes every head section. | round-two attack R3, ruma `sync_events/v3.rs` | The stream reader indexes the body before applying, so head sections apply first whatever the byte order (6.4, backbone 2.1). |
+| D22 | A room joined inside the sync window is not `incremental` for tuwunel (`calculate_state_changes`): its state is the complete state, and with lazy loading off every member event is kept. An incremental response with lazy loading off carries only `state_added(since, horizon)`: member events of timeline senders whose membership did not change are never sent. | round-two attack R4, `.tools/src/tuwunel/src/api/client/sync/v3.rs` 1262-1300, 2207-2340 | A join can deliver tens of thousands of member events in one room delta (bounded state parts, 6.4); senders of never-complete rooms are resolved on demand (9.3). |
+| D23 | On a contentless `detail=none` FTS5 table, `bm25()` returns 0.0 for every row; a room-scoped query driven by account-wide candidates in `rowid DESC` order probes `search_doc` once per candidate (240,000 probes, 67 ms warm at 400,000 rows), while the same query account-wide with `LIMIT 30` takes 0.2 ms. | round-two attack R1, R2, `.tools/experiments/attack-perf-r2/scoped.py` | Search has no relevance order; the room is a blind token inside the FTS5 match, and the FTS5 rowid is a time-ordered document key (14.3, 14.5). |
+| D24 | Spec deduction (`sync.yaml` `state`, `state_after`): state in a sync response is "updates between `since` and the timeline", or all state when `since` is absent or `full_state` is set. A state block that contains the room's `m.room.create` event is therefore complete: either the server sent full state, or the room was created after `since`, in which case every state event of the room happened after `since` and is in the block. | spec source | A join whose state block carries `m.room.create` needs no `GET /state` refresh (9.1). |
 
 ---
 
@@ -146,7 +160,7 @@ changed afterwards, and checked by a store probe test.
 | Setting | Writer connection | Reader connections | Why |
 |---------|-------------------|--------------------|-----|
 | `journal_mode` | `WAL` | `WAL` | Readers in any process see a consistent snapshot while the owner writes (backbone F5). |
-| `synchronous`, `fullfsync`, `checkpoint_fullfsync` | by the file's `StoreDurability` (backbone 2.4): account store, inbox, registry `FULL`, `1`, `1`; poster, `agent.sqlite`, `ui.sqlite` `NORMAL`, `0`, `0` | n/a | Power-safe where a power cut could lose crypto state, acknowledged data or commands; crash-safe elsewhere (F3, F4, attack P7). |
+| `synchronous`, `fullfsync`, `checkpoint_fullfsync` | by the file's `StoreDurability` (backbone 2.4): account store, inbox, registry `FULL`, `1`, `1`; poster, `agent.sqlite`, `ui.sqlite` `NORMAL`, `0`, `1` | n/a | Power-safe where a power cut could lose crypto state, acknowledged data or commands; crash-safe elsewhere (F3, F4, attack P7). `checkpoint_fullfsync` stays `1` everywhere: on macOS a checkpoint flushed with plain `fsync()` can be overtaken by the WAL restart and tear the b-tree on power loss, so a crash-safe file may lose its last commits but is never corrupted; the cost is one full flush per checkpoint, not per commit (attack R2-INTEGRITY-05). A file that is corrupt anyway follows its `CorruptionPolicy` (backbone 2.4, 5.2). |
 | `busy_timeout` | 5,000 ms (writer); 0 ms on the compaction job's separate checkpoint connection | 1,000 ms | A fenced writer never meets another writer; `busy` on its `BEGIN IMMEDIATE` is a fault signal; a busy checkpoint is `checkpointDeferred` (backbone 5.2). |
 | `foreign_keys` | `OFF` | `OFF` | Referential integrity is a property of the write API and the projection audit (A9); per-row FK checks cost 10 to 30% on ingest and turn server duplicates into aborts. |
 | `query_only` | `0` | `1` | Readers cannot write (F5). |
@@ -283,7 +297,8 @@ Rules:
 | Only the owner migrates | Migrations run through a `FencedWriter`, so they require a consumed `OwnershipLease` (backbone 3.2). The agent of an older build fails acquisition with `schemaTooNew`. |
 | One step per transaction | `BEGIN IMMEDIATE`, fence check, step statements, `UPDATE schema_module SET version = from + 1`, `COMMIT`. A kill between steps resumes at the next step; a step is idempotent because its version check is inside its transaction. |
 | Known versions only | A module version above `currentVersion` or `min_reader_build` above this build makes the module read-only for this build (backbone 3.8). A version below the first step this build knows (a store from a build older than the oldest supported) is `schemaTooOld`, shown as "update path unavailable" with key export; never wiped. |
-| Data transforms after the first frame | `MigrationFollowUp.dataJob` jobs are deferred jobs (FabricWork) with a progress row in `migration_job(job_id, cursor BLOB, processed, total)`. Until a job finishes, repositories that depend on it report `DataMigrationState.inProgress(fraction)` and serve what exists. |
+| Data transforms after the first frame | `MigrationFollowUp.dataJob` jobs are deferred jobs (FabricWork) with a progress row in `migration_job(job_id, cursor BLOB, processed, total)`. They are `anyOwner` (one policy, attack R2-INTEGRITY-14): an account that only the agent serves for weeks must not run new code on half-migrated data indefinitely, and a chunk is bounded (50 ms, the agent's cache sizes of 2.1), so the agent's footprint budget holds. Each `DataMigrationJobID` declares a `DataJobReadiness` (below). Until a job finishes, repositories that depend on it report `DataMigrationState.inProgress(fraction)` and serve what exists. |
+| Readiness of consumers during a data job | `DataJobReadiness.consumersCorrectMeanwhile`: every reader of the affected rows decodes both the old and the new representation, so its results are correct at every chunk boundary; the only value allowed for a job whose rows the notification path reads (ledger inputs, `PushContextSource`, `LedgerReadModel`, `ReadPosition`, counts). `DataJobReadiness.consumersWait(Set<RepositoryArea>)`: the listed repositories report `inProgress` and are not on the notification path. A test drives the ledger suite at every chunk boundary of each released data job's fixture (`notificationPathCorrectAtEveryMigrationChunk`). |
 | Readers of an older schema | The app opens readers immediately. If any module is older than the build (an update just happened), repositories wait for the owner's schema steps (bounded by 100 ms per step, typically one step) and the startup state reports `migrating(step:of:)`; data jobs never block the first frame. |
 | Fixtures | `Tests/FabricStoreTests/Fixtures/<module>-v<n>.sqlite` exists for every released version of every module; CI migrates each to head, runs the projection audit and compares sampled content (C7, C24). |
 | Standard SQL | Every statement is prepared under DQS-off and defensive mode by `StatementPlanTests` (C7). |
@@ -337,9 +352,10 @@ CREATE TABLE migration_job (
 ) STRICT, WITHOUT ROWID;
 ```
 
-`quarantine` (backbone 3.2) gets an index `quarantine_scope (scope)` and a cap:
-at most 1,000 rows per account; the oldest rows of rooms already repaired are
-deleted first (16).
+`quarantine` and `quarantine_item` (backbone 3.2) are keyed by scope: one
+`quarantine` row per quarantined room and one `quarantine_item` per key (6.9),
+so they are bounded by the room's keys however often it faults; no cap deletes
+rows of a room that has not been repaired (attack R2-INTEGRITY-02).
 
 ### 3.2 Module `sync` (FabricSync): position, rooms, state, membership
 
@@ -361,7 +377,8 @@ CREATE TABLE room_meta (
   live_state             INTEGER NOT NULL,  -- LiveState: 1 sealed, 2 continuous
   live_epoch             INTEGER,           -- ContinuityEpoch; present iff continuous
   state_coverage         INTEGER NOT NULL,  -- StateCoverage: 1 summaryTypes, 2 full, 3 stale
-  state_stale_reason     INTEGER,           -- StaleReason: 1 epochChanged, 2 continuityLost, 3 repairing; present iff stale
+  state_stale_reason     INTEGER,           -- StaleReason: 1 epochChanged, 2 continuityLost, 3 repairing, 4 applyingParts (6.4);
+                                            --   present iff stale
   state_coverage_commit  INTEGER NOT NULL,
   member_coverage        INTEGER NOT NULL,  -- MemberCoverage: 1 partial, 2 complete
   member_coverage_commit INTEGER NOT NULL,  -- commit that established the current value
@@ -504,7 +521,7 @@ CREATE TABLE timeline_gap (
   backward_token  TEXT,                   -- PaginationToken for dir=b from the newer side; present iff known
   forward_token   TEXT,                   -- token for dir=f from the older side (a since/next_batch or end); present iff known
   cause           INTEGER NOT NULL,       -- GapCause: 1 limitedSync, 2 continuityLoss, 3 membershipEpoch, 4 bootstrap,
-                                          --   5 islandEdge, 6 eviction, 7 roomTop, 8 suspectedSkip
+                                          --   5 islandEdge, 6 eviction, 7 roomTop, 8 suspectedSkip, 9 quarantined
   fill            INTEGER NOT NULL,       -- GapFill: 1 idle, 2 retrying, 3 unavailable
   attempts        INTEGER NOT NULL,
   last_failure    TEXT,                   -- FailureClass case name; present iff a fill failed
@@ -661,6 +678,15 @@ CREATE TABLE event_fetch (               -- by-ID loader cache, including negati
   outcome     INTEGER NOT NULL,           -- FetchOutcome: 1 stored, 2 notFound, 3 forbidden, 4 failing
   attempts    INTEGER NOT NULL,
   PRIMARY KEY (room_nid, event_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE sender_lookup (             -- senders of placed events whose member event the store lacks (9.3)
+  room_nid    INTEGER NOT NULL,
+  user_nid    INTEGER NOT NULL,
+  outcome     INTEGER NOT NULL,           -- SenderLookupOutcome: 1 pending, 2 resolved, 3 notMember, 4 failing
+  attempts    INTEGER NOT NULL,
+  queued_commit INTEGER NOT NULL,
+  PRIMARY KEY (room_nid, user_nid)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE space_hierarchy_cache (     -- /hierarchy pages for unjoined intermediate spaces (9.6)
@@ -832,17 +858,18 @@ enum in the repository layer (22.10).
 
 ```sql
 CREATE TABLE search_doc (
-  event_nid       INTEGER PRIMARY KEY,
+  doc_id          INTEGER PRIMARY KEY,    -- SearchDocKey (14.3): clamped origin_server_ts in ms << 16 | tie counter;
+                                          --   message-time order, equal to search_fts.rowid
+  event_nid       INTEGER NOT NULL UNIQUE,
   room_nid        INTEGER NOT NULL,
   content_version BLOB    NOT NULL,       -- event_effective.content_version indexed
-  text            BLOB    NOT NULL,       -- sealed effective plain text (post-filter and snippets, 14.5)
-  order_hint      INTEGER NOT NULL        -- first_commit of the original event (recency ordering of results)
+  text            BLOB    NOT NULL        -- sealed effective plain text (post-filter and snippets, 14.5)
 ) STRICT;
-CREATE INDEX search_doc_room ON search_doc (room_nid, order_hint);
+CREATE INDEX search_doc_room ON search_doc (room_nid, doc_id);
 
 CREATE VIRTUAL TABLE search_fts USING fts5(
   tokens, content='', contentless_delete=1, detail=none, tokenize='ascii'
-);                                        -- rowid = event_nid; blind tokens (14.3)
+);                                        -- rowid = search_doc.doc_id; blind tokens including one room token (14.3)
 
 CREATE TABLE search_pending (
   event_nid   INTEGER PRIMARY KEY,
@@ -1049,9 +1076,9 @@ package enum JobOutcome: Sendable, Equatable {
 | `searchVerification` (14.8) | `appOnly`, app idle 5 minutes | 6 | cursor | weekly |
 | `recount` (4.2) | `anyOwner` | 2 | `job_mark` | marks |
 | `gapPrefetch` (7.4, rooms with unread activity) | `appOnly` | 2 | `job_mark` | marks; stops per room once 1,000 counted events lie after the gap or the gap closes, and skips gaps with an open `sync.notificationGapFill` (attack P4) |
-| `compaction` (16) | `anyOwner` | 5 | none (scans by cursor) | every 20,000 commits or when the store exceeds its budget; never on a timer (backbone 9.1 agent idle rule) |
+| `compaction` (16) | `anyOwner` | 5 | none (scans by cursor) | every 20,000 commits, or when the store exceeds its budget and has grown by at least 5% since the last compaction that could not bring it under budget (16, attack R2-PERFORMANCE-07); never on a timer (backbone 9.1 agent idle rule) |
 | `projectionAudit` (4.1) | `appOnly`, app idle 5 minutes | 6 | cursor | one room per hour while the app runs |
-| data migrations (2.6) | `anyOwner` | 1 | `migration_job` | marks |
+| data migrations (2.6) | `anyOwner`, chunks under 50 ms with the agent's memory caps | 1 | `migration_job` | marks; each job declares its `DataJobReadiness` (2.6) |
 
 Priority across all writes: sync segment transaction, then command import,
 then intent local steps and recordings, then job chunks by job priority. A job
@@ -1071,9 +1098,15 @@ value (11.5). Every command carries `CommandOrigin` (`.ui`,
 `.notificationResponse(NotificationIdentifier)`, `.internal`), kept on the
 intent payload; when an intent with `.notificationResponse` parks or fails,
 the recording transaction marks `outgoing` at the room so PN's ledger raises
-its `responseNotSent` alert (PN 1.7.3). Unknown command kinds (written by a
-newer build of the other process) become intents parked `unknownKind`,
-rendered as "needs update".
+its `responseNotSent` alert (PN 1.7.3).
+
+Version skew (attacks R2-INTEGRITY-08, R2-INTEGRITY-11):
+
+| Case | Rule |
+|------|------|
+| A command kind or payload version this build does not know (written by a newer build of the other role) | Not imported: the row stays in the inbox with no tombstone and no intent; the importer stops that row's lane at it, so later rows of the lane keep their order behind it; other lanes and independent commands continue (backbone 4.2). The newer owner imports it in order. The echo shows "waiting" from the inbox row. Nothing is parked, so nothing needs unparking after an update. |
+| Intent rows of a kind this build does not know | Never run or written by this build; a serial lane whose head is such a row waits in this build only. |
+| A command written by an older build | Always accepted and imported: the inbox pins `min_writer_build` at 0 (backbone 3.8), each row carries `kind` and payload version, and every build keeps decoders for every kind and version written by builds it can still meet. `CommandFixtureTests` decode a fixture of every released kind and version. So a notification reply typed into an old agent process is in the power-safe inbox immediately, under its `command_id`, and the tombstone makes its import exactly once; there is no side table and no second import path. |
 
 ---
 ## 6. Sync engine
@@ -1132,7 +1165,11 @@ change the digest. Incremental requests never lazy-load members (backbone 2.6):
 with `state_after` (or legacy `state`) and lazy loading off, the spec requires
 every membership change between `since` and the end of the timeline in the
 delta, also when the timeline is limited, so member coverage survives gaps
-(6.7, attack P10); only the skeleton and bootstrap chunks lazy-load.
+(6.7, attack P10); only the skeleton and bootstrap chunks lazy-load. The
+price is designed for: a join can deliver a complete member list in one room
+delta (D22), applied in state parts (6.4); and a room whose member list was
+never complete never receives the unchanged member events of its senders, so
+those are resolved on demand (9.3, attack R2-PERFORMANCE-02).
 
 ### 6.3 The engine
 
@@ -1206,8 +1243,8 @@ Loop, one iteration:
 |------|--------|-------|
 | 1 | Read `sync_position` in a reader snapshot. | Never cached across commits (backbone 2.6). |
 | 2 | Build `SyncRequest`: `since` (absent in `awaitingSkeleton`), filter (skeleton kind or live for the role), `use_state_after=true`, `timeout` = 30,000 ms (0 for the first request after acquisition, wake or connectivity regain, and for the skeleton), `set_presence` = `online` (app, unless the user chose otherwise) or `offline` (agent: the agent never makes the user appear online), `issuedAtCommit`. | |
-| 3 | Issue on the coordinator's sync lane (ES 1.2.1): `timeout > 0` uses `TimeoutProfile.longPoll` (first byte within `timeout` + 15 s); `timeout = 0` and the skeleton use `TimeoutProfile.computed(attempt:)` (first byte within 120 s, doubling per consecutive first-byte timeout of this request kind up to 15 minutes, reset by any success), because tuwunel computes the whole response before its first byte (backbone F21); after the first byte, idle 60 s, no total deadline while bytes flow. The body spills to `staging/` above 4 MiB. | C52, C82, attack P1 |
-| 4 | Compute the `ObservationWindow` (backbone 2.3): `continuous(span)` when the previous response that produced `since` was received by this engine instance (span = this receipt − that receipt on `ContinuousClock`), else `unobserved`. Stream-parse, normalise and prepare per segment (6.4). | attacks IC-03, B4, P14 |
+| 3 | Issue on the coordinator's sync lane (ES 1.2.1): `timeout > 0` uses `TimeoutProfile.longPoll` (first byte within `timeout` + 15 s); `timeout = 0` and the skeleton use `TimeoutProfile.computed(attempt:)` (first byte within 120 s, doubling per consecutive first-byte timeout of this request kind up to 15 minutes, reset by any success), because tuwunel computes the whole response before its first byte (backbone F21); after the first byte, idle 60 s, no total deadline while bytes flow. A long poll whose first byte did not arrive within its deadline is not repeated as a long poll: the next request from the same `since` is `timeout = 0` with the computed profile and the escalated attempt, because the server is computing something large (a join of a huge room, D22), not idling (attack R2-PERFORMANCE-01). The body spills to `staging/spill/sync.json` above 4 MiB (backbone 2.1). | C52, C82, attack P1 |
+| 4 | Compute the `ObservationWindow` (backbone 2.3): `continuous(span)` when the previous response that produced `since` was received by this engine instance (span = this receipt − that receipt on `ContinuousClock`), else `unobserved`. Index the body (pass 1: byte ranges of every top-level section, every room and each room's state array, D21), then parse, normalise and prepare per segment and per state part (6.4), head sections first. | attacks IC-03, B4, P14, R2-PERFORMANCE-10 |
 | 5 | For each segment in order: `FencedWriter.write(.syncBatch(trace, kind, segment))` with the order of backbone 2.2 and 6.4; `positionMoved` drops the response and re-reads. Between segments the engine checks for a yield request and stops there if asked (the next owner re-requests from the same `since`). | attack P3 |
 | 6 | Non-advancing guard: if `next_batch == since`, the response carried no data and it returned in under 1 s although `timeout > 0`, count it; from the third consecutive one, back off 1 s doubling to 60 s; reset when the position advances or a poll actually waits. | sync report mode 8, C75 |
 | 7 | Report liveness to the supervisor (PN) after each committed segment and each completed request; the coordinator reports received response bytes for the request's trace as they arrive (backbone 6.4), so a slow download counts as progress. | backbone 6.4, attack P2 |
@@ -1318,8 +1355,9 @@ Commit order per segment (refines backbone 2.2):
 | 1 | Fence check; stored position equals `since` (every segment) | |
 | 2-3 | Head segment(s) only: `CryptoIngest.applyToDevice` (at most 500 events per segment), `applyKeyMetadata` (EI) | Re-delivery after an interrupted response is filtered by `olm_seen`. |
 | 4 | Head segment only: global account data, push rules first | Decoded per type: `m.push_rules`, `m.direct` (to `direct_entry`), `m.ignored_user_list` (to `ignored_user`), `m.invite_permission_config`, `m.recent_emoji`, image-pack rooms, unknown types raw. |
-| 5 | Room segments: rooms, each in `txn.isolated(.room(id))`, a room never split across segments | (a) own membership transition (9.1); (b) state per 6.6; (c) timeline merge per 7.3, with redactions applied after the events of the same batch and pending redactions applied to targets arriving later; (d) receipts (11.1); (e) room account data; (f) hints; (g) `CryptoIngest.applyMembershipChanges` and `decryptRoomEvents` (EI) with prepared results, re-looking-up any session the snapshot did not find; (h) the room's perEvent and perRoom projections (4.1) |
-| 6 | Cross-room projections of this segment's rooms | The ledger (PN) sees each room's whole reduced delta (Law 7); batch-wide limits live in `notify_batch` across segments (PN 1.7.4). |
+| 5 | Room segments: rooms, each in `txn.isolated(.room(id))`; a room's final part is never split across segments | (a) own membership transition (9.1); (b) state per 6.6; (c) timeline merge per 7.3, with redactions applied after the events of the same batch and pending redactions applied to targets arriving later; (d) receipts (11.1); (e) room account data; (f) hints; (g) `CryptoIngest.applyMembershipChanges` and `decryptRoomEvents` (EI) with prepared results, re-looking-up any session the snapshot did not find; (h) the room's perEvent and perRoom projections (4.1) |
+| 5a | State parts of an oversized room (backbone 2.1), each its own transaction before the segment holding the room's final part | A room whose delta exceeds `SegmentBudget` is split by the normaliser: state parts of at most 2,000 state events (and other users' receipts in groups of 2,000), streamed from the room's indexed state array; the own member event, the timeline, own receipts, redactions, room account data and the remaining state form the final part. The first state part sets `state_coverage = stale(applyingParts)` and `member_coverage = partial(.partialData)` for the room; the final part sets the values the delta proves (6.7). Upserts by key make a re-applied part harmless. People-index rows of members are `SearchIndex` marks, not inline work; `member_display` collisions are recomputed per part for the changed names only. Each part is under 50 ms (17). |
+| 6 | Cross-room projections of this segment's rooms | The ledger (PN) sees each room's whole reduced delta (Law 7). Decisions that need the whole response (catch-up ranking, cap, sound) are taken in the position-advancing segment over durable pending candidates (backbone 2.2, PN 1.7.4); no row is keyed by the response. |
 | 7 | Final segment: new position (and `initialized` for a new store's skeleton, 22.5); every segment: `commit_seq + 1`, `COMMIT` | |
 
 ### 6.5 Bootstrap of a new stream
@@ -1335,11 +1373,13 @@ App (owner)                                     Server
  │ write(.syncBatch): position = T0, phase = streaming, rooms seeded with state_coverage = summaryTypes,
  │    bootstrap_plan rows (priority = activity rank), lifecycle -> initialized (22.5)
  │ ── live stream continues from T0 in parallel ─────────────────────────────────────────────
- │ bootstrap job (appOnly): for the next 25 pending rooms by priority:
+ │ bootstrap job (appOnly): for the next pending rooms by priority, up to 25 rooms and 5,000 joined members by the
+ │    skeleton's m.joined_member_count hints (a larger room is a chunk of its own):
  │    /sync (no since, filter=snapshot(rooms))           ─▶   (acknowledges nothing, D1)
  │ ◀─ full state (lazy members), 20 latest events, receipts, room account data
- │ write(.job(bootstrap)): per room, snapshot apply with the stream-wins rule, timeline merge by overlap only,
- │    state_coverage = full, bootstrap_plan.state = done
+ │ write(.job(bootstrap)) per segment and state part (same applier and SegmentBudget as sync, 6.4): per room,
+ │    snapshot apply with the stream-wins rule, timeline merge by overlap only, state_coverage = full,
+ │    bootstrap_plan.state = done in the room's final part
  │ ... until no pending rows
 ```
 
@@ -1350,7 +1390,7 @@ Rules:
 | Only `since` acknowledges | Chunk requests carry no `since`; their `next_batch` is discarded; their to-device, device-list and global account-data sections are ignored (D1). The live stream alone advances the position. | C19, C55 |
 | Stream wins per key | A chunk records the store `commit_seq` when its request was issued (`issuedAt`). At apply, a state key whose `room_state.written_commit > issuedAt` and `source = streamDelta` keeps its value: the stream's value is at least as new, and any later change reaches the stream anyway. Other keys take the snapshot value; non-member keys absent from a complete snapshot are deleted (they no longer exist at the snapshot's time and the stream has not written them since). | C85, C49 |
 | Timeline by overlap only | Chunk timeline events are merged only if they overlap events already in the room's main sequence (7.3 closure by overlap); otherwise they are dropped: events after T0 arrive through the stream and events before the skeleton's latest event are reachable by pagination from the gap the skeleton recorded. | C21, C45 |
-| Resumable | Each chunk is one transaction with its plan rows; a kill re-runs at most the chunk in flight (`inFlight` rows reset to `pending` on job start). | C82, STARTUP-01 |
+| Resumable and bounded | A chunk's response is applied with the sync applier's segments and state parts (6.4, backbone 2.1), each a transaction under the job budget, with a room's plan row set `done` in its final part; a kill re-runs at most the parts in flight (`inFlight` rows reset to `pending` on job start; re-applied parts are upserts). Chunks are sized by members as well as rooms, so a chunk of 5,000-member encrypted rooms (tuwunel sends every member of an encrypted room, D6) is never one transaction (attack R2-PERFORMANCE-01). | C82, STARTUP-01 |
 | Notifies exactly what the stream would have | Chunks merge timeline events by overlap only, so a chunk places only events newer than the skeleton's latest event, which are after the room's notification horizon (PN 1.7.3). An event that reached the server after `T0` and that a chunk places before the long poll delivers it is evaluated in the chunk's transaction, by age; the stream's later delivery finds it placed and evaluates nothing. Either order yields exactly one candidate (attack IC-01). | notify-once |
 | Agent continues without it | The store is `initialized` after the skeleton commit; the agent can own and stream; rooms at `summaryTypes` coverage are complete for everything the agent needs (summary state types, own membership, push context: power levels, member counts from hints, own member event). Bootstrap resumes on the app's next ownership. | REQUIREMENTS notifications |
 | Encrypted sends wait for coverage | `RoomFactsSource.memberCompleteness` is `partial(.notYetLoaded)` until the room's membership is complete (9.3); a send triggers the member fetch rather than waiting for the job. | C17, C35 |
@@ -1371,7 +1411,9 @@ apply(RoomStateUpdate, timeline, txn):
       for each state event e in block (decoded per item; malformed still has type and state_key or is skipped):
           writeKey(type, stateKey, e, source: scope == .complete ? .snapshot : .streamDelta)
       if scope == .complete(types):
-          delete non-member keys of `types` not in block (subject to the stream-wins rule for chunk snapshots)
+          delete non-member keys of `types` not in block (subject to the stream-wins rule for chunk snapshots);
+          for a room applied in state parts (6.4) this runs in the final part only and deletes the non-member keys
+          of `types` whose written_commit precedes the room's first part, so no key set is held in memory
       timeline state events: stored as events only
   case .beforeThenTimeline(block, scope):
       apply block as above
@@ -1396,8 +1438,8 @@ writeKey(type, key, e, source):
 
 | Value | Becomes `complete`/`full` when | Becomes `partial`/`stale` when |
 |-------|--------------------------------|--------------------------------|
-| `state_coverage` | A complete snapshot for all types lands: bootstrap chunk, repair, or the state refresh that follows a join (9.1); all use `GET /state` or a room-filtered initial sync. | Membership epoch change (rejoin after leave: `stale(epochChanged)` until the join's state is complete), continuity loss (`stale(continuityLost)`), repair start. |
-| `member_coverage` | A complete member list for the room is committed: `GET /members?at=<position>` (D12), `GET /state`, or a snapshot without lazy loading (tuwunel encrypted rooms, D6, are recognised only through the response actually containing all members, which Fabric cannot verify, so it does not count). Once complete, incremental deltas keep it complete across limited timelines, because incremental requests never lazy-load members (6.2). | A membership epoch change, continuity loss, a delta answered with lazy-loaded members (only skeleton and bootstrap responses are requested so), or the `memberCountMismatch` anomaly (6.9). A non-contiguous batch alone no longer makes it partial (attack P10). |
+| `state_coverage` | A complete snapshot for all types lands: bootstrap chunk, repair, the state refresh that follows a join (9.1), or a join's own state block when it carries `m.room.create` (D24); all except the last use `GET /state` or a room-filtered initial sync. | Membership epoch change (rejoin after leave: `stale(epochChanged)` until the join's state is complete), continuity loss (`stale(continuityLost)`), repair start, the first state part of an oversized room (`stale(applyingParts)` until its final part). |
+| `member_coverage` | A complete member list for the room is committed: `GET /members?at=<position>` (D12), `GET /state`, a join's state block that carries `m.room.create` (D24; incremental requests never lazy-load, so its member events are complete), or a snapshot without lazy loading (tuwunel encrypted rooms, D6, are recognised only through the response actually containing all members, which Fabric cannot verify, so it does not count). Once complete, incremental deltas keep it complete across limited timelines, because incremental requests never lazy-load members (6.2). A room that stays partial gets its senders resolved on demand (9.3). | A membership epoch change, continuity loss, a delta answered with lazy-loaded members (only skeleton and bootstrap responses are requested so), the first state part of an oversized room (until its final part), or the `memberCountMismatch` anomaly (6.9). A non-contiguous batch alone no longer makes it partial (attack P10). |
 
 The member fetch uses `at` = the stored position token when the request is
 issued; the apply checks that `room_meta.live_gap_seq` and `room_epoch` are
@@ -1413,6 +1455,8 @@ express which rooms' live ends are continuous with the stream.
 |-------|--------|
 | A batch appends to a room's main sequence with a contiguity proof (7.3) | `live_state = continuous`, `live_epoch = continuity_epoch`. |
 | A batch for a room is not proven contiguous | Gap recorded, `live_gap_seq + 1`; `live_epoch` set to the current epoch after the append. |
+| A batch splices an island that extends past the batch's newest event (7.3) | `live_state = sealed` (the live end is a gap) until a later batch overlaps the island's newest events. |
+| A room's delta is quarantined (6.9) | `live_state = sealed` behind the quarantine gap, so the next batch is never `streamContinuous`. |
 | Own membership leaves joined | `live_state = sealed`. |
 | Continuity loss | Global, below. |
 
@@ -1442,8 +1486,33 @@ joined rooms in the app (their coverage is `stale`).
 
 ### 6.9 Fault isolation, anomalies and per-room repair
 
-Isolation units are backbone 2.7's. DC adds anomaly detection and the repair
-procedure.
+Isolation units are backbone 2.7's. DC adds the quarantine write, anomaly
+detection and the repair procedure.
+
+Quarantine (attacks B14, R2-INTEGRITY-02). When a room's savepoint rolls back
+during a sync segment, the outer transaction treats the room's delta as a
+batch whose timeline was not delivered, using the same live-end gap write as a
+limited batch (7.3) and nothing else:
+
+| Write | Detail |
+|-------|--------|
+| Seal and gap | `live_state = sealed`, `live_gap_seq + 1`, and a gap item after `main`'s last item with `cause = quarantined`, `backward_token` = the batch's `prev_batch` (or the response's `next_batch` when absent, a valid `from` for `dir=b`, D19), `forward_token` = the request's `since` when the live end was continuous; it coalesces with a gap already at the live end (7.3). Marks `timeline` at the room, so PN's ledger records the gap after the horizon and creates its notification gap fill in this transaction (PN 1.7.4 step 11). |
+| `quarantine` | Upsert the room's row: `deltas + 1`, `last_commit`; `first_raw` and `failure` only for the first delta since the last repair. |
+| `quarantine_item` | Upsert the latest value per key of what the server does not send again: `ownReceipt:<type>:<thread>`, `accountData:<type>`, `stripped` (invite or knock state). Other users' receipts, typing and state are not kept: presentation refreshes the first from later traffic, and repair takes state from `GET /state`. |
+| Health and repair | `room_health = degraded(quarantined)`; enqueue `sync.repairRoom` (idempotency key `repair:<room>` makes it once); PN's `quarantinedActivity` alert. |
+
+Why this is enough: the next batch for the room cannot be `streamContinuous`
+(the live end is sealed), so it is appended after the gap and never shown as
+contiguous with the events before it; the quarantined events stay on the
+server and are placed by the gap's normal fill (the ledger's notification gap
+fill, a visible-gap page, the unread prefetch) at their true position in
+server order, with receipts resolved in the same transaction, so events read
+on another device are suppressed and unread ones become candidates exactly
+once by first placement (PN 1.7.3). If the fault is deterministic for those
+events, the gap fill fails as a `localFault` and the gap stays visible as a
+gap, with the alert and `degraded` health; nothing is ever shown in the wrong
+order. A room that faults on every batch keeps one `quarantine` row and a few
+`quarantine_item` rows; consecutive quarantine gaps coalesce into one.
 
 | Anomaly (`RoomAnomaly`) | Detected by | When |
 |-------------------------|-------------|------|
@@ -1462,12 +1531,12 @@ idempotency key `repair:<room>`):
 | Step | Placement | Action |
 |------|-----------|--------|
 | `capture` | local | Record `room_epoch`, mark `room_health.state = repairing`. |
-| `fetchState` | remote, `readBack` n/a, idempotent read | `GET /rooms/{roomId}/state`, the body spilled to `staging/` when large. |
+| `fetchState` | remote, `readBack` n/a, idempotent read | `GET /rooms/{roomId}/state`, the body spilled to `staging/spill/<intent id>.json` when large (one fixed name per intent, overwritten by a retry, backbone 2.1). |
 | `fetchLatest` | remote, idempotent read | `GET /rooms/{roomId}/messages?dir=b&limit=30` (no `from`: latest), with `lazy_load_members` off. |
 | `applyState` (repeated) | local, chunks | Check `room_epoch` unchanged (else `discardedStale` and restart at `capture`); upsert at most 2,000 state keys per transaction from the snapshot with the stream-wins rule, a cursor in the payload; people-index rows become `SearchIndex` marks, not inline work; the last chunk deletes non-member keys absent from the snapshot, sets member coverage complete and state coverage full. A 20,000-member room is ten transactions of under 50 ms, never one (attack P6). |
-| `applyTimeline` | local | Re-ingest the room's `quarantine` rows through the normal merge in their original order, then merge the 30 latest events at the main sequence's end with closure by overlap (7.3), otherwise a gap. Every event these place after the room's notification horizon is evaluated by PN's ledger by age (attacks IC-01, B14); a gap after the horizon gets the notification gap fill. Delete the quarantine rows. |
+| `applyTimeline` | local | Replay the room's `quarantine_item` rows through the normal paths (own receipts by the never-decreasing rule of 11.1, room account data, stripped state), then merge the 30 latest events at `MergeSite.liveEnd` with evidence `none` (7.3: closure by overlap, islands holding them spliced into `main`, otherwise a live-end gap). Quarantined timeline events are not re-ingested from raw bytes: they come back through the quarantine gap's fill in server order (above). Every event placed after the room's notification horizon is evaluated by PN's ledger by age (attacks IC-01, B14, R2-INTEGRITY-02); a gap after the horizon gets the notification gap fill. |
 | `rebuild` (repeated) | local, chunks | `projection.rebuild(.room(id))` for every DC projection and PN's ledger derived layer, chunked under 50 ms with the epoch check; delete the `room_health` row. |
-| `verify` | local | Re-run detectors; a second consecutive repair with the same anomaly keeps `degraded` visible and stops automatic repair for that room (no repair loop), offering the manual action; PN's `quarantinedActivity` alert stays shown for that room meanwhile, so the room is never silently mute. |
+| `verify` | local | Re-run detectors; when none fires, delete the room's `quarantine` and `quarantine_item` rows (their values were replayed by `applyTimeline`). A second consecutive repair with the same anomaly keeps `degraded` visible and stops automatic repair for that room (no repair loop), offering the manual action; its quarantine rows stay (bounded by keys) until a repair verifies; PN's `quarantinedActivity` alert stays presentable for that room meanwhile (PN 1.7.3), so the room is never silently mute. A room quarantined again after a successful repair starts a new quarantine row and enqueues a new repair. |
 
 Repair never deletes events, receipts, outgoing rows or crypto state; it
 replaces derived server state from an authoritative snapshot and recomputes
@@ -1635,11 +1704,30 @@ Algorithm for batch B (oldest first) at a site:
    (for example `main` and an island), the island's items are re-keyed into
    `main` around the known anchor (O(island)), the island's facing gap is
    deleted and the island sequence removed.
+
+   **The live end is always an anchor** (attack R2-INTEGRITY-01). At
+   `MergeSite.liveEnd` B is the newest contiguous run of the room's timeline
+   as of the response (sync timelines are the most recent events, in order),
+   so B always ends in `main`. When B contains `main`'s newest event, the rule
+   above already applies. Otherwise every island holding a known event of B is
+   spliced into `main` before step 2 runs: its items, oldest first and with its
+   own facing gaps, are re-keyed after `main`'s last item, and the island
+   sequence is removed. Its older facing gap becomes the live-end gap of step
+   4 (below), and its newer facing gap is deleted when B's newest event is the
+   island's newest event, because nothing exists after the live end; island
+   events newer than B's newest event (fetched after the response was built)
+   keep the newer gap after them, and the live end stays `sealed` until the
+   next batch overlaps them. Then all of B's known events are in `main`, step
+   2 places B's unknown runs next to them, and every event spliced or placed
+   here is a first placement in `main`, evaluated once by PN's ledger (PN
+   1.7.3). No sync batch, repair `fetchLatest` page or skeleton event can
+   therefore end up in an island, and `main` can never show the events before
+   and after such a batch as contiguous.
 4. **Close or keep the gap.**
 
 | Site | The gap (or live-end continuity) is closed when | Otherwise |
 |------|-------------------------------------------------|-----------|
-| `liveEnd` | `evidence == .streamContinuous`, or B contains the current last event of `main` | Insert a gap before B's first placed event with `backward_token = prevBatch`, `forward_token = since` if the room was continuous else absent, `cause = limitedSync` (or `suspectedSkip` when the flag was `notLimited` or `absent` but B held `requestedLimit` events); `live_gap_seq + 1`. If `prev_batch` is absent (the spec's "no earlier events are available") no gap is created: a `roomStart` boundary when B starts with `m.room.create`, else `visibilityLimit`, unless the room was continuous, in which case the gap gets only the forward token. |
+| `liveEnd` | `evidence == .streamContinuous`, or B contains the newest event `main` had before this batch; a gap left after that event (the trailing gap of a spliced island) is then deleted, since B reaches the live end | Insert a gap immediately after `main`'s previous last item (before B's first placed event, or before the oldest item of a spliced island) with `backward_token = prevBatch` (or, when an island was spliced, the island's own older backward token, which sits next to its oldest event), `forward_token = since` if the room was continuous else absent, `cause = limitedSync` (or `suspectedSkip` when the flag was `notLimited` or `absent` but B held `requestedLimit` events); `live_gap_seq + 1`. If `prev_batch` is absent (the spec's "no earlier events are available") no gap is created: a `roomStart` boundary when B starts with `m.room.create`, else `visibilityLimit`, unless the room was continuous, in which case the gap gets only the forward token. |
 | `gap(G, .backward)` | B contains any event of the run older than G (overlap), or `bound == .toBounded` and `end` is absent | G stays older than B's oldest placed event with `backward_token = end`; if `end` is absent without a `to` bound: `roomStart` boundary when no older run exists, `visibilityLimit` when one does |
 | `gap(G, .forward)` | B contains any event of the run newer than G, or `bound == .toBounded` and `end` is absent | G stays newer than B's newest placed event with `forward_token = end` |
 | `island` | B overlaps an existing sequence (then step 3) | New island with gaps on both sides: backward token = `start`, forward token = `end` of `/context` |
@@ -1648,6 +1736,14 @@ Algorithm for batch B (oldest first) at a site:
    `resolved_key` (11.1); thread replies are appended to their thread order
    (8.5).
 6. **Marks.** `timeline` at `.room(id)`; `.event` for placed events.
+
+Gaps never sit next to each other: a gap inserted beside an existing gap (a
+live-end gap after a quarantine gap or after a spliced island's older gap, an
+eviction gap beside an older one) merges into one row that keeps the older
+gap's `forward_token` and the newer gap's `backward_token` (the tokens nearest
+the known events on each side), the earlier `created_commit`, and the newer
+cause; PN's `notify_gap_work` of either row moves to the merged row in the
+same transaction (PN 1.7.7).
 
 Duplicates within B were removed by the normaliser; a known event inside B is
 not an error but evidence. The algorithm is the same for every source, so a
@@ -1663,6 +1759,9 @@ Worked cases (all property-tested against a reference model):
 | proxy rewrote `limited: true` to `false` on a 10-event batch with limit 10 | Treated as no evidence: gap `suspectedSkip` recorded (C21 test). |
 | sync contains only Fabric's own just-sent event after a gap | Own events are not in `main` until the server delivers them (12.6), so no false overlap: gap kept (C21 test). |
 | `/context` result overlapping nothing | Island with two gaps; later back-pagination from main reaching an island event merges them. |
+| main `[...,F]` continuous; island `[gap(s), E1..E10, I, J, K, gap(e)]` from a permalink opened while the sync was computing; sync limited with `[D1..D5, E1..K, L]` | The island is spliced after F; D1..D5 go before E1 and L after K: `[...,F, gap(s ⊕ since), D1..D5, E1..K, L]`; gap(e) is deleted (K's successor L is the live end); every event from D1 to L is a first placement in main and is evaluated once; the next batch `[M]` is appended after L (R2-INTEGRITY-01 system test). |
+| as above but the island also holds M after K (fetched after the response was built) | `[...,F, gap, D1..D5, E1..K, L, M, gap(e)]`, live end `sealed`; the next batch `[M, N]` overlaps M, deletes gap(e) and appends N. |
+| main `[...,P]` continuous; batch T1 for the room quarantined (6.9); T2 `[R1, R2]` not limited | T1: `[...,P, gap(q)]`, sealed. T2: evidence `none`, so `[...,P, gap(q ⊕ T2), R1, R2]`; the gap fill places T1's events between P and R1 in server order. |
 
 ### 7.4 Pagination controller
 
@@ -1972,9 +2071,14 @@ increments `membership_epoch` and `room_epoch`. Entering `joined` in an
 incremental batch (rooms seeded by a skeleton get `summaryTypes` coverage and
 the bootstrap job instead) seals the live end (`live_state = sealed`, so the join's batch is
 appended after a gap), sets `state_coverage = stale(epochChanged)` and member
-coverage partial; the join's state section then counts as a delta only, and a
-state refresh (`GET /state`, the repair procedure's `fetchState` + `apply`
-steps without `fetchLatest`) runs as intent `sync.refreshRoomState`. Leaving
+coverage partial. If the join's state block carries `m.room.create`, it is a
+complete snapshot (D24): applied with snapshot semantics (in state parts when
+large, 6.4), it sets `state_coverage = full` and member coverage complete in
+the join's final part, and no refresh runs, so a 40,000-member join is
+downloaded once, not twice (attack R2-PERFORMANCE-01). Otherwise the join's
+state section counts as a delta only, and a state refresh (`GET /state`, the
+repair procedure's `fetchState` + `apply` steps without `fetchLatest`) runs as
+intent `sync.refreshRoomState`. Leaving
 seals the live end. Previous-epoch events, receipts and the timeline remain
 (history the user saw); no previous-epoch derived value is read without being
 recomputed, because every derived value is a projection over the current rows
@@ -2002,7 +2106,8 @@ M12).
 | Encryption recipients need complete | EI's recipient computation calls `members(room)`; on `partial` the send intent runs `fetchMembers` (`GET /rooms/{roomId}/members?at=<stored token>`, D12) before its encrypt step (C17, C85). |
 | Display may be partial | Member lists show partial data with a "loading all members" state and fetch on open. |
 | One query, precomputed names | `MemberRepository.page(room:filter:range:)` is one SQL query over `room_member` joined with `member_display`; disambiguation is computed on write by `RoomSummary` for colliding names only (M13). |
-| Senders outside current state | Timeline rows resolve sender names from `room_member`, then `member_profile_seen` (D7), then the user ID. |
+| Senders outside current state | Timeline rows resolve sender names from `room_member`, then `member_profile_seen` (D7), then the user ID while a lookup is pending. |
+| Unknown senders are resolved (attack R2-PERFORMANCE-02) | In a room whose member coverage is partial, an incremental response never re-sends an unchanged member event (D22), so a sender who joined before the skeleton would stay a raw ID forever. The transaction that places an event whose sender has no `room_member` and no `member_profile_seen` row inserts `sender_lookup(room, user, pending)` (once per pair, `ON CONFLICT DO NOTHING`) and ensures one `sync.resolveSenders(room)` intent (idempotency key `senders:<room>`, lane `.independent`, profile `userVisible`, `userParking = .never`, any owner, the agent included). The intent fetches, for a room whose joined-count hint is at most 500, `GET /members?at=<stored token>` once (which makes the room's coverage complete, after which non-lazy deltas keep it complete, 6.7); for a larger room, `GET /rooms/{roomId}/state/m.room.member/{userId}` for each pending sender, at most 4 in flight per account. A found member event is current state: it is written to `room_state` and `room_member` with the stream-wins rule of 6.5 (a key the stream wrote after the request was issued keeps the stream's value), so `RoomSummary` recomputes `member_display` and every surface renders the name; 404 records `notMember` (the sender left; `member_profile_seen` from pagination may still name it). The lookup is O(new unknown senders), single flight per (room, user), and never repeated for a pair. `LedgerReadModel` reports a sender label as `Knowledge<SenderLabel>`: `.unknown(.partialData)` while its lookup is pending, so PN decides how a notification waits for or updates the name (PN 1.7.10). |
 
 ### 9.4 Encryption state
 
@@ -2351,6 +2456,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | set profile field | `sync.setProfileField` | `.independent` | `userVisible` | `readBack` |
 | repair room | `sync.repairRoom` (6.9) | `.independent` | `maintenance` | local |
 | (internal) refresh state after rejoin or unignore | `sync.refreshRoomState` (9.1) | `.independent` | `maintenance` | local (snapshot apply) |
+| (internal) resolve unknown senders of a partially loaded room | `sync.resolveSenders` (9.3) | `.independent` | `userVisible` | local (state apply with the stream-wins rule) |
 | (internal) carry settings to an upgraded room | `sync.migrateRoomSettings` (9.8) | `.independent` | `userVisible` | creates shared-document edits (13) |
 | (internal) notification gap fill | `sync.notificationGapFill` (7.4) | `.independent` | `mustSucceed` | local |
 | report, alias, directory visibility, upgrade room | `sync.roomAdmin` | `.independent` | `userVisible` | `response` |
@@ -2417,7 +2523,7 @@ the global "not sent" list (sending mode 6, R12).
 | `fetchMembers` | remote, idempotent read | `GET /rooms/{roomId}/members?at=<token>` (9.3). |
 | media steps | see 12.5 | |
 | `prepareShares` | local, re-evaluated on change | Encrypted room only: `EncryptionService.prepareShares` (EI 1.17); `waiting` keeps the intent in `awaitObservation` with the stored `ShareWait`; `blocked` parks `blockedByPolicy`; `ready` records the dependencies and the `OutboundSessionRef`. |
-| `encrypt` or `freeze` | local | Encrypted room: `EncryptionService.encrypt(prepared:)` (EI) in the transaction advances exactly the prepared session's ratchet and persists ciphertext; `sessionReplaced` returns to `prepareShares`. Unencrypted (confirmed) room: the plaintext JSON bytes are frozen. Either way the exact request bytes commit before the request (backbone B3, C34). |
+| `encrypt` or `freeze` | local, `.freezesRequest` (backbone 4.3, 4.4): runs only when `transmit` can be issued at once (lane head, satisfied path, no retry delay), so an item waiting offline or behind another item is never frozen | Encrypted room: `EncryptionService.encrypt(prepared:)` (EI) in the transaction advances exactly the prepared session's ratchet and persists ciphertext; `sessionReplaced` returns to `prepareShares`. Unencrypted (confirmed) room: the plaintext JSON bytes are frozen. Either way the exact request bytes commit before the request (backbone B3, C34). |
 | `transmit` | remote, `PUT` with `txnId` | `PUT /rooms/{roomId}/send/{eventType}/{txnId}` with the committed bytes; retries resend the same bytes and ID (backbone 4.5). |
 | `record` | local | `outgoing.phase = sent(eventId)`, `event_txn` row; intent `succeeded`. |
 
@@ -2454,11 +2560,17 @@ the real relation row in the same transaction (relations mode 2).
 
 ### 12.7 Editing and cancelling queued items
 
-| Action on an item | Before `transmit` started | After |
-|-------------------|---------------------------|-------|
-| Edit | The payload's content is rewritten in place (no `m.replace` sent); if `encrypt` already ran, the intent returns to `encrypt` (a new message index; the discarded ciphertext never left the process). | A new `m.replace` intent depending on the original. |
-| Redact | The intent is cancelled and its `outgoing` row deleted. | `sync.redact` targeting the event ID (after `record`). |
-| Cancel | Deleted. | Not offered after `sent`; offered as "delete" (redaction) with confirmation. |
+The dividing line is persisted, never in memory (attack R2-INTEGRITY-09):
+whether frozen request bytes exist (`encrypt`/`freeze` committed). Whether a
+`transmit` attempt reached the server is unknowable after a crash, restart or
+handover, so frozen bytes always count as possibly delivered under their
+transaction ID, and nothing ever rewrites them.
+
+| Action on an item | No frozen bytes yet (queued, waiting for prerequisites or shares, offline) | Bytes frozen (sending, or `sent`) |
+|-------------------|----------------------------------------------------------------------------|-----------------------------------|
+| Edit | The payload's content is rewritten in place; no `m.replace` is sent. | A new `m.replace` intent with a `mustSucceedFirst` dependency on the original; the echo shows the edit at once through the provisional relation (8.1). |
+| Redact | The intent is cancelled and its `outgoing` row deleted. | `sync.redact` targeting the event ID, with a `mustSucceedFirst` dependency on the original's `record`. |
+| Cancel | Deleted. | Offered as "delete" with confirmation: the original completes with its frozen bytes, then is redacted. |
 
 ### 12.8 Echo latency
 
@@ -2577,8 +2689,10 @@ tokenises in Swift and stores keyed hashes; FTS5 stores and intersects them.
 | Word tokens | Maximal runs of Unicode scalars of general category L*, N*, M*, Co (the `unicode61` definition); each run is one token. |
 | Trigrams | Every window of three scalars over the normalised text (including spaces and punctuation, so `c++20`, URLs and `a:b` are searchable as substrings). |
 | CJK tokens | For runs of Han, Hiragana, Katakana and Hangul scalars: every scalar (unigram) and every adjacent pair (bigram), so one- and two-character CJK queries work. |
-| Hash | `HMAC-SHA256(searchKey, kindTag ‖ token)` truncated to 6 bytes, encoded in 10 lowercase base32 characters (`a-z2-7`, valid `ascii` tokenizer terms); `kindTag` separates words, trigrams and CJK n-grams. `searchKey` = `SealingKeyProvider.derivedKey(.searchIndex)` (EI). Tokens per event are de-duplicated before hashing. |
-| Store | `search_fts(rowid = event_nid, tokens = space-joined hashes)` with `detail=none` (no positions; phrase checks are done by the post-filter). Size about 390 B per event for messages of about 150 tokens (attack X3: 156 MB for 400,000 rows), so about 400 MB per million events; D14's 135 B held only for 60-token rows. |
+| Hash | `HMAC-SHA256(searchKey, kindTag ‖ token)` truncated to 6 bytes, encoded in 10 lowercase base32 characters (`a-z2-7`, valid `ascii` tokenizer terms); `kindTag` separates words, trigrams, CJK n-grams and room tokens. `searchKey` = `SealingKeyProvider.derivedKey(.searchIndex)` (EI). Tokens per event are de-duplicated before hashing. |
+| Room token | Every document also carries one room token, `HMAC-SHA256(searchKey, roomTag ‖ room ID)` truncated and encoded the same way, so a room-scoped query intersects inside FTS5 instead of filtering account-wide candidates (attack R2-PERFORMANCE-05). It reveals nothing `search_doc.room_nid` does not already show. |
+| Document key | `search_doc.doc_id` = the event's `origin_server_ts` clamped to `[0, the receiving response's receive time]` and to 46 bits, in milliseconds, shifted left 16 bits, plus a tie counter (the lowest free value for that millisecond, up to 65,535 events per millisecond per account); it is the FTS5 rowid. Rowid order is therefore message-time order whatever the order in which pages were fetched or indexed (attack R2-PERFORMANCE-04: back-filled 2016 pages get small keys, last week's live messages large ones). A forged future timestamp is clamped to its arrival; an edit keeps its original's key; re-indexing reuses the key. This is the only use of `origin_server_ts` in search, listed under Law 14 (18.2). |
+| Store | `search_fts(rowid = doc_id, tokens = space-joined hashes)` with `detail=none` (no positions; phrase checks are done by the post-filter). Size about 400 B per event for messages of about 150 tokens (attack X3: 156 MB for 400,000 rows, plus about 10 B for the room token), so about 400 MB per million events; D14's 135 B held only for 60-token rows. |
 
 Collisions (48-bit) and trigram co-occurrence without adjacency only produce
 false candidates, which the post-filter (14.5) removes; they never hide a
@@ -2599,14 +2713,14 @@ and co-occurrence, not the text.
 ### 14.5 Queries
 
 ```swift
-/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05).
+/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). Results
+/// are always newest message first (14.3 document key): `detail=none` keeps no term frequencies, so FTS5's
+/// `bm25()` is 0.0 for every row (D23) and Fabric offers no relevance order.
 package struct SearchQuery: Sendable, Equatable {
     /// The user's text, never interpreted as FTS syntax.
     package let text: UserText
     /// Rooms in scope.
     package let scope: SearchScope
-    /// Recency (default) or relevance.
-    package let order: SearchOrder
     /// Monotonic per view.
     package let sequence: UInt64
 }
@@ -2655,8 +2769,8 @@ package enum HistoryReach: Sendable, Equatable {
 | Stage | Rule |
 |-------|------|
 | Parse | Split the text into terms on whitespace; a double-quoted span is one phrase term. Nothing from the input becomes FTS syntax: operators, column filters, `*`, `NEAR` and quotes are ordinary characters (SEARCH-03). |
-| Plan | Each term is normalised like the index; a term of 3 or more scalars contributes its trigram hashes; a 1-2 scalar CJK term its unigram or bigram hash; a 1-2 scalar non-CJK term its word hash. The MATCH expression is the AND of the generated hashes, each emitted as a double-quoted FTS5 string (hashes contain no quotes). |
-| Candidates | `SELECT rowid FROM search_fts WHERE search_fts MATCH ? ORDER BY rowid DESC` joined with `search_doc` for scope and recency (`order_hint`), or `ORDER BY bm25(search_fts)` for relevance. |
+| Plan | Each term is normalised like the index; a term of 3 or more scalars contributes its trigram hashes; a 1-2 scalar CJK term its unigram or bigram hash; a 1-2 scalar non-CJK term its word hash. The MATCH expression is the AND of the generated hashes, each emitted as a double-quoted FTS5 string (hashes contain no quotes); a scoped query adds `AND (r1 OR ... OR rn)` over the scope's room tokens (one room, a space's rooms, DMs). |
+| Candidates | `SELECT rowid FROM search_fts WHERE search_fts MATCH ? ORDER BY rowid DESC`, then `search_doc` by primary key for the candidates in that order. Rowid order is message-time order (14.3), so the first verified hits are the newest messages; the room tokens make FTS5 skip other rooms' postings, so a common term in a quiet room touches only that room's documents (D23: the account-wide walk that took 240,000 probes disappears). |
 | Post-filter | For candidates in order, unseal `search_doc.text`, normalise, and require every term as a substring (phrases as contiguous substrings); stop at 30 verified hits per page. Verification costs about 3 µs per candidate. |
 | Render | Hits are event references; presentation renders them with the normal row renderer (decryption and trust state included) and computes highlight ranges from the unsealed text (SEARCH-04). |
 | Cancel | Each query runs as a cancellable task on a reader; a newer `sequence` cancels the older one. |
@@ -2699,7 +2813,7 @@ inside that rebuild path, before `'delete-all'`, as a diagnostic in the app.
 ### 14.9 Server search
 
 For unencrypted rooms whose coverage is `gapsRemain`, "search older messages
-on the server" issues `POST /search` (`room_events`, `order_by` as chosen,
+on the server" issues `POST /search` (`room_events`, `order_by: recent`, matching the local order,
 `event_context` with 3 before and after, filter restricted to those rooms).
 Results and their context are merged as islands (7.5, `Arrival.serverSearch`)
 and indexed inline, so opening a result needs no further request and the
@@ -2729,11 +2843,13 @@ EI owns binding, rollback and copy detection (backbone 10.1). DC provides:
 | Events of encrypted rooms | Evictable under the same rule as unencrypted rooms (attack P13), because the keys are not evicted: inbound Megolm sessions are kept permanently (they are small and EI never deletes them), so a re-paginated page re-decrypts locally; the evicted rows are the raw event, the sealed decrypted payload, search and relation rows. Undecryptable events (no session held) are never evicted. A per-account setting "Keep all encrypted history on this Mac" turns eviction off for encrypted rooms and is shown with the encrypted share of storage. |
 | Events of unencrypted rooms | Evictable when the store exceeds its budget (default 4 GB, configurable): whole pages older than the newest 5,000 events of rooms not opened for 30 days, oldest-touched first; a page is replaced by a gap whose `backward_token` is the boundary token recorded with the page (`timeline_gap` of cause `eviction`); search rows and relation rows of evicted events are deleted; coverage becomes `gapsRemain`. |
 | Notification horizon | Eviction moves the room's `notify_horizon` up to the newest evicted key in the same transaction, so a re-paginated evicted event is never a notification candidate again, and never evicts a range that holds a gap with open `notify_gap_work` (PN 1.7.3). |
-| Quarantine | At most 1,000 rows; rows of repaired rooms deleted first. |
+| Quarantine | One `quarantine` row per quarantined room and one `quarantine_item` per key (backbone 3.2, 6.9): bounded by the room's keys; deleted only when the room's repair verifies or the room is forgotten. |
+| Interning (`event_ref`) of evicted events (attack R2-PERFORMANCE-07) | Eviction deletes an evicted event's `event_ref` row in the same chunk unless a kept row still references its nid (a receipt or `fully_read` marker, a relation from a kept event, a thread summary, `event_txn` of an own event, a PN candidate not yet pruned, an `event_fetch` row); a later page that brings the event back interns it again. Referenced rows are bounded by the kept rows that reference them, so interning residue no longer grows with all history ever received. `event_txn` rows of evicted own events are deleted with them. |
+| Replay guard (`megolm_index_use`, EI 1.5) of evicted events | EI's table; its residue must be bounded under eviction and it must not pin `event_ref` (EI: keyed by session and index with an event-ID digest, compacted per evicted range). The budget test below fails if it is not. |
 | Intents | Succeeded intents deleted when recorded (backbone 4.2); failed and parked ones remain until the user acts. |
 | `event_fetch` | Negative rows older than 100,000 commits deleted. |
 | `space_hierarchy_cache` | Pages of spaces no longer joined deleted. |
-| Staging files | A cancelled or failed send's files are deleted with its intent. A succeeded send's files stay until the app's media repository has imported them into its cache (`OutgoingMediaReader.markImported`, ES 1.5.7) or 10,000 commits have passed, whichever comes first; spilled sync bodies are deleted when their response's final segment commits or is abandoned. |
+| Staging files | A cancelled or failed send's files are deleted with its intent. A succeeded send's files stay until the app's media repository has imported them into its cache (`OutgoingMediaReader.markImported`, ES 1.5.7) or 10,000 commits have passed, whichever comes first. Spilled bodies live under `staging/spill/` with one fixed name per purpose (`sync.json`, `<intent id>.json`), overwritten by a retry and emptied by every new owner at acquisition (backbone 2.1), so a crash loop on a large catch-up keeps one file, not one per attempt (attack R2-INTEGRITY-15); the owner deletes `sync.json` after the final segment commits. |
 | WAL | `journal_size_limit` 64 MB; `PASSIVE` auto-checkpoints on the writer only; the compaction job runs `wal_checkpoint(TRUNCATE)` on a separate connection with `busy_timeout = 0` and records `checkpointDeferred` when any reader in any process holds the WAL, retried at its next run; never on a timer (attack IC-13, backbone 9.1 agent idle rule). |
 | Free pages | `PRAGMA incremental_vacuum(2000)` per compaction chunk when the freelist exceeds 10% of pages. |
 | FTS segments | `'merge'` chunks when idle (14.4). |
@@ -2742,7 +2858,16 @@ EI owns binding, rollback and copy detection (backbone 10.1). DC provides:
 `compaction` is an `anyOwner` job triggered by commit counts and the store
 budget, never by time: the always-on agent compacts too, so growth is
 controlled even when the app rarely starts (S7), and an idle agent is never
-woken for it. Storage use per class is
+woken for it. A compaction that ends with the store still over budget (nothing
+evictable remains: the user keeps all encrypted history, or permanent classes
+alone exceed the budget) records the size it reached and sets
+`StorageHealth.overBudget(reached:)`, shown in settings with the per-class
+breakdown; the budget trigger fires again only after the store has grown 5%
+past that size (or after 20,000 commits), so it never re-runs without being
+able to make progress (attack R2-PERFORMANCE-07). The budget test
+`simulatedYearStaysUnderBudget` runs a simulated year at round one's P13
+volume (50,000 encrypted events a day, eviction on) and asserts the store
+stays under 4 GB with the residue classes above included. Storage use per class is
 shown in settings. Pages are tracked for eviction by recording, for each
 back-pagination page, its `end` token on the page's oldest item
 (`timeline_page_boundary(sequence_id, order_key, token)`), so an evicted range
@@ -2769,11 +2894,13 @@ are DC's.
 | Pagination page apply, 50 events | 20 ms | `store.transaction` |
 | Merge property test, 10^5 operations | under 10 s in CI | |
 | Member list first page, 10,000-member room | 10 ms query, 200 ms to first screen after fetch (M13) | |
-| Message search first page, 1,000,000 indexed events | 100 ms (SEARCH-07) | `search.query` |
+| Message search first page, 1,000,000 indexed events | 100 ms (SEARCH-07), account-wide and scoped to one quiet 300-message room for a term in 60% of the account's messages (`roomScopedCommonTermFirstPage`), warm and after a cold launch | `search.query` |
 | Room switcher keystroke, 5,000 rooms | 16 ms p99 | `search.query` |
 | Inline indexing per batch | at most 10 ms | `search.index` |
 | Job chunk transaction | under 50 ms (backbone) | `job.chunk` |
 | Repair chunk transaction, any room size (2,000 state keys per chunk) | 50 ms | `store.transaction` |
+| State part of an oversized room (2,000 state events, 6.4), in a sync response, the skeleton or a bootstrap chunk | 50 ms; peak memory of the part under 8 MB (agent) | `sync.segment` |
+| Sender lookup: unknown sender placed to its name rendered | p95 1 s on a reachable server | `sync.commit` |
 | Schema step on a 100,000-event store | 100 ms (backbone) | `store.migrationStep` |
 | Store size excluding search, per event | at most 3x the raw event bytes (C76) | storage report |
 | Agent SQLite memory | cache 4 MB writer + 2 MB reader, no mmap | footprint test |
@@ -2790,10 +2917,10 @@ mechanism is backbone-wide and DC's part is named.
 | Mode | Failure | Fabric mechanism (impossible by construction because ...) | Why Element's fix did not hold, and why this holds | Regression test |
 |------|---------|----------------------------------------------------------|----------------------------------------------------|-----------------|
 | C16 | Sync loop dies or stalls silently | `SyncEngine` is a `SupervisedLoop` whose only exits are typed (backbone 6.4); every response class maps to a retry or a `blocked` state with a visible reason (6.3), there is no terminal state while the session is valid, continuity loss is a normal transition (6.8); the non-advancing guard bounds spins; liveness includes received bytes, so the watchdog restarts only a silent request; transaction bodies are synchronous, so no handler or UI callback can run under the writer. | Element fixed each stall locally, and handlers re-entered the SDK under the sync lock (rust-sdk#5091); M_UNKNOWN_POS ended the service (element-x-android#7692). Fabric has no "terminated" case to reach and nothing external executes inside a transaction. | `syncRecoversFromHangHtml500DiskFullAndSuspension` [T N P D], A21, A24 |
-| C17 | Lazy-loaded members stale after gaps | `member_coverage` is an enum (6.7); incremental requests never lazy-load members, so state deltas carry every membership change across limited timelines and coverage stays complete; any lazily answered response, epoch change or continuity loss sets it to `partial`; `RoomFactsSource.members` returns completeness, and the encrypt step cannot run on `partial` (9.3, 12.4); tuwunel's full membership in encrypted rooms (D6) is not relied on (`lazy-everywhere` profile, `memberCountMismatch` repair). | Element assumed its cached list stayed valid; Synapse hid the bug by disabling lazy loading on gappy syncs, Conduit-family servers exposed it. Fabric asks for complete deltas and still receives completeness as data, so the server's behaviour does not enter the decision. | `carolJoinedDuringGapDecryptsFirstMessageAfterReconnect` [T N×2 P], `carolLeftAndRejoinedDuringGapDecrypts`, `gapInLargeEncryptedRoomNeedsNoMembersRefetch` [T N P] |
+| C17 | Lazy-loaded members stale after gaps | `member_coverage` is an enum (6.7); incremental requests never lazy-load members, so state deltas carry every membership change across limited timelines and coverage stays complete; any lazily answered response, epoch change or continuity loss sets it to `partial`; `RoomFactsSource.members` returns completeness, and the encrypt step cannot run on `partial` (9.3, 12.4); tuwunel's full membership in encrypted rooms (D6) is not relied on (`lazy-everywhere` profile, `memberCountMismatch` repair). | Element assumed its cached list stayed valid; Synapse hid the bug by disabling lazy loading on gappy syncs, Conduit-family servers exposed it. Fabric asks for complete deltas and still receives completeness as data, so the server's behaviour does not enter the decision. | `carolJoinedDuringGapDecryptsFirstMessageAfterReconnect` [T N×2 P], `carolLeftAndRejoinedDuringGapDecrypts`, `gapInLargeEncryptedRoomNeedsNoMembersRefetch` [T N P], `unencryptedLazySkeletonRoomNamesSendersOnDemand` [T N P, `lazy-everywhere`: a 600-member unencrypted room seeded before login, an old member posts; the timeline and the notification label show the display name within 1 s; a 6,000-member variant uses per-sender lookups] |
 | C18 | Position persisted apart from data | Backbone 2.2, 2.6; DC: only the final segment of a response writes `sync_position`, after every idempotent earlier segment committed; bootstrap chunks, pagination, repair and jobs never touch it (6.5, 7.4). | Element ordered writes per store layout and every new store split them again. One database and one write path; new job kinds cannot reach the position because only `BatchApplier`'s final segment holds its statement. | A4, A22, `killAtEveryPipelinePointKeepsTokenAndDataTogether` [T N V] |
 | C19 | Two consumers acknowledge one device stream | Backbone 3; DC: only requests carrying `since` acknowledge (D1); bootstrap chunks carry none; sliding sync is not used (6.1); filters are inline. | A merely contacted sliding-sync proxy consumed to-device (element-web#27426); token reuse across protocols (rust-sdk#3993). Fabric has one token type, one endpoint and one acknowledging code path. | A6, `bootstrapChunksNeverConsumeToDevice` [T N V] |
-| C20 | Non-atomic or main-thread application | One transaction per response with per-room savepoints (backbone 2.7); publication after commit; repositories return immutable pages; an unknown encryption state blocks plaintext. | Element's accumulator ran on the UI thread; Hydrogen's aborted transaction bricked sync. Here a failing room is quarantined and repaired while the rest commits, and a quarantined DM cannot leak plaintext because `unknown` blocks sends. | A8, `faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair` [T N] |
+| C20 | Non-atomic or main-thread application | One transaction per response with per-room savepoints (backbone 2.7); publication after commit; repositories return immutable pages; an unknown encryption state blocks plaintext. | Element's accumulator ran on the UI thread; Hydrogen's aborted transaction bricked sync. Here a failing room is quarantined and repaired while the rest commits, and a quarantined DM cannot leak plaintext because `unknown` blocks sends. | A8, `faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair` [T N], A14, `quarantinedBatchBecomesGapFilledInServerOrder` [T N P] |
 | C21 | Gap detection trusts `limited` | `ContinuityEvidence` (7.3): append only with stream continuity, `limited` false and fewer events than the limit, or overlap; own events are not in `main` before the server delivers them (12.6). | rust-sdk's "all duplicates" heuristic broke once own events were cached (#6190). Fabric never treats its own sends as timeline evidence, and a full batch is a suspected skip. | `limitedRewrittenFalseStillRecordsGapAndRecovers30` [T N P], `ownEventAfterGapDoesNotCloseGap` |
 | C22 | Account data clobbered | Shared-document editor (13): GET latest immediately before PUT, typed patch, verbatim unknown entries, park when the touched entry is undecodable, read-back with bounded re-merge, and no resend of frozen bytes after any failure, restart or handover (`resumption = .rebaseFrom(.fetchLatest)`, backbone 4.3). | A guard per call site (rust-sdk#3634) left other documents exposed. Every whole-value write in Fabric goes through one intent kind; there is no other code path that PUTs account data, and that path cannot replay a stale merge. | `directPutPreservesMalformedEntryOrWaits` [T N P], `concurrentDirectEditsAllSurvive` [T N], A27 |
 | C23 | No self-healing | Anomaly detectors and the per-room repair intent (6.9); every projection rebuilds from primary data with the same per-key formulas (4.1); the production audit compares digests off the writer in the app (4.1). | Element repaired per symptom and kept no general recomputation; "clear cache" was the tool. Fabric's repair is a scoped snapshot replace plus projection rebuild that needs no new code per symptom. | A14, `corruptedNameEncryptionCountRepairedWithinOneCycle` [T], `backPaginating500LeavesLiveStateHashUnchanged` [T N] |
@@ -2809,7 +2936,7 @@ mechanism is backbone-wide and DC's part is named.
 | C33 | Media sends lost or misrouted | Upload steps in the room lane, target room in the command, staged files, resumable transfers (12.5). | Uploads were owned by views. Fabric's uploads are steps of a persisted intent. | `throttledUploadKilledHalfwayLandsOnceBeforeFollowingText` [T N P] |
 | C34 | Pending encrypted events coupled to crypto | Plaintext payload; encryption by the owner at transmit; ciphertext and txn ID committed before the request; echo from plaintext (12.4). | Element encrypted before durable send, in several processes. | A12, `offlineEncryptedSendSurvives503AndKillWithIdenticalCiphertext` [T N V P] |
 | C35 | Sending into an unsynced room | Prerequisites read the store (own join observed, encryption known, members complete); DM creation and first send are dependent intents (9.5, 12.4). | Wait-until-synced was added per flow. Fabric's prerequisites are part of the one send kind. | `encryptedDmFirstMessageWithin10msDecryptsForNio` [T N P] |
-| C44 | Gaps lost between layers | Gap rows in the store, gap items in every window, `LiveEdgeState`; no window presents events across a gap as contiguous (7.8). | rust-sdk's timeline flattened the event cache's gaps (#4632). Fabric's presentation receives gaps as typed items from the one window query. | `coldRestartShowsCachedRunsGapAndFillsExactly` [T N P] |
+| C44 | Gaps lost between layers | Gap rows in the store, gap items in every window, `LiveEdgeState`; no window presents events across a gap as contiguous (7.8). | rust-sdk's timeline flattened the event cache's gaps (#4632). Fabric's presentation receives gaps as typed items from the one window query. | `coldRestartShowsCachedRunsGapAndFillsExactly` [T N P], `heldSyncPermalinkIslandIsSplicedIntoMain` [T N P: hold the sync response, open a permalink to a fresh message with more than 10 unknown predecessors, release; one candidate per event, no gapless hole, `syncBatchEventsAlwaysLandInMain` (property)] |
 | C45 | Overlaps spliced in the wrong place | One slot per event (unique index, D18); one merge algorithm that never moves stored events and places unknown runs next to known neighbours (7.3); property test against a model. | rust-sdk kept duplicates in old positions and inserted new events at a wrongly placed gap; uniqueness came in 2026. Fabric enforces uniqueness in the schema from the start and records no gap for empty batches. | `overlappingPaginationProducesAtoF` [P], `mergeMatchesReferenceModel` (property) |
 | C46 | Spec-optional fields required | OpenAPI-derived optionality; `spec-minimum` profile (6.10). | Developed against Synapse only. The suite runs against tuwunel and a stripped profile. | integration suite under `spec-minimum` [T P] |
 | C47 | Poison item | `Decoded<T>`, container room IDs, invalid state as absent, per-room savepoints (6.4, 6.6). | Strict decoding patched per field for three years. Decoding is total by type. | A13, `poisonItemsKeepSyncAndPreserveMalformedDirectKey` [T P] |
@@ -2817,7 +2944,7 @@ mechanism is backbone-wide and DC's part is named.
 | C49 | Server state resets | Encryption monotonic (9.4); deltas never delete (6.6); complete snapshots replace; own-membership contradictions verified with the state endpoint before acting (9.1). | Element Android remembered encryption ad hoc; the proxy refused "already seen" state. Fabric always applies the latest authoritative snapshot and keeps only security state monotonic. | `olderStateAfterKeepsEncryptingWarnsAndLaterCorrects` [T P], `ownLeaveWithoutEventVerifiedBeforeRemoval` [T P] |
 | C50 | Read-after-write | Observation verification, prerequisites, pending shared-document overlay (12.1, 13.2). | Element assumed the server echoed effects. Fabric's dependent work waits on the store. | A19, `delayedSyncAfterCreateAndJoinStillEncryptsForAll` [T N P], `topicEditShowsPendingValue` |
 | C81 | Startup hangs (data side) | Typed `StoreOpenOutcome`, no memory fallback, first frame from readers without network or lease, bounded schema steps (2.7). | Linear startup scripts without per-step outcomes. Every DC step has a typed result PN's state machine renders. | `startupFaultMatrixReachesUiOrErrorWithin5s` [T P] |
-| C82 | Initial sync huge and non-resumable | Skeleton plus committed chunks; computed requests get a first-byte deadline that covers server compute (120 s doubling to 15 min), idle deadlines after the first byte, liveness from received bytes, streaming parse and bounded segments (6.3, 6.5, backbone 2.2). | Whole-account responses with total timeouts; Element also cut slow responses with watchdogs. Here neither a deadline nor the watchdog can cut a response that is computing or arriving. | `bootstrapKilledAt20PointsResumesAndEqualsReference` [T], `throttled20KBsBootstrapCompletes` [T P], A24 |
+| C82 | Initial sync huge and non-resumable | Skeleton plus committed chunks; computed requests get a first-byte deadline that covers server compute (120 s doubling to 15 min), idle deadlines after the first byte, liveness from received bytes, streaming parse and bounded segments (6.3, 6.5, backbone 2.2). | Whole-account responses with total timeouts; Element also cut slow responses with watchdogs. Here neither a deadline nor the watchdog can cut a response that is computing or arriving. | `bootstrapKilledAt20PointsResumesAndEqualsReference` [T], `throttled20KBsBootstrapCompletes` [T P], A24, A22 (40,000-member join and 5,000-member bootstrap rooms in state parts), `longPollFirstByteTimeoutEscalatesToComputed` [T P] |
 | C83 | Cold launch O(account) | One indexed query of precomputed rows; previews sealed and precomputed; no decryption or request before the first frame (2.7, 10.6). | Clients replayed state and decrypted previews at launch. | `firstFrameWith2000RoomsMakesNoRequestOrDecryption` (bench, budget 350 ms) |
 | C84 | Long migrations at launch | 2.6. | 2.6. | `largestDataMigrationKilledAt10PointsEqualsUninterrupted` |
 | C85 | Room state diverges | Snapshot-only replacement, coverage enums, repair, derived values as projections (6.6, 6.7, 6.9). | js-sdk replayed timeline state; state_after fixes still had holes. Fabric never derives state from timeline replay when `state_after` exists and treats completeness as data. | `kickReinviteRejoinMatchesJoinedMembersAndBobDecrypts` [T N×3], `strippedMemberInLimitedSyncForcesMembersFetch` [T N P] |
@@ -2846,13 +2973,13 @@ mechanism is backbone-wide and DC's part is named.
 | 11 Cost scales with change and visibility | O(dirty) projections, windows, one-query pages, chunked jobs, capped counting (11.4). | benchmarks of 17 |
 | 12 Main thread only draws | Repositories are async on reader actors; no DC type is main-actor. | main-thread observer in every test (backbone 6.2) |
 | 13 One request coordinator | Every DC request goes through `RequestSender`/`TransferSender` (ES); pagination and fetch-by-ID single flight. | `coldStartFetchesEachMissingIdOnce` |
-| 14 Monotonic timers, server freshness | No wall-clock values in DC tables; deadlines on `ContinuousClock`; `origin_server_ts` is display-only except edit selection (D20) and space-child order (9.6), both spec-mandated, and the clamped tie-break between rooms changed in the same commit (10.4, 6.5), where the server gives no order. | `skewedClockAndYear2100TimestampDoNotReorder` |
+| 14 Monotonic timers, server freshness | No wall-clock values in DC tables; deadlines on `ContinuousClock`; `origin_server_ts` is display-only except edit selection (D20) and space-child order (9.6), both spec-mandated, the clamped tie-break between rooms changed in the same commit (10.4, 6.5), where the server gives no order, and the clamped search document key (14.3), which orders results the user reads by message time and never orders the timeline. | `skewedClockAndYear2100TimestampDoNotReorder` |
 | 15 Supervise loops, surface failures | `SyncEngine` and jobs are supervised; intents end typed; room health, sync health, coverage visible. | A21 |
 | 16 Shared documents against the latest copy | 13. | `concurrentDirectEditsAllSurvive` |
 | 17 Local counts and decisions | 11.3; server hints only as floors for unencrypted rooms. | `rewrittenServerCountsIgnored` [T P] |
 | 18 One code path per concern | One merge, one display name, one latest event, one unread classification, one search model, one send kind for all content. | `oneImplementationPerConcern` (20.5) |
 | 19 Serialise per room, cancel stale work | Single writer, room lanes, `room_epoch` and gap checks on pagination, repair, member fetch and jobs. | `delayedMessagesResponseAppliedToItsGapOrDiscarded` |
-| 20 Every resource has an owner | All DC loops and jobs are children of `AccountRuntime`; staged files deleted with their intents or after import into the media cache (16). | agent footprint test |
+| 20 Every resource has an owner | All DC loops and jobs are children of `AccountRuntime`; staged files deleted with their intents or after import into the media cache; spill files under one fixed name per purpose, emptied at acquisition (16). | agent footprint test, `crashLoopOnLargeCatchUpKeepsOneSpillFile` |
 | 21 Coalesce ephemeral and bulk data | Receipts coalesced per key, typing and presence in memory, coalescing change feed, chunked jobs. | A8 |
 | 22 Budgets enforced | 17 in `FabricBench`. | bench gate |
 | 23 Observability without secrets | Categories `sync`, `timeline`, `store`, `migration`, `intents`, `search`; IDs hash-masked; user text unloggable (backbone 7). | A17 |
@@ -2867,15 +2994,21 @@ mechanism is backbone-wide and DC's part is named.
 | Sync: limited sync clears timeline | 7.3 never deletes; one gap. | `limitedSyncKeepsAnchorEchoesAndAddsOneGap` [T N P] |
 | Sync: summaries drift | 10.1. | `previewFollowsEditRedactAndOfflineSend` [T N P] |
 | Sync: retry storms | 6.3 guard, item isolation. | `immediateEmptyResponsesAreRateLimited` [P], `invalidMxidInDeviceListsIgnored` [P] |
+| Sync: body order | 6.4, backbone 2.1 (two-pass reader). | `roomsBeforeHeadBodyAppliesHeadFirst` [P: rooms precede `to_device` and `account_data`; a push rule muting a room and the keys of the batch's encrypted events apply first], `streamReaderYieldsRoomsWithinFixedMemory` |
+| Sync: inline re-decryption | backbone 2.3. | `fourHundredForwardedKeysDecryptAtMostTwoHundredInline` [T N V] (with EI) |
 | Sync: membership lifecycle leftovers | 9.1 epochs, section precedence. | `kickAndReinviteWhileOfflineShowsInvite` [T N], `declineReinviteAcceptPaginates` [T N] |
 | Sync: initial or catch-up never completes | Computed-request first-byte deadlines, idle deadlines, byte liveness, chunks, bounded segments. | `throttled5MBInitialSyncCompletes` [T P], `three504ThenSuccessCommitsOnce` [T P], `slowFirstByteSkeletonCompletes` [T P: first byte after 90 s], A22, A24 |
-| Storage: unbounded growth | 16. | `simulatedYearStaysUnderBudget` (bench, encrypted and unencrypted traffic) |
+| Storage: unbounded growth | 16. | `simulatedYearStaysUnderBudget` (bench, 50,000 encrypted events a day for a simulated year with eviction on, residue included), `overBudgetCompactionDoesNotRetrigger` |
+| Storage: torn crash-safe files | backbone 2.4, 5.2. | A29, `durabilityPragmasMatchFileKind` (`checkpoint_fullfsync=1` on every file) |
+| Storage: orphaned spill files | backbone 2.1, 16. | `crashLoopOnLargeCatchUpKeepsOneSpillFile` [T P: the host is killed during parsing 50 times] |
+| Storage: data jobs and the agent | 2.6, 5.5. | `notificationPathCorrectAtEveryMigrationChunk`, `agentRunsDataJobWithinFootprint` |
 | Storage: checkpoints stall the writer | 2.1, 16. | `truncateCheckpointDefersWhileOtherProcessReads` [two processes] |
 | Storage: whole-room rebuilds | 4.1, 6.9. | `repairOfTwentyThousandMemberRoomStaysUnder50msPerTransaction` (bench), `auditMismatchRepairsInChunks` |
 | Receipts: counts and notifications disagree | 11.3. | `countsAndLedgerShareReadPosition` (property) |
 | Storage: derived indexes not rebuildable | 4.1, 14.8. | `truncatedFtsAndDeletedSummariesRebuildInBackground` |
 | Storage: in-process divergence | One writer actor; immutable pages. | `concurrentReadersAndWritersEqualSerialReplay` (TSan) |
-| Sending: dependent operations on pending events | 12.2, 12.7. | `offlineSendEditReactRedactResolvesTargets` [T N P] |
+| Sending: dependent operations on pending events | 12.2, 12.7. | `offlineSendEditReactRedactResolvesTargets` [T N P], A31 |
+| Sending: version skew between roles | 5.6, backbone 3.8, 4.2. | A30 |
 | Sending: duplicate messages | Persisted txn IDs, same bytes. | A15 |
 | Sending: failures hard to see | 12.3 phases, summary `send_queue`. | `tooLargeAndForbiddenShowDistinctReasonsAcrossRestart` [T P] |
 | Sending: sent but not echoed | 12.6. | `echoInGapShownOnceAndMovesOnPagination` [T N P], `strippedTransactionIdNoDuplicates` [T P] |
@@ -2934,7 +3067,8 @@ mechanism is backbone-wide and DC's part is named.
 | Search: room and people coverage | 14.6. | `offlineSwitcherFindsObscureRoomAndUnnamedDmMember` |
 | Search: jump to result | 7.5, 14.9. | `encryptedResult5000BackOpensWithTrueNeighbours` [T N V] |
 | Search: query parsing | 14.5. | `queryCorpusQuotesColonsOperatorsCjkCaseDiacritics` |
-| Search: performance | 14.5, 17. | bench |
+| Search: performance | 14.3, 14.5, 17. | `roomScopedCommonTermFirstPage` (bench, 1,000,000 events, warm and cold), account-wide bench |
+| Search: result order | 14.3. | `searchFirstPageIsNewestByMessageTimeAfterBackfill` [T N: back-fill 2016 to 2024 newest page first, plus server-search islands and a re-paginated evicted range; the first page equals the brute-force oracle's 30 newest matches] |
 | Search: edits, redactions | 14.4. | `alphaBetaGammaEditRedactSearch` [T N] |
 | Search: UI races | Query sequence numbers. | `staleQuerySequenceDiscarded` |
 | Search: mixed local and server | 14.1, 14.9. | `mergedLocalAndServerResultsLabelledAndDeduped` [T N P] |
@@ -3118,7 +3252,7 @@ names state scenario and outcome; assertions check returned data.
 | Room names | Test-script expectation per spec algorithm, cross-checked with tuwunel's sliding-sync `name` and `heroes` fetched by the harness (test use of MSC4186 only) | Display name per fixture room | spec plus third-party differential (weaker where the server's algorithm differs; differences listed) |
 | Unread counts | Test-script ground truth (known sends, mentions, reads); tuwunel's `unread_notifications` for unencrypted rooms as a differential | Counts and certainty | ground truth plus third-party differential |
 | Receipts | nio observes Fabric's receipts in its sync; Fabric observes nio's | Positions, thread IDs, monotonicity | third-party |
-| Search | Test-script corpus (the plaintext nio sent) with brute-force substring matching | Result sets per query, coverage counts | ground truth |
+| Search | Test-script corpus (the plaintext nio sent) with brute-force substring matching | Result sets per query, the order of the first page (newest message time first), coverage counts | ground truth |
 | Migrations | Fixture stores of every released schema; projection audit after migration | Content equivalence, budgets | weaker oracle (self), labelled |
 | Projection audit | Rebuild versus incremental | Equality after every integration scenario (A9) | weaker oracle (self), labelled; always combined with a third-party state oracle in the same scenario |
 | Durability | Store probe of pragmas | `fullfsync`, `synchronous` on writer connections | weaker oracle (backbone A5) |
@@ -3128,7 +3262,7 @@ names state scenario and outcome; assertions check returned data.
 | Tool | Faults |
 |------|--------|
 | Fault proxy (`FabricTestHarness.FaultProxy`) | delay (including delaying the first byte of a response by N seconds), black-hole without RST, drop response after forwarding, replace status and body (HTML 5xx, 52x, 429 with and without `Retry-After`, 200 HTML), throttle to N KB/s, duplicate responses, rewrite JSON (flip `limited`, strip fields and `state_after`, inject malformed items, move rooms between sections, rewrite timestamps and counts), hold a response until a condition (a nio event stored), count concurrent requests per path and token (separating requests that carry `since`), record bytes; profiles `spec-minimum`, `lazy-everywhere`, `hostile` (6.10) and `skewed-age` (shifts `unsigned.age`, `origin_server_ts` and optionally the `Date` header per event, the way federation skew appears on tuwunel, backbone F21) |
-| Crash points (`CrashPoint`, debug builds) | `sync.afterParse`, `sync.afterNormalize`, `sync.inRoom(k)`, `sync.afterSegment(k)`, `sync.beforeProjections`, `sync.beforeCommit`, `sync.afterCommitBeforePublish`, `intent.afterLocalCommit`, `intent.afterRequestBeforeRecord`, `import.afterImportBeforeInboxDelete`, `job.inChunk`, `migration.inStep(k)`, `bootstrap.inChunk(k)`, `repair.inStateChunk(k)`, `search.inIndexChunk` |
+| Crash points (`CrashPoint`, debug builds) | `sync.afterParse`, `sync.afterNormalize`, `sync.inRoom(k)`, `sync.afterSegment(k)`, `sync.afterStatePart(k)`, `sync.beforeProjections`, `sync.beforeCommit`, `sync.afterCommitBeforePublish`, `intent.afterLocalCommit`, `intent.afterRequestBeforeRecord`, `import.afterImportBeforeInboxDelete`, `job.inChunk`, `migration.inStep(k)`, `bootstrap.inChunk(k)`, `repair.inStateChunk(k)`, `search.inIndexChunk` |
 | Disk | 64 MB APFS image (`hdiutil`) holding the account directory |
 | Store damage | Byte flips in the closed database file (FTS shadow pages, a `room_state` page), deleted rows through a test-only writer (`FabricTestDoubles`), schema version set above the build |
 | Clock | `TestTimeSource` for deadlines and backoff; no DC behaviour reads the wall clock |
@@ -3136,7 +3270,7 @@ names state scenario and outcome; assertions check returned data.
 
 ### 20.4 Property and model tests
 
-`mergeMatchesReferenceModel`, `orderKeyBetweenIsStrictAndBounded`,
+`mergeMatchesReferenceModel` (with the invariant `syncBatchEventsAlwaysLandInMain`: after any `liveEnd` merge every event of the batch is in `main`, and no two gaps are adjacent), `orderKeyBetweenIsStrictAndBounded`,
 `sortKeyIsTotal`, `spaceOrderIsTotal`, `incrementalProjectionEqualsRebuild`
 (random batches into an in-memory store), `sharedDocumentPatchPreservesUnknown`,
 `tokenizerMatchesSubstringSemantics` (random Unicode text: a query that is a
@@ -3162,7 +3296,7 @@ body builder (PN) and search call them rather than local copies.
 | Backbone store and work contracts (`FencedWriter`, `ReaderPool`, `ChangeFeed`, `IntentEngine`, ...) | all | backbone 10.2 |
 | `RoomFactsSource` | EI | members with completeness (9.3), `RoomEncryption` (9.4), history visibility, own membership, room version |
 | `PushContextSource` | PN | room version, power levels, member count, own display name, sender display name, decrypted content access by event |
-| `LedgerReadModel` | PN (ledger projection, crossRoom stage) | per transaction: `placedInMain` (events first placed in a room's main sequence, any writer, with order keys and clamped ages), gaps placed with their keys, rooms seen for the first time and the skeleton kind; per event: thread assignment, effective content version, redaction state; per scope: `ReadPosition.effective`; per room: summary name, DM flag, invite data |
+| `LedgerReadModel` | PN (ledger projection, crossRoom stage) | per transaction: `placedInMain` (events first placed in a room's main sequence, any writer, islands spliced at the live end included, with order keys and clamped ages), gaps placed with their keys (quarantine gaps included), gaps merged by coalescing (old and new IDs), whether the transaction advances the sync position, rooms seen for the first time and the skeleton kind; per event: thread assignment, effective content version, redaction state, sender label as `Knowledge<SenderLabel>` (`.unknown(.partialData)` while a sender lookup is pending, 9.3); per scope: `ReadPosition.effective`; per room: summary name, DM flag, invite data |
 | `TimelineRepository`, `RoomListRepository`, `MemberRepository`, `OutgoingRepository`, `SearchRepository`, `SpaceRepository`, `InviteRepository` | ES (presentation), PN (notification bodies and deep links) | immutable pages with `StoreVersion` |
 | `ReadPosition`, `UnreadRules`, `RoomNaming`, `LatestEvent`, `Arrival` (diagnostic) | PN, ES | single implementations |
 | `OutgoingMediaReader` implementation | ES FabricMedia | staged files of sent media (ES 5.1) |
@@ -3216,7 +3350,10 @@ with `derivedKey(.searchIndex)` (14.3), the `CommitObserver` registration and
 FabricCrypto (12.5), and the rule that every late decryption marks `decryption`
 at `.event(room, event)` scopes so DC's projections update (backbone 2.3).
 DC requires EI's undecryptable reasons to be readable per event for
-`PreviewState.undecryptable` and search coverage.
+`PreviewState.undecryptable` and search coverage. DC also requires: inline
+re-decryption capped at 200 events per transaction across all keys it imports
+(backbone 2.3), and a replay guard (`megolm_index_use`) that does not reference
+`event_nid` and whose residue under eviction is bounded (16).
 
 ### 21.3 Needed from PN
 
@@ -3260,3 +3397,4 @@ Each request was decided in the integration revision:
 | 22.8 | `ReaderPool` gets the sealing provider | Accepted (backbone 10.2: readers unseal through the codec). |
 | 22.9 | `LedgerReadModel` | Accepted (backbone 10.2), extended with `placedInMain` and `ReadPosition`. |
 | 22.10 | Placeholder values in composite primary keys | Accepted under the stated conditions (`CHECK`-pinned, never exposed). |
+| 22.11 | Round two: oversized rooms in state parts, the two-pass reader, fixed spill names, no per-response ledger state, per-transaction inline re-decryption cap, crash-safe `checkpoint_fullfsync = 1` with `CorruptionPolicy`, quarantine as a gap with keyed `quarantine_item`, the inbox that never refuses an old writer, unknown kinds left in the inbox, `LocalStepKind.freezesRequest`, `StorageHealth.overBudget` | Applied to the backbone in the same revision (backbone 2.1 to 2.4, 2.7, 3.2, 3.8, 4.2 to 4.4, 5.2, 5.5); decisions in `attacks/round2/RESOLUTION-data-core.md`. |
