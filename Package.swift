@@ -189,6 +189,7 @@ func testTarget(_ name: String, depending dependencies: [String], path: String? 
 
 let unitTests: [Target] = nodes.filter(hasUnitTests).map { testTarget("\($0.name)Tests", depending: [$0.name]) }
 let suiteTests: [Target] = [
+    testTarget("FabricBenchTests", depending: ["FabricBench"]),
     testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricSystemTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),

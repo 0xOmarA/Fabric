@@ -241,6 +241,8 @@ frameworks_of() {
         FabricCore) echo "Foundation os Synchronization" ;;
         FabricCrypto) echo "Foundation CryptoKit CommonCrypto" ;;
         FabricStore) echo "Foundation CryptoKit os Synchronization" ;;
+        FabricWork) echo "Foundation os" ;;
+        FabricTestDoubles) echo "Foundation Synchronization" ;;
         FabricTestHarness) echo "Foundation Network Synchronization" ;;
         FabricNet) echo "Foundation Network CryptoKit" ;;
         FabricAccount) echo "Foundation Security" ;;
@@ -600,6 +602,12 @@ rule_L13() {
         grep_status -E 'mayPark' "$CODE"
         status=$?
         [[ $status -eq 0 ]] && { grep_status -E 'automatic' "$CODE" && return 0; }
+    done < "$LIST"
+    swift_list Tests/FabricWorkTests || return 0
+    while IFS= read -r file; do
+        code_of "$file" || continue
+        grep_status -E 'mayPark' "$CODE" || continue
+        grep_status -E 'automatic|Automatic' "$CODE" && return 0
     done < "$LIST"
     finding L13 "$ROOT/Tests/FabricRuntimeTests" 1 "userParking .mayPark exists but FabricRuntimeTests has no registration check against LaneClass.automatic (BB 4.3)"
 }
