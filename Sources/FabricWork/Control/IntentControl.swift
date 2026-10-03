@@ -41,7 +41,7 @@ package struct IntentControl: Sendable {
         case .failed:
             break
         }
-        try IntentWrites.delete(header, in: &txn)
+        try IntentWrites.delete(header, kinds: kinds, in: &txn)
         return .cancelled
     }
 

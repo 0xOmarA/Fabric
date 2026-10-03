@@ -78,12 +78,14 @@ package actor IntentEngine {
         self.context = context
         self.limits = limits
         clock = EngineClock(time.continuous)
-        runner = StepRunner(writer: writer, readers: readers, conditions: conditions, jitter: jitter, context: context)
+        runner = StepRunner(
+            writer: writer, readers: readers, kinds: kinds, conditions: conditions, jitter: jitter, context: context)
         path = conditions.current().path
         credentials = conditions.current().credentials
     }
 
-    /// Runs until the task is cancelled or ownership is lost; open handles then resolve `engineStopped`.
+    /// Runs until the task is cancelled or ownership is lost; open handles then resolve `engineStopped`. An
+    /// engine runs once: its writer's lease ends with it, and the next owner builds a new engine.
     package func run() async throws(WorkStop) {
         guard case .notStarted = runState else {
             return

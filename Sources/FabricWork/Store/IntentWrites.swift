@@ -17,7 +17,8 @@ enum IntentWrites {
 
     /// Applies a step's transition to a loaded row and reports what the row became.
     static func apply(
-        _ transition: StepTransition, to loaded: LoadedIntent, kind: RegisteredKind, in txn: inout WriteTransaction
+        _ transition: StepTransition, to loaded: LoadedIntent, kind: RegisteredKind, kinds: IntentKindRegistry,
+        in txn: inout WriteTransaction
     ) throws(StoreFailure) -> AppliedTransition {
         let header = loaded.header
         switch transition {
@@ -43,7 +44,7 @@ enum IntentWrites {
             try park(header, reason: reason, in: &txn)
             return .settled(.parked(reason))
         case .failed(let reason):
-            try fail(header, reason: reason, in: &txn)
+            try fail(header, reason: reason, kinds: kinds, in: &txn)
             return .settled(.failed(reason))
         }
     }
@@ -72,20 +73,24 @@ enum IntentWrites {
     }
 
     /// Fails an intent for good and parks its `mustSucceedFirst` dependents (DC 5.1).
-    static func fail(_ header: IntentHeader, reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure) {
+    static func fail(
+        _ header: IntentHeader, reason: TerminalReason, kinds: IntentKindRegistry, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         try txn.execute(
             IntentFailStatement.fail, Parameters(StoredReasonText.text(reason.jsonValue()), header.id.bytes),
             effect: visibleEffect(header.lane))
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
-        try parkDependents(of: header.id, in: &txn)
+        try parkDependents(of: header.id, kinds: kinds, in: &txn)
     }
 
     /// Deletes a cancelled intent and parks its `mustSucceedFirst` dependents (DC 5.1, 12.5).
-    static func delete(_ header: IntentHeader, in txn: inout WriteTransaction) throws(StoreFailure) {
+    static func delete(_ header: IntentHeader, kinds: IntentKindRegistry, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
         try txn.execute(IntentRowStatement.delete, header.id.bytes, effect: visibleEffect(header.lane))
         try txn.execute(DependencyDeleteStatement.ofDependent, header.id.bytes, effect: .bookkeeping)
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
-        try parkDependents(of: header.id, in: &txn)
+        try parkDependents(of: header.id, kinds: kinds, in: &txn)
     }
 
     /// Records a failed attempt: the attempt count, the failure class and the step the intent resumes at; one
@@ -108,10 +113,15 @@ enum IntentWrites {
     }
 
     /// Parks every live `mustSucceedFirst` dependent of a failed or cancelled intent with `dependencyFailed`
-    /// and releases its `mustAttemptFirst` dependents.
-    static func parkDependents(of id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// and releases its `mustAttemptFirst` dependents. A dependent this build does not know is left as it is
+    /// (attack R3-INTEGRITY-10); the build that knows it sees the failed dependency.
+    static func parkDependents(of id: IntentID, kinds: IntentKindRegistry, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
         for row in try txn.query(DependentsQuery.of, id.bytes) where row.kind == .mustSucceedFirst {
-            guard case .found(let dependent) = try IntentRecords.header(of: row.dependent, in: txn) else {
+            guard case .found(let dependent) = try IntentRecords.header(of: row.dependent, in: txn),
+                case .known = kinds.compatibility(of: dependent)
+            else {
                 continue
             }
             switch dependent.state {

@@ -14,6 +14,8 @@ struct StepRunner: Sendable {
     let writer: FencedWriter
     /// Snapshots for remote steps and observation checks.
     let readers: ReaderPool
+    /// The registered kinds, for writes that touch other intents (dependents).
+    let kinds: IntentKindRegistry
     /// Path and credential conditions.
     let conditions: any WorkConditions
     /// Backoff jitter.
@@ -50,7 +52,7 @@ struct StepRunner: Sendable {
         let applied = try await writeGuarded(plan) { loaded, txn throws(StoreFailure) in
             let payload = try Self.payload(of: loaded, kind: kind)
             let transition = try kind.behaviour.runLocal(step, payload, in: &txn)
-            return try IntentWrites.apply(transition, to: loaded, kind: kind, in: &txn)
+            return try IntentWrites.apply(transition, to: loaded, kind: kind, kinds: kinds, in: &txn)
         }
         return completion(of: applied)
     }
@@ -223,7 +225,7 @@ struct StepRunner: Sendable {
         let applied = try await writeGuarded(plan) { loaded, txn throws(StoreFailure) in
             let transition = try kind.behaviour.record(step, response, payload, in: &txn)
             try IntentWrites.releaseAttemptDependents(of: loaded.header.id, in: &txn)
-            return try IntentWrites.apply(transition, to: loaded, kind: kind, in: &txn)
+            return try IntentWrites.apply(transition, to: loaded, kind: kind, kinds: kinds, in: &txn)
         }
         return completion(of: applied)
     }

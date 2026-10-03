@@ -72,7 +72,7 @@ extension StepRunner {
     func settle(_ plan: StepPlan, _ transition: StepTransition) async throws(StoreFailure) -> StepCompletion {
         let kind = plan.kind
         let applied = try await writeGuarded(plan) { loaded, txn throws(StoreFailure) in
-            try IntentWrites.apply(transition, to: loaded, kind: kind, in: &txn)
+            try IntentWrites.apply(transition, to: loaded, kind: kind, kinds: kinds, in: &txn)
         }
         return completion(of: applied)
     }
