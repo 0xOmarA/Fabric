@@ -139,7 +139,7 @@ fixed by this document and changes only through 10.5; the owner implements it.
 | 3 | `FabricWork` | library, frozen API | DC | Durable intent engine: command import, intents, steps, lanes, dependencies, verification, resume, application of `RetryPolicy` (4). | FabricStore | Foundation, os (logging only) |
 | 3 | `FabricPush` | library | PN | Pure push-rule evaluator, spec default rules (generated Swift), `PushEvaluationContext`, notify/highlight/sound decisions, `PushContextSource` protocol. | FabricProtocol | Foundation |
 | 3 | `FabricRichText` | library | ES | One HTML tokenizer and sanitiser into a typed document tree; projections to attributed text, plain text (notifications, previews, search, accessibility), Markdown-to-HTML for the composer; reply-fallback stripping; mention and link detection. | FabricProtocol | Foundation |
-| 3 | `FabricStrings` | library | ES | Generated typed `L10n` strings and the single-pass positional `L10nFormatter` with base-language fallback, used by the app and by the agent's notification texts (ES 1.8.13). | none | Foundation |
+| 3 | `FabricStrings` | library | ES | Generated typed `L10n` strings and the single-pass positional `L10nFormatter` with base-language fallback, used by the app and by the agent's notification texts (ES 1.8.13). | FabricCore implicit | Foundation, os |
 | 4 | `FabricNet` | library | ES | URLSession transport and the single `RequestCoordinator` (single flight, negative cache, per-server breakers, per-operation 429 pause (keyed by `RequestScope` and `OperationID`; `RateClass` is only the concurrency pool, ES 1.3.5), connectivity gate, first-byte and idle deadlines, byte-progress reporting, resumable transfers); classification into `NetworkFailure`; implements `RequestSender`, `TransferSender`. | FabricAPI, FabricProtocol | Foundation, Network, CryptoKit (single-flight body digests) |
 | 4 | `FabricE2EE` | library | EI | Crypto state machine over `WriteTransaction`: device tracking, OTK and fallback lifecycle, Olm and Megolm session management, key distribution and withheld, forwarding, decryption service and undecryptable index, cross-signing, verification, SSSS, backup, trust, history sharing; `CryptoIngest`, `EncryptionService`, `RoomFactsSource` (declared here, implemented by DC). | FabricCrypto, FabricProtocol, FabricStore, FabricWork, FabricAPI | Foundation |
 | 4 | `FabricAccount` | library, unsafe island files | EI | Secret store (Keychain), credential storage and the owner-only token refresher, discovery, login (password, OAuth, SSO, UIA), account registry, store identity binding, rollback and copy detection (host UUID, boot session), logout journal; implements `CredentialSource` and `SealingKeyProvider`; declares `WebAuthenticator`. | FabricAPI, FabricStore, FabricWork, FabricCrypto, FabricProtocol | Foundation, Security |
@@ -2629,7 +2629,7 @@ compile error; any indirect path (`String(describing:)`, interpolation,
 | `SealedBlob`, `DecryptedPayload` | sealed and decrypted event bytes | FabricStore, FabricE2EE |
 
 Each has one named accessor (`revealForAuthorizationHeader()`,
-`revealForDisplay()`, `withSecretBytes(_:)`), callable only from files listed
+`revealForDisplay()`, `withSecretBytes(_:)`; user text is read by rendering, the rich-text pipeline and the L10n formatter), callable only from files listed
 in `scripts/reveal-allowlist.txt` (lint L5). Secrets: the HTTP header builder,
 the login and UIA body encoders, the Keychain calls, FabricCrypto, the sealing
 codec. User text: FabricRichText, the outgoing content encoder (DC), the push

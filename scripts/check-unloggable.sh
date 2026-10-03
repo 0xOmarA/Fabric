@@ -33,6 +33,7 @@ DEFAULT_TABLE='
 FabricCore AccessToken RefreshToken OAuthClientSecret SecretBytes Passphrase RecoveryKeyText UserText
 FabricStore SealedBlob
 FabricE2EE DecryptedPayload
+FabricCrypto OlmAccountSecrets OlmSessionState OlmRatchet OlmActiveRatchet OlmInactiveRatchet OlmChainKey OlmReceivingChain OlmSkippedKey MegolmOutboundState MegolmInboundState MegolmRatchet MegolmSessionKey MegolmExportedKey Curve25519PrivateKey Ed25519PrivateKey AES256Key
 '
 
 TABLE_FILE=""

@@ -187,11 +187,16 @@ func testTarget(_ name: String, depending dependencies: [String], path: String? 
         swiftSettings: strict)
 }
 
-let unitTests: [Target] = nodes.filter(hasUnitTests).map { testTarget("\($0.name)Tests", depending: [$0.name]) }
+/// Fixture folders of unit-test targets that SwiftPM must not treat as resources.
+let unitTestExcludes: [String: [String]] = ["FabricStore": ["Fixtures"]]
+
+let unitTests: [Target] = nodes.filter(hasUnitTests).map {
+    testTarget("\($0.name)Tests", depending: [$0.name], exclude: unitTestExcludes[$0.name] ?? [])
+}
 let suiteTests: [Target] = [
     testTarget("FabricBenchTests", depending: ["FabricBench"]),
     testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
-    testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
+    testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricCrypto", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricSystemTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),
     testTarget("FabricPlatformChecks", depending: ["FabricCore"], path: "Tests/Platform", exclude: ["Fixtures", "Tools", "ManualChecks.md"]),
