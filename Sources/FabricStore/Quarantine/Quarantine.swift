@@ -14,7 +14,7 @@ extension WriteTransaction {
     {
         let stored = try raw.stored(column: QuarantineColumns.firstRaw, rowKey: Array(scope.encoded.utf8), sealing: self)
         try execute(
-            QuarantineStatement.upsertDelta, Parameters(scope.encoded, failure.caseName, stored),
+            QuarantineStatement.upsertDelta, Parameters(scope.encoded, failure.name.caseName, stored),
             effect: .changes([.health: [scope]]))
     }
 
@@ -94,15 +94,15 @@ package struct QuarantineRecord: Sendable, Equatable, SQLRowDecodable {
     package let lastCommit: CommitSeq
     /// Quarantined deltas since the last successful repair.
     package let deltas: Int64
-    /// The `StoreFailure` case name of the first failure.
-    package let failure: String
+    /// The case of the first failure; `unknown` when a newer build wrote a name this build does not know.
+    package let failure: StoreFailureName
 
     /// Decodes `first_commit, last_commit, deltas, failure`.
     package init(row: borrowing RowCursor) throws(StoreFailure) {
         let first = try row.int64(0)
         let last = try row.int64(1)
         deltas = try row.int64(2)
-        failure = try row.text(3)
+        failure = StoreFailureName(caseName: try row.text(3))
         do {
             firstCommit = try CommitSeq(first)
             lastCommit = try CommitSeq(last)
@@ -293,24 +293,4 @@ private enum QuarantineItemQuery: StoreQuery {
     var sql: StaticString { "SELECT item_key, raw, commit_seq FROM quarantine_item WHERE scope = ? ORDER BY item_key" }
     /// The core module.
     var module: SchemaModuleID { .core }
-}
-
-extension StoreFailure {
-    /// The case name persisted in `quarantine.failure`.
-    package var caseName: String {
-        switch self {
-        case .fenced: "fenced"
-        case .positionMoved: "positionMoved"
-        case .diskFull: "diskFull"
-        case .io: "io"
-        case .busy: "busy"
-        case .corrupt: "corrupt"
-        case .corruptRow: "corruptRow"
-        case .corruptProjection: "corruptProjection"
-        case .schemaTooNew: "schemaTooNew"
-        case .sealingKeyUnavailable: "sealingKeyUnavailable"
-        case .constraint: "constraint"
-        case .projectionOrder: "projectionOrder"
-        }
-    }
 }

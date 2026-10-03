@@ -6,6 +6,8 @@ import Testing
 
 /// The owner's coalesced `storeCommitted` signal (backbone 2.5).
 struct CommitSignalPosterTests {
+    /// Commits within one window post a single `storeCommitted` signal, and only once the window ends, so a burst never
+    /// floods the other process (backbone 2.5).
     @Test func burstOfCommitsInOneWindowPostsOneSignalAfterTheWindow() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -33,6 +35,8 @@ struct CommitSignalPosterTests {
         #expect(signals.posted == [.storeCommitted(fixture.account)])
     }
 
+    /// A bookkeeping commit marks no input kind but still moves the store's version, so it still posts
+    /// `storeCommitted`: a process that only reads must learn of every version change.
     @Test func bookkeepingCommitStillSignalsThatTheStoreMoved() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()

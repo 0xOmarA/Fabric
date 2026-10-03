@@ -127,7 +127,9 @@ internal import SQLite3
     /// Swift does not import C variadic functions, so the symbol is resolved with `dlsym` and called through a
     /// fixed-arity function type that places the two variadic arguments exactly where the platform's
     /// variadic calling convention expects them (`DatabaseConfigCall`). The value SQLite writes back through the
-    /// `int*` is the option's state after the call, which the store probes compare (DC 2.1).
+    /// `int*` is the option's state after the call, which the store probes compare (DC 2.1). The out-value starts
+    /// outside the two states SQLite writes, so a call that leaves it unwritten is `SQLITE_INTERNAL` rather than a
+    /// state the probe would trust.
     private func callDatabaseConfig(_ option: Int32, value: Int32) throws(SQLiteFailure) -> SQLiteSwitch {
         let handle = try unsafe openHandle()
         guard let symbol = unsafe dlsym(UnsafeMutableRawPointer(bitPattern: -2), "sqlite3_db_config") else {
@@ -140,7 +142,16 @@ internal import SQLite3
         guard status == SQLITE_OK else {
             throw unsafe SQLiteConnection.failure(of: handle, status: status)
         }
-        return reported == 0 ? .off : .on
+        switch reported {
+        case 0:
+            return .off
+        case 1:
+            return .on
+        default:
+            throw SQLiteFailure(
+                extendedCode: SQLITE_INTERNAL, systemError: .none,
+                message: "sqlite3_db_config reported \(reported) for option \(option) instead of 0 or 1")
+        }
     }
 
     /// The handle, or `misuse` once the connection is closed.

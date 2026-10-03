@@ -7,14 +7,16 @@ extension StoreFailure {
     /// Codes that only a Fabric bug or a broken environment can produce (a syntax error, misuse, a file that
     /// cannot be opened) have no case of their own in the frozen `StoreFailure`; they map to `io` with their
     /// extended code, whose policy (retry with backoff, then `StorageHealth.ioFailure`) keeps them visible
-    /// without ever treating data as absent or deleting anything.
+    /// without ever treating data as absent or deleting anything. An I/O failure or a failed open whose system
+    /// error is `ENOSPC` (SQLite reports `SQLITE_CANTOPEN` when it cannot create a file on a full disk) is
+    /// `diskFull`.
     init(_ failure: SQLiteFailure) {
         switch failure.code {
         case .busy, .locked:
             self = .busy
         case .full:
             self = .diskFull
-        case .ioError:
+        case .ioError, .cannotOpen:
             self = failure.systemError == .errno(ENOSPC) ? .diskFull : .io(code: failure.extendedCode)
         case .corrupt, .notADatabase:
             self = .corrupt
@@ -22,9 +24,9 @@ extension StoreFailure {
             self = .corruptProjection(.searchIndex)
         case .constraint:
             self = .constraint(ConstraintName(kind: ConstraintKind(extendedCode: failure.extendedCode), detail: failure.message))
-        case .error, .internalError, .permission, .abort, .noMemory, .readOnly, .interrupted, .notFound, .cannotOpen,
-            .lockProtocol, .empty, .schemaChanged, .tooBig, .mismatch, .misuse, .noLargeFileSupport, .authorization,
-            .format, .range, .unknown:
+        case .error, .internalError, .permission, .abort, .noMemory, .readOnly, .interrupted, .notFound, .lockProtocol,
+            .empty, .schemaChanged, .tooBig, .mismatch, .misuse, .noLargeFileSupport, .authorization, .format, .range,
+            .unknown:
             self = .io(code: failure.extendedCode)
         }
     }

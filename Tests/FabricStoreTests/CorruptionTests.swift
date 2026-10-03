@@ -59,6 +59,8 @@ struct CorruptionTests {
         #expect(try FileBytes.names(in: fixture.store.paths.directory).filter { $0.contains("corrupt") } == [])
     }
 
+    /// A recreated file that is damaged again is renamed to the next free aside name, `.corrupt-2`, beside the kept
+    /// `.corrupt-1`: an earlier copy is never overwritten (backbone 5.2).
     @Test func secondDamageOfARecreatedFileTakesTheNextAsideName() async throws {
         // Arrange
         let root = try TemporaryFolder.make()

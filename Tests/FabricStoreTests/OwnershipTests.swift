@@ -32,6 +32,8 @@ struct OwnershipTests {
         #expect(try await fixture.labels() == ["before", "child"])
     }
 
+    /// Once fenced, a writer stays revoked even after the newer owner releases: it never takes the stored generation as
+    /// its own again, and none of its rows reach the store (backbone 3.2).
     @Test func fencedWriterStaysRevokedWithoutTouchingTheStore() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -52,6 +54,8 @@ struct OwnershipTests {
         #expect(try await fixture.labels() == ["owner"])
     }
 
+    /// An immediate acquisition of a store another lease holds fails with `heldBy` and the holder record from the lock
+    /// file (pid, role, instance), which diagnostics and the app's hand-off from the agent read (backbone 3.2, 3.3).
     @Test func immediateAcquisitionOfAHeldStoreReportsTheHolderRecord() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -73,6 +77,8 @@ struct OwnershipTests {
         #expect(holder.generation == (try OwnershipGeneration(1)))
     }
 
+    /// Each acquisition bumps the fencing generation by one, and the next owner's first commit carries the new
+    /// generation with commit sequence 1.
     @Test func releasedWriterLetsTheNextAcquisitionBumpTheGeneration() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -90,6 +96,8 @@ struct OwnershipTests {
         #expect(record.commitSeq == (try CommitSeq(1)))
     }
 
+    /// Acquisition deletes every file under `staging/spill/` after the generation bump, partial or complete, because
+    /// spill files belong to the previous owner (backbone 2.1, 3.2 step 4).
     @Test func acquisitionDeletesEverySpillFile() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -106,6 +114,8 @@ struct OwnershipTests {
         #expect(writer.generation == (try OwnershipGeneration(1)))
     }
 
+    /// The agent never acquires a store that still awaits its first sync: it fails with `storeNotInitialized` and the
+    /// lifecycle stays as it was (backbone 2.6).
     @Test func agentRefusesAStoreAwaitingItsFirstSync() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -121,6 +131,7 @@ struct OwnershipTests {
             == .awaitingFirstSync)
     }
 
+    /// Once the app has marked the store initialized and released it, the agent acquires it and bumps the generation.
     @Test func agentAcquiresOnceTheFirstSyncMarkedTheStoreInitialized() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -138,6 +149,8 @@ struct OwnershipTests {
         #expect(lease.generation == (try OwnershipGeneration(2)))
     }
 
+    /// An `untilReleased` acquisition waits while another lease holds the lock and completes with the next generation
+    /// once the holder releases.
     @Test func waitingAcquisitionProceedsWhenTheHolderReleases() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()

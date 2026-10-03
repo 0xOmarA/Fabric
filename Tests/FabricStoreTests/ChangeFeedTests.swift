@@ -5,6 +5,8 @@ import Testing
 
 /// The change feed and the cross-process watcher (backbone 2.5, 3.5; C14).
 struct ChangeFeedTests {
+    /// A burst of 300 commits wakes a subscriber, and one drain returns every record in commit order and leaves nothing
+    /// for the next, so a slow consumer catches up in one pass instead of once per commit (backbone 2.5).
     @Test func burstOfCommitsIsDrainedAtOnceAfterOneWakeup() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -27,6 +29,7 @@ struct ChangeFeedTests {
         #expect(second == [])
     }
 
+    /// A subscriber receives only the records whose dirty set meets its interest set.
     @Test func subscriberReceivesOnlyRecordsOfItsInterest() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -43,6 +46,7 @@ struct ChangeFeedTests {
         #expect(trust.drain() == [])
     }
 
+    /// Releasing a subscription removes it from the feed, so a consumer that has gone away keeps no records alive.
     @Test func releasedSubscriptionLeavesTheFeed() {
         // Arrange
         let feed = ChangeFeed()
@@ -89,6 +93,8 @@ struct ChangeFeedTests {
         #expect(subscription.drain() == [record])
     }
 
+    /// A reader's snapshot carries the store version it reads: generation 1 and commit 0 before any write, then exactly
+    /// the version of the latest commit record.
     @Test func readerSnapshotShowsTheVersionOfTheLatestCommit() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()

@@ -5,6 +5,9 @@ import Testing
 
 /// The sealed-column codec (DC 2.3, 2.4; C29).
 struct SealingTests {
+    /// A sealed value copied byte for byte into another row fails authentication there, because the row key is part of
+    /// the authenticated data (DC 2.3), while it still opens in the row it was sealed for; a swapped blob can never be
+    /// read as another row's data.
     @Test func sealedColumnMovedToAnotherRowFailsAuthentication() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -25,7 +28,7 @@ struct SealingTests {
                     let opened = try snapshot.unseal(SealedBlob(bytes: stored.first ?? []), column: ProbeModule.secretColumn, rowKey: key)
                     return String(decoding: opened, as: UTF8.self)
                 } catch {
-                    return error.caseName
+                    return error.name.caseName
                 }
             }
         }
@@ -34,6 +37,8 @@ struct SealingTests {
         #expect(results.value == ["secret of A", "corruptRow"])
     }
 
+    /// A blob opened under the wrong row key fails with `corruptRow` naming the sealed column and
+    /// `sealedAuthenticationFailed`, so the row is isolated rather than read as absent (DC 2.3).
     @Test func movedValueReportsItsColumnAndAuthenticationFailure() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -53,6 +58,7 @@ struct SealingTests {
         #expect(failure == .corruptRow(RowLocation(module: ProbeModule.id, column: "probe_secret.value", defect: .sealedAuthenticationFailed)))
     }
 
+    /// A blob too short to be a sealed value is a `sealedFormat` defect, kept apart from an authentication failure.
     @Test func truncatedBlobIsAFormatDefect() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -68,6 +74,7 @@ struct SealingTests {
         #expect(failure == .corruptRow(RowLocation(module: ProbeModule.id, column: "probe_secret.value", defect: .sealedFormat)))
     }
 
+    /// A value sealed and opened under the same column and row key comes back unchanged.
     @Test func sealingRoundTripsInTheSameRow() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -85,6 +92,8 @@ struct SealingTests {
         #expect(opened.value == plaintext)
     }
 
+    /// The sealing key is an AES-256 key, so a 16-byte key is refused with its length instead of sealing under a weaker
+    /// key.
     @Test func wrongLengthKeyIsRefused() {
         // Arrange
         let bytes = SecretBytes(Array(repeating: 1, count: 16))

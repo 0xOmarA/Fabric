@@ -39,6 +39,9 @@ struct DurabilityTests {
         #expect([StoreFileKind.agentStatus, .uiState].map { reports[$0]?.fullfsync } == [.disabled, .disabled])
     }
 
+    /// Every store file kind has its fixed durability, corruption policy and schema evolution: the account store, inbox
+    /// and registry are power-safe and salvaged read-only, agent status and UI state are crash-safe and recreated, and
+    /// only the account store is migrated by its owner (backbone 2.4, 3.8).
     @Test func fileKindsCarryTheirFixedPolicies() {
         // Arrange
         let kinds = StoreFileKind.allCases

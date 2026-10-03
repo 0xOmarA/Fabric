@@ -6,6 +6,9 @@ import Testing
 
 /// The commit pipeline: dirty sets, stage order, savepoints and the projection registry (backbone 2.3, 2.7).
 struct ProjectionTests {
+    /// A projection that marks an input consumed at an earlier stage would leave that stage's projection stale, so the
+    /// commit pipeline throws `projectionOrder` naming the offender and the whole transaction rolls back, the body's
+    /// row included (backbone 2.3).
     @Test func projectionMarkingEarlierStageThrows() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -22,6 +25,8 @@ struct ProjectionTests {
         #expect(try await fixture.labels() == [])
     }
 
+    /// The registry refuses a projection whose output another projection of the same stage consumes: projections of one
+    /// stage have no order among them, so the consumer could run before its producer (backbone 2.3).
     @Test func registryRefusesAnOutputConsumedAtTheSameStage() {
         // Arrange
         let projections: [any Projection] = [RoomTotals(), SameStageSummaryConsumer()]
@@ -35,6 +40,7 @@ struct ProjectionTests {
         #expect(failure == .outputConsumedAtOrBeforeItsStage(producer: RoomTotals.name, consumer: SameStageSummaryConsumer.name))
     }
 
+    /// Projection names key logs, audits and `StoreFailure`, so the registry refuses two projections with one name.
     @Test func registryRefusesTwoProjectionsWithOneName() {
         // Arrange
         let projections: [any Projection] = [RoomTotals(), RoomTotals()]
@@ -48,6 +54,8 @@ struct ProjectionTests {
         #expect(failure == .duplicateName(RoomTotals.name))
     }
 
+    /// The commit record's dirty set holds both the body's marks and the projection's output marks, and a reader sees
+    /// the projection's rows at the record's version (backbone 2.3, 2.5).
     @Test func committedRecordCarriesTheBodyMarksAndTheProjectionOutput() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -66,6 +74,8 @@ struct ProjectionTests {
         #expect(totals.version == record.version)
     }
 
+    /// An isolatable failure inside one room's savepoint rolls back that room's rows and dirty marks only; the other
+    /// room's rows, marks and projection output commit (backbone 2.7).
     @Test func failedRoomSavepointDiscardsItsRowsAndMarksAndTheRestCommits() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -96,6 +106,8 @@ struct ProjectionTests {
         #expect(try await fixture.labels() == ["good"])
     }
 
+    /// Projections run inside a room's savepoint consume that room's marks, so the commit-time run does not apply them
+    /// a second time.
     @Test func roomProjectionsRunInsideTheSavepointAreNotRunAgainAtCommit() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -115,6 +127,8 @@ struct ProjectionTests {
         #expect(counter.applied == [DirtySet([.timeline: [.room(room)]])])
     }
 
+    /// A write with the `bookkeeping` effect commits its row but marks nothing, so its record has an empty dirty set
+    /// and no subscriber receives it.
     @Test func bookkeepingWritesPublishNoChanges() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()

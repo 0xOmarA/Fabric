@@ -5,6 +5,9 @@ import Testing
 
 /// Account store creation and lifecycle (backbone 2.6, 3.8; DC 22, row 22.5).
 struct LifecycleTests {
+    /// A new account store is built under its `.creating` name and renamed into place at generation 0 and commit 0,
+    /// awaiting its first sync, with a 16-byte store ID, no `.creating` leftover and `accounts/` excluded from backup
+    /// (backbone 2.6, 3.1).
     @Test func newStoreIsRenamedIntoPlaceAwaitingItsFirstSync() async throws {
         // Arrange
         let root = try TemporaryFolder.make()
@@ -22,6 +25,8 @@ struct LifecycleTests {
         #expect(try URL(filePath: fixture.root.accounts.path()).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
     }
 
+    /// Creating a store where one already exists is refused as a `storeInvariant` constraint, so a login can never
+    /// replace an existing store.
     @Test func creatingASecondStoreForTheSameAccountIsRefused() throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -35,6 +40,7 @@ struct LifecycleTests {
         #expect(failure == .constraint(ConstraintName(kind: .storeInvariant, detail: "an account store already exists")))
     }
 
+    /// A `.creating` file left by an interrupted creation is removed and the store is created afresh.
     @Test func leftoverOfAnInterruptedCreationIsReplaced() throws {
         // Arrange
         let root = try TemporaryFolder.make()
@@ -50,6 +56,8 @@ struct LifecycleTests {
         #expect(FileManager.default.fileExists(atPath: fixture.store.paths.store.path()))
     }
 
+    /// Marking the store initialized, as the skeleton's final segment does, is visible to later readers and marks no
+    /// input kind.
     @Test func skeletonFinalSegmentMarksTheStoreInitialized() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()

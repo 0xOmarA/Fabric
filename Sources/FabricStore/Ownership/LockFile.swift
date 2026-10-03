@@ -10,19 +10,43 @@ internal import os
 enum LockFile {
     /// Opens (creating if needed) and locks `url` exclusively.
     static func lock(_ url: URL, wait: LockWait) -> LockAttempt {
+        do throws(FileSystemFailure) {
+            return try lock(open(url), path: url.path(percentEncoded: false), wait: wait)
+        } catch {
+            return .failed(StoreFailure(error))
+        }
+    }
+
+    /// Opens `url` for reading and writing, creating its folder and the file itself (mode 0600) when missing.
+    ///
+    /// The file is created with an exclusive create, so a second process creating it at the same moment is not
+    /// a failure: whichever creation loses finds the file and opens it.
+    private static func open(_ url: URL) throws(FileSystemFailure) -> FileHandle {
         let manager = FileManager.default
-        let path = url.path(percentEncoded: false)
         do {
             try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         } catch {
-            return .failed(.io(code: Int32(EACCES)))
+            throw FileSystemFailure(.createDirectory, error: error)
         }
-        if !manager.fileExists(atPath: path) {
-            _ = manager.createFile(atPath: path, contents: nil, attributes: [.posixPermissions: 0o600])
+        do {
+            try Data().write(to: url, options: .withoutOverwriting)
+            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path(percentEncoded: false))
+        } catch CocoaError.fileWriteFileExists {
+        } catch {
+            throw FileSystemFailure(.createFile, error: error)
         }
-        guard let handle = FileHandle(forUpdatingAtPath: path) else {
-            return .failed(.io(code: Int32(ENOENT)))
+        do {
+            return try FileHandle(forUpdating: url)
+        } catch {
+            throw FileSystemFailure(.openFile, error: error)
         }
+    }
+
+    /// Takes the exclusive `flock` on `handle`, retrying calls interrupted by a signal; the handle is closed
+    /// unless the lock is taken.
+    private static func lock(_ handle: FileHandle, path: String, wait: LockWait) throws(FileSystemFailure)
+        -> LockAttempt
+    {
         let operation =
             switch wait {
             case .immediate: LOCK_EX | LOCK_NB
@@ -39,7 +63,7 @@ enum LockFile {
                 return .held(record)
             default:
                 try? handle.close()
-                return .failed(.io(code: failure))
+                throw FileSystemFailure(.lock, errno: failure)
             }
         }
         return .locked(handle)

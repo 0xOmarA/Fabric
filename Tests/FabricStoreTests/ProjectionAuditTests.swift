@@ -8,6 +8,8 @@ import Testing
 /// A weaker oracle (the rebuild is Fabric's own); in integration packages it always runs beside a
 /// third-party state oracle. Here it is checked to pass on consistent rows and to catch a wrong stored row.
 struct ProjectionAuditTests {
+    /// BB-A9 driver: after 120 seeded random writes across five rooms, every room's incrementally maintained projection
+    /// has the digest of its rebuild, so the audit covers five scopes and finds no mismatch.
     @Test func incrementalProjectionsEqualRebuild() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -29,6 +31,8 @@ struct ProjectionAuditTests {
         #expect(report.mismatches == [])
     }
 
+    /// The audit catches a stored row forced to a wrong value and names only the damaged room and projection; its
+    /// repair rewrites the row to the rebuilt value with a dirty mark for that room alone.
     @Test func auditReportsAWrongStoredRowAndRepairRestoresTheRebuild() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()

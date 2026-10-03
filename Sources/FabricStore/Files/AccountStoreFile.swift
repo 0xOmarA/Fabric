@@ -46,7 +46,7 @@ package enum AccountStoreFile {
         do {
             try manager.moveItem(at: paths.creatingStore, to: paths.store)
         } catch {
-            throw .io(code: Int32(EIO))
+            throw StoreFailure(FileSystemFailure(.rename, error: error))
         }
         StoreFiles.removeLeftovers(of: paths.creatingStore)
         Log.store.notice("account store created")
@@ -57,12 +57,16 @@ package enum AccountStoreFile {
     private static func prepareDirectories(_ paths: AccountPaths) throws(StoreFailure) {
         do {
             try FileManager.default.createDirectory(at: paths.spill, withIntermediateDirectories: true)
+        } catch {
+            throw StoreFailure(FileSystemFailure(.createDirectory, error: error))
+        }
+        do {
             var accounts = paths.directory.deletingLastPathComponent()
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try accounts.setResourceValues(values)
         } catch {
-            throw .io(code: Int32(EACCES))
+            throw StoreFailure(FileSystemFailure(.excludeFromBackup, error: error))
         }
     }
 

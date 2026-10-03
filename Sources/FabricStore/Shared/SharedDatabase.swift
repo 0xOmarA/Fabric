@@ -143,7 +143,7 @@ package actor SharedDatabase {
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         } catch {
-            throw .io(code: Int32(EACCES))
+            throw StoreFailure(FileSystemFailure(.createDirectory, error: error))
         }
     }
 

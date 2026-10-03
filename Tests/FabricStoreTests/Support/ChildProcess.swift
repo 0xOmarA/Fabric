@@ -49,7 +49,8 @@ struct ChildProcess {
         let deadline = ContinuousClock.now + timeout
         while !FileManager.default.fileExists(atPath: root.appending(path: name).path(percentEncoded: false)) {
             guard ContinuousClock.now < deadline, process.isRunning else {
-                throw ChildProcessError.markerMissing(name, status: process.isRunning ? -1 : process.terminationStatus)
+                throw ChildProcessError.markerMissing(
+                    name, child: process.isRunning ? .running : .exited(status: process.terminationStatus))
             }
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -99,12 +100,22 @@ enum ChildProcessError: Error {
     /// The test runner's arguments do not name a test bundle.
     case unsupportedRunner([String])
     /// The child did not create a marker in time, or exited first.
-    case markerMissing(String, status: Int32)
+    case markerMissing(String, child: ChildState)
+}
+
+/// Whether the child was still running when a marker was found missing.
+enum ChildState {
+    /// The child is still running: the marker timed out.
+    case running
+    /// The child exited first, with this status.
+    case exited(status: Int32)
 }
 
 /// The child side: runs only in a process started by `ChildProcess.start`.
 @Suite(.serialized)
 struct StoreChildProcess {
+    /// The child side of the cross-process tests: enabled only in a process that `ChildProcess.start` launched, it runs
+    /// the named scenario on the parent's root and writes the result marker the parent waits for.
     @Test(.enabled(if: ChildScenario.current != nil))
     func childRunsTheScenarioItWasStartedFor() async throws {
         // Arrange

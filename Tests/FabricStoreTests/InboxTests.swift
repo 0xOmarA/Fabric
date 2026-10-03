@@ -49,6 +49,8 @@ struct InboxTests {
         #expect(floors == [.anyBuild, .anyBuild])
     }
 
+    /// Appending a command whose ID is already in the inbox reports `alreadyPresent` and writes no second row, so a
+    /// retried submission is never imported twice (backbone 4.2).
     @Test func appendingTheSameCommandTwiceWritesOneRow() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -65,6 +67,7 @@ struct InboxTests {
         #expect(try await inbox.entries(limit: 10).count == 1)
     }
 
+    /// Deleting imported commands by ID removes exactly those rows and keeps the rest in append order.
     @Test func deletingImportedCommandsLeavesTheRestInOrder() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -82,6 +85,8 @@ struct InboxTests {
         #expect(remaining.map(Self.kind) == ["sync.kind2", "sync.kind4"])
     }
 
+    /// An envelope sealed under another key reads as an `unreadable` entry with its sequence, command ID and the
+    /// authentication defect, never as a missing row, so the importer cannot skip past it (backbone 4.2, DC 2.3).
     @Test func envelopeSealedUnderAnotherKeyReadsAsUnreadableNeverAbsent() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -98,6 +103,8 @@ struct InboxTests {
         #expect(entries == [.unreadable(InboxSequence(value: 1), command.id, RowLocation(module: .inbox, column: "command.payload", defect: .sealedAuthenticationFailed))])
     }
 
+    /// With the sealing key unavailable, an append fails with `sealingKeyUnavailable` and writes nothing, so no
+    /// unsealed or placeholder payload reaches the inbox (backbone 5.2).
     @Test func unavailableKeyFailsTheAppendAndWritesNothing() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()

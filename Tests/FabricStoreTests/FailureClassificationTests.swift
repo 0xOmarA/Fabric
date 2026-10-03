@@ -5,6 +5,8 @@ import Testing
 
 /// One classification and one policy per storage failure (backbone 5.2, 2.7; C15, C26).
 struct FailureClassificationTests {
+    /// Each `StoreFailure` case has the class of the backbone 5.2 table, and only `corrupt` depends on the file's
+    /// corruption policy: fatal under `salvageReadOnly`, transient under `recreate` (backbone 2.4).
     @Test func everyStoreFailureHasItsFixedClass() throws {
         // Arrange
         let generation = try OwnershipGeneration(1)
@@ -29,6 +31,8 @@ struct FailureClassificationTests {
         #expect(zip(salvage, recreate).enumerated().filter { $0.element.0 != $0.element.1 }.map(\.offset) == [5])
     }
 
+    /// `fenced`, `diskFull`, `io` and `corrupt` leave every savepoint and roll back the whole transaction, while `busy`
+    /// and `constraint` may be absorbed by a room's savepoint (backbone 2.7).
     @Test func transactionWideFailuresLeaveEverySavepoint() throws {
         // Arrange
         let generation = try OwnershipGeneration(2)
@@ -44,6 +48,8 @@ struct FailureClassificationTests {
         #expect(scopes == [.wholeTransaction, .wholeTransaction, .wholeTransaction, .wholeTransaction, .isolatable, .isolatable])
     }
 
+    /// A primary-key violation in a write surfaces as `constraint` of kind `unique` with SQLite's text, and the
+    /// transaction's earlier rows roll back with it.
     @Test func constraintViolationInAWriteIsReportedWithItsKindAndRollsBack() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -63,6 +69,8 @@ struct FailureClassificationTests {
         #expect(try await fixture.labels() == [])
     }
 
+    /// A persisted enum code this build does not know is `corruptRow` with `unknownCode`, never decoded as a default
+    /// case (DC 2.2).
     @Test func unreadableEnumCodeIsACorruptRowNeverADefault() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()

@@ -36,7 +36,7 @@ enum CorruptionRecovery {
                 try manager.moveItem(at: companion, to: asideCompanion)
             }
         } catch {
-            throw .io(code: Int32(EIO))
+            throw StoreFailure(FileSystemFailure(.rename, error: error))
         }
         Log.store.fault("damaged \(url.lastPathComponent, privacy: .public) renamed aside to \(aside.lastPathComponent, privacy: .public)")
         return aside

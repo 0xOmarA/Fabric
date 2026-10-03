@@ -12,6 +12,9 @@ struct ConnectionTests {
         return folder.appending(path: "probe.sqlite").path(percentEncoded: false)
     }
 
+    /// With `SQLITE_DBCONFIG_DQS_DML` off (DC 2.1), a double-quoted word that names no column is an error instead of
+    /// silently becoming a string literal, so a mistyped column name can never read as text; the switch also reports
+    /// the state it was set to.
     @Test func doubleQuotedLiteralIsRejectedOnceTheSwitchIsOff() throws {
         // Arrange
         let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
@@ -28,6 +31,8 @@ struct ConnectionTests {
         #expect(failure?.message.contains("no_such_column") == true)
     }
 
+    /// The control for the refusal above: with the switch on, SQLite's legacy behaviour reads the same double-quoted
+    /// word as text, which shows the refusal comes from the switch and not from the statement.
     @Test func doubleQuotedLiteralIsReadAsTextWhileTheSwitchIsOn() throws {
         // Arrange
         let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
@@ -42,6 +47,8 @@ struct ConnectionTests {
         #expect(statement.column(at: 0) == .text("legacy"))
     }
 
+    /// `state(of:)` reads back what `configure` set for `defensive`, `trusted_schema` and `no_ckpt_on_close`, the
+    /// values the store's connection probes compare (DC 2.1).
     @Test func switchesReportTheStateThatWasSet() throws {
         // Arrange
         let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
@@ -57,6 +64,8 @@ struct ConnectionTests {
         #expect(try connection.state(of: .noCheckpointOnClose) == .on)
     }
 
+    /// Defensive mode keeps `sqlite_schema` read-only even after `PRAGMA writable_schema = 1`, so no statement can
+    /// damage the schema directly (DC 2.1).
     @Test func defensiveModeRefusesWritableSchemaEdits() throws {
         // Arrange
         let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
@@ -74,6 +83,8 @@ struct ConnectionTests {
         #expect(failure?.message.contains("sqlite_") == true)
     }
 
+    /// Every `SQLiteValue` binds and reads back unchanged with its storage class, including text with an embedded NUL
+    /// and non-ASCII characters, an empty blob (which is not NULL) and NULL.
     @Test func boundValuesReadBackWithTheirStorageClass() throws {
         // Arrange
         let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
@@ -90,6 +101,8 @@ struct ConnectionTests {
         #expect(read == values)
     }
 
+    /// A unique violation is the primary code `constraint` with the extended code 2067 (`SQLITE_CONSTRAINT_UNIQUE`) and
+    /// SQLite's message naming the column, the parts `StoreFailure.constraint` is built from (DC 2.3).
     @Test func uniqueViolationIsClassifiedAsConstraintWithItsExtendedCode() throws {
         // Arrange
         let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
@@ -107,6 +120,8 @@ struct ConnectionTests {
         #expect(failure?.message == "UNIQUE constraint failed: t.y")
     }
 
+    /// A file of arbitrary bytes opens, because SQLite reads lazily, but its first statement fails with `SQLITE_NOTADB`
+    /// (26), which the store maps to `corrupt` (DC 2.3).
     @Test func fileThatIsNotADatabaseIsClassifiedAsNotADatabase() throws {
         // Arrange
         let path = try Self.temporaryDatabasePath()
@@ -123,6 +138,8 @@ struct ConnectionTests {
         #expect(failure?.extendedCode == 26)
     }
 
+    /// Opening a missing file with `existingOnly` fails with `cannotOpen` and creates nothing, so readers and
+    /// inspections never leave an empty database where a store was expected.
     @Test func missingFileOpenedExistingOnlyIsClassifiedAsCannotOpen() throws {
         // Arrange
         let path = try Self.temporaryDatabasePath()
@@ -137,6 +154,8 @@ struct ConnectionTests {
         #expect(FileManager.default.fileExists(atPath: path) == false)
     }
 
+    /// `SQLITE_CORRUPT_VTAB` (267) keeps a case of its own instead of folding into `corrupt` (11): FTS5 damage only
+    /// degrades the search index, while database corruption stops or recreates the file (DC 2.3, D15).
     @Test func extendedVirtualTableCorruptionKeepsItsOwnCase() {
         // Arrange
         let extended: Int32 = 267
@@ -149,6 +168,8 @@ struct ConnectionTests {
         #expect(SQLiteFailure(extendedCode: 11, systemError: .none, message: "db").code == .corrupt)
     }
 
+    /// After `close()`, the connection and a statement prepared on it both throw `misuse` instead of touching a freed
+    /// handle, and the connection reports autocommit.
     @Test func closedConnectionRefusesEveryCallWithMisuse() throws {
         // Arrange
         let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
@@ -165,6 +186,8 @@ struct ConnectionTests {
         #expect(connection.transactionState == .autocommit)
     }
 
+    /// `prepared` returns the cached statement for the same SQL, reset and with its bindings cleared, so a reused
+    /// statement never runs with the previous caller's parameters.
     @Test func cachedStatementIsResetWithBindingsClearedOnReuse() throws {
         // Arrange
         let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)

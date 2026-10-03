@@ -40,6 +40,8 @@ struct CheckpointTests {
         #expect(try Self.walSize(fixture) == 0)
     }
 
+    /// With no reader holding a snapshot, the compaction job's `TRUNCATE` checkpoint empties the log and keeps every
+    /// committed row (backbone 5.2).
     @Test func truncateWithoutReadersEmptiesTheLog() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()

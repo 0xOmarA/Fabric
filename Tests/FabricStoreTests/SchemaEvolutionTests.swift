@@ -31,6 +31,8 @@ struct SchemaEvolutionTests {
         #expect(try FileBytes.databaseDigests(url) == before)
     }
 
+    /// An additive file whose module a newer build extended with a column, without raising `min_writer_build`, stays
+    /// writable by an older build, and the newer build reads both builds' rows (backbone 3.8).
     @Test func olderBuildKeepsWritingAnAdditiveDatabaseWhoseFloorIsNotRaised() async throws {
         // Arrange
         let root = try TemporaryFolder.make()
@@ -72,6 +74,8 @@ struct SchemaEvolutionTests {
         #expect(try FileBytes.databaseDigests(older.store.paths.store) == before)
     }
 
+    /// The owner runs a pending migration step exactly once: the first run reports one step, a second run is
+    /// `upToDate`, and the column the step added can be queried (backbone 3.8).
     @Test func ownerRunsEachPendingStepOnceAndAgainChangesNothing() async throws {
         // Arrange
         let root = try TemporaryFolder.make()
@@ -92,6 +96,8 @@ struct SchemaEvolutionTests {
         #expect(notes.value == [])
     }
 
+    /// A module the store does not have yet is created by the owner's migration run as one step, after which its tables
+    /// take writes.
     @Test func ownerCreatesAModuleTheStoreDoesNotHaveYet() async throws {
         // Arrange
         let root = try TemporaryFolder.make()
@@ -108,6 +114,8 @@ struct SchemaEvolutionTests {
         #expect(try await extended.labels() == ["after creation"])
     }
 
+    /// A module whose steps do not lead from version 1 to its current version is refused when the module set is built,
+    /// before it can touch a file.
     @Test func moduleWhoseStepsSkipAVersionIsRefused() {
         // Arrange
         let modules: [any SchemaModule.Type] = [ProbeModuleMissingStep.self]
@@ -121,6 +129,7 @@ struct SchemaEvolutionTests {
         #expect(failure == .stepsDoNotReachCurrentVersion(ProbeModuleMissingStep.id))
     }
 
+    /// Two modules with one identifier would share one catalog row, so the module set refuses them.
     @Test func twoModulesWithOneIdentifierAreRefused() {
         // Arrange
         let modules: [any SchemaModule.Type] = [ProbeModule.self, ProbeModuleV2.self]
