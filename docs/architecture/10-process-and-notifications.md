@@ -1855,7 +1855,7 @@ package enum ResponseEffect: Sendable, Equatable {
 |----------|--------|
 | click | `activate` the destination (room, event, thread; or the fix for a health notice) |
 | reply | `submit` DC's send command in the room, with an `m.thread` relation when the notification belongs to a thread (N19); the owner encrypts (C34); the sent event withdraws the notification (1.7.8) |
-| Mark as Read | `submit` DC's mark-read command at the notified event (unthreaded at the newest event for summaries) with `ReadEvidence.userAction(.notificationAction)` and the user's receipt visibility |
+| Mark as Read | `submit` DC's mark-read command at the notified event (unthreaded at the newest event for summaries) with `ReadEvidence(userAction: .notificationAction)` and the user's receipt visibility |
 | Accept / Decline invite | `submit` DC's join or leave command |
 | Answer call | `activate` the call destination; the UI role's VoIP answers (media is UI-only) |
 | Decline call | `submit` ES's reject command (sent through DC's room send) without opening a window (V5) |
@@ -2270,10 +2270,20 @@ rendering test uses the same function.
 /// `DestructiveConsent` so that DC's mark-read command can carry it (PN-B11).
 /// Initialisers are callable only from files on the read-evidence allowlist (lint L5):
 /// `ReceiptGate.swift`, `NotificationResponseRouter.swift` and the explicit mark-read UI actions.
-package enum ReadEvidence: Sendable, Equatable {
+package struct ReadEvidence: Sendable, Equatable {
+    /// Why the event counts as read.
+    package let basis: ReadEvidenceBasis
     /// The gate saw the event displayed to an attentive user.
-    case seen(SeenProof)
+    package init(seen: SeenProof)
     /// The user explicitly asked.
+    package init(userAction: UserReadAction)
+}
+
+/// The two kinds of read evidence. A struct with labelled initialisers (not a bare enum) lets lint L12 find
+/// every construction: case construction such as `.seen(...)` would escape a scan for `ReadEvidence(` and
+/// `.init(` (change record BB 10.6, CR-W0-2).
+package enum ReadEvidenceBasis: Sendable, Equatable {
+    case seen(SeenProof)
     case userAction(UserReadAction)
 }
 

@@ -2962,6 +2962,23 @@ the failure modes affected. The orchestrator applies accepted changes to this
 file before implementation. No subsystem edits a frozen-API target's public
 shape on its own.
 
+### 10.6 Change records
+
+Accepted changes to frozen API shapes made during implementation, each
+reflected in the code's doc comments.
+
+| Id | Wave | Change | Reason |
+|----|------|--------|--------|
+| CR-W0-1 | W0.2 | `CounterError.notPositive(Int64)`; `BuildNumber.init(_:)` throws it for values <= 0. | A zero build number was reported as negative. |
+| CR-W0-2 | W0.2 | `ReadEvidence` is a struct over `ReadEvidenceBasis` with `init(seen:)` and `init(userAction:)` (PN 1.11.3 updated). L5 and L12 also match `.init(` and inferred-type initialiser calls of `DestructiveConsent` and `ReadEvidence`. | Bare enum cases escape the L12 construction allowlist scan. |
+| CR-W0-3 | W0.3 | `CommitOrigin.otherProcess` (2.3), the origin of the cross-process watcher's coarse record (2.5). `FencedWriter.write` refuses it with `StoreFailure.constraint(.storeInvariant)` before beginning a transaction. | 2.5's record needed an origin the design did not name; it is never a write origin. |
+| CR-W0-4 | W0.3 | `SQLiteConnection.changes()` throws `SQLiteFailure` and `DatabaseTransaction.changes()` throws `StoreFailure` (were properties returning 0 when closed). | Removes a sentinel (0.2). |
+| CR-W0-5 | W0.3 | `InboxWriter.entries(after: InboxSequence, limit: Int)` reads rows with `seq` greater than the cursor in order; `seq` is a reusable rowid, so a pager keeps its last row until the next read. | The importer pages past waiting rows (4.2) without re-reading from the oldest row. |
+| CR-W0-6 | W0.3 | `SQLiteConnection.setLimit(_:to:)` and `limit(of:)` over `sqlite3_limit` with `SQLiteLimit.length`; text and blobs bind through the 64-bit calls so oversized values fail with `tooBig`. | Oversized values must fail typed, never trap. |
+| CR-W0-7 | W0.3 | `SchemaVersion.next()` throws `SchemaVersionError.exhausted` at `Int64.max`; `SchemaCatalog` reports it as `StoreFailure.constraint(.storeInvariant)`. | No trapping arithmetic outside tests. |
+| CR-W0-8 | W0.4 | `CommandInbox.entries(from: InboxPosition, limit:)` with `InboxPosition { case oldest; case after(InboxSequence) }`; `CommandImporter.importPending` pages the whole inbox in one call. | An unknown kind holds only its own lane (4.2, DC 5.6); 256 waiting rows no longer hide later lanes. |
+| CR-W0-9 | W0.4 | A `.requiresVerification` remote step whose origin is `.possiblyAttempted` reads its effect back before sending (4.4 and 4.5 as written). | A crash or handover after a lost response must not repeat a non-idempotent request (a second room). The engine cannot tell a fresh intent from one in flight at a crash, so the first run in a process costs one read-back. |
+
 ---
 
 ## 11. Backbone acceptance tests
