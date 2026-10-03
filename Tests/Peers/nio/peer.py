@@ -193,11 +193,14 @@ class Peer:
 
     async def cmd_raw_request(self, args):
         body = args.get("body")
+        headers = {"Content-Type": "application/json"}
+        if self.client.access_token:
+            headers["Authorization"] = f"Bearer {self.client.access_token}"
         response = await self.client.send(
             args.get("method", "GET"),
             args["path"],
             data=None if body is None else json.dumps(body),
-            content_type="application/json",
+            headers=headers,
         )
         text = await response.text()
         return {"status": response.status, "body": text}
