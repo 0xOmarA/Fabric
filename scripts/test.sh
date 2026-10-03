@@ -160,9 +160,17 @@ swift_test() {
     return "$status"
 }
 
+# Everything `unit` leaves to another suite: the four integration-style targets, the opt-in and long suites that
+# are selected by name (an opt-in test in a library test target must not run without the owner present) and the
+# suites that run on their own (Calls, WireBytes) so no test runs twice.
+UNIT_SKIPS=(
+    --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests
+    --skip Keychain --skip Platform --skip Gui --skip Long --skip Calls --skip WireBytes
+)
+
 run_suite() {
     case "$1" in
-        unit) swift_test unit --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests ;;
+        unit) swift_test unit "${UNIT_SKIPS[@]}" ;;
         integration) swift_test integration --filter FabricIntegrationTests ;;
         interop) swift_test interop --filter FabricInteropTests --skip Calls ;;
         calls) swift_test calls --filter Calls ;;

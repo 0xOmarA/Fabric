@@ -232,30 +232,30 @@ grep_sources() {
     done < "$LIST"
 }
 
-# Frameworks BB 1.1 allows a target to import besides its direct dependencies (Foundation everywhere but the
-# dispatching executable).
+# Frameworks BB 1.1 allows a target to import besides its direct dependencies. Foundation, os and Synchronization
+# are allowed in every target but the dispatching executable: BB 1.1 is silent on them, yet under
+# MemberImportVisibility a file that calls `Log.<category>.info` or uses `privacy:` must itself import os (Log
+# returns an os.Logger), and a Mutex-backed source such as AttentionFacts' lives in Synchronization.
 frameworks_of() {
+    local common="Foundation os Synchronization"
     case "$1" in
         Fabric) echo "" ;;
-        FabricSQLite) echo "Foundation SQLite3 Dispatch" ;;
-        FabricCore) echo "Foundation os Synchronization" ;;
-        FabricCrypto) echo "Foundation CryptoKit CommonCrypto" ;;
-        FabricStore) echo "Foundation CryptoKit os Synchronization" ;;
-        FabricWork) echo "Foundation os" ;;
-        FabricTestDoubles) echo "Foundation Synchronization" ;;
-        FabricTestHarness) echo "Foundation Network Synchronization" ;;
-        FabricNet) echo "Foundation Network CryptoKit" ;;
-        FabricAccount) echo "Foundation Security" ;;
-        FabricMedia) echo "Foundation ImageIO AVFoundation UniformTypeIdentifiers CoreGraphics CoreVideo CryptoKit" ;;
-        FabricTextLayout) echo "Foundation CoreText CoreGraphics" ;;
-        FabricCallMedia) echo "Foundation AVFoundation CoreMedia CoreVideo ScreenCaptureKit" ;;
-        FabricPlatform) echo "Foundation AppKit CoreGraphics UserNotifications ServiceManagement OSLog Network" ;;
-        FabricPresentation) echo "Foundation Observation" ;;
-        FabricUI) echo "Foundation AppKit SwiftUI QuartzCore AVKit QuickLookUI AuthenticationServices CoreImage" ;;
-        FabricAgentRole) echo "Foundation AppKit" ;;
-        FabricAppRole) echo "Foundation AppKit" ;;
-        FabricPlatformProbe) echo "Foundation AppKit os UserNotifications ServiceManagement Security" ;;
-        *) echo "Foundation" ;;
+        FabricSQLite) echo "$common SQLite3 Dispatch" ;;
+        FabricCrypto) echo "$common CryptoKit CommonCrypto" ;;
+        FabricStore) echo "$common CryptoKit" ;;
+        FabricTestHarness) echo "$common Network" ;;
+        FabricNet) echo "$common Network CryptoKit" ;;
+        FabricAccount) echo "$common Security" ;;
+        FabricMedia) echo "$common ImageIO AVFoundation UniformTypeIdentifiers CoreGraphics CoreVideo CryptoKit" ;;
+        FabricTextLayout) echo "$common CoreText CoreGraphics" ;;
+        FabricCallMedia) echo "$common AVFoundation CoreMedia CoreVideo ScreenCaptureKit" ;;
+        FabricPlatform) echo "$common AppKit CoreGraphics UserNotifications ServiceManagement OSLog Network" ;;
+        FabricPresentation) echo "$common Observation" ;;
+        FabricUI) echo "$common AppKit SwiftUI QuartzCore AVKit QuickLookUI AuthenticationServices CoreImage" ;;
+        FabricAgentRole) echo "$common AppKit" ;;
+        FabricAppRole) echo "$common AppKit" ;;
+        FabricPlatformProbe) echo "$common AppKit UserNotifications ServiceManagement Security" ;;
+        *) echo "$common" ;;
     esac
 }
 
@@ -295,8 +295,8 @@ rule_L1() {
     done
 }
 
-# Files outside Sources that also hold `unsafe` (BB 1.6 lists only Sources files; test targets are compiled with
-# `.strictMemorySafety()` too, so a test needs an entry here as well).
+# Files that hold `unsafe` (BB 1.6 lists only Sources files and no Tests file; an entry for a test file would
+# belong here because test targets are compiled with `.strictMemorySafety()` too).
 ISLAND_FILES="
 Sources/FabricSQLite/
 Sources/FabricStore/Isolation/StoreExecutors.swift
@@ -306,7 +306,6 @@ Sources/FabricAccount/Keychain/KeychainCalls.swift
 Sources/FabricAccount/Platform/HostIdentity.swift
 Sources/FabricTextLayout/CoreTextBridge.swift
 Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift
-Tests/FabricCoreTests/SpillStreamTests.swift
 "
 
 rule_L2() {

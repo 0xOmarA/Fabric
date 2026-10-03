@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 /// `scripts/test.sh` run against a build folder of its own, so parallel verifiers and worktrees never collide on
-/// `.build`.
+/// `.build`, and the test selection each suite hands to `swift test`.
 struct RunnerScratchPathTests {
     /// A throwaway repository holding the real runner next to stand-ins for everything it calls.
     private struct StandInRepository {
@@ -133,5 +133,28 @@ struct RunnerScratchPathTests {
         // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("test.sh: pass --scratch-path before the -- separator"))
+    }
+
+    /// Opt-in and long suites are selected by test name, so `unit` (and therefore `all`) must skip those names or a
+    /// test of a library test target would run without the owner present, or twice.
+    @Test func unitSuiteSkipsEveryTestNamedForAnotherSuite() throws {
+        // Arrange
+        let repository = try makeStandInRepository()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let owned = [
+            "FabricIntegrationTests", "FabricInteropTests", "FabricSystemTests", "FabricUITests", "Keychain",
+            "Platform", "Gui", "Long", "Calls", "WireBytes",
+        ]
+
+        // Act
+        let result = try Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
+        let testCall = try #require(try lines(of: repository.swiftLog).first { $0.hasPrefix("test ") })
+        let words = testCall.split(separator: " ").map(String.init)
+        let skipped = words.indices.dropLast().filter { words[$0] == "--skip" }.map { words[$0 + 1] }
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(skipped == owned)
+        #expect(!words.contains("--filter"))
     }
 }
