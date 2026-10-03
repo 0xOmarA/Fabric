@@ -1,0 +1,243 @@
+package import FabricCore
+package import FabricJSON
+package import FabricProtocol
+package import FabricStore
+
+/// The room facts EI reads inside its transactions: DC's implementation of `RoomFactsSource` (backbone 10.2,
+/// G2; DC 21.1; EI D1): encryption, members with completeness, recipients, history visibility, own membership
+/// with the inviter, and the room version.
+///
+/// Every answer keeps unknown apart from absent (backbone 5.5): a state key missing from a room whose coverage
+/// proves it absent is `confirmedAbsent`, missing anywhere else is `unknown`, and a key whose content is
+/// invalid reads exactly like a missing one (C47). The protocol itself is declared in FabricE2EE (the lowest
+/// consuming level); this type provides its functions so the conformance is a forwarding extension.
+///
+/// ```swift
+/// let facts = RoomFacts(account: account)
+/// switch try facts.recipients(of: room, in: txn) {
+/// case .known(let recipients): ...       // share with recipients.joined + recipients.invited
+/// case .unknown, .unavailable, .confirmedAbsent: ...   // fetch members first (C17)
+/// }
+/// ```
+package struct RoomFacts: Sendable {
+    /// The account's own user.
+    package let account: UserId
+
+    /// Facts read for `account`.
+    package init(account: UserId) {
+        self.account = account
+    }
+
+    /// The room's sticky encryption state; a room the store has never seen is `unknown`.
+    package func encryption<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+        -> RoomEncryption
+    {
+        guard case .interned(let nid) = try txn.lookup(room) else {
+            return .unknown
+        }
+        return try RoomEncryptionStore.encryption(of: nid, in: txn)
+    }
+
+    /// The room's member index with its completeness (DC 9.3).
+    package func members<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> MemberSet {
+        guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
+            return MemberSet(members: [], completeness: .partial(.notYetLoaded))
+        }
+        return MemberSet(members: try txn.query(RoomMembersQuery.byRoom, Parameters(nid)), completeness: meta.memberCoverage)
+    }
+
+    /// Who an encrypted event must be shared with (EI 1.17): the joined members, plus the invited ones unless
+    /// history visibility is `joined`, from a complete member list only.
+    ///
+    /// While the visibility is not known the invited members are left out, which can only withhold keys from
+    /// someone the room may not want to read history, never share with them.
+    package func recipients<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+        -> Knowledge<RecipientSet>
+    {
+        let set = try members(of: room, in: txn)
+        if case .partial(let reason) = set.completeness {
+            return .unknown(reason)
+        }
+        let invitedPolicy = InvitedRecipients(try historyVisibility(of: room, in: txn))
+        let joined = set.members.filter { $0.membership == .join }.map(\.user)
+        let invited: [UserId] =
+            switch invitedPolicy {
+            case .included: set.members.filter { $0.membership == .invite }.map(\.user)
+            case .excludedByJoinedVisibility, .excludedVisibilityUnknown: []
+            }
+        return .known(RecipientSet(joined: joined, invited: invited, invitedPolicy: invitedPolicy))
+    }
+
+    /// The room's `m.room.history_visibility` as stated; `confirmedAbsent` means the spec default `shared`
+    /// applies (`history_visibility.md`).
+    package func historyVisibility<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+        -> Knowledge<HistoryVisibility>
+    {
+        switch try state(StateTypes.historyVisibility, of: room, in: txn) {
+        case .content(let view):
+            guard let content = try? HistoryVisibilityContent(json: view) else {
+                return .unknown(.partialData)
+            }
+            return .known(content.historyVisibility)
+        case .absent(let absence):
+            return absence.knowledge()
+        }
+    }
+
+    /// The user's own membership, with the inviter of an invite (DC 9.1, 9.2).
+    package func ownMembership<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+        -> Knowledge<OwnMembershipFact>
+    {
+        guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
+            return .unknown(.notYetLoaded)
+        }
+        switch meta.ownMembership {
+        case .joined: return .known(.joined)
+        case .knocked: return .known(.knocked)
+        case .left: return .known(.left)
+        case .banned: return .known(.banned)
+        case .invited:
+            let inviter = try txn.query(InviterQuery.byRoom, Parameters(nid)).first?.inviter
+            return .known(.invited(inviter: inviter.map(InviterFact.named) ?? .notNamed))
+        }
+    }
+
+    /// The room version named by the room's `m.room.create` (version 1 when it names none).
+    package func roomVersion<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+        -> Knowledge<RoomVersion>
+    {
+        switch try state(StateTypes.create, of: room, in: txn) {
+        case .content(let view):
+            return StateValidationRules.version(of: view).map(Knowledge.known) ?? .unknown(.partialData)
+        case .absent(let absence):
+            return absence.knowledge()
+        }
+    }
+
+    /// The content of the room's state key `type` with state key `""`, or what its absence means.
+    package func state<T: RoomStateQuerying & ~Copyable>(_ type: String, stateKey: String = "", of room: RoomId, in txn: borrowing T)
+        throws(StoreFailure) -> StateKeyReading
+    {
+        guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
+            return .absent(.unknown(.notYetLoaded))
+        }
+        let row = try txn.query(StateContentQuery.byKey, Parameters(nid, type, stateKey)).first
+        if let row, case .valid = row.validity, let content = (try? RawJSON(bytes: row.raw).document())?.root["content"],
+            content.kind == .object
+        {
+            return .content(content)
+        }
+        guard type != StateTypes.member else {
+            return .absent(meta.memberCoverage.memberAbsence)
+        }
+        guard let eventType = try? EventType(type) else {
+            return .absent(.unknown(.partialData))
+        }
+        return .absent(meta.stateCoverage.absence(of: eventType))
+    }
+}
+
+/// A room's member index with its completeness (backbone 5.5 "Member list").
+package struct MemberSet: Sendable, Equatable {
+    /// Every indexed member with the membership its current member event states.
+    package let members: [MemberRecord]
+    /// Whether the index is the complete member list.
+    package let completeness: Completeness
+
+    /// A member set from its parts.
+    package init(members: [MemberRecord], completeness: Completeness) {
+        self.members = members
+        self.completeness = completeness
+    }
+}
+
+/// The users an encrypted event's room key goes to.
+package struct RecipientSet: Sendable, Equatable {
+    /// Joined members.
+    package let joined: [UserId]
+    /// Invited members, when the history visibility lets them read the event.
+    package let invited: [UserId]
+    /// Why the invited members are, or are not, included.
+    package let invitedPolicy: InvitedRecipients
+
+    /// A recipient set from its parts.
+    package init(joined: [UserId], invited: [UserId], invitedPolicy: InvitedRecipients) {
+        self.joined = joined
+        self.invited = invited
+        self.invitedPolicy = invitedPolicy
+    }
+}
+
+/// Whether invited members receive room keys (EI 1.17; spec "History visibility").
+package enum InvitedRecipients: Sendable, Equatable {
+    /// Included: the visibility, or the `shared` default, lets invitees read the event.
+    case included(HistoryVisibility)
+    /// Excluded: the visibility is `joined`.
+    case excludedByJoinedVisibility
+    /// Excluded: the visibility is not known yet.
+    case excludedVisibilityUnknown(UnknownReason)
+
+    /// The policy for a room's history visibility.
+    init(_ visibility: Knowledge<HistoryVisibility>) {
+        switch visibility {
+        case .known(.joined): self = .excludedByJoinedVisibility
+        case .known(let value): self = .included(value)
+        case .confirmedAbsent: self = .included(.shared)
+        case .unknown(let reason): self = .excludedVisibilityUnknown(reason)
+        case .unavailable: self = .excludedVisibilityUnknown(.notYetLoaded)
+        }
+    }
+}
+
+/// The user's own membership as EI reads it (EI D1 "own membership with the inviter").
+package enum OwnMembershipFact: Sendable, Equatable {
+    /// Joined.
+    case joined
+    /// Invited, by the inviter the stripped state named.
+    case invited(inviter: InviterFact)
+    /// Knocked.
+    case knocked
+    /// Left, kicked or rejected.
+    case left
+    /// Banned.
+    case banned
+}
+
+/// Who sent an invite.
+package enum InviterFact: Sendable, Equatable {
+    /// The sender of the own invite member event in the stripped state.
+    case named(UserId)
+    /// The stripped state did not name one.
+    case notNamed
+}
+
+/// A state key's content, or what its absence means under the room's coverage.
+package enum StateKeyReading: Sendable {
+    /// A valid content object.
+    case content(JSONView)
+    /// No row, or a row whose content is invalid.
+    case absent(StateKeyAbsence)
+}
+
+/// Member keys are covered by the member list's completeness, not by the state coverage: a lazy-loaded
+/// snapshot is complete for every type except members (DC 6.2, 6.7).
+extension Completeness {
+    /// What a missing member key means.
+    var memberAbsence: StateKeyAbsence {
+        switch self {
+        case .complete: .confirmed
+        case .partial(let reason): .unknown(reason)
+        }
+    }
+}
+
+/// Absences as backbone 5.5 knowledge.
+extension StateKeyAbsence {
+    /// The absence as backbone 5.5's `Knowledge`.
+    func knowledge<Value: Sendable>() -> Knowledge<Value> {
+        switch self {
+        case .confirmed: .confirmedAbsent
+        case .unknown(let reason): .unknown(reason)
+        }
+    }
+}

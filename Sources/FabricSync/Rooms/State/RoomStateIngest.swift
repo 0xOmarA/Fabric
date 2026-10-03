@@ -1,0 +1,318 @@
+package import FabricCore
+internal import FabricJSON
+package import FabricProtocol
+package import FabricStore
+
+/// Applies a room's state section inside its room savepoint (DC 6.4 step 5 (a) and (b), 6.6, 9.1): the own
+/// membership transition, then the state, then the coverage the delta proves.
+///
+/// The rules it enforces are the ones the state model rests on:
+/// - only snapshots replace: with `state_after` the timeline's state events never touch the state map;
+///   legacy `state` is followed by the replay of the timeline's state events, and only then (D3, C85);
+/// - deltas never delete: a key missing from a delta says nothing, and only a complete snapshot deletes the
+///   non-member keys it did not write (C49);
+/// - a state block that carries the room's `m.room.create` is complete whatever its scope (D24), so a join's
+///   own block needs no refresh;
+/// - invalid content takes its key and reads as absent (C47);
+/// - encryption is sticky (C62, C86).
+///
+/// ```swift
+/// let ingest = RoomStateIngest(account: account)
+/// let outcome = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
+///     try ingest.apply(delta, from: .stream(kind), in: &txn)
+/// }
+/// ```
+package struct RoomStateIngest: Sendable {
+    /// The account's own user, whose member events drive the own-membership machine.
+    package let account: UserId
+
+    /// An ingest for `account`.
+    package init(account: UserId) {
+        self.account = account
+    }
+
+    /// Applies one room's delta: a whole room, or the final part of a room applied in state parts.
+    package func apply(_ delta: RoomDelta, from delivery: StateDelivery, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> RoomStateOutcome
+    {
+        let nid = try txn.intern(delta.room)
+        let commit = try PendingCommit.read(in: txn)
+        let presence = try RoomMetaStore.presence(of: nid, in: txn)
+        let encryptionBefore = try RoomEncryptionStore.encryption(of: nid, in: txn)
+        let sections = StateSections(delta, room: delta.room)
+        let decision = membershipDecision(delta, sections: sections, presence: presence, delivery: delivery)
+        let meta = try RoomMetaStore.ensureRow(presence, room: delta.room, nid: nid, commit: commit, in: &txn)
+        let scope = sections.effectiveScope
+        let context = StateWriteContext(
+            room: delta.room, nid: nid, commit: commit,
+            rules: try StateValidationRules.resolve(create: sections.create, room: nid, in: txn),
+            protection: delivery.protection, arrival: delivery.arrival, evidence: delivery.evidence(for: scope))
+        var writes = WriteTally()
+        try writes.apply(sections.block, as: scope.source, context: context, in: &txn)
+        try writes.apply(sections.replay, as: .legacyReplay, context: context, in: &txn)
+        try observeTimelineEncryption(sections.timelineEncryption, context: context, in: &txn)
+        if sections.create != nil, !sections.writesPowerLevels {
+            try RoomStateWriter.revalidate(StateTypes.powerLevels, rules: context.rules, context: context, in: &txn)
+        }
+        if case .complete(let selection) = scope {
+            let firstCommit: CommitSeq =
+                switch meta.stateCoverage {
+                case .stale(.applyingParts, let since): since
+                case .stale, .full, .summaryTypes: commit
+                }
+            try finishSnapshot(selection, firstCommit: firstCommit, context: context, in: &txn)
+        }
+        let refresh = try writeMembership(decision, delta: delta, meta: meta, scope: scope, delivery: delivery, context: context, in: &txn)
+        if case .stream = delivery {
+            try RoomMetaStore.touch(nid: nid, commit: commit, in: &txn)
+        }
+        return RoomStateOutcome(
+            membership: decision, memberChanges: writes.memberChanges,
+            encryption: EncryptionTrail(before: encryptionBefore, after: try RoomEncryptionStore.encryption(of: nid, in: txn)),
+            refresh: refresh, skipped: writes.skipped + sections.skipped, keptStreamKeys: writes.kept)
+    }
+
+    /// Applies one state part of an oversized room, before the room's final part (DC 6.4 step 5a).
+    ///
+    /// The first part of a complete snapshot marks the state `stale(applyingParts)`, whose commit the final
+    /// part uses to delete the keys no part wrote; the first part of any room marks the member list partial,
+    /// so no encrypted send uses a half-applied member list. A delta's parts leave state coverage alone: they
+    /// delete nothing, and the non-member state arrives whole in the first part. The own membership is decided
+    /// only by the final part, which carries the own member event.
+    ///
+    /// The caller passes every part of a room, and its final part, the scope of the room's whole block: the
+    /// create event of a large join travels in the first part, so only the normaliser, which reads the whole
+    /// block, can apply D24 and pass `.complete` for a join whose block carries it.
+    package func apply(_ part: RoomStatePart, scope: SnapshotScope, from delivery: StateDelivery, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StatePartOutcome
+    {
+        let nid = try txn.intern(part.room)
+        let commit = try PendingCommit.read(in: txn)
+        let presence = try RoomMetaStore.presence(of: nid, in: txn)
+        _ = try RoomMetaStore.ensureRow(presence, room: part.room, nid: nid, commit: commit, in: &txn)
+        if part.index == 0 {
+            if case .complete = scope {
+                try RoomMetaStore.updateStateCoverage(.stale(.applyingParts, since: commit), room: part.room, nid: nid, in: &txn)
+            }
+            try RoomMetaStore.updateMemberCoverage(.partial(.partialData), commit: commit, room: part.room, nid: nid, in: &txn)
+        }
+        var writes = WriteTally()
+        switch part.events {
+        case .roomState(let events):
+            let readings = events.map { StateItem.reading($0, room: part.room) }
+            let items = StateSections.items(readings)
+            let create = items.last { $0.type.rawValue == StateTypes.create && $0.stateKey.rawValue.isEmpty }
+            let context = StateWriteContext(
+                room: part.room, nid: nid, commit: commit, rules: try StateValidationRules.resolve(create: create, room: nid, in: txn),
+                protection: delivery.protection, arrival: delivery.arrival, evidence: delivery.evidence(for: scope))
+            try writes.apply(items, as: scope.source, context: context, in: &txn)
+            writes.skipped += StateSections.skips(readings)
+        case .stripped(let events):
+            writes.skipped += events.map { _ in StateSkipReason.strippedStateInParts }
+        }
+        return StatePartOutcome(
+            memberChanges: writes.memberChanges, encryption: try RoomEncryptionStore.encryption(of: nid, in: txn), skipped: writes.skipped)
+    }
+
+    /// Applies a definitive own membership: an intent's recorded outcome (Law 16) or the own member event read
+    /// back after a mismatch (DC 9.1). A join resets coverage and seals the live end exactly as a synced join.
+    package func applyOwnMembership(_ membership: OwnMembership, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> OwnMembershipDecision
+    {
+        let nid = try txn.intern(room)
+        let commit = try PendingCommit.read(in: txn)
+        let presence = try RoomMetaStore.presence(of: nid, in: txn)
+        let decision = OwnMembershipMachine.decide(prior: presence.prior, definitive: membership)
+        let meta = try RoomMetaStore.ensureRow(presence, room: room, nid: nid, commit: commit, in: &txn)
+        if case .transition(let transition) = decision {
+            try OwnMembershipWriter.write(transition, meta: meta, room: room, nid: nid, in: &txn)
+            if transition.entersJoined {
+                try OwnMembershipWriter.resetCoverageForJoin(room: room, nid: nid, commit: commit, in: &txn)
+            }
+        }
+        return decision
+    }
+
+    /// The own-membership decision for a delta; snapshots fetched outside the stream never decide.
+    private func membershipDecision(_ delta: RoomDelta, sections: StateSections, presence: RoomPresence, delivery: StateDelivery)
+        -> OwnMembershipDecision
+    {
+        switch (delivery, presence) {
+        case (.fetchedSnapshot, .known(let meta)):
+            return .unchanged(meta.ownMembership)
+        case (.fetchedSnapshot, .unseen):
+            return .unchanged(.left)
+        case (.stream, _):
+            let evidence = sections.ownMembership(of: account).map(OwnMembershipEvidence.memberEvent) ?? .sectionOnly(delta.section.group)
+            return OwnMembershipMachine.decide(prior: presence.prior, evidence: evidence)
+        }
+    }
+
+    /// Writes the decision's effects and the coverage the delta proves; returns whether a refresh is needed.
+    private func writeMembership(
+        _ decision: OwnMembershipDecision, delta: RoomDelta, meta: RoomMeta, scope: SnapshotScope, delivery: StateDelivery,
+        context: StateWriteContext, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> StateRefreshNeed {
+        let final: OwnMembership
+        switch decision {
+        case .transition(let transition):
+            try OwnMembershipWriter.write(transition, meta: meta, room: context.room, nid: context.nid, in: &txn)
+            final = transition.to
+        case .unchanged(let membership):
+            final = membership
+        case .mismatch(let mismatch):
+            final = mismatch.stored
+        }
+        switch (delta.section, final) {
+        case (.invite(let stripped), .invited):
+            try OwnMembershipWriter.replaceInvite(
+                stripped, kind: .invite, account: account, room: context.room, nid: context.nid, commit: context.commit, in: &txn)
+        case (.knock(let stripped), .knocked):
+            try OwnMembershipWriter.replaceInvite(
+                stripped, kind: .knock, account: account, room: context.room, nid: context.nid, commit: context.commit, in: &txn)
+        case (.invite, _), (.knock, _), (.join, _), (.leave, _):
+            break
+        }
+        let coverage = try writeCoverage(decision, scope: scope, context: context, in: &txn)
+        guard case .stream(.incremental) = delivery, final == .joined, case .stale(.epochChanged, _) = coverage, case .join = delta.section
+        else {
+            return .notNeeded
+        }
+        return .needed
+    }
+
+    /// Writes the coverage a complete snapshot proves, or the reset of a join without one; returns the
+    /// resulting state coverage.
+    private func writeCoverage(_ decision: OwnMembershipDecision, scope: SnapshotScope, context: StateWriteContext, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomStateCoverage
+    {
+        switch scope {
+        case .complete(let selection):
+            let state: RoomStateCoverage =
+                switch selection.types {
+                case .all: .full(asOf: context.commit)
+                case .listed: .summaryTypes(asOf: context.commit)
+                }
+            let members: Completeness =
+                switch selection.members {
+                case .complete: .complete(asOf: context.commit)
+                case .lazy: .partial(.partialData)
+                }
+            try RoomMetaStore.updateStateCoverage(state, room: context.room, nid: context.nid, in: &txn)
+            try RoomMetaStore.updateMemberCoverage(members, commit: context.commit, room: context.room, nid: context.nid, in: &txn)
+            return state
+        case .delta:
+            if case .transition(let transition) = decision, transition.entersJoined {
+                try OwnMembershipWriter.resetCoverageForJoin(room: context.room, nid: context.nid, commit: context.commit, in: &txn)
+                return .stale(.epochChanged, since: context.commit)
+            }
+            guard case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn) else {
+                return .stale(.epochChanged, since: context.commit)
+            }
+            return meta.stateCoverage
+        }
+    }
+
+    /// The final steps of a complete snapshot: delete the non-member keys it did not write, then confirm the
+    /// room unencrypted (or record an encrypted room's downgrade) when the snapshot covers `m.room.encryption`
+    /// and no row for it remains.
+    private func finishSnapshot(_ selection: StateTypeSelection, firstCommit: CommitSeq, context: StateWriteContext, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        try RoomStateWriter.deleteAbsent(of: selection.types, firstCommit: firstCommit, context: context, in: &txn)
+        let covers =
+            switch selection.types {
+            case .all: true
+            case .listed(let types): types.contains { $0.rawValue == StateTypes.encryption }
+            }
+        guard covers, try txn.query(StateRowQuery.byKey, Parameters(context.nid, StateTypes.encryption, "")).isEmpty else {
+            return
+        }
+        try RoomEncryptionStore.observe(
+            .confirmedAbsent(SnapshotRef(evidence: context.evidence, commit: context.commit)), evidence: context.evidence,
+            room: context.room, nid: context.nid, in: &txn)
+    }
+
+    /// Feeds valid `m.room.encryption` events of a `state_after` room's timeline to the encryption state:
+    /// they do not touch the state map, but a valid event from any source makes the room encrypted (DC 9.4).
+    private func observeTimelineEncryption(_ items: [StateItem], context: StateWriteContext, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        for item in items {
+            guard case .decoded(let view) = item.content, case .valid = context.rules.rules.validateStateContent(type: item.type, content: view),
+                let content = try? RoomEncryptionContent(json: view)
+            else {
+                continue
+            }
+            let reference = try txn.intern(item.eventId, receivedIn: context.nid)
+            guard reference.container == context.nid else {
+                continue
+            }
+            try RoomStateWriter.record(item, event: reference.nid, context: context, in: &txn)
+            try RoomEncryptionStore.observe(
+                .validEvent(EncryptionSettings(content: content, event: reference.nid)), evidence: .streamStateEvent, room: context.room,
+                nid: context.nid, in: &txn)
+        }
+    }
+}
+
+/// Key writes of one application, tallied.
+private struct WriteTally {
+    /// Member index changes in order.
+    var memberChanges: [MemberChange] = []
+    /// Skipped events.
+    var skipped: [StateSkipReason] = []
+    /// Keys kept for the stream.
+    var kept = 0
+
+    /// Writes `items` in order as `source`.
+    mutating func apply(_ items: [StateItem], as source: StateSource, context: StateWriteContext, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        for item in items {
+            switch try RoomStateWriter.write(item, as: source, context: context, in: &txn) {
+            case .written(let write):
+                memberChanges.append(contentsOf: write.member.map { [$0] } ?? [])
+            case .kept:
+                kept += 1
+            case .skipped(let reason):
+                skipped.append(reason)
+            }
+        }
+    }
+}
+
+/// The source a scope writes keys with.
+extension SnapshotScope {
+    /// The `room_state.source` of keys a block of this scope writes.
+    var source: StateSource {
+        switch self {
+        case .complete: .snapshot
+        case .delta: .streamDelta
+        }
+    }
+}
+
+/// The stored membership as the machine sees it.
+extension RoomPresence {
+    /// The machine's view of the stored value.
+    var prior: PriorMembership {
+        switch self {
+        case .unseen: .unseen
+        case .known(let meta): .stored(meta.ownMembership)
+        }
+    }
+}
+
+/// The membership group a section belongs to.
+extension MembershipSection {
+    /// The membership group of the section.
+    var group: MembershipGroup {
+        switch self {
+        case .join: .join
+        case .invite: .invite
+        case .knock: .knock
+        case .leave: .leave
+        }
+    }
+}
