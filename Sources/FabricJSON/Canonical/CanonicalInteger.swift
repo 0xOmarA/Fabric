@@ -30,14 +30,17 @@ enum CanonicalInteger {
         guard magnitude.count < maximum.count || (magnitude.count == maximum.count && !maximum.lexicographicallyPrecedes(magnitude)) else {
             throw .numberOutOfRange(number)
         }
-        return parts.negative ? [UInt8(ascii: "-")] + magnitude : magnitude
+        return switch parts.sign {
+        case .negative: [UInt8(ascii: "-")] + magnitude
+        case .nonNegative: magnitude
+        }
     }
 }
 
 /// The pieces of a number's text.
 private struct NumberParts {
     /// Whether the text starts with `-`.
-    let negative: Bool
+    let sign: NumberSign
     /// Digits before the decimal point.
     let integerDigits: [UInt8]
     /// Digits after the decimal point.
@@ -47,8 +50,12 @@ private struct NumberParts {
 
     /// Splits validated number text.
     init(_ bytes: [UInt8]) {
-        let unsigned = bytes.first == UInt8(ascii: "-") ? Array(bytes.dropFirst()) : bytes
-        negative = unsigned.count != bytes.count
+        sign = bytes.first == UInt8(ascii: "-") ? .negative : .nonNegative
+        let unsigned: [UInt8] =
+            switch sign {
+            case .negative: Array(bytes.dropFirst())
+            case .nonNegative: bytes
+            }
         let mantissaEnd = unsigned.firstIndex { $0 == UInt8(ascii: "e") || $0 == UInt8(ascii: "E") } ?? unsigned.endIndex
         let mantissa = unsigned[..<mantissaEnd]
         let point = mantissa.firstIndex(of: UInt8(ascii: ".")) ?? mantissa.endIndex
@@ -64,4 +71,12 @@ private struct NumberParts {
         let magnitude = digits.reduce(0) { min($0 * 10 + Int($1 - UInt8(ascii: "0")), 100_000) }
         return sign * magnitude
     }
+}
+
+/// The sign of a number's text, kept apart from the digits so the canonical text can restore it.
+private enum NumberSign {
+    /// The text starts with `-`.
+    case negative
+    /// The text has no sign.
+    case nonNegative
 }

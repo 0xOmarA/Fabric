@@ -63,6 +63,21 @@ struct CoreValueTests {
         #expect(TraceID.random().description.count == 32)
     }
 
+    /// A build number starts at one (backbone 3.8), so zero and negative values are both refused as not
+    /// positive rather than zero being reported as negative.
+    @Test func buildNumbersRefuseZeroAndNegativeValuesAsNotPositive() throws {
+        // Arrange
+        let candidates: [Int64] = [0, -1, 1]
+
+        // Act
+        let results = candidates.map { candidate in Result { () throws(CounterError) in try BuildNumber(candidate) } }
+
+        // Assert
+        #expect(throws: CounterError.notPositive(0)) { try results[0].get() }
+        #expect(throws: CounterError.notPositive(-1)) { try results[1].get() }
+        #expect(try results[2].get().value == 1)
+    }
+
     /// Every file other packages open comes from `FabricPaths`, so the layout of backbone 2.1 is checked once
     /// here for an arbitrary root, along with the per-channel names.
     @Test func pathsFollowTheBackboneLayoutUnderAnyRoot() throws {

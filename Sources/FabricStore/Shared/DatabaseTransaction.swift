@@ -21,9 +21,14 @@ package struct DatabaseTransaction: ~Copyable {
         try StatementRunner.run(statement, bindings, on: connection)
     }
 
-    /// Rows changed by the last statement (compare-and-set writers check it, backbone 3.1).
-    package var changes: Int64 {
-        connection.changes
+    /// Rows changed by the last statement (compare-and-set writers check it, backbone 3.1); a connection
+    /// that can no longer answer throws its mapped failure instead of reporting that no row changed.
+    package func changes() throws(StoreFailure) -> Int64 {
+        do {
+            return try connection.changes()
+        } catch {
+            throw StoreFailure(error)
+        }
     }
 
     /// Runs a query.

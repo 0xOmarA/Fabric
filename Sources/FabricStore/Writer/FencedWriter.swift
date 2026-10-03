@@ -56,12 +56,19 @@ package actor FencedWriter {
 
     /// BEGIN IMMEDIATE, fence check, body, projections by stage, commit_seq + 1, COMMIT, publish.
     /// Any thrown failure rolls the whole transaction back.
+    ///
+    /// `.otherProcess` describes a commit some other process made and is refused with a `storeInvariant`
+    /// constraint before any statement runs, so a local write can never claim it.
     package func write<Value: Sendable>(
         _ origin: CommitOrigin, context: CommitContext,
         _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value
     ) throws(StoreFailure) -> Committed<Value> {
         if case .revoked(let found) = state {
             throw .fenced(expected: generation, found: found)
+        }
+        if case .otherProcess = origin {
+            throw .constraint(
+                ConstraintName(kind: .storeInvariant, detail: "a write cannot have the origin of another process"))
         }
         let interval = Signposts.begin(.storeTransaction)
         defer { interval.end() }

@@ -93,6 +93,38 @@ struct ChangeFeedTests {
         #expect(subscription.drain() == [record])
     }
 
+    /// `.otherProcess` names a commit some other process made, so a local write claiming it is refused with a
+    /// `storeInvariant` constraint before its body runs: no row is written, `commit_seq` stays put and the feed
+    /// publishes nothing.
+    @Test func writeClaimingAnotherProcessOriginIsRefusedAndWritesNothing() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let feed = ChangeFeed()
+        let subscription = feed.subscribe([.timeline])
+        let writer = try await fixture.writer(feed: feed)
+        let readers = try fixture.readers()
+        let scope = DirtyScope.room(try RoomId("!probe:example.org"))
+
+        // Act
+        let failure = await #expect(throws: StoreFailure.self) {
+            try await writer.write(.otherProcess, context: StoreFixture.context) { txn throws(StoreFailure) in
+                try txn.execute(
+                    ProbeInsert.item, Parameters("!probe:example.org", "claimed", Int64(1)),
+                    effect: .changes([.timeline: [scope]]))
+            }
+        }
+        let version = try await readers.read { _ in () }.version
+
+        // Assert
+        #expect(
+            failure
+                == .constraint(
+                    ConstraintName(kind: .storeInvariant, detail: "a write cannot have the origin of another process")))
+        #expect(try await fixture.labels() == [])
+        #expect(version.commitSeq == (try CommitSeq(0)))
+        #expect(subscription.drain() == [])
+    }
+
     /// A reader's snapshot carries the store version it reads: generation 1 and commit 0 before any write, then exactly
     /// the version of the latest commit record.
     @Test func readerSnapshotShowsTheVersionOfTheLatestCommit() async throws {

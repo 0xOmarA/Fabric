@@ -90,12 +90,11 @@ internal import SQLite3
         }
     }
 
-    /// Rows changed by the most recent `INSERT`, `UPDATE` or `DELETE` on this connection (none once closed).
-    package var changes: Int64 {
-        switch unsafe lifecycle {
-        case .open(let handle): unsafe sqlite3_changes64(handle)
-        case .closed: 0
-        }
+    /// Rows changed by the most recent `INSERT`, `UPDATE` or `DELETE` on this connection; compare-and-set
+    /// writers read it, so a closed connection throws `misuse` rather than reporting that no row changed.
+    package func changes() throws(SQLiteFailure) -> Int64 {
+        let handle = try unsafe openHandle()
+        return unsafe sqlite3_changes64(handle)
     }
 
     /// Whether a transaction is open on this connection; a closed connection has none.

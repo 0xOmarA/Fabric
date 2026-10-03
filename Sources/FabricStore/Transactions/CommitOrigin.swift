@@ -21,7 +21,11 @@ package enum CommitOrigin: Sendable, Equatable {
     /// Ownership acquisition (generation bump).
     case ownership
     /// A coarse record published by `CrossProcessCommitWatcher` in a process that only reads the store: some
-    /// other process committed, and nothing more is known (backbone 2.5). Never the origin of a write.
+    /// other process committed, and nothing more is known (backbone 2.5).
+    ///
+    /// Not in backbone 2.3's frozen list: 2.5's coarse record needs an origin and the design names none, so
+    /// this case is a pending backbone 10.5 change request. Never the origin of a write: `FencedWriter.write`
+    /// refuses it with a `storeInvariant` constraint before it begins a transaction.
     case otherProcess
 }
 

@@ -110,6 +110,9 @@ enum Hex {
 package enum CounterError: Error, Sendable, Equatable {
     /// A counter below zero.
     case negative(Int64)
+    /// A value that must be at least one, such as a build number, was zero or below. Added after the
+    /// freeze as an additive change request (backbone 10.5), so zero is no longer reported as negative.
+    case notPositive(Int64)
     /// A counter at its maximum cannot advance.
     case exhausted
     /// An ID with the wrong number of bytes.

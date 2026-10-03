@@ -12,49 +12,70 @@ package import os
 /// ```
 package enum Signposts {
     /// Process start, first frame.
-    package static let launch = signposter(for: .launch)
+    package static let launch = make(.launch)
     /// Locks, generations, handover.
-    package static let ownership = signposter(for: .ownership)
+    package static let ownership = make(.ownership)
     /// Store transactions.
-    package static let store = signposter(for: .store)
+    package static let store = make(.store)
     /// Schema steps and data jobs.
-    package static let migration = signposter(for: .migration)
+    package static let migration = make(.migration)
     /// Sync requests and batches.
-    package static let sync = signposter(for: .sync)
+    package static let sync = make(.sync)
     /// Timeline windows and layout.
-    package static let timeline = signposter(for: .timeline)
+    package static let timeline = make(.timeline)
     /// Intents and commands.
-    package static let intents = signposter(for: .intents)
+    package static let intents = make(.intents)
     /// Olm, Megolm, keys.
-    package static let crypto = signposter(for: .crypto)
+    package static let crypto = make(.crypto)
     /// Verification.
-    package static let verification = signposter(for: .verification)
+    package static let verification = make(.verification)
     /// Backup and secret storage.
-    package static let backup = signposter(for: .backup)
+    package static let backup = make(.backup)
     /// Credentials and Keychain.
-    package static let identity = signposter(for: .identity)
+    package static let identity = make(.identity)
     /// Requests and transfers.
-    package static let network = signposter(for: .network)
+    package static let network = make(.network)
     /// Media fetch and decode.
-    package static let media = signposter(for: .media)
+    package static let media = make(.media)
     /// Calls.
-    package static let voip = signposter(for: .voip)
+    package static let voip = make(.voip)
     /// Search index and queries.
-    package static let search = signposter(for: .search)
+    package static let search = make(.search)
     /// Ledger, poster.
-    package static let notifications = signposter(for: .notifications)
+    package static let notifications = make(.notifications)
     /// Push rule evaluation.
-    package static let push = signposter(for: .push)
+    package static let push = make(.push)
     /// Agent registration, OS events.
-    package static let platform = signposter(for: .platform)
+    package static let platform = make(.platform)
     /// Views and view models.
-    package static let ui = signposter(for: .ui)
+    package static let ui = make(.ui)
     /// The points-of-interest category for user-visible intervals.
     package static let pointsOfInterest = OSSignposter(subsystem: BuildIdentity.bundleIdentifier, category: .pointsOfInterest)
 
-    /// A signposter for `category` under Fabric's subsystem.
+    /// The shared signposter for `category`: one of the instances above, so beginning an interval or
+    /// emitting an event never builds a new `OSSignposter`.
     package static func signposter(for category: LogCategory) -> OSSignposter {
-        OSSignposter(subsystem: BuildIdentity.bundleIdentifier, category: category.rawValue)
+        switch category {
+        case .launch: launch
+        case .ownership: ownership
+        case .store: store
+        case .migration: migration
+        case .sync: sync
+        case .timeline: timeline
+        case .intents: intents
+        case .crypto: crypto
+        case .verification: verification
+        case .backup: backup
+        case .identity: identity
+        case .network: network
+        case .media: media
+        case .voip: voip
+        case .search: search
+        case .notifications: notifications
+        case .push: push
+        case .platform: platform
+        case .ui: ui
+        }
     }
 
     /// Begins an interval on its category (and on points of interest when user-visible).
@@ -72,6 +93,12 @@ package enum Signposts {
     /// Emits a point event on its category.
     package static func emit(_ event: SignpostEvent) {
         signposter(for: event.category).emitEvent(event.name)
+    }
+
+    /// Builds the signposter of `category` under Fabric's subsystem; called once per category by the
+    /// stored instances.
+    private static func make(_ category: LogCategory) -> OSSignposter {
+        OSSignposter(subsystem: BuildIdentity.bundleIdentifier, category: category.rawValue)
     }
 }
 

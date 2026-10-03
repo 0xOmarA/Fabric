@@ -169,7 +169,7 @@ struct ConnectionTests {
     }
 
     /// After `close()`, the connection and a statement prepared on it both throw `misuse` instead of touching a freed
-    /// handle, and the connection reports autocommit.
+    /// handle, `changes()` throws rather than reporting that no row changed, and the connection reports autocommit.
     @Test func closedConnectionRefusesEveryCallWithMisuse() throws {
         // Arrange
         let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
@@ -179,11 +179,32 @@ struct ConnectionTests {
         // Act
         let execution = #expect(throws: SQLiteFailure.self) { try connection.execute("SELECT 1") }
         let stepping = #expect(throws: SQLiteFailure.self) { _ = try statement.step() }
+        let counting = #expect(throws: SQLiteFailure.self) { _ = try connection.changes() }
 
         // Assert
         #expect(execution?.code == .misuse)
         #expect(stepping?.code == .misuse)
+        #expect(counting?.code == .misuse)
         #expect(connection.transactionState == .autocommit)
+    }
+
+    /// `changes()` counts the rows of the most recent write statement, the number compare-and-set writers check: an
+    /// update matching two rows reports 2 and a following update matching none reports 0 (backbone 3.1).
+    @Test func changesCountsTheRowsOfTheMostRecentWrite() throws {
+        // Arrange
+        let connection = try SQLiteConnection(path: Self.temporaryDatabasePath(), mode: .createIfMissing)
+        try connection.execute("CREATE TABLE item (id INTEGER PRIMARY KEY, state INTEGER NOT NULL)")
+        try connection.execute("INSERT INTO item (state) VALUES (0), (0), (1)")
+
+        // Act
+        try connection.execute("UPDATE item SET state = 2 WHERE state = 0")
+        let matched = try connection.changes()
+        try connection.execute("UPDATE item SET state = 3 WHERE state = 9")
+        let unmatched = try connection.changes()
+
+        // Assert
+        #expect(matched == 2)
+        #expect(unmatched == 0)
     }
 
     /// `prepared` returns the cached statement for the same SQL, reset and with its bindings cleared, so a reused

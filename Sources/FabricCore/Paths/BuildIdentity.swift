@@ -51,10 +51,10 @@ package struct BuildNumber: Sendable, Hashable, Comparable {
     /// The number.
     package let value: Int64
 
-    /// Validates a positive build number.
+    /// Validates a positive build number; zero and below throw `CounterError.notPositive`.
     package init(_ value: Int64) throws(CounterError) {
         guard value > 0 else {
-            throw .negative(value)
+            throw .notPositive(value)
         }
         self.value = value
     }
