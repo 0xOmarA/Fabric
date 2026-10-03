@@ -7,8 +7,14 @@ package import FabricCore
 /// the length rules of the one-line surfaces (RENDER-06). Truncation counts grapheme clusters, never bytes
 /// or UTF-16 units (RENDER-08).
 ///
+/// `projectText(of:for:names:)` is the `@concurrent` form for callers that may be on the main actor (BB 6.1,
+/// ES 1.1): it always runs on the global concurrent executor, so a main-actor caller can only `await` it.
+/// `text(of:for:names:)` runs on its caller's executor and is for callers already off the main actor that
+/// must not suspend, such as commit-time builders and the search indexer inside a store transaction.
+///
 /// ```swift
-/// let body = PlainProjection.text(of: document, for: .notification(vocabulary), names: memberNames)
+/// let body = await PlainProjection.projectText(of: document, for: .notification(vocabulary), names: names)
+/// let line = PlainProjection.text(of: document, for: .searchIndex, names: names)   // already off main
 /// ```
 package enum PlainProjection {
     /// The most grapheme clusters a notification body holds.
@@ -32,6 +38,15 @@ package enum PlainProjection {
                 lines.joined(separator: "\n")
             }
         return UserText(text)
+    }
+
+    /// `text(of:for:names:)` on the global concurrent executor, for callers that may be on the main actor
+    /// (previews and accessibility text built for a view model). `names` is consulted on that executor, which
+    /// is why `MentionNameLookup` is `Sendable`.
+    @concurrent package static func projectText(
+        of document: RichDocument, for purpose: ProjectionPurpose, names: some MentionNameLookup
+    ) async -> UserText {
+        text(of: document, for: purpose, names: names)
     }
 
     /// The non-empty lines, each trimmed, joined by single spaces.

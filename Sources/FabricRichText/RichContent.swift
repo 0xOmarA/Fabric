@@ -7,10 +7,18 @@ package import FabricProtocol
 /// through `HTMLTokenizer`, `TreeBuilder` and `Sanitizer`; anything else uses `body` through
 /// `PlainBodyParser`. A formatted body that sanitises to nothing (only scripts, only an external image without
 /// `alt`) falls back to `body`, so a message never renders empty while its body has text. Every function is
-/// total and pure: any input yields a document, from any isolation (C97).
+/// total and pure: any input yields a document (C97).
+///
+/// Each entry point comes in two forms. The `parseDocument` forms are `@concurrent` and `async` (BB 6.1,
+/// ES 1.1): they always run on the global concurrent executor, so a main-actor caller can only `await` them
+/// and the main actor never parses HTML (BB 6.2). Under `NonisolatedNonsendingByDefault` a synchronous
+/// function runs on its caller's executor, so the synchronous `document` forms are for callers that are
+/// already off the main actor and must not suspend: commit-time builders inside a store transaction, the
+/// benchmark harness, and the forms' own `parseDocument` wrappers.
 ///
 /// ```swift
-/// let document = RichContent.document(for: message)
+/// let document = await RichContent.parseDocument(for: message)   // any isolation, never on main
+/// let inside = RichContent.document(for: message)                 // already off main, no suspension
 /// ```
 package enum RichContent {
     /// The document of an `m.room.message`: its formatted body or caption when it has one, its body
@@ -46,6 +54,32 @@ package enum RichContent {
     /// The document of a plain body, read literally.
     package static func document(plainBody: String) -> RichDocument {
         PlainBodyParser.document(from: plainBody)
+    }
+
+    /// `document(for:)` on the global concurrent executor, for callers that may be on the main actor
+    /// (timeline, thread and search item builders, previews).
+    @concurrent package static func parseDocument(for message: RoomMessageContent) async -> RichDocument {
+        document(for: message)
+    }
+
+    /// `document(body:formatted:reply:)` on the global concurrent executor, for callers that may be on the
+    /// main actor.
+    @concurrent package static func parseDocument(
+        body: UserText, formatted: FormattedBody?, reply: ReplyRelation
+    ) async -> RichDocument {
+        document(body: body, formatted: formatted, reply: reply)
+    }
+
+    /// `document(html:)` on the global concurrent executor: formatted bodies, and HTML pasted into the composer
+    /// (ES 1.7.7), whose paste handler runs on the main actor and so must not parse in place.
+    @concurrent package static func parseDocument(html: String) async -> RichDocument {
+        document(html: html)
+    }
+
+    /// `document(plainBody:)` on the global concurrent executor, for callers that may be on the main actor;
+    /// link scanning a long body is CPU work the main actor never runs.
+    @concurrent package static func parseDocument(plainBody: String) async -> RichDocument {
+        document(plainBody: plainBody)
     }
 
     /// The formatted body of the msgtypes whose model carries one (spec v1.10: text, emote, notice and the
