@@ -1,16 +1,22 @@
+package import FabricTestDoubles
 package import Foundation
 
 /// The result of measuring one scenario, written as JSON for `scripts/bench.sh` to gate on (ES 1.10).
 ///
-/// `scripts/bench.sh` runs a scenario several times and compares the median of these reports' medians with
-/// the committed baseline, so the keys here are a contract with that script: `scenario` and
-/// `medianNanoseconds` are what the gate reads, the rest is for people and traces. Durations are whole
-/// nanoseconds so the JSON carries no floating-point rounding.
+/// `scripts/bench.sh` runs a scenario several times, compares the median of these reports' medians with the
+/// committed baseline and holds the median of the budgeted statistic to the scenario's budget, so the keys
+/// here are a contract with that script: `scenario`, `gateClass`, `budget` and the statistic's key are what
+/// the gate reads, the rest is for people and traces. Durations are whole nanoseconds so the JSON carries no
+/// floating-point rounding.
 package struct ScenarioReport: Sendable, Equatable, Codable {
     /// The report layout version; the script refuses reports it does not know.
     package let formatVersion: Int
     /// The scenario's dotted name.
     package let scenario: String
+    /// Whether a miss fails the build or is only reported.
+    package let gateClass: GateClass
+    /// The absolute limit the scenario declares, absent when only the baseline gates it.
+    package let budget: Budget?
     /// How many measured runs the figures summarise.
     package let runs: Int
     /// The fastest run.
@@ -25,12 +31,14 @@ package struct ScenarioReport: Sendable, Equatable, Codable {
     package let maxNanoseconds: Int64
 
     /// The layout version this build writes.
-    package static let currentFormatVersion = 1
+    package static let currentFormatVersion = 2
 
-    /// A report of `samples` for `scenario`.
-    package init(scenario: ScenarioName, samples: TimingSamples) {
+    /// A report of `samples` for `scenario`, which is held to `gate`.
+    package init(scenario: ScenarioName, gate: ScenarioGate, samples: TimingSamples) {
         formatVersion = Self.currentFormatVersion
         self.scenario = scenario.rawValue
+        gateClass = gate.gateClass
+        budget = gate.budget
         runs = samples.count
         minNanoseconds = samples.minimum
         medianNanoseconds = samples.median
@@ -46,7 +54,7 @@ package struct ScenarioReport: Sendable, Equatable, Codable {
         do {
             return try encoder.encode(self)
         } catch {
-            throw .encodingFailed("\(error)")
+            throw .encodingFailed(SystemFailure(error))
         }
     }
 }
@@ -64,7 +72,7 @@ package struct TimingSamples: Sendable, Equatable {
         guard !durations.isEmpty else {
             throw .empty
         }
-        sorted = durations.map(Self.nanoseconds).sorted()
+        sorted = durations.map(\.wholeNanoseconds).sorted()
     }
 
     /// The number of samples.
@@ -82,6 +90,15 @@ package struct TimingSamples: Sendable, Equatable {
         return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
     }
 
+    /// The figure `statistic` names.
+    package func value(of statistic: BudgetStatistic) -> Int64 {
+        switch statistic {
+        case .median: median
+        case .p95: percentile(.p95)
+        case .p99: percentile(.p99)
+        }
+    }
+
     /// The sample at the nearest rank of `percentile`: the smallest sample with at least that share of the
     /// samples at or below it.
     package func percentile(_ percentile: Percentile) -> Int64 {
@@ -89,11 +106,6 @@ package struct TimingSamples: Sendable, Equatable {
         return sorted[max(rank, 1) - 1]
     }
 
-    /// A duration in whole nanoseconds, truncated toward zero.
-    private static func nanoseconds(_ duration: Duration) -> Int64 {
-        let parts = duration.components
-        return parts.seconds * 1_000_000_000 + parts.attoseconds / 1_000_000_000
-    }
 }
 
 /// A percentile the reports carry.
@@ -120,6 +132,6 @@ package enum TimingSamplesError: Error, Sendable, Equatable {
 
 /// Why a report could not be written.
 package enum ScenarioReportError: Error, Sendable, Equatable {
-    /// The JSON encoder failed; the text is its description.
-    case encodingFailed(String)
+    /// The JSON encoder failed.
+    case encodingFailed(SystemFailure)
 }

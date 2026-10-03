@@ -1,3 +1,4 @@
+internal import FabricTestDoubles
 package import Foundation
 
 /// A scratch folder for one scenario's stores and files, removed by its teardown.
@@ -20,7 +21,7 @@ package struct BenchWorkspace: Sendable {
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         } catch {
-            throw .preparation("could not create \(root.path(percentEncoded: false)): \(error)")
+            throw .preparation(.workspaceUnavailable(root, SystemFailure(error)))
         }
     }
 

@@ -12,7 +12,7 @@ internal import Synchronization
 ///
 /// ```swift
 /// let secrets = EphemeralSecretStore()
-/// secrets.provisionSealingKey(SecretItemName.sealingKey, seed: 1)
+/// try secrets.provisionSealingKey(SecretItemName.sealingKey, seed: 1)
 /// let keys = secrets.sealingKeyProvider(for: .sealingKey)
 /// secrets.setAnswering(.unavailable(.locked))
 /// ```

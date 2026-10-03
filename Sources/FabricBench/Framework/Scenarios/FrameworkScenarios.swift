@@ -30,7 +30,7 @@ package struct SyncBodyGeneration: BenchScenario {
     /// Builds the body and refuses an empty one.
     package func iterate() async throws(BenchFailure) {
         guard !SyntheticSyncBody(spec).bytes.isEmpty else {
-            throw .iteration("the synthetic sync body is empty")
+            throw .iteration(.emptySyncBody)
         }
     }
 }
@@ -71,7 +71,7 @@ package struct TimelineSeeding: BenchScenario {
     package func iterate() async throws(BenchFailure) {
         let report = try await seedOnce()
         guard report.rooms == timeline.spec.roomCount else {
-            throw .iteration("seeded \(report.rooms) of \(timeline.spec.roomCount) rooms")
+            throw .iteration(.unexpectedCount(expected: timeline.spec.roomCount, actual: report.rooms))
         }
     }
 
@@ -86,7 +86,7 @@ package struct TimelineSeeding: BenchScenario {
         do {
             return try await SyntheticTimelineSeeder(timeline).seedFreshRoot(at: folder, account: account).report
         } catch {
-            throw .iteration("seeding failed: \(error)")
+            throw .iteration(.seeding(error))
         }
     }
 }

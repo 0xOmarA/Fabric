@@ -1,3 +1,4 @@
+package import FabricTestDoubles
 package import Foundation
 
 /// Executes a `BenchCommand` and reports the process exit status.
@@ -67,7 +68,7 @@ package enum BenchTool {
             do {
                 try data.write(to: url, options: .atomic)
             } catch {
-                throw .writeFailed(url, "\(error)")
+                throw .writeFailed(url, SystemFailure(error))
             }
         }
     }
@@ -103,6 +104,6 @@ private enum StandardStream {
 
 /// Why a report could not be delivered.
 package enum BenchOutputError: Error, Sendable, Equatable {
-    /// The report file could not be written; the text is the system's description.
-    case writeFailed(URL, String)
+    /// The report file could not be written.
+    case writeFailed(URL, SystemFailure)
 }

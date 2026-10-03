@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # The benchmark gate (BB 9.1 Law 22, ES 1.10): runs each FabricBench scenario several times in release mode,
-# takes the median of the runs' medians and compares it with the committed baseline of this host.
+# takes the median of the runs' medians and compares it with the committed baseline of this host, and holds
+# the median of the runs' budgeted statistic (median, p95 or p99) to the scenario's declared budget.
 #
 # Usage: scripts/bench.sh [--compare | --record] [options]
 #
-#   --compare            fail when a scenario's median is more than 10% above its baseline, or has no
-#                        baseline (the default)
-#   --record             write the measured medians into the baseline file; the change is committed in a
+#   --compare            fail when a gating scenario's median is more than 10% above its baseline, has no
+#                        baseline, or exceeds its budget (the default)
+#   --record             write the measured medians into the baseline file, unless a gating scenario
+#                        exceeds its budget, which fails with nothing written; the change is committed in a
 #                        reviewed diff, never by an automated run
 #   --scenario NAME      measure only NAME (repeatable); the default is every scenario FabricBench lists
 #   --runs N             FabricBench runs per scenario (default 5)
@@ -14,6 +16,9 @@
 #   --measurements DIR   do not build or run anything: read the FabricBench reports (*.json, any depth) under
 #                        DIR instead; the tests of the gate itself use this
 #   --scratch-path DIR   SwiftPM build folder (the FABRIC_SCRATCH_PATH environment value does the same)
+#
+# A scenario is gating or reporting, as its report says (ES-B18 and ES-B19 report). A reporting scenario that
+# exceeds its budget or regresses is printed with "(reported)" and never changes the exit status.
 #
 # Baseline file: {"formatVersion": 1, "host": "<host>", "scenarios": {"<name>": {"medianNanoseconds": N}}}.
 # Environment: FABRIC_BENCH_HOST names the host in the default baseline path, FABRIC_BENCH_BIN uses an existing
@@ -26,7 +31,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 SWIFTPM_CACHE="$REPO_ROOT/.tools/swiftpm-cache"
 BASELINE_FORMAT=1
-REPORT_FORMAT=1
+REPORT_FORMAT=2
 TOLERANCE_PERCENT=10
 
 usage_error() { echo "bench.sh: $*" >&2; exit 64; }
@@ -121,34 +126,76 @@ else
     REPORTS_DIR="$WORK/reports"
 fi
 
-# The median of the runs' medians per scenario, as {"name": {"medianNanoseconds": N, "runs": R}}. Reports in a
-# format this script does not know, or without the keys the gate reads, are refused rather than skipped.
+# Per scenario: the median of the runs' medians, the gate class, and the budget with the median of the runs'
+# figures for its statistic and the verdict on it. Reports in a format this script does not know, or without
+# the keys the gate reads, are refused rather than skipped.
 REPORT_FILES=()
 while IFS= read -r file; do REPORT_FILES+=("$file"); done < <(find "$REPORTS_DIR" -type f -name '*.json' | sort)
 [[ ${#REPORT_FILES[@]} -gt 0 ]] || internal_error "no reports under $REPORTS_DIR"
 
 MEASURED="$WORK/measured.json"
 jq -s --argjson format "$REPORT_FORMAT" '
-    if all(.[]; .formatVersion == $format and (.scenario | type == "string") and (.medianNanoseconds | type == "number"))
+    def middle($values):
+        ($values | sort) as $sorted
+        | ($sorted | length) as $count
+        | if $count % 2 == 1 then $sorted[($count - 1) / 2]
+          else (($sorted[$count / 2 - 1] + $sorted[$count / 2]) / 2 | floor) end;
+    def statisticKey: {median: "medianNanoseconds", p95: "p95Nanoseconds", p99: "p99Nanoseconds"}[.statistic];
+    def wellFormed:
+        .formatVersion == $format
+        and (.scenario | type == "string")
+        and (.medianNanoseconds | type == "number")
+        and (.gateClass == "gating" or .gateClass == "reporting")
+        and (
+            if .budget == null then .gateClass == "gating"
+            else
+                (.budget.limitNanoseconds | type == "number")
+                and (.budget | statisticKey) != null
+                and (.[.budget | statisticKey] | type == "number")
+            end);
+    if all(.[]; wellFormed)
     then
         group_by(.scenario)
         | map(
-            (map(.medianNanoseconds) | sort) as $medians
-            | ($medians | length) as $count
+            . as $runs
+            | $runs[0] as $first
+            | if all($runs[]; .gateClass == $first.gateClass and .budget == $first.budget) | not
+              then error("reports of \($first.scenario) disagree on gateClass or budget") else . end
+            | ($first.budget) as $budget
             | {
-                key: .[0].scenario,
+                key: $first.scenario,
                 value: {
-                    medianNanoseconds: (
-                        if $count % 2 == 1 then $medians[($count - 1) / 2]
-                        else (($medians[$count / 2 - 1] + $medians[$count / 2]) / 2 | floor) end),
-                    runs: $count
+                    medianNanoseconds: middle($runs | map(.medianNanoseconds)),
+                    runs: ($runs | length),
+                    gateClass: $first.gateClass,
+                    budget: (
+                        if $budget == null then null
+                        else
+                            middle($runs | map(.[$budget | statisticKey])) as $measured
+                            | $budget + {
+                                measuredNanoseconds: $measured,
+                                verdict: (if $measured > $budget.limitNanoseconds then "OVER BUDGET" else "within budget" end)
+                            }
+                        end)
                 }
             })
         | from_entries
-    else error("a report is not formatVersion \($format) with scenario and medianNanoseconds") end
+    else error("a report is not formatVersion \($format) with scenario, medianNanoseconds, gateClass and a budget its statistic can be read for") end
 ' "${REPORT_FILES[@]}" > "$MEASURED" || internal_error "cannot read the reports under $REPORTS_DIR"
 
+# Prints one line per budgeted scenario and returns 1 when a gating scenario is over its budget. A reporting
+# scenario over its budget is printed with "(reported)" and does not change the result.
+report_budgets() {
+    jq -r 'to_entries[] | select(.value.budget != null) | .key as $name | .value | .budget as $budget
+        | "\($name)\tbudget \($budget.statistic) \($budget.limitNanoseconds) ns\tmeasured \($budget.measuredNanoseconds) ns\t\($budget.verdict)\(if $budget.verdict != "within budget" and .gateClass == "reporting" then " (reported)" else "" end)"' "$MEASURED"
+    jq -e 'all(.[]; .gateClass == "reporting" or .budget == null or .budget.verdict == "within budget")' "$MEASURED" >/dev/null
+}
+
 record() {
+    if ! report_budgets; then
+        echo "bench.sh: gate failed: a gating scenario exceeds its budget; nothing was recorded" >&2
+        exit 1
+    fi
     mkdir -p "$(dirname "$BASELINE")" || internal_error "cannot create $(dirname "$BASELINE")"
     local previous="$WORK/previous.json"
     if [[ -f "$BASELINE" ]]; then
@@ -166,8 +213,9 @@ record() {
     echo "bench.sh: recorded $(jq 'length' "$MEASURED") scenario(s) in $BASELINE"
 }
 
-# Compares each measured scenario with the baseline: a table on standard output, and a non-zero exit when
-# any scenario is more than TOLERANCE_PERCENT above its baseline or has none.
+# Compares each measured scenario with the baseline and its budget: a table on standard output, and a
+# non-zero exit when a gating scenario is more than TOLERANCE_PERCENT above its baseline, has none, or
+# exceeds its budget. Reporting scenarios are printed with "(reported)" and never fail.
 compare() {
     [[ -f "$BASELINE" ]] || {
         echo "bench.sh: no baseline at $BASELINE; record one with scripts/bench.sh --record" >&2
@@ -181,23 +229,29 @@ compare() {
         | map(
             .key as $name
             | .value.medianNanoseconds as $measured
+            | .value.gateClass as $class
             | ($baseline[0].scenarios[$name].medianNanoseconds // null) as $base
+            | (
+                if $base == null then "no baseline"
+                elif $measured * 100 > $base * (100 + $tolerance) then "REGRESSION"
+                else "ok" end) as $verdict
             | {
                 scenario: $name,
                 measured: $measured,
                 baseline: $base,
-                verdict: (
-                    if $base == null then "no baseline"
-                    elif $measured * 100 > $base * (100 + $tolerance) then "REGRESSION"
-                    else "ok" end),
+                gateClass: $class,
+                verdict: $verdict,
+                label: (if $verdict != "ok" and $class == "reporting" then "\($verdict) (reported)" else $verdict end),
                 changePercent: (if $base == null or $base == 0 then null else ((($measured - $base) * 1000 / $base) | round / 10) end)
             })
     ' "$MEASURED" > "$verdicts" || internal_error "cannot compare against $BASELINE"
-    jq -r '.[] | "\(.scenario)\tbaseline \(.baseline // "none") ns\tmeasured \(.measured) ns\t\(.changePercent // "n/a")%\t\(.verdict)"' "$verdicts"
-    if jq -e 'all(.[]; .verdict == "ok")' "$verdicts" >/dev/null; then
+    jq -r '.[] | "\(.scenario)\tbaseline \(.baseline // "none") ns\tmeasured \(.measured) ns\t\(.changePercent // "n/a")%\t\(.label)"' "$verdicts"
+    local within_budget=0
+    report_budgets || within_budget=1
+    if [[ $within_budget -eq 0 ]] && jq -e 'all(.[]; .gateClass == "reporting" or .verdict == "ok")' "$verdicts" >/dev/null; then
         return 0
     fi
-    echo "bench.sh: gate failed: a scenario is more than ${TOLERANCE_PERCENT}% above its baseline or has none" >&2
+    echo "bench.sh: gate failed: a gating scenario is more than ${TOLERANCE_PERCENT}% above its baseline, has none, or exceeds its budget" >&2
     exit 1
 }
 

@@ -59,7 +59,7 @@ package enum CrashPointDriver {
                 }
             }
         } catch {
-            throw .launchFailed(launch.executable, "\(error)")
+            throw .launchFailed(launch.executable, SystemFailure(error))
         }
     }
 }
@@ -171,6 +171,6 @@ extension CrashPointRule {
 package enum CrashDriverError: Error, Sendable, Equatable {
     /// The file the child's output goes to could not be created.
     case outputUnavailable(URL)
-    /// The child could not be started or waited for; the text is the system's description.
-    case launchFailed(URL, String)
+    /// The child could not be started or waited for.
+    case launchFailed(URL, SystemFailure)
 }

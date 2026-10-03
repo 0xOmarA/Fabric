@@ -18,9 +18,9 @@ package struct BenchRunner: Sendable {
             try await runAll(scenario)
         }
         do {
-            return ScenarioReport(scenario: scenario.name, samples: try TimingSamples(samples))
+            return ScenarioReport(scenario: scenario.name, gate: scenario.gate, samples: try TimingSamples(samples))
         } catch {
-            throw .iteration("no measured runs")
+            throw .iteration(.noMeasuredRuns)
         }
     }
 

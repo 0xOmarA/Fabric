@@ -17,6 +17,8 @@ package protocol BenchScenario: Sendable {
     var name: ScenarioName { get }
     /// Warm-ups and measured runs.
     var plan: MeasurementPlan { get }
+    /// Whether a miss fails the build, and the absolute budget the scenario is held to (BB 9.1).
+    var gate: ScenarioGate { get }
     /// Builds what `iterate` needs; not timed.
     func prepare() async throws(BenchFailure)
     /// The timed operation.
@@ -28,6 +30,9 @@ package protocol BenchScenario: Sendable {
 extension BenchScenario {
     /// Scenarios measure with the standard plan unless they say otherwise.
     package var plan: MeasurementPlan { .standard }
+
+    /// Scenarios gate on the baseline alone unless they declare a budget or are reported rows.
+    package var gate: ScenarioGate { .gating(budget: nil) }
 
     /// Most scenarios need no setup.
     package func prepare() async throws(BenchFailure) {}
@@ -108,14 +113,6 @@ package struct MeasurementPlan: Sendable, Hashable {
         warmups = validWarmups
         measuredRuns = validRuns
     }
-}
-
-/// Why a scenario failed to prepare or run.
-package enum BenchFailure: Error, Sendable, Equatable {
-    /// `prepare` could not build what the scenario measures.
-    case preparation(String)
-    /// A run could not complete, so its duration would mean nothing.
-    case iteration(String)
 }
 
 /// Why a scenario name was refused.

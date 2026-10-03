@@ -25,6 +25,8 @@ package enum BenchCatalog {
 package enum BenchCatalogError: Error, Sendable, Equatable {
     /// A scenario declares a malformed name, which is a bug in its catalog.
     case invalidName(ScenarioNameError)
+    /// A scenario declares a budget that cannot be met, which is a bug in its catalog.
+    case invalidBudget(BudgetError)
     /// A scenario's fixed timeline specification was refused.
     case invalidTimeline(SyntheticTimelineError)
     /// A scenario's fixed sync specification was refused.

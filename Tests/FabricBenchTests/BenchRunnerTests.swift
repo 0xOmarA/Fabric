@@ -1,4 +1,5 @@
 import FabricBench
+import FabricTestDoubles
 import Foundation
 import Synchronization
 import Testing
@@ -23,6 +24,21 @@ struct BenchRunnerTests {
         #expect(report.runs == 5)
     }
 
+    /// The report carries the gate class and budget the scenario declares.
+    @Test func reportCarriesTheScenarioGate() async throws {
+        // Arrange
+        let budget = try Budget(.p99, limit: .milliseconds(5))
+        let scenario = try RecordingScenario(
+            plan: MeasurementPlan(warmups: 0, measuredRuns: 2), failure: .none, gate: .reporting(budget: budget))
+
+        // Act
+        let report = try await BenchRunner().measure(scenario)
+
+        // Assert
+        #expect(report.gateClass == .reporting)
+        #expect(report.budget == budget)
+    }
+
     /// A failing run fails the whole measurement and still tears the scenario down.
     @Test func failingRunFailsTheMeasurementAndStillTearsDown() async throws {
         // Arrange
@@ -33,7 +49,7 @@ struct BenchRunnerTests {
         let failure = await #expect(throws: BenchFailure.self) { try await BenchRunner().measure(scenario) }
 
         // Assert
-        #expect(failure == .iteration("run 2 failed"))
+        #expect(failure == .iteration(.unexpectedCount(expected: 3, actual: 2)))
         #expect(scenario.events == ["prepare", "iterate", "iterate", "teardown"])
     }
 
@@ -46,7 +62,7 @@ struct BenchRunnerTests {
         let failure = await #expect(throws: BenchFailure.self) { try await BenchRunner().measure(scenario) }
 
         // Assert
-        #expect(failure == .preparation("cannot seed"))
+        #expect(failure == .preparation(.workspaceUnavailable(unavailableFolder, unavailableCause)))
         #expect(scenario.events == ["prepare"])
     }
 
@@ -93,15 +109,18 @@ private final class RecordingScenario: BenchScenario {
     let name: ScenarioName
     /// The plan the runner follows.
     let plan: MeasurementPlan
+    /// The gate the report carries.
+    let gate: ScenarioGate
     /// Where this scenario fails.
     private let failure: PlannedFailure
     /// The calls received so far, by name.
     private let log = Mutex<[String]>([])
 
     /// A scenario with `plan` and a planned failure.
-    init(plan: MeasurementPlan, failure: PlannedFailure) throws {
+    init(plan: MeasurementPlan, failure: PlannedFailure, gate: ScenarioGate = .gating(budget: nil)) throws {
         name = try ScenarioName("tests.recording")
         self.plan = plan
+        self.gate = gate
         self.failure = failure
     }
 
@@ -112,7 +131,7 @@ private final class RecordingScenario: BenchScenario {
     func prepare() async throws(BenchFailure) {
         log.withLock { $0.append("prepare") }
         if case .preparation = failure {
-            throw .preparation("cannot seed")
+            throw .preparation(.workspaceUnavailable(unavailableFolder, unavailableCause))
         }
     }
 
@@ -123,7 +142,7 @@ private final class RecordingScenario: BenchScenario {
             return events.filter { $0 == "iterate" }.count
         }
         if case .iteration(let number) = failure, number == count {
-            throw .iteration("run \(number) failed")
+            throw .iteration(.unexpectedCount(expected: 3, actual: number))
         }
     }
 
@@ -142,3 +161,9 @@ private enum PlannedFailure {
     /// In the `number`-th call of `iterate`, counting from one.
     case iteration(number: Int)
 }
+
+/// The folder the recording scenario reports it could not create.
+private let unavailableFolder = URL(filePath: "/nowhere")
+
+/// The cause the recording scenario reports for its failed preparation.
+private let unavailableCause = SystemFailure(domain: "test", code: 1)

@@ -72,10 +72,11 @@ struct CrashPointDriverTests {
         let failure = await #expect(throws: CrashDriverError.self) { try await CrashPointDriver.run(launch) }
 
         // Assert
-        guard case .launchFailed(let program, _) = failure else {
+        guard case .launchFailed(let program, let cause) = failure else {
             Issue.record("expected a launch failure, got \(String(describing: failure))")
             return
         }
         #expect(program == missing)
+        #expect(cause == SystemFailure(domain: NSCocoaErrorDomain, code: CocoaError.fileNoSuchFile.rawValue))
     }
 }

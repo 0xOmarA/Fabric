@@ -113,7 +113,142 @@ struct BenchScriptTests {
         // Arrange
         let fixture = try BenchFixture(baseline: ["store.fence": 1_000_000])
         try fixture.writeRaw(
-            #"{"formatVersion": 2, "scenario": "store.fence", "medianNanoseconds": 1}"#, named: "future.json")
+            #"{"formatVersion": 3, "scenario": "store.fence", "medianNanoseconds": 1}"#, named: "future.json")
+
+        // Act
+        let result = try fixture.compare()
+
+        // Assert
+        #expect(result.status == 70)
+        #expect(result.standardError.contains("cannot read the reports"))
+    }
+
+    /// A gating scenario over its budget fails even when its median is within 10% of a baseline that was
+    /// recorded while it was already over budget.
+    @Test func benchCompareFailsAGatingScenarioOverBudgetWithinTenPercentOfTheBaseline() throws {
+        // Arrange
+        let fixture = try BenchFixture(baseline: ["store.fence": 6_000])
+        try fixture.writeRuns(
+            of: "store.fence", medians: [6_100, 6_100, 6_100], budget: .init(.median, limit: 5_000))
+
+        // Act
+        let result = try fixture.compare()
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardOutput.contains("store.fence\tbaseline 6000 ns\tmeasured 6100 ns\t1.7%\tok"))
+        #expect(result.standardOutput.contains("store.fence\tbudget median 5000 ns\tmeasured 6100 ns\tOVER BUDGET"))
+        #expect(result.standardError.contains("exceeds its budget"))
+    }
+
+    /// A gating scenario within its budget and baseline passes and shows its budget line, with the budget
+    /// read from the declared statistic and not from the median.
+    @Test func benchCompareHoldsTheDeclaredStatisticToTheBudget() throws {
+        // Arrange
+        let fixture = try BenchFixture(baseline: ["app.sendEcho": 8_000_000])
+        try fixture.writeRuns(
+            of: "app.sendEcho", medians: [8_000_000, 8_000_000, 8_000_000], p95s: [15_000_000, 14_000_000, 16_000_000],
+            budget: .init(.p95, limit: 16_000_000))
+
+        // Act
+        let result = try fixture.compare()
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(
+            result.standardOutput.contains(
+                "app.sendEcho\tbudget p95 16000000 ns\tmeasured 15000000 ns\twithin budget"))
+    }
+
+    /// A reporting scenario that misses its budget and regresses against its baseline is printed as a
+    /// reported miss and the gate still passes.
+    @Test func benchCompareOnlyReportsAReportingScenarioOverBudget() throws {
+        // Arrange
+        let fixture = try BenchFixture(baseline: ["app.firstSyncLargeAccount": 5_000_000_000])
+        try fixture.writeRuns(
+            of: "app.firstSyncLargeAccount", medians: [9_000_000_000, 9_000_000_000, 9_000_000_000],
+            p95s: [12_000_000_000, 12_000_000_000, 12_000_000_000], gateClass: .reporting,
+            budget: .init(.p95, limit: 10_000_000_000))
+
+        // Act
+        let result = try fixture.compare()
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(
+            result.standardOutput.contains(
+                "app.firstSyncLargeAccount\tbaseline 5000000000 ns\tmeasured 9000000000 ns\t80%\tREGRESSION (reported)"
+            ))
+        #expect(
+            result.standardOutput.contains(
+                "app.firstSyncLargeAccount\tbudget p95 10000000000 ns\tmeasured 12000000000 ns\tOVER BUDGET (reported)"
+            ))
+    }
+
+    /// A reporting scenario with no baseline entry is reported, not failed.
+    @Test func benchCompareOnlyReportsAReportingScenarioWithoutABaseline() throws {
+        // Arrange
+        let fixture = try BenchFixture(baseline: ["store.fence": 1_000_000])
+        try fixture.writeRuns(of: "store.fence", medians: [1_000_000])
+        try fixture.writeRuns(
+            of: "system.wakeToLiveLargeAccount", medians: [40_000_000_000], gateClass: .reporting,
+            budget: .init(.median, limit: 30_000_000_000))
+
+        // Act
+        let result = try fixture.compare()
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(
+            result.standardOutput.contains(
+                "system.wakeToLiveLargeAccount\tbaseline none ns\tmeasured 40000000000 ns\tn/a%\tno baseline (reported)"
+            ))
+    }
+
+    /// Recording refuses to write a baseline while a gating scenario is over its budget.
+    @Test func benchRecordFailsAGatingScenarioOverBudgetAndWritesNothing() throws {
+        // Arrange
+        let fixture = try BenchFixture(baseline: ["store.fence": 4_000])
+        try fixture.writeRuns(
+            of: "store.fence", medians: [7_000, 7_000, 7_000], budget: .init(.median, limit: 5_000))
+
+        // Act
+        let result = try fixture.record()
+        let recorded = try fixture.recordedMedians()
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardOutput.contains("store.fence\tbudget median 5000 ns\tmeasured 7000 ns\tOVER BUDGET"))
+        #expect(result.standardError.contains("nothing was recorded"))
+        #expect(recorded == ["store.fence": 4_000])
+    }
+
+    /// Recording stores a reporting scenario that misses its budget and prints the miss.
+    @Test func benchRecordStoresAReportingScenarioOverBudget() throws {
+        // Arrange
+        let fixture = try BenchFixture(baseline: ["store.fence": 1_000_000])
+        try fixture.writeRuns(
+            of: "app.firstSyncLargeAccount", medians: [9_000_000_000], p95s: [12_000_000_000],
+            gateClass: .reporting, budget: .init(.p95, limit: 10_000_000_000))
+
+        // Act
+        let result = try fixture.record()
+        let recorded = try fixture.recordedMedians()
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(
+            result.standardOutput.contains(
+                "app.firstSyncLargeAccount\tbudget p95 10000000000 ns\tmeasured 12000000000 ns\tOVER BUDGET (reported)"
+            ))
+        #expect(recorded == ["store.fence": 1_000_000, "app.firstSyncLargeAccount": 9_000_000_000])
+    }
+
+    /// A reporting report without a budget is malformed and refused, since there would be nothing to report.
+    @Test func benchCompareRefusesAReportingReportWithoutABudget() throws {
+        // Arrange
+        let fixture = try BenchFixture(baseline: ["store.fence": 1_000_000])
+        try fixture.writeRuns(of: "store.fence", medians: [1_000_000], gateClass: .reporting)
 
         // Act
         let result = try fixture.compare()
@@ -157,11 +292,18 @@ private struct BenchFixture {
         }
     }
 
-    /// One report per run of `scenario`, each with the given median.
-    func writeRuns(of scenario: String, medians: [Int64]) throws {
+    /// One report per run of `scenario`, each with the given median and, unless `p95s` says otherwise, a
+    /// 95th percentile equal to it.
+    func writeRuns(
+        of scenario: String, medians: [Int64], p95s: [Int64]? = nil, gateClass: FixtureGateClass = .gating,
+        budget: FixtureBudget? = nil
+    ) throws {
         for (offset, median) in medians.enumerated() {
+            let p95 = p95s?[offset] ?? median
+            let budgetField = budget.map { ", \"budget\": \($0.json)" } ?? ""
             let report = """
-                {"formatVersion": 1, "scenario": "\(scenario)", "runs": 20, "medianNanoseconds": \(median)}
+                {"formatVersion": 2, "scenario": "\(scenario)", "runs": 20, "gateClass": "\(gateClass.rawValue)", \
+                "medianNanoseconds": \(median), "p95Nanoseconds": \(p95), "p99Nanoseconds": \(p95)\(budgetField)}
                 """
             try writeRaw(report, named: "\(scenario).\(offset + 1).json")
         }
@@ -203,6 +345,39 @@ private struct BenchFixture {
         let scenarios = medians.map { "\"\($0.key)\": {\"medianNanoseconds\": \($0.value)}" }.sorted()
         return "{\"formatVersion\": 1, \"host\": \"test-host\", \"scenarios\": {\(scenarios.joined(separator: ","))}}"
     }
+}
+
+/// The gate class a fixture report declares.
+private enum FixtureGateClass: String {
+    /// A miss fails the build.
+    case gating
+    /// A miss is only reported.
+    case reporting
+}
+
+/// The budget a fixture report declares.
+private struct FixtureBudget {
+    /// `median`, `p95` or `p99`.
+    let statistic: String
+    /// The limit in nanoseconds.
+    let limitNanoseconds: Int64
+
+    /// A budget of `limit` nanoseconds on `statistic`.
+    init(_ statistic: FixtureStatistic, limit: Int64) {
+        self.statistic = statistic.rawValue
+        limitNanoseconds = limit
+    }
+
+    /// The budget as the report's JSON object.
+    var json: String { "{\"statistic\": \"\(statistic)\", \"limitNanoseconds\": \(limitNanoseconds)}" }
+}
+
+/// A statistic a fixture budget can limit.
+private enum FixtureStatistic: String {
+    /// The median run.
+    case median
+    /// The 95th percentile.
+    case p95
 }
 
 /// The part of a baseline file the tests read back.

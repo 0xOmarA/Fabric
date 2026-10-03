@@ -66,7 +66,8 @@ struct TimingSamplesTests {
     @Test func reportEncodesToJSONThatTheScriptCanRead() throws {
         // Arrange
         let samples = try TimingSamples((1...20).map { Duration.microseconds($0) })
-        let report = ScenarioReport(scenario: try ScenarioName("store.fence"), samples: samples)
+        let report = ScenarioReport(
+            scenario: try ScenarioName("store.fence"), gate: .gating(budget: nil), samples: samples)
 
         // Act
         let data = try report.jsonData()
@@ -82,8 +83,63 @@ struct TimingSamplesTests {
         #expect(report.p99Nanoseconds == 20_000)
         #expect(
             keys == [
-                "formatVersion", "maxNanoseconds", "medianNanoseconds", "minNanoseconds", "p95Nanoseconds",
-                "p99Nanoseconds", "runs", "scenario",
+                "formatVersion", "gateClass", "maxNanoseconds", "medianNanoseconds", "minNanoseconds",
+                "p95Nanoseconds", "p99Nanoseconds", "runs", "scenario",
             ])
+    }
+
+    /// A report carries the gate class and the budget its scenario declares, written under the keys the script
+    /// reads.
+    @Test func reportCarriesTheDeclaredGateClassAndBudget() throws {
+        // Arrange
+        let samples = try TimingSamples((1...20).map { Duration.microseconds($0) })
+        let budget = try Budget(.p95, limit: .seconds(10))
+        let report = ScenarioReport(
+            scenario: try ScenarioName("app.firstSyncLargeAccount"), gate: .reporting(budget: budget),
+            samples: samples)
+
+        // Act
+        let data = try report.jsonData()
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let budgetObject = try #require(object["budget"] as? [String: Any])
+
+        // Assert
+        #expect(object["gateClass"] as? String == "reporting")
+        #expect(budgetObject["statistic"] as? String == "p95")
+        #expect(budgetObject["limitNanoseconds"] as? Int64 == 10_000_000_000)
+        #expect(try JSONDecoder().decode(ScenarioReport.self, from: data) == report)
+    }
+
+    /// A gating scenario with no budget writes no budget key.
+    @Test func gatingReportWithoutABudgetOmitsTheBudgetKey() throws {
+        // Arrange
+        let samples = try TimingSamples([.microseconds(3)])
+        let report = ScenarioReport(
+            scenario: try ScenarioName("store.fence"), gate: .gating(budget: nil), samples: samples)
+
+        // Act
+        let object = try #require(try JSONSerialization.jsonObject(with: report.jsonData()) as? [String: Any])
+
+        // Assert
+        #expect(object["gateClass"] as? String == "gating")
+        #expect(object["budget"] == nil)
+    }
+
+    /// A budget reads the statistic it names from the samples, and a limit of zero is refused.
+    @Test func budgetStatisticsReadTheMatchingSampleFigureAndRefuseNonPositiveLimits() throws {
+        // Arrange
+        let samples = try TimingSamples((1...100).map { Duration.nanoseconds($0) })
+
+        // Act
+        let median = samples.value(of: .median)
+        let p95 = samples.value(of: .p95)
+        let p99 = samples.value(of: .p99)
+        let refused = #expect(throws: BudgetError.self) { try Budget(.median, limit: .zero) }
+
+        // Assert
+        #expect(median == 50)
+        #expect(p95 == 95)
+        #expect(p99 == 99)
+        #expect(refused == .nonPositiveLimit(.zero))
     }
 }
