@@ -1,0 +1,102 @@
+/*
+  Fabric base strings (ES 1.8.13). This file is the one source of truth for every localised string:
+  scripts/gen-strings.rb turns it into the typed L10n entry points of FabricStrings, so a key's format and
+  its arguments cannot disagree.
+
+  Each entry is a description comment, an @args comment when the string takes arguments, and the entry,
+  with no blank line between them (a comment separated from the entry by a blank line belongs to no entry):
+
+    (comment) What the string says and where it is shown.
+    (comment) @args sender:user, count:int
+    "key" = "%1$@ sent %2$d messages";
+
+  Keys are lowerCamelCase. Placeholders are positional, %1$@ for text and %1$d for an integer, and %% is
+  a literal percent sign. The @args list names the arguments in position order with the kind of each:
+    user  user-authored text (UserText), isolated for bidirectional rendering
+    text  other text such as a file name or an identifier (String), isolated the same way
+    int   an integer (Int)
+
+  Other languages live in Localization/<lang>.lproj/Localizable.strings with the same keys. A translation may
+  reorder placeholders but must use exactly the base placeholders, or the base string is used instead.
+*/
+
+/* Title shown for every notification when the privacy setting hides all content. */
+"notificationHiddenTitle" = "Fabric";
+
+/* Body of a notification when the privacy setting hides the content of the activity. */
+"notificationNewActivity" = "New activity";
+
+/* Body of a notification for a message whose text is withheld or that cannot be shown yet. */
+"notificationNewMessage" = "New message";
+
+/* Body of a notification for an emote: the sender's name followed by what they did. */
+/* @args sender:user, action:user */
+"previewEmote" = "* %1$@ %2$@";
+
+/* Body of a notification for an image message. */
+"previewImage" = "Photo";
+
+/* Body of a notification for a video message. */
+"previewVideo" = "Video";
+
+/* Body of a notification for an audio message. */
+"previewAudio" = "Audio message";
+
+/* Body of a notification for a sticker. */
+"previewSticker" = "Sticker";
+
+/* Body of a notification for a shared location. */
+"previewLocation" = "Location";
+
+/* Body of a notification for a file; the argument is the sanitised file name. */
+/* @args fileName:text */
+"previewFile" = "File: %1$@";
+
+/* Body of a notification for a poll; the argument is the poll question. */
+/* @args question:user */
+"previewPoll" = "Poll: %1$@";
+
+/* Body of the notification for an invitation to join a room. */
+/* @args inviter:user */
+"inviteBody" = "%1$@ invited you to join";
+
+/* Body of the notification for an incoming voice call. */
+/* @args caller:user */
+"incomingVoiceCall" = "%1$@ is calling";
+
+/* Body of the notification for an incoming video call. */
+/* @args caller:user */
+"incomingVideoCall" = "%1$@ is calling with video";
+
+/* Body of the notification for a call that arrives while another call is active. */
+/* @args caller:user */
+"callWaiting" = "%1$@ is calling while you are on another call";
+
+/* Body of the notification for a voice call that was not answered. */
+/* @args caller:user */
+"missedVoiceCall" = "Missed call from %1$@";
+
+/* Body of the notification for a video call that was not answered. */
+/* @args caller:user */
+"missedVideoCall" = "Missed video call from %1$@";
+
+/* Body of the notification for a call type that Fabric cannot answer. */
+/* @args caller:user */
+"unsupportedCall" = "%1$@ is calling in a way Fabric cannot answer";
+
+/* Body of the summary notification of a room that has several unread messages. */
+/* @args room:user, count:int */
+"roomSummary" = "New messages in %1$@: %2$d";
+
+/* Body of the notification for a request to verify another of the account's own devices. */
+"verificationRequestOwnDevice" = "Another of your devices wants to verify";
+
+/* Body of the notification for a request from another user to verify. */
+/* @args requester:user */
+"verificationRequestUser" = "%1$@ wants to verify";
+
+/* Body of the notification that tells the user a reply sent from a notification is waiting in the app. */
+"responseNotSent" = "Your reply was not sent. Open Fabric to send it again.";
+
+/* Body of the notification for activity in a room whose latest update is being repaired. */
+"quarantinedActivity" = "New activity. Fabric is repairing this room.";
