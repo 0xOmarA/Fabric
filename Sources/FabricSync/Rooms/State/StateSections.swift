@@ -1,0 +1,92 @@
+internal import FabricCore
+internal import FabricJSON
+internal import FabricProtocol
+internal import FabricStore
+
+/// A room delta's state sections read as state items, with the semantics of its `RoomStateUpdate` decided
+/// (DC 6.6): which events write keys and in what order, which timeline events only feed the encryption state,
+/// and whether the block is a complete snapshot.
+struct StateSections {
+    /// The state block's items, in server order.
+    let block: [StateItem]
+    /// Legacy rooms only: the timeline's state events, replayed after the block in timeline order.
+    let replay: [StateItem]
+    /// `state_after` rooms only: the timeline's `m.room.encryption` events, which never touch the state map.
+    let timelineEncryption: [StateItem]
+    /// The block's `m.room.create`, when it carries a readable one.
+    let create: StateItem?
+    /// The scope the block is applied with: a block that carries the room's create event is complete (D24).
+    let effectiveScope: SnapshotScope
+    /// Block events that could not be applied.
+    let skipped: [StateSkipReason]
+
+    /// The sections of `delta` in `room`.
+    init(_ delta: RoomDelta, room: RoomId) {
+        let block: StateBlock
+        let scope: SnapshotScope
+        let timeline = Self.items(delta.timeline.events.map { StateItem.reading($0, room: room) })
+        switch delta.state {
+        case .after(let after, let afterScope):
+            block = after
+            scope = afterScope
+            replay = []
+            timelineEncryption = timeline.filter { $0.type.rawValue == StateTypes.encryption && $0.stateKey.rawValue.isEmpty }
+        case .beforeThenTimeline(let before, let beforeScope):
+            block = before
+            scope = beforeScope
+            replay = timeline
+            timelineEncryption = []
+        }
+        let readings = block.events.map { StateItem.reading($0, room: room) }
+        self.block = Self.items(readings)
+        skipped = Self.skips(readings)
+        create = self.block.last { item in
+            guard item.type.rawValue == StateTypes.create, item.stateKey.rawValue.isEmpty, case .decoded = item.content else {
+                return false
+            }
+            return true
+        }
+        switch (scope, create) {
+        case (.delta, .some): effectiveScope = .complete(types: StateTypeSelection(types: .all, members: .complete))
+        case (.delta, .none), (.complete, _): effectiveScope = scope
+        }
+    }
+
+    /// Whether the block or the replay writes the room's power levels.
+    var writesPowerLevels: Bool {
+        (block + replay).contains { $0.type.rawValue == StateTypes.powerLevels && $0.stateKey.rawValue.isEmpty }
+    }
+
+    /// The membership of the last own member event with a membership the spec defines: in the block, then in
+    /// the replayed timeline.
+    func ownMembership(of account: UserId) -> OwnMembership? {
+        (block + replay).reversed().lazy.compactMap { item -> OwnMembership? in
+            guard item.type.rawValue == StateTypes.member, item.stateKey.rawValue.utf8.elementsEqual(account.rawValue.utf8),
+                case .decoded(let view) = item.content, let content = try? MemberContent(json: view)
+            else {
+                return nil
+            }
+            return OwnMembershipMachine.membership(of: content.membership)
+        }.first
+    }
+
+    /// The items of `readings`, in order.
+    static func items(_ readings: [StateItemReading]) -> [StateItem] {
+        readings.compactMap { reading in
+            guard case .item(let item) = reading else {
+                return nil
+            }
+            return item
+        }
+    }
+
+    /// The skip reasons of `readings`, in order.
+    static func skips(_ readings: [StateItemReading]) -> [StateSkipReason] {
+        readings.compactMap { reading in
+            guard case .skipped(let reason) = reading else {
+                return nil
+            }
+            return reason
+        }
+    }
+}
