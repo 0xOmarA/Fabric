@@ -7,6 +7,9 @@
 Sources/FabricCrypto/
 Sources/FabricStore/Sealing/SealingCodec.swift
 Sources/FabricE2EE/CryptoState/Codec/CryptoStateCodec.swift
+# FabricAccount: the Keychain calls (item values cross into SecItem as Data) and the sealing-key item codec.
+Sources/FabricAccount/Keychain/KeychainCalls.swift
+Sources/FabricAccount/Keychain/SealingItem.swift
 # User text: rendering and the rich-text pipeline.
 Sources/FabricRichText/
 Sources/FabricStrings/L10nFormatter.swift

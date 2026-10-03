@@ -1,0 +1,49 @@
+internal import Synchronization
+
+/// Delivery of values to every live subscriber without blocking the sender: the custodian's late-answer
+/// announcements (EI 1.6: an account waiting for its key retries "when the outstanding call returns") and the
+/// custody mirror's state changes (EI 1.7: a send shows `waiting(.custodyMirrorWritable)` while the mirror is
+/// unavailable).
+///
+/// Each subscriber gets every value sent after it subscribed, buffered up to the newest 16; a subscriber that
+/// stops iterating is removed when its stream terminates.
+final class Broadcast<Value: Sendable>: Sendable {
+    /// The live subscribers by number, and the next number.
+    private let state = Mutex(Subscribers<Value>())
+
+    /// No subscribers yet.
+    init() {}
+
+    /// A stream of the values sent from now on.
+    func subscribe() -> AsyncStream<Value> {
+        let (stream, continuation) = AsyncStream<Value>.makeStream(bufferingPolicy: .bufferingNewest(16))
+        let number = state.withLock { state -> Int in
+            state.next += 1
+            state.byNumber[state.next] = continuation
+            return state.next
+        }
+        continuation.onTermination = { [weak self] _ in
+            self?.remove(number)
+        }
+        return stream
+    }
+
+    /// Sends `value` to every subscriber.
+    func send(_ value: Value) {
+        let continuations = state.withLock { Array($0.byNumber.values) }
+        continuations.forEach { $0.yield(value) }
+    }
+
+    /// Forgets one subscriber.
+    private func remove(_ number: Int) {
+        _ = state.withLock { $0.byNumber.removeValue(forKey: number) }
+    }
+}
+
+/// The subscribers of a `Broadcast`.
+private struct Subscribers<Value: Sendable> {
+    /// The continuation of each live stream.
+    var byNumber: [Int: AsyncStream<Value>.Continuation] = [:]
+    /// The last number handed out.
+    var next = 0
+}
