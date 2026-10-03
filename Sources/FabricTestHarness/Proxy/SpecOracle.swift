@@ -27,11 +27,13 @@ package struct SpecOracle: Sendable {
         }
         do {
             let root = try JSONDocument.parse(Array(output.standardOutput.utf8)).root
-            return SpecVerdict(
-                isDescribed: try root.decode(Bool.self, at: "described"),
-                isValid: try root.decode(Bool.self, at: "valid"),
-                errors: try root.decode([String].self, at: "errors"),
-                omissibleFields: try root.decode([String].self, at: "omissible"))
+            guard try root.decode(Bool.self, at: "described") else {
+                return .undescribed
+            }
+            let validity: SchemaValidity =
+                try root.decode(Bool.self, at: "valid")
+                ? .valid : .invalid(errors: try root.decode([String].self, at: "errors"))
+            return .described(validity, omissibleFields: try root.decode([String].self, at: "omissible"))
         } catch {
             /* JSONParseError or JSONDecodingError: the oracle's answer is not the documented shape. */
             throw .malformed(what: "check_spec answer", reason: "\(error)")
@@ -40,13 +42,20 @@ package struct SpecOracle: Sendable {
 }
 
 /// What the oracle found.
-package struct SpecVerdict: Sendable, Equatable {
-    /// Whether the spec describes the operation at all; when not, nothing else is meaningful.
-    package let isDescribed: Bool
-    /// Whether the body validates against the spec's schema.
-    package let isValid: Bool
-    /// The first schema violations, if any.
-    package let errors: [String]
-    /// Paths of the optional fields present in the body that a minimal server would have left out.
-    package let omissibleFields: [String]
+///
+/// The cases carry only what is meaningful in them: an operation the spec does not describe has no validity
+/// and no omissible fields, and a valid body has no violations.
+package enum SpecVerdict: Sendable, Equatable {
+    /// The spec does not describe the operation at all, so nothing can be said about the body.
+    case undescribed
+    /// The spec describes the operation; `validity` is the verdict of its schema on the body.
+    case described(SchemaValidity, omissibleFields: [String])
+}
+
+/// Whether a body validates against the spec's schema for its operation.
+package enum SchemaValidity: Sendable, Equatable {
+    /// The body validates.
+    case valid
+    /// The body violates the schema; `errors` are the first violations, each naming the path and the rule.
+    case invalid(errors: [String])
 }

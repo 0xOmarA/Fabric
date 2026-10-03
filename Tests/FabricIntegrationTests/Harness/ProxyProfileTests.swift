@@ -59,11 +59,13 @@ struct ProxyProfileTests {
             let minimalVerdict = try SpecOracle.verdict(for: minimal, method: .get, path: path)
 
             // Assert
-            #expect(baselineVerdict.isDescribed)
-            #expect(baselineVerdict.isValid, "\(baselineVerdict.errors)")
-            #expect(baselineVerdict.omissibleFields.isEmpty == false)
-            #expect(minimalVerdict.isValid, "\(minimalVerdict.errors)")
-            #expect(minimalVerdict.omissibleFields == [])
+            guard case .described(let baselineValidity, let baselineOmissible) = baselineVerdict else {
+                Issue.record("the spec does not describe \(path): \(baselineVerdict)")
+                return
+            }
+            #expect(baselineValidity == .valid)
+            #expect(baselineOmissible.isEmpty == false)
+            #expect(minimalVerdict == .described(.valid, omissibleFields: []))
             let kept = try SyncInspection(response: minimal).events(of: room, withBody: "kept")
             #expect(kept.count == 1)
             #expect(kept.first?.age == nil)
@@ -80,9 +82,11 @@ struct ProxyProfileTests {
         let verdict = try SpecOracle.verdict(for: response, method: .get, path: "/_matrix/client/v3/sync")
 
         // Assert
-        #expect(verdict.isDescribed)
-        #expect(verdict.isValid == false)
-        #expect(verdict.errors.contains { $0.contains("next_batch") })
+        guard case .described(.invalid(let errors), _) = verdict else {
+            Issue.record("expected a described, invalid verdict, got \(verdict)")
+            return
+        }
+        #expect(errors.contains { $0.contains("next_batch") })
     }
 
     /// Dropping `use_state_after` from the request makes the server answer with `state`, so a client that asked

@@ -130,4 +130,22 @@ struct TuwunelInstanceTests {
         #expect(thirdHasSlot.isRaised)
         #expect(await pool.heldSlots == 0)
     }
+
+    /// A body that throws is reported as the body's own error, not as a failed start, so a test can tell its own
+    /// failure from the harness's.
+    @Test func withInstanceReportsABodyFailureAsTheBodysOwnError() async {
+        // Arrange
+        let failure = HarnessFailure.timedOut(what: "the body")
+
+        // Act
+        let reported = await #expect(throws: InstanceRunFailure<HarnessFailure>.self) {
+            try await TuwunelInstance.withInstance(InstanceVariant(suite: "body-failure")) {
+                (_: TuwunelInstance) async throws(HarnessFailure) -> Int in
+                throw failure
+            }
+        }
+
+        // Assert
+        #expect(reported == .body(failure))
+    }
 }

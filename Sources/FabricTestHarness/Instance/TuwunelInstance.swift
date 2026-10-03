@@ -81,17 +81,25 @@ package actor TuwunelInstance {
     }
 
     /// Runs `body` against a fresh instance and stops it afterwards, whatever `body` does.
-    package static func withInstance<Result>(
+    ///
+    /// The failure says which half went wrong: the instance did not start (`InstanceRunFailure.start`) or
+    /// `body` threw (`InstanceRunFailure.body`, with the body's own error and the run folder kept for its logs).
+    package static func withInstance<Result, Failure: Error>(
         _ variant: InstanceVariant = InstanceVariant(),
-        body: (TuwunelInstance) async throws -> Result
-    ) async throws -> Result {
-        let instance = try await start(variant)
+        body: (TuwunelInstance) async throws(Failure) -> Result
+    ) async throws(InstanceRunFailure<Failure>) -> Result {
+        let instance: TuwunelInstance
+        do {
+            instance = try await start(variant)
+        } catch {
+            throw .start(error)
+        }
         let result: Result
         do {
             result = try await body(instance)
         } catch {
             await instance.stop(retaining: .keep)
-            throw error
+            throw .body(error)
         }
         await instance.stop()
         return result
@@ -186,3 +194,17 @@ package enum DirectoryRetention: Sendable, Equatable {
     /// Keep it, for the logs of a failed test.
     case keep
 }
+
+/// Why `TuwunelInstance.withInstance` failed.
+///
+/// A test that wraps its body in an instance needs to tell a harness that could not start a server (an
+/// infrastructure problem) from its own assertions and requests failing, so the two are separate cases and the
+/// body's error keeps its type.
+package enum InstanceRunFailure<Failure: Error>: Error {
+    /// The instance did not start, so `body` never ran.
+    case start(HarnessFailure)
+    /// `body` threw; the instance was stopped with its run folder kept.
+    case body(Failure)
+}
+
+extension InstanceRunFailure: Equatable where Failure: Equatable {}
