@@ -75,84 +75,6 @@ enum RoomHealthQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The distinct phases of a room's outgoing items (hot, `outgoing_room`).
-enum SendQueueQuery: StoreQuery {
-    /// By room.
-    case phases
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One phase code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT DISTINCT phase FROM outgoing WHERE room_nid = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
-}
-
-/// The newest displayable outgoing item of a room (hot, `outgoing_room`).
-enum OutgoingLatestQuery: StoreQuery {
-    /// By room.
-    case newest
-
-    /// The room.
-    typealias Bindings = RoomNid
-    /// The item.
-    typealias Row = OutgoingLatestRow
-
-    /// The SQL: messages, media, stickers, polls and locations outside threads.
-    var sql: StaticString {
-        """
-        SELECT txn_id, kind, content, created_commit FROM outgoing
-        WHERE room_nid = ? AND kind IN (1, 2, 6, 7, 10) AND thread_root_nid IS NULL
-        ORDER BY lane_seq DESC LIMIT 1
-        """
-    }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
-}
-
-/// Outgoing items a commit created in a room (hot, `outgoing_room`).
-enum OutgoingCreatedQuery: StoreQuery {
-    /// By room and commit.
-    case inCommit
-
-    /// The room and the pending commit.
-    typealias Bindings = Parameters<RoomNid, CommitSeq>
-    /// The number of items.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM outgoing WHERE room_nid = ? AND created_commit = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per summarised room.
-    var heat: StatementHeat { .hot }
-}
-
-/// The sealed content of one outgoing item (hot).
-enum OutgoingContentQuery: StoreQuery {
-    /// By transaction ID.
-    case byTransaction
-
-    /// The transaction ID.
-    typealias Bindings = String
-    /// The sealed content.
-    typealias Row = SealedContentRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT content FROM outgoing WHERE txn_id = ?" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Per queued edit.
-    var heat: StatementHeat { .hot }
-}
-
 /// The server's room hints (hot).
 enum ServerHintQuery: StoreQuery {
     /// By room.
@@ -254,40 +176,6 @@ struct DirectEntryValidityRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// The newest displayable outgoing item.
-struct OutgoingLatestRow: Sendable, SQLRowDecodable {
-    /// The item.
-    let transaction: TransactionId
-    /// What it sends.
-    let kind: OutgoingKind
-    /// Its sealed plaintext content.
-    let content: SealedBlob
-    /// The commit that recorded it.
-    let createdCommit: Int64
-
-    /// Decodes `txn_id, kind, content, created_commit`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        guard let transaction = try RelationColumns.optionalTransaction(row, 0) else {
-            throw row.failure(0, .missingColumn)
-        }
-        self.transaction = transaction
-        kind = try row.code(OutgoingKind.self, 1)
-        content = SealedBlob(bytes: try row.blob(2))
-        createdCommit = try row.int64(3)
-    }
-}
-
-/// One sealed content column.
-struct SealedContentRow: Sendable, SQLRowDecodable {
-    /// The sealed bytes.
-    let content: SealedBlob
-
-    /// Decodes column 0.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        content = SealedBlob(bytes: try row.blob(0))
-    }
-}
-
 /// The server's room hints (Law 17: hints only).
 struct ServerHintRow: Sendable, SQLRowDecodable {
     /// `m.heroes` as sent, when sent.
@@ -317,23 +205,4 @@ struct HeroRow: Sendable, SQLRowDecodable {
         user = try RelationColumns.user(row, 0)
         id = try SummaryColumns.user(row, 1)
     }
-}
-
-/// The phase codes of `outgoing.phase`, in the declaration order of DC 12.3's `OutgoingPhase`; the send
-/// pipeline (W7.1) writes these codes and the summary reads them for `send_queue`.
-enum OutgoingPhaseCode: Int64, PersistedCode, CaseIterable {
-    /// Waiting for its turn.
-    case queued = 1
-    /// Waiting for a prerequisite.
-    case waiting = 2
-    /// Uploading media.
-    case uploading = 3
-    /// Encrypted or frozen; request in flight.
-    case sending = 4
-    /// Sent; awaiting placement.
-    case sent = 5
-    /// Needs the user.
-    case blocked = 6
-    /// Definitive failure.
-    case failed = 7
 }

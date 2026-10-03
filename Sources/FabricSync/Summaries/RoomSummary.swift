@@ -68,7 +68,7 @@ package struct RoomSummary: Projection {
         }
         let scopes: Set<DirtyScope> = [.room(roomId)]
         try MemberDisplay.rebuild(room: room.nid, scopes: scopes, in: &txn)
-        let old = try? txn.query(StoredRoomSummaryQuery.ofRoom, room.nid).first?.value(in: txn)
+        let old = try Self.stored(room.nid, in: txn)
         let value = try computedValue(room, names: .stored, activity: old?.activity ?? .neverBumped, in: txn)
         try RoomSummaryWrite.put(value, scopes: scopes, in: &txn)
     }
@@ -79,7 +79,7 @@ package struct RoomSummary: Projection {
             return SummaryDigest.of(nil, names: [:])
         }
         let names = try MemberDisplay.computed(room: room.nid, in: snapshot)
-        let stored = try? snapshot.query(StoredRoomSummaryQuery.ofRoom, room.nid).first?.value(in: snapshot)
+        let stored = try Self.stored(room.nid, in: snapshot)
         let value = try computedValue(room, names: .computed(names), activity: stored?.activity ?? .neverBumped, in: snapshot)
         return SummaryDigest.of(value, names: names)
     }
@@ -99,7 +99,7 @@ package struct RoomSummary: Projection {
             return
         }
         let scopes: Set<DirtyScope> = [.room(roomId)]
-        let old = try? txn.query(StoredRoomSummaryQuery.ofRoom, room.nid).first?.value(in: txn)
+        let old = try Self.stored(room.nid, in: txn)
         let value = try incrementalValue(room, old: old, dirty: dirty, commit: commit, scopes: scopes, in: &txn)
         guard value != old else {
             return
@@ -140,7 +140,7 @@ package struct RoomSummary: Projection {
             let latest = try pointer.select(room: room.nid, in: store)
             return try SummaryValueFormula.value(room, names: names, latest: latest, activity: activity, in: store)
         } catch .corruptRow {
-            let stored = try? store.query(StoredRoomSummaryQuery.ofRoom, room.nid).first?.value(in: store)
+            let stored = try Self.stored(room.nid, in: store)
             return SummaryValueFormula.degraded(room, keeping: stored)
         }
     }
@@ -159,5 +159,17 @@ package struct RoomSummary: Projection {
             case .notInterned: nil
             }
         return SummaryRoom(nid: nid, id: roomId, account: ownUser, accountNid: accountNid, meta: meta)
+    }
+
+    /// The room's stored row; a row that no longer reads is treated as absent so the recomputed row replaces
+    /// it, and every other failure propagates.
+    private static func stored<Store: SummaryReading & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+        -> SummaryRowValue?
+    {
+        do {
+            return try store.query(StoredRoomSummaryQuery.ofRoom, room).first?.value(in: store)
+        } catch .corruptRow {
+            return nil
+        }
     }
 }
