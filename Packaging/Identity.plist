@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>SigningIdentity</key>
+	<string></string>
+	<key>ShortVersion</key>
+	<string>0.1.0</string>
+	<key>BuildNumber</key>
+	<string>1</string>
+	<key>Bundles</key>
+	<dict>
+		<key>release</key>
+		<dict>
+			<key>BundleIdentifier</key>
+			<string>app.fabric.mac</string>
+			<key>DisplayName</key>
+			<string>Fabric</string>
+			<key>BundleName</key>
+			<string>Fabric</string>
+		</dict>
+		<key>development</key>
+		<dict>
+			<key>BundleIdentifier</key>
+			<string>app.fabric.mac.dev</string>
+			<key>DisplayName</key>
+			<string>Fabric Dev</string>
+			<key>BundleName</key>
+			<string>Fabric</string>
+		</dict>
+		<key>platform</key>
+		<dict>
+			<key>BundleIdentifier</key>
+			<string>app.fabric.mac.platformtest</string>
+			<key>DisplayName</key>
+			<string>Fabric Platform Test</string>
+			<key>BundleName</key>
+			<string>FabricPlatformTest</string>
+		</dict>
+	</dict>
+</dict>
+</plist>
