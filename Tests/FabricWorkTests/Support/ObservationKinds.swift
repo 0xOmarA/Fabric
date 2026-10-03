@@ -61,7 +61,7 @@ struct JoinKind: IntentKind {
 
     /// Asks the server whether the user is joined.
     func verify(_ step: JoinStep, _ payload: RoomPayload, trace: TraceID) async -> VerificationOutcome<String> {
-        await server.joined.contains(payload.room.rawValue) ? .present(payload.room.rawValue) : .absent
+        await server.isJoined(room: payload.room.rawValue) ? .present(payload.room.rawValue) : .absent
     }
 
     /// The store shows the join once the effects table holds it.

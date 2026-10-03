@@ -36,6 +36,35 @@ struct ResumptionTests {
         #expect(await server.document == "base,X,Y")
     }
 
+    /// A room creation whose response was lost is read back before anything is sent again by the next owner:
+    /// the room exists, so the intent succeeds with one `createRoom` request and one room (backbone 4.4, 4.5:
+    /// outcome unknown with `requiresVerification` verifies first, after a restart or handover too).
+    @Test func createRoomWithLostResponseIsReadBackBeforeAnyResendAfterHandover() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.createRoom, [.deliverAndDropResponse])
+        let clock = ManualClock()
+        let create = newIntent(CreateRoomKind.self, KeyPayload(key: "dm"))
+        let first = try EngineHarness(owner: try await fixture.owner(), server: server, time: .manual(clock))
+        _ = try await first.insert(create)
+        let firstRun = first.startEngine()
+        try await eventually("the lost response recorded") { try await first.owner.header(create.id).attempts == 1 }
+        await firstRun.stop()
+        await first.owner.release()
+        let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: .manual(clock))
+
+        // Act
+        let secondRun = second.startEngine()
+        try await eventually("the creation settles") { try await second.owner.header(create.id) == .noRow }
+        await secondRun.stop()
+
+        // Assert
+        #expect(await server.rooms == ["dm"])
+        #expect(await server.requests(of: .createRoom).count == 1)
+        #expect(await server.requests.map(\.operation) == [.findRoom, .createRoom, .findRoom])
+    }
+
     /// A kind whose write resumes from its check step re-runs the check after a lost response: another device
     /// changed the value meanwhile, so the check fails and the write is never sent again (attack
     /// R2-INTEGRITY-10).

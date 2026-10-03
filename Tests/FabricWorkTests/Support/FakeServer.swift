@@ -64,9 +64,17 @@ actor FakeServer {
         }
     }
 
-    /// Whether a room with the key exists (the read-back of `createRoom`).
+    /// Whether a room with the key exists (the read-back of `createRoom`); recorded as a `findRoom` request.
     func hasRoom(key: String) -> Bool {
-        rooms.contains(key)
+        requests.append(ServerRequest(operation: .findRoom, key: key, body: ""))
+        return rooms.contains(key)
+    }
+
+    /// Whether the user is joined to the room (the read-back of `join`); recorded as a `readMembership`
+    /// request.
+    func isJoined(room: String) -> Bool {
+        requests.append(ServerRequest(operation: .readMembership, key: room, body: ""))
+        return joined.contains(room)
     }
 
     /// `GET` the shared document.
@@ -115,6 +123,8 @@ actor FakeServer {
         case .deliverAndDropResponse:
             _ = effect()
             throw .classified(.outcomeUnknown)
+        case .acknowledgeWithoutEffect:
+            return key
         case .failBeforeDelivery(let failure):
             throw .classified(failure)
         case .reject(let code):
@@ -152,6 +162,10 @@ enum ServerOperation: Sendable, Hashable {
     case write
     /// Join a room.
     case join
+    /// Read back whether a room with an idempotency key exists.
+    case findRoom
+    /// Read back whether the user is joined to a room.
+    case readMembership
 }
 
 /// How the fake server answers one request.
@@ -160,6 +174,8 @@ enum ServerReply: Sendable, Equatable {
     case deliver
     /// Apply the effect, then lose the response.
     case deliverAndDropResponse
+    /// Answer success with the key, but the effect does not take hold (a server that loses it afterwards).
+    case acknowledgeWithoutEffect
     /// Fail before the effect, with this class.
     case failBeforeDelivery(FailureClass)
     /// Reject with this error code.

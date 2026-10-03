@@ -8,7 +8,7 @@ import Testing
 /// part).
 struct ObservationTests {
     /// A join whose effect never appears in the store is decided by the read-back at its deadline: until then it
-    /// awaits observation; at 30 s the server reports the user joined, and the intent succeeds.
+    /// awaits observation; at 30 s one read-back reports the user joined, and the intent succeeds.
     @Test func observationDeadlineFallsBackToReadBack() async throws {
         // Arrange
         let fixture = try WorkFixture.fresh()
@@ -30,8 +30,42 @@ struct ObservationTests {
 
         // Assert
         #expect(beforeDeadline == .awaitingObservation)
-        #expect(await server.requests(of: .join).count == 1)
+        #expect(await server.requests.map(\.operation) == [.join, .readMembership])
         #expect(await server.joined == ["!r:example.org"])
+    }
+
+    /// The server acknowledged a join whose effect did not take hold: at the deadline the read-back finds the
+    /// user not joined, so the intent goes back to pending and sends the join again, which awaits observation
+    /// with a new deadline (backbone 4.4 `readBack`).
+    @Test func observationDeadlineWithAbsentEffectSendsTheJoinAgain() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.join, [.acknowledgeWithoutEffect])
+        let clock = ManualClock()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: .manual(clock))
+        let join = newIntent(JoinKind.self, RoomPayload(room: try TestRooms.r()))
+        _ = try await harness.insert(join)
+        let running = harness.startEngine()
+        try await eventually("the join awaits observation with its deadline armed") {
+            try await harness.owner.header(join.id).state == .awaitingObservation && clock.sleeperCount == 1
+        }
+        let joinedBeforeDeadline = await server.joined
+
+        // Act
+        clock.advance(by: JoinKind.deadline)
+        try await eventually("the second join awaits observation with a new deadline") {
+            let joins = await server.requests(of: .join).count
+            let state = try await harness.owner.header(join.id).state
+            return joins == 2 && state == .awaitingObservation && clock.sleeperCount == 1
+        }
+        await running.stop()
+
+        // Assert
+        #expect(joinedBeforeDeadline.isEmpty)
+        #expect(await server.requests.map(\.operation) == [.join, .readMembership, .join])
+        #expect(await server.joined == ["!r:example.org"])
+        #expect(try await harness.owner.header(join.id).state == .awaitingObservation)
     }
 
     /// A handle on a join resolves only once the store shows the join (read-after-write, C50): it is still open

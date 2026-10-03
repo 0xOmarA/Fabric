@@ -20,7 +20,8 @@ enum PlannedAction: Sendable, Equatable {
     case local
     /// Run the current `.freezesRequest` step, then at once the remote step it prepared (backbone 4.4).
     case freezeThenRemote
-    /// Run the current remote step; the origin decides whether a rebase kind may send its committed bytes.
+    /// Run the current remote step; the origin decides whether its committed bytes may be sent at once, or a
+    /// rebase or a read-back comes first.
     case remote(RemoteOrigin)
     /// Read back the current remote step's effect, then record it or retry (`verifyThenRetry`).
     case verify
@@ -35,8 +36,9 @@ enum RemoteOrigin: Sendable, Hashable {
     /// A transaction of this engine moved the intent to the step and no request of it has been issued since,
     /// so its committed bytes have certainly not been sent.
     case preparedHere
-    /// Anything else: a restart, a handover, an earlier attempt. A `.rebaseFrom` kind goes back to its rebase
-    /// step instead of sending (backbone 4.4, attack R1-IC-07).
+    /// Anything else: a restart, a handover, an earlier attempt, a reopened park. A `.rebaseFrom` kind goes
+    /// back to its rebase step instead of sending (backbone 4.4, attack R1-IC-07), and a `.requiresVerification`
+    /// step reads its effect back before sending again (backbone 4.4, 4.5).
     case possiblyAttempted
 }
 

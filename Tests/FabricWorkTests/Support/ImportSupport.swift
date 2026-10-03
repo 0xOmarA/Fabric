@@ -19,8 +19,8 @@ final class FailingDeleteInbox: CommandInbox {
     }
 
     /// The real rows.
-    func entries(limit: Int) async throws(StoreFailure) -> [InboxEntry] {
-        try await inbox.entries(limit: limit)
+    func entries(from position: InboxPosition, limit: Int) async throws(StoreFailure) -> [InboxEntry] {
+        try await inbox.entries(from: position, limit: limit)
     }
 
     /// Makes later deletes behave as `behaviour`.
@@ -34,6 +34,51 @@ final class FailingDeleteInbox: CommandInbox {
         case .fail: throw .diskFull
         case .work: try await inbox.deleteImported(ids)
         }
+    }
+}
+
+/// An inbox that submits one command just before the importer reads its first page after a position, as
+/// another process would while the importer pages through a long inbox.
+final class SubmittingBetweenPagesInbox: CommandInbox {
+    /// The real inbox.
+    private let inbox: InboxWriter
+    /// Submits the command.
+    private let submitter: InboxCommandSubmitter
+    /// The command to submit, until it is submitted.
+    private let pending: Mutex<Command?>
+    /// What the submission returned, once it ran.
+    private let outcome: Mutex<[Result<CommandReceipt, CommandSubmitFailure>]>
+
+    /// Wraps an inbox, submitting `command` through `submitter` before the first read after a position.
+    init(_ inbox: InboxWriter, submitter: InboxCommandSubmitter, command: Command) {
+        self.inbox = inbox
+        self.submitter = submitter
+        pending = Mutex(command)
+        outcome = Mutex([])
+    }
+
+    /// What the submission returned: empty until it ran.
+    var submissions: [Result<CommandReceipt, CommandSubmitFailure>] {
+        outcome.withLock { $0 }
+    }
+
+    /// The real rows, after submitting the command on the first read after a position.
+    func entries(from position: InboxPosition, limit: Int) async throws(StoreFailure) -> [InboxEntry] {
+        if case .after = position, let command = pending.withLock({ $0.take() }) {
+            let result: Result<CommandReceipt, CommandSubmitFailure>
+            do {
+                result = .success(try await submitter.submit(command))
+            } catch {
+                result = .failure(error)
+            }
+            outcome.withLock { $0.append(result) }
+        }
+        return try await inbox.entries(from: position, limit: limit)
+    }
+
+    /// Deletes through the real inbox.
+    func deleteImported(_ ids: [CommandID]) async throws(StoreFailure) {
+        try await inbox.deleteImported(ids)
     }
 }
 

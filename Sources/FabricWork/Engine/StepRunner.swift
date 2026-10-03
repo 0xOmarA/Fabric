@@ -80,18 +80,26 @@ struct StepRunner: Sendable {
         return try await runRemote(next, origin: .preparedHere)
     }
 
-    /// One remote step: rebase if the committed bytes may already have been sent by someone else, otherwise
-    /// readiness, one request and its recording.
+    /// One remote step. When its committed bytes may already have been sent (a restart, a handover, an
+    /// earlier attempt, a reopened park), a `.rebaseFrom` kind rebases and a `.requiresVerification` step reads
+    /// back first, so a request whose response was lost is never repeated blindly (backbone 4.4, 4.5:
+    /// a lost `createRoom` response never creates a second room). Otherwise readiness, one request and its
+    /// recording.
     private func runRemote(_ plan: StepPlan, origin: RemoteOrigin) async throws(StoreFailure) -> StepCompletion {
         let behaviour = plan.kind.behaviour
         let step = plan.header.step
         guard case .remote(let idempotency, let verification) = behaviour.placement(ofStep: step) else {
             return .superseded
         }
-        if case .possiblyAttempted = origin, case .rebaseFrom(let target) = behaviour.resumption(ofStep: step),
-            target != step
-        {
+        let start = Self.start(
+            of: step, origin: origin, idempotency: idempotency, resumption: behaviour.resumption(ofStep: step))
+        switch start {
+        case .rebase(let target):
             return try await rebase(plan, to: target)
+        case .verifyFirst:
+            return try await verifyThenRetry(plan)
+        case .send:
+            break
         }
         guard case .current(_, let payload) = try await readPayload(plan) else {
             return .superseded
@@ -274,6 +282,24 @@ struct StepRunner: Sendable {
         }
     }
 
+    /// How a remote step starts given who prepared it: bytes prepared here are sent; possibly attempted bytes
+    /// are rebased (a `.rebaseFrom` kind with an earlier step), else read back first when a repeat is unsafe
+    /// (`.requiresVerification`), else resent.
+    private static func start(
+        of step: String, origin: RemoteOrigin, idempotency: RequestIdempotency, resumption: ErasedResumption?
+    ) -> RemoteStart {
+        switch (origin, resumption, idempotency) {
+        case (.preparedHere, _, _):
+            return .send
+        case (.possiblyAttempted, .rebaseFrom(let target), _) where target != step:
+            return .rebase(target)
+        case (.possiblyAttempted, _, .requiresVerification):
+            return .verifyFirst
+        case (.possiblyAttempted, _, .idempotent):
+            return .send
+        }
+    }
+
     /// Whether a stored row is still the one the plan was made for: same state, step and a version this build
     /// reads (a newer build may have advanced it in between).
     static func matches(_ stored: IntentHeader, _ plan: StepPlan) -> Bool {
@@ -305,6 +331,16 @@ enum GuardedWrite: Sendable {
         case .superseded: .superseded
         }
     }
+}
+
+/// How a remote step starts (`StepRunner.start(of:origin:idempotency:resumption:)`).
+private enum RemoteStart: Sendable, Equatable {
+    /// Issue the request with the committed bytes.
+    case send
+    /// Read back the effect first: present records, absent sends (`verifyThenRetry`).
+    case verifyFirst
+    /// Return to this earlier step without sending.
+    case rebase(String)
 }
 
 /// A row's payload in a snapshot.

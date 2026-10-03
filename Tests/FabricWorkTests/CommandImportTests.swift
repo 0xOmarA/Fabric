@@ -132,12 +132,12 @@ struct CommandImportTests {
         #expect(try await second.owner.tombstoneCount() == 0)
     }
 
-    /// With more than a batch of commands in the inbox and every delete failing, a call imports the first batch
-    /// and returns instead of re-reading the same rows forever; a later call finds them already imported and
-    /// creates no second intent, and once deletes work again the rest is imported (backbone 4.2 "failed
-    /// delete").
+    /// With more than a page of commands in the inbox and every delete failing, one call pages past the
+    /// finished rows it cannot delete and imports all of them; a later call finds them already imported and
+    /// creates no second intent; once deletes work again the rows leave the inbox, and the next call prunes
+    /// their tombstones (backbone 4.2 "failed delete").
     @Test(.timeLimit(.minutes(1)))
-    func failingDeleteAfterAFullBatchReturnsWithoutDuplicateIntents() async throws {
+    func failingDeletesArePagedPastWithoutDuplicateIntents() async throws {
         // Arrange
         let fixture = try WorkFixture.fresh()
         let inbox = try await fixture.inbox()
@@ -154,36 +154,43 @@ struct CommandImportTests {
         let importer = CommandImporter(
             inbox: failing, writer: owner.writer,
             handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())))
-        let firstBatch = commands.prefix(CommandImporter.batchSize).map(\.id)
+        let ids = commands.map(\.id)
 
         // Act
         let first = try await importer.importPending()
         let second = try await importer.importPending()
         let intentsWhileFailing = try await owner.allIntents().map(\.id)
+        let rowsWhileFailing = try await readableRows(inbox).count
         failing.setDeletes(.work)
         let third = try await importer.importPending()
+        let tombstonesBeforePruning = try await owner.tombstoneCount()
+        let fourth = try await importer.importPending()
         let intents = try await owner.allIntents().map(\.id)
 
         // Assert
         #expect(commands.count == 257)
-        #expect(first.imported == firstBatch)
+        #expect(first.imported == ids)
         #expect(first.alreadyImported.isEmpty)
         #expect(second.imported.isEmpty)
-        #expect(second.alreadyImported == firstBatch)
-        #expect(intentsWhileFailing.count == firstBatch.count)
-        #expect(Set(intentsWhileFailing) == Set(firstBatch.map(IntentID.init)))
-        #expect(third.alreadyImported == firstBatch)
-        #expect(third.imported == [commands[CommandImporter.batchSize].id])
-        #expect(intents.count == commands.count)
-        #expect(Set(intents) == Set(commands.map { IntentID($0.id) }))
+        #expect(second.alreadyImported == ids)
+        #expect(intentsWhileFailing.count == ids.count)
+        #expect(Set(intentsWhileFailing) == Set(ids.map(IntentID.init)))
+        #expect(rowsWhileFailing == ids.count)
+        #expect(third.imported.isEmpty)
+        #expect(third.alreadyImported == ids)
+        #expect(tombstonesBeforePruning == Int64(ids.count))
+        #expect(fourth == ImportReport())
+        #expect(intents.count == ids.count)
+        #expect(Set(intents) == Set(ids.map(IntentID.init)))
         #expect(try await readableRows(inbox).isEmpty)
+        #expect(try await owner.tombstoneCount() == 0)
     }
 
-    /// Pins the importer's documented limitation: a full batch of rows this build leaves in the inbox (a
-    /// newer build's kind in room R) hides a later send in room S, because every pass reads the oldest rows;
-    /// the first build that knows the kind imports everything in order. Paging past the last `seq` read
-    /// needs `entries(after:limit:)` on `InboxWriter`.
-    @Test func fullBatchOfWaitingRowsHidesLaterLanes() async throws {
+    /// A full page of rows this build leaves in the inbox (a newer build's kind in room R) does not hide later
+    /// rows: the older build pages past them and imports the send in room S, while the send in room R behind
+    /// them keeps waiting in its lane; the first build that knows the kind imports room R in order (backbone
+    /// 4.2, DC 5.6: an unknown kind holds only its own lane).
+    @Test func fullPageOfWaitingRowsDoesNotHideLaterLanes() async throws {
         // Arrange
         let fixture = try WorkFixture.fresh()
         let roomR = try TestRooms.r()
@@ -194,9 +201,12 @@ struct CommandImportTests {
         let futures = try (1...CommandImporter.batchSize).map { index in
             try Command(FutureCommand(room: roomR, body: "future \(index)"), lane: .serial(.room(roomR)), origin: .ui)
         }
+        let sendR = try Command(
+            SendCommand(room: roomR, body: "after futures", txnId: .generate()), lane: .serial(.room(roomR)),
+            origin: .ui)
         let sendS = try Command(
             SendCommand(room: roomS, body: "other room", txnId: .generate()), lane: .serial(.room(roomS)), origin: .ui)
-        for command in futures + [sendS] {
+        for command in futures + [sendR, sendS] {
             _ = try await submitter.submit(command)
         }
         let owner = try await fixture.owner()
@@ -208,16 +218,52 @@ struct CommandImportTests {
 
         // Act
         let olderReport = try await older.importPending()
-        let intentsAfterOlder = try await owner.allIntents()
+        let intentsAfterOlder = try await owner.allIntents().map(\.id)
+        let leftByOlder = try await readableRows(inbox).map(\.id)
         let newerReport = try await newer.importPending()
-        let intentsAfterNewer = try await owner.allIntents()
+        let laneR = try await owner.allIntents().filter { $0.id != IntentID(sendS.id) }
+            .sorted { $0.lane.position < $1.lane.position }
 
         // Assert
-        #expect(olderReport.imported.isEmpty)
-        #expect(olderReport.waiting == futures.map(\.id))
-        #expect(intentsAfterOlder.isEmpty)
-        #expect(newerReport.imported == futures.map(\.id) + [sendS.id])
-        #expect(intentsAfterNewer.count == futures.count + 1)
+        #expect(olderReport.imported == [sendS.id])
+        #expect(olderReport.waiting == futures.map(\.id) + [sendR.id])
+        #expect(intentsAfterOlder == [IntentID(sendS.id)])
+        #expect(leftByOlder == futures.map(\.id) + [sendR.id])
+        #expect(newerReport.imported == futures.map(\.id) + [sendR.id])
+        #expect(laneR.map(\.id) == (futures + [sendR]).map { IntentID($0.id) })
+        #expect(try await readableRows(inbox).isEmpty)
+    }
+
+    /// Another process submits a command while the importer pages through a full page of imported rows: the
+    /// page's last row stays in the inbox until the next page is read, so the new row is appended after it and
+    /// the same call imports it (a reused `seq` before the cursor would be skipped).
+    @Test func commandSubmittedBetweenPagesIsImportedByTheSameCall() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let inbox = try await fixture.inbox()
+        let submitter = InboxCommandSubmitter(
+            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+        let commands = try (1...CommandImporter.batchSize).map { index in
+            try Command(CreateRoomCommand(key: "room-\(index)"), lane: .independent, origin: .ui)
+        }
+        for command in commands {
+            _ = try await submitter.submit(command)
+        }
+        let late = try Command(CreateRoomCommand(key: "late"), lane: .independent, origin: .ui)
+        let submitting = SubmittingBetweenPagesInbox(inbox, submitter: submitter, command: late)
+        let owner = try await fixture.owner()
+        let importer = CommandImporter(
+            inbox: submitting, writer: owner.writer,
+            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())))
+
+        // Act
+        let report = try await importer.importPending()
+
+        // Assert
+        let expectedPlacement = InboxAppend.appended(InboxSequence(value: Int64(CommandImporter.batchSize + 1)))
+        #expect(submitting.submissions == [.success(CommandReceipt(id: late.id, placement: expectedPlacement))])
+        #expect(report.imported == commands.map(\.id) + [late.id])
+        #expect(try await owner.allIntents().count == commands.count + 1)
         #expect(try await readableRows(inbox).isEmpty)
     }
 }
