@@ -87,8 +87,9 @@ evaluate otherwise, and the agent role's library closure excludes all UI,
 media, WebRTC and test code (BB 1.2 G3, G8; BB-A20, BB-A28). The agent is not a
 separate executable: `FabricAgentRole` is a library, and the one `Fabric`
 executable only dispatches to `FabricAppRole` or `FabricAgentRole` through
-`LaunchRole` (FabricCore; G8, L15, BB 1.4.1). `FabricHost`, `FabricBench` and
-`FabricPlatformProbe` are test executables, never bundled in production (G4).
+`LaunchRole` (FabricCore; G8, L15, BB 1.4.1). `FabricHost`, `FabricBench`,
+`FabricPlatformProbe` and `FabricTestDriver` are test executables, never bundled
+in production (G4).
 
 | L | Targets |
 |---|---------|
@@ -102,7 +103,7 @@ executable only dispatches to `FabricAppRole` or `FabricAgentRole` through
 | 7 | `FabricRuntime` |
 | 8 | `FabricPlatform`, `FabricPresentation`, `FabricTestDoubles` (test) |
 | 9 | `FabricUI`, `FabricAgentRole` |
-| 10 | `FabricAppRole`, `FabricHost` (test), `FabricBench` (test), `FabricPlatformProbe` (test) |
+| 10 | `FabricAppRole`, `FabricHost` (test), `FabricBench` (test), `FabricPlatformProbe` (test), `FabricTestDriver` (test) |
 | 11 | `Fabric` (the one executable: role dispatch only; both roles) |
 
 ## 3. Key decisions
@@ -283,7 +284,7 @@ breaks and their regression tests is in the resolution files.
 
 | Change | Mechanism | Regression tests |
 |--------|-----------|------------------|
-| Process model: one bundle, one executable, two roles | `FabricAgentRole` (9), `FabricAppRole` (10), `Fabric` (11, role dispatch only through `LaunchRole` in FabricCore, BB 1.4.1); the test-only `FabricPlatformProbe` holds the wave-0 probes; closure rule G3 on the role library, dispatch template G8, lint L15; one bundle identifier, signature and notification permission (BB 1.1, 1.2, 1.4, 1.4.1; PN 1.2) | BB-A20, BB-A28, BB-A32, BB-A33 |
+| Process model: one bundle, one executable, two roles | `FabricAgentRole` (9), `FabricAppRole` (10), `Fabric` (11, role dispatch only through `LaunchRole` in FabricCore, BB 1.4.1); the test-only `FabricPlatformProbe` holds the wave-0 probes and the test-only `FabricTestDriver` drives macOS's interface for them through the Accessibility API, so they run unattended (PN 4.2, ES 1.13.7); closure rule G3 on the role library, dispatch template G8, lint L15; one bundle identifier, signature and notification permission (BB 1.1, 1.2, 1.4, 1.4.1; PN 1.2) | BB-A20, BB-A28, BB-A32, BB-A33 |
 | Signing | Apple Development certificate with a designated requirement that has no per-build hash, checked by `bundle.sh` (BB 1.4; EI K10-K12) | BB-A28, bundle checks of W12.1 |
 | Live end and quarantine (R2-INTEGRITY-01, -02) | The live end is always an anchor; a quarantined room delta is a batch whose timeline was not delivered (DC 7.3, 6.7; RESOLUTION-data-core.md 1) | DC merge and quarantine suites named there |
 | Crash-safe files (R2-INTEGRITY-05) | `checkpoint_fullfsync=1` and a per-file corruption policy (BB 2.4; RESOLUTION-data-core.md 1) | BB-A29 |

@@ -19,8 +19,11 @@ enum Processes {
     }
 
     /// Runs `executable` to completion and returns its output; output goes through files so a chatty child can
-    /// never fill a pipe and block.
-    static func run(_ executable: URL, arguments: [String] = []) throws(PlatformCheckError) -> ProcessOutcome {
+    /// never fill a pipe and block. With a `timeout`, a child still running at its end is terminated and the
+    /// call throws `timedOut`, so a child blocked on a dialog nobody answers cannot stall an unattended run.
+    static func run(
+        _ executable: URL, arguments: [String] = [], timeout: Duration? = nil
+    ) throws(PlatformCheckError) -> ProcessOutcome {
         let scratch = FileManager.default.temporaryDirectory
             .appending(path: "fabric-platform-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: scratch) }
@@ -40,6 +43,17 @@ enum Processes {
             process.standardError = error
             process.standardInput = FileHandle.nullDevice
             try process.run()
+            if let timeout {
+                let deadline = ContinuousClock.now + timeout
+                while process.isRunning, ContinuousClock.now < deadline {
+                    Thread.sleep(forTimeInterval: 0.1)
+                }
+                if process.isRunning {
+                    process.terminate()
+                    process.waitUntilExit()
+                    throw PlatformCheckError.timedOut("\(executable.lastPathComponent) to exit within \(timeout)")
+                }
+            }
             process.waitUntilExit()
             try output.close()
             try error.close()
@@ -47,6 +61,8 @@ enum Processes {
                 status: process.terminationStatus,
                 standardOutput: try String(contentsOf: outputURL, encoding: .utf8),
                 standardError: try String(contentsOf: errorURL, encoding: .utf8))
+        } catch let failure as PlatformCheckError {
+            throw failure
         } catch {
             throw .processFailed("\(executable.path()): \(error)")
         }
@@ -90,6 +106,10 @@ enum PlatformCheckError: Error, CustomStringConvertible {
     case timedOut(String)
     /// A file of the check could not be read or written.
     case fileFailed(String)
+    /// The test driver is not trusted for Accessibility; the text is the owner's one-time step.
+    case accessibilityNotGranted(String)
+    /// The test driver answered something other than what the check needs.
+    case driverFailed(String)
 
     /// The reason, as the test failure shows it.
     var description: String {
@@ -97,6 +117,8 @@ enum PlatformCheckError: Error, CustomStringConvertible {
         case .processFailed(let reason): "process failed: \(reason)"
         case .timedOut(let reason): "timed out waiting for \(reason)"
         case .fileFailed(let reason): "file failed: \(reason)"
+        case .accessibilityNotGranted(let instruction): "Accessibility is not granted to the test driver. \(instruction)"
+        case .driverFailed(let reason): "test driver: \(reason)"
         }
     }
 }

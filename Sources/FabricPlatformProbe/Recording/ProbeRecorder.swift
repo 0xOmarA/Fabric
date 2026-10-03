@@ -72,6 +72,9 @@ enum ProbeRecordKind: String, Codable, Equatable {
     case activated
     /// A one-shot probe finished; `values` hold its outcome.
     case oneShotResult
+    /// The headless role received a reopen or open request from LaunchServices (`event`: `reopen` or `open`),
+    /// which is how a Finder or Dock open would reach it instead of starting the UI role (W0-8, PN-M3).
+    case reopened
 }
 
 /// The role a probe process plays.

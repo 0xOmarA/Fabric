@@ -20,7 +20,8 @@ extension PlatformChecks {
         /// PN-P3 (F-PN5, W0-3): `openFreshInstance` from the headless role starts a UI-role process with the
         /// activation argument when no UI runs (cold); with a UI running (warm) the fresh instance stays
         /// `.accessory`, yields activation to the running UI, which activates for that sequence, and exits without
-        /// a window. Whether the UI actually came to the front is the manual part (PN-M1, PN-M2).
+        /// a window. Whether the UI actually came to the front is observed by `FabricTestDriver` in PN-M1 and
+        /// PN-M2 (`NotificationResponseChecks`).
         @Test func activationReachesTheUIColdAndWarm() async throws {
             // Arrange
             let roles = try await bundle.startBothRoles()

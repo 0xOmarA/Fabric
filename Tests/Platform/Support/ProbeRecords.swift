@@ -39,10 +39,12 @@ enum ProbeRecordKind: String, Decodable, Equatable, Sendable {
     case activated
     /// A one-shot probe finished.
     case oneShotResult
+    /// The headless role received a reopen or open request from LaunchServices (W0-8).
+    case reopened
 }
 
 /// The role of a probe process (mirrors the probe).
-enum ProbeRole: String, Decodable, Equatable, Sendable {
+enum ProbeRole: String, Codable, Equatable, Sendable {
     /// The headless role, started by launchd.
     case agent
     /// The UI role, started by LaunchServices.

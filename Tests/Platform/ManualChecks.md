@@ -1,55 +1,48 @@
-# Manual platform checks PN-M1 to PN-M8 (owner present)
+# Platform checks: the one-time grant and the unattended run
 
-These are the manual rows of PN 0.3 and the checklist of PN 4.2, owned by PLAN W0.7.
-They run on the scratch bundle `app.fabric.mac.platformtest`, whose executable is
-the platform probe playing both roles (`Sources/FabricPlatformProbe`). Every probe
-process records what it saw as JSON files in `build/FabricPlatformTest.results/`
-next to the bundle; the commands below send probe commands with the helper
-`probe` defined in step 0 (`Tests/Platform/Tools/send-probe-command.swift`).
+There are no manual platform checks any more. PN-M1 to PN-M4 and PN-M6 to
+PN-M8 (PN 0.3 W0-1 to W0-5, W0-8, W0-10; PN 4.2) are automated tests in this
+folder, driven by the platform probe (`Sources/FabricPlatformProbe`, scratch
+identifier `app.fabric.mac.platformtest`) and by `FabricTestDriver`
+(`Sources/FabricTestDriver`), a test-only Accessibility driver that clicks
+banners, presses Reply and Mark as Read, answers the notification permission
+prompt, switches Login Items, notification settings and Do Not Disturb, and
+reports Dock tiles, menu-bar ownership and app-switcher entries. PN-M5 (the
+ring) stays with the ring presenter (W8.1, W10.1). The file keeps its name
+because the manifest excludes it by that name.
 
-Record each answer as a PN fact (F-PN16 onward, PN 0.2) and in REQUIREMENTS
-("Verified platform behaviour"), naming which branch of PN 0.3 is primary.
+## One-time step for the owner
 
-## 0. Setup
+The driver is `build/Fabric Test Driver.app` (bundle identifier
+`app.fabric.mac.testdriver`), assembled by `scripts/bundle-test-driver.sh` and
+signed with the Apple Development identity of `Packaging/Identity.plist`.
+macOS keys the Accessibility grant to its designated requirement (identifier
+plus certificate, no cdhash), so it is given once and survives every rebuild:
 
-```sh
-scripts/bundle.sh --suite platform        # prints build/FabricPlatformTest.app
-APP=build/FabricPlatformTest.app
-probe() { swift Tests/Platform/Tools/send-probe-command.swift "$@"; }   # probe <agent|app> <command> [argument]
-open -n "$APP"                            # UI role (the window says "UI role, pid N")
-```
+1. Run `scripts/bundle-test-driver.sh` (or `scripts/test.sh platform --opt-in`,
+   which builds it and stops with this instruction when the grant is missing).
+2. Open System Settings > Privacy & Security > Accessibility, click +, choose
+   `build/Fabric Test Driver.app` in the repository and switch "Fabric Test
+   Driver" on. (`open "build/Fabric Test Driver.app" --args
+   --request-accessibility` first makes macOS add the entry, switched off.)
 
-Authorise notifications once for the scratch identifier (the only command that
-can show the system prompt; answer Allow):
+Nothing else needs the owner: the scratch identifier's notification permission
+is answered by the driver, and every setting the driver changes is journaled in
+`build/Fabric Test Driver.journal.jsonl` and restored after each check and at
+the start and end of every run.
 
-```sh
-probe app requestAuthorization
-```
-
-Then register the agent:
-
-```sh
-probe app register                        # launchd starts the headless role
-ls build/FabricPlatformTest.results       # a *-launched.json with "role":"agent"
-```
-
-Clean up after the session:
+## Running
 
 ```sh
-probe app unregister; probe app quit
-open -n -W "$APP" --args --platform-probe=keychain-cleanup
-rm -rf build/FabricPlatformTest.results
+scripts/test.sh platform --opt-in
 ```
 
-## Checks
-
-| # | Steps | Record |
-|---|-------|--------|
-| PN-M1 (W0-1, W0-3 warm) | Both roles running. `probe agent post m1-agent` and `probe app post m1-app`. Click each banner; then use Reply and Mark as Read on new ones. | Which role's `*-notificationResponse.json` appears for click, reply and action. Whether the UI window comes to the front, and whether a second Dock tile, menu-bar switch or switcher entry appears while an activator runs (`*-activatorYielded.json`). |
-| PN-M2 (W0-2, W0-3 cold) | `probe app quit`, so only the headless role runs. `probe agent post m2`. Click the banner. | Whether the headless role records the response (it then relays with `openFreshInstance`) or macOS launches the UI itself (a `launched` record of role `app` without a response record in the agent). Whether the UI opens in front. |
-| PN-M3 (W0-4, W0-8) | Open System Settings, General, Login Items & Extensions, "Allow in the Background". Switch the item off, `probe app registrationStatus`, switch it on. Look at the Dock, the menu bar and Cmd-Tab while only the headless role runs; open the bundle from Finder and from the Dock. | The name and icon shown; the status reported when off (expected `requiresApproval`); that the headless role never shows a Dock icon, menu bar or switcher entry; that opening from Finder or the Dock starts the UI role (a new `launched` record of role `app`). |
-| PN-M4 | Repeat the Reply of PN-M1 with both roles and with only the headless role. | That a reply response (`"kind":"textReply"`) is recorded in either routing. |
-| PN-M5 | Deferred to the ring presenter (W8.1, W10.1): the probe posts no ring. | The ring re-alerts every 25 s without stacking; closing the ring banner stops the re-alerts. |
-| PN-M6 | Turn on a Focus mode that silences Fabric Platform Test, then "Deliver Quietly"; post from each role. | Whether banners appear and whether `listDelivered` still lists the notifications. |
-| PN-M7 (W0-10) | Turn off "Show in Notification Center" for Fabric Platform Test. Post, wait for the banner to disappear, `probe app listDelivered`. | Whether the delivered list empties after the banner disappears. |
-| PN-M8 (W0-5) | Reset the permission to not determined (remove Fabric Platform Test from System Settings, Notifications), keep only the headless role running, `probe agent requestAuthorization` and `probe agent post m8`; then `probe app requestAuthorization` from a UI role. | Whether a prompt can appear from the headless role (expected: no; the record shows `notGranted`, possibly with code 1), and that the UI role's request shows it. |
+The runner assembles the driver, starts it through LaunchServices (so it is its
+own responsible process for the grant), restores anything an earlier run left
+changed, runs the whole `platform` suite (PN-P1 to PN-P6, W0-11, W0-12, EI K12
+and K13, the automated PN-M checks and the driver's own checks), restores the
+settings, quits the driver and writes every recorded fact to
+`<run>/platform-facts/summary.json` and `build/platform-facts-summary.json`.
+The driver's channel is `<run>/driver/requests.jsonl` and
+`<run>/driver/responses.jsonl` (one JSON object per line), a transcript of
+every interface step of the run.
