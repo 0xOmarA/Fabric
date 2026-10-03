@@ -32,7 +32,14 @@ package struct MatrixVersion: Sendable, Hashable, Comparable, CustomStringConver
 
     /// Orders by major, minor, then patch (an absent patch is the lowest).
     package static func < (lhs: MatrixVersion, rhs: MatrixVersion) -> Bool {
-        (lhs.major, lhs.minor, lhs.patch ?? -1) < (rhs.major, rhs.minor, rhs.patch ?? -1)
+        guard (lhs.major, lhs.minor) == (rhs.major, rhs.minor) else {
+            return (lhs.major, lhs.minor) < (rhs.major, rhs.minor)
+        }
+        switch (lhs.patch, rhs.patch) {
+        case (nil, nil), (_?, nil): return false
+        case (nil, _?): return true
+        case let (left?, right?): return left < right
+        }
     }
 
     /// The version as the server writes it.

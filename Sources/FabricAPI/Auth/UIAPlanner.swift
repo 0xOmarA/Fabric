@@ -60,29 +60,41 @@ package struct UIAContext: Sendable, Hashable {
     }
 }
 
+/// How stage types the specification does not name are treated.
+package enum UnknownStagePolicy: Sendable, Hashable {
+    /// Complete the stage in the spec fallback page, which works for any type.
+    case fallbackPage
+    /// Treat the stage as impossible, so a flow containing it is skipped.
+    case unsupported
+}
+
 /// The stage types Fabric can complete itself or through a browser page.
 package struct SupportedAuthStages: Sendable, Hashable {
-    /// The supported stage types; an unknown type is supported through the fallback page.
+    /// The supported stage types with a dedicated implementation or a known fallback page.
     package let types: Set<AuthStageType>
-    /// Whether unknown stage types count as supported (completed in the fallback page).
-    package let unknownThroughFallback: Bool
+    /// What to do with a stage type outside the specification.
+    package let unknownStages: UnknownStagePolicy
 
     /// A set of supported stages.
-    package init(types: Set<AuthStageType>, unknownThroughFallback: Bool) {
+    package init(types: Set<AuthStageType>, unknownStages: UnknownStagePolicy) {
         self.types = types
-        self.unknownThroughFallback = unknownThroughFallback
+        self.unknownStages = unknownStages
     }
 
     /// What Fabric implements: password, terms, registration token, dummy, `m.oauth`, `m.login.sso`,
     /// reCAPTCHA and email identity, plus the fallback page for unknown types; not MSISDN.
     package static let fabric = SupportedAuthStages(
         types: [.password, .terms, .registrationToken, .dummy, .oauth, .sso, .recaptcha, .emailIdentity],
-        unknownThroughFallback: true)
+        unknownStages: .fallbackPage)
 
     /// Whether `stage` can be completed.
     package func supports(_ stage: AuthStageType) -> Bool {
         switch stage {
-        case .unknown: unknownThroughFallback
+        case .unknown:
+            switch unknownStages {
+            case .fallbackPage: true
+            case .unsupported: false
+            }
         case .password, .recaptcha, .sso, .emailIdentity, .msisdn, .dummy, .registrationToken, .terms, .oauth:
             types.contains(stage)
         }
