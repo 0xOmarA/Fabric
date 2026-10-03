@@ -1,0 +1,216 @@
+import FabricCore
+import FabricSQLite
+import FabricStore
+import FabricSync
+import Foundation
+import Testing
+
+/// The checked-in fixtures of every released module version (`Tests/FabricStoreTests/Fixtures/`, DC 2.6;
+/// C7, C24) migrate to head within budget and read back their samples.
+@Suite(.serialized)
+struct FixtureMigrationTests {
+    /// The environment value that makes `missingFixturesAreGeneratedOnRequest` write fixtures.
+    static let generateVariable = "FABRIC_GENERATE_SCHEMA_FIXTURES"
+
+    /// Every module of this build has a fixture for each of its versions; each account-store fixture, grown
+    /// to 100,000 events, migrates to the current versions with every unit of schema work under 100 ms, passes
+    /// the projection audit and reads back its samples through this build's readers; the inbox fixture opens
+    /// and reads back its command. Weaker oracle for the content (the samples were written by Fabric itself)
+    /// and for the audit (no DC projection is registered before W2.5 to W3.4), labelled as DC 20.2 requires.
+    @Test func everyFixtureMigratesUnderBudget() async throws {
+        // Arrange
+        let missing = FixtureContent.modules.flatMap { module in
+            (1...module.current.value).compactMap { version -> String? in
+                let url = FixtureContent.url(module.id, try! SchemaVersion(version))
+                return FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? nil : url.lastPathComponent
+            }
+        }
+        let accountFixtures = FixtureContent.modules.filter { $0.file == .accountStore }.flatMap { module in
+            (1...module.current.value).map { FixtureCase(module: module.id, version: try! SchemaVersion($0)) }
+        }
+
+        // Act
+        var results: [FixtureResult] = []
+        for fixture in accountFixtures {
+            results.append(try await Self.migrate(fixture))
+        }
+        let inboxLines = try await Self.openInboxFixture()
+
+        // Assert
+        #expect(missing.isEmpty, "missing fixtures: \(missing)")
+        #expect(results.count == accountFixtures.count)
+        for result in results {
+            #expect(result.recordedVersion == result.fixture.version.value, "\(result.fixture)")
+            #expect(result.slowUnits.isEmpty, "\(result.fixture): \(result.slowUnits)")
+            #expect(result.state == .readable(.current), "\(result.fixture)")
+            #expect(result.auditMismatches == 0, "\(result.fixture)")
+            #expect(result.events == 100_000, "\(result.fixture)")
+            #expect(result.samples == FixtureSamples.expected(result.fixture.module), "\(result.fixture)")
+        }
+        #expect(inboxLines == FixtureSamples.expectedInbox)
+    }
+
+    /// Writes the fixture of every module at this build's version that has none yet; runs only when
+    /// `FABRIC_GENERATE_SCHEMA_FIXTURES=1`, and never rewrites an existing (released) fixture.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment[FixtureMigrationTests.generateVariable] == "1"))
+    func missingFixturesAreGeneratedOnRequest() async throws {
+        // Arrange
+        let wanted = FixtureContent.modules.filter { module in
+            !FileManager.default.fileExists(atPath: FixtureContent.url(module.id, module.current).path(percentEncoded: false))
+        }
+        try FileManager.default.createDirectory(at: Repository.fixtures, withIntermediateDirectories: true)
+
+        // Act
+        for module in wanted {
+            try await Self.generate(module)
+        }
+
+        // Assert
+        #expect(
+            FixtureContent.modules.allSatisfy { module in
+                FileManager.default.fileExists(atPath: FixtureContent.url(module.id, module.current).path(percentEncoded: false))
+            })
+    }
+
+    /// Copies one fixture into a fresh root, grows it to 100,000 events, migrates it and reads it back.
+    private static func migrate(_ fixture: FixtureCase) async throws -> FixtureResult {
+        let target = try SchemaFixture(
+            rootURL: try TemporaryFolder.make(), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
+        try FileManager.default.createDirectory(at: target.store.paths.spill, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: FixtureContent.url(fixture.module, fixture.version), to: target.store.paths.store)
+        let recorded = try RawStore.integer(
+            "SELECT version FROM schema_module WHERE module = '\(fixture.module.rawValue)'", on: target.store)
+        try FixtureGrowth.growEvents(to: 100_000, in: target.store)
+        let writer = try await target.writer()
+        let report = try await target.migrator().runPendingSteps(
+            writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        await writer.release()
+        let readers = try target.readers()
+        let audit = try await ProjectionAudit(registry: .empty, readers: readers).audit(
+            try FixtureContent.rooms.map { .room(try RoomId($0)) })
+        let outcome = try StoreOpening.openReaders(
+            target.store, modules: target.modules, connections: try ReaderCount(1), profile: .host, sealing: target.keys)
+        return FixtureResult(
+            fixture: fixture, recordedVersion: recorded,
+            slowUnits: report.applied.filter { $0.duration >= .milliseconds(100) }.map { "\($0.module) \($0.duration)" },
+            state: OpenedStore.summary(outcome), auditMismatches: audit.mismatches.count,
+            events: try RawStore.integer("SELECT count(*) FROM event", on: target.store),
+            samples: try await FixtureSamples.read(fixture.module, readers: readers))
+    }
+
+    /// Opens the inbox fixture with this build's inbox modules and reads its rows.
+    private static func openInboxFixture() async throws -> [String] {
+        let target = try SchemaFixture(
+            rootURL: try TemporaryFolder.make(), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
+        try FileManager.default.createDirectory(at: target.store.paths.directory, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: FixtureContent.url(InboxModule.id, InboxModule.currentVersion), to: target.store.paths.inbox)
+        let inbox = try await InboxWriter.open(target.store.paths, profile: .host, sealing: target.keys, modules: .inbox)
+        return try await FixtureSamples.inboxLines(inbox)
+    }
+
+    /// Generates one module's fixture at this build's version.
+    private static func generate(_ module: FixtureModule) async throws {
+        let source = try SchemaFixture(rootURL: try TemporaryFolder.make(), modules: try AccountSchema.dataCoreModuleSet())
+        switch module.file {
+        case .accountStore:
+            let writer = try await source.writer()
+            try await FixtureSeeding.seed(module.id, writer: writer)
+            await writer.release()
+            try RawStore.execute("PRAGMA wal_checkpoint(TRUNCATE)", on: source.store)
+            try FileManager.default.copyItem(at: source.store.paths.store, to: FixtureContent.url(module.id, module.current))
+        case .inbox:
+            let inbox = try await InboxWriter.open(source.store.paths, profile: .host, sealing: source.keys, modules: .inbox)
+            try await FixtureSeeding.seedInbox(inbox)
+            try RawStore.checkpoint(source.store.paths.inbox)
+            try FileManager.default.copyItem(at: source.store.paths.inbox, to: FixtureContent.url(module.id, module.current))
+        }
+    }
+}
+
+/// One fixture file.
+struct FixtureCase: Sendable, CustomStringConvertible {
+    /// The module the fixture is for.
+    let module: SchemaModuleID
+    /// The version it holds.
+    let version: SchemaVersion
+
+    /// `<module>-v<n>`.
+    var description: String { "\(module.rawValue)-v\(version.value)" }
+}
+
+/// What migrating one fixture found.
+struct FixtureResult: Sendable {
+    /// The fixture.
+    let fixture: FixtureCase
+    /// The module's version in the fixture's catalog before migration.
+    let recordedVersion: Int64
+    /// Units of schema work that took 100 ms or more.
+    let slowUnits: [String]
+    /// The store's state for this build afterwards.
+    let state: OpenedStore.Summary
+    /// Projection audit mismatches.
+    let auditMismatches: Int
+    /// Events in the store after growth.
+    let events: Int64
+    /// The sample lines read back.
+    let samples: [String]
+}
+
+/// Grows a fixture to the event count the schema-step budget is defined on (backbone 3.8).
+enum FixtureGrowth {
+    /// Adds synthetic events until the store holds `count`; the statements are those of `sync` version 1, and
+    /// a fixture of a later `sync` version needs its own growth statements here.
+    static func growEvents(to count: Int64, in store: StoreLocation) throws {
+        let syncVersion = try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: store)
+        guard syncVersion == 1 else {
+            throw FixtureGrowthError.unknownSyncVersion(syncVersion)
+        }
+        let missing = count - (try RawStore.integer("SELECT count(*) FROM event", on: store))
+        guard missing > 0 else {
+            return
+        }
+        try RawStore.execute(
+            """
+            BEGIN;
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(missing))
+            INSERT INTO event_ref (event_id, room_nid) SELECT '$grown' || i, 1 FROM n;
+            INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction,
+                               redacted_by, raw, raw_size, first_arrival, first_commit)
+            SELECT event_nid, 1, 1, 'm.room.message', NULL, 1700000000000 + event_nid, 1, 1, NULL, randomblob(200), 200, 1, 1
+            FROM event_ref WHERE event_id LIKE '$grown%';
+            COMMIT;
+            """, on: store)
+    }
+}
+
+/// Why a fixture could not be grown.
+enum FixtureGrowthError: Error {
+    /// The fixture's `sync` version has no growth statements yet.
+    case unknownSyncVersion(Int64)
+}
+
+extension RawStore {
+    /// The integer a one-row query returns, on a plain connection.
+    static func integer(_ sql: String, on store: StoreLocation) throws -> Int64 {
+        let connection = try SQLiteConnection(path: store.paths.store.path(percentEncoded: false), mode: .existingOnly)
+        defer { connection.close() }
+        let statement = try connection.prepareUncached(sql)
+        guard try statement.step() == .row, case .integer(let value) = statement.column(at: 0) else {
+            throw RawStoreError.noInteger(sql)
+        }
+        return value
+    }
+
+    /// Checkpoints and truncates the WAL of any database file.
+    static func checkpoint(_ url: URL) throws {
+        let connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .existingOnly)
+        defer { connection.close() }
+        try connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    }
+}
+
+/// Why a raw read failed.
+enum RawStoreError: Error {
+    /// The query returned no integer.
+    case noInteger(String)
+}

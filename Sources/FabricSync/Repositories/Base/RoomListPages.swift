@@ -1,0 +1,197 @@
+package import FabricCore
+package import FabricStore
+
+/// The room list's page queries (DC 2.7 step 2, 10.6): one indexed read of `room_list_entry` in `sort_key`
+/// order joined with `room_summary` and the room-total `room_unread` row.
+///
+/// This is the query the first frame waits for (5 ms for 2,000 rooms, 350 ms to the first frame, backbone
+/// 9.1), so it reads exactly the rows it shows and never scans a large table (`hotStatementsNeverScanLargeTables`).
+/// `RoomListRepository` (W3.4) builds filters, badges and freshness on top of these pages.
+///
+/// ```swift
+/// let pages = RoomListPages(reader: RepositoryReader(readers: pool, area: .roomList, migrations: catalog))
+/// let first = try await pages.firstPage(limit: try PageLimit(60))
+/// ```
+package struct RoomListPages: Sendable {
+    /// The repository base, for the `roomList` area.
+    private let reader: RepositoryReader
+
+    /// Pages read through `reader`.
+    package init(reader: RepositoryReader) {
+        self.reader = reader
+    }
+
+    /// The first `limit` rows of the list.
+    package func firstPage(limit: PageLimit) async throws(StoreFailure)
+        -> RepositoryRead<ValuePage<RoomListRow, RoomListCursor>>
+    {
+        try await reader.read { snapshot throws(StoreFailure) in
+            ValuePage(fetched: try snapshot.query(RoomListFirstPageQuery.page, limit.probe), limit: limit, cursor: \.cursor)
+        }
+    }
+
+    /// The `limit` rows that follow `cursor`.
+    package func page(after cursor: RoomListCursor, limit: PageLimit) async throws(StoreFailure)
+        -> RepositoryRead<ValuePage<RoomListRow, RoomListCursor>>
+    {
+        try await reader.read { snapshot throws(StoreFailure) in
+            ValuePage(
+                fetched: try snapshot.query(RoomListPageAfterQuery.page, Parameters(cursor.sortKey, limit.probe)),
+                limit: limit, cursor: \.cursor)
+        }
+    }
+}
+
+/// One row of the room list.
+package struct RoomListRow: Sendable, Hashable {
+    /// The room.
+    package let room: RoomId
+    /// Its section.
+    package let section: ListSection
+    /// Its position: the next page starts after it.
+    package let cursor: RoomListCursor
+    /// The encoded `RoomDisplayName` the summary projection wrote (DC 10.2); presentation formats it.
+    package let displayName: EncodedRoomDisplayName
+    /// Failed or pending sends, shown in every filter (R12).
+    package let sendQueue: SendQueueState
+    /// Whether the room is degraded (R12).
+    package let health: SummaryHealth
+    /// The room-total counts.
+    package let unread: RoomListUnread
+}
+
+/// A room-list position: the row's `sort_key` (memcmp order of section, activity and room, DC 10.5).
+package struct RoomListCursor: Sendable, Hashable {
+    /// The sort key bytes.
+    package let sortKey: [UInt8]
+}
+
+/// The bytes of an encoded `RoomDisplayName` (`room_summary.display_name`, never empty, DC 10.2).
+package struct EncodedRoomDisplayName: Sendable, Hashable {
+    /// The encoding the summary projection defines.
+    package let bytes: [UInt8]
+}
+
+/// A room's room-total unread row as the list shows it.
+package enum RoomListUnread: Sendable, Hashable {
+    /// The counts projection has written the row.
+    case counted(UnreadTotals)
+    /// The counts projection has not written the row yet.
+    case notCounted
+}
+
+/// The room-total counts of `room_unread` (DC 11.3).
+package struct UnreadTotals: Sendable, Hashable {
+    /// Unread messages.
+    package let unread: Int64
+    /// Messages that notify.
+    package let notify: Int64
+    /// Highlights.
+    package let highlight: Int64
+    /// The `UnreadUncertaintyCause` bits; no bit set means the counts are exact (DC 22, row 22.1).
+    package let uncertainty: UnreadUncertaintyBits
+    /// The `m.marked_unread` flag.
+    package let marked: MarkedUnread
+}
+
+/// The `room_unread.certainty` bitset, interpreted by the counts projection (W3.3).
+package struct UnreadUncertaintyBits: Sendable, Hashable {
+    /// The stored bits.
+    package let rawValue: Int64
+}
+
+/// The first page of the list.
+private enum RoomListFirstPageQuery: StoreQuery {
+    /// Rows in `sort_key` order.
+    case page
+
+    /// The page's probe limit.
+    typealias Bindings = Int64
+    /// One row.
+    typealias Row = RoomListRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+        FROM room_list_entry AS e
+        JOIN room_ref AS r ON r.room_nid = e.room_nid
+        JOIN room_summary AS s ON s.room_nid = e.room_nid
+        LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+        ORDER BY e.sort_key
+        LIMIT ?
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// The first frame waits for it.
+    var heat: StatementHeat { .hot }
+}
+
+/// The page after a cursor.
+private enum RoomListPageAfterQuery: StoreQuery {
+    /// Rows after a sort key, in order.
+    case page
+
+    /// The cursor's sort key and the probe limit.
+    typealias Bindings = Parameters<[UInt8], Int64>
+    /// One row.
+    typealias Row = RoomListRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+        FROM room_list_entry AS e
+        JOIN room_ref AS r ON r.room_nid = e.room_nid
+        JOIN room_summary AS s ON s.room_nid = e.room_nid
+        LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+        WHERE e.sort_key > ?
+        ORDER BY e.sort_key
+        LIMIT ?
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Scrolling waits for it.
+    var heat: StatementHeat { .hot }
+}
+
+extension RoomListRow: SQLRowDecodable {
+    /// Decodes one row; a room ID that no longer validates is `corruptRow(.outOfRange)`, and a half-present
+    /// unread row is `corruptRow(.missingColumn)`.
+    package init(row: borrowing RowCursor) throws(StoreFailure) {
+        let roomText = try row.text(0)
+        do {
+            room = try RoomId(roomText)
+        } catch {
+            throw row.failure(0, .outOfRange)
+        }
+        section = try row.code(ListSection.self, 1)
+        cursor = RoomListCursor(sortKey: try row.blob(2))
+        displayName = EncodedRoomDisplayName(bytes: try row.blob(3))
+        sendQueue = try row.code(SendQueueState.self, 4)
+        health = try row.code(SummaryHealth.self, 5)
+        unread = try RoomListUnread(row: row)
+    }
+}
+
+extension RoomListUnread {
+    /// Decodes columns 6 to 10, which the `LEFT JOIN` leaves all `NULL` when the counts row is missing.
+    fileprivate init(row: borrowing RowCursor) throws(StoreFailure) {
+        switch try row.optionalInt64(6) {
+        case .none:
+            self = .notCounted
+        case .some(let unread):
+            self = .counted(
+                UnreadTotals(
+                    unread: unread, notify: try row.int64(7), highlight: try row.int64(8),
+                    uncertainty: UnreadUncertaintyBits(rawValue: try row.int64(9)),
+                    marked: try row.code(MarkedUnread.self, 10)))
+        }
+    }
+}
