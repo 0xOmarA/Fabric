@@ -35,8 +35,18 @@ extension RequestCoordinator: TransferSender {
         }
     }
 
-    /// Downloads into a temporary file beside the destination, then renames it into place, so the destination
-    /// is either absent or complete. tuwunel serves no ranges (E11), so an interrupted download restarts.
+    /// Downloads into a temporary file beside the destination, then renames it into place in one atomic step,
+    /// so the destination always holds either its earlier content (or nothing) or the complete new body.
+    ///
+    /// Deviation from ES 1.3.8, recorded through BB 10.5: the body is collected by a data task whose 2xx bytes
+    /// stream into the temporary file (`ResponseCollector`), not by a `URLSessionDownloadTask`, so an
+    /// interrupted download always restarts and never resumes from URLSession resume data, even when the
+    /// server sent `Accept-Ranges: bytes` and a validator. A data task reports the response head before any
+    /// body byte, which the first-byte deadline and the epoch rule (ES 1.3.7: never cancel a request receiving
+    /// bytes) depend on, and keeps a non-2xx body in memory for the classifier; a download task gives neither.
+    /// Resuming would also need resume data kept across `download` calls, because the caller, not this
+    /// method, retries an interrupted transfer. tuwunel serves no ranges (E11), so restarting is what every
+    /// supported counterpart sees today.
     package func download(_ request: DownloadRequest, into target: DownloadTarget, progress: TransferID)
         async throws(NetworkFailure) -> DownloadReceipt
     {
@@ -54,18 +64,25 @@ extension RequestCoordinator: TransferSender {
         guard case .source(let source) = answer.response.body else {
             throw .localFault(.unclassifiedTransportOutcome)
         }
-        do {
-            try? FileManager.default.removeItem(at: target.destination)
-            try FileManager.default.moveItem(at: temporary, to: target.destination)
-        } catch {
-            throw .localFault(.unclassifiedTransportOutcome)
-        }
+        try Self.install(temporary, at: target.destination)
         self.progress.recordTransfer(
             TransferProgress(completedBytes: Int64(source.byteCount), totalBytes: .known(Int64(source.byteCount))),
             of: progress, publication: .final)
         return DownloadReceipt(
             file: target.destination, byteCount: UInt64(source.byteCount),
             contentType: answer.response.headers.value(of: "Content-Type"), serverDate: Self.serverDate(of: answer.response))
+    }
+
+    /// Moves the finished `temporary` file onto `destination` with rename(2) semantics: an existing
+    /// destination is swapped out in one step, so a crash or failure never leaves the destination missing.
+    /// `replaceItemAt` also installs the file when nothing is at `destination` yet; on failure the caller's
+    /// cleanup removes the temporary file.
+    private static func install(_ temporary: URL, at destination: URL) throws(NetworkFailure) {
+        do {
+            _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
+        } catch {
+            throw .localFault(.unclassifiedTransportOutcome)
+        }
     }
 
     /// Publishes the final progress of a finished upload.

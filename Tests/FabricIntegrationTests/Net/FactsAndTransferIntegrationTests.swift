@@ -115,6 +115,40 @@ struct FactsAndTransferIntegrationTests {
         }
     }
 
+    /// A download onto a destination that already holds a file replaces it in place (ES 1.3.8 atomic
+    /// rename): the destination holds exactly the server's bytes afterwards and no temporary file is left in
+    /// the destination's directory.
+    @Test(.timeLimit(.minutes(1)))
+    func downloadOntoExistingFileReplacesItAndLeavesNoTemporaryFile() async throws {
+        try await NetFixture.with(variant: InstanceVariant(suite: "net-transfer-replace")) { fixture in
+            // Arrange
+            let bytes = Data((0..<50_000).map { UInt8(($0 * 13) % 256) })
+            let staged = try RateLimitIntegrationTests.stagedFile(bytes: 0)
+            try bytes.write(to: staged.url)
+            let file = StagedFile(url: staged.url, byteCount: UInt64(bytes.count))
+            let created = try await fixture.coordinator.send(CreateContent(), scope: fixture.scope, options: fixture.options()).value.contentUri
+            _ = try await fixture.coordinator.upload(
+                UploadRequest(scope: fixture.scope, operation: .toCreated(UploadContentToMXC(serverName: created.server, mediaId: created.mediaId, file: file)), options: fixture.options()),
+                progress: TransferID(owner: "replace-test", part: .original))
+            let directory = FileManager.default.temporaryDirectory.appending(path: "fabric-replace-\(UUID().uuidString)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let destination = directory.appending(path: "media.bin")
+            try Data("stale earlier content".utf8).write(to: destination)
+
+            // Act
+            let downloaded = try await fixture.coordinator.download(
+                DownloadRequest(scope: fixture.scope, download: MediaLocator(generation: .authenticated).download(created, name: .serverChoice), options: fixture.options(.visible)),
+                into: DownloadTarget(destination: destination), progress: TransferID(owner: "replace-test", part: .thumbnail))
+            let contents = try FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))
+
+            // Assert
+            #expect(downloaded.byteCount == UInt64(bytes.count))
+            #expect((try? Data(contentsOf: destination)) == bytes)
+            #expect(contents == ["media.bin"])
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+
     /// A `/sync` body above 4 MiB is collected in `staging/spill/sync.json` of the account (backbone 2.1, DC 6.3
     /// step 3): the answer's body reads from that file byte for byte as the server's proxy sent it, and no
     /// partial file is left behind; a small body stays in memory.

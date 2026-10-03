@@ -24,7 +24,7 @@ final class RateClassGate: Sendable {
                 let immediate = pools.withLock { pools in
                     pools[key, default: SlotPool(key: key)].arrive(
                         SlotWaiter(ticket: ticket, priority: priority, continuation: continuation),
-                        cancelled: Task.isCancelled)
+                        state: Task.isCancelled ? .cancelled : .live)
                 }
                 if let immediate {
                     continuation.resume(returning: immediate)
@@ -93,6 +93,28 @@ private enum SlotWaitResult: Sendable {
     case cancelled
 }
 
+/// Whether the arriving task was already cancelled when it reached the pool.
+///
+/// The cancellation handler can run before the waiter arrives; `RateClassGate.acquire` samples
+/// `Task.isCancelled` inside the continuation so a cancelled task never takes a slot it will not use.
+private enum ArrivalState {
+    /// The task is still running and competes for a slot.
+    case live
+    /// The task was cancelled before it arrived and leaves at once.
+    case cancelled
+}
+
+/// Who is asking for a free lane, which decides whether queued waiters come first.
+///
+/// A newcomer must not overtake a waiter already queued at its priority or higher, while a waiter
+/// picked by `SlotPool.nextEligible()` at release time is itself the head of the queue.
+private enum SlotRequester {
+    /// A request arriving now, which yields to queued waiters.
+    case newcomer
+    /// A queued waiter being granted on release, which ignores the queue it heads.
+    case queuedWaiter
+}
+
 /// A request waiting for a slot.
 private struct SlotWaiter {
     /// Its ticket, also its arrival order.
@@ -147,11 +169,17 @@ private struct SlotPool {
     }
 
     /// A request arrives: granted at once when a slot is free for it, otherwise queued.
-    mutating func arrive(_ waiter: SlotWaiter, cancelled: Bool) -> SlotWaitResult? {
-        if cancelled || withdrawn.remove(waiter.ticket) != nil {
+    mutating func arrive(_ waiter: SlotWaiter, state: ArrivalState) -> SlotWaitResult? {
+        let withdrawnEarlier = withdrawn.remove(waiter.ticket) != nil
+        switch state {
+        case .cancelled:
             return .cancelled
+        case .live where withdrawnEarlier:
+            return .cancelled
+        case .live:
+            break
         }
-        if let lane = freeLane(for: waiter.priority, ignoringQueue: false) {
+        if let lane = freeLane(for: waiter.priority, requester: .newcomer) {
             return .granted(take(lane, ticket: waiter.ticket))
         }
         waiters.append(waiter)
@@ -184,7 +212,7 @@ private struct SlotPool {
     /// The first waiter in the pool's order that fits a free slot.
     private func nextEligible() -> EligibleWaiter? {
         ordered().lazy.compactMap { index in
-            freeLane(for: waiters[index].priority, ignoringQueue: true).map { EligibleWaiter(index: index, lane: $0) }
+            freeLane(for: waiters[index].priority, requester: .queuedWaiter).map { EligibleWaiter(index: index, lane: $0) }
         }.first
     }
 
@@ -209,14 +237,18 @@ private struct SlotPool {
 
     /// The lane a request of `priority` may take now, if any. A newcomer also yields to a non-prefetch waiter
     /// queued for the main lane.
-    private func freeLane(for priority: RequestPriority, ignoringQueue: Bool) -> SlotLane? {
+    private func freeLane(for priority: RequestPriority, requester: SlotRequester) -> SlotLane? {
         let capacity = Self.mainCapacity(of: rateClass)
         switch (rateClass, priority) {
         case (.mediaDownload, .prefetch):
             let visibleWaiting = waiters.contains { $0.priority != .prefetch }
             return prefetchRunning.count < Self.prefetchCapacity && !visibleWaiting ? .prefetch : nil
         default:
-            let queueAhead = !ignoringQueue && waiters.contains { $0.priority >= priority }
+            let queueAhead =
+                switch requester {
+                case .newcomer: waiters.contains { $0.priority >= priority }
+                case .queuedWaiter: false
+                }
             return mainRunning.count < capacity && !queueAhead ? .main : nil
         }
     }
