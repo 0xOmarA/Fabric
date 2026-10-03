@@ -97,6 +97,7 @@ struct ClassifierCase: Sendable, CustomTestStringConvertible {
         row("handshake failed", .transportError(.tls(.handshake), .notStarted), expected: .failure(.connectivity(.tls(.handshake)))),
         row("connect timeout", .transportError(.timedOut, .notStarted), effect: .nonIdempotentWrite, expected: .failure(.connectivity(.connectTimeout))),
         row("unreadable staged file", .transportError(.stagedFileUnreadable, .notStarted), effect: .idempotentWrite, expected: .failure(.localFault(.unreadableStagedFile))),
+        row("error that is not URL loading", .transportError(.notURLLoading, .notStarted), expected: .failure(.localFault(.unclassifiedTransportOutcome))),
     ]
 
     /// URL-loading failures after the request started: reads lost their answer, writes have an unknown outcome.

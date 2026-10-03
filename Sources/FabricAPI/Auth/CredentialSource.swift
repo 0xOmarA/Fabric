@@ -92,5 +92,15 @@ package protocol CredentialSource: Sendable {
     func tokenRejected(_ rejection: TokenRejection) async -> CredentialRecovery
     /// The generations of the account's credentials as they change, so a request waiting for a token (or
     /// for the owner's refresh) resumes on the change.
+    ///
+    /// The stream yields only what happens after the subscription, never a replay of the generation last
+    /// seen: every newly committed generation, and the current generation once more when a credential that
+    /// read `unavailable` becomes readable at the same generation (the Keychain unlocks, the account is
+    /// attached again). Without that second signal a request waiting through a locked Keychain would never
+    /// resume, because an unlock commits no new generation. A consumer subscribes before it reads
+    /// `current(for:)`, so no change between the read and the wait is lost, keeps one subscription for the
+    /// whole wait, and treats a repeated element as one reason to read again, never as a token. This
+    /// contract was stated through backbone 10.5 when W3.1's coordinator was found re-subscribing to a
+    /// replaying stream and re-reading in a loop while the Keychain stayed locked (ES 1.3.9).
     func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration>
 }

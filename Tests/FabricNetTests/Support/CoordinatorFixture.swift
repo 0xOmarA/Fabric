@@ -19,11 +19,14 @@ struct CoordinatorFixture: Sendable {
     /// Its homeserver.
     let homeserver: HomeserverURL
 
-    /// A fixture whose transport answers through `responder`.
-    init(responder: @escaping @Sendable (TransportRequest) -> ScriptedReply? = { _ in nil }) throws {
+    /// A fixture reading tokens from `credentials` whose transport answers through `responder`.
+    init(
+        credentials: ScriptedCredentials = ScriptedCredentials(),
+        responder: @escaping @Sendable (TransportRequest) -> ScriptedReply? = { _ in nil }
+    ) throws {
         clock = ManualClock()
         transport = ScriptedTransport(responder: responder)
-        credentials = ScriptedCredentials()
+        self.credentials = credentials
         account = try AccountKey("0123456789abcdef0123456789abcdef")
         homeserver = try HomeserverURL(validating: "https://matrix.fabric.test")
         coordinator = RequestCoordinator(
@@ -54,15 +57,23 @@ struct FixedAccounts: AccountEndpoints {
 
 /// Credentials a test changes at will.
 final class ScriptedCredentials: CredentialSource, Sendable {
+    /// What a new subscription receives first.
+    private let subscription: SubscriptionStart
     /// The state.
     private let state = Mutex(CredentialLog())
 
-    /// Credentials with the token `token-0` at the initial generation.
-    init() {}
+    /// Credentials with the token `token-0` at the initial generation, whose subscriptions start as
+    /// `subscription` says.
+    init(subscription: SubscriptionStart = .changesOnly) {
+        self.subscription = subscription
+    }
 
-    /// What the account can use now.
+    /// What the account can use now; every call is counted.
     func current(for account: AccountKey) async -> CredentialRead {
-        state.withLock { $0.read }
+        state.withLock { state in
+            state.reads += 1
+            return state.read
+        }
     }
 
     /// Records the rejection and answers the scripted recovery.
@@ -73,17 +84,31 @@ final class ScriptedCredentials: CredentialSource, Sendable {
         }
     }
 
-    /// Generation changes from now on.
+    /// Generation changes from now on, preceded by the last generation announced when the subscriptions
+    /// replay.
     func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration> {
         let (stream, continuation) = AsyncStream.makeStream(of: CredentialGeneration.self)
-        state.withLock { $0.subscribers.append(continuation) }
+        let replayed = state.withLock { state -> CredentialGeneration in
+            state.subscribers.append(continuation)
+            return state.lastAnnounced
+        }
+        switch subscription {
+        case .changesOnly:
+            break
+        case .replaysLastGeneration:
+            continuation.yield(replayed)
+        }
         return stream
     }
 
-    /// Replaces the credentials and announces the new generation when it carries one.
+    /// Replaces the credentials and announces their generation when they carry a token, even an unchanged
+    /// one: a credential that becomes readable at the same generation is announced too.
     func set(_ read: CredentialRead) {
         let subscribers = state.withLock { state -> [AsyncStream<CredentialGeneration>.Continuation] in
             state.read = read
+            if case .token(_, let generation) = read {
+                state.lastAnnounced = generation
+            }
             return state.subscribers
         }
         if case .token(_, let generation) = read {
@@ -100,6 +125,19 @@ final class ScriptedCredentials: CredentialSource, Sendable {
     var rejections: [TokenRejection] {
         state.withLock { $0.rejections }
     }
+
+    /// How many times `current(for:)` was called.
+    var reads: Int {
+        state.withLock { $0.reads }
+    }
+}
+
+/// What a new subscription to scripted credentials receives first.
+enum SubscriptionStart: Sendable {
+    /// Nothing: only changes after the subscription, as the `CredentialSource` contract asks.
+    case changesOnly
+    /// The last generation announced, at once, the way a replaying source behaves.
+    case replaysLastGeneration
 }
 
 /// The state of scripted credentials.
@@ -112,6 +150,10 @@ private struct CredentialLog {
     var rejections: [TokenRejection] = []
     /// Generation subscribers.
     var subscribers: [AsyncStream<CredentialGeneration>.Continuation] = []
+    /// The last generation announced, which a replaying subscription starts with.
+    var lastAnnounced = CredentialGeneration.initial
+    /// Calls of `current(for:)`.
+    var reads = 0
 }
 
 /// Runs `body` while `observations` feed the coordinator's `follow` loop, then ends the loop.

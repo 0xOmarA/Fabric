@@ -54,12 +54,20 @@ struct ExchangeActivity: Sendable, Equatable {
     /// Response body bytes so far.
     let receivedBytes: Int
     /// Whether the transport completed it.
-    let ended: Bool
+    let progress: ExchangeProgress
 
     /// What changes whenever bytes move in either direction.
     var progressMarker: ProgressMarker {
         ProgressMarker(lastSentAt: lastSentAt, lastByteAt: lastByteAt, receivedBytes: receivedBytes)
     }
+}
+
+/// Whether the transport has completed an exchange, so the deadline watcher knows when to stop.
+enum ExchangeProgress: Sendable, Equatable {
+    /// The transport has not reported a completion yet; deadlines still apply.
+    case running
+    /// The transport reported its completion (a response, a failure or a cancellation).
+    case completed
 }
 
 /// The parts of an activity snapshot that move with bytes.

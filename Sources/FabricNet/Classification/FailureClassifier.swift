@@ -56,7 +56,7 @@ package enum FailureClassifier {
         case .cannotConnectToHost, .networkConnectionLost: .connectivity(.refused)
         case .tls(let failure): .connectivity(.tls(failure))
         case .timedOut: .connectivity(.connectTimeout)
-        case .badServerResponse, .cannotParseResponse, .other: .localFault(.unclassifiedTransportOutcome)
+        case .badServerResponse, .cannotParseResponse, .other, .notURLLoading: .localFault(.unclassifiedTransportOutcome)
         case .stagedFileUnreadable: .localFault(.unreadableStagedFile)
         case .destinationUnwritable: .localFault(.unclassifiedTransportOutcome)
         }
@@ -68,7 +68,8 @@ package enum FailureClassifier {
         case .timedOut: .timedOutAfterSend
         case .badServerResponse, .cannotParseResponse: .truncatedResponse
         case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .cannotFindHost, .dnsLookupFailed,
-            .cannotConnectToHost, .tls, .networkConnectionLost, .stagedFileUnreadable, .destinationUnwritable, .other:
+            .cannotConnectToHost, .tls, .networkConnectionLost, .stagedFileUnreadable, .destinationUnwritable, .other,
+            .notURLLoading:
             .connectionLostAfterSend
         }
     }

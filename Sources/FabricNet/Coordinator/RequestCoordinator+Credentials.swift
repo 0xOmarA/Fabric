@@ -41,16 +41,24 @@ extension RequestCoordinator {
     }
 
     /// The account's token, waiting through unavailability.
+    ///
+    /// The change stream is subscribed once, before the first read, and every read is followed by a wait for
+    /// the stream's next element: a change between a read and its wait is never lost, and each element costs
+    /// at most one read. A source that replays the generation it last saw, or repeats an unchanged one, can
+    /// therefore never make the wait spin while the Keychain stays locked (ES 1.3.9); the request goes out
+    /// on the first element after which the token reads, including the same-generation signal of an unlock.
     private func requiredToken(of account: AccountKey) async throws(NetworkFailure) -> GrantedAuthorization {
+        var changes = configuration.credentials.generationChanges(account).makeAsyncIterator()
         while true {
-            let changes = configuration.credentials.generationChanges(account)
             switch await configuration.credentials.current(for: account) {
             case .token(let token, let generation):
                 return GrantedAuthorization(header: .bearer(token), used: .token(generation))
             case .notSignedIn:
                 throw .authentication(.notSignedIn)
             case .unavailable:
-                try await nextChange(of: changes, above: nil)
+                guard await changes.next(isolation: self) != nil else {
+                    throw .cancelled
+                }
             }
         }
     }
@@ -84,15 +92,13 @@ extension RequestCoordinator {
         try await nextChange(of: configuration.credentials.generationChanges(account), above: generation)
     }
 
-    /// Waits for a credential change (above `generation` when given); `.cancelled` when the caller is
-    /// cancelled or the source ends the stream.
+    /// Waits until `changes` delivers a generation above `generation`; replayed or unchanged generations are
+    /// skipped. `.cancelled` when the caller is cancelled or the source ends the stream.
     private func nextChange(
-        of changes: AsyncStream<CredentialGeneration>, above generation: CredentialGeneration?
+        of changes: AsyncStream<CredentialGeneration>, above generation: CredentialGeneration
     ) async throws(NetworkFailure) {
-        for await changed in changes {
-            guard let generation, changed <= generation else {
-                return
-            }
+        for await changed in changes where changed > generation {
+            return
         }
         throw .cancelled
     }

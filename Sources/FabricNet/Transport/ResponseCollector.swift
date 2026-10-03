@@ -75,11 +75,14 @@ final class ResponseCollector: Sendable {
         if let error {
             closeAndRemove(state.sink)
             state.sink = .memory
-            let code = (error as? URLError)?.code
-            guard code != .cancelled else {
+            switch (error as? URLError)?.code {
+            case .some(.cancelled):
                 return .cancelled(state.start)
+            case .some(let code):
+                return .failed(TransportErrorCodes.code(of: code), state.start)
+            case .none:
+                return .failed(.notURLLoading, state.start)
             }
-            return .failed(code.map(TransportErrorCodes.code(of:)) ?? .other(code: -1), state.start)
         }
         guard let head = state.head else {
             return .failed(.badServerResponse, state.start)

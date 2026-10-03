@@ -121,7 +121,8 @@ final class Exchange: TransportObserver, Sendable {
         state.withLock { state in
             ExchangeActivity(
                 startedAt: state.startedAt, lastSentAt: state.lastSentAt, firstByteAt: state.firstByteAt,
-                lastByteAt: state.lastByteAt, receivedBytes: state.receivedBytes, ended: state.outcome != nil)
+                lastByteAt: state.lastByteAt, receivedBytes: state.receivedBytes,
+                progress: state.outcome == nil ? .running : .completed)
         }
     }
 
@@ -132,7 +133,7 @@ final class Exchange: TransportObserver, Sendable {
     func watchDeadlines() async {
         while true {
             let snapshot = activity
-            guard !snapshot.ended else {
+            guard case .running = snapshot.progress else {
                 return
             }
             let deadline = deadline(after: snapshot)
@@ -142,7 +143,7 @@ final class Exchange: TransportObserver, Sendable {
                 return
             }
             let now = activity
-            if !now.ended, now.progressMarker == snapshot.progressMarker, clock.now >= deadline {
+            if case .running = now.progress, now.progressMarker == snapshot.progressMarker, clock.now >= deadline {
                 cancel(.deadline)
                 return
             }

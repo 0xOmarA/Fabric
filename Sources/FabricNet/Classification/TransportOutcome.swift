@@ -75,6 +75,8 @@ package enum TransportErrorCode: Sendable, Hashable {
     case destinationUnwritable
     /// Any other URL-loading code, kept for the log.
     case other(code: Int)
+    /// The task failed with an error that is not a `URLError`, so it carries no URL-loading code at all.
+    case notURLLoading
 }
 
 /// Why Fabric cancelled an exchange (ES 1.3.4 "the task was cancelled by Fabric").

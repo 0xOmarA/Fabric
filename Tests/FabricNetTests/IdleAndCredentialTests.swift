@@ -113,6 +113,40 @@ struct IdleAndCredentialTests {
         #expect(failure == nil)
     }
 
+    /// A source that starts every subscription with the generation it last saw, while the Keychain is locked:
+    /// the request sends nothing and reads the credentials a bounded number of times instead of
+    /// re-subscribing and re-reading in a loop; the unlock makes the same generation readable again and the
+    /// request goes out exactly once with that token (ES 1.3.9, C56, C99).
+    @Test func lockedKeychainWithReplayingSourceNeverSpinsAndUnlockAtSameGenerationSendsOnce() async throws {
+        // Arrange
+        let credentials = ScriptedCredentials(subscription: .replaysLastGeneration)
+        let fixture = try CoordinatorFixture(credentials: credentials)
+        credentials.set(.unavailable(.locked))
+        async let read = outcome { () throws(NetworkFailure) in
+            try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
+        }
+        await settle()
+        let readsWhileLocked = credentials.reads
+        await settle(turns: 2_000)
+        let readsAfterWaiting = credentials.reads
+        let sentWhileLocked = fixture.transport.requests.count
+
+        // Act
+        credentials.set(.token(AccessToken("token-0"), .initial))
+        let exchange = await fixture.transport.next()
+        exchange.respond(status: 200, body: #"{"capabilities":{}}"#)
+        let failure = await read.failure
+        await settle()
+
+        // Assert
+        #expect(sentWhileLocked == 0)
+        #expect((1...2).contains(readsWhileLocked))
+        #expect(readsAfterWaiting == readsWhileLocked)
+        #expect(failure == nil)
+        #expect(fixture.transport.requests.count == 1)
+        #expect(exchange.request.authorization == .bearer(AccessToken("token-0")))
+    }
+
     /// A read that retries under the central policy waits the backoff after a 503 and succeeds on the next
     /// attempt, carrying the attempt number in its trace.
     @Test func retryingReadBacksOffAfterServerErrorThenSucceeds() async throws {
