@@ -33,13 +33,15 @@ Missing a message is a product failure, not a cosmetic bug.
   for every event that the user's push rules say should notify, including in
   encrypted rooms (decrypt first, then evaluate rules), invites, mentions,
   keywords, DMs, threads, and incoming calls.
-- While Fabric is not running, a background agent that ships inside the app
-  bundle delivers the same notifications. It is a minimal, UI-less app bundle
-  (so it can use UserNotifications) registered to launch at login and kept
-  alive by launchd (SMAppService). It syncs with a minimal filter, processes
-  to-device messages and room keys, decrypts, evaluates push rules locally and
-  posts notifications. Clicking a notification opens Fabric on that room or
-  event.
+- While Fabric is not running, a background agent delivers the same
+  notifications. It is Fabric's own executable running in a headless role
+  (no windows, no Dock icon), registered to launch at login and kept alive by
+  launchd (SMAppService), so it shares the app's bundle identifier and
+  notification permission (a separate nested helper bundle can never get
+  notification permission; see the probe facts below). It syncs with a minimal
+  filter, processes to-device messages and room keys, decrypts, evaluates push
+  rules locally and posts notifications. Clicking a notification opens Fabric
+  on that room or event.
 - Exactly one process owns sync and the crypto store at any moment. The app
   and the agent hand ownership over through a cross-process lock with leases,
   sharing one store and one sync position. Two processes mutating Olm/Megolm
@@ -199,18 +201,20 @@ system and nothing else.
 ## Build environment (verified)
 
 - macOS 27.0 SDK, Apple Swift 6.4, arm64, 16 cores, 48 GB RAM.
-- Only the Command Line Tools are installed. There is no Xcode, so there is no
-  `xcodebuild`, no `.xcodeproj`, no asset catalogs compiled by Xcode, and no
-  XCTest. Everything builds with SwiftPM (`swift build`, `swift test`).
+- Xcode 27.0 (build 27A266a) is installed and selected
+  (`xcode-select -p` is `/Applications/Xcode.app/Contents/Developer`), with
+  the same Apple Swift 6.4 compiler. `xcodebuild`, XCTest and
+  `xctrace`/Instruments are available. Fabric still builds with SwiftPM
+  (`swift build`, `swift test`); Xcode-only tooling is an optional layer.
+- Under Xcode's toolchain, `swift test` runs both Swift Testing and XCTest
+  tests with no extra flags (verified). Under the Command Line Tools alone,
+  Swift Testing needed the macro plugin passed explicitly
+  (`-Xswiftc -load-plugin-library -Xswiftc .../plugins/testing/libTestingMacros.dylib`);
+  the test script keeps that fallback.
 - AppKit, SwiftUI, CryptoKit, CommonCrypto, SQLite3, Observation, Network and
-  UserNotifications all import and link under the CLT SDK.
-- Swift Testing (`import Testing`) works, but under the CLT the macro plugin
-  must be passed explicitly:
-  `swift test -Xswiftc -load-plugin-library -Xswiftc
-  /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib`.
-  The repo's test script wraps this.
-- The `.app` bundle has to be assembled by a script from the SwiftPM
-  executable (Info.plist, icon, ad-hoc codesign).
+  UserNotifications all import and link.
+- The `.app` bundle is assembled by a script from the SwiftPM executable
+  (Info.plist, icon, signing with the Apple Development identity).
 - System SQLite is 3.54.0, threadsafe, WAL by default, with FTS5 (both the
   `unicode61` tokenizer with diacritic folding and the `trigram` tokenizer
   work), FTS3/4, RTREE and the session extension.
