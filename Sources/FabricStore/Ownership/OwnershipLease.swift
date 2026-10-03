@@ -1,0 +1,95 @@
+package import FabricCore
+package import Foundation
+internal import Synchronization
+
+/// Which process kind holds a lock or lease (holder records, `ownership.holder_role`, backbone 3.2). Never
+/// parsed from process arguments: the bundled executable's role is `LaunchRole` (1.4.1).
+package enum ProcessRole: String, Sendable, Hashable {
+    /// The Fabric app.
+    case app
+    /// The background agent.
+    case agent
+    /// The headless test host.
+    case host
+}
+
+/// The account store a lease, writer or reader pool covers.
+package struct StoreLocation: Sendable, Equatable {
+    /// The account.
+    package let account: AccountKey
+    /// The account's files.
+    package let paths: AccountPaths
+
+    /// The store of `account` under `root`.
+    package init(root: FabricPaths, account: AccountKey) {
+        self.account = account
+        paths = root.account(account)
+    }
+}
+
+/// Proof that this process owns one fenced store. Not copyable; consumed by `FencedWriter` (backbone 3.2).
+///
+/// Releasing it (deinit, or the writer's `release()`) closes the lock descriptor, which releases the `flock`.
+/// Only `FileLeaseAcquirer` creates leases, after it has bumped the generation.
+package struct OwnershipLease: ~Copyable, Sendable {
+    /// The store it covers.
+    package let store: StoreLocation
+    /// The generation this acquisition wrote.
+    package let generation: OwnershipGeneration
+    /// The process role that holds it.
+    package let role: ProcessRole
+    /// The open, locked `owner.lock`.
+    let lock: LockDescriptor
+
+    /// A lease over a held lock.
+    init(store: StoreLocation, generation: OwnershipGeneration, role: ProcessRole, lock: LockDescriptor) {
+        self.store = store
+        self.generation = generation
+        self.role = role
+        self.lock = lock
+    }
+
+    /// Releases the lock unless it was released already.
+    deinit {
+        lock.release()
+    }
+}
+
+/// An open lock file holding a `flock`; closing it releases the lock (backbone F1).
+///
+/// A class so that the lease, the writer and an acquisition in flight can share one descriptor and close it
+/// exactly once, whichever lets go first.
+final class LockDescriptor: Sendable {
+    /// The lock file while open.
+    private let state: Mutex<LockDescriptorState>
+
+    /// Takes ownership of an open lock file whose descriptor holds the lock.
+    init(_ handle: FileHandle) {
+        state = Mutex(.open(handle))
+    }
+
+    /// Closes the file once; later calls do nothing.
+    func release() {
+        let handle: FileHandle? = state.withLock { state in
+            guard case .open(let handle) = state else {
+                return nil
+            }
+            state = .closed
+            return handle
+        }
+        try? handle?.close()
+    }
+
+    /// Closes the file if nobody released it.
+    deinit {
+        release()
+    }
+}
+
+/// Whether a lock file is still open.
+private enum LockDescriptorState: Sendable {
+    /// Open.
+    case open(FileHandle)
+    /// Closed.
+    case closed
+}

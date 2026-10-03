@@ -1,0 +1,34 @@
+package import FabricCore
+
+/// Payload-free wakeups between Fabric processes (declared in FabricStore, implemented in FabricPlatform
+/// over `DistributedNotificationCenter`, wired by FabricRuntime; backbone 2.5). Data never travels in a
+/// signal; receivers read the stores, so a lost wakeup costs latency, never correctness.
+package protocol ProcessSignals: Sendable {
+    /// Posts a signal to every Fabric process of this user.
+    func post(_ signal: ProcessSignal)
+    /// Signals posted by other processes.
+    func incoming() -> AsyncStream<ProcessSignal>
+}
+
+/// The closed set of wakeups (additions through backbone 10.5). Append-only once implemented: an older
+/// process ignores a case it does not know.
+package enum ProcessSignal: Sendable, Hashable {
+    /// An account store committed (coalesced to one per 100 ms).
+    case storeCommitted(AccountKey)
+    /// A command was written to an account's inbox.
+    case commandsSubmitted(AccountKey)
+    /// The app asks the owner of an account to yield (3.3).
+    case yieldRequested(AccountKey)
+    /// An owner released an account's lock.
+    case ownershipReleased(AccountKey)
+    /// The registry changed (login, logout stage).
+    case accountsChanged
+    /// The agent's registration, authorisation or health changed (PN).
+    case agentStatusChanged
+    /// The headless role wrote an `activation_request` row in `agent.sqlite` (PN 1.8.7).
+    case activationRequested
+    /// The app asks the agent to perform one interactive sealing-key read while the user is present (EI 1.6).
+    case sealingAccessRequested(AccountKey)
+    /// The app asks the agent to write its log entries for an export (PN 1.14).
+    case logExportRequested
+}

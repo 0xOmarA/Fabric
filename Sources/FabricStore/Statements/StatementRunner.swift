@@ -1,0 +1,102 @@
+internal import FabricSQLite
+
+/// Runs statements on a connection: the one place FabricStore binds, steps and decodes (DC 2.2).
+///
+/// Every SQLite failure leaves here as a `StoreFailure`, so callers above never see a result code.
+enum StatementRunner {
+    /// Runs a statement to completion, discarding any rows it returns.
+    static func run<Statement: StoreStatement>(
+        _ statement: Statement, _ bindings: Statement.Bindings, on connection: SQLiteConnection
+    ) throws(StoreFailure) {
+        let prepared = try bound(statement, bindings, on: connection)
+        while try step(prepared) == .row {}
+    }
+
+    /// Runs a query and decodes every row it returns.
+    static func rows<Query: StoreQuery>(
+        _ query: Query, _ bindings: Query.Bindings, on connection: SQLiteConnection
+    ) throws(StoreFailure) -> [Query.Row] {
+        let prepared = try bound(query, bindings, on: connection)
+        var rows: [Query.Row] = []
+        while try step(prepared) == .row {
+            rows.append(try Query.Row(row: RowCursor(statement: prepared, module: query.module)))
+        }
+        return rows
+    }
+
+    /// Runs SQL text that returns no rows (pragmas, DDL, transaction control).
+    static func script(_ sql: String, on connection: SQLiteConnection) throws(StoreFailure) {
+        do {
+            try connection.execute(sql)
+        } catch {
+            throw StoreFailure(error)
+        }
+    }
+
+    /// The value of a pragma or one-row query, read from its first column.
+    static func scalar(_ sql: String, on connection: SQLiteConnection) throws(StoreFailure) -> SQLiteValue {
+        do {
+            let statement = try connection.prepareUncached(sql)
+            guard try statement.step() == .row else {
+                return .null
+            }
+            return statement.column(at: 0)
+        } catch {
+            throw StoreFailure(error)
+        }
+    }
+
+    /// The cached statement for `statement` with every parameter bound.
+    private static func bound<Statement: StoreStatement>(
+        _ statement: Statement, _ bindings: Statement.Bindings, on connection: SQLiteConnection
+    ) throws(StoreFailure) -> SQLiteStatement {
+        let prepared: SQLiteStatement
+        do {
+            prepared = try connection.prepared(statement.sql.description)
+        } catch {
+            throw StoreFailure(error)
+        }
+        var cursor = BindingCursor(statement: prepared)
+        try bindings.bind(to: &cursor)
+        guard cursor.boundCount == prepared.parameterCount else {
+            throw .constraint(
+                ConstraintName(
+                    kind: .storeInvariant,
+                    detail: "\(statement.module) statement binds \(cursor.boundCount) of \(prepared.parameterCount) parameters"))
+        }
+        return prepared
+    }
+
+    /// One step, classified.
+    private static func step(_ statement: SQLiteStatement) throws(StoreFailure) -> SQLiteStepResult {
+        do {
+            return try statement.step()
+        } catch {
+            throw StoreFailure(error)
+        }
+    }
+}
+
+/// A one-column row decodes to `Int64`, for queries that select a single value.
+extension Int64: SQLRowDecodable {
+    /// The integer in the first column.
+    package init(row: borrowing RowCursor) throws(StoreFailure) {
+        self = try row.int64(0)
+    }
+}
+
+/// A one-column row decodes to `String`, for queries that select a single value.
+extension String: SQLRowDecodable {
+    /// The text in the first column.
+    package init(row: borrowing RowCursor) throws(StoreFailure) {
+        self = try row.text(0)
+    }
+}
+
+/// A one-column row decodes to `[UInt8]`, for queries that select a single blob.
+extension Array: SQLRowDecodable where Element == UInt8 {
+    /// The bytes in the first column.
+    package init(row: borrowing RowCursor) throws(StoreFailure) {
+        self = try row.blob(0)
+    }
+}

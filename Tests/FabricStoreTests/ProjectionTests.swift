@@ -1,0 +1,193 @@
+import FabricCore
+import FabricStore
+import Foundation
+import Synchronization
+import Testing
+
+/// The commit pipeline: dirty sets, stage order, savepoints and the projection registry (backbone 2.3, 2.7).
+struct ProjectionTests {
+    @Test func projectionMarkingEarlierStageThrows() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let registry = try ProjectionRegistry([PerEventProbe(), EarlierStageMarker()])
+        let writer = try await fixture.writer(registry: registry)
+
+        // Act
+        let failure = await #expect(throws: StoreFailure.self) {
+            try await writer.insertProbe(label: "body row")
+        }
+
+        // Assert
+        #expect(failure == .projectionOrder(EarlierStageMarker.name))
+        #expect(try await fixture.labels() == [])
+    }
+
+    @Test func registryRefusesAnOutputConsumedAtTheSameStage() {
+        // Arrange
+        let projections: [any Projection] = [RoomTotals(), SameStageSummaryConsumer()]
+
+        // Act
+        let failure = #expect(throws: ProjectionRegistryError.self) {
+            _ = try ProjectionRegistry(projections)
+        }
+
+        // Assert
+        #expect(failure == .outputConsumedAtOrBeforeItsStage(producer: RoomTotals.name, consumer: SameStageSummaryConsumer.name))
+    }
+
+    @Test func registryRefusesTwoProjectionsWithOneName() {
+        // Arrange
+        let projections: [any Projection] = [RoomTotals(), RoomTotals()]
+
+        // Act
+        let failure = #expect(throws: ProjectionRegistryError.self) {
+            _ = try ProjectionRegistry(projections)
+        }
+
+        // Assert
+        #expect(failure == .duplicateName(RoomTotals.name))
+    }
+
+    @Test func committedRecordCarriesTheBodyMarksAndTheProjectionOutput() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let writer = try await fixture.writer(registry: try ProjectionRegistry([RoomTotals()]))
+        let room = try RoomId("!counted:example.org")
+
+        // Act
+        let record = try await writer.insertProbe(room: room.rawValue, label: "a", amount: 5)
+        let totals = try await fixture.readers().read { snapshot throws(StoreFailure) in
+            try snapshot.query(ProbeTotals.stored, room.rawValue)
+        }
+
+        // Assert
+        #expect(record.changes == DirtySet([.timeline: [.room(room)], .summary: [.room(room)]]))
+        #expect(totals.value == [ProbeTotalRow(room: room.rawValue, total: 5)])
+        #expect(totals.version == record.version)
+    }
+
+    @Test func failedRoomSavepointDiscardsItsRowsAndMarksAndTheRestCommits() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let writer = try await fixture.writer(registry: try ProjectionRegistry([RoomTotals()]))
+        let good = try RoomId("!good:example.org")
+        let bad = try RoomId("!bad:example.org")
+
+        // Act
+        let committed = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
+            txn throws(StoreFailure) -> StoreFailure? in
+            try txn.isolated(.room(good)) { room throws(StoreFailure) in
+                try room.execute(ProbeInsert.item, Parameters(good.rawValue, "good", Int64(2)), effect: .changes([.timeline: [.room(good)]]))
+            }
+            do throws(StoreFailure) {
+                try txn.isolated(.room(bad)) { room throws(StoreFailure) in
+                    try room.execute(ProbeInsert.item, Parameters(bad.rawValue, "bad", Int64(3)), effect: .changes([.timeline: [.room(bad)]]))
+                    throw StoreFailure.constraint(ConstraintName(kind: .check, detail: "injected"))
+                }
+                return nil
+            } catch {
+                return error
+            }
+        }
+
+        // Assert
+        #expect(committed.value == .constraint(ConstraintName(kind: .check, detail: "injected")))
+        #expect(committed.record.changes == DirtySet([.timeline: [.room(good)], .summary: [.room(good)]]))
+        #expect(try await fixture.labels() == ["good"])
+    }
+
+    @Test func roomProjectionsRunInsideTheSavepointAreNotRunAgainAtCommit() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let counter = ApplyCounter()
+        let writer = try await fixture.writer(registry: try ProjectionRegistry([counter]))
+        let room = try RoomId("!once:example.org")
+
+        // Act
+        _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { inner throws(StoreFailure) in
+                try inner.execute(ProbeInsert.item, Parameters(room.rawValue, "x", Int64(1)), effect: .changes([.timeline: [.room(room)]]))
+                try inner.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
+            }
+        }
+
+        // Assert
+        #expect(counter.applied == [DirtySet([.timeline: [.room(room)]])])
+    }
+
+    @Test func bookkeepingWritesPublishNoChanges() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let feed = ChangeFeed()
+        let subscription = feed.subscribe(Set(InputKind.allCases))
+        let writer = try await fixture.writer(feed: feed)
+
+        // Act
+        let record = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
+            try txn.execute(ProbeInsert.item, Parameters("!r:example.org", "bookkeeping", Int64(1)), effect: .bookkeeping)
+        }.record
+
+        // Assert
+        #expect(record.changes.isEmpty)
+        #expect(subscription.drain() == [])
+        #expect(try await fixture.labels() == ["bookkeeping"])
+    }
+}
+
+/// A per-room projection that consumes `summary`, which `RoomTotals` writes at the same stage.
+private struct SameStageSummaryConsumer: Projection {
+    /// `ProbeSameStageSummaryConsumer`.
+    static let name = ProjectionName("ProbeSameStageSummaryConsumer")
+    /// Per room.
+    static let stage = ProjectionStage.perRoom
+    /// Summaries.
+    static let inputs: Set<InputKind> = [.summary]
+    /// Unread counts.
+    static let output = InputKind.unreadCounts
+
+    /// Writes nothing.
+    func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {}
+    /// Writes nothing.
+    func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
+    /// An empty digest.
+    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
+        ProjectionDigester().finish()
+    }
+    /// An empty digest.
+    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
+        ProjectionDigester().finish()
+    }
+}
+
+/// A per-room projection that records the dirty sets it is applied to.
+private final class ApplyCounter: Projection {
+    /// `ProbeApplyCounter`.
+    static let name = ProjectionName("ProbeApplyCounter")
+    /// Per room.
+    static let stage = ProjectionStage.perRoom
+    /// Timeline.
+    static let inputs: Set<InputKind> = [.timeline]
+    /// Summaries.
+    static let output = InputKind.summary
+
+    /// The dirty sets seen, in order.
+    private let seen = Mutex<[DirtySet]>([])
+
+    /// The dirty sets seen so far.
+    var applied: [DirtySet] { seen.withLock { $0 } }
+
+    /// Records the call.
+    func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
+        seen.withLock { $0.append(dirty) }
+    }
+    /// Writes nothing.
+    func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
+    /// An empty digest.
+    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
+        ProjectionDigester().finish()
+    }
+    /// An empty digest.
+    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
+        ProjectionDigester().finish()
+    }
+}

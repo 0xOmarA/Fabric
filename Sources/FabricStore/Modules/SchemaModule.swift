@@ -1,0 +1,171 @@
+package import FabricCore
+
+/// A versioned set of tables owned by one subsystem (backbone 3.8, DC 2.6).
+///
+/// Every Fabric database carries a `schema_module` row per module with its version and the lowest builds
+/// allowed to read and to write its tables. A build creates new files at `currentVersion` with `creation` and
+/// brings older files forward one `steps` entry per transaction; it never runs a step from a version it does
+/// not know. `AccountRuntime` (PN) registers the modules of each file kind as a `SchemaModuleSet`.
+///
+/// ```swift
+/// enum InboxModule: SchemaModule {
+///     static let id = SchemaModuleID.inbox
+///     static let currentVersion = SchemaVersion.first
+///     static let minReaderBuild = BuildFloor.anyBuild
+///     static let minWriterBuild = BuildFloor.anyBuild
+///     static let creation: [StaticString] = ["CREATE TABLE command (...) STRICT"]
+///     static let steps: [MigrationStep] = []
+/// }
+/// ```
+package protocol SchemaModule: Sendable {
+    /// Stable identifier persisted in `schema_module.module`.
+    static var id: SchemaModuleID { get }
+    /// The version this build creates and writes.
+    static var currentVersion: SchemaVersion { get }
+    /// The lowest build allowed to read this module's tables at `currentVersion`.
+    static var minReaderBuild: BuildFloor { get }
+    /// The lowest build allowed to write this module's tables at `currentVersion`; raised only when an older
+    /// writer's rows would be wrong, never for additions (backbone 3.8).
+    static var minWriterBuild: BuildFloor { get }
+    /// DDL for a new file at `currentVersion`, one statement per element.
+    static var creation: [StaticString] { get }
+    /// One step per version: `steps[n]` migrates from version n + 1 to n + 2.
+    static var steps: [MigrationStep] { get }
+}
+
+/// The identifier of a schema module, persisted in `schema_module.module`.
+package struct SchemaModuleID: Sendable, Hashable, CustomStringConvertible {
+    /// The identifier text, such as `core` or `sync`.
+    package let rawValue: String
+
+    /// A module identifier.
+    package init(_ rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// FabricStore's own tables of the account store (backbone 3.2).
+    package static let core = SchemaModuleID("core")
+    /// The command inbox (backbone 4.2).
+    package static let inbox = SchemaModuleID("inbox")
+
+    /// The identifier itself; module names are Fabric constants and log `.public`.
+    package var description: String { rawValue }
+}
+
+/// A schema module version: a positive integer that only grows.
+package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConvertible {
+    /// The version number.
+    package let value: Int64
+
+    /// Validates a version read from storage or declared by a module.
+    package init(_ value: Int64) throws(SchemaVersionError) {
+        guard value >= 1 else {
+            throw .notPositive(value)
+        }
+        self.value = value
+    }
+
+    /// The version every module starts at.
+    package static let first = SchemaVersion(validated: 1)
+
+    /// The version after this one.
+    package var next: SchemaVersion {
+        SchemaVersion(validated: value + 1)
+    }
+
+    /// Orders by number.
+    package static func < (lhs: SchemaVersion, rhs: SchemaVersion) -> Bool { lhs.value < rhs.value }
+
+    /// The decimal number.
+    package var description: String { String(value) }
+
+    /// Wraps a value known to be valid.
+    private init(validated value: Int64) {
+        self.value = value
+    }
+}
+
+/// The lowest build allowed to read or write a module's tables (`min_reader_build`, `min_writer_build`).
+///
+/// Persisted as an integer where 0 encodes `anyBuild`, the value backbone 3.8 pins for the inbox's writers;
+/// build numbers themselves are positive, so the encoding is unambiguous.
+package enum BuildFloor: Sendable, Hashable {
+    /// Every build qualifies.
+    case anyBuild
+    /// Builds at or above this number qualify.
+    case atLeast(BuildNumber)
+
+    /// Whether `build` qualifies.
+    package func admits(_ build: BuildNumber) -> Bool {
+        switch self {
+        case .anyBuild: true
+        case .atLeast(let floor): build >= floor
+        }
+    }
+
+    /// The persisted integer.
+    var storedValue: Int64 {
+        switch self {
+        case .anyBuild: 0
+        case .atLeast(let floor): floor.value
+        }
+    }
+
+    /// Decodes a persisted integer; a negative value is not a floor.
+    init(storedValue: Int64) throws(SchemaVersionError) {
+        switch storedValue {
+        case 0:
+            self = .anyBuild
+        case 1...:
+            do {
+                self = .atLeast(try BuildNumber(storedValue))
+            } catch {
+                throw .notPositive(storedValue)
+            }
+        default:
+            throw .notPositive(storedValue)
+        }
+    }
+}
+
+/// One transactional schema step; must finish under 100 ms on a 100,000-event store (backbone 3.8).
+package struct MigrationStep: Sendable {
+    /// The version this step starts from.
+    package let from: SchemaVersion
+    /// DDL and small DML run in one transaction together with the version update.
+    package let statements: [StaticString]
+    /// Whether a data transform too large for one step follows, run after the first frame as a resumable job.
+    package let followUp: MigrationFollowUp
+
+    /// A step from `from` to the next version.
+    package init(from: SchemaVersion, statements: [StaticString], followUp: MigrationFollowUp) {
+        self.from = from
+        self.statements = statements
+        self.followUp = followUp
+    }
+}
+
+/// What follows a schema step (DC 2.6).
+package enum MigrationFollowUp: Sendable, Equatable {
+    /// The step is complete in itself.
+    case schemaOnly
+    /// A resumable data job runs after the first frame.
+    case dataJob(DataMigrationJobID)
+}
+
+/// The identifier of a resumable data migration job (`migration_job.job_id`, DC 2.6).
+package struct DataMigrationJobID: Sendable, Hashable {
+    /// The job name.
+    package let rawValue: String
+
+    /// A job identifier.
+    package init(_ rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
+/// Why a schema version or build floor was refused.
+package enum SchemaVersionError: Error, Sendable, Equatable {
+    /// Versions and build numbers are positive.
+    case notPositive(Int64)
+}

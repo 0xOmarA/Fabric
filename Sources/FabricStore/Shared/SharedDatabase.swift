@@ -1,0 +1,261 @@
+package import FabricCore
+internal import FabricSQLite
+package import Foundation
+internal import os
+
+/// A database that is not fenced: the inbox, the registry, `agent.sqlite` and `ui.sqlite` (backbone 3.1, 3.8).
+///
+/// Any process may open one. Opening checks the catalog against this build under the additive rule: a newer
+/// build only adds, so an older build keeps reading and writing unless a module's floor excludes it, in
+/// which case the database is opened on a connection that cannot write at all and every `write` throws
+/// `schemaTooNew` (attack R1-IC-09). A damaged file follows its kind's `CorruptionPolicy`: `recreate` files
+/// are renamed aside and recreated empty, `salvageReadOnly` files are reported and left byte-identical.
+///
+/// ```swift
+/// switch try await SharedDatabase.open(paths.agentStore, kind: .agentStatus, modules: agentModules, profile: .agent) {
+/// case .opened(let database): use(database)
+/// case .recreated(let database, _): rebuildAgentStatus(database)   // PN 1.10.2
+/// }
+/// ```
+package actor SharedDatabase {
+    /// The file.
+    package nonisolated let url: URL
+    /// Its kind.
+    package nonisolated let kind: StoreFileKind
+    /// What this build may do with it.
+    package nonisolated let access: SchemaAccess
+    /// Whether opening renamed a damaged file aside.
+    nonisolated let recovery: RecoveryPerformed
+    /// The database's queue (see `StoreExecutors.swift`).
+    nonisolated let queue: StoreQueue
+    /// The connection: a writer when `access` is `writable`, otherwise one that cannot write the file.
+    private let connection: SQLiteConnection
+    /// The sealing key source, for databases with sealed columns.
+    private let sealing: DatabaseSealing
+
+    /// Opens (creating if missing) the database at `url` with this build's modules, on a dedicated thread.
+    package static func open(
+        _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile,
+        sealing: DatabaseSealing = .notUsed, build: BuildNumber = BuildIdentity.buildNumber
+    ) async throws(StoreFailure) -> SharedDatabaseOpening {
+        let result = await DedicatedThread.run {
+            Result { () throws(StoreFailure) in
+                SharedDatabase(
+                    url, kind: kind, sealing: sealing,
+                    prepared: try prepare(url, kind: kind, modules: modules, profile: profile, build: build))
+            }
+        }
+        let database = try result.get()
+        switch database.recovery {
+        case .none: return .opened(database)
+        case .renamedAside(let aside): return .recreated(database, aside: aside)
+        }
+    }
+
+    /// Wraps a database prepared on the opening thread.
+    private init(_ url: URL, kind: StoreFileKind, sealing: DatabaseSealing, prepared: PreparedDatabase) {
+        self.url = url
+        self.kind = kind
+        self.sealing = sealing
+        access = prepared.access
+        connection = prepared.connection
+        recovery = prepared.recovery
+        queue = StoreQueue(label: "app.fabric.store.shared")
+    }
+
+    /// Runs `body` in one `BEGIN IMMEDIATE` transaction; a database this build may not write throws
+    /// `schemaTooNew` before anything runs.
+    package func write<Value: Sendable>(
+        _ body: @Sendable (inout DatabaseTransaction) throws(StoreFailure) -> Value
+    ) throws(StoreFailure) -> Value {
+        switch access {
+        case .writable: break
+        case .readOnly(let version), .unreadable(let version): throw .schemaTooNew(version)
+        }
+        try StatementRunner.script("BEGIN IMMEDIATE", on: connection)
+        do {
+            var transaction = DatabaseTransaction(connection: connection, sealing: sealing)
+            let value = try body(&transaction)
+            try StatementRunner.script("COMMIT", on: connection)
+            return value
+        } catch {
+            try? StatementRunner.script("ROLLBACK", on: connection)
+            throw error
+        }
+    }
+
+    /// Runs `body` in one read transaction.
+    package func read<Value: Sendable>(
+        _ body: @Sendable (borrowing DatabaseTransaction) throws(StoreFailure) -> Value
+    ) throws(StoreFailure) -> Value {
+        try StatementRunner.script("BEGIN", on: connection)
+        do {
+            let transaction = DatabaseTransaction(connection: connection, sealing: sealing)
+            let value = try body(transaction)
+            try StatementRunner.script("COMMIT", on: connection)
+            return value
+        } catch {
+            try? StatementRunner.script("ROLLBACK", on: connection)
+            throw error
+        }
+    }
+
+    /// The durability pragmas of the connection (store probe, weaker oracle).
+    package func durabilityReport() throws(StoreFailure) -> DurabilityReport {
+        try DurabilityReport.read(connection)
+    }
+
+    /// Integrity, creation, catalog check and pending additive steps.
+    private static func prepare(
+        _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile, build: BuildNumber
+    ) throws(StoreFailure) -> PreparedDatabase {
+        let opener = ConnectionOpener(kind: kind, profile: profile)
+        let recovery = try recoverIfDamaged(url, kind: kind, profile: profile)
+        let exists = FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+        let records: [SchemaModuleRecord]
+        if exists {
+            let inspection = try opener.open(url, as: .inspection, mode: .existingOnly)
+            defer { inspection.close() }
+            records = try catalogRecords(on: inspection)
+        } else {
+            records = []
+        }
+        let verdict = SchemaVerdict(records: records, modules: modules, build: build, evolution: kind.evolution)
+        switch verdict.access {
+        case .unreadable(let version):
+            throw .schemaTooNew(version)
+        case .readOnly:
+            let connection = try opener.open(url, as: .inspection, mode: .existingOnly)
+            return PreparedDatabase(access: verdict.access, connection: connection, recovery: recovery)
+        case .writable:
+            try createParent(of: url)
+            let connection = try opener.open(url, as: .writer, mode: .createIfMissing)
+            if !exists {
+                try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL", on: connection)
+            }
+            try applyPending(verdict.pending, on: connection)
+            return PreparedDatabase(access: .writable, connection: connection, recovery: recovery)
+        }
+    }
+
+    /// Creates the folder that holds `url`.
+    private static func createParent(of url: URL) throws(StoreFailure) {
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        } catch {
+            throw .io(code: Int32(EACCES))
+        }
+    }
+
+    /// Renames a damaged `recreate` file aside; reports a damaged `salvageReadOnly` file without touching it.
+    private static func recoverIfDamaged(_ url: URL, kind: StoreFileKind, profile: ConnectionProfile) throws(StoreFailure)
+        -> RecoveryPerformed
+    {
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+            return .none
+        }
+        switch (CorruptionRecovery.inspect(url, kind: kind, profile: profile), kind.corruptionPolicy) {
+        case (.sound, _):
+            return .none
+        case (.damaged, .recreate):
+            return .renamedAside(try CorruptionRecovery.renameAside(url))
+        case (.damaged, .salvageReadOnly):
+            Log.store.fault("\(url.lastPathComponent, privacy: .public) is damaged; left untouched for read-only salvage")
+            throw .corrupt
+        case (.unreadable(let failure), _):
+            throw failure
+        }
+    }
+
+    /// The catalog of an existing file; a file without one (created by a crashed first open) has no modules.
+    private static func catalogRecords(on connection: SQLiteConnection) throws(StoreFailure) -> [SchemaModuleRecord] {
+        let tables = try StatementRunner.rows(CatalogPresenceQuery.count, NoBindings(), on: connection)
+        guard tables.first == 1 else {
+            return []
+        }
+        return try SchemaCatalog.records(on: connection)
+    }
+
+    /// Creates the catalog and missing modules and runs additive steps, each in its own transaction.
+    private static func applyPending(_ pending: [PendingSchemaWork], on connection: SQLiteConnection) throws(StoreFailure) {
+        try inTransaction(connection) { () throws(StoreFailure) in
+            try StatementRunner.script(SchemaCatalog.creation, on: connection)
+        }
+        for work in pending {
+            try inTransaction(connection) { () throws(StoreFailure) in
+                _ = try SchemaCatalog.apply(work, on: connection)
+            }
+        }
+    }
+
+    /// Runs `body` in `BEGIN IMMEDIATE ... COMMIT`, rolling back on failure.
+    private static func inTransaction(_ connection: SQLiteConnection, _ body: () throws(StoreFailure) -> Void)
+        throws(StoreFailure)
+    {
+        try StatementRunner.script("BEGIN IMMEDIATE", on: connection)
+        do {
+            try body()
+            try StatementRunner.script("COMMIT", on: connection)
+        } catch {
+            try? StatementRunner.script("ROLLBACK", on: connection)
+            throw error
+        }
+    }
+}
+
+/// The result of opening a shared database.
+package enum SharedDatabaseOpening: Sendable {
+    /// The file opened as it was (or was created new).
+    case opened(SharedDatabase)
+    /// The file was damaged, renamed aside to `aside` and recreated empty; its owner runs its rebuild.
+    case recreated(SharedDatabase, aside: URL)
+
+    /// The database either way.
+    package var database: SharedDatabase {
+        switch self {
+        case .opened(let database), .recreated(let database, _): database
+        }
+    }
+}
+
+/// Whether a shared database has sealed columns.
+package enum DatabaseSealing: Sendable {
+    /// No sealed columns; sealing in a transaction is a Fabric bug.
+    case notUsed
+    /// Sealed columns under this provider's key.
+    case provider(any SealingKeyProvider)
+}
+
+/// Whether opening renamed a damaged file aside.
+enum RecoveryPerformed: Sendable {
+    /// Nothing was renamed.
+    case none
+    /// The damaged file now lives at this URL.
+    case renamedAside(URL)
+}
+
+/// The outcome of the blocking open.
+private struct PreparedDatabase {
+    /// What the build may do.
+    let access: SchemaAccess
+    /// The connection to use.
+    let connection: SQLiteConnection
+    /// Whether a damaged file was renamed aside.
+    let recovery: RecoveryPerformed
+}
+
+/// Whether a file has a catalog yet.
+private enum CatalogPresenceQuery: StoreQuery {
+    /// The number of catalog tables (0 or 1).
+    case count
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'schema_module'" }
+    /// The catalog.
+    var module: SchemaModuleID { .catalog }
+}
