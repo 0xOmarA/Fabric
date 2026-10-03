@@ -1,0 +1,137 @@
+internal import FabricCore
+internal import FabricJSON
+internal import FabricProtocol
+internal import FabricStore
+
+/// Reading `RoomNameFacts` from the store (DC 10.2): the name and alias from current state (or an invite's
+/// stripped state), the inviter, and the heroes with the member counts.
+///
+/// Heroes are the server's `m.heroes` hint when present, else up to five joined or invited members other than
+/// the user ordered by user ID; the count of others is local when the member list is complete and the
+/// server's counts otherwise (Law 17: hints only where local knowledge is partial).
+extension RoomNameFacts {
+    /// The facts of `room`, naming members through `names`.
+    static func read<Store: SummaryReading & ~Copyable>(
+        room: SummaryRoom, source: RoomStateSource, invite: InviteRecord?, names: MemberNameSource, in store: borrowing Store
+    ) throws(StoreFailure) -> RoomNameFacts {
+        let name = source.content("m.room.name").flatMap { try? RoomNameContent(json: $0) }.map { trimmed($0.name) }
+        return RoomNameFacts(
+            room: room.id, name: name.flatMap { $0.isEmpty ? nil : $0 },
+            alias: source.content("m.room.canonical_alias").flatMap { try? CanonicalAliasContent(json: $0) }?.alias,
+            invitation: try invitation(room: room, source: source, invite: invite, in: store),
+            members: try members(room: room, names: names, in: store))
+    }
+
+    /// The inviter of an invite: the stripped member event's display name, else the inviter's ID, else the
+    /// room ID (DC 9.2 fallbacks). Knocks have no inviter.
+    private static func invitation<Store: SummaryReading & ~Copyable>(
+        room: SummaryRoom, source: RoomStateSource, invite: InviteRecord?, in store: borrowing Store
+    ) throws(StoreFailure) -> NamingInvitation {
+        guard room.meta.ownMembership == .invited else {
+            return .notInvited
+        }
+        let stored = try invite?.inviter.map { nid throws(StoreFailure) in try store.identifier(of: nid) }
+        let inviter: UserId? =
+            switch stored {
+            case .interned(let user)?: user
+            case .notInterned?, .none: nil
+            }
+        guard let inviter else {
+            return .invited(inviter: room.id.rawValue)
+        }
+        let displayName = source.content(StateTypes.member, stateKey: inviter.rawValue)
+            .flatMap { try? MemberContent(json: $0) }?.displayName.map(trimmed)
+        return .invited(inviter: displayName.flatMap { $0.isEmpty ? nil : $0 } ?? inviter.rawValue)
+    }
+
+    /// The heroes and counts of `room`.
+    private static func members<Store: SummaryReading & ~Copyable>(
+        room: SummaryRoom, names: MemberNameSource, in store: borrowing Store
+    ) throws(StoreFailure) -> NamingMembers {
+        let hint = try store.query(ServerHintQuery.ofRoom, room.nid).first
+        let hinted = (hint?.heroes).map { heroIDs(in: $0, excluding: room.account) } ?? []
+        let local = Int(try store.query(PresentCountQuery.others, Parameters(room.nid, room.accountNid)).first ?? 0)
+        guard let othersPresent = othersPresent(coverage: room.meta.memberCoverage, hint: hint, local: local, hinted: hinted.count) else {
+            return .unknown
+        }
+        let heroes: [NamingHero] =
+            if hinted.isEmpty {
+                try heroRows(.present, room: room, names: names, in: store)
+            } else {
+                try hinted.map { user throws(StoreFailure) in try hero(user, room: room, names: names, in: store) }
+            }
+        let former: [NamingHero] =
+            if othersPresent > 0 {
+                []
+            } else if hinted.isEmpty {
+                try heroRows(.former, room: room, names: names, in: store)
+            } else {
+                heroes
+            }
+        return .known(NamingMemberFacts(heroes: othersPresent > 0 ? heroes : [], othersPresent: othersPresent, formerMembers: former.map(\.name)))
+    }
+
+    /// How many members other than the user are present: the local count when the member list is complete,
+    /// else the server's counts, else what the partial list and the hinted heroes show; nil when nothing is
+    /// known.
+    private static func othersPresent(coverage: Completeness, hint: ServerHintRow?, local: Int, hinted: Int) -> Int? {
+        switch (coverage, hint) {
+        case (.complete, _): local
+        case (.partial, .some(let hint)) where hint.joined != nil || hint.invited != nil:
+            max(0, Int(truncatingIfNeeded: (hint.joined ?? 0) &+ (hint.invited ?? 0)) &- 1)
+        case (.partial, _) where local > 0 || hinted > 0: max(local, hinted)
+        case (.partial, _): nil
+        }
+    }
+
+    /// The members a hero query names, with their names.
+    private static func heroRows<Store: SummaryReading & ~Copyable>(
+        _ query: HeroQuery, room: SummaryRoom, names: MemberNameSource, in store: borrowing Store
+    ) throws(StoreFailure) -> [NamingHero] {
+        try store.query(query, Parameters(room.nid, room.accountNid)).map { row throws(StoreFailure) in
+            NamingHero(user: row.id, name: try names.name(of: row.user, id: row.id, room: room.nid, in: store))
+        }
+    }
+
+    /// A hinted hero with its name; a hero the store has never interned is named by its ID.
+    private static func hero<Store: SummaryReading & ~Copyable>(
+        _ user: UserId, room: SummaryRoom, names: MemberNameSource, in store: borrowing Store
+    ) throws(StoreFailure) -> NamingHero {
+        switch try store.lookup(user) {
+        case .interned(let nid): NamingHero(user: user, name: try names.name(of: nid, id: user, room: room.nid, in: store))
+        case .notInterned: NamingHero(user: user, name: user.rawValue)
+        }
+    }
+
+    /// The valid user IDs of an `m.heroes` array other than the user, at most five; invalid entries are
+    /// skipped (C88).
+    private static func heroIDs(in bytes: [UInt8], excluding account: UserId) -> [UserId] {
+        let elements = (try? JSONDocument.parse(bytes).root.elements()) ?? []
+        let users = elements.compactMap { try? UserId(json: $0) }.filter { $0 != account }
+        return Array(users.prefix(RoomNaming.heroLimit))
+    }
+
+    /// `text` without surrounding whitespace.
+    private static func trimmed(_ text: String) -> String {
+        String(text.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
+    }
+}
+
+/// Where member names come from: the stored `member_display` rows (incremental runs, after their update) or
+/// names computed in memory (a digest, which cannot write).
+enum MemberNameSource: Sendable {
+    /// `member_display`.
+    case stored
+    /// Names computed from the member index.
+    case computed([UserNid: String])
+
+    /// The name of `user` in `room`, its ID when no name is known.
+    func name<Store: SummaryReading & ~Copyable>(of user: UserNid, id: UserId, room: RoomNid, in store: borrowing Store)
+        throws(StoreFailure) -> String
+    {
+        switch self {
+        case .stored: try store.query(MemberDisplayQuery.name, Parameters(room, user)).first ?? id.rawValue
+        case .computed(let names): names[user] ?? id.rawValue
+        }
+    }
+}

@@ -1,0 +1,136 @@
+import FabricCore
+import FabricStore
+import FabricSync
+import Foundation
+import Testing
+
+/// DC 10.2's display-name rules through the real summary projection (unit variant of the integration test
+/// that cross-checks tuwunel's names). Weaker oracle: expected names follow the spec's algorithm ("Calculating
+/// the display name for a room" and for a user) worked by hand.
+struct RoomNamingTests {
+    /// Each fixture room gets the name DC 10.2's first applicable rule gives: the trimmed name, the alias when
+    /// the name is blank, heroes by user ID with disambiguated names and the count of further members, the
+    /// server's heroes and counts while the member list is partial, "empty" with former members, the inviter of
+    /// an invite, and the room ID when nothing is known.
+    @Test(arguments: NamingCase.allCases)
+    func nameFallbacksAliasHeroesEmptyWas(_ row: NamingCase) async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make(row.rawValue)
+
+        // Act
+        try await row.drive(fixture, room: room)
+        let summary = try await fixture.summary(room)
+        let audit = try await fixture.audit([room])
+
+        // Assert
+        #expect(summary?.displayName == row.expected(room), "\(row)")
+        #expect(summary?.health == .healthy)
+        #expect(audit.isEmpty, "\(row): \(audit)")
+    }
+}
+
+/// One fixture room of the naming test.
+enum NamingCase: String, CaseIterable, Sendable, CustomStringConvertible {
+    /// `m.room.name` with surrounding spaces.
+    case named
+    /// A blank name and a canonical alias.
+    case blankNameFallsToAlias
+    /// Joined and invited members name the room, a left member does not.
+    case heroesByUserID
+    /// Seven other members: five heroes and two more.
+    case heroesBeyondFive
+    /// Two members share a display name.
+    case collidingNamesDisambiguated
+    /// Everyone else left.
+    case emptyWasFormerMembers
+    /// A partial member list with the server's heroes and counts.
+    case serverHeroesWhileMembersPartial
+    /// An invite names its inviter.
+    case invitedByInviterName
+    /// Nothing but the user's own membership is known.
+    case nothingKnownFallsBackToRoomID
+
+    /// The row's name.
+    var description: String { rawValue }
+
+    /// Writes the row's room.
+    func drive(_ fixture: SummaryFixture, room: RoomId) async throws {
+        switch self {
+        case .named:
+            try await fixture.join(room, state: try SummaryState.room(room, extra: [try SummaryState.event("m.room.name", "", #"{"name":"  Party  "}"#, in: room)]))
+        case .blankNameFallsToAlias:
+            try await fixture.join(
+                room,
+                state: try SummaryState.room(
+                    room,
+                    extra: [
+                        try SummaryState.event("m.room.name", "", #"{"name":"   "}"#, in: room),
+                        try SummaryState.event("m.room.canonical_alias", "", ##"{"alias":"#party:example.org"}"##, in: room),
+                    ]))
+        case .heroesByUserID:
+            try await fixture.join(
+                room,
+                state: try SummaryState.room(
+                    room,
+                    members: [
+                        TestMember("@bob:example.org", "join", name: "Bob"), TestMember("@alice:example.org", "join", name: "Alice"),
+                        TestMember("@carol:example.org", "invite", name: "Carol"), TestMember("@dave:example.org", "leave", name: "Dave"),
+                    ]))
+        case .heroesBeyondFive:
+            try await fixture.join(
+                room, state: try SummaryState.room(room, members: (1...7).map { TestMember("@u\($0):example.org", "join", name: "U\($0)") }))
+        case .collidingNamesDisambiguated:
+            try await fixture.join(
+                room,
+                state: try SummaryState.room(
+                    room, members: [TestMember("@alice:example.org", "join", name: "Sam"), TestMember("@bob:example.org", "join", name: "Sam")]))
+        case .emptyWasFormerMembers:
+            try await fixture.join(
+                room,
+                state: try SummaryState.room(
+                    room, members: [TestMember("@alice:example.org", "leave", name: "Alice"), TestMember("@bob:example.org", "ban", name: "Bob")]))
+        case .serverHeroesWhileMembersPartial:
+            try await fixture.state(
+                room,
+                try [
+                    SummaryState.member(TestMember("@me:example.org", "join"), in: room),
+                    SummaryState.member(TestMember("@bob:example.org", "join", name: "Bob"), in: room),
+                ])
+            try await fixture.setHint(room, heroes: #"["@bob:example.org","@carol:example.org","not a user"]"#, joined: 10, invited: 1)
+        case .invitedByInviterName:
+            try await fixture.invite(
+                room,
+                stripped: [
+                    #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}"#,
+                    #"{"type":"m.room.member","state_key":"@bob:example.org","sender":"@bob:example.org","content":{"membership":"join","displayname":"Bob"}}"#,
+                ])
+        case .nothingKnownFallsBackToRoomID:
+            try await fixture.state(room, try [SummaryState.member(TestMember("@me:example.org", "join"), in: room)])
+        }
+    }
+
+    /// The name the row's room must get.
+    func expected(_ room: RoomId) -> RoomDisplayName {
+        switch self {
+        case .named: .named(UserText("Party"))
+        case .blankNameFallsToAlias: Self.alias("#party:example.org")
+        case .heroesByUserID: .heroes([UserText("Alice"), UserText("Bob"), UserText("Carol")], others: 0)
+        case .heroesBeyondFive: .heroes((1...5).map { UserText("U\($0)") }, others: 2)
+        case .collidingNamesDisambiguated:
+            .heroes([UserText("Sam (@alice:example.org)"), UserText("Sam (@bob:example.org)")], others: 0)
+        case .emptyWasFormerMembers: .empty(formerMembers: [UserText("Alice"), UserText("Bob")])
+        case .serverHeroesWhileMembersPartial: .heroes([UserText("Bob"), UserText("@carol:example.org")], others: 8)
+        case .invitedByInviterName: .invitedBy(UserText("Bob"))
+        case .nothingKnownFallsBackToRoomID: .roomId(room)
+        }
+    }
+
+    /// A room alias known to be valid.
+    private static func alias(_ text: String) -> RoomDisplayName {
+        guard let alias = try? RoomAlias(text) else {
+            preconditionFailure("test aliases are valid")
+        }
+        return .alias(alias)
+    }
+}

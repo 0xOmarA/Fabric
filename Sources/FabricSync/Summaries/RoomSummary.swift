@@ -1,0 +1,175 @@
+package import FabricCore
+package import FabricRichText
+package import FabricStore
+internal import os
+
+/// The summary projection (DC 10.1, backbone 2.3): one `room_summary` row per known room (name, avatar, kind,
+/// directness, encryption, latest item and preview, activity key, send-queue state, tags, upgrade links,
+/// health) and the room's disambiguated member names in `member_display`.
+///
+/// It runs at the `perRoom` stage on `roomState`, `membership`, `timeline`, `decryption`, `relations`,
+/// `redactions`, `outgoing` and `accountData`, and marks `summary`, which the room-list order, the space graph,
+/// PN's ledger and search read at later stages. For every room named by a dirty scope it recomputes the row:
+/// the state-derived parts in full (a handful of point reads), the latest item through the maintained pointer
+/// (`LatestEventPointer`), the activity key from what this commit placed (DC 10.4), and member names only for
+/// names a changed member touches (`MemberDisplay`). A row is written only when it differs.
+///
+/// A room whose computation meets damaged rows (`corruptRow`) gets a row with `health = degraded` and fallback
+/// values instead of failing the batch, so one bad room never empties the list (C88).
+///
+/// Input contract with the writers of primary data (DC 4.3, 4.2): a changed event marks its input at
+/// `.event(room, event)` (placement, decryption, relations, redactions), which is what moves the latest item;
+/// account data that changes a room's directness, tags or ignored inviter marks `accountData` at `.room(id)`
+/// (the writer's diff names the rooms, so an `.account` mark alone recomputes nothing here).
+///
+/// ```swift
+/// let registry = try ProjectionRegistry([
+///     RelationsIndex(ownUser: me, plaintext: payloads),
+///     RoomSummary(ownUser: me, plaintext: payloads, previewWords: words),
+/// ])
+/// ```
+package struct RoomSummary: Projection {
+    /// `RoomSummary`.
+    package static let name = ProjectionName("RoomSummary")
+    /// Per-room aggregates.
+    package static let stage = ProjectionStage.perRoom
+    /// The inputs of DC 4.2.
+    package static let inputs: Set<InputKind> = [
+        .roomState, .membership, .timeline, .decryption, .relations, .redactions, .outgoing, .accountData,
+    ]
+    /// Room summaries.
+    package static let output = InputKind.summary
+
+    /// The account's user.
+    private let ownUser: UserId
+    /// The latest-event pointer with its candidacy reads.
+    private let pointer: LatestEventPointer
+
+    /// The projection for `ownUser`'s store, reading decrypted payloads from `plaintext` and inserting
+    /// `previewWords` (localised by the caller from FabricStrings) into previews.
+    package init(ownUser: UserId, plaintext: any RelationPlaintextSource, previewWords: ProjectionVocabulary) {
+        self.ownUser = ownUser
+        pointer = LatestEventPointer(reading: LatestEventReading(ownUser: ownUser, plaintext: plaintext, words: previewWords))
+    }
+
+    /// Recomputes the rooms named by the dirty scopes (DC 4.1, O(changed rows)).
+    package func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let commit = try PendingCommit.read(in: txn)
+        for room in SummaryScopes.rooms(in: dirty) {
+            try summarise(room, dirty: dirty, commit: commit, in: &txn)
+        }
+    }
+
+    /// Rewrites the scope's room from primary data (repair and the audit); the activity key, which records
+    /// when the room was last bumped and cannot be derived from current rows, is kept.
+    package func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .inside(let roomId) = scope.room, let room = try summaryRoom(roomId, in: txn) else {
+            return
+        }
+        let scopes: Set<DirtyScope> = [.room(roomId)]
+        try MemberDisplay.rebuild(room: room.nid, scopes: scopes, in: &txn)
+        let old = try Self.stored(room.nid, in: txn)
+        let value = try computedValue(room, names: .stored, activity: old?.activity ?? .neverBumped, in: txn)
+        try RoomSummaryWrite.put(value, scopes: scopes, in: &txn)
+    }
+
+    /// The digest of what `rebuild` would write for the scope's room.
+    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
+        guard case .inside(let roomId) = scope.room, let room = try summaryRoom(roomId, in: snapshot) else {
+            return SummaryDigest.of(nil, names: [:])
+        }
+        let names = try MemberDisplay.computed(room: room.nid, in: snapshot)
+        let stored = try Self.stored(room.nid, in: snapshot)
+        let value = try computedValue(room, names: .computed(names), activity: stored?.activity ?? .neverBumped, in: snapshot)
+        return SummaryDigest.of(value, names: names)
+    }
+
+    /// The digest of the rows stored for the scope's room.
+    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
+        guard case .inside(let roomId) = scope.room, case .interned(let nid) = try snapshot.lookup(roomId) else {
+            return SummaryDigest.of(nil, names: [:])
+        }
+        let value = try snapshot.query(StoredRoomSummaryQuery.ofRoom, nid).first?.value(in: snapshot)
+        return SummaryDigest.of(value, names: try MemberDisplay.stored(room: nid, in: snapshot))
+    }
+
+    /// Recomputes one room's row incrementally and writes it when it changed.
+    private func summarise(_ roomId: RoomId, dirty: DirtySet, commit: CommitSeq, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard let room = try summaryRoom(roomId, in: txn) else {
+            return
+        }
+        let scopes: Set<DirtyScope> = [.room(roomId)]
+        let old = try Self.stored(room.nid, in: txn)
+        let value = try incrementalValue(room, old: old, dirty: dirty, commit: commit, scopes: scopes, in: &txn)
+        guard value != old else {
+            return
+        }
+        try RoomSummaryWrite.put(value, scopes: scopes, in: &txn)
+    }
+
+    /// The room's row after this commit, or its degraded row when its inputs are damaged (C88); brings its
+    /// member names up to date and leaves a scan mark when the pointer's bounded scan ran out.
+    private func incrementalValue(
+        _ room: SummaryRoom, old: SummaryRowValue?, dirty: DirtySet, commit: CommitSeq, scopes: Set<DirtyScope>,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> SummaryRowValue {
+        do {
+            if SummaryScopes.touchesState(room.id, in: dirty) {
+                try MemberDisplay.update(room: room.nid, commit: commit, scopes: scopes, in: &txn)
+            }
+            let changed = try SummaryScopes.changedEvents(of: room.id, in: dirty, store: txn)
+            let latest = try pointer.next(old: old?.latest ?? .none, room: room.nid, changed: changed, in: txn)
+            let activity = try ActivityBump.next(
+                old: old?.activity ?? .neverBumped, room: room, changed: changed, commit: commit, reading: pointer.reading, in: txn)
+            if case .continueBelow(let key) = latest.scan {
+                try LatestEventScanJob.mark(room: room.nid, below: key, in: &txn)
+            }
+            return try SummaryValueFormula.value(room, names: .stored, latest: latest, activity: activity, in: txn)
+        } catch .corruptRow(let location) {
+            Log.sync.error(
+                "summary of \(room.id.rawValue, privacy: .private(mask: .hash)) degraded: \(location.column, privacy: .public)")
+            return SummaryValueFormula.degraded(room, keeping: old)
+        }
+    }
+
+    /// The full value of `room` from primary data, carrying `activity`.
+    private func computedValue<Store: SummaryReading & ~Copyable>(
+        _ room: SummaryRoom, names: MemberNameSource, activity: ActivityKey, in store: borrowing Store
+    ) throws(StoreFailure) -> SummaryRowValue {
+        do {
+            let latest = try pointer.select(room: room.nid, in: store)
+            return try SummaryValueFormula.value(room, names: names, latest: latest, activity: activity, in: store)
+        } catch .corruptRow {
+            let stored = try Self.stored(room.nid, in: store)
+            return SummaryValueFormula.degraded(room, keeping: stored)
+        }
+    }
+
+    /// The room with its metadata, or nil for a room the store has no `room_meta` row for.
+    private func summaryRoom<Store: SummaryReading & ~Copyable>(_ roomId: RoomId, in store: borrowing Store) throws(StoreFailure)
+        -> SummaryRoom?
+    {
+        guard case .interned(let nid) = try store.lookup(roomId), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store)
+        else {
+            return nil
+        }
+        let accountNid: UserNid? =
+            switch try store.lookup(ownUser) {
+            case .interned(let user): user
+            case .notInterned: nil
+            }
+        return SummaryRoom(nid: nid, id: roomId, account: ownUser, accountNid: accountNid, meta: meta)
+    }
+
+    /// The room's stored row; a row that no longer reads is treated as absent so the recomputed row replaces
+    /// it, and every other failure propagates.
+    private static func stored<Store: SummaryReading & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+        -> SummaryRowValue?
+    {
+        do {
+            return try store.query(StoredRoomSummaryQuery.ofRoom, room).first?.value(in: store)
+        } catch .corruptRow {
+            return nil
+        }
+    }
+}

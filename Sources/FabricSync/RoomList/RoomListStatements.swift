@@ -1,0 +1,202 @@
+internal import FabricCore
+internal import FabricStore
+
+// The statements of the room-list order (DC 3.5, 10.5): point reads of a room's summary, membership and
+// invite, and writes of its one `room_list_entry` row.
+
+/// What the list reads of a room's summary (hot).
+enum ListSummaryQuery: StoreQuery {
+    /// By room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The columns.
+    typealias Row = ListSummaryRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT tags, bump_commit, bump_ts, predecessor_nid, successor_nid FROM room_summary WHERE room_nid = ?"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per listed room.
+    var heat: StatementHeat { .hot }
+}
+
+/// A room's own membership (hot).
+enum ListMembershipQuery: StoreQuery {
+    /// By room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The code.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT own_membership FROM room_meta WHERE room_nid = ?" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per listed room and per successor.
+    var heat: StatementHeat { .hot }
+}
+
+/// An invite's inviter and whether the user dismissed this invite (hot).
+enum ListInviteQuery: StoreQuery {
+    /// By room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The invite.
+    typealias Row = ListInviteRow
+
+    /// The SQL: the dismissal counts only while its digest names this invite (DC 9.2).
+    var sql: StaticString {
+        """
+        SELECT i.inviter_nid, d.room_nid IS NOT NULL FROM room_invite AS i
+        LEFT JOIN invite_dismissal AS d ON d.room_nid = i.room_nid AND d.digest = i.digest
+        WHERE i.room_nid = ?
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per listed invite.
+    var heat: StatementHeat { .hot }
+}
+
+/// Whether a user is ignored (hot).
+enum IgnoredUserQuery: StoreQuery {
+    /// By user.
+    case byUser
+
+    /// The user.
+    typealias Bindings = UserNid
+    /// The user's integer.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT user_nid FROM ignored_user WHERE user_nid = ?" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per listed invite.
+    var heat: StatementHeat { .hot }
+}
+
+/// A room's stored list entry (hot).
+enum StoredListEntryQuery: StoreQuery {
+    /// By room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The entry.
+    typealias Row = ListEntryRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT section, sort_key FROM room_list_entry WHERE room_nid = ?" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per listed room.
+    var heat: StatementHeat { .hot }
+}
+
+/// Writes or replaces a room's list entry (hot).
+enum ListEntryUpsert: StoreStatement {
+    /// The upsert.
+    case row
+
+    /// Room, section, sort key.
+    typealias Bindings = Parameters<RoomNid, ListSection, [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO room_list_entry (room_nid, section, sort_key) VALUES (?, ?, ?)
+        ON CONFLICT (room_nid) DO UPDATE SET section = excluded.section, sort_key = excluded.sort_key
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per moved room.
+    var heat: StatementHeat { .hot }
+}
+
+/// Deletes a room's list entry (hot).
+enum ListEntryDelete: StoreStatement {
+    /// The delete.
+    case row
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM room_list_entry WHERE room_nid = ?" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per removed room.
+    var heat: StatementHeat { .hot }
+}
+
+/// What the list reads of a summary row.
+struct ListSummaryRow: Sendable, SQLRowDecodable {
+    /// The encoded tags.
+    let tags: [UInt8]
+    /// The activity key.
+    let activity: ActivityKey
+    /// The predecessor room.
+    let predecessor: RoomNid?
+    /// The successor room.
+    let successor: RoomNid?
+
+    /// Decodes `tags, bump_commit, bump_ts, predecessor_nid, successor_nid`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        tags = try row.blob(0)
+        activity = ActivityKey(commit: try row.int64(1), timestamp: try row.int64(2))
+        predecessor = try SummaryColumns.optionalRoom(row, 3)
+        successor = try SummaryColumns.optionalRoom(row, 4)
+    }
+}
+
+/// An invite as the list reads it.
+struct ListInviteRow: Sendable, SQLRowDecodable {
+    /// The inviter, when named.
+    let inviter: UserNid?
+    /// Whether the user dismissed this invite.
+    let dismissal: InviteDismissalState
+
+    /// Decodes `inviter_nid, dismissed`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        inviter = try SummaryColumns.optionalUser(row, 0)
+        dismissal = try row.int64(1) == 0 ? .shown : .dismissed
+    }
+}
+
+/// Whether the user dismissed an invite locally (`invite_dismissal` with the invite's digest, DC 9.2).
+enum InviteDismissalState: Sendable, Equatable {
+    /// Not dismissed.
+    case shown
+    /// Dismissed; it stays hidden until a different invite arrives.
+    case dismissed
+}
+
+/// A stored list entry.
+struct ListEntryRow: Sendable, Equatable, SQLRowDecodable {
+    /// The section.
+    let section: ListSection
+    /// The sort key.
+    let key: RoomSortKey
+
+    /// An entry from its parts.
+    init(section: ListSection, key: RoomSortKey) {
+        self.section = section
+        self.key = key
+    }
+
+    /// Decodes `section, sort_key`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        section = try row.code(ListSection.self, 0)
+        key = RoomSortKey(bytes: try row.blob(1))
+    }
+}
