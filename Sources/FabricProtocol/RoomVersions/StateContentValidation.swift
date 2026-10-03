@@ -7,9 +7,13 @@ extension RoomVersionRules {
     ///
     /// Invalid content still updates its state key, but readers treat the key as absent (C47), so the map
     /// never diverges from the server's keys and a redacted topic or name reads as removed (spec
-    /// "Redactions"). Types this function has no rule for are `notChecked`; their consumers decode leniently.
-    /// Power levels are checked against the version's value rule without the creators; the version 12
-    /// creator rule is applied when they are read with `powerLevels(from:creators:)`.
+    /// "Redactions"). The shape of a content type is not restated here: the content type's own decoder
+    /// (`RoomTopicContent`, `TombstoneContent`, ...) decides which members are required and what they must
+    /// hold, and this function adds only what the state map needs on top (`StateContentRule`), so the map
+    /// never calls valid a content its typed view cannot read. Types without a rule are `notChecked`; their
+    /// consumers decode leniently. Power levels are checked against the version's value rule without the
+    /// creators; the version 12 creator rule is applied when they are read with
+    /// `powerLevels(from:creators:)`.
     ///
     /// ```swift
     /// switch rules.validateStateContent(type: event.type, content: event.content.view) {
@@ -33,47 +37,18 @@ extension RoomVersionRules {
                 return .invalid(.powerLevels(error))
             }
         case .create:
-            if let violation = Self.check(content, optional: [StateField(key: "room_version", kind: .string)]) {
-                return .invalid(violation)
-            }
-            return createCreatorsValidity(content)
-        case .fields(let required, let optional):
-            return Self.check(content, required: required, optional: optional).map(StateContentValidity.invalid) ?? .valid
+            return StateContentRule(RoomCreateContent.self, members: checkedCreateMembers).validity(of: content)
+        case .decoded(let rule):
+            return rule.validity(of: content)
         }
     }
 
-    /// Version 12 `additional_creators` validity; earlier versions ignore the key.
-    private func createCreatorsValidity(_ content: JSONView) -> StateContentValidity {
-        guard features.contains(.additionalCreators), let additional = content["additional_creators"] else {
-            return .valid
-        }
-        guard let elements = try? additional.elements() else {
-            return .invalid(.wrongType("additional_creators", expected: .array))
-        }
-        guard elements.allSatisfy({ (try? UserId(json: $0)) != nil }) else {
-            return .invalid(.invalidElement("additional_creators"))
-        }
-        return .valid
-    }
-
-    /// The first violated field rule, if any.
-    private static func check(
-        _ content: JSONView, required: [StateField] = [], optional: [StateField] = []
-    ) -> StateContentViolation? {
-        for field in required {
-            guard let value = content[field.key] else {
-                return .missingField(field.key)
-            }
-            if let violation = field.violation(by: value) {
-                return violation
-            }
-        }
-        for field in optional {
-            if let value = content[field.key], let violation = field.violation(by: value) {
-                return violation
-            }
-        }
-        return nil
+    /// The create members the state map relies on: `room_version`, and from version 12 `additional_creators`,
+    /// which earlier versions ignore however it is written.
+    private var checkedCreateMembers: [CheckedMember] {
+        features.contains(.additionalCreators)
+            ? [.optional("room_version"), .optional("additional_creators")]
+            : [.optional("room_version")]
     }
 }
 
@@ -91,10 +66,10 @@ package enum StateContentValidity: Sendable, Equatable {
 enum StateContentShape {
     /// `m.room.power_levels`: the version's value rules.
     case powerLevels
-    /// `m.room.create`: `room_version` and version 12 `additional_creators`.
+    /// `m.room.create`: its content type, with the version's checked members.
     case create
-    /// Required and optional fields with their JSON kinds.
-    case fields(required: [StateField], optional: [StateField])
+    /// A content type's decoder plus the members the state map checks on top.
+    case decoded(StateContentRule)
 
     /// The shape of `type`, or `nil` for types without a rule here (spec event schemas; `m.space.child` and
     /// `m.space.parent` without `via` are not links, so they read as absent).
@@ -102,70 +77,146 @@ enum StateContentShape {
         switch type {
         case "m.room.power_levels": .powerLevels
         case "m.room.create": .create
-        case "m.room.member": .fields(required: [StateField(key: "membership", kind: .string)], optional: [])
-        case "m.room.join_rules": .fields(required: [StateField(key: "join_rule", kind: .string)], optional: [StateField(key: "allow", kind: .array)])
-        case "m.room.history_visibility": .fields(required: [StateField(key: "history_visibility", kind: .string)], optional: [])
-        case "m.room.guest_access": .fields(required: [StateField(key: "guest_access", kind: .string)], optional: [])
-        case "m.room.encryption": .fields(required: [StateField(key: "algorithm", kind: .string)], optional: [])
-        case "m.room.name": .fields(required: [StateField(key: "name", kind: .string)], optional: [])
-        case "m.room.topic": .fields(required: [StateField(key: "topic", kind: .string)], optional: [])
-        case "m.room.avatar": .fields(required: [], optional: [StateField(key: "url", kind: .string)])
+        case "m.room.member": .decoded(StateContentRule(MemberContent.self))
+        case "m.room.join_rules": .decoded(StateContentRule(JoinRulesContent.self, members: [.optional("allow")]))
+        case "m.room.history_visibility": .decoded(StateContentRule(HistoryVisibilityContent.self))
+        case "m.room.guest_access": .decoded(StateContentRule(GuestAccessContent.self))
+        case "m.room.encryption": .decoded(StateContentRule(RoomEncryptionContent.self))
+        case "m.room.name": .decoded(StateContentRule(RoomNameContent.self))
+        case "m.room.topic": .decoded(StateContentRule(RoomTopicContent.self))
+        case "m.room.avatar": .decoded(StateContentRule(RoomAvatarContent.self, members: [.optional("url")]))
         case "m.room.canonical_alias":
-            .fields(required: [], optional: [StateField(key: "alias", kind: .string), StateField(key: "alt_aliases", kind: .array, elements: .string)])
-        case "m.room.tombstone":
-            .fields(required: [StateField(key: "body", kind: .string), StateField(key: "replacement_room", kind: .string)], optional: [])
-        case "m.room.pinned_events": .fields(required: [StateField(key: "pinned", kind: .array, elements: .string)], optional: [])
+            .decoded(StateContentRule(CanonicalAliasContent.self, members: [.optional("alias"), .optional("alt_aliases")]))
+        case "m.room.tombstone": .decoded(StateContentRule(TombstoneContent.self))
+        case "m.room.pinned_events": .decoded(StateContentRule(PinnedEventsContent.self))
         case "m.room.server_acl":
-            .fields(
-                required: [],
-                optional: [
-                    StateField(key: "allow", kind: .array, elements: .string), StateField(key: "deny", kind: .array, elements: .string),
-                    StateField(key: "allow_ip_literals", kind: .boolean),
-                ])
-        case "m.space.child", "m.space.parent": .fields(required: [StateField(key: "via", kind: .array, elements: .string)], optional: [])
+            .decoded(
+                StateContentRule(
+                    ServerACLContent.self, members: [.optional("allow"), .optional("deny"), .optional("allow_ip_literals")]))
+        case "m.space.child": .decoded(StateContentRule(SpaceChildContent.self, members: [.required("via")]))
+        case "m.space.parent": .decoded(StateContentRule(SpaceParentContent.self, members: [.required("via")]))
         default: nil
         }
     }
 }
 
-/// One field rule: a key, its JSON kind and, for arrays, the kind of every element.
-struct StateField {
-    /// The field's key.
-    let key: JSONKey
-    /// The field's JSON kind.
-    let kind: JSONKind
-    /// The kind every element of an array field must have; `nil` for unconstrained arrays and scalars.
-    let elements: JSONKind?
+/// A state type's rule: its content type's decoder, which must accept the content, plus the members the state
+/// map checks although that decoder reads them leniently.
+///
+/// A lenient member that does not decode is left in the decoded value's `extensions`, so a checked member
+/// found there is present but unreadable: the typed view would show it as absent while the map called the
+/// content valid, which this rule refuses.
+struct StateContentRule {
+    /// The content type whose decoder defines the required members and every member's form.
+    let contentType: any DecodedStateContent.Type
+    /// The members checked on top of the decoder.
+    let members: [CheckedMember]
 
-    /// A field rule.
-    init(key: JSONKey, kind: JSONKind, elements: JSONKind? = nil) {
-        self.key = key
-        self.kind = kind
-        self.elements = elements
+    /// A rule for `contentType` that also checks `members`.
+    init(_ contentType: any DecodedStateContent.Type, members: [CheckedMember] = []) {
+        self.contentType = contentType
+        self.members = members
     }
 
-    /// The violation `value` commits against this rule, if any.
-    func violation(by value: JSONView) -> StateContentViolation? {
-        guard value.kind == kind else {
-            return .wrongType(key, expected: kind)
+    /// The validity of `content`: undecodable, then the first checked member that breaks its rule, else
+    /// valid.
+    func validity(of content: JSONView) -> StateContentValidity {
+        let decoded: any DecodedStateContent
+        do {
+            decoded = try contentType.init(json: content)
+        } catch {
+            return .invalid(.undecodable(error))
         }
-        guard let elements, let items = try? value.elements() else {
-            return nil
-        }
-        return items.allSatisfy { $0.kind == elements } ? nil : .invalidElement(key)
+        return members.lazy.compactMap { $0.violation(in: content, setAside: decoded.extensions) }.first
+            .map(StateContentValidity.invalid) ?? .valid
     }
 }
+
+/// A member the state map checks on top of a content type's decoder.
+struct CheckedMember {
+    /// The member's key.
+    let key: JSONKey
+    /// Whether the state map needs the member at all.
+    let presence: MemberPresence
+
+    /// A member that may be absent but must be readable when present.
+    static func optional(_ key: JSONKey) -> CheckedMember {
+        CheckedMember(key: key, presence: .optional)
+    }
+
+    /// A member that must be present and readable although the content type reads it as optional.
+    static func required(_ key: JSONKey) -> CheckedMember {
+        CheckedMember(key: key, presence: .required)
+    }
+
+    /// The violation of `content` against this member, given the members its decoder set aside.
+    func violation(in content: JSONView, setAside: JSONObject) -> StateContentViolation? {
+        guard content[key] != nil else {
+            switch presence {
+            case .required: return .missingField(key)
+            case .optional: return nil
+            }
+        }
+        return setAside[key] == nil ? nil : .unreadableField(key)
+    }
+}
+
+/// Whether the state map needs a checked member.
+enum MemberPresence {
+    /// The member must be present.
+    case required
+    /// The member may be absent.
+    case optional
+}
+
+/// A content type usable as a state rule: it decodes from JSON and keeps the members it did not take,
+/// including lenient members that did not decode, in `extensions`.
+protocol DecodedStateContent: JSONDecodable {
+    /// The members the decoder did not take, in order.
+    var extensions: JSONObject { get }
+}
+
+/// `m.room.member` content.
+extension MemberContent: DecodedStateContent {}
+/// `m.room.join_rules` content.
+extension JoinRulesContent: DecodedStateContent {}
+/// `m.room.history_visibility` content.
+extension HistoryVisibilityContent: DecodedStateContent {}
+/// `m.room.guest_access` content.
+extension GuestAccessContent: DecodedStateContent {}
+/// `m.room.encryption` content.
+extension RoomEncryptionContent: DecodedStateContent {}
+/// `m.room.name` content.
+extension RoomNameContent: DecodedStateContent {}
+/// `m.room.topic` content.
+extension RoomTopicContent: DecodedStateContent {}
+/// `m.room.avatar` content.
+extension RoomAvatarContent: DecodedStateContent {}
+/// `m.room.canonical_alias` content.
+extension CanonicalAliasContent: DecodedStateContent {}
+/// `m.room.tombstone` content.
+extension TombstoneContent: DecodedStateContent {}
+/// `m.room.pinned_events` content.
+extension PinnedEventsContent: DecodedStateContent {}
+/// `m.room.server_acl` content.
+extension ServerACLContent: DecodedStateContent {}
+/// `m.space.child` content.
+extension SpaceChildContent: DecodedStateContent {}
+/// `m.space.parent` content.
+extension SpaceParentContent: DecodedStateContent {}
+/// `m.room.create` content.
+extension RoomCreateContent: DecodedStateContent {}
 
 /// The rule a state event's content broke.
 package enum StateContentViolation: Sendable, Equatable {
     /// The content is not an object.
     case contentNotAnObject
-    /// A required field is absent.
+    /// The type's content decoder refused the content: a member it requires is absent or unreadable.
+    case undecodable(JSONDecodingError)
+    /// A member the state map requires is absent, though the content type reads it as optional (`via`).
     case missingField(JSONKey)
-    /// A field has another JSON type.
-    case wrongType(JSONKey, expected: JSONKind)
-    /// An element of an array field has the wrong type or format.
-    case invalidElement(JSONKey)
+    /// A checked member is present, but its content type cannot read it and set it aside.
+    case unreadableField(JSONKey)
     /// Power levels break the version's value rules.
     case powerLevels(PowerLevelsError)
 }

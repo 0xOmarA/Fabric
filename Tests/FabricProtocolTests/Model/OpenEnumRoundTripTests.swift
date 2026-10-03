@@ -27,7 +27,7 @@ struct OpenEnumRoundTripTests {
         // Act
         let decodedRules = try PushRulesetDefinition(json: try JSONFixture.view(pushRules))
         let decodedRelation = try RelatesTo(json: try JSONFixture.view(relatesTo))
-        let decodedReceipt = try ReceiptKind(json: try JSONFixture.view(receiptType))
+        let decodedReceipt = try ReceiptType(json: try JSONFixture.view(receiptType))
         let decodedVersion = try RoomVersion(json: try JSONFixture.view(roomVersion))
         let decodedKind = try PushRuleKind(json: try JSONFixture.view(ruleKind))
         let rule = try #require(decodedRules.override.first.flatMap(\.validValue))

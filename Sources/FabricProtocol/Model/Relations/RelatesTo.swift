@@ -1,91 +1,72 @@
 package import FabricCore
 package import FabricJSON
 
-/// The `m.relates_to` object of an event's content: at most one typed relation plus an optional rich reply
-/// (spec "Forming relationships between events", `m.relates_to.yaml`; DC 8).
+/// The `m.relates_to` object of an event's content as the relations index reads it: at most one typed
+/// relation plus an optional rich reply (DC 8; spec "Forming relationships between events",
+/// `m.relates_to.yaml`).
 ///
-/// Read only from the cleartext content (an encrypted payload's copy is ignored, spec warning). A relation
-/// missing a required property makes the whole object `invalid` and is ignored (spec: "Relationships which
-/// don't match the schema ... are simply ignored"). Unmodelled keys stay in `extensions`, so a relation
-/// Fabric re-encodes (an edit of a reply, a forwarded event) keeps them (backbone 8.3).
+/// There is one decoder of `m.relates_to`: `RelatesToContent`, the content-side view every content type
+/// exposes. This model is a strict reading derived from that value, not a second parser, so the relations
+/// index and the content view can never classify the same bytes differently. Two readings exist because the
+/// spec asks for two behaviours: a content view keeps a mistyped member and shows the rest (it must re-encode
+/// an edit or forward unchanged), while a relation missing or mistyping a property the relation needs is
+/// ignored as a whole ("Relationships which don't match the schema ... are simply ignored"), which
+/// `read(from:)` reports as `invalid`. Whenever this reading accepts a relation, its `relation.type` and
+/// `relation.target` are exactly `content.relationType` and `content.eventId`.
+///
+/// Read only from the cleartext content (an encrypted payload's copy is ignored, spec warning). Unmodelled
+/// keys stay in `content.extensions`, so a relation Fabric re-encodes keeps them (backbone 8.3).
 ///
 /// ```swift
 /// if case .present(let relatesTo) = RelatesTo.read(from: event.content),
 ///    case .annotation(let target, let key) = relatesTo.relation { ... }
 /// ```
 package struct RelatesTo: Sendable, Equatable {
+    /// The content-side reading this model is derived from; it is also what `jsonValue()` encodes.
+    package let content: RelatesToContent
     /// The typed relation, when `rel_type` is present.
     package let relation: EventRelation?
-    /// `m.in_reply_to.event_id`, the rich-reply target (no `rel_type` of its own).
+    /// `m.in_reply_to.event_id`, the rich-reply target (no `rel_type` of its own). `present` exactly when
+    /// `content.inReplyTo` is set; `invalid` keeps an unreadable reply object's bytes and reason.
     package let inReplyTo: HintField<EventId>
-    /// Members of `m.relates_to` this model does not interpret, in order.
-    package let extensions: JSONObject
 
-    /// A relation Fabric creates.
+    /// A relation Fabric creates; its content carries exactly the members the relation and reply need.
     package init(relation: EventRelation?, inReplyTo: EventId?, extensions: JSONObject = JSONObject()) {
         self.relation = relation
         self.inReplyTo = inReplyTo.map(HintField.present) ?? .absent
-        self.extensions = extensions
+        content = RelatesToContent(
+            relationType: relation?.type,
+            eventId: relation?.target,
+            key: relation?.annotationKey,
+            inReplyTo: inReplyTo.map { InReplyTo(eventId: $0) },
+            isFallingBack: relation?.fallingBackFlag,
+            extensions: extensions)
     }
 
     /// The `m.relates_to` of `content`: absent, present, or invalid (ignored by every consumer).
     package static func read(from content: EventContentView) -> HintField<RelatesTo> {
         HintField.read("m.relates_to", of: content.view)
     }
-
-    /// The keys this model interprets.
-    static let modelledKeys: Set<JSONKey> = ["rel_type", "event_id", "key", "is_falling_back", "m.in_reply_to"]
 }
 
-/// `m.relates_to` decodes from and encodes to its object.
+/// `m.relates_to` decodes through `RelatesToContent` and encodes the same value.
 extension RelatesTo: JSONCodable {
-    /// Decodes an `m.relates_to` object.
+    /// Decodes an `m.relates_to` object with `RelatesToContent`, then requires every property the stated
+    /// relation needs. A member the content reader set aside (absent, `null` or of the wrong type) is decoded
+    /// strictly only to name the failure.
     package init(json: JSONView) throws(JSONDecodingError) {
-        guard json.kind == .object else {
-            throw JSONDecodingError(.typeMismatch(expected: .object, found: json.kind))
-        }
-        try json.requireMaterialisable()
-        relation = try json.decodeIfPresent(RelationKind.self, at: "rel_type").map { type throws(JSONDecodingError) in
-            try EventRelation(type: type, in: json)
-        }
-        inReplyTo = HintField.read("m.in_reply_to", of: json) { view throws(JSONDecodingError) in
-            try view.decode(EventId.self, at: "event_id")
-        }
-        extensions = try JSONObject.unmodelled(in: json, except: Self.modelledKeys)
+        content = try RelatesToContent(json: json)
+        relation = try EventRelation.strict(of: content, in: json)
+        inReplyTo =
+            content.inReplyTo.map { .present($0.eventId) }
+            ?? HintField.read("m.in_reply_to", of: json) { view throws(JSONDecodingError) in
+                try InReplyTo(json: view).eventId
+            }
     }
 
-    /// The object: the relation's keys, the reply, then the extensions.
+    /// The object, encoded by `RelatesToContent`.
     package func jsonValue() -> JSONValue {
-        var object = JSONObject()
-        if let relation {
-            object["rel_type"] = relation.type.jsonValue()
-            object["event_id"] = relation.target.jsonValue()
-            switch relation {
-            case .annotation(_, let key):
-                object["key"] = .string(key)
-            case .thread(_, .fallingBack):
-                object["is_falling_back"] = true
-            case .thread(_, .notFallingBack(let form)):
-                switch form {
-                case .explicit: object["is_falling_back"] = false
-                case .omitted: break
-                }
-            case .replace, .reference, .unknown:
-                break
-            }
-        }
-        switch inReplyTo {
-        case .present(let target):
-            object["m.in_reply_to"] = ["event_id": target.jsonValue()]
-        case .invalid(let raw, _):
-            object["m.in_reply_to"] = JSONValue.reparsed(raw)
-        case .absent:
-            break
-        }
-        for member in extensions.members {
-            object[member.key] = member.value
-        }
-        return .object(object)
+        content.jsonValue()
     }
 }
 
@@ -102,31 +83,35 @@ package enum EventRelation: Sendable, Equatable {
     /// A relation type Fabric does not model, verbatim.
     case unknown(type: String, target: EventId)
 
-    /// Decodes the relation of `type` from the `m.relates_to` object `json`.
-    init(type: RelationKind, in json: JSONView) throws(JSONDecodingError) {
-        let target = try json.decode(EventId.self, at: "event_id")
+    /// The relation `content` states, or `nil` without `rel_type`. Each property comes from `content`; when
+    /// the content reader set a needed member aside, the strict decode of that member throws its failure.
+    static func strict(of content: RelatesToContent, in json: JSONView) throws(JSONDecodingError) -> EventRelation? {
+        guard let type = try Self.optional(content.relationType, at: "rel_type", in: json) else {
+            return nil
+        }
+        let target = try Self.required(content.eventId, at: "event_id", in: json)
         switch type {
         case .annotation:
-            self = .annotation(target: target, key: try json.decode(String.self, at: "key"))
+            return .annotation(target: target, key: try Self.required(content.key, at: "key", in: json))
         case .replace:
-            self = .replace(target: target)
+            return .replace(target: target)
         case .reference:
-            self = .reference(target: target)
+            return .reference(target: target)
         case .thread:
             let fallback: ThreadReplyFallback =
-                switch try json.decodeIfPresent(Bool.self, at: "is_falling_back") {
+                switch try Self.optional(content.isFallingBack, at: "is_falling_back", in: json) {
                 case .some(true): .fallingBack
                 case .some(false): .notFallingBack(.explicit)
                 case .none: .notFallingBack(.omitted)
                 }
-            self = .thread(root: target, fallback: fallback)
+            return .thread(root: target, fallback: fallback)
         case .unknown(let name):
-            self = .unknown(type: name, target: target)
+            return .unknown(type: name, target: target)
         }
     }
 
     /// The relation's type.
-    package var type: RelationKind {
+    package var type: RelationType {
         switch self {
         case .annotation: .annotation
         case .replace: .replace
@@ -143,6 +128,45 @@ package enum EventRelation: Sendable, Equatable {
             .unknown(_, let target):
             target
         }
+    }
+
+    /// The annotation `key`, which only `m.annotation` carries.
+    var annotationKey: String? {
+        switch self {
+        case .annotation(_, let key): key
+        case .replace, .reference, .thread, .unknown: nil
+        }
+    }
+
+    /// The `is_falling_back` value to write: stated for a thread whose flag was stated, otherwise absent.
+    var fallingBackFlag: Bool? {
+        switch self {
+        case .thread(_, .fallingBack): true
+        case .thread(_, .notFallingBack(.explicit)): false
+        case .thread(_, .notFallingBack(.omitted)), .annotation, .replace, .reference, .unknown: nil
+        }
+    }
+
+    /// A member the relation needs: the content's reading, or the strict decode of `key`, which throws why
+    /// the content reader set it aside.
+    private static func required<Value: JSONDecodable>(
+        _ read: Value?, at key: JSONKey, in json: JSONView
+    ) throws(JSONDecodingError) -> Value {
+        guard let read else {
+            return try json.decode(Value.self, at: key)
+        }
+        return read
+    }
+
+    /// A member the relation may omit: the content's reading, or `nil` when `key` is absent, or the strict
+    /// decode of `key`, which throws why the content reader set a present member aside.
+    private static func optional<Value: JSONDecodable>(
+        _ read: Value?, at key: JSONKey, in json: JSONView
+    ) throws(JSONDecodingError) -> Value? {
+        guard let read else {
+            return try json.decodeIfPresent(Value.self, at: key)
+        }
+        return read
     }
 }
 

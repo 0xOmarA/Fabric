@@ -63,4 +63,69 @@ struct RelationTests {
                 #"{"event_id":"$t","rel_type":"m.replace"}"#, #"{"event_id":"$root","m.in_reply_to":{"event_id":"$q"},"rel_type":"m.thread"}"#,
             ])
     }
+
+    /// The relations index's reading is derived from the content view's: over relations of every kind, valid
+    /// and malformed, an accepted relation has exactly the content view's `rel_type`, `event_id` and reply
+    /// target and encodes the same bytes, and a refused one is refused only for a property its relation needs
+    /// that the content view could not read.
+    @Test(arguments: [
+        #"{"rel_type":"m.annotation","event_id":"$t","key":"k"}"#,
+        #"{"rel_type":"m.annotation","event_id":"$t"}"#,
+        #"{"rel_type":"m.annotation","event_id":"$t","key":5}"#,
+        #"{"rel_type":"m.replace","event_id":"$t","key":"kept","is_falling_back":"x"}"#,
+        #"{"rel_type":"m.reference","event_id":7}"#,
+        #"{"rel_type":"m.thread","event_id":"$root","is_falling_back":"yes"}"#,
+        #"{"rel_type":"m.thread","event_id":"$root","is_falling_back":false,"m.in_reply_to":{"event_id":"$q","org.example":1}}"#,
+        #"{"rel_type":null,"event_id":"$t"}"#,
+        #"{"rel_type":5,"event_id":"$t"}"#,
+        #"{"rel_type":"org.example.relation","event_id":"$t","org.example.key":["a"]}"#,
+        #"{"m.in_reply_to":{"event_id":"$q"}}"#,
+        #"{"m.in_reply_to":"$q"}"#,
+        #"{}"#,
+    ])
+    func indexAndContentViewReadTheSameRelation(_ text: String) throws {
+        // Arrange
+        let json = try JSONFixture.view(text)
+        let contentView = try RelatesToContent(json: json)
+
+        // Act
+        let indexed = Result { () throws(JSONDecodingError) in try RelatesTo(json: json) }
+
+        // Assert
+        switch indexed {
+        case .success(let relatesTo):
+            #expect(relatesTo.content == contentView)
+            #expect(relatesTo.relation?.type == contentView.relationType)
+            #expect(relatesTo.relation?.target == contentView.eventId)
+            #expect(relatesTo.inReplyTo.value == contentView.inReplyTo?.eventId)
+            #expect(try JSONFixture.canonical(relatesTo.jsonValue()) == JSONFixture.canonical(contentView.jsonValue()))
+        case .failure(let error):
+            let key = try #require(error.path.first.flatMap(Self.memberKey))
+            #expect((["rel_type", "event_id", "key", "is_falling_back"] as [JSONKey]).contains(key))
+            #expect(contentView.extensions[key] != nil || json[key] == nil)
+        }
+    }
+
+    /// Members the relation does not use, inside `m.relates_to` and inside `m.in_reply_to`, survive a decode
+    /// and re-encode unchanged.
+    @Test func unusedRelationMembersReencodeVerbatim() throws {
+        // Arrange
+        let text = #"{"rel_type":"m.replace","event_id":"$t","key":"kept","m.in_reply_to":{"event_id":"$q","org.example":[1]}}"#
+
+        // Act
+        let relatesTo = try RelatesTo(json: try JSONFixture.view(text))
+
+        // Assert
+        #expect(relatesTo.relation == .replace(target: try EventId("$t")))
+        #expect(relatesTo.inReplyTo == .present(try EventId("$q")))
+        #expect(try JSONFixture.canonical(relatesTo.jsonValue()) == JSONFixture.canonical(text))
+    }
+
+    /// The key of an object member path component.
+    private static func memberKey(_ component: JSONPathComponent) -> JSONKey? {
+        guard case .key(let key) = component else {
+            return nil
+        }
+        return key
+    }
 }

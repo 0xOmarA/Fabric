@@ -28,4 +28,20 @@ struct ReceiptEntryTests {
         #expect(entries[3].validValue?.thread == .unthreaded)
         #expect(entries[4].validValue == nil)
     }
+
+    /// The flattened entries and `ReceiptContent` name every receipt type of one event alike, including
+    /// `m.fully_read`, which only one of two separate enums used to know.
+    @Test func entriesAndReceiptContentNameTypesAlike() throws {
+        // Arrange
+        let text = #"{"$e1":{"m.read":{"@a:fabric.test":{}},"m.read.private":{"@a:fabric.test":{}},"m.fully_read":{"@a:fabric.test":{}},"org.example.receipt":{"@a:fabric.test":{}}}}"#
+        let content = try EventContentView(try JSONFixture.view(text))
+
+        // Act
+        let entryTypes = ReceiptEntry.entries(of: content).compactMap { $0.validValue?.type }
+        let contentTypes = try ReceiptContent(json: try JSONFixture.view(text)).events.flatMap { $0.receipts.map(\.type) }
+
+        // Assert
+        #expect(entryTypes == [.read, .readPrivate, .fullyRead, .unknown("org.example.receipt")])
+        #expect(entryTypes == contentTypes)
+    }
 }

@@ -9,8 +9,9 @@ package import FabricJSON
 package struct ReceiptEntry: Sendable, Equatable {
     /// The event the receipt points at.
     package let event: EventId
-    /// The receipt type.
-    package let type: ReceiptKind
+    /// The receipt type, read with the same open enum as `ReceiptContent`, so both views of one `m.receipt`
+    /// event name its types alike.
+    package let type: ReceiptType
     /// The user whose receipt it is.
     package let user: UserId
     /// `ts`, the server's timestamp of the receipt.
@@ -32,7 +33,7 @@ package struct ReceiptEntry: Sendable, Equatable {
                 return [.malformed(eventMember.value.raw, Self.violation("receipt.typesNotAnObject", at: [.key(eventMember.key)]))]
             }
             return types.flatMap { typeMember -> [Decoded<ReceiptEntry>] in
-                let type = ReceiptKind(rawValue: typeMember.key.rawValue)
+                let type = ReceiptType(wireValue: typeMember.key.rawValue)
                 guard let users = try? typeMember.value.members() else {
                     return [.malformed(typeMember.value.raw, Self.violation("receipt.usersNotAnObject", at: [.key(eventMember.key), .key(typeMember.key)]))]
                 }
@@ -44,7 +45,7 @@ package struct ReceiptEntry: Sendable, Equatable {
     }
 
     /// One entry from its user member.
-    private static func entry(event: EventId, type: ReceiptKind, userMember: JSONMember) -> Decoded<ReceiptEntry> {
+    private static func entry(event: EventId, type: ReceiptType, userMember: JSONMember) -> Decoded<ReceiptEntry> {
         let raw = userMember.value.raw
         guard let user = try? UserId(userMember.key.rawValue) else {
             return .malformed(raw, violation("receipt.userId", at: [.key(userMember.key)]))
@@ -75,48 +76,6 @@ package struct ReceiptEntry: Sendable, Equatable {
     /// A constraint violation named `rule` at `path`.
     private static func violation(_ rule: String, at path: [JSONPathComponent]) -> JSONDecodingError {
         JSONDecodingError(path: path, failure: .constraint(JSONConstraintViolation(rule: rule)))
-    }
-}
-
-/// A receipt type (spec `receipts.md`). Open: unknown types are kept verbatim.
-package enum ReceiptKind: Sendable, Hashable {
-    /// `m.read`: public read receipt.
-    case read
-    /// `m.read.private`: private read receipt.
-    case readPrivate
-    /// Any other type, verbatim.
-    case unknown(String)
-
-    /// The type named by `rawValue`, compared by bytes.
-    package init(rawValue: String) {
-        self =
-            switch Array(rawValue.utf8) {
-            case Array("m.read".utf8): .read
-            case Array("m.read.private".utf8): .readPrivate
-            default: .unknown(rawValue)
-            }
-    }
-
-    /// The type's wire string.
-    package var rawValue: String {
-        switch self {
-        case .read: "m.read"
-        case .readPrivate: "m.read.private"
-        case .unknown(let value): value
-        }
-    }
-}
-
-/// Receipt types decode from and encode to their string.
-extension ReceiptKind: JSONCodable {
-    /// Decodes a type string.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        self.init(rawValue: try json.string())
-    }
-
-    /// The type string.
-    package func jsonValue() -> JSONValue {
-        .string(rawValue)
     }
 }
 
