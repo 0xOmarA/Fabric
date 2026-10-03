@@ -67,8 +67,9 @@ struct SkeletonMeasurement {
     let footprintBytes: Int64
     /// Dirty plus compressed bytes of the regions of `Skeleton.attributedImages`.
     let attributedDirtyBytes: Int64
-    /// Whether any region of `WebRTC.framework` was mapped, which proves the framework was loaded at all.
-    let mapsWebRTC: Bool
+    /// Whether any region of `WebRTC.framework` was mapped, which proves the framework was loaded at all, so a
+    /// small attributed figure cannot come from a skeleton that never linked WebRTC.
+    let webRTCMapping: WebRTCMapping
 
     /// Reads a `footprint -j … -v -f bytes` report of one process.
     init(report: URL) throws(PlatformCheckError) {
@@ -85,11 +86,20 @@ struct SkeletonMeasurement {
             attributedDirtyBytes = attributed.values.reduce(0) { total, values in
                 total + ((values["dirty"] as? Int64) ?? 0) + ((values["swapped"] as? Int64) ?? 0)
             }
-            mapsWebRTC = categories.keys.contains { $0.contains("/WebRTC.framework/") }
+            webRTCMapping = categories.keys.contains { $0.contains("/WebRTC.framework/") } ? .mapped : .notMapped
         } catch let error as PlatformCheckError {
             throw error
         } catch {
             throw .fileFailed("cannot read the footprint report: \(error)")
         }
     }
+}
+
+/// Whether a measured process had `WebRTC.framework` mapped, an enum rather than a flag (backbone 0.2) so the
+/// footprint check states which case it expects of each skeleton.
+enum WebRTCMapping: Equatable {
+    /// At least one region of `WebRTC.framework` appeared in the footprint report.
+    case mapped
+    /// No region of `WebRTC.framework` appeared in the footprint report.
+    case notMapped
 }

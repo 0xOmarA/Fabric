@@ -28,8 +28,8 @@ extension PlatformChecks {
 
             // Assert
             let bound: Int64 = 3 * 1024 * 1024
-            #expect(linkedMeasurement.mapsWebRTC)
-            #expect(!baselineMeasurement.mapsWebRTC)
+            #expect(linkedMeasurement.webRTCMapping == .mapped)
+            #expect(baselineMeasurement.webRTCMapping == .notMapped)
             #expect(linkedMeasurement.attributedDirtyBytes < bound)
             #expect(linkedMeasurement.footprintBytes - baselineMeasurement.footprintBytes < bound)
         }
