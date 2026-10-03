@@ -35,11 +35,12 @@ package struct MegolmSessionKey: Sendable, CustomReflectable {
         self.bytes = bytes
     }
 
-    /// Decodes the Base64 `session_key` of an `m.room_key` (padded or unpadded), in constant time.
+    /// Decodes the unpadded Base64 `session_key` of an `m.room_key`, in constant time; padded input is
+    /// refused, as vodozemac refuses it.
     package init(base64: String) throws(MegolmError) {
         let decoded: SecretBytes
         do {
-            decoded = try ConstantTime.decodeBase64(base64)
+            decoded = try ConstantTime.decodeBase64(base64, padding: .forbidden)
         } catch {
             throw .malformedSessionKey
         }
@@ -68,12 +69,14 @@ package struct MegolmExportedKey: Sendable, CustomReflectable {
     /// The format version byte.
     static let version: UInt8 = 1
 
-    /// Checks length and version.
+    /// Checks the version and reads the first 165 bytes. Bytes after them are ignored, as vodozemac ignores
+    /// them (checked by `malformedInputsAcceptRejectAgreeWithVodozemac`), so an export another client
+    /// accepts is never refused here; the stored value is exactly the 165 bytes, so nothing extra travels on.
     package init(decoding bytes: SecretBytes) throws(MegolmError) {
-        guard bytes.count == Self.length, bytes.withSecretBytes({ $0.first }) == Self.version else {
+        guard bytes.count >= Self.length, bytes.withSecretBytes({ $0.first }) == Self.version else {
             throw .malformedSessionKey
         }
-        self.bytes = bytes
+        self.bytes = bytes.count == Self.length ? bytes : bytes.withSecretBytes { SecretBytes(Array($0.prefix(Self.length))) }
     }
 
     /// Decodes a Base64 exported key (padded or unpadded), in constant time.

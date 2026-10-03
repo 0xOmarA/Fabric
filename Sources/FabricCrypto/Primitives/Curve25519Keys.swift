@@ -9,12 +9,20 @@ internal import Foundation
 /// refuses it at agreement time (C65). The bytes are kept exactly as received, top bit included, so a key
 /// re-encodes to the spelling its sender used.
 ///
+/// Equality and hashing are on the point, not the spelling: X25519 ignores bit 255 and reduces modulo p,
+/// so two encodings of one u-coordinate are one key. vodozemac compares keys the same way (through
+/// curve25519-dalek's `MontgomeryPoint`), which is why a pre-key message whose one-time or identity key
+/// differs from the published one only in its top bit still matches it there and must match it here.
+///
 /// ```swift
 /// let key = try Curve25519PublicKey(base64: deviceKeys.curve25519)
 /// ```
 package struct Curve25519PublicKey: Sendable, Hashable {
     /// The 32 key bytes; public material, logged only hash-masked.
     package let bytes: [UInt8]
+    /// The canonical encoding of the u-coordinate (bit 255 clear, reduced modulo p), which equality and
+    /// hashing use.
+    private let point: [UInt8]
 
     /// The key length in bytes.
     package static let length = 32
@@ -24,10 +32,12 @@ package struct Curve25519PublicKey: Sendable, Hashable {
         guard bytes.count == Self.length else {
             throw .wrongLength(expected: Self.length, found: bytes.count)
         }
-        guard !SmallOrder.isMontgomery(bytes) else {
+        let point = FieldElement(littleEndian: bytes).canonicalBytes
+        guard !SmallOrder.isMontgomery(canonical: point) else {
             throw .lowOrderPoint
         }
         self.bytes = bytes
+        self.point = point
     }
 
     /// Decodes and validates the Base64 form used in key objects and messages.
@@ -44,9 +54,21 @@ package struct Curve25519PublicKey: Sendable, Hashable {
     /// The unpadded Base64 form.
     package var base64: String { Base64.encode(bytes) }
 
-    /// A key derived from a private key by scalar multiplication, which is never low-order.
+    /// Whether two keys name the same point, whatever their spelling.
+    package static func == (lhs: Curve25519PublicKey, rhs: Curve25519PublicKey) -> Bool {
+        lhs.point == rhs.point
+    }
+
+    /// Hashes the point, consistently with `==`.
+    package func hash(into hasher: inout Hasher) {
+        hasher.combine(point)
+    }
+
+    /// A key derived from a private key by scalar multiplication, which is never low-order and is already
+    /// canonical.
     fileprivate init(derived bytes: [UInt8]) {
         self.bytes = bytes
+        point = bytes
     }
 }
 

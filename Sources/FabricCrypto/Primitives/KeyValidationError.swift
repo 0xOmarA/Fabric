@@ -46,9 +46,9 @@ enum SmallOrder {
     /// p − 1 in little-endian bytes.
     private static let minusOne: [UInt8] = [0xEC] + Array(repeating: 0xFF, count: 30) + [0x7F]
 
-    /// Whether a 32-byte Curve25519 public key names a low-order point.
-    static func isMontgomery(_ encoding: [UInt8]) -> Bool {
-        montgomery.contains(FieldElement(littleEndian: encoding).canonicalBytes)
+    /// Whether a canonical u-coordinate (bit 255 clear, reduced modulo p) is that of a low-order point.
+    static func isMontgomery(canonical point: [UInt8]) -> Bool {
+        montgomery.contains(point)
     }
 
     /// Whether a 32-byte Ed25519 encoding names a small-order point.

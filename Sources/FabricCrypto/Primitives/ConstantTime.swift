@@ -23,10 +23,13 @@ package enum ConstantTime {
         return difference == 0 ? .equal : .different
     }
 
-    /// Decodes Base64 (padded or unpadded) without table lookups indexed by secret data.
-    package static func decodeBase64(_ text: String) throws(KeyValidationError) -> SecretBytes {
+    /// Decodes Base64 (padded, when `padding` allows it, or unpadded) without table lookups indexed by
+    /// secret data.
+    package static func decodeBase64(_ text: String, padding: Base64Padding = .optional) throws(KeyValidationError)
+        -> SecretBytes
+    {
         do {
-            var decoded = try Base64Core.decode(Array(text.utf8))
+            var decoded = try Base64Core.decode(Array(text.utf8), padding: padding)
             defer { decoded.replaceSubrange(decoded.indices, with: repeatElement(0, count: decoded.count)) }
             return SecretBytes(decoded)
         } catch {

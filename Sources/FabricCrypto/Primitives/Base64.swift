@@ -2,7 +2,8 @@
 ///
 /// Decoding is as strict as vodozemac's: only the standard alphabet, padding either absent or complete,
 /// and the unused low bits of the last character zero, so every byte string has exactly one accepted
-/// unpadded spelling. The same branch-free core serves public data here and secret data in
+/// unpadded spelling. Where vodozemac refuses padding altogether (signed Megolm session keys), callers
+/// pass `.forbidden`. The same branch-free core serves public data here and secret data in
 /// `ConstantTime.decodeBase64`, so there is one decoder to get right.
 ///
 /// ```swift
@@ -15,10 +16,18 @@ package enum Base64 {
         String(decoding: Base64Core.encode(bytes), as: UTF8.self)
     }
 
-    /// The bytes `text` encodes.
-    package static func decode(_ text: String) throws(Base64Error) -> [UInt8] {
-        try Base64Core.decode(Array(text.utf8))
+    /// The bytes `text` encodes; `padding` says whether trailing `=` may complete the last group.
+    package static func decode(_ text: String, padding: Base64Padding = .optional) throws(Base64Error) -> [UInt8] {
+        try Base64Core.decode(Array(text.utf8), padding: padding)
     }
+}
+
+/// Whether a decoder accepts `=` padding.
+package enum Base64Padding: Sendable, Equatable {
+    /// Padded and unpadded input are both accepted.
+    case optional
+    /// Only unpadded input is accepted.
+    case forbidden
 }
 
 /// The branch-free Base64 transform shared by `Base64` and `ConstantTime`.
@@ -41,9 +50,9 @@ enum Base64Core {
         }
     }
 
-    /// The bytes encoded by the ASCII characters `text`, padded or unpadded.
-    static func decode(_ text: [UInt8]) throws(Base64Error) -> [UInt8] {
-        let symbols = try unpadded(text)
+    /// The bytes encoded by the ASCII characters `text`, padded (when `padding` allows it) or unpadded.
+    static func decode(_ text: [UInt8], padding policy: Base64Padding) throws(Base64Error) -> [UInt8] {
+        let symbols = try unpadded(text, policy: policy)
         guard symbols.count % 4 != 1 else {
             throw .invalidLength
         }
@@ -64,11 +73,15 @@ enum Base64Core {
         return decoded
     }
 
-    /// `text` without its padding, after checking that padding, if present, completes the last group.
-    private static func unpadded(_ text: [UInt8]) throws(Base64Error) -> ArraySlice<UInt8> {
+    /// `text` without its padding, after checking that padding, if present and allowed, completes the last
+    /// group.
+    private static func unpadded(_ text: [UInt8], policy: Base64Padding) throws(Base64Error) -> ArraySlice<UInt8> {
         let padding = text.reversed().prefix { $0 == UInt8(ascii: "=") }.count
         guard padding > 0 else {
             return text[...]
+        }
+        guard policy == .optional else {
+            throw .invalidPadding
         }
         let symbols = text.dropLast(padding)
         guard text.count % 4 == 0, padding <= 2, (symbols.count + padding) % 4 == 0, symbols.count % 4 != 1 else {
