@@ -26,7 +26,7 @@ struct DataMigrationTests {
         let roomList = try await RepositoryReader(readers: readers, area: .roomList, migrations: catalog).read { _ in 0 }
 
         // Assert
-        #expect(search.migration == .inProgress(MigrationFraction(processed: 500, total: 1_200)))
+        #expect(search.migration == .inProgress(try MigrationFraction(processed: 500, total: 1_200)))
         #expect(roomList.migration == .complete)
     }
 
@@ -93,6 +93,30 @@ struct DataMigrationTests {
         #expect(DataMigrationJob<EventDigestBackfill>.name == JobName("migration.eventDigest"))
         #expect(DataMigrationJob<EventDigestBackfill>.drainPolicy == .anyOwner)
         #expect(DataMigrationJob<EventDigestBackfill>.priority == .urgent)
+    }
+
+    /// Counts below zero are refused when a fraction is made, naming the count that was negative, while zero
+    /// counts are a valid fraction that reads as done.
+    @Test func negativeCountsAreRefusedAndZeroEstimateReadsAsDone() throws {
+        // Arrange
+        let processed: Int64 = -1
+        let total: Int64 = -7
+
+        // Act
+        let negativeProcessed = #expect(throws: MigrationFractionError.self) {
+            try MigrationFraction(processed: processed, total: 10)
+        }
+        let negativeTotal = #expect(throws: MigrationFractionError.self) {
+            try MigrationFraction(processed: 0, total: total)
+        }
+        let empty = try MigrationFraction(processed: 0, total: 0)
+
+        // Assert
+        #expect(negativeProcessed == .negativeProcessed(-1))
+        #expect(negativeTotal == .negativeTotal(-7))
+        #expect(empty.processed == 0)
+        #expect(empty.total == 0)
+        #expect(empty.fraction == 1)
     }
 
     /// A store of DC's modules with the digest module at version 2 pending, holding `events` events.

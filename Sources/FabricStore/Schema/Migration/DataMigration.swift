@@ -118,8 +118,15 @@ package struct MigrationFraction: Sendable, Hashable {
     /// The estimate; processing may exceed it when items were added after the job started.
     package let total: Int64
 
-    /// A fraction from its counts, as `migration_job` stores them (both non-negative).
-    package init(processed: Int64, total: Int64) {
+    /// A fraction from its counts, as `migration_job` stores them; a negative count is refused, so every
+    /// fraction holds two non-negative counts and `fraction` stays within 0 to 1.
+    package init(processed: Int64, total: Int64) throws(MigrationFractionError) {
+        guard processed >= 0 else {
+            throw .negativeProcessed(processed)
+        }
+        guard total >= 0 else {
+            throw .negativeTotal(total)
+        }
         self.processed = processed
         self.total = total
     }
@@ -200,4 +207,12 @@ package enum DataMigrationRegistration: Sendable {
 package enum DataMigrationCatalogError: Error, Sendable, Equatable {
     /// Two migrations share an identifier.
     case duplicateJob(DataMigrationJobID)
+}
+
+/// Why counts were refused as a `MigrationFraction`.
+package enum MigrationFractionError: Error, Sendable, Equatable {
+    /// The processed count is below zero.
+    case negativeProcessed(Int64)
+    /// The estimate is below zero.
+    case negativeTotal(Int64)
 }

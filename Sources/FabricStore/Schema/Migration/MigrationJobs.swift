@@ -201,14 +201,15 @@ extension MigrationJobProgress: SQLRowDecodable {
     package init(row: borrowing RowCursor) throws(StoreFailure) {
         let processed = try row.int64(2)
         let total = try row.int64(3)
-        guard processed >= 0 else {
-            throw row.failure(2, .outOfRange)
-        }
-        guard total >= 0 else {
-            throw row.failure(3, .outOfRange)
+        do throws(MigrationFractionError) {
+            fraction = try MigrationFraction(processed: processed, total: total)
+        } catch {
+            switch error {
+            case .negativeProcessed: throw row.failure(2, .outOfRange)
+            case .negativeTotal: throw row.failure(3, .outOfRange)
+            }
         }
         job = DataMigrationJobID(try row.text(0))
         cursor = MigrationCursor(bytes: try row.blob(1))
-        fraction = MigrationFraction(processed: processed, total: total)
     }
 }

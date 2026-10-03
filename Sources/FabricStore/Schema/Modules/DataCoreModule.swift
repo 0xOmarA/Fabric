@@ -3,7 +3,9 @@
 ///
 /// DC 3.1 lists these tables under module `core`. They live in a module of their own, `datacore`, registered
 /// right after `core`, because `CoreModule` is FabricStore's engine module of backbone 3.2 and versions
-/// independently of DC's tables (a BB 10.5 change record). The tables and columns are exactly DC 3.1's.
+/// independently of DC's tables. This departs from DC 3.1 and from backbone 3.2's `schema_module` list, so it
+/// goes through backbone 10.5 as a change to be recorded in backbone 10.6. The tables and columns are exactly
+/// DC 3.1's.
 ///
 /// Every other DC, EI and PN table refers to `room_nid`, `user_nid` and `event_nid` integers instead of
 /// repeating identifier text (backbone 8.5, DC 2.5); `Interning.swift` is the only writer of the three

@@ -76,12 +76,12 @@ struct MigrationResumeTests {
         for point in killPoints {
             let child = try await SyncChild.run(
                 .drainDigest, root: interrupted.rootURL, crashRule: "migration.inDataChunk(\(point))=terminate")
-            kills.append(DigestKill(killed: child.wasKilled, processed: try await Self.processed(interrupted)))
+            kills.append(DigestKill(killed: child.wasKilled, progress: try await Self.progress(interrupted)))
         }
         let resumed = try await Self.migrateAndDrain(interrupted)
 
         // Assert
-        #expect(kills == killPoints.map { DigestKill(killed: true, processed: $0) })
+        #expect(kills == killPoints.map { DigestKill(killed: true, progress: .running(processed: $0)) })
         #expect(expected.rows.count == 12_000)
         #expect(resumed.rows == expected.rows)
         #expect(expected.job == .complete)
@@ -127,15 +127,16 @@ struct MigrationResumeTests {
         }.value
     }
 
-    /// The digest job's processed count, or -1 when its row is gone.
-    private static func processed(_ fixture: SchemaFixture) async throws -> Int64 {
+    /// How far the digest job's row says it has come; the cursor is left out because the kill points name
+    /// counts, not cursors.
+    private static func progress(_ fixture: SchemaFixture) async throws -> DigestProgress {
         let lookup = try await fixture.readers().read { txn throws(StoreFailure) in
             try txn.migrationJob(EventDigestBackfill.id)
         }.value
-        guard case .running(let progress) = lookup else {
-            return -1
+        return switch lookup {
+        case .running(let job): .running(processed: job.fraction.processed)
+        case .complete: .complete
         }
-        return progress.fraction.processed
     }
 }
 
@@ -161,6 +162,14 @@ struct DigestResult: Sendable {
 struct DigestKill: Sendable, Equatable {
     /// Whether the crash point killed the process.
     let killed: Bool
-    /// The job's processed count afterwards.
-    let processed: Int64
+    /// The job's progress afterwards.
+    let progress: DigestProgress
+}
+
+/// The digest job's progress as one killed owner left it.
+enum DigestProgress: Sendable, Equatable {
+    /// The job's row exists with this processed count.
+    case running(processed: Int64)
+    /// The job's row is gone: the job finished.
+    case complete
 }
