@@ -1,0 +1,71 @@
+package import FabricCore
+
+/// Synchronous lookup of the names pills show, answered from DC's member and room store without network
+/// (`MentionNames`, ES 1.7.4).
+///
+/// FabricRichText sits below the stores, so the lookup is a protocol the caller implements over its read
+/// model; a missing name falls back to the pill's link text.
+package protocol MentionNameLookup: Sendable {
+    /// The display name of a mentioned user or room.
+    func name(for target: MentionTarget) -> MentionName
+}
+
+/// What a name lookup knows about a mention.
+package enum MentionName: Sendable, Hashable {
+    /// The display name, plain text (a name that looks like a pill or HTML is shown literally, RENDER-11).
+    case known(UserText)
+    /// No name is known; the pill shows its link text.
+    case unknown
+}
+
+/// A lookup that knows no names: every pill shows its link text. For surfaces without a member store, and for
+/// tests.
+package struct NoMentionNames: MentionNameLookup {
+    /// A lookup without names.
+    package init() {}
+
+    /// Always `.unknown`.
+    package func name(for target: MentionTarget) -> MentionName {
+        .unknown
+    }
+}
+
+/// The localised words some projections insert, supplied by the caller from FabricStrings (which sits at the
+/// same layer, so it cannot be imported here).
+package struct ProjectionVocabulary: Sendable, Hashable {
+    /// Replaces a spoiler's content in notifications and previews, such as "spoiler".
+    package let spoiler: String
+    /// Announces a hidden spoiler to accessibility, such as "spoiler, hidden".
+    package let hiddenSpoiler: String
+    /// Announces a quote, such as "quote".
+    package let quote: String
+    /// Announces a code block, such as "code block".
+    package let codeBlock: String
+    /// Announces a list item, such as "list item".
+    package let listItem: String
+
+    /// A vocabulary.
+    package init(spoiler: String, hiddenSpoiler: String, quote: String, codeBlock: String, listItem: String) {
+        self.spoiler = spoiler
+        self.hiddenSpoiler = hiddenSpoiler
+        self.quote = quote
+        self.codeBlock = codeBlock
+        self.listItem = listItem
+    }
+}
+
+/// Which surface a plain projection is for, carrying the words the surface inserts (ES 1.7.5).
+package enum ProjectionPurpose: Sendable, Hashable {
+    /// One line of at most `PlainProjection.notificationLimit` grapheme clusters; mentions as display names,
+    /// spoilers as the vocabulary's word, images as their alt text.
+    case notification(ProjectionVocabulary)
+    /// The first two lines joined, at most `PlainProjection.previewLimit` grapheme clusters.
+    case preview(ProjectionVocabulary)
+    /// Full text with structure words (quote, code block, list item) and spoilers announced as hidden.
+    case accessibility(ProjectionVocabulary)
+    /// Full text including spoiler text and code; mentions as name and ID.
+    case searchIndex
+    /// Full text with block structure: quotes prefixed `> `, list items `- ` or `1. `, fenced code blocks;
+    /// the `body` of outgoing messages.
+    case export
+}

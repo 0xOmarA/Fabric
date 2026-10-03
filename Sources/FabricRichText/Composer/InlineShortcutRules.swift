@@ -1,0 +1,156 @@
+/// The matching of one inline shortcut at the caret, over the UTF-16 units of the paragraph.
+///
+/// The search for an opening delimiter looks back at most `window` units from the caret, so a keystroke costs
+/// a bounded amount of work however long the paragraph is (ES-B5), and a 100 KB paragraph of delimiters cannot
+/// make the composer quadratic (C98).
+struct InlineShortcutRules {
+    /// How far back the opening delimiter is searched, in UTF-16 units.
+    static let window = 512
+
+    /// The paragraph's UTF-16 units.
+    private let units: [UInt16]
+    /// The offset just after the typed character.
+    private let caret: Int
+    /// The first offset the search looks at.
+    private let floor: Int
+    /// Ranges no delimiter may touch: the caller's pills and code spans, and the URLs and identifiers found in
+    /// the window.
+    private let opaque: [Range<Int>]
+
+    /// Rules for the character typed before `caret` in `paragraph`.
+    init(paragraph: String, caret: Int, opaque: [Range<Int>]) {
+        let units = Array(paragraph.utf16)
+        let clampedCaret = min(max(caret, 0), units.count)
+        let floor = max(0, clampedCaret - Self.window)
+        self.units = units
+        self.caret = clampedCaret
+        self.floor = floor
+        let windowText = String(decoding: units[floor..<min(units.count, clampedCaret + 1)], as: UTF16.self)
+        let scanned = LinkScanner.matches(in: windowText).map { match in
+            let start = windowText.utf16.distance(from: windowText.startIndex, to: match.range.lowerBound)
+            let end = windowText.utf16.distance(from: windowText.startIndex, to: match.range.upperBound)
+            return (floor + start)..<(floor + end)
+        }
+        self.opaque = opaque + scanned
+    }
+
+    /// The shortcut the typed character completes, if any.
+    func match() -> InlineShortcutResult {
+        guard caret > 0 else {
+            return .literal
+        }
+        let typed = units[caret - 1]
+        let previous = caret >= 2 ? units[caret - 2] : nil
+        let shortcut: InlineShortcut? =
+            switch typed {
+            case UInt16(UInt8(ascii: "*")):
+                previous == UInt16(UInt8(ascii: "*")) ? delimited(length: 2, style: .bold) : delimited(length: 1, style: .italic)
+            case UInt16(UInt8(ascii: "_")):
+                previous == UInt16(UInt8(ascii: "_")) ? nil : delimited(length: 1, style: .italic)
+            case UInt16(UInt8(ascii: "~")):
+                previous == UInt16(UInt8(ascii: "~")) ? delimited(length: 2, style: .strikethrough) : nil
+            case UInt16(UInt8(ascii: "`")):
+                delimited(length: 1, style: .code)
+            case UInt16(UInt8(ascii: ")")):
+                link()
+            default:
+                nil
+            }
+        return shortcut.map(InlineShortcutResult.format) ?? .literal
+    }
+
+    /// `dd x dd` or `d x d` where `d` is the typed character: the closing delimiter ends at the caret, the
+    /// nearest valid opening wins, and both sit at word boundaries.
+    private func delimited(length: Int, style: InlineStyle) -> InlineShortcut? {
+        let delimiter = units[caret - 1]
+        let closing = (caret - length)..<caret
+        guard closing.lowerBound > floor, isClear(closing), units[closing].allSatisfy({ $0 == delimiter }),
+            !isSpace(closing.lowerBound - 1), unit(at: closing.lowerBound - 1) != delimiter,
+            !isWord(caret), unit(at: caret) != delimiter
+        else {
+            return nil
+        }
+        var start = closing.lowerBound - length - 1
+        while start >= floor {
+            let opening = start..<(start + length)
+            if units[opening].allSatisfy({ $0 == delimiter }), isClear(opening), !isSpace(opening.upperBound),
+                unit(at: opening.upperBound) != delimiter, !isWord(start - 1), unit(at: start - 1) != delimiter,
+                style != .code || !units[opening.upperBound..<closing.lowerBound].contains(delimiter)
+            {
+                return InlineShortcut(
+                    opening: opening, closing: closing, content: opening.upperBound..<closing.lowerBound,
+                    format: .style(style))
+            }
+            start -= 1
+        }
+        return nil
+    }
+
+    /// `[text](url)` closed by the typed `)`, for a URL with an allowlisted scheme.
+    private func link() -> InlineShortcut? {
+        let closeParen = caret - 1
+        guard !isWord(caret), isClear(closeParen..<caret) else {
+            return nil
+        }
+        var cursor = closeParen - 1
+        while cursor > floor, units[cursor] != UInt16(UInt8(ascii: "(")), !isSpace(cursor) {
+            cursor -= 1
+        }
+        let openParen = cursor
+        guard openParen > floor, units[openParen] == UInt16(UInt8(ascii: "(")), units[openParen - 1] == UInt16(UInt8(ascii: "]")),
+            openParen + 1 < closeParen,
+            let url = try? LinkURL(String(decoding: units[(openParen + 1)..<closeParen], as: UTF16.self))
+        else {
+            return nil
+        }
+        let closeBracket = openParen - 1
+        guard let openBracket = units[floor..<closeBracket].lastIndex(where: { $0 == UInt16(UInt8(ascii: "[")) || $0 == UInt16(UInt8(ascii: "]")) }),
+            units[openBracket] == UInt16(UInt8(ascii: "[")), openBracket + 1 < closeBracket, isClear(openBracket..<(openBracket + 1)),
+            isClear(closeBracket..<(openParen + 1))
+        else {
+            return nil
+        }
+        return InlineShortcut(
+            opening: openBracket..<(openBracket + 1), closing: closeBracket..<caret,
+            content: (openBracket + 1)..<closeBracket, format: .link(url))
+    }
+
+    /// The unit at `offset`, or `nil` outside the paragraph.
+    private func unit(at offset: Int) -> UInt16? {
+        offset >= 0 && offset < units.count ? units[offset] : nil
+    }
+
+    /// Whether `range` overlaps no opaque range.
+    private func isClear(_ range: Range<Int>) -> Bool {
+        !opaque.contains { $0.overlaps(range) }
+    }
+
+    /// Whether the unit at `offset` is whitespace; outside the paragraph it is not.
+    private func isSpace(_ offset: Int) -> Bool {
+        guard let unit = unit(at: offset) else {
+            return false
+        }
+        return unit < 0x80 ? HTMLBytes.isWhitespace(UInt8(unit)) : Self.unicodeSpaces.contains(unit)
+    }
+
+    /// Whether the unit at `offset` belongs to a word (a letter or digit); outside the paragraph it does not.
+    /// Surrogates count as word characters, which keeps a delimiter next to an emoji or a rare letter literal.
+    private func isWord(_ offset: Int) -> Bool {
+        guard let unit = unit(at: offset) else {
+            return false
+        }
+        guard unit >= 0x80 else {
+            return HTMLBytes.isASCIIAlphanumeric(UInt8(unit))
+        }
+        guard let scalar = Unicode.Scalar(unit) else {
+            return true
+        }
+        return ScalarClass.isWord(scalar)
+    }
+
+    /// The non-ASCII whitespace of the BMP.
+    private static let unicodeSpaces: Set<UInt16> = [
+        0x85, 0xA0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A,
+        0x2028, 0x2029, 0x202F, 0x205F, 0x3000,
+    ]
+}

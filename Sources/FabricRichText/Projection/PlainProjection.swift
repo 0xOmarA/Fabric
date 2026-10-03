@@ -1,0 +1,203 @@
+package import FabricCore
+
+/// Plain text of a document for notifications, previews, accessibility, the search index and export (ES 1.7.5).
+///
+/// Every surface reads the same lines, rendered once from the document; purposes differ only by what the
+/// table of ES 1.7.5 says: the words they insert for spoilers and structure, the markers export writes, and
+/// the length rules of the one-line surfaces (RENDER-06). Truncation counts grapheme clusters, never bytes
+/// or UTF-16 units (RENDER-08).
+///
+/// ```swift
+/// let body = PlainProjection.text(of: document, for: .notification(vocabulary), names: memberNames)
+/// ```
+package enum PlainProjection {
+    /// The most grapheme clusters a notification body holds.
+    package static let notificationLimit = 240
+    /// The most grapheme clusters a preview holds.
+    package static let previewLimit = 200
+
+    /// The text of `document` for `purpose`, naming pills through `names`.
+    package static func text(
+        of document: RichDocument, for purpose: ProjectionPurpose, names: some MentionNameLookup
+    ) -> UserText {
+        let renderer = LineRenderer(purpose: purpose, names: names)
+        let lines = renderer.lines(of: document.blocks)
+        let text: String =
+            switch purpose {
+            case .notification:
+                GraphemeTruncation.truncate(oneLine(lines), to: notificationLimit)
+            case .preview:
+                GraphemeTruncation.truncate(oneLine(Array(nonEmpty(lines).prefix(2))), to: previewLimit)
+            case .accessibility, .searchIndex, .export:
+                lines.joined(separator: "\n")
+            }
+        return UserText(text)
+    }
+
+    /// The non-empty lines, each trimmed, joined by single spaces.
+    static func oneLine(_ lines: [String]) -> String {
+        nonEmpty(lines).joined(separator: " ")
+    }
+
+    /// The lines with their surrounding whitespace removed, empty ones dropped.
+    static func nonEmpty(_ lines: [String]) -> [String] {
+        lines.map { line in
+            String(line.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
+        }.filter { !$0.isEmpty }
+    }
+}
+
+/// Renders blocks into lines for one purpose.
+private struct LineRenderer<Names: MentionNameLookup> {
+    /// The purpose.
+    let purpose: ProjectionPurpose
+    /// The name lookup.
+    let names: Names
+
+    /// The lines of `blocks`; export separates blocks with a blank line.
+    func lines(of blocks: [RichBlock]) -> [String] {
+        blocks.enumerated().flatMap { index, block -> [String] in
+            let separator: [String] = index > 0 && purpose == .export ? [""] : []
+            return separator + lines(of: block)
+        }
+    }
+
+    /// The lines of one block.
+    private func lines(of block: RichBlock) -> [String] {
+        switch block {
+        case .paragraph(let content), .heading(_, let content):
+            return split(text(of: content))
+        case .quote(let blocks):
+            let inner = lines(of: blocks)
+            return switch purpose {
+            case .export: inner.map { $0.isEmpty ? ">" : "> " + $0 }
+            case .accessibility(let words): [words.quote] + inner
+            case .notification, .preview, .searchIndex: inner
+            }
+        case .codeBlock(let language, let code):
+            let codeLines = split(code.revealForDisplay())
+            return switch purpose {
+            case .export: ["```" + Self.fenceLabel(language)] + codeLines + ["```"]
+            case .accessibility(let words): [words.codeBlock] + codeLines
+            case .notification, .preview, .searchIndex: codeLines
+            }
+        case .list(let style, let items):
+            return items.enumerated().flatMap { offset, item in listItem(item, style: style, offset: offset) }
+        case .table(let table):
+            let caption: [String] =
+                switch table.caption {
+                case .absent: []
+                case .present(let content): split(text(of: content))
+                }
+            return caption + (table.header + table.body).map { row in
+                row.cells.map { PlainProjection.oneLine(lines(of: $0.content)) }.joined(separator: "\t")
+            }
+        case .details(let summary, let body):
+            return split(text(of: summary)) + lines(of: body)
+        case .rule:
+            return purpose == .export ? ["---"] : []
+        case .maths(let source, _):
+            return split(source.revealForDisplay())
+        }
+    }
+
+    /// The lines of one list item.
+    private func listItem(_ item: [RichBlock], style: ListStyle, offset: Int) -> [String] {
+        let inner = lines(of: item)
+        switch purpose {
+        case .export:
+            let marker =
+                switch style {
+                case .bulleted: "- "
+                case .numbered(let start): "\(start.number(at: offset)). "
+                }
+            let indent = String(repeating: " ", count: marker.count)
+            return inner.enumerated().map { index, line in
+                index == 0 ? marker + line : line.isEmpty ? line : indent + line
+            }.ifEmpty([String(marker.dropLast())])
+        case .accessibility(let words):
+            return [words.listItem] + inner
+        case .notification, .preview, .searchIndex:
+            return inner
+        }
+    }
+
+    /// The text of inline content.
+    private func text(of inlines: [RichInline]) -> String {
+        inlines.map(text(of:)).joined()
+    }
+
+    /// The text of one inline.
+    private func text(of inline: RichInline) -> String {
+        switch inline {
+        case .text(let text):
+            return text.revealForDisplay()
+        case .styled(_, let children), .colored(_, let children):
+            return text(of: children)
+        case .link(let target, let children):
+            let visible = text(of: children)
+            guard purpose == .export, target.disclosure == .destinationDiffers || LinkScanner.wholeTextLink(visible) == nil
+            else {
+                return visible
+            }
+            return visible.isEmpty ? target.url.rawValue : "\(visible) (\(target.url.rawValue))"
+        case .mention(let target, let children):
+            return mention(target, visible: text(of: children))
+        case .spoiler(_, let children):
+            return switch purpose {
+            case .notification(let words), .preview(let words): words.spoiler
+            case .accessibility(let words): words.hiddenSpoiler
+            case .searchIndex, .export: text(of: children)
+            }
+        case .inlineImage(_, let alt, _):
+            return alt.revealForDisplay()
+        case .maths(let source, _):
+            return source.revealForDisplay()
+        case .lineBreak:
+            return "\n"
+        }
+    }
+
+    /// A pill as text: the display name when known, else its link text, else its identifier; the search
+    /// index adds the identifier after a known name.
+    private func mention(_ target: MentionTarget, visible: String) -> String {
+        let identifier = Self.identifier(of: target)
+        let fallback = visible.isEmpty ? identifier : visible
+        guard case .known(let name) = names.name(for: target) else {
+            return purpose == .searchIndex && fallback != identifier ? "\(fallback) \(identifier)" : fallback
+        }
+        let displayName = name.revealForDisplay()
+        return purpose == .searchIndex ? "\(displayName) \(identifier)" : displayName
+    }
+
+    /// The identifier text of a mention target.
+    private static func identifier(of target: MentionTarget) -> String {
+        switch target {
+        case .user(let user): user.rawValue
+        case .room(let room, _): room.rawValue
+        case .event(let room, let event, _): "\(room.rawValue)/\(event.rawValue)"
+        case .roomNotification: MentionTarget.roomNotificationText
+        }
+    }
+
+    /// The language after the opening fence of an exported code block.
+    private static func fenceLabel(_ language: CodeLanguage) -> String {
+        switch language {
+        case .unspecified: ""
+        case .named(let name): name.rawValue
+        }
+    }
+
+    /// `text` split at newlines.
+    private func split(_ text: String) -> [String] {
+        text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    }
+}
+
+/// A fallback for empty collections.
+extension Array {
+    /// The array, or `fallback` when it is empty.
+    fileprivate func ifEmpty(_ fallback: [Element]) -> [Element] {
+        isEmpty ? fallback : self
+    }
+}
