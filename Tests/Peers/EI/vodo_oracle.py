@@ -21,10 +21,16 @@ rules, from exactly the state Fabric holds.
 Commands: account_new, account_from_secrets, session_outbound, session_inbound, session_encrypt,
 session_decrypt, session_from_state, session_state, session_id, group_new, group_encrypt, group_session_key,
 inbound_group_new, inbound_group_import, inbound_group_decrypt, inbound_group_export, ed25519_verify,
-ed25519_parse, curve25519_parse, many, shutdown.
+ed25519_parse, curve25519_parse, sas_new, sas_establish, sas_codes, sas_mac, sas_verify_mac, sas_commitment,
+pk_decryption_new, pk_encrypt, pk_decrypt, many, shutdown.
+
+The SAS commands take the flow's parties and build the HKDF info strings themselves from the spec text
+("SAS HKDF calculation", "MAC calculation"), so a test checks Fabric's composition of the info strings as
+well as vodozemac's bytes and MACs.
 """
 
 import base64
+import hashlib
 import json
 import logging
 import sys
@@ -357,6 +363,95 @@ class Oracle:
         except Exception as error:  # every vodozemac refusal is a reported decision
             return rejection(error)
         return {"accepted": True}
+
+    # SAS
+
+    def cmd_sas_new(self, args):
+        sas = v.Sas()
+        return {"sas": self.keep(sas), "public_key": sas.public_key.to_base64()}
+
+    def cmd_sas_establish(self, args):
+        try:
+            established = self.get(args["sas"]).diffie_hellman(v.Curve25519PublicKey.from_base64(args["their_key"]))
+        except Exception as error:  # every vodozemac refusal is a reported decision
+            return rejection(error)
+        return {"accepted": True, "established": self.keep(established)}
+
+    @staticmethod
+    def sas_info(args):
+        starter, accepter, flow = args["starter"], args["accepter"], args["flow_id"]
+        if args["agreement"] == "curve25519-hkdf-sha256":
+            parts = ["MATRIX_KEY_VERIFICATION_SAS|", starter["user"], "|", starter["device"], "|", starter["key"], "|",
+                     accepter["user"], "|", accepter["device"], "|", accepter["key"], "|", flow]
+        elif args["agreement"] == "curve25519":
+            parts = ["MATRIX_KEY_VERIFICATION_SAS", starter["user"], starter["device"], accepter["user"],
+                     accepter["device"], flow]
+        else:
+            raise ValueError(f"unknown agreement {args['agreement']}")
+        return "".join(parts)
+
+    def cmd_sas_codes(self, args):
+        codes = self.get(args["established"]).bytes(self.sas_info(args))
+        return {"emoji": list(codes.emoji_indices), "decimals": list(codes.decimals)}
+
+    @staticmethod
+    def mac_info_and_input(args):
+        info = "MATRIX_KEY_VERIFICATION_MAC" + args["sender_user"] + args["sender_device"] + args["receiver_user"] \
+            + args["receiver_device"] + args["flow_id"]
+        if "key_ids" in args:
+            return info + "KEY_IDS", ",".join(sorted(args["key_ids"]))
+        return info + args["key_id"], args["key"]
+
+    def cmd_sas_mac(self, args):
+        established = self.get(args["established"])
+        info, text = self.mac_info_and_input(args)
+        if args["method"] == "hkdf-hmac-sha256.v2":
+            return {"mac": established.calculate_mac(text, info)}
+        if args["method"] == "hkdf-hmac-sha256":
+            return {"mac": established.calculate_mac_invalid_base64(text, info)}
+        raise ValueError(f"unknown method {args['method']}")
+
+    def cmd_sas_verify_mac(self, args):
+        info, text = self.mac_info_and_input(args)
+        try:
+            self.get(args["established"]).verify_mac(text, info, args["tag"])
+        except Exception as error:  # every vodozemac refusal is a reported decision
+            return rejection(error)
+        return {"accepted": True}
+
+    def cmd_sas_commitment(self, args):
+        canonical = json.dumps(args["start_content"], ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        digest = hashlib.sha256((args["public_key"] + canonical).encode("utf-8")).digest()
+        return {"commitment": b64(digest)}
+
+    # Backup (PkEncryption, PkDecryption)
+
+    def cmd_pk_decryption_new(self, args):
+        if "secret" in args:
+            decryption = v.PkDecryption.from_key(v.Curve25519SecretKey.from_bytes(unb64(args["secret"])))
+        else:
+            decryption = v.PkDecryption()
+        return {
+            "decryption": self.keep(decryption),
+            "public_key": decryption.public_key.to_base64(),
+            "secret": b64(decryption.key.to_bytes()),
+        }
+
+    def cmd_pk_encrypt(self, args):
+        recipient = v.Curve25519PublicKey.from_base64(args["public_key"])
+        message = v.PkEncryption.from_key(recipient).encrypt(unb64(args["plaintext"]))
+        ephemeral = message.ephemeral_key
+        if not isinstance(ephemeral, bytes):
+            ephemeral = ephemeral.to_bytes()
+        return {"ciphertext": b64(message.ciphertext), "mac": b64(message.mac), "ephemeral": b64(ephemeral)}
+
+    def cmd_pk_decrypt(self, args):
+        try:
+            message = v.Message.from_base64(args["ciphertext"], args["mac"], args["ephemeral"])
+            plaintext = self.get(args["decryption"]).decrypt(message)
+        except Exception as error:  # every vodozemac refusal is a reported decision
+            return rejection(error)
+        return {"accepted": True, "plaintext": b64(plaintext)}
 
     def cmd_many(self, args):
         return {"results": [self.call(args["cmd"], item) for item in args["items"]]}
