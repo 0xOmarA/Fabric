@@ -164,4 +164,28 @@ struct HarnessSupportTests {
         #expect(port == 54235)
         #expect(none == nil)
     }
+
+    /// A forever-long duration saturates instead of trapping, and ordinary ones convert exactly.
+    @Test func wholeMillisecondsSaturatesForDurationsBeyondTheRangeAndConvertsOthersExactly() {
+        // Arrange
+        let forever = Duration.seconds(Int64.max)
+        let backwardsForever = Duration.seconds(Int64.min)
+        let fits = Duration(secondsComponent: Int64.max / 1000, attosecondsComponent: 806_000_000_000_000_000)
+        let overflowsOnTheFraction = Duration(
+            secondsComponent: Int64.max / 1000, attosecondsComponent: 808_000_000_000_000_000)
+
+        // Act
+        let saturatedUp = forever.wholeMilliseconds
+        let saturatedDown = backwardsForever.wholeMilliseconds
+        let exactAtTheEdge = fits.wholeMilliseconds
+        let saturatedOnTheFraction = overflowsOnTheFraction.wholeMilliseconds
+
+        // Assert
+        #expect(saturatedUp == Int.max)
+        #expect(saturatedDown == Int.min)
+        #expect(exactAtTheEdge == Int.max - 1)
+        #expect(saturatedOnTheFraction == Int.max)
+        #expect(Duration.milliseconds(1500).wholeMilliseconds == 1500)
+        #expect(Duration.milliseconds(-2500).wholeMilliseconds == -2500)
+    }
 }

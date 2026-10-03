@@ -155,9 +155,11 @@ package actor TuwunelInstance {
         lifecycle = .stopped
         await TuwunelLauncher.terminate(process)
         await slot.release()
-        let keep = retaining == .keep || HarnessEnvironment.keepsRunDirectories
-        if !keep {
+        switch (retaining, HarnessEnvironment.runDirectoryRetention) {
+        case (.discard, .discard):
             try? FileManager.default.removeItem(at: directory)
+        case (.keep, _), (_, .keep):
+            break
         }
     }
 

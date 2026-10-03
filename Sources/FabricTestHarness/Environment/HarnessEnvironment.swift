@@ -57,9 +57,10 @@ package struct HarnessEnvironment: Sendable, Equatable {
         maximumServers = variables["FABRIC_MAX_SERVERS"].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? Self.defaultMaximumServers
     }
 
-    /// Whether `FABRIC_KEEP_RUN_DIRS=1` asks to keep instance folders after their tests.
-    package static var keepsRunDirectories: Bool {
-        ProcessInfo.processInfo.environment["FABRIC_KEEP_RUN_DIRS"] == "1"
+    /// What `FABRIC_KEEP_RUN_DIRS` asks for: `.keep` when it is `1`, so instance folders stay after their tests,
+    /// otherwise `.discard`.
+    package static var runDirectoryRetention: DirectoryRetention {
+        ProcessInfo.processInfo.environment["FABRIC_KEEP_RUN_DIRS"] == "1" ? .keep : .discard
     }
 
     /// The nearest `.tools` folder at or above `root` that holds a tuwunel binary, or `root/.tools`.
