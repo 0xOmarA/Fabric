@@ -1357,7 +1357,7 @@ Commit order per segment (refines backbone 2.2):
 | 4 | Head segment only: global account data, push rules first | Decoded per type: `m.push_rules`, `m.direct` (to `direct_entry`), `m.ignored_user_list` (to `ignored_user`), `m.invite_permission_config`, `m.recent_emoji`, image-pack rooms, unknown types raw. |
 | 5 | Room segments: rooms, each in `txn.isolated(.room(id))`; a room's final part is never split across segments | (a) own membership transition (9.1); (b) state per 6.6; (c) timeline merge per 7.3, with redactions applied after the events of the same batch and pending redactions applied to targets arriving later; (d) receipts (11.1); (e) room account data; (f) hints; (g) `CryptoIngest.applyMembershipChanges` and `decryptRoomEvents` (EI) with prepared results, re-looking-up any session the snapshot did not find; (h) the room's perEvent and perRoom projections (4.1) |
 | 5a | State parts of an oversized room (backbone 2.1), each its own transaction before the segment holding the room's final part | A room whose delta exceeds `SegmentBudget` is split by the normaliser: state parts of at most 2,000 state events (and other users' receipts in groups of 2,000), streamed from the room's indexed state array; the own member event, the timeline, own receipts, redactions, room account data and the remaining state form the final part. The first state part sets `state_coverage = stale(applyingParts)` and `member_coverage = partial(.partialData)` for the room; the final part sets the values the delta proves (6.7). Upserts by key make a re-applied part harmless. People-index rows of members are `SearchIndex` marks, not inline work; `member_display` collisions are recomputed per part for the changed names only. Each part is under 50 ms (17). |
-| 6 | Cross-room projections of this segment's rooms | The ledger (PN) sees each room's whole reduced delta (Law 7). Decisions that need the whole response (catch-up ranking, cap, sound) are taken in the position-advancing segment over durable pending candidates (backbone 2.2, PN 1.7.4); no row is keyed by the response. |
+| 6 | Cross-room projections of this segment's rooms | The ledger (PN) sees each room's whole reduced delta (Law 7). Catch-up candidates stay pending until the final segment, which takes the decisions that need the whole response (catch-up ranking, cap, sound) over the durable pending candidates (backbone 2.2, PN 1.7.4); the episode budget lives in PN's `notify_episode` keyed by the digest of the request's `since` (PN 1.7.5), so a re-request from the same `since` after a yield continues it. `CommitOrigin.syncBatch` carries that digest and whether the segment is final (21.1). |
 | 7 | Final segment: new position (and `initialized` for a new store's skeleton, 22.5); every segment: `commit_seq + 1`, `COMMIT` | |
 
 ### 6.5 Bootstrap of a new stream
@@ -1370,8 +1370,9 @@ App (owner)                                     Server
  │ /sync (no since, filter=skeleton, use_state_after)   ─▶
  │ ◀─ next_batch T0, to-device, device lists, account data, every room: summary types of state,
  │    1 latest event, heroes and counts, invite/knock stripped state
- │ write(.syncBatch): position = T0, phase = streaming, rooms seeded with state_coverage = summaryTypes,
- │    bootstrap_plan rows (priority = activity rank), lifecycle -> initialized (22.5)
+ │ write(.syncBatch) per segment (6.4): whole rooms with their summaries, in activity-rank order, seeded with
+ │    state_coverage = summaryTypes, bootstrap_plan rows (priority = activity rank);
+ │    final segment: position = T0, phase = streaming, lifecycle -> initialized (22.5)
  │ ── live stream continues from T0 in parallel ─────────────────────────────────────────────
  │ bootstrap job (appOnly): for the next pending rooms by priority, up to 25 rooms and 5,000 joined members by the
  │    skeleton's m.joined_member_count hints (a larger room is a chunk of its own):
@@ -1392,7 +1393,8 @@ Rules:
 | Timeline by overlap only | Chunk timeline events are merged only if they overlap events already in the room's main sequence (7.3 closure by overlap); otherwise they are dropped: events after T0 arrive through the stream and events before the skeleton's latest event are reachable by pagination from the gap the skeleton recorded. | C21, C45 |
 | Resumable and bounded | A chunk's response is applied with the sync applier's segments and state parts (6.4, backbone 2.1), each a transaction under the job budget, with a room's plan row set `done` in its final part; a kill re-runs at most the parts in flight (`inFlight` rows reset to `pending` on job start; re-applied parts are upserts). Chunks are sized by members as well as rooms, so a chunk of 5,000-member encrypted rooms (tuwunel sends every member of an encrypted room, D6) is never one transaction (attack R2-PERFORMANCE-01). | C82, STARTUP-01 |
 | Notifies exactly what the stream would have | Chunks merge timeline events by overlap only, so a chunk places only events newer than the skeleton's latest event, which are after the room's notification horizon (PN 1.7.3). An event that reached the server after `T0` and that a chunk places before the long poll delivers it is evaluated in the chunk's transaction, by age; the stream's later delivery finds it placed and evaluates nothing. Either order yields exactly one candidate (attack IC-01). | notify-once |
-| Agent continues without it | The store is `initialized` after the skeleton commit; the agent can own and stream; rooms at `summaryTypes` coverage are complete for everything the agent needs (summary state types, own membership, push context: power levels, member counts from hints, own member event). Bootstrap resumes on the app's next ownership. | REQUIREMENTS notifications |
+| Readable before `initialized` | Readers may read an `awaitingFirstSync` store (the lifecycle restricts ownership, not reading, backbone 2.6). Skeleton segments commit whole rooms with their summaries, ordered by activity rank (below), so ES's room list renders each committed segment, most active first, with a "Loading rooms" state until the store is `initialized` (ES 1.4.3, B18). Notifications are unaffected: a new store's skeleton is at or behind every room's horizon (PN 1.7.3). | attack R2-PERFORMANCE-09 |
+| Agent continues without it | The store is `initialized` after the skeleton's final segment commits; the agent can own and stream; rooms at `summaryTypes` coverage are complete for everything the agent needs (summary state types, own membership, push context: power levels, member counts from hints, own member event). Bootstrap resumes on the app's next ownership. | REQUIREMENTS notifications |
 | Encrypted sends wait for coverage | `RoomFactsSource.memberCompleteness` is `partial(.notYetLoaded)` until the room's membership is complete (9.3); a send triggers the member fetch rather than waiting for the job. | C17, C35 |
 
 Activity order at bootstrap: the skeleton gives no server order between
@@ -1536,7 +1538,7 @@ idempotency key `repair:<room>`):
 | `applyState` (repeated) | local, chunks | Check `room_epoch` unchanged (else `discardedStale` and restart at `capture`); upsert at most 2,000 state keys per transaction from the snapshot with the stream-wins rule, a cursor in the payload; people-index rows become `SearchIndex` marks, not inline work; the last chunk deletes non-member keys absent from the snapshot, sets member coverage complete and state coverage full. A 20,000-member room is ten transactions of under 50 ms, never one (attack P6). |
 | `applyTimeline` | local | Replay the room's `quarantine_item` rows through the normal paths (own receipts by the never-decreasing rule of 11.1, room account data, stripped state), then merge the 30 latest events at `MergeSite.liveEnd` with evidence `none` (7.3: closure by overlap, islands holding them spliced into `main`, otherwise a live-end gap). Quarantined timeline events are not re-ingested from raw bytes: they come back through the quarantine gap's fill in server order (above). Every event placed after the room's notification horizon is evaluated by PN's ledger by age (attacks IC-01, B14, R2-INTEGRITY-02); a gap after the horizon gets the notification gap fill. |
 | `rebuild` (repeated) | local, chunks | `projection.rebuild(.room(id))` for every DC projection and PN's ledger derived layer, chunked under 50 ms with the epoch check; delete the `room_health` row. |
-| `verify` | local | Re-run detectors; when none fires, delete the room's `quarantine` and `quarantine_item` rows (their values were replayed by `applyTimeline`). A second consecutive repair with the same anomaly keeps `degraded` visible and stops automatic repair for that room (no repair loop), offering the manual action; its quarantine rows stay (bounded by keys) until a repair verifies; PN's `quarantinedActivity` alert stays presentable for that room meanwhile (PN 1.7.3), so the room is never silently mute. A room quarantined again after a successful repair starts a new quarantine row and enqueues a new repair. |
+| `verify` | local | Re-run detectors; when none fires, delete the room's `quarantine` and `quarantine_item` rows (their values were replayed by `applyTimeline`). A second consecutive repair with the same anomaly keeps `degraded` visible and stops automatic repair for that room (no repair loop), offering the manual action; its quarantine rows stay (bounded by keys) until a repair verifies; PN's `quarantinedActivity` alert carries a generation: after the user dismisses it, a later quarantine of that room presents a new generation once the homeserver clock is an hour past the previous one's `shown_at` (immediately after a withdrawal), so the room is never silently mute (PN 1.7.3). A room quarantined again after a successful repair starts a new quarantine row and enqueues a new repair. |
 
 Repair never deletes events, receipts, outgoing rows or crypto state; it
 replaces derived server state from an authoritative snapshot and recomputes
@@ -1809,7 +1811,7 @@ package enum PaginationState: Sendable, Equatable {
 | Visible items, not events | `visibleGap` continues until the target count of displayable items (7.8) is added or the budget ends; the request filter excludes nothing (filters would change continuity), page size 50. | timeline mode 7, PERF-08 |
 | Stale results discarded | The commit checks `room_epoch` and that the gap row still exists with the same tokens; otherwise `discardedStale` (backbone 6.3). | timeline mode 3 |
 | Origin | Commits are `.pagination(trace, purpose)` with the demand's purpose (backbone 2.3). Notification eligibility does not depend on it: every event a page first places after the room's notification horizon is evaluated once by PN's ledger, classified by age, whichever demand fetched it; pages into history before the horizon place nothing eligible (PN 1.7.3). A `visibleGap` page's candidates in the shown room are suppressed as viewed. No demand needs to own a gap: two demands racing for one gap produce one placement per event (unique slots) and therefore one evaluation (attacks IC-01, B1). | notify-once, C1, Law 5 |
-| Notification gap fill | Intent kind `sync.notificationGapFill(room, gap)`, created by PN's ledger in the transaction that placed the gap (PN 1.7.7): `mustSucceed`, lane `.independent`, `userParking = .never`, at most 2 in flight per account ordered by `GapPriority`, executed by whichever process owns the account (the agent included). Steps: `page` (remote, idempotent read, 100 events, `to`-bounded) → `record` (local: the merge commit with purpose `.notificationGapFill`, decrementing PN's `pages_left`) → repeat until the gap closes or `pages_left` is 0. A gap already closed by another demand succeeds without a request. | attack B1, P4 |
+| Notification gap fill | Intent kind `sync.notificationGapFill(room, gap)`, created by PN's ledger in the transaction that placed the gap (PN 1.7.7): `mustSucceed`, lane `.independent`, `userParking = .never`, at most 2 in flight per account ordered by `GapPriority`, executed by whichever process owns the account (the agent included). Steps: `page` (remote, idempotent read, 100 events, `to`-bounded) → `record` (local: the merge commit with purpose `.notificationGapFill`; PN's ledger applies its continuation rule in that transaction: gap closed, own join transition placed, oldest placed event older than 7 days, or 50 pages, and deletes its `notify_gap_work` row when done) → repeat while that row exists. The intent reads its priority from the row each time it is scheduled (the priority becomes `deep` after 2 pages, PN 1.7.7); DC keeps no page count. A gap already closed by another demand succeeds without a request. | attack B1, P4, R2-NOTIFICATIONS-02 |
 | Lazy members | Pagination requests `lazy_load_members: true`; returned `state` goes to `member_profile_seen` (D7). | |
 | Layout never requests | Views express demand through `TimelineRepository.requestOlder(windowID)`; there is no callback from layout to the network. | timeline mode 6 |
 
@@ -2063,7 +2065,7 @@ package enum OwnMembership: Int64, PersistedCode {
 |-------|------------|
 | Own `m.room.member` in `state_after`, legacy state or replayed timeline | To the event's membership. A section without an own member event keeps the current value unless the section contradicts it, which raises `ownMembershipMismatch` and a targeted `GET /rooms/{roomId}/state/m.room.member/{self}` (an intent read) before changing anything (C49, M3). |
 | Section `invite`/`knock` (stripped) | `invited`/`knocked`; `room_invite` replaced; dismissal kept only if the digest matches. |
-| Intent outcome (join, leave, reject, knock) recorded definitively | The matching value, applied locally at once (Law 16: "applies its own membership changes locally"); sync later confirms. |
+| Intent outcome (join, leave, reject, knock) recorded definitively | The matching value, applied locally at once (Law 16: "applies its own membership changes locally"), with the same epoch increments and, for a join, the same live-end seal as a synced transition (below); sync later confirms. |
 | Skeleton without the room (6.8) | `left` after `GET /joined_rooms` confirms. |
 
 A transition into `joined`, `invited` or `knocked` from any other value
@@ -2083,6 +2085,26 @@ seals the live end. Previous-epoch events, receipts and the timeline remain
 (history the user saw); no previous-epoch derived value is read without being
 recomputed, because every derived value is a projection over the current rows
 (sync report mode 10).
+
+Entering `joined` with a limited timeline always records a gap item at the
+live end before the join's batch (7.3 `liveEnd`, the live end being sealed),
+also for a room whose main sequence is empty (for example invite then join:
+the gap is the sequence's first item). A join applied locally from an intent
+outcome seals the live end the same way, so a limited sync that follows it
+records the same gap. The only exception is the one of 7.3: a batch without
+`prev_batch` has nothing earlier to fetch and gets a boundary instead. PN's
+join horizon sits just below the live end at the transition (PN 1.7.3), so
+this gap lies after the horizon and gets PN's notification gap fill, which
+places the post-join events hidden behind it (round 2: R2-NOTIFICATIONS-01).
+
+Own join classification. For every own `m.room.member` event with membership
+`join` placed in `main`, DC records an `OwnJoinKind` (PN 5.1), exposed as
+`PlacedEvent.ownJoin` through `LedgerReadModel` (21.1): `transition` when the
+previous own membership was not `join` (from the event's
+`unsigned.prev_content`, else the stored previous own member event),
+`profileChange` when it was `join`, and `unclassified` when neither source is
+available. PN raises its join horizon only at a `transition`, and
+`ReadPosition`'s own-join term uses only transitions (11.3).
 
 ### 9.2 Invites and knocks
 
@@ -2375,7 +2397,12 @@ Formula, per room and per scope (main, each thread with activity):
   own event in `main`, and the own join event; for thread R: the greatest
   among unthreaded receipts, thread-R receipts and the newest own event in R
   (spec threaded receipts; sending a message implies having read the room up to
-  it). The property test `countsAndLedgerShareReadPosition` checks that for
+  it). The own join event is the newest own join transition event
+  (`OwnJoinKind.transition`, 9.1: the previous own membership was not `join`),
+  never a later own profile change, which would cover post-join events and
+  suppress their counts and notifications; when DC cannot classify the newest
+  own join event (`unclassified`), the term is the newest classified
+  transition, or absent when there is none (round 2: R2-NOTIFICATIONS-01). The property test `countsAndLedgerShareReadPosition` checks that for
   random histories the ledger withdraws exactly the candidates the counts stop
   counting.
 - `unread` = number of placed events after the effective receipt in the scope
@@ -2449,7 +2476,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | join, leave, invite, kick, ban, unban, knock, forget | `sync.membership` | same | `userVisible` | `observation(30 s)`, then `readBack` (`GET /state/m.room.member/{user}`) |
 | create room | `sync.createRoom` | `.independent` | `userVisible` | `response`; unknown outcome: `verify` finds a joined room whose `m.room.create` carries the key (D11) |
 | open DM | `sync.openDM` (9.5) | `.independent` | `userVisible` | as create room, plus 13 |
-| edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` |
+| edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
 | mark read, read marker, receipt, marked unread | `sync.publishMarker` (11.5) | `.independent` | `mustSucceed` | `response` |
 | typing | `sync.typing` (coalesced per room, latest state wins, 10 s server timeout) | `.independent` | `bestEffort` | `response` |
 | presence | `sync.presence` (coalesced) | `.independent` | `bestEffort` | `response` |
@@ -2470,6 +2497,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | Media keeps its position | Upload steps are steps of the item; text sent after a photo waits for the photo. | C33 |
 | Relations to pending events | An edit, reaction, redaction or reply whose target is an outgoing item stores `target_txn`; the dependent intent has a `mustSucceedFirst` dependency on the target's intent and resolves the target event ID in its prepare step. | sending mode 10 |
 | Key shares before the event | EI's contract (21.2, EI 1.17) in two steps: `prepareShares` ensures the room's outbound session, creates the key-share intents and returns `SharePreparation.ready(session: OutboundSessionRef, dependencies:, outcome:)`; the send records the dependencies as `mustSucceedFirst` and the `OutboundSessionRef` in its payload in the same transaction. After they succeed, `encrypt(prepared: ref)` encrypts with exactly that session or throws `EncryptFailure.sessionReplaced` (the room's session row holds another session, or a rotation trigger has marked it retiring), which sends the intent back to `prepareShares`. `encrypt` never rotates and never creates a session, so an event can only ever be encrypted with a session whose shares it depends on, also when a call lane and the room lane share the room's session or an ownership change happens between the two steps (attacks IC-06, B6). Withheld recipients count as done (EI decides). | C39, C41 |
+| Custody before any outbound crypto output | Every remote step of a DC kind that sends an outbound crypto output (the room-event `PUT` of an encrypted send, a to-device `PUT` or a key upload issued by a DC kind) first awaits EI's `CustodyMirror.ensure(atLeast: output.watermark)`. The local step that produced the output (`encrypt`, 12.4) commits the transaction's custody watermark (`identity_binding.watermark`) with the ciphertext, so the watermark survives a crash or handover with the frozen bytes. A mirror held `unavailable` parks the step with reason `custodyMirrorPending`, resumed by EI on unlock, wake or the next successful write; the mirror is normally already written by the post-commit hook (15), so the wait costs nothing (EI 1.7). | R2-INTEGRITY-03 |
 | Slow remote servers affect only their devices | EI's per-device share intents retry independently; the room event waits only for shares whose outcome the policy requires (EI). | C31 |
 
 ### 12.3 Outgoing state
@@ -2523,25 +2551,36 @@ the global "not sent" list (sending mode 6, R12).
 | `fetchMembers` | remote, idempotent read | `GET /rooms/{roomId}/members?at=<token>` (9.3). |
 | media steps | see 12.5 | |
 | `prepareShares` | local, re-evaluated on change | Encrypted room only: `EncryptionService.prepareShares` (EI 1.17); `waiting` keeps the intent in `awaitObservation` with the stored `ShareWait`; `blocked` parks `blockedByPolicy`; `ready` records the dependencies and the `OutboundSessionRef`. |
-| `encrypt` or `freeze` | local, `.freezesRequest` (backbone 4.3, 4.4): runs only when `transmit` can be issued at once (lane head, satisfied path, no retry delay), so an item waiting offline or behind another item is never frozen | Encrypted room: `EncryptionService.encrypt(prepared:)` (EI) in the transaction advances exactly the prepared session's ratchet and persists ciphertext; `sessionReplaced` returns to `prepareShares`. Unencrypted (confirmed) room: the plaintext JSON bytes are frozen. Either way the exact request bytes commit before the request (backbone B3, C34). |
-| `transmit` | remote, `PUT` with `txnId` | `PUT /rooms/{roomId}/send/{eventType}/{txnId}` with the committed bytes; retries resend the same bytes and ID (backbone 4.5). |
+| `encrypt` or `freeze` | local, `.freezesRequest` (backbone 4.3, 4.4): runs only when `transmit` can be issued at once (lane head, satisfied path, no retry delay), so an item waiting offline or behind another item is never frozen | Encrypted room: `EncryptionService.encrypt(prepared:)` (EI) in the transaction advances exactly the prepared session's ratchet and persists ciphertext together with the transaction's custody watermark (12.2); `sessionReplaced` returns to `prepareShares`. Unencrypted (confirmed) room: the plaintext JSON bytes are frozen. Either way the exact request bytes commit before the request (backbone B3, C34). |
+| `transmit` | remote, `PUT` with `txnId` | Encrypted room: first `CustodyMirror.ensure(atLeast:)` with the watermark committed by `encrypt` (12.2; `unavailable` parks `custodyMirrorPending`, EI 1.7). Then `PUT /rooms/{roomId}/send/{eventType}/{txnId}` with the committed bytes; retries resend the same bytes and ID (backbone 4.5), each behind the same custody wait. |
 | `record` | local | `outgoing.phase = sent(eventId)`, `event_txn` row; intent `succeeded`. |
 
 ### 12.5 Media
 
-ES prepares the file in the app before submitting (backbone 10.4): it copies
-the file into `staging/` under a content-addressed name, generates a
-thumbnail at 2x display size with orientation applied and integer
-dimensions, and submits the command with a `MediaPlan` (staged paths, sizes,
-mimetypes, dimensions, duration and waveform from metadata). DC's steps:
+ES prepares the file in the app before submitting (backbone 10.4, ES 1.5.7):
+it streams the file through EI's `AttachmentCipher` (fresh key and IV per
+file, EI 1.29) into `staging/` as staged ciphertext under a random file name,
+generates a thumbnail at 2x display size with orientation applied and integer
+dimensions (staged the same way with its own key and IV), and submits the
+command with a `MediaPlan` whose content is `StagedCiphertext { file,
+encryption }` (the `EncryptedFile` without `url`) in the sealed command
+payload, with sizes, mimetypes, dimensions, duration and waveform from
+metadata. No plaintext copy of an outgoing file is staged (attack
+R2-NOTIFICATIONS-17). Whether the upload is an encrypted attachment is decided
+only by DC's send through `EncryptionService.decide`, the same decision as the
+event's (C94). DC's steps:
 
 | Step | Placement | Action |
 |------|-----------|--------|
 | `checkLimits` | local | Compare sizes with the cached `m.upload.size` (ES capability cache); over the limit: `blocked(.tooLarge(limit))` before any transfer (C91). |
-| `encryptAttachment` | local (encrypted rooms) | `AttachmentCipher` (FabricCrypto, pure) streams staged file to `staging/<hash>.enc` in fixed chunks (MEM-05); key, IV and hashes go into the sealed payload. |
+| `decryptForUpload` | local (room confirmed unencrypted only) | After `decide`: streams the staged ciphertext through EI's `AttachmentDecryptor` (EI 1.29) into a 0600 temporary file under `TMPDIR/Fabric-<pid>/` (used only after `finish()` reports `.hashMatches`), used by the upload and deleted when the upload step ends; the launch sweep removes leftovers. An encrypted room skips this step and uploads the staged ciphertext as-is. |
 | `createMedia` | remote | `POST /_matrix/media/v1/create` returns an `mxc` reserved for the upload; persisted (backbone 4.5). |
-| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` with known `Content-Length`, progress into `outgoing.progress`, inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
+| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` with known `Content-Length`, progress into `outgoing.progress`, inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
 | then | | `encrypt`/`freeze`, `transmit`, `record` as 12.4. |
+
+`OutgoingMediaReader.stagedFile(for: MxcUri)` returns
+`Knowledge<StagedCiphertext>`, so ES's media repository imports a sent file's
+ciphertext into its cache without a plaintext copy (16).
 
 The target room is captured in the command at creation, never read from
 navigation state (C33). Cancel at any step deletes the intent, the `outgoing`
@@ -2621,7 +2660,7 @@ package enum SharedDocumentKey: Sendable, Hashable {
 | Step | Placement | Action |
 |------|-----------|--------|
 | `fetchLatest` | remote, idempotent | `GET` the document (`/user/{u}/account_data/{type}`, `/rooms/{r}/state/{type}/{key}`, `/pushrules/global/{kind}/{id}`, `/user/{u}/rooms/{r}/tags`); 404 = confirmed absent (empty base). Failure: retry; never fall back to the synced copy (C22, M5). |
-| `merge` | local | Decode the base leniently per entry; apply the patch minimally; keep every unknown key and malformed entry verbatim; if the patch must modify an entry that cannot be decoded (for example the user's `m.direct` value is not an array), park `documentNeedsAttention(key)` (22.4) with "replace this entry" and "cancel" actions. Freeze the exact bytes to PUT. |
+| `merge` | local | Decode the base leniently per entry; apply the patch minimally; keep every unknown key and malformed entry verbatim; if the patch must modify an entry that cannot be decoded (for example the user's `m.direct` value is not an array), park `documentNeedsAttention(key)` (22.4) with "replace this entry" and "cancel" actions. If the patch carries a precondition (13.3) that does not hold against the fetched latest copy, end the edit's step with the typed outcome `preconditionFailed(latest)` (below), without a PUT. Freeze the exact bytes to PUT. |
 | `put` | remote | `PUT` the frozen bytes, once. The kind's `resumption(of: .put)` is `.rebaseFrom(.fetchLatest)` (backbone 4.3): any failure of this request (outcome unknown, connectivity, 5xx, 429), and any resume after a restart or handover, goes back to `fetchLatest` and `merge` instead of resending, because the frozen bytes are valid only against the base they were merged with (attack IC-07). |
 | `verify` | remote, `readBack` | `GET` again; if the patch's effect is present (independently of other concurrent changes), `succeeded`; if absent (another device overwrote it between our GET and PUT), back to `merge` with the new base, at most 5 rounds, then `failed(.concurrentEditing)` shown to the user. After a rebase, `fetchLatest` that already shows the patch's effect (our lost-response PUT landed) goes straight to `succeeded` without a PUT. |
 
@@ -2630,6 +2669,19 @@ whose response was lost two hours ago is never replayed over the phone's edit
 made in between, for `m.direct`, power levels (a stale resend would revert
 another admin's demotion), server ACLs, pinned events, push rules and EI's
 secret-storage documents alike (backbone A27).
+
+Patch outcomes are typed. Besides success and the parks above, a patch whose
+precondition does not hold against the fetched latest copy (a compare-and-set
+`switchDefault(expected:to:)`, `advanceMarker`, `clearKey`, 13.3) ends the
+edit's step with `preconditionFailed(latest)`, carrying the latest copy, to
+the owning kind. It never parks, because only the owning kind knows what a
+failed precondition means (EI turns it into `concurrentRecoveryKeyChange`,
+`recoveryCreatedElsewhere` or a store retirement, EI 1.7, 1.28). The editor's
+`fetchLatest`, `merge`, `put` and `verify` sub-steps are reusable inside EI's
+identity-operation kind (EI 1.28): there the identity-operation kind's own
+`resumption` decides where a failed `put` resumes (for example
+`.rebaseFrom(check)` back to a precondition step), not the editor's
+`.rebaseFrom(.fetchLatest)` (round 2: R2-INTEGRITY-10, R2-NOTIFICATIONS-07).
 
 The synced copy is updated by sync as usual; a local echo of the patch is kept
 in `shared_document_pending(key, intent_id, patch)` and overlaid by
@@ -2652,6 +2704,11 @@ and a sync of an older value does not clobber the user's in-progress edit
 | `m.invite_permission_config` | setDefaultAction(block or none) | Writes the spec's shape; unknown keys kept. |
 | `m.image_pack.rooms` (image packs) | enable(room, stateKey), disable | Nested objects kept. |
 | room tags | add(tag, order), remove(tag) | Per-tag endpoints `PUT`/`DELETE`; read-back via `GET .../tags`. |
+| `m.secret_storage.key.<id>` | describeKey(id, description), clearKey(id) | `describeKey` is create-only: latest equal to the description succeeds without a PUT; a different description under the ID parks `documentNeedsAttention`. `clearKey` writes `{}` only when the latest equals what this operation wrote; latest already `{}` or absent succeeds without a PUT; anything else is `preconditionFailed(latest)`. |
+| Secret documents (`m.cross_signing.master`, `.self_signing`, `.user_signing`, `m.megolm_backup.v1`, any other secret) | addEncryption(keyId, ciphertext), removeEncryption(keyIds) | Touch only the named entries of the `encrypted` map; every other key ID and every unknown field is kept verbatim; never a whole-document replace (R2-NOTIFICATIONS-07, R2-NOTIFICATIONS-08). One patch may combine both (EI 1.28 step 12). |
+| `m.secret_storage.default_key` | switchDefault(to:), switchDefault(expected:, to:) | `switchDefault(to:)` writes `to` (latest == `to` succeeds without a PUT). The compare-and-set form: latest == `expected` writes `to`; latest == `to` succeeds without a PUT; anything else is `preconditionFailed(latest)`. `expected: none` means the document is absent or has no `key` (EI 1.28 `setupRecovery`). |
+| `app.fabric.rollback_marker.<device_id>` | advanceMarker(storeId, watermark) | Precondition: latest absent, or the same `store_id` and its watermark ≤ the new one; then writes `{store_id, watermark, v: 1}`, keeping unknown fields; else `preconditionFailed(latest)`, which EI maps to a store retirement (EI 1.7). |
+| `m.key_backup` | set(enabled) | Writes `enabled` as a boolean; unknown keys kept (EI 1.27). |
 
 ---
 
@@ -2829,8 +2886,8 @@ EI owns binding, rollback and copy detection (backbone 10.1). DC provides:
 | Item | Mechanism |
 |------|-----------|
 | One directory per (user, device) | `AccountKey` (backbone 3.1); `store_identity` row written at creation and never updated. |
-| Store identity for the mirror | `StoreIdentity { storeId, userId, deviceId, commitSeq }` readable without ownership; `CommitSeq` is monotonic across generations (backbone). |
-| A hook for EI's Keychain mirror | `CommitObserver` registered by EI on the owner's `FencedWriter`: called after `COMMIT` with the `CommitRecord`; EI decides when to write its mirror (for example on every commit that changed `trust`, `keyBackup` or Olm state, and at least every 1,000 commits). |
+| Store identity for the mirror | `StoreIdentity { storeId, userId, deviceId, commitSeq }` readable without ownership; `CommitSeq` is monotonic across generations (backbone) and is carried for diagnostics only (rollback detection uses EI's custody watermark, EI 1.7). |
+| A hook for EI's Keychain mirror | `CommitObserver` registered by EI on the owner's `FencedWriter`: called after `COMMIT` with the `CommitRecord`; EI's `CustodyMirror` starts the Keychain watermark write when the commit advanced `identity_binding.watermark` (EI 1.7). Outbound remote steps await that write (12.2). |
 | Reaction to a verdict | `StoreIdentityVerdict.rolledBack` or `.copied` (EI) triggers DC's continuity loss (6.8) after EI has made the crypto store unusable for Olm; DC keeps history read-only usable and never deletes. |
 
 ---
@@ -2849,7 +2906,7 @@ EI owns binding, rollback and copy detection (backbone 10.1). DC provides:
 | Intents | Succeeded intents deleted when recorded (backbone 4.2); failed and parked ones remain until the user acts. |
 | `event_fetch` | Negative rows older than 100,000 commits deleted. |
 | `space_hierarchy_cache` | Pages of spaces no longer joined deleted. |
-| Staging files | A cancelled or failed send's files are deleted with its intent. A succeeded send's files stay until the app's media repository has imported them into its cache (`OutgoingMediaReader.markImported`, ES 1.5.7) or 10,000 commits have passed, whichever comes first. Spilled bodies live under `staging/spill/` with one fixed name per purpose (`sync.json`, `<intent id>.json`), overwritten by a retry and emptied by every new owner at acquisition (backbone 2.1), so a crash loop on a large catch-up keeps one file, not one per attempt (attack R2-INTEGRITY-15); the owner deletes `sync.json` after the final segment commits. |
+| Staging files | Staged media is ciphertext under random names (12.5); no plaintext staged file exists to delete (`decryptForUpload`'s temporary plaintext lives outside `staging/` and ends with its step). A cancelled or failed send's files are deleted with its intent. A succeeded send's staged ciphertext stays until the app's media repository has imported it into its cache (`OutgoingMediaReader.markImported`, ES 1.5.7) or 10,000 commits have passed, whichever comes first. Spilled bodies live under `staging/spill/` with one fixed name per purpose (`sync.json`, `<intent id>.json`), overwritten by a retry and emptied by every new owner at acquisition (backbone 2.1), so a crash loop on a large catch-up keeps one file, not one per attempt (attack R2-INTEGRITY-15); the owner deletes `sync.json` after the final segment commits. |
 | WAL | `journal_size_limit` 64 MB; `PASSIVE` auto-checkpoints on the writer only; the compaction job runs `wal_checkpoint(TRUNCATE)` on a separate connection with `busy_timeout = 0` and records `checkpointDeferred` when any reader in any process holds the WAL, retried at its next run; never on a timer (attack IC-13, backbone 9.1 agent idle rule). |
 | Free pages | `PRAGMA incremental_vacuum(2000)` per compaction chunk when the freelist exceeds 10% of pages. |
 | FTS segments | `'merge'` chunks when idle (14.4). |
@@ -3296,10 +3353,10 @@ body builder (PN) and search call them rather than local copies.
 | Backbone store and work contracts (`FencedWriter`, `ReaderPool`, `ChangeFeed`, `IntentEngine`, ...) | all | backbone 10.2 |
 | `RoomFactsSource` | EI | members with completeness (9.3), `RoomEncryption` (9.4), history visibility, own membership, room version |
 | `PushContextSource` | PN | room version, power levels, member count, own display name, sender display name, decrypted content access by event |
-| `LedgerReadModel` | PN (ledger projection, crossRoom stage) | per transaction: `placedInMain` (events first placed in a room's main sequence, any writer, islands spliced at the live end included, with order keys and clamped ages), gaps placed with their keys (quarantine gaps included), gaps merged by coalescing (old and new IDs), whether the transaction advances the sync position, rooms seen for the first time and the skeleton kind; per event: thread assignment, effective content version, redaction state, sender label as `Knowledge<SenderLabel>` (`.unknown(.partialData)` while a sender lookup is pending, 9.3); per scope: `ReadPosition.effective`; per room: summary name, DM flag, invite data |
+| `LedgerReadModel` | PN (ledger projection, crossRoom stage) | per transaction: `placedInMain` (events first placed in a room's main sequence, any writer, islands spliced at the live end included, with order keys and clamped ages, as PN's `PlacedEvent`; for each own `m.room.member` event with membership `join`, `PlacedEvent.ownJoin` carries DC's `OwnJoinKind`: `transition` when the previous own membership was not `join`, from `unsigned.prev_content` or the stored previous own member event, `profileChange`, or `unclassified`, 9.1), own membership transitions, including ones applied locally from intent outcomes (9.1), gaps placed with their keys (quarantine gaps included, and the gap recorded at the live end when own membership enters `joined` with a limited timeline, also in a room whose main sequence is empty, 9.1), gaps merged by coalescing (old and new IDs), whether the transaction advances the sync position, rooms seen for the first time and the skeleton kind; for a sync segment, `CommitOrigin.syncBatch` exposes the digest of the request's `since` and whether the segment is final (PN's episode key, PN 1.7.5); per event: thread assignment, effective content version, redaction state, sender label as `Knowledge<SenderLabel>` (`.unknown(.partialData)` while a sender lookup is pending, 9.3); per scope: `ReadPosition.effective`; per room: summary name, DM flag, invite data |
 | `TimelineRepository`, `RoomListRepository`, `MemberRepository`, `OutgoingRepository`, `SearchRepository`, `SpaceRepository`, `InviteRepository` | ES (presentation), PN (notification bodies and deep links) | immutable pages with `StoreVersion` |
 | `ReadPosition`, `UnreadRules`, `RoomNaming`, `LatestEvent`, `Arrival` (diagnostic) | PN, ES | single implementations |
-| `OutgoingMediaReader` implementation | ES FabricMedia | staged files of sent media (ES 5.1) |
+| `OutgoingMediaReader` implementation | ES FabricMedia | staged ciphertext of sent media: `stagedFile(for:)` returns `Knowledge<StagedCiphertext>`, `markImported(_:)` (12.5, 16, ES 5.1) |
 | Command kinds of backbone 10.4 (DC row) | ES, PN | typed payloads |
 
 ### 21.2 Needed from EI
@@ -3346,8 +3403,11 @@ package protocol EncryptionService: Sendable {
 
 Also from EI: `DecryptionService.preDecrypt` (backbone), `SealingKeyProvider`
 with `derivedKey(.searchIndex)` (14.3), the `CommitObserver` registration and
-`StoreIdentityVerdict` (15), `AttachmentCipher` streaming encryption in
-FabricCrypto (12.5), and the rule that every late decryption marks `decryption`
+`StoreIdentityVerdict` (15), `CustodyMirror.ensure(atLeast:)` and the custody
+watermark committed with every outbound crypto output (12.2, EI 1.7),
+`AttachmentDecryptor` streaming decryption in FabricCrypto for
+`decryptForUpload` (12.5; staging encryption with `AttachmentCipher` is ES's,
+EI 1.29), the typed patch outcomes of 13.2 consumed by EI's kinds, and the rule that every late decryption marks `decryption`
 at `.event(room, event)` scopes so DC's projections update (backbone 2.3).
 DC requires EI's undecryptable reasons to be readable per event for
 `PreviewState.undecryptable` and search coverage. DC also requires: inline
@@ -3375,7 +3435,7 @@ their `DrainPolicy` in `AccountRuntime`; routing of notification actions
 | Transfers | `TransferSender` uploads with known length, progress callbacks, inactivity timeouts, resumable retries to the same `mxc`. |
 | Capabilities | Cached `m.upload.size`, `m.room_versions`, profile capabilities as `Knowledge` (backbone 5.5). |
 | Rich text | FabricRichText plain-text projection, reply-fallback stripping, mention extraction, Markdown to HTML for outgoing content. |
-| Media staging | App-side preparation of `MediaPlan` before submitting a media send (12.5). |
+| Media staging | App-side preparation of `MediaPlan` before submitting a media send: the file and thumbnail staged only as `StagedCiphertext` under random names (12.5, ES 1.5.7). |
 | Attention | Presentation decides when the user has seen events and submits `markRead`/`setFullyRead` (11.5). |
 | Call state | ES's `CallState` projection reads DC's timeline rows and declares DC's input kinds. |
 
@@ -3391,7 +3451,7 @@ Each request was decided in the integration revision:
 | 22.2 | Projection inputs: `relations` for counts, `outgoing` for relations, `membership` for list order | Accepted (backbone 2.3), with `receipts` narrowed to own receipts and the new `othersReceipts` that no projection reads (attack P5). |
 | 22.3 | `SearchIndex` with inline indexing under a cap | Accepted (backbone 2.3). |
 | 22.4 | `ParkReason.documentNeedsAttention` | Accepted (backbone 4.3). |
-| 22.5 | `StoreLifecycle.awaitingFirstSync` | Accepted (backbone 3.2, 3.8). |
+| 22.5 | `StoreLifecycle.awaitingFirstSync` | Accepted (backbone 3.2, 3.8). Readers may read a store in `awaitingFirstSync`, so the room list renders skeleton segments as they commit (6.5, attack R2-PERFORMANCE-09). |
 | 22.6 | Definition of an acknowledging request; A6 counts requests with `since` | Accepted (backbone 2.6, A6). |
 | 22.7 | `.job` origins never notify; the ledger keys on `Arrival` | Rejected: that rule let any non-notifying writer consume an event's notification (attacks IC-01, B1). Eligibility is first placement after the room's horizon for every origin (PN 1.7.3); `Arrival` is diagnostic (7.6). |
 | 22.8 | `ReaderPool` gets the sealing provider | Accepted (backbone 10.2: readers unseal through the codec). |

@@ -17,8 +17,10 @@ test infrastructure (tuwunel harness, peers, fault proxy, runner).
 
 Targets ES owns (backbone 1.1): `FabricAPI`, `FabricNet`, `FabricRichText`,
 `FabricTextLayout`, `FabricMedia`, `FabricVoIP`, `FabricCallMedia`,
-`FabricPresentation`, `FabricUI`, `Fabric`, `WebRTC`, `scripts/fetch-webrtc.sh`.
-Targets this document designs that the backbone assigns elsewhere are listed in
+`FabricPresentation`, `FabricUI`, `FabricAppRole`, `FabricStrings`, `WebRTC`,
+`scripts/fetch-webrtc.sh`. The `Fabric` executable (level 11, the role dispatch
+template) is PN's; ES's `FabricAppRole` (level 10) is the app composition root
+it calls. Targets this document designs that the backbone assigns elsewhere are listed in
 6.1 with the ownership change requested.
 
 Contents
@@ -232,6 +234,12 @@ package enum TimeoutProfile: Sendable, Hashable {
     /// Discovery and login probes: 30 s first byte, cancellable by the user (A9).
     case discovery
 }
+
+The sync lane does not fix the profile of a `/sync` request: the sync engine
+(DC 6.3 step 3) chooses it per request, so the lane must accept
+`.computed(attempt:)` for a request repeated after a long poll's first-byte
+timeout, with the escalated attempt, instead of repeating the long poll
+(attack R2-PERFORMANCE-01).
 
 /// Path prefix families; the media locator is the only producer of the media cases.
 package enum APIBase: Sendable, Hashable {
@@ -2545,17 +2553,17 @@ chain.
   draw time; windows and splits use frame autosave names; a window whose screen
   disappeared is moved onto a visible screen; font size is a setting
   independent of appearance (DESKTOP-08).
-- Dock badge: the value is PN's one formula (10-process-and-notifications
-  1.11.2, tested by PN T8); ES only renders it: hidden at 0, the integer through
-  `L10n` otherwise, updated at most once a second, and never computed anywhere
-  else (attack R2-NOTIFICATIONS-14). The dock menu lists rooms with highlights,
-  opening `Destination.room` (DESKTOP-09). The agent role has no Dock tile
-  (activation policy `.prohibited`); the badge reappears when the UI role
-  launches, from the store.
+- Dock badge: the Dock badge is PN 1.11.2's `DockBadge.value` (rooms with
+  notifications or highlights plus pending invites, "99+" above 99, hidden at
+  0; tested by PN T8), applied at most once a second. ES states no formula and
+  computes the number nowhere else (attack R2-NOTIFICATIONS-14). The dock menu
+  lists rooms with highlights, opening `Destination.room` (DESKTOP-09). The
+  headless role has no Dock tile (activation policy `.prohibited`); the badge
+  reappears when the UI role launches, from the store.
 - The UI role is a single instance (backbone 3.3 `app.lock`); a second launch
-  becomes PN's activator: it yields activation to the first, hands over its
-  destination and exits without a window (PN 1.8.7). The agent role is a
-  separate process of the same executable and never takes `app.lock`.
+  behaves as the activator of PN 1.8.7: it yields activation to the running UI,
+  posts `activationRequested` and exits without a window. The headless role is
+  a separate process of the same executable and never takes `app.lock`.
 
 #### 1.8.11 Health, settings and security surfaces
 
@@ -2563,9 +2571,12 @@ One banner area (highest severity first, one visible) renders, each with one
 action: storage (`StorageHealth`: disk full with "Show storage", corrupt with
 the salvage flow, read-only for a newer schema), session
 (`SessionPresentation`), background delivery (PN's `DeliveryHealth` and agent
-registration: requires approval, not registered, notifications not allowed for
-Fabric (one permission for both roles), with buttons that open the right System
-Settings pane through PN's platform API), connectivity (after 3 s offline), ownership blocked, sealing key
+registration: requires approval, not registered, Fabric's notification
+permission denied or alerts off (one permission for both roles), with buttons
+that open the right System Settings pane through PN's platform API; for the
+permission, Fabric's own page in System Settings > Notifications;
+`DeliveryHealth.catchingUp(.serverPreparing)` and `.catchingUp(.slowLink)` are
+rendered as progress, never as a problem or a banner severity), connectivity (after 3 s offline), ownership blocked, sealing key
 waiting, identity changes (EI); PN's quit sheet, its "waiting for helper"
 state and the Login Items button are views over PN's models. Settings panes: accounts and sessions (devices,
 OAuth account management links), notifications (agent status, per-room
@@ -2578,7 +2589,9 @@ display and scan via camera) and recovery setup are SwiftUI forms over EI's
 models. Search UI: one field, local results first with coverage labels (DC's
 coverage per room), server results for unencrypted history merged by event ID
 and labelled; queries carry sequence numbers and only current results apply;
-opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09).
+opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). The UI
+offers no relevance order: results are newest message first (DC 14.5, where
+`bm25()` carries no information, D23).
 
 #### 1.8.12 Attention publication
 
@@ -2591,12 +2604,19 @@ at most once per frame:
 
 - `window` from `NSApp.isActive`, the key window and `occlusionState`
   (miniaturised counts as not attended);
-- `session` from PN's `SystemEvents` session-lock events;
+- `session` from PN's `SystemEvents` session-lock events; the session is also
+  inactive while every display sleeps (`displaysAsleep` until `displaysAwake`,
+  PN 1.3.6);
 - `lastInput`: the `ContinuousClock` instant of the last input event in
-  Fabric's windows (an `NSEvent` local monitor, no global monitoring). The
-  publisher never converts it into "recent" or "idle": consumers judge recency
-  against their own clock, so a user who walks away is idle 60 s later even
-  though no event and no frame happens (attack B2);
+  Fabric's windows (an `NSEvent` local monitor, no global monitoring). It is
+  not limited to those windows: consumers refresh it from PN's system-wide
+  `InputIdleSource` (`CGEventSource.secondsSinceLastEventType`, no permission;
+  PN 1.3.6), so a user who reads the open room while using the mouse or
+  keyboard elsewhere is still attentive. The publisher never converts it into
+  "recent" or "idle": consumers judge recency against their own clock, so a
+  user who walks away is not focused after 5 minutes and sends no receipts
+  after 120 s of system-wide idle even though no event and no frame happens
+  (attack B2, R2-NOTIFICATIONS-06);
 - `timeline`: the account, room and thread shown, whether the newest row is
   visible, and each row that is at least 50% visible with the instant it became
   so (`visibleSince`, kept while it stays visible) and whether the user sent it.
@@ -2636,9 +2656,11 @@ crash-safe, backbone 2.4) holds UI state only: drafts, scroll anchors and the
 selection. No decision that changes behaviour lives here (the
 background-delivery preference and the registration stamp are in
 `registry.sqlite`, PN 1.2.3), so losing this file can never turn background
-syncing back on (attack IC-15). A missing file is created empty. A corrupt
-file is renamed aside to `ui.sqlite.damaged-<n>` (never deleted, backbone 5.4)
-and a new one is created, so the UI starts with defaults (STARTUP-04); Settings
+syncing back on (attack IC-15). A missing file is created empty. The file's
+`CorruptionPolicy` is `.recreate` (backbone 2.4): a corrupt file is renamed
+aside to `ui.sqlite.corrupt-<n>` and kept (never deleted, backbone 5.4) and a
+new one is created, so the UI starts with defaults (STARTUP-04; attack
+R2-INTEGRITY-05); Settings
 → Storage lists the damaged file, offers "Recover drafts" (read-only open of the
 renamed file, sealed drafts unsealed with the account key) and "Remove damaged
 UI data", whose confirmation constructs the `DestructiveConsent`.
@@ -2678,12 +2700,20 @@ positions use AppKit's frame autosave.
 
 PN owns the startup state machine; ES guarantees the UI side:
 
-1. `main.swift` selects the role before `NSApplication` exists (backbone G8,
-   lint L15): the agent-role argument hands control to the agent role's entry
-   (activation policy `.prohibited` set before `finishLaunching`, PN 1.2.4)
-   and nothing below runs. Otherwise `AppRole.run()` (FabricAppRole):
-   `NSApplication.shared`, delegate, `run()`. No SwiftUI scene, nib or resource
-   bundle is loaded.
+1. `Sources/Fabric/main.swift` contains only the role dispatch (backbone
+   `LaunchRole.select`; `--fabric-role=agent` calls `AgentRole.run()` from the
+   agent-role library, otherwise `AppRole.run()` from FabricAppRole, the UI
+   composition root), enforced by lint L15 (backbone G8). The agent role runs
+   with activation policy `.prohibited` set before `finishLaunching` (PN 1.2.4)
+   and nothing below runs. In the UI role, `AppRole.run()`:
+   `NSApplication.shared`, installs PN's `NotificationResponseRouter` as the
+   `UNUserNotificationCenter` delegate before `finishLaunching`, handles the
+   `--activation <seq>` launch argument (reads the `agent.sqlite`
+   `activation_request` row) and, when `app.lock` is held by a running UI,
+   behaves as the activator of PN 1.8.7 (yield activation, post
+   `activationRequested`, exit without a window); otherwise it installs the
+   delegate and calls `run()`. No SwiftUI scene, nib or resource bundle is
+   loaded.
 2. `applicationWillFinishLaunching`: the window shell with the correct
    appearance and restored frame.
 3. Off-main, in parallel: open the `ReaderPool` (query-only) and read
@@ -2777,10 +2807,10 @@ with `swift test` and the CLT; this layer adds evidence where the in-process
 harness is weakest and is never required for a package's Done rule except
 where a test below says so.
 
-| Tool | Use | Command (owner `scripts/profile.sh`, `scripts/test.sh xcui`) | What it strengthens |
+| Tool | Use | Command (owner `scripts/test.sh profile`, `scripts/test.sh gui-automation`) | What it strengthens |
 |------|-----|--------------------------------------------------------------|---------------------|
-| `xctrace` (Instruments) | Records a trace of any `app.*` scenario or of the agent role under load with the Time Profiler, Allocations, Leaks, VM Tracker and `os_signpost` instruments; `xctrace export` turns the signpost intervals into JSON that `scripts/bench.sh --compare --from-trace` checks against the same budgets | `scripts/profile.sh <scenario> [--template <name>]`, traces under `.tools/traces/<run>/` | Budgets measured by Apple's tooling instead of self-reported timestamps; a regression found by `bench.sh` comes with a trace that shows where the time went; agent growth over a soak (backbone 9.1, PN S28) is attributed per allocation site |
-| XCTest UI testing (`XCUIApplication`) | A small checked-in `Tests/XCUI/FabricXCUI.xcodeproj` with one UI-test bundle that launches the already assembled `build/Fabric.app` by URL, drives it through the accessibility layer out of process, and runs `performAccessibilityAudit()` | `scripts/test.sh xcui` (runs `xcodebuild test`; needs Accessibility permission for the runner once) | SwiftUI forms, whose accessibility tree is empty in process (E8), get a real audit instead of lint ES4 alone; end-to-end GUI flows run against the real bundle: room list ordering after a mouse selection (R2-PERFORMANCE-14), sign-in sheet, verification sheet, health banners |
+| `xctrace` (Instruments) | Records a trace of any `app.*` scenario or of the agent role under load with the Time Profiler, Allocations, Leaks, VM Tracker and `os_signpost` instruments; `xctrace export` turns the signpost intervals into JSON that `scripts/bench.sh --compare --from-trace` checks against the same budgets | `scripts/test.sh profile <scenario> [--template <name>]`, traces under `.tools/traces/<run>/` | Budgets measured by Apple's tooling instead of self-reported timestamps; a regression found by `bench.sh` comes with a trace that shows where the time went; agent growth over a soak (backbone 9.1, PN S28) is attributed per allocation site |
+| XCTest UI testing (`XCUIApplication`) | A small checked-in `Tests/XCUI/FabricXCUI.xcodeproj` with one UI-test bundle that launches the already assembled `build/Fabric.app` by URL, drives it through the accessibility layer out of process, and runs `performAccessibilityAudit()` | `scripts/test.sh gui-automation` (runs `xcodebuild test`; needs Accessibility permission for the runner once) | SwiftUI forms, whose accessibility tree is empty in process (E8), get a real audit instead of lint ES4 alone; end-to-end GUI flows run against the real bundle: room list ordering after a mouse selection (R2-PERFORMANCE-14), sign-in sheet, verification sheet, health banners |
 | `xcodebuild -scheme Fabric-Package test` | Builds and runs the SwiftPM test targets with Xcode's toolchain, where Swift Testing needs no plugin flag | used by `scripts/test.sh` when `xcode-select -p` points into Xcode | Same tests, same results under either toolchain; the CLT path keeps the plugin flag (F16) |
 
 The UI-test bundle imports no Fabric module (it sees only the app's
@@ -2838,10 +2868,11 @@ bundle, no second `Info.plist`, no second signature and no second notification
 permission.
 
 1. ES: `scripts/fetch-webrtc.sh` (no-op when present).
-2. `swift build -c <config> --product Fabric --cache-path .tools/swiftpm-cache`.
-3. ES (app keys) and PN (launch-agent keys, build ID): render `Info.plist` from
-   `Packaging/Identity.plist` (bundle ID, display name, version) and the app
-   template with `plutil -replace`, render the launch-agent plist, then
+2. `swift build -c <config> --product Fabric --cache-path .tools/swiftpm-cache`
+   (one product; there is no `FabricAgent` product).
+3. ES (app keys) and PN (launch-agent keys, build ID): render the one `Info.plist` (no
+   `LSUIElement`) from `Packaging/Identity.plist` (bundle ID, display name,
+   version) and the app template with `plutil -replace`, render the launch-agent plist, then
    `plutil -lint` both.
 4. ES: icon from the checked-in master `Packaging/AppIcon-1024.png`, scaled
    with `sips -z` to 16, 32, 128, 256, 512 at 1x and 2x into
@@ -2854,14 +2885,17 @@ permission.
    `Contents/Resources/<lang>.lproj/Localizable.strings` (ES, 1.8.13),
    `Contents/Resources/Sounds/fabric-ring.caf` (PN),
    `Contents/Library/LaunchAgents/<bundle id>.agent.plist` (PN: `BundleProgram`
-   `Contents/MacOS/Fabric` with the agent-role argument, PN 1.2.1).
+   `Contents/MacOS/Fabric`, `ProgramArguments` `[Fabric, --fabric-role=agent]`,
+   PN 1.2.1). There is no `Contents/Library/LoginItems` and no nested bundle.
 6. ES: verify linkage: `otool -L Contents/MacOS/Fabric` lists
    `@rpath/WebRTC.framework/...` and `otool -l` lists the
-   `@executable_path/../Frameworks` rpath; the role dispatcher check (lint L15)
-   and the agent-role closure check (backbone G3) have already run in the
-   build.
+   `@executable_path/../Frameworks` rpath (WebRTC is listed for the one
+   executable; there is no "the agent links no WebRTC" check, which PN's
+   platform test P7 replaces by a footprint bound, 1.1); the role dispatcher
+   check (lint L15) and the agent-role closure check (backbone G3) have already
+   run in the build.
 7. Sign inside out: `WebRTC.framework`, then the app (`codesign --force --sign
-   <identity> --timestamp=none`), no hardened runtime (backbone 1.4). The
+   <sha1 from Identity.plist> --identifier <bundle id> --timestamp=none`), no hardened runtime (backbone 1.4). The
    identity is the owner's Apple Development certificate (Personal Team,
    issued through Xcode, private key in the login keychain), named by its SHA-1
    in `Packaging/Identity.plist` and checked against `security find-identity
@@ -3061,9 +3095,10 @@ crash points (backbone `CrashPoint`).
 bundle launched through LaunchServices, EI 4.2), `platform` (opt-in, owner
 present: the wave-0 probes of PLAN W0.7 and PN's platform tests, on a scratch
 bundle identifier), `gui` (bundled app and app benchmarks, needs the logged-in
-session), `xcui` (optional, needs Xcode: the UI-test bundle of 1.10.1),
+session), `profile` (optional, needs Xcode: `xctrace` recordings of BB 1.5, 1.10.1),
+`gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5, 1.10.1),
 `long` (4 GB transfers, soak), `bench`, `all` (everything except `keychain`,
-`platform`, `gui`, `xcui`, `long`):
+`platform`, `gui`, `profile`, `gui-automation`, `long`):
 
 1. Preflight: `.tools/bin/tuwunel` runs; the venv imports `nio`, `vodozemac`,
    `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; `scripts/lint.sh`
@@ -3129,7 +3164,7 @@ in section 4.
 | C99 | OS secret-store failures read as no secret | Same mechanism as C56; the agent backs off on `denied`. | As C56. | U `keychainDeniedInAgentBacksOffWithoutPrompting` |
 | C100 | Single-instance and ownership locks hang or race | ES renders `OwnershipState`; the second app instance activates the first and forwards its URL (backbone 3.3). | Element used wall-clock leases. Here the kernel lock and fence are the backbone's. | S backbone A2, A3; S `secondAppLaunchActivatesFirstAndForwardsURL` |
 | C101 | Credentials and crypto split | EI binds them; ES's sign-in flow offers a new login without reusing the old device ID when EI reports an orphan. | As EI. | EI's tests; U `orphanedStoreOffersFreshSignIn` |
-| C102 | Screen readers cannot use the timeline | AppKit row elements with labels, link children, custom actions and rotors; summarised receipts; rate-limited announcements; list reorders frozen while the list has keyboard focus (reached only by the keyboard, since a click never focuses the list) or accessibility focus; accessibility focus re-posted to the same item after window shifts; SwiftUI limited to standard controls with labels (lint ES4); in-process audit (E8) that also mutates data while focus is set. | Element fixed views after reports and regressed on refactors. Here the audit runs on every test run over real views, including under live updates. | U `accessibilityAuditFindsLabelsAndActionsOnEveryRow`; U `messageFloodStaysWithinAnnouncementLimit`; U `focusedRowSurvivesReorderAndWindowShift`; U `mouseSelectedRoomKeepsListUnfrozenAndReorders`; optional xcui `swiftUIFormsPassAccessibilityAudit` |
+| C102 | Screen readers cannot use the timeline | AppKit row elements with labels, link children, custom actions and rotors; summarised receipts; rate-limited announcements; list reorders frozen while the list has keyboard focus (reached only by the keyboard, since a click never focuses the list) or accessibility focus; accessibility focus re-posted to the same item after window shifts; SwiftUI limited to standard controls with labels (lint ES4); in-process audit (E8) that also mutates data while focus is set. | Element fixed views after reports and regressed on refactors. Here the audit runs on every test run over real views, including under live updates. | U `accessibilityAuditFindsLabelsAndActionsOnEveryRow`; U `messageFloodStaysWithinAnnouncementLimit`; U `focusedRowSurvivesReorderAndWindowShift`; U `mouseSelectedRoomKeepsListUnfrozenAndReorders`; optional gui-automation `swiftUIFormsPassAccessibilityAudit` |
 | C103 | IME composition broken | Composer rule 1: while text is marked, no command is interpreted and no text mutated; reactions run after commit. | Every Element composer rewrite reintroduced IME bugs because the editor owned the document. Here `NSTextStorage` is the document. | U `imeCompositionIsNeverSentOrTransformed` (Japanese, Korean jamo ending with Return, pinyin candidates, dead-key acute plus e, accent-picker replacement range) |
 | C104 | Broken translations crash features | Typed `L10n` per key, base fallback, a formatter that cannot throw, placeholder checks for every locale, the same strings in the agent through `FabricStrings`. | Element accepted translations without validation. Here a bad translation degrades to the base string, never to a missing notification. | U `everyLocaleFormatsEveryKeyWithMatchingPlaceholders`; U `notificationStringsAreNonEmptyInEveryLocale` |
 | C105 | Locale-sensitive operations on protocol data | Endpoint paths and queries are built by FabricAPI with FabricJSON number formatting; locale APIs are forbidden outside Presentation and UI (L4). | Element fixed per bug. Here wire bytes cannot depend on the locale. | X backbone A18 under `tr_TR`, `ar_EG`, `fa_IR` |
@@ -3403,7 +3438,7 @@ persisted metadata (1.2.1).
 | Rich text in | nio (sends the HTML corpus as real events) | Wire round trip; rendering goldens are spec-derived (weaker, 4.2) | integration, unit |
 | Rich text out, Markdown shortcuts, mentions | nio; the spec event schemas (jsonschema in the venv) | nio receives exactly the visible text, `m.mentions` and `matrix.to` links; content validates against the spec schema | interop |
 | Composer, focus, menus, accessibility | AppKit itself (in-process, E8, E9); nio for wire effects | Input methods through `NSTextInputClient`, the accessibility tree, the responder chain | ui |
-| Attention publication | AppKit itself (a real window, table and `AttentionPublisher` in-process) with PN's predicates and a `TestTimeSource` | `idleUserIsNotFocusedThroughRealPublisher`: the room is shown, input stops, the test clock advances 61 s with no event and no frame: the writer's predicate says not focused; a row inserted into the visible table yields `seen` 1 s later with no further frame (attack B2) | ui |
+| Attention publication | AppKit itself (a real window, table and `AttentionPublisher` in-process) with PN's predicates and a `TestTimeSource` | `idleUserIsNotFocusedThroughRealPublisher`: the room is shown, input stops and the test idle source grows with the clock; past 120 s no receipt is produced and past 5 minutes the writer's predicate says not focused, with no event and no frame; a row inserted into the visible table before 120 s yields `seen` 1 s later with no further frame (attack B2). Reading without input: 3 minutes with no Fabric input and the system idle source under 5 minutes (other input elsewhere) is still focused | ui |
 | Localisation | the `en_US_POSIX` wire bytes (A18) | Requests byte-identical under `tr_TR`, `ar_EG`, `fa_IR` | locale |
 | Budgets | OS tools (`footprint`, `ps`, display link, signposts) | Measured, not self-reported, numbers | bench, gui |
 | Logging | `OSLogStore` with the audit bundle; the compiler | No secret or marker in any entry; wrappers fail to compile in a logger | system |
@@ -3417,7 +3452,7 @@ persisted metadata (1.2.1).
 | TURN relay | No TURN server among the counterparts | tuwunel issues real TURN credentials; tests assert fetch, TTL refresh, validation and the engine's ICE server configuration; relayed media is not tested |
 | Microphone and camera capture | Automated runs must not trigger TCC prompts (E5) | Opt-in `calls-mic` suite on a machine where the test bundle was granted access once; aiortc verifies received audio energy |
 | `ASWebAuthenticationSession` (S1) | It drives Safari and needs a click | Owner-run acceptance step in the `gui` checklist; the protocol itself is covered by `HeadlessBrowser` |
-| SwiftUI forms' accessibility | SwiftUI builds no accessibility tree in-process (E8) | Lint ES4 in every run; with Xcode, the optional `xcui` suite's `swiftUIFormsPassAccessibilityAudit` runs `performAccessibilityAudit()` out of process over every form (1.10.1), which replaces the earlier hand-written `AXUIElement` client |
+| SwiftUI forms' accessibility | SwiftUI builds no accessibility tree in-process (E8) | Lint ES4 in every run; with Xcode, the optional `gui-automation` suite's `swiftUIFormsPassAccessibilityAudit` runs `performAccessibilityAudit()` out of process over every form (1.10.1), which replaces the earlier hand-written `AXUIElement` client |
 | Localisation placeholders | No counterpart has Fabric's strings | Self-consistency against the base strings |
 | Coordinator internals (breaker transitions, epochs) | Internal state | Unit tests with a fake transport, confirmed end to end by proxy counters |
 
@@ -3431,7 +3466,7 @@ persisted metadata (1.2.1).
 | S4 | `app.*` benchmarks (B1 to B6, B11, B13, B14) within budget |
 | S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
 | S6 | PN's P7 `headlessRoleFootprintStaysSmall` and backbone A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel stays under 25 MB idle and 40 MB after a 10,000-event catch-up, the dirty memory attributed to WebRTC and the UI frameworks stays under 3 MB (1.1, 1.12.1); ES adds that `NSApp.windows` is empty and the activation policy reads `.prohibited` |
-| S7 | Optional `xcui`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) |
+| S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) |
 
 ### 4.4 Fault-injection tests
 

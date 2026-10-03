@@ -1,7 +1,8 @@
 # Fabric architecture
 
 Fabric is a native macOS Matrix client (Matrix v1.19, end-to-end encryption
-included) written in Swift 6.4 with SwiftPM and the Command Line Tools only.
+included) written in Swift 6.4 with SwiftPM (Xcode installed for signing and the
+optional Instruments and UI-automation layer, ES 1.10.1).
 This file is the entry point: the system on one page, the target graph, the
 decisions that shape it, an index into the detailed documents, and a
 traceability matrix from every law and every critical failure mode to the
@@ -11,20 +12,21 @@ nothing is inherited from Element, matrix-rust-sdk or matrix-js-sdk.
 
 | Document | Content |
 |----------|---------|
-| `architecture/00-backbone.md` (BB) | Binding cross-cutting contracts: target graph, data flow, fenced single writer, durable intents, typed failures, concurrency, observability, parsing, budgets, acceptance tests A1 to A27. |
-| `architecture/10-process-and-notifications.md` (PN) | App and agent processes, registration, ownership choreography, push evaluation, the notification ledger and poster, rings, delivery health, receipts. |
+| `architecture/00-backbone.md` (BB) | Binding cross-cutting contracts: target graph, data flow, fenced single writer, durable intents, typed failures, concurrency, observability, parsing, budgets, acceptance tests A1 to A31. |
+| `architecture/10-process-and-notifications.md` (PN) | The app and headless agent roles of one executable, registration, ownership choreography, push evaluation, the notification ledger and presentation reconciler, rings, delivery health, receipts. |
 | `architecture/20-data-core.md` (DC) | Storage engine and schema, intent engine, sync engine, timeline and gaps, relations, rooms, room list, counts, send pipeline, shared documents, search, growth. |
 | `architecture/30-e2ee-and-identity.md` (EI) | Olm, Megolm, keys, device lists, decryption, verification, cross-signing, secret storage, backup, Keychain custody, credentials, login, logout. |
 | `architecture/40-edge-and-surface.md` (ES) | Endpoints, request coordinator, auth edge, media, calls and WebRTC, rich text, all UI, launch, budgets harness, bundle assembly, test infrastructure. |
-| `architecture/attacks/*.md`, `RESOLUTION.md` | Adversarial reviews and the decision on each of their 48 breaks. |
+| `architecture/attacks/*.md`, `RESOLUTION.md` | Adversarial reviews and the decision on each of their 48 breaks; round two in `attacks/round2/` with `RESOLUTION-*.md`. |
 | `PLAN.md` | Waves of work packages with tests, spec coverage and failure-mode ownership. |
 
 ## 1. The system on one page
 
 ```
-                 Fabric.app (UI, owns sync while running)            FabricAgent.app (UI-less login item, always running)
+                              Fabric.app: one bundle, one executable, one bundle identifier, one notification permission
+                 UI role (started by the user; owns sync while running)      headless agent role (started by launchd, always running)
                  ┌──────────────────────────────────────┐            ┌──────────────────────────────────────┐
-  user ─────────▶│ FabricUI ─▶ FabricPresentation        │            │ (no UI; LSUIElement)                  │
+  user ─────────▶│ FabricUI ─▶ FabricPresentation        │            │ (no UI; activation policy .prohibited)│
   attention ────▶│ AttentionPublisher (raw facts)        │            │                                       │
                  │        │ CommandSubmitter              │            │  CommandSubmitter (notification       │
                  │        ▼                               │            │  replies, Mark as Read, Decline)      │
@@ -35,16 +37,23 @@ nothing is inherited from Element, matrix-rust-sdk or matrix-js-sdk.
                  │  │ SyncEngine ─ /sync (classic, since from store) ─▶ stream parse ─▶ segments ─▶       │   │
                  │  │ FencedWriter.write: to-device+keys (EI) │ rooms: state, timeline+gaps, receipts,    │   │
                  │  │   redactions, decryption │ projections: relations, summary, counts, call state,     │   │
-                 │  │   NotificationLedger (first placement after horizon), list order, search            │   │
+                 │  │   NotificationLedger (first placement after horizon; notify_presented rows),        │   │
+                 │  │   list order, search                                                                │   │
                  │  │ IntentEngine: sends, key shares, receipts, gap fills, identity ops (commit, then act)│   │
                  │  └───────────────────────────────────────────────────────────────────────────────────┘   │
                  │  accounts/<key>/store.sqlite (fenced by generation; power-safe)                          │
-                 │  ChangeFeed ─▶ view models (one diff per frame)  │  ledger outbox ─▶ Poster (per account)  │
-                 │  Poster in app only while the agent cannot post   │  Poster in agent whenever eligible      │
-                 │        ▼ UserNotifications (bundle tag a)         │        ▼ UserNotifications (tag g)      │
+                 │  ChangeFeed ─▶ view models (one diff per frame)  │  owner's PresentationReconciler        │
+                 │                                                  │  converges the OS on notify_presented  │
+                 │        ▼ UserNotifications (one delivered list, PN 1.8)                                 │
                  └──────────────────────────────────────┘            └──────────────────────────────────────┘
                      every request: FabricNet RequestCoordinator (deadlines, breakers, 429, single flight) ─▶ homeserver
 ```
+
+The two processes run the same `Fabric` executable: the UI role by default, the
+headless role when the launchd job started by `SMAppService` passes the agent
+role argument (BB 1.2, 1.4). Role dispatch happens in `main.swift` before any
+UI type is touched; WebRTC and every other UI-only component are constructed
+only in the UI role.
 
 - **One fenced writer.** Each account store has exactly one owner process,
   decided by a kernel `flock` and fenced by a generation checked inside every
@@ -57,7 +66,10 @@ nothing is inherited from Element, matrix-rust-sdk or matrix-js-sdk.
   segment (BB 2.2). Memory holds pages and byte-capped caches.
 - **Notifications are a projection.** The ledger runs in the transaction that
   places events. An event can notify exactly once: at its first placement after
-  its room's notification horizon, whichever writer places it. Gaps after the
+  its room's notification horizon, whichever writer places it. The decision
+  commits as a `notify_presented` row, and the owning process's
+  `PresentationReconciler` converges the operating system's one delivered list
+  on those rows (PN 1.8). Gaps after the
   horizon are filled by a durable intent that the agent runs too. Live versus
   catch-up is measured, not remembered (PN 1.3.4, 1.7).
 - **Every side effect is an intent.** Commands are durable in the inbox before
@@ -70,8 +82,10 @@ nothing is inherited from Element, matrix-rust-sdk or matrix-js-sdk.
 ## 2. Target graph
 
 A target depends only on strictly lower levels; `Package.swift` refuses to
-evaluate otherwise, and the agent's closure excludes all UI, media, WebRTC and
-test code (BB 1.2, lint A20).
+evaluate otherwise, and the agent role's library closure excludes all UI,
+media, WebRTC and test code (BB 1.2 G3, G8; A20, A28). The agent is not a
+separate executable: `FabricAgentRole` is a library, and the one `Fabric`
+executable only dispatches to `FabricAppRole` or `FabricAgentRole` (G8, L15).
 
 | L | Targets |
 |---|---------|
@@ -84,29 +98,30 @@ test code (BB 1.2, lint A20).
 | 6 | `FabricNotify` |
 | 7 | `FabricRuntime` |
 | 8 | `FabricPlatform`, `FabricPresentation`, `FabricTestDoubles` (test) |
-| 9 | `FabricUI` |
-| 10 | `Fabric` (app), `FabricAgent`, `FabricHost` (test), `FabricBench` (test) |
+| 9 | `FabricUI`, `FabricAgentRole` |
+| 10 | `FabricAppRole`, `FabricHost` (test), `FabricBench` (test) |
+| 11 | `Fabric` (the one executable: role dispatch only; both roles) |
 
 ## 3. Key decisions
 
 | Decision | Reason |
 |----------|--------|
-| App and an always-running agent (`SMAppService` login item) share one store and one sync position, ownership by `flock` plus a fencing generation; no wall-clock leases, no XPC (BB 3, PN 1.2, 1.5) | Notifications must arrive while the app is closed; two writers corrupt Olm/Megolm (Laws 1, 2); a suspended process keeps a kernel lock, so no timeout can steal ownership (C11). |
+| The app (UI role) and an always-running headless agent role of the same executable (`SMAppService` agent) share one store and one sync position, ownership by `flock` plus a fencing generation; no wall-clock leases, no XPC (BB 3, PN 1.2, 1.5) | Notifications must arrive while the app is closed; two writers corrupt Olm/Megolm (Laws 1, 2); a suspended process keeps a kernel lock, so no timeout can steal ownership (C11). |
 | Classic `/v3/sync` only, acknowledged by the committed `since`; sliding sync never used (DC 6.1) | One acknowledging path (C19, C55); MSC4186 is not v1.19. |
 | Sync responses streamed and applied in idempotent segments; position in the final segment (BB 2.2) | Bounded memory in the agent and bounded transactions for any catch-up size (C53, C76, C82, attack P3). |
 | Every derived value is a projection in the same transaction, `apply` incremental, `rebuild` for audit and repair (BB 2.3) | Law 4; no lost triggers (C87); self-healing without "clear cache" (C23); cost O(change) (Law 11). |
-| Notification eligibility = first placement after a persisted per-room horizon; classification from measured observation windows and clamped ages (PN 1.3.4, 1.7.3) | Exactly one notification per event regardless of which writer stores it or how ownership moved (C1, attacks IC-01, IC-03, B1). |
+| Notification eligibility = first placement after a persisted per-room horizon; classification from measured observation windows and clamped ages (PN 1.3.4, 1.7.3); presentation by the owner's reconciler over rows committed with the decision (PN 1.8) | Exactly one notification per event regardless of which writer stores it or how ownership moved (C1, attacks IC-01, IC-03, B1). |
 | Durable intents with commit-before-act, idempotency keys, typed resumption (resend vs rebase), one retry policy (BB 4) | Law 3; no duplicate or lost sends, keys or shared-document edits (C22, C32, C39, attack IC-07). |
 | Per-file durability: power-safe for store, inbox, registry; crash-safe elsewhere; echo from memory (BB 2.4) | Power-loss safety where it matters without 100 ms echoes under disk load (attack P7). |
 | Typed uncertainty everywhere (`Knowledge`, sticky tri-state encryption, coverage enums) and `DestructiveConsent` (BB 5) | Law 8: unknown never becomes absent or plaintext; nothing destructive is automatic (C26, C30, C62). |
 | Olm, Megolm, SAS, SSSS, backup implemented in Swift on CryptoKit/CommonCrypto, checked against vodozemac case by case (EI 1.3) | Requirement; no foreign pickle format to migrate (C7, C65). |
-| Custody unit = store + sealing key + credentials + Olm identity, bound to the Mac and to a boot-scoped epoch with a server marker (EI 1.6, 1.7) | Law 10; rollback and copy detection (C9, C13) without rotating keys on every handover (attack P9). |
-| One stable self-signed identity and one code-signing identifier for app and agent; bundle-tagged notification identifiers (BB 1.4, PN 1.7.10) | The agent reads the sealing key unattended after every rebuild (EI K9); no bundle can touch the other's notifications (BB F19). |
+| Custody unit = store + sealing key + credentials + Olm identity, bound to the Mac, with a custody watermark mirrored into the Keychain before any outbound output leaves and a server marker checked once per boot session (EI 1.6, 1.7) | Law 10; any store-only restore detected without rotating on handovers (C9, C13, attacks P9, R2-INTEGRITY-03). |
+| One bundle, one executable, two roles, signed with the owner's Apple Development certificate (stable designated requirement) (EI K10-K12, BB 1.4, PN 1.2) | The agent shares the app's notification permission and reads its Keychain items silently across rebuilds; a nested helper can never get permission. |
 | Encryption in two steps bound by a session reference (EI 1.17) | An event can only be encrypted with a session whose key shares it waited for (C39, C41, attack IC-06). |
 | Local push evaluation and counts over decrypted content; server counts as hints (PN 1.6, DC 11) | Law 17 (C4, C42). |
 | Search as a blind-token FTS5 projection in the account store (DC 14) | One store, one key, same transactions; encrypted rooms searchable (C95, C96). |
 | AppKit for custom and high-volume surfaces, SwiftUI only for standard-control forms; `NSTextView` composer (ES 1.8) | Law 18: native input methods and accessibility (C102, C103). |
-| WebRTC M154 binary framework is the only third-party code, app only (BB 1.4, ES 1.6) | Owner decision; the agent stays small (C80). |
+| WebRTC M154 binary framework is the only third-party code, constructed only in the UI role (BB 1.4, ES 1.6) | Owner decision; the agent role stays small (C80). |
 | Tests only against tuwunel, matrix-nio, vodozemac and aiortc; weaker oracles labelled (BB 11, each document's section 4) | Requirement 5 and the owner's test-peer decision. |
 
 ## 4. Traceability matrix
@@ -147,7 +162,7 @@ or acceptance tests named in that document (BB A-numbers, PN S/T-numbers).
 
 | Mode | Mechanism | Regression tests |
 |------|-----------|------------------|
-| C1 Notifications from transient triggers | Ledger projection in the placing transaction; first placement after the horizon; notification gap fill as an intent; poster replays a durable outbox (PN 1.7.3, 1.7.7, 1.8) | PN S3, S4, S5, S7, S45, S46, S6a, T14 |
+| C1 Notifications from transient triggers | Ledger projection in the placing transaction; first placement after the horizon; notification gap fill as an intent; owner's reconciler converges on presented rows committed with the decisions (PN 1.7.3, 1.7.7, 1.8) | PN S3, S4, S5, S7, S45, S46, S6a, T14 |
 | C2 Background sync stops with no signal | Supervised loops, byte-aware watchdog, `DeliveryHealth` banner, agent notice, quit sheet (BB 6.4; PN 1.10) | A21, A24, PN S14 |
 | C3 Two processes share sync and crypto | Owner components only from a consumed lease; fence; commands from non-owners (BB 3.4; PN 1.3) | A1 to A7, PN S3, EI `concurrentHandoversEvery3sNoUtdNoDuplicatePost` |
 | C4 Server push decisions in encrypted rooms | Local evaluator on decrypted events, three-valued context, provisional decision after grace (PN 1.6, 1.7.6) | PN S25, S26 |
@@ -253,3 +268,22 @@ or acceptance tests named in that document (BB A-numbers, PN S/T-numbers).
 | C104 Localised strings break features | Typed `L10n`, base fallback, `FabricStrings` in the agent (ES 1.8.13) | ES `everyLocaleFormatsEveryKeyWithMatchingPlaceholders`, PN T9 |
 | C105 Locale-sensitive protocol strings | Byte identity, forbidden locale APIs (BB 8.6) | A18 |
 | C106 Ring missed or late | Ring decision in the placing transaction after decryption, own posting lane, live invites ring for their lifetime less a bounded age, ring ends on the homeserver clock (PN 1.9; ES 1.6.3) | PN S16 to S20 (S16 to S18 under `skewed-age`), T15 |
+
+### 4.3 Round two
+
+Round-two breaks and the owner decisions (Apple Development signing, the agent
+as the headless role of one bundle) are resolved in
+`architecture/attacks/round2/RESOLUTION-data-core.md` (backbone and data core),
+`RESOLUTION-notifications.md` and `RESOLUTION-e2ee-edge-plan.md`. The rows below
+name the mechanism and the acceptance tests that prove it; the full list of
+breaks and their regression tests is in the resolution files.
+
+| Change | Mechanism | Regression tests |
+|--------|-----------|------------------|
+| Process model: one bundle, one executable, two roles | `FabricAgentRole` (9), `FabricAppRole` (10), `Fabric` (11, role dispatch only); closure rule G3 on the role library, dispatch template G8, lint L15; one bundle identifier, signature and notification permission (BB 1.1, 1.2, 1.4; PN 1.2) | A20, A28 |
+| Signing | Apple Development certificate with a designated requirement that has no per-build hash, checked by `bundle.sh` (BB 1.4; EI K10-K12) | A28, bundle checks of W12.1 |
+| Live end and quarantine (R2-INTEGRITY-01, -02) | The live end is always an anchor; a quarantined room delta is a batch whose timeline was not delivered (DC 7.3, 6.7; RESOLUTION-data-core.md 1) | DC merge and quarantine suites named there |
+| Crash-safe files (R2-INTEGRITY-05) | `checkpoint_fullfsync=1` and a per-file corruption policy (BB 2.4; RESOLUTION-data-core.md 1) | A29 |
+| Old writers and unknown kinds (R2-INTEGRITY-08, -09, -11) | The inbox never refuses an old writer; unknown kinds wait in the inbox; the frozen-bytes dividing line is persisted (BB 4; RESOLUTION-data-core.md 1) | A30, A31 |
+| Segments and sync body (R2-INTEGRITY-07, -15; R2-PERFORMANCE-01, -10, -11) | No per-response state, fixed spill names, state parts for oversized rooms, two-pass reader, per-transaction re-decryption cap (BB 2.1, 2.2, 2.3; DC 6) | A22 and the tests named in RESOLUTION-data-core.md 1 |
+| Search (R2-PERFORMANCE-04, -05) | Time-ordered document key, room tokens inside the MATCH (DC 14) | DC search suites named in RESOLUTION-data-core.md 1 |

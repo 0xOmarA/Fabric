@@ -57,8 +57,8 @@ restored and checked.
 | K5 | The default ACL grants the `encrypt` authorization to any application: another process of the same user can overwrite an item's value without a dialog (`SecItemUpdate` returned 0 and the creator then read the new value). Deletion by an unlisted application fails with -25244. | `kc update` from a second binary | The Keychain cannot be trusted for integrity: the item embeds the store ID and the store holds a key-check value; a mismatch is never used and never "repaired" by overwriting (1.6). |
 | K6 | Restricting the `encrypt` ACL entry through `SecACLSetContents` did not stop a foreign overwrite in the probe. | `kc addstrict` | No reliance on ACL restriction for integrity. |
 | K7 | Reading or changing an item's ACL (`SecKeychainItemCopyAccess`) needs user authorization even for the creating application. | `kc grant` | The app cannot silently re-grant the agent after a signature change. |
-| K8 | `codesign --keychain <file>` signs with an identity stored in a keychain file that is not in the search list. | `codesign -s <hash> --keychain probe.keychain-db` | Historical: no longer used. The signing identity is the owner's Apple Development certificate in the login keychain (K11). |
-| K9 | App and agent signed with the same self-signed identity and the same code-signing identifier: an item created by the app with plain `SecItemAdd` (default ACL) is read by the agent with plain `SecItemCopyMatching`, also after rebuilding either binary and after moving the bundle to another path. No deprecated API is involved. | `kcApp`/`kcAgent` R1 to R5 | Historical (two bundles, self-signed). Replaced by K12 for the single-bundle design. |
+| K8 | `codesign --keychain <file>` signs with an identity stored in a keychain file that is not in the search list. | `codesign -s <hash> --keychain probe.keychain-db` | Historical: no longer used. The signing identity is the owner's Apple Development certificate in the login keychain (K11; backbone F23, 1.4). |
+| K9 | App and agent signed with the same self-signed identity and the same code-signing identifier: an item created by the app with plain `SecItemAdd` (default ACL) is read by the agent with plain `SecItemCopyMatching`, also after rebuilding either binary and after moving the bundle to another path. No deprecated API is involved. | `kcApp`/`kcAgent` R1 to R5 | Historical (two bundles, self-signed). Replaced by K12 for the single-bundle design (backbone F23, 1.4). |
 | K10 | A bundle signed with a self-signed (untrusted) certificate gets `UNErrorDomain` code 1 from `requestAuthorization` with no prompt, and `SecItemAdd` fails with -60008. | REQUIREMENTS "Verified platform behaviour", `.tools/experiments/agent-auth`, `devsign` | Self-signed signing is forbidden for real bundles (1.6). |
 | K11 | Signed with the owner's free Apple Development certificate (Personal Team, private key in the login keychain), the designated requirement is `identifier "<bundle id>" and anchor apple generic and certificate leaf[subject.CN] = "<identity>" and certificate 1[field.1.2.840.113635.100.6.2.1]`, with no per-build hash. | same | Rebuilds keep the same code identity, so Keychain ACLs and the notification permission survive rebuilds (1.6). |
 | K12 | The `SMAppService.agent` launchd job whose `BundleProgram` is the main app's own executable, started with the argument that selects the headless role, runs with the main bundle identifier: it posts notifications under the permission the owner granted to the app, and reads an item the app created through LaunchServices with `SecItemCopyMatching` status 0 and no prompt, also after a rebuild and re-sign. A nested helper bundle with its own identifier can never obtain notification permission. | same | One bundle, one bundle identifier, one code identity for both roles (1.6); the agent is a process role, not a bundle (PN 1.2). |
@@ -68,7 +68,7 @@ restored and checked.
 | V2 | vodozemac rejects an Olm message whose chain gap exceeds 2,000 ("message gap was too big, got 2001, max allowed 2000"). | `limits.py` | Same limit. |
 | V3 | vodozemac rejects re-decryption of an already decrypted Olm message. | `limits.py` | Re-delivered to-device messages are de-duplicated before decryption so a replay is never mistaken for a wedged session (1.15). |
 | V4 | Megolm decryption with a 20,000-index jump takes about 0.1 ms in vodozemac. | `limits.py` | No pre-advancing; a version-keyed ratchet cache is an optimisation only (1.20). |
-| V5 | vodozemac decrypts the same Megolm message twice without complaint: replay detection is the client's job. | `limits.py` | Replay guard keyed by (session, index) with the event ID (1.20). |
+| V5 | vodozemac decrypts the same Megolm message twice without complaint: replay detection is the client's job. | `limits.py` | Replay guard keyed by (session, index) with an 8-byte event-ID digest (1.20). |
 | V6 | `InboundGroupSession.export_at(1)` yields `first_known_index` 1 and earlier indices are rejected. | `limits.py` | Merge by lowest first known index (1.21). |
 | V7 | vodozemac `Account.max_number_of_one_time_keys` is 50; fallback and one-time key IDs are 11-character base64 counters. | `limits.py` | Fabric publishes up to 50 one-time keys (1.13). |
 | V8 | vodozemac keeps old Olm receiving chains for 5 ratchet turns (a held message decrypts after 5 round trips, fails after 6). | `vodozemac/chains.py` | Same limit. |
@@ -575,7 +575,8 @@ CREATE TABLE deferred_recipient (        -- users with no device list when the b
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE inbound_megolm (
-  session_id      TEXT    PRIMARY KEY,
+  session_nid     INTEGER PRIMARY KEY,   -- internal, never reused; keys megolm_index_use
+  session_id      TEXT    NOT NULL UNIQUE,
   room_nid        INTEGER NOT NULL,
   sender_curve    BLOB    NOT NULL,      -- creator device identity key
   sender_user_nid INTEGER NOT NULL,      -- owner of the creator device as established by the delivering channel
@@ -589,15 +590,15 @@ CREATE TABLE inbound_megolm (
   shared_history  INTEGER NOT NULL,
   backed_up_gen   INTEGER,               -- backup generation holding this copy; NULL never uploaded (1.27)
   row_version     INTEGER NOT NULL
-) STRICT, WITHOUT ROWID;
+) STRICT;
 CREATE INDEX inbound_megolm_by_room ON inbound_megolm (room_nid);
 CREATE INDEX inbound_megolm_by_backup ON inbound_megolm (backed_up_gen);
 
-CREATE TABLE megolm_index_use (          -- replay guard (C41, V5)
-  session_id     TEXT    NOT NULL,
+CREATE TABLE megolm_index_use (          -- replay guard (C41, V5); never references event_ref (DC 16)
+  session_nid    INTEGER NOT NULL,       -- inbound_megolm.session_nid
   message_index  INTEGER NOT NULL,
-  event_nid      INTEGER NOT NULL,
-  PRIMARY KEY (session_id, message_index)
+  event_digest   BLOB    NOT NULL,       -- first 8 bytes of SHA-256 over the event ID
+  PRIMARY KEY (session_nid, message_index)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE decrypted_event (
@@ -844,14 +845,14 @@ Rules:
 
 Agent access without user presence. There is one bundle and one executable:
 the agent is the same `Contents/MacOS/Fabric` started by launchd with the
-argument that selects the headless role (PN 1.2, K12). `scripts/bundle.sh`
+argument that selects the headless role (PN 1.2, K12; backbone F23 and 1.4). `scripts/bundle.sh`
 (ES 1.12) signs it with the owner's Apple Development certificate (Personal
 Team, issued through Xcode, private key in the login keychain), whose
 designated requirement names the bundle identifier and Apple's anchor and
 contains no per-build hash (K11). Both roles therefore have one code identity:
 an item the UI role created with plain `SecItemAdd` is read and updated by the
 headless role with no dialog, after every rebuild and re-sign (K12; read and
-update are re-checked with the owner present in wave 0: PN P5 and
+update are re-checked with the owner present in wave 0: PN 4.2 P5 and
 `headlessRoleUpdatesAppKeychainItemSilently`, PLAN W0.7). Nothing in
 the design depends on two identities agreeing, so no shared-identifier rule
 exists any more.
@@ -1716,11 +1717,25 @@ enters the decryptor, and DC's redaction step calls
 `decrypted_event` and `undecryptable` rows in the same transaction, so no
 plaintext of a redacted event survives (C90).
 
-Replay guard: `megolm_index_use(session, index) → event_nid`. A second event
-with the same (session, index) is `duplicateIndex` and logged at `error`; the
-same event decrypted again (re-delivery, `/context`, re-decryption) is not a
-replay, and an edit has its own index, so it never collides with its original
-(element-web#12855, matrix-ios-sdk#1408).
+Replay guard: `megolm_index_use(session_nid, index) → event_digest`, where the
+digest is the first 8 bytes of SHA-256 over the event ID. A second event with
+the same (session, index) and a different digest is `duplicateIndex` and
+logged at `error`; the same event decrypted again (re-delivery, `/context`,
+re-decryption) has the same digest and is not a replay, and an edit has its
+own index, so it never collides with its original (element-web#12855,
+matrix-ios-sdk#1408). The table holds no `event_nid`, so it never keeps an
+`event_ref` row alive (DC 16, attack R2-PERFORMANCE-07). Its residue under
+eviction is bounded by the retained events: DC's eviction chunk calls
+`DecryptionService.eventsEvicted(sessionIndexes)` in the same transaction,
+which deletes the evicted events' `decrypted_event` rows and their
+`megolm_index_use` rows (found through `decrypted_event.session_id` and
+`message_index`, and `inbound_megolm.session_id`), and never touches
+undecryptable rows. The stated consequence: replay detection covers retained
+events only. A different event that reuses the index of an evicted original is
+not flagged when it arrives, but the original is not shown, and if a later
+page brings the original back it is the one flagged against the retained
+event. A digest collision (2^-64 per pair) can only make a replay look like a
+re-delivery, never the reverse.
 
 ```swift
 /// Why an event cannot be read now (backbone 5.5: closed enum, `unknown` last).
@@ -1770,7 +1785,10 @@ restore, import, key bundles, retired-store salvage) runs, in the same
 transaction and also when the merge keeps the stored copy unchanged ("equal or
 higher"), `SELECT event_nid FROM undecryptable WHERE session_id = ?`, so a
 waiting event can never be left behind by a copy that changed nothing. Up
-to 200 waiting events decrypt in that transaction; more become a
+to 200 waiting events decrypt in that transaction in total, across all keys
+the transaction imports (a batch of forwarded keys or a backup page shares the
+one cap, so 400 keys cannot cost 80,000 decryptions on the writer); events
+that `NotificationRelevance` marks as candidates come first. The rest become a
 `redecrypt_mark` drained by `e2ee.redecrypt` in 50 ms chunks ordered by
 priority (the room shown in `CommitContext.attention`, then notify
 candidates, then rooms whose summary shows the event, then the rest). Each
@@ -1967,7 +1985,7 @@ Transition rules (verification report mode 4, spec S9):
 | Both send `start` with different methods | cancel `m.unexpected_message` |
 | Event for an unknown flow ID | cancel `m.unknown_transaction`, except `start` (legacy request-less start, accepted from nio, N1) and `cancel` |
 | Request older than 10 minutes or more than 5 minutes ahead (server time) | ignored |
-| Flow without progress for 10 minutes | `done(.timedOut)` and `m.timeout` |
+| Flow without progress for 10 minutes (a `requested` flow: `expiresAt`, below) | `done(.timedOut)` and `m.timeout` |
 | One own device accepts a fan-out request | the others get `cancel` `m.accepted` |
 | User declines | `cancel` `m.user` to every device asked |
 | Key requests and other to-device traffic | cannot affect a flow (only events carrying its ID do) |
@@ -2025,8 +2043,26 @@ user) creates the flow row in phase `requested` with role responder and marks
 `verificationRequest` notification from it (PN 1.7.3) whose Verify action
 opens the app, which acquires and answers the flow (the flow and its ephemeral
 state are persisted, so the handover changes nothing). The notification is
-withdrawn when the flow leaves `requested` or expires (S9, 10 minutes after the
-request's timestamp). The agent never accepts or starts SAS on its own.
+withdrawn when the flow leaves `requested` or expires. The agent never accepts
+or starts SAS on its own.
+
+Requested flows reader and expiry (round 2: R2-NOTIFICATIONS-13). EI provides
+PN with a reader of open requested flows (requester device or user, flow ID,
+request timestamp, `expiresAt`). `expiresAt` is a `ServerInstant` on the
+homeserver clock: the request's timestamp (S9) plus 10 minutes, clamped so it
+is at most 10 minutes after receipt (a request timestamp in the future, up to
+the 5 minutes S9 tolerates, cannot extend the flow), where the receipt instant
+is the `Date` header of the response that delivered it (backbone 3.7). EI
+commits `done(.timedOut)` when `expiresAt` passes, through a deadline scoped to
+the owner's lease and evaluated on the homeserver clock: a new owner (after a
+handover) compares `expiresAt` with the `Date` header of its first response
+and commits the timeout at once if it has passed, so a flow can never outlive
+its deadline because the process that armed the timer is gone. PN withdraws
+its `verificationRequest` alert at the same `expiresAt` independently of EI's
+commit (PN 1.7.3), so the alert never waits for the flow row. An in-room
+request addressed to the user is represented by the alert only: PN records its
+event candidate as `suppressed(.representedByAlert)`, so one request is one
+notification.
 
 Answering secret requests: an `m.secret.request` from an own device
 cross-signed by the current self-signing key is answered with an
@@ -2336,7 +2372,7 @@ with a 10% regression gate (Law 22). Derived from B1.
 | To-device batch of 100 `m.room_key` (Olm decrypt, upsert, waiting-event lookup) inside the batch transaction | 40 ms |
 | Encrypt step of one room event (Megolm, seal, commit) | 1 ms excluding the commit's fsync (backbone F4) |
 | Key-share preparation for 1,000 recipient devices with existing Olm sessions | 100 ms, split into 50 ms transactions |
-| Re-decryption after a late key: 200 waiting events in the key's transaction | 20 ms |
+| Re-decryption after late keys: at most 200 waiting events per transaction across all keys it imports | 20 ms |
 | Backup: local part of a version change with 400,000 sessions | under 1 ms (one row) |
 | Backup upload chunk (100 sessions: encrypt off-writer, record in one transaction) | transaction under 10 ms |
 | Restore of 20,000 sessions | under 60 s of wall time excluding network; no main-thread interval over 16 ms |
@@ -2457,7 +2493,7 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | 1 | Room keys lost because the to-device position advanced before their effects persisted | `CryptoIngest` runs inside the batch transaction that compare-and-sets the position (backbone 2.2, 2.6); processing never awaits the network (1.16). | Element made to-device handling transactional per store and then added new sync paths (NSE, proxy, simplified sliding sync) that each acknowledged separately. Fabric has one acknowledging token and one transaction type; a new path cannot acknowledge without going through it. | `toDeviceBatchKilledMidwayLosesNoRoomKey` (ST; tuwunel, nio) |
 | 2 | Two processes advance the same ratchet from stale copies | Crypto APIs take `inout WriteTransaction` (E1); sealed crypto state is read inside the transaction that uses it and never cached (backbone 3.5); the generation fence rejects stale writers. | rust-sdk cached the Olm machine per process and cleared it on lock acquisition; each new process type reintroduced staleness. There is no cache to clear here. | `agentReceivedOlmSessionUsedByAppAfterHandover` (ST; tuwunel, nio, 100 random timings) |
 | 3 | Key shares, uploads, resets and logouts lost or half-done after a crash | Every multi-step or must-succeed operation is an intent whose bytes commit before they leave (E2, 1.15, 1.13, 1.28, 1.11). | Element linked steps with in-memory promises and fixed each chain separately (to-device queue 2022, send queue 2024, reset 2026). Here the intent engine is the only way to issue a side effect. | `cryptoEffectsAndPositionAtomicAtEveryKillPoint` (ST; tuwunel, nio, vodozemac) |
-| 4 | Late keys never update previews, notifications, search | Decryption results are primary data marked `decryption`; every consumer declares it as an input; re-decryption runs in the key's own transaction or a chunked job (1.20). | rust-sdk fixed redecryption per view for two years and finally moved it into the event cache. Fabric never had per-view decryption. | `lateKeyUpdatesTimelineSummaryThreadQuoteAndLedger` (IT; tuwunel, nio, proxy delaying the key) |
+| 4 | Late keys never update previews, notifications, search | Decryption results are primary data marked `decryption`; every consumer declares it as an input; re-decryption runs in the key's own transaction or a chunked job (1.20). | rust-sdk fixed redecryption per view for two years and finally moved it into the event cache. Fabric never had per-view decryption. | `lateKeyUpdatesTimelineSummaryThreadQuoteAndLedger` (IT; tuwunel, nio, proxy delaying the key), `fourHundredForwardedKeysDecryptAtMostTwoHundredInline` (IT; 400 forwarded keys in one transaction each with waiting events: exactly 200 decrypt inline, notify candidates first, the rest are `redecrypt_mark` work drained in chunks) |
 | 8 | Unknown treated as absent: locked Keychain, missing count, unknown encryption, loading identity | `CustodyRead`, `Knowledge<OneTimeKeyCounts>`, DC's tri-state `RoomEncryption`, `OwnIdentityState.loading` are enums; nothing destructive is automatic (E5). | Element mapped each tri-state into booleans and patched the cases one at a time (keychain 2026, counts 2021 and 2026, encryption state 2025). The types here have no boolean to fall back to. | `keychainUnavailableNeverWritesOrDeletes` (AT), `strippedEncryptionStateNeverSendsPlaintext` (IT) |
 | 9 | Valid ciphertext or signatures rejected because of re-encoding or strict decoding | Signatures checked over the original bytes (backbone 8.4); wire models keep unknown fields; lenient non-security fields, strict security fields (1.4); one bad item never fails its batch. | Element iOS verified a reconstructed dictionary, so a new `fallback` field broke every fallback-key session (element-ios#5120). Typed views never re-encode signed objects. | `extraUnknownFieldsInKeysStillEstablishSessions` (OT; nio, vodozemac driver) |
 | 10 | New identity keys under an old device ID after the store vanished | Store, sealing key, credentials and Olm identity form one unit; custody check (1.7); device IDs are never reused (1.9, 1.11). | Element moved stores out of caches and added consistency checks, but kept credentials elsewhere. Here credentials live sealed in the store, so they cannot survive it. | `deletedStoreNeverReusesDeviceIdentity` (ST; tuwunel, nio) |
@@ -2499,7 +2535,7 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | C38 | Encrypting for a stale recipient set | Complete member lists with own changes applied; generation-checked device lists; continuity-lost marks all dirty; 7-day revalidation; rotation on leave (1.14, 1.17, 1.19). | Element waited for pending queries case by case; each new sync mode reintroduced the gap (element-meta#3315). Continuity loss is one explicit input here. | `dmMessageSentImmediatelyAfterCreateIncludesInvitee`, `newPeerDeviceWhileStoppedReceivesKeysAfterInitialSync`, `staleDeviceListRevalidatedBeforeShare` (IT; tuwunel, nio, proxy) |
 | C39 | Room event sent without its keys | Key distribution outbox rows committed with the Olm encryption; the send depends on the share intents and records the prepared session; `encrypt(prepared:)` refuses any other session (1.17, 1.18). | js-sdk added a persistent to-device queue (2022) but the room event was not linked to it; Android sent events without keys. Here the dependency edge is a row and the session it covers is part of the send's payload, so a rotation between share and encrypt sends the event back to sharing instead of out without keys. | `roomEventFollowsSuccessfulToDevicePut` (IT; proxy 500 ×3), `killAfterRoomKeyEncryptionDeliversDecryptable`, `offlineComposedMessagesAllDecrypt` (IT; nio), `handoverDuringHeldClaimSendsDecryptableEvent` (ST; proxy holds `/keys/claim`, handover, nio decrypts), `callEventAndMessageInOneRoomBothDecrypt` (IT; leave committed between them) |
 | C40 | To-device acknowledged before durable processing | Backbone 2.2 and 2.6; serial processing; no network waits; `olm_seen` idempotence (1.16). | Element's token outran its queue in each new process. | `toDeviceBatchKilledMidwayLosesNoRoomKey` (ST; 50 sessions, kill after k of n over 20 runs), `duplicatedSyncResponseIsIdempotent` (IT; proxy duplicates) |
-| C41 | A second process reuses a Megolm index | Only the owner encrypts; successor committed before ciphertext; replay guard keyed by event ID (1.19, 1.20). | Element iOS fixed it twice and removed the features. | `concurrentSendsDuringHandoversNeverReuseIndex` (ST; 500 sends from app and agent commands), `replayedEventShownOnceNeverFlagged` (IT; sync twice and `/context`) |
+| C41 | A second process reuses a Megolm index | Only the owner encrypts; successor committed before ciphertext; replay guard keyed by event ID (1.19, 1.20). | Element iOS fixed it twice and removed the features. | `concurrentSendsDuringHandoversNeverReuseIndex` (ST; 500 sends from app and agent commands), `replayedEventShownOnceNeverFlagged` (IT; sync twice and `/context`), `indexUseTableHoldsNoEventNidAndShrinksWithEviction` (IT with DC; evicting a range deletes its `megolm_index_use` rows and its `event_ref` rows, and a retained event's duplicate index is still flagged) |
 | C56, C99 | Keychain unreadable read as "no session" | `CustodyRead` classification table; only `absent` with an absent store means no session; the UI role and the headless role are one code identity and read the same item without dialogs (K11, K12). | Element iOS read "not ready" as "no session" for years (element-ios#1643). | `agentLaunchWithKeychainUnavailableWaitsWithoutNewDevice`, `missingKeychainItemWithStoreOffersRecoveryAndKeepsStore` (AT, ST) |
 | C57 | Refresh-token rotation races | Only the owner's `TokenRefresher` refreshes; re-read before refresh; `refresh_state = inFlight` committed before the request and replayed first by any next owner; new pair committed before use; generations on requests; proactive refresh at half-life from a persisted homeserver-clock schedule, so any owner refreshes at a quiet moment, never at wake; legacy logins take no refresh token (1.9, 1.10). | rust-sdk added a cross-process refresh lock and token hash (2023); js-sdk patched three times. A lock can be skipped; a missing `FencedWriter` cannot, and a persisted in-flight marker survives the kill a lock would not. | `concurrent401sProduceExactlyOneRefresh` (ST; OAuth session on tuwunel native OIDC, `refresh_token_reuse_grace = 0`, `refresh_token_reuse_revoke = true`: any double spend revokes the device and fails the test), `killBetweenTokenResponseAndCommitWithinGraceContinues`, `yieldDuringRefreshReplaysWithinGrace` (ST), `wakeWithExpiredTokenWaitsForStablePath` (IT; proxy flaps the path), `stoppedAgentPastTtlRereadsAndContinues` (ST; tuwunel `access_token_ttl = 5`), `proactiveRefreshFiresInAgentAfterHandoverAtHalfLife` (ST; tuwunel `access_token_ttl = 120`: the app refreshes and quits, the agent acquires and refreshes once the server-time estimate passes `refresh_due_at`, the proxy sees no 401) |
 | C58 | Transient failures end sessions; startup needs the network | Only definitive answers end a session, confirmed by `whoami`; OAuth metadata persisted; no network before the first frame (1.10). | Element mapped token-endpoint failures to logout (element-web#34834) and built the refresher with a network fetch. | `offlineLaunchPastTtlKeepsSession`, `tokenEndpointTransientFailuresNeverEndSession` (503, HTML 502, reset), `softLogoutTrueKeepsEverything` (IT; proxy, tuwunel) |
@@ -2677,7 +2713,7 @@ decisions). Every EI test states its level in its documentation comment.
 | Key export | nio `export_keys`/`import_keys` | | | | `export100kSessionsImportIntoFabricAndNio` |
 | Credentials, refresh, soft logout | tuwunel rotation, grace, revocation, TTLs (T3) | | | | `concurrent401sProduceExactlyOneRefresh`, `softLogoutReauthKeepsDeviceKeysAndHistory` |
 | Login, OAuth, UIA | tuwunel password, registration token, native OIDC (reserved-port mode, test browser), UIA | | | | `oauthLoginWithClockSkewAndDuplicateCallback`, `crossSigningResetKilledAfterUia401ResumesToCompletion` |
-| Keychain custody, binding | none possible (OS behaviour) | | | | Keychain double in AT; opt-in keychain suite against the login keychain with `app.fabric.test.<uuid>` services, deleted on teardown, whose writes run in the signed bundle launched through LaunchServices (`open -n -W build/Fabric.app --args --self-test keychain <case>`), never from a shell-launched test process (K13); PN P5 and `headlessRoleUpdatesAppKeychainItemSilently` in wave 0 (PLAN W0.7) |
+| Keychain custody, binding | none possible (OS behaviour) | | | | Keychain double in AT; opt-in keychain suite against the login keychain with `app.fabric.test.<uuid>` services, deleted on teardown, whose writes run in the signed bundle launched through LaunchServices (`open -n -W build/Fabric.app --args --self-test keychain <case>`), never from a shell-launched test process (K13); PN 4.2 P5 and `headlessRoleUpdatesAppKeychainItemSilently` in wave 0 (PLAN W0.7) |
 | Rollback and copy detection | tuwunel account data | | | | `restoredStoreAndKeychainDetectedByServerMarker` |
 
 ### 4.3 Fault injection and system tests
@@ -2709,7 +2745,7 @@ decisions). Every EI test states its level in its documentation comment.
 `megolmDecrypt500Events`, `toDevice100RoomKeys`, `keyShare1000Devices`,
 `backupVersionChange400kSessions`, `backupUploadChunk`, `restore20kSessions`,
 `import300MBExport` (resident memory), `coldStartZeroDecryptions`,
-`redecrypt200OnLateKey`. Budgets in 1.33; 10% regression fails the run.
+`redecrypt200OnLateKey`, `fourHundredForwardedKeysDecryptAtMostTwoHundredInline`. Budgets in 1.33; 10% regression fails the run.
 `custodyMirrorWriteLatency` (one Keychain watermark write, p50 and p99) runs
 in the opt-in keychain suite, because only the real login keychain gives a
 meaningful number; its result is recorded with the baselines.
@@ -2723,7 +2759,8 @@ meaningful number; its result is recorded with the baselines.
 | Interface | Declared in | Consumer | Isolation | Shape |
 |-----------|-------------|----------|-----------|-------|
 | `CryptoIngest` (`applyToDevice`, `applyKeyMetadata`, `applyMembershipChanges`, `decryptRoomEvents`) | FabricE2EE | DC sync batch, steps 2, 3, 5 | inside the writer | 1.16 |
-| `DecryptionService.preDecrypt`, `eventRedacted` | FabricE2EE | DC prepare stage and redaction step | `@concurrent`; writer | 1.20 |
+| `DecryptionService.preDecrypt`, `eventRedacted`, `eventsEvicted` | FabricE2EE | DC prepare stage, redaction step and eviction chunk | `@concurrent`; writer | 1.20 |
+| `VerificationFlowReader` (open requested flows with `expiresAt: ServerInstant`) | FabricE2EE | PN `verificationRequest` alert | readers | 1.24 |
 | `EncryptionService` (`decide`, `prepareShares`, `encrypt`) and `SendPurpose`, `SharePreparation`, `PolicyOutcome`, `PolicyBlock` | FabricE2EE | DC room-send kind (text, media, reactions, edits, call events, verification) | inside transactions | 1.17, 1.18 |
 | `DecryptedPayloadReader` | FabricE2EE | DC timeline, summaries, search; PN notification bodies | readers | `decrypted(event) -> DecryptedRead` with cases `.decrypted(DecryptedPayload, MessageAuthenticity)`, `.undecryptable(UndecryptableReason)`, `.notEncrypted`, `.redacted` |
 | `TrustReader` (`MessageAuthenticity`, `UserIdentityState`, device trust, room shield inputs), `OwnIdentityState`, `ConfigurationVerdict`, verification flows | FabricE2EE | ES presentation | readers | 1.23 to 1.26 |
@@ -2748,6 +2785,7 @@ From DC:
 | D2 | `NormalizedBatch.issuedAtCommit: CommitSeq` and `NormalizedBatch.continuity: SyncContinuity` (`.incremental`, `.initial(previous: SyncToken?)`) | 1.13, 1.14 (section 7) |
 | D3 | Inside each room savepoint of step 5, after state and timeline: `CryptoIngest.applyMembershipChanges` (joins, invites, leaves, kicks, bans, and every non-join membership of a `limited` batch) and `decryptRoomEvents` with the container `RoomId`; bundled and thread events extracted as separate encrypted refs | 1.14, 1.19, 1.20 |
 | D4 | The redaction step calls `DecryptionService.eventRedacted` | 1.20, C90 |
+| D4a | DC's eviction chunk calls `DecryptionService.eventsEvicted` in the same transaction for evicted encrypted events, so `decrypted_event` and `megolm_index_use` rows leave with them; EI's replay guard holds no `event_nid` | 1.20 |
 | D5 | Room-send kind steps: await `EncryptionDecision`, own join and complete members; attach `SharePreparation.ready` dependencies; store `ShareWait`, `PolicyOutcome` and `PolicyBlock` on the outgoing item for the room and the room list; encrypt as a local step committing ciphertext and transaction ID; media steps commit `EncryptedFile` before upload | 1.17, 1.18, 1.29 |
 | D6 | `GET /rooms/{id}/state/m.room.encryption/` for `awaitState`; DM creation and room upgrades put `m.room.encryption` in `initial_state` | C62, C86 |
 | D7 | Invite intents depend (`mustAttemptFirst`) on `e2ee.shareHistory` | 1.30 |
@@ -2765,7 +2803,7 @@ From PN:
 | P2 | Health notices while the app is closed for `waitingForKey` (interaction required, denied, locked), `keyMissing`, `retired(reason)` and `softLoggedOut` | C2, C56 |
 | P3 | Delivered notifications of an account withdrawn when its stage becomes `loggingOut(.stoppingOwners)`; `RegistryJournalRunner` hosted in both app and agent runtimes | 1.11 |
 | P4 | A notification for verification requests recorded by the agent; activating it opens the flow in the app after handover (designed: PN 1.7.3 `verificationRequest` alert, S49) | 1.24 |
-| P5 | One bundle and one executable for both roles: the launchd job runs `Contents/MacOS/Fabric` with the headless-role argument (K12); `bundle.sh` (ES 1.12) signs with the owner's Apple Development certificate and refuses a designated requirement without `anchor apple generic` or with a `cdhash`; the OAuth and SSO callback scheme in the app's `Info.plist` (backbone 1.4). With the owner present in wave 0 (PLAN W0.7), PN's platform test P5 `headlessRoleSharesPermissionAndKeychainAcrossRebuilds` re-checks K12's read on the real bundle, and EI's `headlessRoleUpdatesAppKeychainItemSilently` checks the update the custody mirror needs | 1.6 |
+| P5 | One bundle and one executable for both roles: the launchd job runs `Contents/MacOS/Fabric` with the headless-role argument (K12); `bundle.sh` (ES 1.12) signs with the owner's Apple Development certificate and refuses a designated requirement without `anchor apple generic` or with a `cdhash`; the OAuth and SSO callback scheme in the app's `Info.plist` (backbone 1.4). With the owner present in wave 0 (PLAN W0.7), PN 4.2 P5 `headlessRoleSharesPermissionAndKeychainAcrossRebuilds` (headless-role permission and silent Keychain read of an item the UI role created, before and after a rebuild) re-checks K12's read on the real bundle, and EI's `headlessRoleUpdatesAppKeychainItemSilently` checks the update the custody mirror needs | 1.6 |
 | P6 | `SystemEvents` session-unlock and wake events delivered to `KeyCustodian` | 1.6 |
 | P7 | `NotificationRelevance` (`candidate`, `muted`) for an encrypted event, so UTDs of notify candidates get `RedecryptPriority.notifyCandidate` and on-demand backup fetches in the agent | 1.20, 1.27 |
 
