@@ -1,0 +1,182 @@
+package import FabricCore
+internal import os
+
+/// The command inbox of one account: any process appends, the owner reads and deletes imported rows
+/// (backbone 3.1, 4.2).
+///
+/// Appends are power-safe commits (backbone 2.4) on the inbox's own queue, so a command survives a power cut
+/// once `append` returns, and sync transactions never delay it. The envelope is sealed under the account's
+/// key with the command ID as row key. Exactly-once import rests on the account store's `imported_command`
+/// tombstone (FabricWork), not on this database.
+///
+/// ```swift
+/// let inbox = try await InboxWriter.open(paths, profile: .app, sealing: keys, modules: try .inbox)
+/// let appended = try await inbox.append(command)
+/// ```
+package struct InboxWriter: Sendable {
+    /// The inbox database.
+    package let database: SharedDatabase
+
+    /// Opens (creating if missing) the inbox of an account with this build's inbox modules.
+    package static func open(
+        _ paths: AccountPaths, profile: ConnectionProfile, sealing: any SealingKeyProvider,
+        modules: SchemaModuleSet, build: BuildNumber = BuildIdentity.buildNumber
+    ) async throws(StoreFailure) -> InboxWriter {
+        let opening = try await SharedDatabase.open(
+            paths.inbox, kind: .inbox, modules: modules, profile: profile, sealing: .provider(sealing), build: build)
+        return InboxWriter(database: opening.database)
+    }
+
+    /// Durably records a command; returns after the power-safe commit.
+    package func append(_ command: InboxCommand) async throws(StoreFailure) -> InboxAppend {
+        let appended = try await database.write { transaction throws(StoreFailure) in
+            let sealed = try transaction.seal(
+                command.envelope, column: InboxModule.payloadColumn, rowKey: command.id.bytes)
+            let lane: String? =
+                switch command.lane {
+                case .independent: nil
+                case .serial(let key): key
+                }
+            let positions = try transaction.query(
+                InboxInsertQuery.insert,
+                Parameters(
+                    command.id.bytes, command.kind.rawValue, command.payloadVersion.value, lane, sealed,
+                    command.origin.rawValue, command.trace))
+            return positions.first.map { InboxAppend.appended(InboxSequence(value: $0)) } ?? .alreadyPresent
+        }
+        Log.intents.info("command \(command.id.description, privacy: .public) recorded in the inbox")
+        return appended
+    }
+
+    /// Up to `limit` rows in arrival order, each readable or reported as unreadable.
+    package func entries(limit: Int) async throws(StoreFailure) -> [InboxEntry] {
+        try await database.read { transaction throws(StoreFailure) in
+            try transaction.query(InboxSelectQuery.oldest, Int64(limit)).map { row throws(StoreFailure) in
+                try row.entry(unsealingWith: transaction)
+            }
+        }
+    }
+
+    /// Deletes imported rows (the owner, after the import transaction committed, backbone 4.2).
+    package func deleteImported(_ ids: [CommandID]) async throws(StoreFailure) {
+        try await database.write { transaction throws(StoreFailure) in
+            for id in ids {
+                try transaction.execute(InboxDeleteStatement.delete, id.bytes)
+            }
+        }
+    }
+}
+
+/// A `command` row before its envelope is unsealed.
+private struct InboxStoredRow: SQLRowDecodable, Sendable {
+    /// `seq`.
+    let sequence: InboxSequence
+    /// `command_id`, validated.
+    let id: CommandID
+    /// `kind`.
+    let kind: InboxCommandKind
+    /// `payload_version`, validated.
+    let payloadVersion: PayloadVersion
+    /// `lane`.
+    let lane: InboxLane
+    /// `payload`, sealed.
+    let payload: SealedBlob
+    /// `origin`.
+    let origin: InboxOrigin
+    /// `trace`, validated.
+    let trace: TraceID
+
+    /// Decodes the eight columns of `InboxSelectQuery`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        sequence = InboxSequence(value: try row.int64(0))
+        let rawID = try row.blob(1)
+        kind = InboxCommandKind(try row.text(2))
+        let rawVersion = try row.int64(3)
+        lane = try row.optionalText(4).map(InboxLane.serial) ?? .independent
+        payload = try row.sealed(5)
+        let rawOrigin = try row.text(6)
+        origin = ProcessRole(rawValue: rawOrigin).map(InboxOrigin.role) ?? .unknown(rawOrigin)
+        let rawTrace = try row.blob(7)
+        do {
+            id = try CommandID(bytes: rawID)
+        } catch {
+            throw row.failure(1, .outOfRange)
+        }
+        do {
+            payloadVersion = try PayloadVersion(rawVersion)
+        } catch {
+            throw row.failure(3, .outOfRange)
+        }
+        do {
+            trace = try TraceID(bytes: rawTrace)
+        } catch {
+            throw row.failure(7, .outOfRange)
+        }
+    }
+
+    /// The entry: the row with its envelope unsealed, or `unreadable` when only this row's envelope fails.
+    func entry(unsealingWith transaction: borrowing DatabaseTransaction) throws(StoreFailure) -> InboxEntry {
+        do {
+            let envelope = try transaction.unseal(payload, column: InboxModule.payloadColumn, rowKey: id.bytes)
+            return .readable(
+                InboxRow(
+                    sequence: sequence, id: id, kind: kind, payloadVersion: payloadVersion, lane: lane,
+                    envelope: envelope, origin: origin, trace: trace))
+        } catch .corruptRow(let location) {
+            return .unreadable(sequence, id, location)
+        }
+    }
+}
+
+/// Appends a command.
+private enum InboxInsertQuery: StoreQuery {
+    /// Inserts unless the command ID is present, returning the new `seq`.
+    case insert
+
+    /// ID, kind, payload version, lane, sealed payload, origin and trace.
+    typealias Bindings = Parameters<[UInt8], String, Int64, String?, SealedBlob, String, TraceID>
+    /// The new `seq`.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO command (command_id, kind, payload_version, lane, payload, origin, trace)
+        VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (command_id) DO NOTHING RETURNING seq
+        """
+    }
+    /// The inbox module.
+    var module: SchemaModuleID { .inbox }
+}
+
+/// Reads the oldest rows.
+private enum InboxSelectQuery: StoreQuery {
+    /// Rows in `seq` order, limited.
+    case oldest
+
+    /// The limit.
+    typealias Bindings = Int64
+    /// One stored row.
+    typealias Row = InboxStoredRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace FROM command ORDER BY seq LIMIT ?"
+    }
+    /// The inbox module.
+    var module: SchemaModuleID { .inbox }
+}
+
+/// Deletes an imported row.
+private enum InboxDeleteStatement: StoreStatement {
+    /// By command ID.
+    case delete
+
+    /// The command ID.
+    typealias Bindings = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM command WHERE command_id = ?" }
+    /// The inbox module.
+    var module: SchemaModuleID { .inbox }
+}

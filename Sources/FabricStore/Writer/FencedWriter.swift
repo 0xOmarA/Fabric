@@ -1,0 +1,217 @@
+package import FabricCore
+internal import FabricSQLite
+internal import os
+
+/// The fenced single writer of one account store in one process (backbone 2.3, 3.2).
+///
+/// Constructible only by consuming an `OwnershipLease`, so owning the writer is proof of ownership (backbone
+/// 3.4). Every `write` is `BEGIN IMMEDIATE`, the fence check against `ownership.generation`, the body, the
+/// projections by stage, `commit_seq + 1`, `COMMIT`, then publication to the change feed. A generation other
+/// than the lease's rolls the transaction back, throws `fenced` and revokes the writer for good: every later
+/// `write` throws `fenced` without touching the database, even if the kernel lock was bypassed (F2).
+///
+/// ```swift
+/// let committed = try await writer.write(.commandImport(trace), context: context) { txn in
+///     try txn.execute(NoteStatement.insert, Parameters(Int64(1), "hi"), effect: .changes([.outgoing: [.account]]))
+/// }
+/// ```
+package actor FencedWriter {
+    /// The store this writer covers.
+    package nonisolated let store: StoreLocation
+    /// The generation of the lease this writer consumed.
+    package nonisolated let generation: OwnershipGeneration
+    /// The writer's queue (see `StoreExecutors.swift`).
+    nonisolated let queue: StoreQueue
+    /// The writer connection.
+    private let connection: SQLiteConnection
+    /// The lease, held until the writer is released or deinitialised.
+    private let lease: OwnershipLease
+    /// The store's projections.
+    private let registry: ProjectionRegistry
+    /// The sealing key source.
+    private let sealing: any SealingKeyProvider
+    /// The in-process change feed.
+    private let feed: ChangeFeed
+    /// Whether the writer may still write.
+    private var state: WriterState = .active
+
+    /// Created only by consuming a lease (backbone 3.2).
+    package init(
+        store: StoreLocation, lease: consuming OwnershipLease, registry: ProjectionRegistry,
+        sealing: any SealingKeyProvider, feed: ChangeFeed
+    ) throws(StoreFailure) {
+        let generation = lease.generation
+        let role = lease.role
+        guard lease.store == store else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the lease covers another store"))
+        }
+        self.store = store
+        self.generation = generation
+        self.lease = lease
+        self.registry = registry
+        self.sealing = sealing
+        self.feed = feed
+        queue = StoreQueue(label: "app.fabric.store.writer")
+        connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(role))
+            .open(store.paths.store, as: .writer, mode: .existingOnly)
+    }
+
+    /// BEGIN IMMEDIATE, fence check, body, projections by stage, commit_seq + 1, COMMIT, publish.
+    /// Any thrown failure rolls the whole transaction back.
+    package func write<Value: Sendable>(
+        _ origin: CommitOrigin, context: CommitContext,
+        _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value
+    ) throws(StoreFailure) -> Committed<Value> {
+        if case .revoked(let found) = state {
+            throw .fenced(expected: generation, found: found)
+        }
+        let interval = Signposts.begin(.storeTransaction)
+        defer { interval.end() }
+        do {
+            try StatementRunner.script("BEGIN IMMEDIATE", on: connection)
+        } catch .busy {
+            Log.store.fault("BEGIN IMMEDIATE was busy on a fenced writer: another writer holds the store")
+            throw .busy
+        }
+        do {
+            try checkFence()
+            var transaction = WriteTransaction(
+                generation: generation, origin: origin, context: context, connection: connection, registry: registry,
+                sealing: sealing)
+            let value = try body(&transaction)
+            try transaction.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
+            let commitSeq = try advanceCommitSeq()
+            try StatementRunner.script("COMMIT", on: connection)
+            let record = CommitRecord(
+                commitSeq: commitSeq, generation: generation, origin: origin, changes: transaction.dirty)
+            feed.publish(record)
+            return Committed(value: value, record: record)
+        } catch {
+            rollBack()
+            if case .diskFull = error {
+                Signposts.emit(.storeDiskFull)
+            }
+            throw error
+        }
+    }
+
+    /// Runs every pending schema step of `modules`, one fenced transaction per step (backbone 3.8, DC 2.6).
+    ///
+    /// A module the store lacks is created; a module behind this build is stepped forward from its stored
+    /// version. Each step re-reads the catalog inside its transaction, so a kill between steps resumes at the
+    /// next one and a repeated run changes nothing.
+    package func runPendingMigrations(
+        _ modules: SchemaModuleSet, trace: TraceID, context: CommitContext, build: BuildNumber = BuildIdentity.buildNumber
+    ) throws(StoreFailure) -> MigrationOutcome {
+        let verdict = SchemaVerdict(
+            records: try SchemaCatalog.records(on: connection), modules: modules, build: build,
+            evolution: .ownerMigrated)
+        if case .readOnly(let version) = verdict.access {
+            throw .schemaTooNew(version)
+        }
+        if case .unreadable(let version) = verdict.access {
+            throw .schemaTooNew(version)
+        }
+        var applied = 0
+        var followUps: [DataMigrationJobID] = []
+        for work in verdict.pending {
+            let interval = Signposts.begin(.storeMigrationStep)
+            defer { interval.end() }
+            let outcome = try write(.job(.schemaMigration, trace), context: context) { txn throws(StoreFailure) in
+                try txn.applySchemaWork(work)
+            }
+            guard case .applied = outcome.value else {
+                continue
+            }
+            applied += 1
+            if case .step(_, let step) = work, case .dataJob(let job) = step.followUp {
+                followUps.append(job)
+            }
+            Log.migration.notice("schema step applied to module \(work.module.id.rawValue, privacy: .public)")
+        }
+        return applied == 0 ? .upToDate : .migrated(steps: applied, followUps: followUps)
+    }
+
+    /// The durability pragmas of the writer connection (store probe, weaker oracle).
+    package func durabilityReport() throws(StoreFailure) -> DurabilityReport {
+        try DurabilityReport.read(connection)
+    }
+
+    /// Closes the connection and releases the lock; every later `write` throws `fenced`.
+    package func release() {
+        guard case .active = state else {
+            return
+        }
+        state = .revoked(found: generation)
+        connection.close()
+        lease.lock.release()
+        Log.ownership.notice("released store ownership: generation \(self.generation.value, privacy: .public)")
+    }
+
+    /// The fence check: the stored generation must equal the lease's (backbone 3.2).
+    private func checkFence() throws(StoreFailure) {
+        let raw = try CoreQueries.single(StatementRunner.rows(CoreWriterQuery.generation, NoBindings(), on: connection))
+        guard raw != generation.value else {
+            return
+        }
+        let found: OwnershipGeneration
+        do {
+            found = try OwnershipGeneration(raw)
+        } catch {
+            throw .corruptRow(RowLocation(module: .core, column: "generation", defect: .outOfRange))
+        }
+        state = .revoked(found: found)
+        Signposts.emit(.ownershipFenced)
+        Log.ownership.fault(
+            "writer fenced: generation \(self.generation.value, privacy: .public), store holds \(found.value, privacy: .public)"
+        )
+        throw .fenced(expected: generation, found: found)
+    }
+
+    /// `commit_seq + 1` inside the transaction, returning the new value.
+    private func advanceCommitSeq() throws(StoreFailure) -> CommitSeq {
+        let raw = try CoreQueries.single(
+            StatementRunner.rows(CoreWriterQuery.advanceCommitSeq, NoBindings(), on: connection))
+        do {
+            return try CommitSeq(raw)
+        } catch {
+            throw .corruptRow(RowLocation(module: .core, column: "commit_seq", defect: .outOfRange))
+        }
+    }
+
+    /// Ends the transaction without its effects; a failure here leaves the connection to SQLite's own
+    /// rollback when it is next used or closed.
+    private func rollBack() {
+        guard case .inTransaction = connection.transactionState else {
+            return
+        }
+        do {
+            try StatementRunner.script("ROLLBACK", on: connection)
+        } catch {
+            Log.store.error("rollback failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+}
+
+/// Whether a writer may still write.
+private enum WriterState {
+    /// The lease's generation is current as far as this writer knows.
+    case active
+    /// Fenced (another generation was found) or released; never writes again.
+    case revoked(found: OwnershipGeneration)
+}
+
+/// What a migration run did (DC 2.7 step 3).
+package enum MigrationOutcome: Sendable, Equatable {
+    /// Every module was current.
+    case upToDate
+    /// Steps ran; `followUps` are the data jobs to schedule after the first frame.
+    case migrated(steps: Int, followUps: [DataMigrationJobID])
+}
+
+extension WriteTransaction {
+    /// Applies one unit of schema work (migrator only).
+    mutating func applySchemaWork(_ work: PendingSchemaWork) throws(StoreFailure) -> SchemaWorkOutcome {
+        try SchemaCatalog.apply(work, on: connection)
+    }
+}

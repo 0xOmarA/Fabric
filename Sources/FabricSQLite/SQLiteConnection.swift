@@ -1,0 +1,260 @@
+internal import Foundation
+internal import SQLite3
+
+/// One SQLite database connection: the only owner of a `sqlite3*` handle in Fabric (backbone 1.1, 1.6).
+///
+/// Not `Sendable`: a connection belongs to exactly one actor of FabricStore, which runs every call on its own
+/// serial queue (backbone 6.1), so the handle is never used from two threads at once and the connection is
+/// opened in SQLite's multi-thread mode (`SQLITE_OPEN_NOMUTEX`). Statements are prepared once per connection
+/// and cached by their SQL text (DC 2.2). Every failure is returned as a classified `SQLiteFailure`.
+///
+/// ```swift
+/// let connection = try SQLiteConnection(path: url.path, mode: .createIfMissing)
+/// try connection.execute("PRAGMA journal_mode = WAL")
+/// ```
+@safe package final class SQLiteConnection {
+    /// The open handle.
+    private let handle: OpaquePointer
+    /// Statements prepared on this connection, by SQL text.
+    private var cache: [String: SQLiteStatement] = [:]
+    /// Whether `close()` already ran.
+    private var lifecycle: ConnectionLifecycle = .open
+
+    /// Opens the database file at `path`.
+    package init(path: String, mode: SQLiteOpenMode) throws(SQLiteFailure) {
+        var opened: OpaquePointer?
+        let status = unsafe sqlite3_open_v2(path, &opened, mode.flags, nil)
+        guard let handle = unsafe opened else {
+            throw SQLiteFailure(extendedCode: status, systemError: .none, message: "sqlite3_open_v2 returned no handle")
+        }
+        guard status == SQLITE_OK else {
+            let failure = unsafe SQLiteConnection.failure(of: handle, status: status)
+            unsafe sqlite3_close_v2(handle)
+            throw failure
+        }
+        unsafe sqlite3_extended_result_codes(handle, 1)
+        unsafe self.handle = handle
+    }
+
+    /// Runs one or more SQL statements that return no rows (pragmas, DDL, transaction control).
+    package func execute(_ sql: String) throws(SQLiteFailure) {
+        let status = unsafe sqlite3_exec(handle, sql, nil, nil, nil)
+        guard status == SQLITE_OK else {
+            throw unsafe SQLiteConnection.failure(of: handle, status: status)
+        }
+    }
+
+    /// The statement for `sql`, prepared on first use and reset with its bindings cleared on every later use.
+    package func prepared(_ sql: String) throws(SQLiteFailure) -> SQLiteStatement {
+        if let statement = cache[sql] {
+            try statement.reset()
+            return statement
+        }
+        let statement = try prepareUncached(sql)
+        cache[sql] = statement
+        return statement
+    }
+
+    /// A statement prepared for one use only (probes and pragmas with computed text); finalised on release.
+    package func prepareUncached(_ sql: String) throws(SQLiteFailure) -> SQLiteStatement {
+        var prepared: OpaquePointer?
+        let status = unsafe sqlite3_prepare_v3(handle, sql, -1, UInt32(SQLITE_PREPARE_PERSISTENT), &prepared, nil)
+        guard status == SQLITE_OK else {
+            throw unsafe SQLiteConnection.failure(of: handle, status: status)
+        }
+        guard let statement = unsafe prepared else {
+            throw SQLiteFailure(
+                extendedCode: SQLITE_MISUSE, systemError: .none, message: "the SQL text holds no statement")
+        }
+        return unsafe SQLiteStatement(handle: statement, connection: handle)
+    }
+
+    /// Sets a per-connection option of `sqlite3_db_config` and returns the state SQLite reports afterwards.
+    package func configure(_ option: SQLiteConnectionOption, _ state: SQLiteSwitch) throws(SQLiteFailure)
+        -> SQLiteSwitch
+    {
+        try callDatabaseConfig(option.code, value: state.argument)
+    }
+
+    /// The current state of a per-connection option of `sqlite3_db_config`.
+    package func state(of option: SQLiteConnectionOption) throws(SQLiteFailure) -> SQLiteSwitch {
+        try callDatabaseConfig(option.code, value: -1)
+    }
+
+    /// How long a statement waits for a lock held by another connection before failing with `busy`.
+    package func setBusyTimeout(milliseconds: Int32) throws(SQLiteFailure) {
+        let status = unsafe sqlite3_busy_timeout(handle, milliseconds)
+        guard status == SQLITE_OK else {
+            throw unsafe SQLiteConnection.failure(of: handle, status: status)
+        }
+    }
+
+    /// Rows changed by the most recent `INSERT`, `UPDATE` or `DELETE` on this connection.
+    package var changes: Int64 {
+        unsafe sqlite3_changes64(handle)
+    }
+
+    /// Whether a transaction is open on this connection.
+    package var transactionState: SQLiteTransactionState {
+        unsafe sqlite3_get_autocommit(handle) == 0 ? .inTransaction : .autocommit
+    }
+
+    /// Finalises every cached statement and closes the handle. Idempotent.
+    package func close() {
+        guard case .open = lifecycle else {
+            return
+        }
+        lifecycle = .closed
+        cache.values.forEach { $0.finalize() }
+        cache.removeAll()
+        unsafe sqlite3_close_v2(handle)
+    }
+
+    /// Closes the handle if `close()` did not run.
+    deinit {
+        close()
+    }
+
+    /// Calls the variadic `sqlite3_db_config` for an option of the "int int*" form.
+    ///
+    /// Swift does not import C variadic functions, so the symbol is resolved with `dlsym` and called through a
+    /// fixed-arity function type that places the two variadic arguments exactly where the platform's
+    /// variadic calling convention expects them (`DatabaseConfigCall`). The value SQLite writes back through the
+    /// `int*` is the option's state after the call, which the store probes compare (DC 2.1).
+    private func callDatabaseConfig(_ option: Int32, value: Int32) throws(SQLiteFailure) -> SQLiteSwitch {
+        guard let symbol = unsafe dlsym(UnsafeMutableRawPointer(bitPattern: -2), "sqlite3_db_config") else {
+            throw SQLiteFailure(
+                extendedCode: SQLITE_MISUSE, systemError: .none, message: "sqlite3_db_config is not exported")
+        }
+        let function = unsafe unsafeBitCast(symbol, to: DatabaseConfigCall.Function.self)
+        var reported: Int32 = -1
+        let status = unsafe DatabaseConfigCall.invoke(function, handle, option, value, &reported)
+        guard status == SQLITE_OK else {
+            throw unsafe SQLiteConnection.failure(of: handle, status: status)
+        }
+        return reported == 0 ? .off : .on
+    }
+
+    /// The classified failure SQLite recorded on `handle` for a call that returned `status`.
+    static func failure(of handle: OpaquePointer, status: Int32) -> SQLiteFailure {
+        let extended = unsafe sqlite3_extended_errcode(handle)
+        let code = extended & 0xFF == status & 0xFF ? extended : status
+        let errno = unsafe sqlite3_system_errno(handle)
+        let message = unsafe sqlite3_errmsg(handle).map { unsafe String(cString: $0) } ?? "no message"
+        return SQLiteFailure(extendedCode: code, systemError: errno == 0 ? .none : .errno(errno), message: message)
+    }
+}
+
+/// How a connection opens its file.
+package enum SQLiteOpenMode: Sendable, Equatable {
+    /// Read and write, creating the file when it does not exist.
+    case createIfMissing
+    /// Read and write an existing file; a missing file fails with `cannotOpen`.
+    case existingOnly
+    /// Read only (the file and its `-shm` must already exist).
+    case readOnly
+
+    /// The `sqlite3_open_v2` flags.
+    var flags: Int32 {
+        let shared = SQLITE_OPEN_NOMUTEX | SQLITE_OPEN_EXRESCODE
+        return switch self {
+        case .createIfMissing: SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | shared
+        case .existingOnly: SQLITE_OPEN_READWRITE | shared
+        case .readOnly: SQLITE_OPEN_READONLY | shared
+        }
+    }
+}
+
+/// The per-connection switches of `sqlite3_db_config` that Fabric sets (DC 2.1).
+package enum SQLiteConnectionOption: Sendable, Hashable, CaseIterable {
+    /// `SQLITE_DBCONFIG_DQS_DML`: double-quoted string literals in DML (Fabric: off, backbone F7).
+    case doubleQuotedStringsInDML
+    /// `SQLITE_DBCONFIG_DQS_DDL`: double-quoted string literals in DDL (Fabric: off).
+    case doubleQuotedStringsInDDL
+    /// `SQLITE_DBCONFIG_DEFENSIVE`: the schema and shadow tables cannot be corrupted through SQL (Fabric: on).
+    case defensive
+    /// `SQLITE_DBCONFIG_TRUSTED_SCHEMA`: functions with side effects may run from the schema (Fabric: off).
+    case trustedSchema
+    /// `SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE`: closing the last connection does not checkpoint the WAL into the
+    /// database file (Fabric: on for every connection that must never write the file).
+    case noCheckpointOnClose
+
+    /// The option code.
+    var code: Int32 {
+        switch self {
+        case .doubleQuotedStringsInDML: SQLITE_DBCONFIG_DQS_DML
+        case .doubleQuotedStringsInDDL: SQLITE_DBCONFIG_DQS_DDL
+        case .defensive: SQLITE_DBCONFIG_DEFENSIVE
+        case .trustedSchema: SQLITE_DBCONFIG_TRUSTED_SCHEMA
+        case .noCheckpointOnClose: SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE
+        }
+    }
+}
+
+/// The state of a connection switch.
+package enum SQLiteSwitch: Sendable, Hashable {
+    /// Enabled.
+    case on
+    /// Disabled.
+    case off
+
+    /// The integer `sqlite3_db_config` takes.
+    var argument: Int32 {
+        switch self {
+        case .on: 1
+        case .off: 0
+        }
+    }
+}
+
+/// Whether a connection is inside an explicit transaction.
+package enum SQLiteTransactionState: Sendable, Equatable {
+    /// No transaction is open (autocommit mode).
+    case autocommit
+    /// `BEGIN` ran and neither `COMMIT` nor `ROLLBACK` has ended it yet.
+    case inTransaction
+}
+
+/// Whether a connection has been closed.
+private enum ConnectionLifecycle {
+    /// The handle is usable.
+    case open
+    /// `close()` ran.
+    case closed
+}
+
+/// The fixed-arity call of the variadic `sqlite3_db_config` for options of the "int int*" form.
+///
+/// On arm64 Darwin every variadic argument is passed on the stack in its own 8-byte slot, while the named
+/// arguments use registers: six padding arguments fill the remaining argument registers so that the value
+/// (widened to 8 bytes, read back as an `int` from the low half of its slot) and the pointer land in the first
+/// two stack slots, where `va_arg` reads them. On x86_64 variadic arguments use the ordinary registers, so the
+/// plain four-argument form matches.
+private enum DatabaseConfigCall {
+    #if arch(arm64)
+        /// The C function type the symbol is called through.
+        typealias Function =
+            @convention(c) (
+                OpaquePointer, Int32, Int, Int, Int, Int, Int, Int, Int64, UnsafeMutablePointer<Int32>
+            ) -> Int32
+
+        /// Calls `function` with the option, the value and the out-pointer for the resulting state.
+        static func invoke(
+            _ function: Function, _ handle: OpaquePointer, _ option: Int32, _ value: Int32,
+            _ reported: UnsafeMutablePointer<Int32>
+        ) -> Int32 {
+            unsafe function(handle, option, 0, 0, 0, 0, 0, 0, Int64(value), reported)
+        }
+    #else
+        /// The C function type the symbol is called through.
+        typealias Function = @convention(c) (OpaquePointer, Int32, Int32, UnsafeMutablePointer<Int32>) -> Int32
+
+        /// Calls `function` with the option, the value and the out-pointer for the resulting state.
+        static func invoke(
+            _ function: Function, _ handle: OpaquePointer, _ option: Int32, _ value: Int32,
+            _ reported: UnsafeMutablePointer<Int32>
+        ) -> Int32 {
+            unsafe function(handle, option, value, reported)
+        }
+    #endif
+}

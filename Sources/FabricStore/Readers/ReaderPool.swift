@@ -1,0 +1,162 @@
+internal import FabricCore
+internal import FabricSQLite
+internal import Synchronization
+
+/// Read-only connections with their own serial executors (backbone 2.3, 6.1).
+///
+/// Built with the account's `SealingKeyProvider`, so a `ReadTransaction` unseals sealed columns through the
+/// same codec as the writer (DC 22, row 22.8). Any process may build one; readers are `query_only` and never
+/// checkpoint the WAL into the file when they close.
+///
+/// ```swift
+/// let pool = try ReaderPool(store: store, connections: .forRole(.app), profile: .app, sealing: keys)
+/// let page = try await pool.read { snapshot in try snapshot.query(RoomQuery.firstPage, NoBindings()) }
+/// ```
+package struct ReaderPool: Sendable {
+    /// The readers, each on its own queue.
+    private let readers: [StoreReader]
+    /// Chooses the next reader.
+    private let rotation = ReaderRotation()
+
+    /// Opens `connections` readers on the store.
+    package init(
+        store: StoreLocation, connections: ReaderCount, profile: ConnectionProfile, sealing: any SealingKeyProvider
+    ) throws(StoreFailure) {
+        let opener = ConnectionOpener(kind: .accountStore, profile: profile)
+        var readers: [StoreReader] = []
+        for _ in 0..<connections.value {
+            let connection = try opener.open(store.paths.store, as: .reader, mode: .existingOnly)
+            readers.append(StoreReader(connection: connection, sealing: sealing))
+        }
+        self.readers = readers
+    }
+
+    /// Runs body on one snapshot; returns the value with the version it reflects.
+    package func read<Value: Sendable>(
+        _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
+    ) async throws(StoreFailure) -> Versioned<Value> {
+        try await readers[rotation.next(of: readers.count)].read(body)
+    }
+}
+
+/// How many reader connections a pool opens (backbone 6.1: app 4, agent 1, host 2).
+package struct ReaderCount: Sendable, Hashable {
+    /// The number of connections, at least one.
+    package let value: Int
+
+    /// Validates a positive count.
+    package init(_ value: Int) throws(ReaderCountError) {
+        guard value >= 1 else {
+            throw .notPositive(value)
+        }
+        self.value = value
+    }
+
+    /// The count for a process role.
+    package static func forRole(_ role: ProcessRole) -> ReaderCount {
+        switch role {
+        case .app: ReaderCount(validated: 4)
+        case .agent: ReaderCount(validated: 1)
+        case .host: ReaderCount(validated: 2)
+        }
+    }
+
+    /// Wraps a count known to be valid.
+    private init(validated value: Int) {
+        self.value = value
+    }
+}
+
+/// Round-robin choice of a pool's reader, shared by every copy of the pool.
+private final class ReaderRotation: Sendable {
+    /// The index the next read uses.
+    private let position = Mutex(0)
+
+    /// The index to use now, among `count` readers.
+    func next(of count: Int) -> Int {
+        position.withLock { position in
+            defer { position = (position + 1) % count }
+            return position
+        }
+    }
+}
+
+/// One reader connection on its own queue.
+actor StoreReader {
+    /// The reader's queue (see `StoreExecutors.swift`).
+    nonisolated let queue = StoreQueue(label: "app.fabric.store.reader")
+    /// The `query_only` connection.
+    private let connection: SQLiteConnection
+    /// The sealing key source.
+    private let sealing: any SealingKeyProvider
+
+    /// A reader over an open connection.
+    init(connection: SQLiteConnection, sealing: any SealingKeyProvider) {
+        self.connection = connection
+        self.sealing = sealing
+    }
+
+    /// Runs `body` in one read transaction and returns its value with the snapshot's version.
+    func read<Value: Sendable>(
+        _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
+    ) throws(StoreFailure) -> Versioned<Value> {
+        try StatementRunner.script("BEGIN", on: connection)
+        do {
+            let version = try snapshotVersion()
+            let transaction = ReadTransaction(version: version, connection: connection, sealing: sealing)
+            let value = try body(transaction)
+            try StatementRunner.script("COMMIT", on: connection)
+            return Versioned(value: value, version: version)
+        } catch {
+            try? StatementRunner.script("ROLLBACK", on: connection)
+            throw error
+        }
+    }
+
+    /// The version of the snapshot the first read establishes.
+    private func snapshotVersion() throws(StoreFailure) -> StoreVersion {
+        let row = try CoreQueries.single(StatementRunner.rows(SnapshotVersionQuery.current, NoBindings(), on: connection))
+        return row.version
+    }
+}
+
+/// Reads the version of a snapshot.
+private enum SnapshotVersionQuery: StoreQuery {
+    /// Generation and commit counter.
+    case current
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The two counters.
+    typealias Row = SnapshotVersionRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT o.generation, m.commit_seq FROM ownership AS o, store_meta AS m WHERE o.id = 1 AND m.id = 1"
+    }
+    /// The core module.
+    var module: SchemaModuleID { .core }
+}
+
+/// One snapshot's version.
+private struct SnapshotVersionRow: SQLRowDecodable, Sendable {
+    /// The version.
+    let version: StoreVersion
+
+    /// Decodes `generation, commit_seq`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        let rawGeneration = try row.int64(0)
+        let rawSeq = try row.int64(1)
+        do {
+            version = StoreVersion(generation: try OwnershipGeneration(rawGeneration), commitSeq: try CommitSeq(rawSeq))
+        } catch {
+            throw row.failure(0, .outOfRange)
+        }
+    }
+}
+
+/// Why a reader count was refused.
+package enum ReaderCountError: Error, Sendable, Equatable {
+    /// A pool has at least one connection.
+    case notPositive(Int)
+}
