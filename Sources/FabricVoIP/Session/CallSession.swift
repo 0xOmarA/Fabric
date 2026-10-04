@@ -1,0 +1,193 @@
+internal import FabricCore
+internal import FabricProtocol
+
+/// One call's session machine on this device (ES 1.6.4): the phase, the candidate batcher and the tracked
+/// signalling sends, advanced by one input at a time.
+///
+/// The machine is a value with no clock and no I/O: `handle(_:at:)` applies one input at an instant and
+/// returns the effects the registry carries out (engine operations, sends, cancellation). Every phase has a
+/// transition to `ended`, and entering `ended` always releases the media session the phase held; a media
+/// session that an in-flight `prepare` creates after the end is released when its result arrives. That is
+/// what lets `CallSessionRegistry` guarantee that no capture, peer connection or power activity outlives its
+/// call (V4, V10).
+///
+/// ```swift
+/// var session = CallSession.outgoing(call: key, ownUser: me, party: .random(), setup: setup)
+/// let effects = session.handle(.engine(.prepared(media)), at: clock.now)
+/// ```
+struct CallSession: Sendable {
+    /// The lifetime of the invites and negotiations this device sends (ES 1.6.4).
+    static let inviteLifetime = Duration.seconds(90)
+    /// How long a call may stay in `connecting`.
+    static let connectTimeout = Duration.seconds(30)
+    /// How long ICE may stay disconnected before the restart.
+    static let disconnectGrace = Duration.seconds(5)
+    /// How long a renegotiation, or an interruption after the restart was spent, may last.
+    static let recoveryTimeout = Duration.seconds(15)
+
+    /// The account's user.
+    let ownUser: UserId
+    /// This device's party for the session's calls.
+    let party: CallPartyID
+    /// The room and current call; glare can move the session to the other side's call.
+    private(set) var call: CallKey
+    /// The phase.
+    private(set) var phase: CallSessionPhase
+    /// Local candidate batching.
+    var batcher = CandidateBatcher()
+    /// Undelivered sends.
+    var signalling = SignallingTracker()
+    /// The next ticket to hand out.
+    private var nextTicket = SignalTicket(1)
+
+    /// A session placing `call`, whose first effect prepares the media session.
+    static func outgoing(call: CallKey, ownUser: UserId, party: CallPartyID, setup: CallSetup) -> CallSession {
+        CallSession(ownUser: ownUser, party: party, call: call, phase: .preparingInvite(setup))
+    }
+
+    /// A session presenting a received invite.
+    static func incoming(_ invite: ReceivedInvite, room: RoomId, ownUser: UserId, party: CallPartyID) -> CallSession {
+        CallSession(
+            ownUser: ownUser, party: party, call: CallKey(room: room, call: invite.call), phase: .incoming(invite.incoming))
+    }
+
+    /// The session as observers see it.
+    var snapshot: CallSessionSnapshot {
+        CallSessionSnapshot(call: call, party: party, phase: phase)
+    }
+
+    /// Applies one input at `now` and returns the effects to carry out, in order.
+    mutating func handle(_ input: CallSessionInput, at now: CallInstant) -> [CallSessionEffect] {
+        var out = EffectList()
+        switch phase {
+        case .ended:
+            releaseLate(input, &out)
+        case .preparingInvite, .inviting, .incoming, .answering, .connecting, .connected, .renegotiating:
+            apply(input, at: now, &out)
+        }
+        return out.effects
+    }
+
+    /// The earliest instant at which `handle(.timersDue, at:)` changes something.
+    var deadline: CallInstant? {
+        let phaseDeadline: CallInstant? =
+            switch phase {
+            case .preparingInvite(let setup): setup.step.gatheringDeadline
+            case .answering(let invite, let step): [invite.expires, step.gatheringDeadline].compactMap(\.self).min()
+            case .inviting(let invite):
+                switch invite.delivery {
+                case .pending: nil
+                case .delivered(let at): at.advanced(by: invite.lifetime)
+                }
+            case .incoming(let invite): invite.expires
+            case .connecting(_, let since): since.advanced(by: Self.connectTimeout)
+            case .connected(let party, let media):
+                switch (media.link, party.restart) {
+                case (.stable, _): nil
+                case (.interrupted(let since), .available): since.advanced(by: Self.disconnectGrace)
+                case (.interrupted(let since), .spent): since.advanced(by: Self.recoveryTimeout)
+                }
+            case .renegotiating(_, let negotiation): negotiation.started.advanced(by: Self.recoveryTimeout)
+            case .ended: nil
+            }
+        return [phaseDeadline, signalling.deadline, batcher.deadline].compactMap(\.self).min()
+    }
+
+    /// Dispatches an input of a live session.
+    private mutating func apply(_ input: CallSessionInput, at now: CallInstant, _ out: inout EffectList) {
+        switch input {
+        case .user(let action): user(action, at: now, &out)
+        case .invite(let invite): glare(invite, at: now, &out)
+        case .remote(let signal): remote(signal, at: now, &out)
+        case .memberLeft(let user): memberLeft(user, &out)
+        case .engine(let result): engine(result, at: now, &out)
+        case .media(let session, let event): media(event, from: session, at: now, &out)
+        case .signalling(let ticket, let progress): signalling(ticket, progress, at: now, &out)
+        case .networkChanged: networkChanged(at: now, &out)
+        case .timersDue: timersDue(at: now, &out)
+        }
+    }
+
+    /// After the end only a media session created late needs anything: it is released at once.
+    private func releaseLate(_ input: CallSessionInput, _ out: inout EffectList) {
+        switch input {
+        case .engine(.prepared(let session)):
+            out.append(.endMedia(session))
+        case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.failed), .user, .invite, .remote,
+            .memberLeft, .media, .signalling, .networkChanged, .timersDue:
+            return
+        }
+    }
+
+    /// Moves to `next`.
+    mutating func enter(_ next: CallSessionPhase) {
+        phase = next
+    }
+
+    /// Moves the session to another call of its room (glare) with fresh signalling and batching.
+    mutating func adopt(_ other: CallID, phase next: CallSessionPhase) {
+        call = CallKey(room: call.room, call: other)
+        phase = next
+        signalling = SignallingTracker()
+        batcher = CandidateBatcher()
+    }
+
+    /// Submits a send of the current call, tracked for the signalling deadline.
+    mutating func send(
+        _ kind: OutgoingSignalKind, purpose: SignalPurpose, deliverBy bound: DeliveryBound, _ out: inout EffectList
+    ) -> SignalTicket {
+        let ticket = nextTicket
+        nextTicket = ticket.next
+        signalling.track(ticket, purpose: purpose, deliverBy: bound)
+        out.append(.send(ticket, OutgoingCallSignal(call: call, party: party, kind: kind)))
+        return ticket
+    }
+
+    /// Submits a send that nothing waits for (a hangup or reject on the way out, the hangup of a call lost to
+    /// glare).
+    mutating func sendUntracked(_ kind: OutgoingSignalKind, for call: CallKey, _ out: inout EffectList) {
+        let ticket = nextTicket
+        nextTicket = ticket.next
+        out.append(.send(ticket, OutgoingCallSignal(call: call, party: party, kind: kind)))
+    }
+
+    /// Sends candidates when there are any.
+    mutating func sendCandidates(_ candidates: [SignallingPayload<IceCandidate>], _ out: inout EffectList) {
+        guard !candidates.isEmpty else {
+            return
+        }
+        _ = send(.candidates(SignallingPayload(collecting: candidates)), purpose: .other, deliverBy: .transmitOnly, &out)
+    }
+
+    /// Ends the session: optionally hangs up first, cancels pending signalling after a signalling failure, and
+    /// releases the media session the phase held.
+    mutating func end(_ reason: CallEndReason, hangingUp hangup: CallHangupReason?, _ out: inout EffectList) {
+        let media = phase.mediaSession
+        if let hangup {
+            sendUntracked(.hangup(hangup), for: call, &out)
+        }
+        switch reason {
+        case .signallingFailed:
+            out.append(.cancelSignalling(call))
+        case .localHangup, .declined, .rejected, .inviteTimeout, .inviteExpired, .answeredElsewhere, .declinedElsewhere,
+            .iceTimeout, .iceFailed, .remoteHangup, .mediaFailed:
+            break
+        }
+        if let media {
+            out.append(.endMedia(media))
+        }
+        phase = .ended(reason)
+        signalling = SignallingTracker()
+        batcher = CandidateBatcher()
+    }
+}
+
+extension PreparationStep {
+    /// The end of the early-candidate window, while gathering.
+    var gatheringDeadline: CallInstant? {
+        switch self {
+        case .preparingMedia, .describing: nil
+        case .gathering(_, _, let until): until
+        }
+    }
+}
