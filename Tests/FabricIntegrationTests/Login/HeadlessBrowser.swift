@@ -139,6 +139,8 @@ final class TestBrowser: WebAuthenticator {
     private(set) var presented: [WebAuthRequest] = []
     /// The callbacks the real flow produced.
     private(set) var produced: [URL] = []
+    /// Why real flows failed, for a test's failure message.
+    private(set) var failures: [String] = []
 
     /// A browser signing in as `username` with `password`.
     init(username: String, password: String) {
@@ -162,7 +164,7 @@ final class TestBrowser: WebAuthenticator {
             produced.append(callback)
             return .callback(callback)
         } catch {
-            FileHandle.standardError.write(Data("headless browser failed: \(error)\n".utf8))
+            failures.append(String(describing: error))
             throw .systemFailure(code: -1)
         }
     }

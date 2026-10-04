@@ -2,6 +2,7 @@ import CryptoKit
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricJSON
 import FabricNet
 import FabricStore
 import FabricTestDoubles
@@ -158,6 +159,23 @@ final class SessionFixture: Sendable {
                 RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), bearer: token.revealForAuthorizationHeader()
             ).status == 401
         }
+    }
+
+    /// A token of another device of the user, issued now with the same lifetime as Fabric's: once the server
+    /// rejects it, every token Fabric holds that was issued earlier has expired too, and Fabric's own tokens were
+    /// never used after expiry, so the server's first, soft answer for them is still Fabric's to see (tuwunel
+    /// answers an expired token softly once, then forgets it).
+    func expiryWitness() async throws -> AccessToken {
+        let localpart = String(alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
+        let response = try await HarnessHTTP(baseURL: instance.baseURL).send(
+            RawAdminRequest(
+                method: .post, path: "/_matrix/client/v3/login",
+                body: [
+                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(localpart)],
+                    "password": .string(alice.password), "refresh_token": true,
+                ])
+        ).requiring(status: 200..<300, path: "login")
+        return AccessToken(try response.document().root.decode(String.self, at: "access_token"))
     }
 
     /// The token endpoint requests carrying the refresh grant the proxy has logged since `since`.

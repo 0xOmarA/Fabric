@@ -51,6 +51,13 @@ package actor TokenRefresher {
     var activity = RefreshActivity.idle
     /// Whether the server ended the session.
     var standing: SessionStanding
+    /// The newest generation a rejection reported with `soft_logout: true`. tuwunel answers an expired access
+    /// token softly once and then forgets the token, so of several requests rejected together only the first
+    /// sees the soft answer, and a `whoami` confirmation afterwards is answered hard although the device still
+    /// exists. A refusal of the refresh token after a soft rejection of the same generation therefore ends the
+    /// session as `softLoggedOut` without a confirmation: the re-authentication's continuity check still retires
+    /// a device the server really dropped (EI 1.11).
+    var softSignal = SoftSignal.none
     /// Schedule changes, for the proactive timer.
     private let scheduleUpdates = Broadcast<TokenSchedule>()
 
@@ -89,11 +96,15 @@ package actor TokenRefresher {
     package var refreshState: RefreshState { known.refreshState }
 
     /// Re-reads, refreshes once if `rejected` is still the stored generation, commits the new pair and returns
-    /// it (EI 1.10). `reported` is the rejection's `soft_logout` flag, which decides the outcome only for a
-    /// session without a refresh token.
+    /// it (EI 1.10). `reported` is the rejection's `soft_logout` flag: it decides the outcome for a session
+    /// without a refresh token, and a soft rejection of the stored generation is remembered, so a refresh token
+    /// refused afterwards ends the session softly (see `softSignal`).
     package func refresh(after rejected: CredentialGeneration, reported: SoftLogout = .hard) async -> RefreshOutcome {
         if known.generation > rejected {
             return .refreshed(known.generation)
+        }
+        if case .soft = reported {
+            softSignal = .seen(rejected)
         }
         return await singleFlight(.rejected(rejected, reported))
     }
@@ -389,6 +400,14 @@ enum RefreshActivity: Sendable {
     case refreshing(RefreshFlight)
     /// The owner is yielding: the refresher answers `ownershipLost`.
     case closed
+}
+
+/// Whether a rejection reported a soft logout.
+enum SoftSignal: Sendable, Equatable {
+    /// None for any generation this refresher saw.
+    case none
+    /// A rejection of this generation did.
+    case seen(CredentialGeneration)
 }
 
 /// Whether the server ended the session while this refresher owned it.

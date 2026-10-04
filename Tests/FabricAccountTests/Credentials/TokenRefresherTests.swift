@@ -152,6 +152,25 @@ struct TokenRefresherTests {
         #expect(credential.token == AccessToken("access-0"))
     }
 
+    /// A refresh token refused after a soft rejection of the same generation ends the session softly without a
+    /// confirmation: tuwunel answers an expired token softly once and then forgets it, so a `whoami` would be
+    /// answered hard for a device that still exists.
+    @Test func refusalAfterASoftRejectionSoftLogsOutWithoutConfirmation() async throws {
+        // Arrange
+        let fixture = try await RefresherFixture.make()
+        fixture.sender.script(.refresh, .failure(.authentication(.refreshRejected)))
+
+        // Act
+        let outcome = await fixture.refresher.refresh(after: .initial, reported: .soft)
+        let stage = try await fixture.stage()
+        await fixture.writer.release()
+
+        // Assert
+        #expect(outcome == .ended(.softLoggedOut(.refreshTokenExpired)))
+        #expect(stage == .softLoggedOut(.refreshTokenExpired))
+        #expect(fixture.sender.requests(.getTokenOwner).isEmpty)
+    }
+
     /// A server that refuses the refresh token but accepts the access token contradicted itself: transient,
     /// nothing ends.
     @Test func refusedRefreshWithAnAcceptedAccessTokenIsTransient() async throws {

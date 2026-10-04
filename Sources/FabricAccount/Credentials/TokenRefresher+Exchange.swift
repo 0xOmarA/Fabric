@@ -92,6 +92,8 @@ extension TokenRefresher {
                 return .retryLater(failure)
             case .softEnd:
                 return await end(.softLoggedOut(.refreshTokenExpired))
+            case .confirm where softSignal == .seen(row.generation):
+                return await end(.softLoggedOut(.refreshTokenExpired))
             case .confirm(let evidence):
                 return await confirm(row, evidence: evidence, softCause: .refreshTokenExpired, failure: failure)
             }
