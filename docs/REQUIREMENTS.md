@@ -165,22 +165,28 @@ primary in 0.3:
   reads `.requiresApproval` and stops the agent, on again `.enabled` and
   restarts it.
 - The headless role's `requestAuthorization` while undecided shows the system
-  prompt; answered, it completes and the UI role's request no longer prompts;
-  unanswered, it never completes and the permission ends up denied. System
-  Settings offers no way to remove an application's Notifications entry.
+  prompt; answered, it completes and the UI role's request no longer prompts.
+  System Settings offers no way to remove an application's Notifications entry.
+- Not yet verified: what the headless role's request does when nobody answers
+  its prompt. The one attempt left an incomplete record: the driver, still on
+  its old selectors, saw no prompt, the agent was ended while the request was
+  pending, and the next run found the permission denied, with both requests
+  failing with code 1 and no prompt.
 - Both roles list and remove each other's notifications, also across a rebuild
   and re-sign; with "Show in Notification Center" off a notification stays
   listed after its banner went away; with alert style None posts succeed
   quietly and stay listed.
 - After an in-place rebuild, launchd's `KeepAlive` restart starts the new
-  executable without re-registration; restarts come 10 s after an exit that
-  follows a recent launch (launchd's throttle).
+  executable without re-registration; launchd restarts an agent about 10.2 s
+  after either a `SIGKILL` or a clean exit that follows a recent launch
+  (launchd's throttle).
 - The headless role's own `unregister()` removes the job and ends the process
   before its completion handler runs.
 - `NSRunningApplication(processIdentifier:)` resolves the headless role with
   its executable URL and policy `.prohibited`.
 - Linking WebRTC and the UI frameworks costs the headless role 147,456 bytes
-  of dirty memory and no footprint over the baseline (skeleton executable).
+  of dirty memory in every run; its footprint stays within about ±0.35 MB of
+  the baseline, which is run-to-run noise (skeleton executable).
 - The headless role reads, updates and keeps reading the login-keychain item the
   UI role created, across a rebuild and re-sign, with no dialog; a
   shell-launched process reads and writes it with no dialog.

@@ -72,8 +72,8 @@ Appendix. Superseded facts
 | F-PN16 | W0-1: no process can be assumed; both roles install the same `NotificationResponseRouter` (PN-D12, 1.8.7), and the headless role's warm path (an activator that yields to the running UI) is exercised in normal use, not only as a fallback. |
 | F-PN17 | W0-2, expected branch: `ActivationRelay`'s cold path (1.8.7). |
 | F-PN18 | W0-3, other outcome: the warm fallback order (`activate(from:options:)`, then `requestUserAttention`) is primary, and the cold path hands activation to the launched UI role and repeats the hand-over while macOS still activates the headless role (1.8.7 step 2). A click delivered to the headless role can show it briefly as an application (menu bar, switcher) until the hand-over. |
-| F-PN19 | W0-4, primary design: the release bundle's `CFBundleName` is "Fabric"; `.requiresApproval` maps to `needsApproval` (1.2.3). The icon is verified only with the real bundle's icon (PLAN W11.1). |
-| F-PN20 | W0-5: the headless role's request is a real prompt, so the primary design stands with one change: the headless role requests only while the user is present (1.8.1), because a prompt nobody answers ends `denied`. |
+| F-PN19 | W0-4, primary design: the release bundle's `CFBundleName` is "Fabric"; `.requiresApproval` maps to `needsApproval` (1.2.3). The icon is checked later, with the real bundle (PLAN W11.1). |
+| F-PN20 | W0-5: the headless role's request is a real prompt, so the primary design stands. The headless role requests only while the user is present (1.8.1), a precaution that holds whatever an unanswered request does. |
 | F-PN21 | W0-6, primary branch (both yes); `codeIdentityBoundList` stays a tested branch only (1.8.5). |
 | F-PN22 | W0-7: branch `restartOnUpdate` is primary (1.4); PN-D2's re-registration per build stays. |
 | F-PN23 | W0-8, other outcome: the headless role's reopen and open handlers hand the request to `ActivationRelay`'s cold path (1.8.7); without them a Finder or Dock open would do nothing while the agent runs. |
@@ -132,13 +132,13 @@ and tested where 4.4 exercises it.
 | W0-2 | Delivered to the running headless process (F-PN17). | Expected branch: `ActivationRelay`'s cold path. |
 | W0-3 | The process that receives a response is activated, the headless role included; a launched UI role does not stay in front by itself (F-PN18). | Other outcome: the cold path hands activation to the launched UI role (`yieldActivation(to:)`, then `activate(from:)`) and repeats it whenever macOS activates the headless role in the next 5 s; the warm fallback order is primary; the UI navigates and requests attention when it is not frontmost. |
 | W0-4 | Listed by `CFBundleName`; off reads `.requiresApproval` and stops the agent (F-PN19). | Primary design. |
-| W0-5 | The headless role's request shows the prompt and completes once answered; unanswered it does not complete (F-PN20). | Primary design, with the headless role's request made only while the user is present (1.8.1). |
+| W0-5 | The headless role's request shows the prompt and completes once answered (F-PN20). What it does when nobody answers is UNVERIFIED. | Primary design; the headless role requests only while the user is present (1.8.1), a precaution that holds whatever an unanswered request does. |
 | W0-6 | (a) yes, (b) yes (F-PN21). | Primary design; `codeIdentityBoundList` stays a tested branch. |
 | W0-7 | Yes (F-PN22). | `restartOnUpdate` (1.4). |
 | W0-8 | Invisible while it runs alone; a Finder or Dock open reaches the headless role's reopen handler, not a new UI role (F-PN23). | Other outcome: the headless role's reopen and open handlers relay through the cold path. |
 | W0-9 | Yes; the caller ends before its completion handler runs (F-PN24). | Primary design. |
 | W0-10 | Still listed after the banner went away (F-PN25). | Recorded; nothing changes. |
-| W0-11 | 147,456 bytes attributed, footprint not above the baseline (F-PN26). | Primary design: one executable. |
+| W0-11 | 147,456 bytes attributed in every run; the footprint stays within about ±0.35 MB of the baseline, run-to-run noise (F-PN26). | Primary design: one executable. |
 | W0-12 | Resolved with executable URL and `.prohibited` (F-PN27). | Primary design: `RunningProcessProbe` by executable URL and policy. |
 
 ---
@@ -1705,7 +1705,7 @@ package enum PresenterAuthorization: Sendable, Equatable {
 | Aspect | Rule |
 |--------|------|
 | Reading | `AuthorizationMonitor` reads `notificationSettings()` at process start, before a reconciler pass that has adds (at most once per second), after any presenter error, on activation, on wake and in the 5-minute safety pass, and publishes the value to the health model of its process (1.10). |
-| `.notDetermined` | The UI role calls `requestAuthorization(options: [.alert, .sound])` while the user is present: after the first account is initialised (onboarding) and at every activation that reads `.notDetermined` (the permission was reset, or an earlier prompt was never answered), not only once. The headless role, reading `.notDetermined`, calls it once per process instance and only while the user is present (system-wide input idle from `InputIdleSource` under the 5-minute bound of 1.7.9): its request shows the system prompt (0.3 W0-5, F-PN20), and a prompt nobody answers never completes and ends `denied`; while the request is pending, or if it fails, it records `notificationsNotAuthorized(.notDetermined)`, which the app shows and acts on at its next activation. Nothing is presented while `.notDetermined` (F-PN2) (round 2: R2-NOTIFICATIONS-09). |
+| `.notDetermined` | The UI role calls `requestAuthorization(options: [.alert, .sound])` while the user is present: after the first account is initialised (onboarding) and at every activation that reads `.notDetermined` (the permission was reset, or an earlier prompt was never answered), not only once. The headless role, reading `.notDetermined`, calls it once per process instance and only while the user is present (system-wide input idle from `InputIdleSource` under the 5-minute bound of 1.7.9); its request shows the system prompt (0.3 W0-5, F-PN20). The presence condition is a precaution, not a consequence of F-PN20, which leaves unverified what a request does when nobody answers its prompt. It is right whichever way macOS behaves: only someone at the Mac can answer a prompt, and the app requests again at its next activation, so waiting for the user loses nothing; and whether macOS keeps an unanswered request pending, fails it or decides `denied`, a request made with nobody there would at best be wasted and at worst settle the permission without the user. While the request is pending, or if it fails, the headless role records `notificationsNotAuthorized(.notDetermined)`, which the app shows and acts on at its next activation. Nothing is presented while `.notDetermined` (F-PN2) (round 2: R2-NOTIFICATIONS-09). |
 | Any state that does not allow posting (`.notDetermined`, `.denied`, `.alertsOff`) | Health `notificationsNotAuthorized(auth)` in both roles: the app's banner opens Fabric's page in System Settings (Notifications) or repeats the request, the quit sheet names it (1.10.4), and while the app is closed nothing can be shown, so the next launch shows it. One rule for never-added rows, whatever the state: a `pending` row that was never added and has waited 120 s of awake time since this reconciler instance first saw it (at once for a row the instance inherited) becomes `rejected(.notAuthorized)`. 120 s leaves time to answer the onboarding prompt, and no grant, hours or days later, can release a backlog of stale notifications (round 3: R3-NOTIFICATIONS-04). Removals and updates of rows already delivered continue (they need no permission). The ledger keeps deciding and counts are unaffected, so the badge and the room list still show what arrived. |
 | Granted (again) | From the next pass, rows decided since then present normally; nothing rejected is re-presented. |
 | `.provisional` | Counts as `authorized` (delivered quietly to Notification Center); the app's banner offers to turn on alerts. |
@@ -2830,9 +2830,10 @@ gone) and records whether macOS allowed it (it offers no way, F-PN20). So at
 most two Notifications entries, one per scratch identifier, are added from now
 on; a third, `app.fabric.mac.platformtest.permission` (decided `denied`), was
 left on the first Mac by PN-M8's first version, which waited for the headless
-role's request as if it had to complete and stopped while its prompt was still
-unanswered. Deleting the record re-enables PN-M8, which then fails its
-`.notDetermined` precondition unless the entry is gone.
+role's request as if it had to complete and ended the agent while the request
+was still pending (whether a prompt was on screen was not observed, F-PN20).
+Deleting the record re-enables PN-M8, which then fails its `.notDetermined`
+precondition unless the entry is gone.
 
 The settings the driver changes belong to the Mac, so its journal, PN-M8's
 record and the run lock live in `~/Library/Application Support/Fabric Test

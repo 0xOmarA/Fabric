@@ -60,7 +60,9 @@ extension PlatformChecks {
         /// loop (PN 1.2.4). The call may never answer, because removing the job ends the calling process before the
         /// completion handler runs; that is the first branch, so the answer is waited for 20 s and its absence
         /// recorded. A ping answered by the same agent first proves the command channel reaches it, so a missing
-        /// answer cannot hide a command that never arrived. The branch is recorded.
+        /// answer cannot hide a command that never arrived. Without an answer the agent must have ended and the job
+        /// must read `notRegistered`: an `unregister()` that neither answers nor does anything fails the check. The
+        /// branch is recorded.
         @Test func headlessRoleOwnUnregisterRemovesTheJobOrLeavesItIdle() async throws {
             // Arrange
             let facts = try FactRecord("W0-9")
@@ -73,7 +75,7 @@ extension PlatformChecks {
                 $0.token == token && $0.kind == .commandResult
             }
             try facts.note("ownUnregisterOutcome", own?.values["outcome"] ?? OwnUnregister.noAnswer.rawValue)
-            try await facts.note(
+            let agentEnded = try await facts.note(
                 "agentEndedAfterOwnUnregister", Processes.awaitExit(of: roles.agent.pid, within: .seconds(5)))
             let relaunched = try await facts.note(
                 "restartedByKeepAlive",
@@ -87,6 +89,8 @@ extension PlatformChecks {
 
             // Assert
             #expect(ping.pid == roles.agent.pid)
+            #expect(own != nil || agentEnded)
+            #expect(own != nil || status.values["status"] == "notRegistered")
             #expect(own.map { ["unregistered", "failed"].contains($0.values["outcome"] ?? "") } ?? true)
             #expect(!relaunched)
             #expect(try status.value("status") == "notRegistered" || stillRunning)
@@ -159,6 +163,7 @@ extension PlatformChecks {
 
 /// The recorded outcome of the headless role's own `unregister()` when its completion handler never ran.
 enum OwnUnregister: String {
-    /// No answer within 20 s; `agentEndedAfterOwnUnregister` tells whether removing the job ended the caller.
+    /// No answer within 20 s, which passes only when `agentEndedAfterOwnUnregister` holds and the job reads
+    /// `notRegistered`, so removing the job ended the caller.
     case noAnswer
 }
