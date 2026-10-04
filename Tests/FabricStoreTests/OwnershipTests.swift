@@ -1,5 +1,5 @@
 import FabricCore
-import FabricStore
+@testable import FabricStore
 import Foundation
 import Testing
 
@@ -94,6 +94,26 @@ struct OwnershipTests {
         #expect(second.generation == (try OwnershipGeneration(2)))
         #expect(record.generation == (try OwnershipGeneration(2)))
         #expect(record.commitSeq == (try CommitSeq(1)))
+    }
+
+    /// Releasing a lock frees it even while a child process still references its open file description, as one
+    /// spawned while the lock was held does: the next acquisition takes the lock at once instead of failing with
+    /// `heldBy` until the child execs or exits (backbone 3.2, F1).
+    @Test func releasedLockIsFreeWhileAChildProcessStillSharesItsOpenFile() throws {
+        // Arrange
+        let url = try TemporaryFolder.make().appending(path: "owner.lock")
+        let handle = try #require(LockFile.lock(url, wait: .immediate).lockedHandle)
+        let descriptor = LockDescriptor(handle)
+        let sharer = try OpenFileSharer.start(sharing: handle)
+        defer { sharer.stop() }
+
+        // Act
+        descriptor.release()
+        let next = LockAttemptOutcome(LockFile.lock(url, wait: .immediate))
+
+        // Assert
+        #expect(next == .locked)
+        #expect(sharer.isRunning)
     }
 
     /// Acquisition deletes every file under `staging/spill/` after the generation bump, partial or complete, because

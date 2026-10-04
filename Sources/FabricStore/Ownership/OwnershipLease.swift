@@ -29,7 +29,7 @@ package struct StoreLocation: Sendable, Equatable {
 
 /// Proof that this process owns one fenced store. Not copyable; consumed by `FencedWriter` (backbone 3.2).
 ///
-/// Releasing it (deinit, or the writer's `release()`) closes the lock descriptor, which releases the `flock`.
+/// Releasing it (deinit, or the writer's `release()`) unlocks and closes the lock descriptor.
 /// Only `FileLeaseAcquirer` creates leases, after it has bumped the generation.
 package struct OwnershipLease: ~Copyable, Sendable {
     /// The store it covers.
@@ -68,7 +68,8 @@ final class LockDescriptor: Sendable {
         state = Mutex(.open(handle))
     }
 
-    /// Closes the file once; later calls do nothing.
+    /// Unlocks and closes the file once; later calls do nothing. The unlock is explicit (see `LockFile.unlock`),
+    /// so a child process spawned while the file was open never keeps the store locked after its owner let go.
     func release() {
         let handle: FileHandle? = state.withLock { state in
             guard case .open(let handle) = state else {
@@ -77,10 +78,12 @@ final class LockDescriptor: Sendable {
             state = .closed
             return handle
         }
-        try? handle?.close()
+        if let handle {
+            LockFile.unlock(handle)
+        }
     }
 
-    /// Closes the file if nobody released it.
+    /// Unlocks and closes the file if nobody released it.
     deinit {
         release()
     }

@@ -4,9 +4,9 @@ internal import os
 
 /// `flock` on a role or ownership lock file (backbone 3.1, F1, F2).
 ///
-/// The lock binds to the open file description: it holds across `SIGSTOP`, is released by closing the
-/// descriptor or by the death of the process, and a second open of the same file in the same process
-/// conflicts with the first. `flock` takes integers only, so no `unsafe` code is needed (backbone 3.2).
+/// The lock binds to the open file description: it holds across `SIGSTOP`, is released by `unlock` or by the
+/// death of the process, and a second open of the same file in the same process conflicts with the first.
+/// `flock` takes integers only, so no `unsafe` code is needed (backbone 3.2).
 enum LockFile {
     /// Opens (creating if needed) and locks `url` exclusively.
     static func lock(_ url: URL, wait: LockWait) -> LockAttempt {
@@ -67,6 +67,22 @@ enum LockFile {
             }
         }
         return .locked(handle)
+    }
+
+    /// Unlocks `handle` and closes it; every release of a held lock goes through here (backbone 3.2, F1).
+    ///
+    /// Closing alone releases a `flock` only when the last reference to the open file description goes away, and
+    /// a process this one spawns while the file is open holds such a reference: `posix_spawn` copies the
+    /// descriptor table before the new image drops the descriptors it does not inherit, and a child that keeps
+    /// the descriptor holds it until it exits. The explicit unlock acts on the open file description itself, so
+    /// the next owner can take the lock as soon as this returns, whoever else still references the file. A
+    /// failed unlock is logged; the close still releases the lock once no other reference remains.
+    static func unlock(_ handle: FileHandle) {
+        if flock(handle.fileDescriptor, LOCK_UN) != 0 {
+            let failure = errno
+            Log.ownership.error("could not unlock a lock file: errno \(failure, privacy: .public)")
+        }
+        try? handle.close()
     }
 
     /// Replaces the file's content with the holder record; a failure is logged and leaves the record unreadable,
