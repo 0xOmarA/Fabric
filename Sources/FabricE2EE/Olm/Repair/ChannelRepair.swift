@@ -48,16 +48,21 @@ package struct ChannelRepair: Sendable {
                 return .rateLimited
             }
         }
-        let id = IntentID.random()
-        try txn.execute(RepairUpsert.upsert, Parameters(peer.bytes, instant.milliseconds, id.bytes), effect: .bookkeeping)
-        _ = try creator.insert(
+        let insertion = try creator.insert(
             NewIntent<RepairChannelKind>(
-                id: id, payload: RepairChannelPayload(peer: peer, user: user, stage: .resolve),
+                id: IntentID.random(), payload: RepairChannelPayload(peer: peer, user: user, stage: .resolve),
                 key: IdempotencyKey(kind: RepairChannelKind.id, natural: peer.bytes), source: .internalWork, dependencies: [],
                 trace: TraceID.random()),
             in: &txn)
-        Log.crypto.notice("olm channel repair scheduled for a peer device")
-        return .scheduled(id)
+        switch insertion {
+        case .inserted(let id):
+            try txn.execute(RepairUpsert.upsert, Parameters(peer.bytes, instant.milliseconds, id.bytes), effect: .bookkeeping)
+            Log.crypto.notice("olm channel repair scheduled for a peer device")
+            return .scheduled(id)
+        case .alreadyLive(let id), .alreadyPresent(let id):
+            try txn.execute(RepairAdopt.adopt, Parameters(id.bytes, peer.bytes), effect: .bookkeeping)
+            return .inFlight
+        }
     }
 
     /// The last repair of `peer`.
@@ -177,6 +182,21 @@ private enum RepairUpsert: StoreStatement {
         ON CONFLICT (peer_curve) DO UPDATE SET last_repair_at = excluded.last_repair_at, intent_id = excluded.intent_id
         """
     }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Names the live repair intent of a peer whose row lost it.
+private enum RepairAdopt: StoreStatement {
+    /// The update.
+    case adopt
+
+    /// The live intent and the peer.
+    typealias Bindings = Parameters<[UInt8], [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE olm_repair SET intent_id = ? WHERE peer_curve = ?" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

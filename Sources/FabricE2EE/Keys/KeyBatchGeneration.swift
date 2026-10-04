@@ -139,6 +139,13 @@ package struct UploadPlan: Sendable, Equatable {
     package let fallback: Inclusion
     /// Whether the device keys join.
     package let deviceKeys: Inclusion
+
+    /// A plan from its parts.
+    package init(oneTimeKeys: Int64, fallback: Inclusion, deviceKeys: Inclusion) {
+        self.oneTimeKeys = oneTimeKeys
+        self.fallback = fallback
+        self.deviceKeys = deviceKeys
+    }
 }
 
 /// Whether a part joins a body.
