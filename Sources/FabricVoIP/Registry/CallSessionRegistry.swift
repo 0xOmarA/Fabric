@@ -1,0 +1,292 @@
+package import FabricCore
+internal import FabricProtocol
+
+/// The call sessions of one account on this device (ES 1.6.4; UI role only).
+///
+/// The registry holds at most one session per room and at most one active session (calling, answering or in a
+/// call), so at most one session is ever connecting, connected or renegotiating; an incoming invite in another
+/// room during a call is presented beside it as call waiting and never dropped (V6). Answering a waiting call
+/// hangs up the active one first. Views observe sessions through `updates()` and never own them: closing
+/// windows or switching rooms cannot create, mute or end a session (V4).
+///
+/// Each session is a `CallSession` machine; the registry feeds it inputs and carries out its effects in order,
+/// one session's effects at a time, so engine operations of one media session never overlap. Engine results,
+/// media events, signalling progress and deadlines come back as inputs. A session that reaches `ended` leaves
+/// its room at once and is retired once its last effect (the release of its media session) has run, which is
+/// what `randomCallEventSequencesAlwaysEndWithEverythingReleased` checks.
+///
+/// The runtime feeds it the room's call events (`receive(_:in:age:)`, after decryption), departures
+/// (`memberLeft(_:in:)`) and network epochs (`networkChanged()`); signalling leaves through `CallSignalSender`
+/// on each call's own lane, and media is the `CallMediaEngine`'s.
+///
+/// ```swift
+/// let registry = CallSessionRegistry(ownUser: me, engine: engine, sender: sends, iceServers: turn, time: .system)
+/// let call = try await registry.startCall(in: room, target: .user(peer), media: .voice, capture: plan)
+/// await registry.hangUp(in: room)
+/// ```
+package actor CallSessionRegistry {
+    /// How many finished calls are remembered, so a re-delivered invite of a declined call does not ring again.
+    static let finishedMemory = 64
+
+    /// The account's user.
+    let ownUser: UserId
+    /// The media engine.
+    let engine: any CallMediaEngine
+    /// The signalling path.
+    let sender: any CallSignalSender
+    /// The ICE servers.
+    let iceServers: any IceServerSource
+    /// The call clock.
+    let clock: CallClock
+    /// Every session not yet retired, by serial.
+    var slots: [SessionSerial: SessionSlot] = [:]
+    /// The live session of each room.
+    var rooms: [RoomId: SessionSerial] = [:]
+    /// The session owning each prepared media session.
+    var mediaOwners: [MediaSessionID: SessionSerial] = [:]
+    /// Recently finished calls, oldest first.
+    var finished: [CallKey] = []
+    /// The next session serial.
+    var nextSerial = SessionSerial(1)
+    /// The scheduled wake-up for the earliest deadline.
+    var timer: ScheduledWake?
+    /// Observers of session changes.
+    var observers: [Int: AsyncStream<CallSessionSnapshot>.Continuation] = [:]
+    /// The next observer key.
+    var nextObserver = 0
+
+    /// A registry for `ownUser`'s account.
+    package init(
+        ownUser: UserId, engine: any CallMediaEngine, sender: any CallSignalSender, iceServers: any IceServerSource,
+        time: TimeSource
+    ) {
+        self.ownUser = ownUser
+        self.engine = engine
+        self.sender = sender
+        self.iceServers = iceServers
+        clock = CallClock(time)
+    }
+
+    /// Places a call in `room` (offered by the UI only in rooms with exactly two joined members, ES 1.6.1).
+    package func startCall(in room: RoomId, target: InviteTarget, media: CallMedia, capture: CapturePlan)
+        async throws(CallStartRefusal) -> CallKey
+    {
+        guard rooms[room] == nil else {
+            throw .sessionInRoom
+        }
+        guard !slots.values.contains(where: { $0.session.phase.activity == .active }) else {
+            throw .anotherCallActive
+        }
+        var generator = SystemRandomNumberGenerator()
+        let call: CallKey
+        do {
+            call = CallKey(room: room, call: try CallIdentifiers.randomCallID(using: &generator))
+        } catch {
+            throw .identifierUnavailable
+        }
+        let session = CallSession.outgoing(
+            call: call, ownUser: ownUser, party: .random(using: &generator),
+            setup: CallSetup(target: target, media: media, step: .preparingMedia))
+        let serial = install(session, effects: [.prepare(capture)])
+        await drain(serial)
+        return call
+    }
+
+    /// Answers the room's presented invite, hanging up the active call first.
+    package func answer(in room: RoomId, capture: CapturePlan) async {
+        guard let serial = rooms[room], case .waiting = slots[serial]?.session.phase.activity else {
+            return
+        }
+        let active = slots.filter { $0.key != serial && $0.value.session.phase.activity == .active }.keys.sorted()
+        for other in active {
+            await process(other, .user(.hangUp))
+        }
+        await process(serial, .user(.answer(capture)))
+    }
+
+    /// Declines the room's presented invite.
+    package func decline(in room: RoomId) async {
+        await act(.decline, in: room)
+    }
+
+    /// Hangs up the room's call (declines it while presented).
+    package func hangUp(in room: RoomId) async {
+        await act(.hangUp, in: room)
+    }
+
+    /// Mutes or unmutes a local track of the room's call.
+    package func setMute(_ track: LocalTrackKind, _ state: MuteState, in room: RoomId) async {
+        await act(.setMute(track, state), in: room)
+    }
+
+    /// Applies one call event of `room`, decoded after decryption; `age` is the event's clamped age at receipt,
+    /// which shortens an invite's remaining lifetime.
+    package func receive(_ signal: CallSignal, in room: RoomId, age: Knowledge<EventAge>) async {
+        guard case .invite(let invite) = signal.kind else {
+            if let serial = rooms[room] {
+                await process(serial, .remote(signal))
+            }
+            return
+        }
+        guard let received = presentable(signal, invite, in: room, age: age) else {
+            return
+        }
+        if let serial = rooms[room] {
+            await process(serial, .invite(received))
+        } else {
+            var generator = SystemRandomNumberGenerator()
+            let session = CallSession.incoming(received, room: room, ownUser: ownUser, party: .random(using: &generator))
+            let serial = install(session, effects: [])
+            await drain(serial)
+        }
+    }
+
+    /// Applies a departure (leave or ban) of `user` from `room`.
+    package func memberLeft(_ user: UserId, in room: RoomId) async {
+        guard let serial = rooms[room] else {
+            return
+        }
+        await process(serial, .memberLeft(user))
+    }
+
+    /// Applies a network epoch change: a connected call restarts ICE.
+    package func networkChanged() async {
+        for serial in rooms.values.sorted() {
+            await process(serial, .networkChanged)
+        }
+    }
+
+    /// Applies every deadline that has passed; the registry's own wake-up calls it, and tests call it after
+    /// moving their clock.
+    package func fireDueTimers() async {
+        let now = clock.now
+        let due = slots.filter { slot in slot.value.session.deadline.map { $0 <= now } ?? false }.keys.sorted()
+        for serial in due {
+            await process(serial, .timersDue)
+        }
+        reschedule()
+    }
+
+    /// Applies an engine event of a media session; the registry's subscription to `CallMediaEngine.events`
+    /// calls it for every event.
+    package func deliver(_ event: CallMediaEvent, from session: MediaSessionID) async {
+        guard let serial = mediaOwners[session] else {
+            return
+        }
+        await process(serial, .media(session, event))
+    }
+
+    /// The live sessions, by room.
+    package func sessions() -> [CallSessionSnapshot] {
+        rooms.values.compactMap { slots[$0]?.session.snapshot }.sorted { $0.call < $1.call }
+    }
+
+    /// What the registry still holds: live and retiring sessions, attached media sessions and the wake-up.
+    package func activity() -> RegistryActivity {
+        RegistryActivity(
+            liveSessions: rooms.count, retiringSessions: slots.count - rooms.count, attachedMedia: mediaOwners.count,
+            wake: timer == nil ? .idle : .scheduled)
+    }
+
+    /// Every session change from now on, ending with each session's `ended` snapshot.
+    package func updates() -> AsyncStream<CallSessionSnapshot> {
+        let (stream, continuation) = AsyncStream.makeStream(of: CallSessionSnapshot.self)
+        let key = nextObserver
+        nextObserver += 1
+        observers[key] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.removeObserver(key) }
+        }
+        return stream
+    }
+
+    /// Applies a user action to the room's session.
+    private func act(_ action: CallUserAction, in room: RoomId) async {
+        guard let serial = rooms[room] else {
+            return
+        }
+        await process(serial, .user(action))
+    }
+
+    /// The invite as sessions take it, or `nil` when it is not for this device: sent by the own user (direction
+    /// outgoing, ES 1.6.3), for another user, a call that already finished here, or past its lifetime.
+    private func presentable(_ signal: CallSignal, _ invite: InviteSignal, in room: RoomId, age: Knowledge<EventAge>)
+        -> ReceivedInvite?
+    {
+        let forUs: Bool =
+            switch invite.target {
+            case .anyMember: true
+            case .user(let user): user == ownUser
+            }
+        let elapsed: Duration =
+            switch age {
+            case .known(let age): age.duration
+            case .confirmedAbsent, .unknown, .unavailable: .zero
+            }
+        let remaining = invite.lifetime - elapsed
+        guard forUs, signal.sender.user != ownUser, !finished.contains(CallKey(room: room, call: signal.call)),
+            remaining > .zero
+        else {
+            return nil
+        }
+        return ReceivedInvite(
+            call: signal.call, caller: signal.sender, invite: invite, level: signal.level,
+            expires: clock.now.advanced(by: remaining))
+    }
+
+    /// Forgets an observer whose stream ended.
+    private func removeObserver(_ key: Int) {
+        observers[key] = nil
+    }
+}
+
+/// Why a call could not be started.
+package enum CallStartRefusal: Error, Sendable, Equatable {
+    /// The room already has a session.
+    case sessionInRoom
+    /// Another call is being placed, answered or held.
+    case anotherCallActive
+    /// No valid call ID could be generated (a Fabric bug).
+    case identifierUnavailable
+}
+
+/// What a registry holds, for diagnostics and tests.
+package struct RegistryActivity: Sendable, Equatable {
+    /// Sessions that have not ended.
+    package let liveSessions: Int
+    /// Ended sessions whose last effects are still running.
+    package let retiringSessions: Int
+    /// Media sessions the engine prepared and the registry has not released.
+    package let attachedMedia: Int
+    /// Whether a deadline wake-up is scheduled.
+    package let wake: WakeState
+
+    /// Nothing held: no session, no media, no wake-up.
+    package static let quiescent = RegistryActivity(liveSessions: 0, retiringSessions: 0, attachedMedia: 0, wake: .idle)
+}
+
+/// Whether the registry's deadline wake-up is scheduled.
+package enum WakeState: Sendable, Equatable {
+    /// No deadline is pending.
+    case idle
+    /// A wake-up is scheduled.
+    case scheduled
+}
+
+/// The registry-wide number of one session, which tags its engine results and signalling progress so a later
+/// session of the same room never receives them.
+struct SessionSerial: Sendable, Hashable, Comparable {
+    /// The number.
+    let value: UInt64
+
+    /// A serial.
+    init(_ value: UInt64) {
+        self.value = value
+    }
+
+    /// The next serial, wrapping rather than trapping.
+    var next: SessionSerial { SessionSerial(value &+ 1) }
+
+    /// Orders by number.
+    static func < (lhs: SessionSerial, rhs: SessionSerial) -> Bool { lhs.value < rhs.value }
+}
