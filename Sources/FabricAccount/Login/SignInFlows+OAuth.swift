@@ -1,0 +1,139 @@
+package import FabricAPI
+internal import FabricCore
+internal import Foundation
+
+/// OAuth 2.0 sign-in with the authorisation-code grant (EI 1.9, ES 1.4.3; auth report A6).
+extension SignInFlows {
+    /// Signs in (or, with `.signUp`, registers with `prompt=create`) at the authorisation server `metadata`
+    /// describes, for a fresh device whose ID Fabric chooses (10 letters, in the scope).
+    ///
+    /// Dynamic client registration (once per issuer), an `AuthorizationAttempt` with PKCE S256, single-use
+    /// `state` and `response_mode=query`, the browser sheet with the bundle-identifier callback, one code
+    /// exchange (the attempt is consumed by it, so a duplicate callback can never exchange twice), then
+    /// `GET /account/whoami` with the new token to confirm the user and the device. No `openid` scope and no
+    /// local-clock validation of anything.
+    package func signInWithOAuth(
+        metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent = .signIn
+    ) async throws(OAuthFailure) -> SignedInSession {
+        try await authorize(metadata: metadata, on: homeserver, intent: intent, device: try Self.freshDeviceId())
+    }
+
+    /// Runs the authorisation-code grant for `device`: a fresh device, or the soft-logged-out account's own
+    /// device on re-authentication (EI 1.11).
+    func authorize(
+        metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent, device: DeviceId
+    ) async throws(OAuthFailure) -> SignedInSession {
+        let clientId = try await clientId(at: metadata, on: homeserver)
+        let attempt: AuthorizationAttempt
+        do throws(AuthorizationAttemptError) {
+            attempt = try AuthorizationAttempt.begin(
+                metadata: metadata, clientId: clientId, redirectURI: OAuthRedirect.oauthCallback(channel: channel),
+                deviceId: device, intent: intent)
+        } catch {
+            throw .attempt(error)
+        }
+        let code = try await code(for: attempt, presentationsLeft: Self.maximumPresentations)
+        let request = attempt.tokenRequest(exchanging: code)
+        let received: Received<OAuthTokenResponse>
+        do throws(NetworkFailure) {
+            received = try await sender.send(
+                OAuthToken(endpoint: metadata.tokenEndpoint, request: request), scope: .anonymous(homeserver),
+                options: options())
+        } catch {
+            throw .exchange(error)
+        }
+        let tokens = IssuedTokens(oauth: received.value, issuedAt: issueInstant(of: received))
+        return try await confirmed(
+            tokens, device: device, api: .oauth(OAuthSession(metadata: metadata, clientId: clientId)), on: homeserver)
+    }
+
+    /// Fabric's client ID at the issuer of `metadata`, registering dynamically the first time.
+    func clientId(at metadata: AuthServerMetadata, on homeserver: HomeserverURL) async throws(OAuthFailure) -> String {
+        if let known = clientIds[metadata.issuer] {
+            return known
+        }
+        guard let endpoint = metadata.registrationEndpoint else {
+            throw .registrationNotOffered
+        }
+        let registration: OAuthClientRegistration
+        do throws(NetworkFailure) {
+            registration = try await sender.send(
+                OAuthRegister(endpoint: endpoint, metadata: .fabric(channel: channel)), scope: .anonymous(homeserver),
+                options: options()
+            ).value
+        } catch {
+            throw .registration(error)
+        }
+        clientIds[metadata.issuer] = registration.clientId
+        return registration.clientId
+    }
+
+    /// `GET /account/whoami` with the new access token: the session's user, and a check that the server granted
+    /// the device the scope asked for.
+    func confirmed(
+        _ tokens: IssuedTokens, device: DeviceId, api: CredentialAPI, on homeserver: HomeserverURL
+    ) async throws(OAuthFailure) -> SignedInSession {
+        let owner: GetTokenOwnerResponse
+        do throws(NetworkFailure) {
+            let received = try await sender.read(
+                GetTokenOwner(), scope: .provisional(ProvisionalCredential(homeserver: homeserver, token: tokens.access)),
+                options: readOptions())
+            estimate.observe(received.serverDate)
+            owner = received.value
+        } catch {
+            throw .identity(error)
+        }
+        guard owner.deviceId == device else {
+            throw .deviceMismatch(requested: device, granted: owner.deviceId)
+        }
+        return SignedInSession(homeserver: homeserver, userId: owner.userId, deviceId: device, api: api, tokens: tokens)
+    }
+
+    /// Opens the attempt's URL until a callback for it arrives. A callback with another attempt's `state` (a
+    /// stale or duplicated redirect) is ignored and the sheet opens again, at most `presentationsLeft` times.
+    private func code(
+        for attempt: borrowing AuthorizationAttempt, presentationsLeft: Int
+    ) async throws(OAuthFailure) -> AuthorizationCode {
+        guard presentationsLeft > 0 else {
+            throw .malformedCallback
+        }
+        let result: WebAuthResult
+        do throws(WebAuthFailure) {
+            result = try await authenticator.authenticate(
+                WebAuthRequest(url: attempt.url, completion: .callback(scheme: channel.bundleIdentifier)))
+        } catch {
+            switch error {
+            case .cancelledByUser: throw .cancelled
+            case .alreadyInProgress, .presentationUnavailable, .systemFailure: throw .browser(error)
+            }
+        }
+        guard case .callback(let callback) = result else {
+            throw .cancelled
+        }
+        switch attempt.interpret(callback: callback) {
+        case .code(let code):
+            return code
+        case .denied(let error):
+            throw .denied(error)
+        case .malformed:
+            throw .malformedCallback
+        case .stateMismatch:
+            return try await code(for: attempt, presentationsLeft: presentationsLeft - 1)
+        }
+    }
+
+    /// A device ID for a new OAuth device: 10 characters `A-Z` (ES 1.4.3).
+    static func freshDeviceId() throws(OAuthFailure) -> DeviceId {
+        var generator = SystemRandomNumberGenerator()
+        let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        let text = String((0..<10).compactMap { _ in letters.randomElement(using: &generator) })
+        do throws(IdentifierError) {
+            return try DeviceId(text)
+        } catch {
+            throw .attempt(.unbuildableURL)
+        }
+    }
+
+    /// How often the sheet opens for one attempt before callbacks of other attempts end it.
+    private static let maximumPresentations = 3
+}
