@@ -2748,8 +2748,9 @@ PN owns the startup state machine; ES guarantees the UI side:
    window, never having been a regular application, so Fabric's own code adds
    no second Dock tile or menu-bar switch for a relayed click; whether
    LaunchServices shows a tile for a launching instance before its first
-   instruction runs is measured with the owner present by PN's wave-0 check
-   W0-3, which names the fallback if it does (attack R3-NOTIFICATIONS-09). When it
+   instruction runs is measured, unattended through `FabricTestDriver`
+   (1.13.7), by PN's wave-0 check W0-3, which names the fallback if it does
+   (attack R3-NOTIFICATIONS-09). When it
    takes the lock, it sets `.regular` and calls `run()`; both happen before
    `finishLaunching`, so the UI's own Dock tile appears exactly once. No
    SwiftUI scene, nib or resource bundle is loaded.
@@ -3146,9 +3147,11 @@ crash points (backbone `CrashPoint`).
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
 `unit`, `integration`, `interop`, `calls`, `system`, `ui`, `locale`,
 `keychain` (opt-in, deletes what it creates; its writes run in the signed
-bundle launched through LaunchServices, EI 4.2), `platform` (opt-in, owner
-present: the wave-0 probes of PLAN W0.7 and PN's platform tests, on a scratch
-bundle identifier), `gui` (bundled app and app benchmarks, needs the logged-in
+bundle launched through LaunchServices, EI 4.2), `platform` (opt-in,
+unattended: the wave-0 probes of PLAN W0.7 and PN's platform tests, on a scratch
+bundle identifier, with macOS's interface driven by `FabricTestDriver`, 1.13.7;
+refused before any test, with the owner's one-time step, while the driver lacks
+the Accessibility grant), `gui` (bundled app and app benchmarks, needs the logged-in
 session), `profile` (optional, needs Xcode: `xctrace` recordings of BB 1.5; 1.10.1;
 dispatches to `scripts/profile.sh`),
 `gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5; 1.10.1;
@@ -3172,12 +3175,44 @@ dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand al
 4. `swift test --skip-build --filter <suite regex>` with the same flags; the
    `locale` suite reruns the interop wire-bytes test with hosts under `tr_TR`,
    `ar_EG`, `fa_IR` (C105).
-5. Afterwards: kill any process still holding a lifeline of this run; prune run
-   directories older than a day unless `FABRIC_KEEP_RUN_DIRS=1`.
+5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
+   killing it if it does not answer (platform suite; a setting that stays
+   changed is named and fails the run); kill any process still holding a
+   lifeline of this run; unregister from LaunchServices (`lsregister -u`) and
+   delete every scratch bundle of the run that a check's teardown left (each
+   teardown already does so for its own bundle; platform suite); prune run
+   directories older than a day unless `FABRIC_KEEP_RUN_DIRS=1`. Before
+   anything is assembled, a platform run unregisters every copy of a scratch
+   bundle that LaunchServices still lists (left by any earlier run, worktree or
+   clone) and deletes those left in `.tools/run`, refusing the run while one
+   stays registered, so LaunchServices never launches a stale copy in place of
+   the one the run assembled. The platform suite also merges every recorded
+   fact, each check's pass, fail or skip (from `--xunit-output`) and whether
+   the final restore was complete into `<run>/platform-facts/summary.json`
+   and copies it to `build/platform-facts-summary.json`.
 
 Conventions: polling only through `eventually(timeout:)` (no sleeps);
 `// Arrange`, `// Act`, `// Assert`; failing tests attach the last 200 lines of
 every server and peer log.
+
+#### 1.13.7 Interface driver (`FabricTestDriver`)
+
+No platform check needs the owner's hands (owner rule: every check runs
+unattended; the only human step allowed is a one-time approval that survives
+rebuilds). Where a check needs macOS's own interface, `FabricTestDriver` (a
+test-only executable target, backbone 1.1, owned by PLAN W0.7) drives it
+through the Accessibility API:
+
+| Part | Design |
+|------|--------|
+| Bundle | `scripts/bundle-test-driver.sh` assembles `build/Fabric Test Driver.app`: an `LSUIElement` application under `Bundles.testdriver` of `Packaging/Identity.plist` (`app.fabric.mac.testdriver`), signed by `scripts/bundle.sh sign` with the owner's Apple Development identity and its designated-requirement check (identifier, `anchor apple generic`, the identity's leaf, the developer intermediate, no cdhash; never ad hoc). It is never copied into `Fabric.app`. |
+| One-time grant | macOS keys the Accessibility grant to that designated requirement, so the owner grants it once (System Settings > Privacy & Security > Accessibility, + , `build/Fabric Test Driver.app`, switch on) and every rebuild keeps it. The driver is started through LaunchServices (`open -g -n … --args --channel <folder>`), which makes it its own responsible process: the grant of a terminal or of `swift test` never leaks into it. |
+| Trust check | `AXIsProcessTrustedWithOptions` without a prompt, at start and before every command that needs it; without the grant such a command answers `accessibilityNotGranted(instruction:)` naming the exact one-time step, never a hang. `--request-accessibility` (the owner's optional first step) only asks macOS to list the driver. |
+| Channel | JSON lines in one folder: the suite appends `DriverRequest` lines (`id`, `timeoutMilliseconds`, a typed `DriverCommand`) to `requests.jsonl`; the driver polls every 100 ms and appends one `DriverResponse` (`id`, typed `DriverResult`) per request to `responses.jsonl`, plus a `hello` status line at start. Files keep the channel readable from the shell (the runner's preflight uses `jq`), leave a transcript of every interface step in the run folder and need no pointer-based socket API. The suite keeps a field-for-field copy of the wire types (`Tests/Platform/Support/DriverProtocol.swift`); `DriverProtocolCopyTests` (FabricToolingTests, part of `unit`) fails when the two files differ below their header comments. `status` also reports the settings journal. |
+| Commands | Find, click, press an action of (Mark as Read, Options items) or reply to a banner or Notification Center entry by its text; wait for a banner to go; answer the permission prompt of a named app (Allow, Don't Allow); read and switch an "Allow in the Background" row of Login Items & Extensions; switch "Allow notifications", "Show in Notification Center", sound and alert style of an app in System Settings > Notifications; remove an app's entry from System Settings > Notifications (only on that app's confirmed page: its removal button, then the confirming button of the sheet or dialog that follows, answering `removed` only once the entry is verified gone, `notOffered` when the page has no such button; not journaled, used only by PN-M8 for its own scratch identifier, PN 4.2); switch Do Not Disturb in Control Center (refused while another Focus is active); report a bundle's processes, activation policies (`NSRunningApplication`; a `.regular` process is an app-switcher entry), LaunchServices types (`lsappinfo`), windows and status items (`CGWindowListCopyWindowInfo`), menu-bar ownership and frontmost application (`NSWorkspace`) and Dock tiles (Accessibility on the Dock's items), once or sampled every 25 ms; open a bundle as Finder does; list Keychain and authentication dialog windows (`SecurityAgent`, `coreautha`, `UserNotificationCenter`) with their window numbers and texts, so a check counts only dialogs that appeared while it ran (`UserNotificationCenter` also draws other applications' privacy prompts, which stay until answered) and proves the census with a notice it shows itself; restore every changed setting. Every command has a deadline. |
+| Interface access | Elements are found by role, subrole and visible text, never by position; actions are custom Accessibility actions (`Name:Reply`), buttons inside the element or items of its Options menu, in that order; the Return key is posted only when a reply field offers nothing else. Every read is bounded by a two-second messaging timeout. A tree walk is lazy (`TreeWalk`): it reads an element's children only when a search needs the next level and checks the command's deadline before every read of children and before handing out every element, and searches run over the walk itself (never over an array copied out of it), keeping from each element in the same pass whatever a later step needs; a search over a list read earlier (a walk's candidates, a process's windows) checks the deadline before every element too. So a search stops at the deadline and runs its predicate at most once after it, and a slow application keeps the driver past the deadline by at most that predicate's reads, each bounded by the timeout, and cannot delay the next request (the final `restoreAll` included); `TreeWalkTests` (FabricTestDriverTests, part of `unit`) prove it on a fake tree whose reads are slow. Controls are found by `AXIdentifier` where macOS gives one (macOS 27: `background-switch-<name>` in Login Items, `allow-notifications`, `notification-presence-notificationCenter`, `notification-presence-dektop` and `play-sounds-toggle` on an app's Notifications page), because both panes lay several rows out as siblings of one group; the label fallback accepts only an ancestor holding exactly one switch, so a label never picks a neighbour's switch. macOS 27 no longer lists menu-bar extras under `AXExtrasMenuBar` (the attribute is named but has no value) and draws each extra in a window no list reaches, so the clock, Control Center and Focus extras are found by hit-testing the right end of each screen's menu bar (`MenuExtras`) and matched by identifier (`com.apple.menuextra.clock`, `com.apple.menuextra.controlcenter`). Banners and the Notification Center history are drawn in the same `Notification Center` window on macOS 27: the history is that window while it shows the widgets' "Edit Widgets" button or the widget grid, banner lookups find nothing while it is shown (so a history that stayed open never passes for a banner) and history lookups search the window only then, and the clock is pressed again to close the history only while it is still shown, so a history something else closed is never reopened. The banner's Reply action answers an Accessibility error on macOS 27 although it opens the reply field, so a Reply counts as refused only when no field appears. Do Not Disturb is switched in Control Center's Focus list (the Focus module's "show details" action lists every Focus as a toggle named after it). `dumpTree` prints an application's tree (or the tree around a screen point) after opening a pane or pressing an extra, for finding the controls of an interface macOS changed. A missing row or page is reported `notFound` only when the pane shows its landmark texts; otherwise the command fails or times out. |
+| Restoring | Each setting is read and journaled with its previous value in the machine-wide `~/Library/Application Support/Fabric Test Driver/settings-journal.jsonl` (the settings belong to the Mac, so every worktree and clone shares it and deleting `build/` cannot lose it; `status` reports its path, which the runner checks) before it is pressed, Focus included (the journal holds `off` or `doNotDisturb`; `setFocus` refuses while any other Focus is active, which is the owner's and never switched, and `readFocus` reports which Focus is active so a check can record that instead of failing), and nothing is pressed when the journal cannot be written; a journal line that does not decode is an error, never skipped. `restoreAll` puts the entries back newest first and reports each one: restored, dropped (its target is gone: no such background item or Notifications page in a loaded pane, logged) or remaining (stays journaled, with the reason). Every platform check runs inside `SettingsGuard`, which refuses to start the check while an entry cannot be restored and, after the check whatever its outcome, restores and fails the check for every entry that remains; suites that change settings also restore in `deinit`, before their teardown unregisters the job. The runner restores before the suite (refusing the run, with every remaining entry named, when it cannot) and after it, and a remaining entry then fails the run with a non-zero exit status, so a crashed run is repaired by the next and a failed restore is never silent; a run refused for a missing grant still names every journaled setting as a failure. The runner holds a machine-wide run lock (beside the journal) from before it assembles the driver until the driver has quit, so two platform runs never change settings at once. The exceptions are the two permission decisions macOS cannot forget: the scratch identifier's Allow, answered once per Mac, and PN-M8's own identifier (PN 4.2). System Settings and Control Center are closed after every command that opened them. |
+| Unsafe | `AXUIElementCopyAttributeValue`, `AXUIElementCopyActionNames`, `AXUIElementCopyAttributeNames` and `AXUIElementCopyElementAtPosition` return through out-pointers, so their calls and the narrowing of a `CFTypeRef` to `AXUIElement` live in one island file, `Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift` (backbone 1.6, CR-W0-10). |
 
 ---
 

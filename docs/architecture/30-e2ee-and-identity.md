@@ -849,7 +849,7 @@ designated requirement names the bundle identifier and Apple's anchor and
 contains no per-build hash (K11). Both roles therefore have one code identity:
 an item the UI role created with plain `SecItemAdd` is read and updated by the
 headless role with no dialog, after every rebuild and re-sign (K12; read and
-update are re-checked with the owner present in wave 0: PN-P5 and
+update are re-checked unattended in wave 0: PN-P5 and
 `headlessRoleUpdatesAppKeychainItemSilently`, PLAN W0.7). Nothing in
 the design depends on two identities agreeing, so no shared-identifier rule
 exists any more.
@@ -2852,7 +2852,7 @@ From PN:
 | P2 | Health notices while the app is closed for `waitingForKey` (interaction required, denied, locked), `keyMissing`, `retired(reason)` and `softLoggedOut` | C2, C56 |
 | P3 | `NotificationWipe.removeDelivered(account:)`, conforming to EI's `NotificationWiping` protocol and called by `wipingLocal` under the wipe lease, removes every delivered notification with the account's prefix and writes nothing to the store; `RegistryJournalRunner` hosted in both app and agent runtimes | 1.11 |
 | P4 | A notification for verification requests recorded by the agent; activating it opens the flow in the app after handover (designed: PN 1.7.3 `verificationRequest` alert, PN-S49) | 1.24 |
-| P5 | One bundle and one executable for both roles: the launchd job runs `Contents/MacOS/Fabric` with the headless-role argument (K12); `bundle.sh` (ES 1.12) signs with the owner's Apple Development certificate and refuses a designated requirement without `anchor apple generic` or with a `cdhash`; the OAuth and SSO callback scheme in the app's `Info.plist` (backbone 1.4). With the owner present in wave 0 (PLAN W0.7), PN-P5 `headlessRoleSharesPermissionAndKeychainAcrossRebuilds` (headless-role permission and silent Keychain read of an item the UI role created, before and after a rebuild) re-checks K12's read on the real bundle, and EI's `headlessRoleUpdatesAppKeychainItemSilently` checks the update the custody mirror needs | 1.6 |
+| P5 | One bundle and one executable for both roles: the launchd job runs `Contents/MacOS/Fabric` with the headless-role argument (K12); `bundle.sh` (ES 1.12) signs with the owner's Apple Development certificate and refuses a designated requirement without `anchor apple generic` or with a `cdhash`; the OAuth and SSO callback scheme in the app's `Info.plist` (backbone 1.4). In the unattended platform suite of wave 0 (PLAN W0.7), PN-P5 `headlessRoleSharesPermissionAndKeychainAcrossRebuilds` (headless-role permission and silent Keychain read of an item the UI role created, before and after a rebuild) re-checks K12's read on the real bundle, and EI's `headlessRoleUpdatesAppKeychainItemSilently` checks the update the custody mirror needs | 1.6 |
 | P6 | `SystemEvents` session-unlock and wake events delivered to `KeyCustodian` | 1.6 |
 | P7 | `NotificationRelevance` (`candidate`, `muted`) for an encrypted event, so UTDs of notify candidates get `RedecryptPriority.notifyCandidate` and on-demand backup fetches in the agent | 1.20, 1.27 |
 

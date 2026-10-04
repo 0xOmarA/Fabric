@@ -69,35 +69,77 @@ Appendix. Superseded facts
 | F-PN13 | Permission and Keychain continuity across updates; `FabricBuildID` still changes per assembly and remains the registration stamp (1.2.2). |
 | F-PN14 | `bundle.sh` refuses self-signed and ad-hoc signatures for real bundles (1.2.2). |
 | F-PN15 | Tests that write the Keychain launch the bundle through LaunchServices or launchd (EI); `FabricHost` never touches the real Keychain. |
+| F-PN16 | W0-1: no process can be assumed; both roles install the same `NotificationResponseRouter` (PN-D12, 1.8.7), and the headless role's warm path (an activator that yields to the running UI) is exercised in normal use, not only as a fallback. |
+| F-PN17 | W0-2, expected branch: `ActivationRelay`'s cold path (1.8.7). |
+| F-PN18 | W0-3, other outcome: the warm fallback order (`activate(from:options:)`, then `requestUserAttention`) is primary, and the cold path hands activation to the launched UI role and repeats the hand-over while macOS still activates the headless role (1.8.7 step 2). A click delivered to the headless role can show it briefly as an application (menu bar, switcher) until the hand-over. |
+| F-PN19 | W0-4, primary design: the release bundle's `CFBundleName` is "Fabric"; `.requiresApproval` maps to `needsApproval` (1.2.3). The icon is checked later, with the real bundle (PLAN W11.1). |
+| F-PN20 | W0-5: the headless role's request is a real prompt, so the primary design stands. The headless role requests only while the user is present (1.8.1), a precaution that holds whatever an unanswered request does. |
+| F-PN21 | W0-6, primary branch (both yes); `codeIdentityBoundList` stays a tested branch only (1.8.5). |
+| F-PN22 | W0-7: branch `restartOnUpdate` is primary (1.4); PN-D2's re-registration per build stays. |
+| F-PN23 | W0-8, other outcome: the headless role's reopen and open handlers hand the request to `ActivationRelay`'s cold path (1.8.7); without them a Finder or Dock open would do nothing while the agent runs. |
+| F-PN24 | W0-9, primary branch (1.2.4); the dormant agent never waits for the completion. |
+| F-PN25 | W0-10: such notifications stay `presented` until removed or dismissed (1.7.5, 1.8.3); the release notes need no caveat. |
+| F-PN26 | W0-11, primary branch: one executable links everything (1.2.5); PN-P7 measures the real agent role (PLAN W11.1). |
+| F-PN27 | W0-12, primary branch: `RunningProcessProbe` confirms a holder pid by executable URL and policy (1.2.3, 1.3.3); the instance-id fallback stays unused. |
+| F-PN28 | A restart can take up to 10 s after an exit that follows a recent launch; the update branch of 1.4 waits 20 s before raising `agentOutdated`. |
+| F-PN29 | F-PN5 and F-PN6 hold for the one executable (1.5, 1.8.7). |
+| F-PN30 | F-PN12, F-PN13 and F-PN15 hold on the one-bundle layout; F-PN15's open point is answered (shell-launched writes succeed silently), and tests still write only through LaunchServices or launchd (EI). |
+| F-PN31 | Quiet delivery behaves as 1.7.9 assumes; Do Not Disturb itself is not yet verified on this Mac and PN-M6 records it in a run without an active Focus. |
+| F-PN32 | The rule of 1.8.1 (post only under `.authorized` or `.provisional`) is enforced by reading the setting before every post, never by an `add` failure; the loss is a health state of both roles (PN-D11). |
 
-### 0.3 Platform checks run in wave 0 with the owner present
+### 0.3 Platform checks run in wave 0, unattended
 
 These questions are not answered by any experiment yet. Each row names the
 primary design, what the design does under the other outcome, and what the
 check decides. Every branch below is specified in section 1 and exercised by
 system tests under both outcomes (4.4 `--response-routing`), so no answer
 invalidates the poster, the ledger or the runtime; the check only fixes which
-branch is primary, which manual checks run per release, and the platform facts
-that W0-1 to W0-12 record (numbered from F-PN16 once recorded; no such row exists
-before the owner has run the checks). The checks run before the poster is built (section
-5.4, PLAN wave 0). Automatable rows run in the opt-in platform suite on the
-scratch identifier `app.fabric.mac.platformtest`, which the owner authorises
-once; manual rows need the owner's clicks.
+branch is primary, and the platform facts that W0-1 to W0-12 record (F-PN16 to
+F-PN32 in 0.2; the answers and the branches they make primary follow the table).
+The checks run before the poster is built (section 5.4, PLAN wave 0). Every row
+is an automated test of the opt-in platform suite on the scratch identifier
+`app.fabric.mac.platformtest`, run unattended by `scripts/test.sh platform
+--opt-in` (4.2). Rows that need macOS's own interface (clicking a banner,
+answering the permission prompt, System Settings, Control Center, the Dock) are
+driven through the Accessibility API by the test-only `FabricTestDriver` (ES
+1.13.7); the owner's only involvement is granting that driver Accessibility
+once, a grant keyed to its stable designated requirement that survives rebuilds.
+The driver also answers the scratch identifier's permission prompt, so no other
+owner step remains.
 
 | # | Question | Primary design | Other outcome | Kind |
 |---|----------|----------------|---------------|------|
-| W0-1 | With both roles running, which process receives a notification click, a Reply and an action button? | Either: both roles install the same `NotificationResponseRouter` (1.8.7). Expected: the UI-role process (the regular application of the bundle). | The headless role receives it: commands go to the inbox from there, activation goes through `ActivationRelay`'s warm path (1.8.7). | manual, PN-M1 |
-| W0-2 | With only the headless role running, does macOS launch the UI (delivering the response to the new process) or deliver the response to the headless process? | Either. Expected: delivered to the running headless process, which relays activation through the cold path (launch of a fresh UI-role instance with the destination). | macOS launches the UI role itself; the headless role never sees the response. | manual, PN-M2 |
-| W0-3 | Does the relay bring the UI to the front? Cold: `openApplication(at: bundleURL)` with `createsNewApplicationInstance = true`, `activates = true` from the headless role. Warm: the short-lived activator instance calls `NSApp.yieldActivation(to:)` for the running UI, which then calls `NSApp.activate()`. Does the activator stay out of the Dock and the app switcher (every UI-role process runs with activation policy `.accessory` until it holds `app.lock`, 1.13)? | Both work; no second Fabric tile or switcher entry appears. | Warm fallback order: the activator calls `NSRunningApplication.activate(from:options:)` on the UI; if that is refused too, the UI navigates and calls `NSApp.requestUserAttention(.informationalRequest)` (Dock bounce). If a tile still flashes, the UI role takes `app.lock` before it creates `NSApplication`, so an activator never registers as a regular application. The check records which step is primary (round 3: R3-NOTIFICATIONS-09). | manual, PN-M1, PN-M2 |
-| W0-4 | What does System Settings show under Login Items ("Allow in the Background") for this agent, and what does `status` report when the user switches it off? | "Fabric" with the app icon (`AssociatedBundleIdentifiers`); switching off gives `.requiresApproval`, rendered as `needsApproval` (1.2.3). | Another name or icon: `Identity.plist` display keys are adjusted; a different status code maps to the same state. | manual, PN-M3 |
-| W0-5 | While the permission is `.notDetermined`, does `requestAuthorization` from the headless role show the system prompt? | The UI role requests; the headless role tries once per process instance (1.8.1). | It fails (code 1) or shows nothing: the headless role records `notificationsNotAuthorized(.notDetermined)` and the app requests at its next activation; nothing else changes. | manual, PN-M8 |
+| W0-1 | With both roles running, which process receives a notification click, a Reply and an action button? | Either: both roles install the same `NotificationResponseRouter` (1.8.7). Expected: the UI-role process (the regular application of the bundle). | The headless role receives it: commands go to the inbox from there, activation goes through `ActivationRelay`'s warm path (1.8.7). | automated (driver), PN-M1 |
+| W0-2 | With only the headless role running, does macOS launch the UI (delivering the response to the new process) or deliver the response to the headless process? | Either. Expected: delivered to the running headless process, which relays activation through the cold path (launch of a fresh UI-role instance with the destination). | macOS launches the UI role itself; the headless role never sees the response. | automated (driver), PN-M2 |
+| W0-3 | Does the relay bring the UI to the front? Cold: `openApplication(at: bundleURL)` with `createsNewApplicationInstance = true`, `activates = true` from the headless role. Warm: the short-lived activator instance calls `NSApp.yieldActivation(to:)` for the running UI, which then calls `NSApp.activate()`. Does the activator stay out of the Dock and the app switcher (every UI-role process runs with activation policy `.accessory` until it holds `app.lock`, 1.13)? | Both work; no second Fabric tile or switcher entry appears. | Warm fallback order: the activator calls `NSRunningApplication.activate(from:options:)` on the UI; if that is refused too, the UI navigates and calls `NSApp.requestUserAttention(.informationalRequest)` (Dock bounce). If a tile still flashes, the UI role takes `app.lock` before it creates `NSApplication`, so an activator never registers as a regular application. The check records which step is primary (round 3: R3-NOTIFICATIONS-09). | automated (driver), PN-M1, PN-M2, plus PN-P3 |
+| W0-4 | What does System Settings show under Login Items ("Allow in the Background") for this agent, and what does `status` report when the user switches it off? | "Fabric" with the app icon (`AssociatedBundleIdentifiers`); switching off gives `.requiresApproval`, rendered as `needsApproval` (1.2.3). | Another name or icon: `Identity.plist` display keys are adjusted; a different status code maps to the same state. | automated (driver), PN-M3 |
+| W0-5 | While the permission is `.notDetermined`, does `requestAuthorization` from the headless role show the system prompt? | The UI role requests; the headless role tries once per process instance (1.8.1). | It fails (code 1) or shows nothing: the headless role records `notificationsNotAuthorized(.notDetermined)` and the app requests at its next activation; nothing else changes. | automated (driver), PN-M8 |
 | W0-6 | (a) Is a notification posted by one role listed by `deliveredNotifications()` in the other and removable by it? (b) After a rebuild and re-sign, does the new build list the previous build's notifications? | Both yes (one bundle identifier, stable designated requirement). | (b) no: the build-change rule of 1.8.5 re-adds the still-open rows of the previous build silently and leaves the old copies as residual orphans. (a) no would contradict F-PN12's single identity and stops implementation until resolved. | automated, PN-P6 |
 | W0-7 | After an in-place rebuild, does launchd start the new executable on a `KeepAlive` restart without re-registration? | Re-registration at the next app launch regardless (PN-D2). | Yes: the agent may exit when its disk build differs, so launchd starts the new build at once and the version-skew window of 1.4 shrinks to seconds; the check decides whether 1.4's `restartOnUpdate` branch is enabled. | automated, PN-P2 |
-| W0-8 | With activation policy `.prohibited` set before `finishLaunching` and an `Info.plist` without `LSUIElement`, does the headless process stay out of the Dock, menu bar and app switcher? While only the headless role runs, does opening `Fabric.app` from Finder or the Dock launch the UI role? | Yes to both. | If LaunchServices routes the open to the headless process, its `applicationShouldHandleReopen(_:hasVisibleWindows:)` and `application(_:open:)` hand it to `ActivationRelay`'s cold path; if a Dock icon flashes, the role is selected before `NSApplication` is created (1.2.4). | manual, PN-M3 |
+| W0-8 | With activation policy `.prohibited` set before `finishLaunching` and an `Info.plist` without `LSUIElement`, does the headless process stay out of the Dock, menu bar and app switcher? While only the headless role runs, does opening `Fabric.app` from Finder or the Dock launch the UI role? | Yes to both. | If LaunchServices routes the open to the headless process, its `applicationShouldHandleReopen(_:hasVisibleWindows:)` and `application(_:open:)` hand it to `ActivationRelay`'s cold path; if a Dock icon flashes, the role is selected before `NSApplication` is created (1.2.4). | automated (driver), PN-M3 |
 | W0-9 | Does `SMAppService.agent(plistName:).unregister()` called by the headless role itself remove the job? | Yes: an agent that is dormant because background delivery is not wanted unregisters itself (1.2.4). | No: it stays idle without exiting, so `KeepAlive` never restarts it in a loop. An agent dormant because it is not the registered copy never unregisters in either case (1.2.4). | automated, PN-P1 |
-| W0-10 | With "Show in Notification Center" off for Fabric, does `deliveredNotifications()` empty after a banner disappears? | Either is safe: such notifications become `dismissed`, and generations keep later episodes visible (1.7.5, 1.8.3). | Recorded only, so the manual checklist can describe the behaviour. | manual, PN-M7 |
+| W0-10 | With "Show in Notification Center" off for Fabric, does `deliveredNotifications()` empty after a banner disappears? | Either is safe: such notifications become `dismissed`, and generations keep later episodes visible (1.7.5, 1.8.3). | Recorded only, so the release notes can describe the behaviour. | automated (driver), PN-M7 |
 | W0-11 | Physical footprint and dirty memory of the headless role of the bundled executable (WebRTC and UI frameworks mapped by dyld but never used), idle and after a 10,000-event catch-up. | Dirty memory attributed to WebRTC and the UI frameworks under 3 MB; one executable links everything (1.2.5). | Above it: ES moves `FabricCallMedia` and WebRTC into a plug-in bundle loaded only by the UI role (section 5.3). | automated: in wave 0 on the skeleton executable (mapped-but-unused dirty memory); the full PN-P7, idle and after a catch-up, once the agent role exists (PLAN W11.1) |
 | W0-12 | Does `NSRunningApplication(processIdentifier:)` resolve the launchd-spawned headless role, with its executable URL and activation policy `.prohibited` (backbone F24)? | Yes: `RunningProcessProbe` confirms a holder pid by executable URL (this bundle's `Contents/MacOS/Fabric`) and activation policy (1.2.3, 1.3.3). | No: the probe confirms the pid through the holder record's instance id echoed in `agent_status.instance_id` together with a live `kill(pid, 0)` (backbone 3.3); the UI role is still found through `NSRunningApplication` (policy `.regular`). | automated, PN-P1 |
+
+Answers of the platform suite (2026-10-04, macOS 27.0; F-PN16 to F-PN32). Each
+row names the branch that is primary from now on; the other branch stays built
+and tested where 4.4 exercises it.
+
+| # | Answer | Primary branch |
+|---|--------|----------------|
+| W0-1 | Either process, not consistently between runs (F-PN16). | Either: the shared router in both roles; the warm path through an activator is a normal path. |
+| W0-2 | Delivered to the running headless process (F-PN17). | Expected branch: `ActivationRelay`'s cold path. |
+| W0-3 | The process that receives a response is activated, the headless role included; a launched UI role does not stay in front by itself (F-PN18). | Other outcome: the cold path hands activation to the launched UI role (`yieldActivation(to:)`, then `activate(from:)`) and repeats it whenever macOS activates the headless role in the next 5 s; the warm fallback order is primary; the UI navigates and requests attention when it is not frontmost. |
+| W0-4 | Listed by `CFBundleName`; off reads `.requiresApproval` and stops the agent (F-PN19). | Primary design. |
+| W0-5 | The headless role's request shows the prompt and completes once answered (F-PN20). What it does when nobody answers is UNVERIFIED. | Primary design; the headless role requests only while the user is present (1.8.1), a precaution that holds whatever an unanswered request does. |
+| W0-6 | (a) yes, (b) yes (F-PN21). | Primary design; `codeIdentityBoundList` stays a tested branch. |
+| W0-7 | Yes (F-PN22). | `restartOnUpdate` (1.4). |
+| W0-8 | Invisible while it runs alone; a Finder or Dock open reaches the headless role's reopen handler, not a new UI role (F-PN23). | Other outcome: the headless role's reopen and open handlers relay through the cold path. |
+| W0-9 | Yes; the caller ends before its completion handler runs (F-PN24). | Primary design. |
+| W0-10 | Still listed after the banner went away (F-PN25). | Recorded; nothing changes. |
+| W0-11 | 147,456 bytes attributed in every run; the footprint stays within about ±0.35 MB of the baseline, run-to-run noise (F-PN26). | Primary design: one executable. |
+| W0-12 | Resolved with executable URL and `.prohibited` (F-PN27). | Primary design: `RunningProcessProbe` by executable URL and policy. |
 
 ---
 
@@ -122,6 +164,7 @@ once; manual rows need the owner's clicks.
 | FabricAgentRole (9, library) | `AgentRole.run()`, `AgentDelegate` | main run loop | The headless role: `NSApplication` with policy `.prohibited`, signal handling, `ProcessRuntime(role: .agent)`. Its closure contains no UI, media or WebRTC target (backbone G3, 1.2.5). |
 | Fabric (11, executable, PN) | `main.swift` role dispatch | | Exactly the canonical dispatch of backbone 1.4.1: `LaunchRole.select(CommandLine.arguments)` before any other work; the agent argument calls `AgentRole.run()`, no role argument calls `AppRole.run()` (`FabricAppRole`, level 10, ES), and any other role-like argument exits with `EX_USAGE` and a `fault` log, so a plist and parser that disagree fail loudly at launch instead of starting a UI from launchd (backbone G8, L15, BB-A32; 1.2.5; round 3: R3-NOTIFICATIONS-02). |
 | FabricPlatformProbe (10, executable, test only) | wave-0 probes | | The platform probes that need code of their own (backbone 1.1), bundled only by the `platform` suite under the scratch identifier with its own `--platform-probe=<name>`; probes about the two roles start the production `Fabric` executable (0.3, 4.2). |
+| FabricTestDriver (10, executable, test only) | Accessibility driver | JSON lines | Drives macOS's own interface for the platform suite (banners, Notification Center, the permission prompt, System Settings, Control Center, Dock and menu-bar presence) so PN-M1 to PN-M8 run unattended; its own bundle `build/Fabric Test Driver.app`, never part of `Fabric.app` (ES 1.13.7). |
 | FabricHost (10, test) | headless runtime in role `.app` or `.agent` | JSON lines | System tests (4.4). |
 | `scripts/bundle.sh` | bundle assembly | script | Layout, plists, build ID, sound, signing with the Apple Development identity (1.2.1, 1.2.2). |
 
@@ -324,8 +367,10 @@ package enum DormantReason: Sendable, Equatable {
   account set and the registration stamp from `registry.sqlite`, and enters
   `dormant` (owning nothing, syncing and posting nothing) in two cases:
   - background delivery is not wanted (`userTurnedOff`, `noAccounts`): it calls
-    `unregister()` on its own job (0.3 W0-9; when that is refused it stays
-    dormant without exiting, so `KeepAlive` never restarts it in a loop). The
+    `unregister()` on its own job (0.3 W0-9: launchd removes the job and ends
+    the agent before the completion handler runs, F-PN24, so nothing waits for
+    it; were it refused, the agent would stay dormant without exiting, so
+    `KeepAlive` never restarts it in a loop). The
     app registers only while delivery is wanted and only after it has written
     the preference and initialised the account (1.2.3 step 1), so an agent
     started by that registration reads "wanted", and this self-unregister can
@@ -629,7 +674,7 @@ an old headless process outlives an update of the bundle on disk.
 
 | Scenario | Behaviour | Why it is safe |
 |----------|-----------|----------------|
-| Update installed while the app is closed and the old agent runs | Branch `keepRunningUntilAppOpens` (primary until wave 0 decides, 0.3 W0-7): the old agent keeps running its loaded code and keeps delivering. Its 5-minute safety pass (and a `DispatchSource` vnode watch on `Contents/Info.plist`) reads `FabricBuildID` from disk; when it differs from the running build it records `DeliveryProblem.agentOutdated` and the health notice "Fabric was updated. Open Fabric once to keep notifications working when it is closed." Branch `restartOnUpdate` (enabled only if W0-7 shows launchd starts a rebuilt executable without re-registration): at its next segment boundary the old agent yields like a `SIGTERM` stop and exits 0, launchd starts the new build within seconds (F-PN4), and `agentOutdated` is raised only if no agent of the disk build reports within 10 s. | Under the first branch an exit would leave no agent until the app re-registers (F-PN3), so the notice is posted while delivery still works; under the second the skew window is seconds and nothing is lost, because ownership and posting resume from the store (1.8.5). |
+| Update installed while the app is closed and the old agent runs | Branch `restartOnUpdate` (primary: launchd starts a rebuilt executable without re-registration, 0.3 W0-7, F-PN22): the old agent's 5-minute safety pass (and a `DispatchSource` vnode watch on `Contents/Info.plist`) reads `FabricBuildID` from disk; when it differs from the running build, at its next segment boundary the old agent yields like a `SIGTERM` stop and exits 0, launchd starts the new build (within 10 s, its throttle between launches, F-PN28), and `DeliveryProblem.agentOutdated` with the health notice "Fabric was updated. Open Fabric once to keep notifications working when it is closed." is raised only if no agent of the disk build reports within 20 s. Branch `keepRunningUntilAppOpens` (kept for a macOS that refuses the new executable, F-PN3): the old agent keeps running its loaded code and keeps delivering, and raises `agentOutdated` at once. | Under the first branch an exit would leave no agent until the app re-registers (F-PN3), so the notice is posted while delivery still works; under the second the skew window is seconds and nothing is lost, because ownership and posting resume from the store (1.8.5). |
 | New app launches while the old agent owns accounts | Registration reconcile first (1.2.3 step 4): the old agent has yielded because `app.lock` is held; `unregister()` (it exits, F-PN4), `register()`, verify. Only then the app acquires and migrates. | No old process holds a lease when migrations run. |
 | Unregister fails | The app still yields the old agent, acquires and migrates; the old agent's next acquisition fails `schemaTooNew` or `min_reader_build` (backbone 3.2 step 3) and it observes; `notRunning` banner. | The fence and the schema check stop an old writer whatever the registration does. |
 | Downgrade (older app opens a newer store) | `schemaTooNew`: read-only, banner, `DeliveryProblem.storageUnavailable(.readOnly)`; the re-registered older agent observes with the same problem; nothing is written or deleted (backbone 5.4). | |
@@ -1663,7 +1708,7 @@ package enum PresenterAuthorization: Sendable, Equatable {
 | Aspect | Rule |
 |--------|------|
 | Reading | `AuthorizationMonitor` reads `notificationSettings()` at process start, before a reconciler pass that has adds (at most once per second), after any presenter error, on activation, on wake and in the 5-minute safety pass, and publishes the value to the health model of its process (1.10). |
-| `.notDetermined` | The UI role calls `requestAuthorization(options: [.alert, .sound])` while the user is present: after the first account is initialised (onboarding) and at every activation that reads `.notDetermined` (the permission was reset, or an earlier prompt was never answered), not only once. The headless role, reading `.notDetermined`, calls it once per process instance (0.3 W0-5); if that fails or shows nothing it records `notificationsNotAuthorized(.notDetermined)`, which the app shows and acts on at its next activation. Nothing is presented while `.notDetermined` (F-PN2) (round 2: R2-NOTIFICATIONS-09). |
+| `.notDetermined` | The UI role calls `requestAuthorization(options: [.alert, .sound])` while the user is present: after the first account is initialised (onboarding) and at every activation that reads `.notDetermined` (the permission was reset, or an earlier prompt was never answered), not only once. The headless role, reading `.notDetermined`, calls it once per process instance and only while the user is present (system-wide input idle from `InputIdleSource` under the 5-minute bound of 1.7.9); its request shows the system prompt (0.3 W0-5, F-PN20). The presence condition is a precaution, not a consequence of F-PN20, which leaves unverified what a request does when nobody answers its prompt. It is right whichever way macOS behaves: only someone at the Mac can answer a prompt, and the app requests again at its next activation, so waiting for the user loses nothing; and whether macOS keeps an unanswered request pending, fails it or decides `denied`, a request made with nobody there would at best be wasted and at worst settle the permission without the user. While the request is pending, or if it fails, the headless role records `notificationsNotAuthorized(.notDetermined)`, which the app shows and acts on at its next activation. Nothing is presented while `.notDetermined` (F-PN2) (round 2: R2-NOTIFICATIONS-09). |
 | Any state that does not allow posting (`.notDetermined`, `.denied`, `.alertsOff`) | Health `notificationsNotAuthorized(auth)` in both roles: the app's banner opens Fabric's page in System Settings (Notifications) or repeats the request, the quit sheet names it (1.10.4), and while the app is closed nothing can be shown, so the next launch shows it. One rule for never-added rows, whatever the state: a `pending` row that was never added and has waited 120 s of awake time since this reconciler instance first saw it (at once for a row the instance inherited) becomes `rejected(.notAuthorized)`. 120 s leaves time to answer the onboarding prompt, and no grant, hours or days later, can release a backlog of stale notifications (round 3: R3-NOTIFICATIONS-04). Removals and updates of rows already delivered continue (they need no permission). The ledger keeps deciding and counts are unaffected, so the badge and the room list still show what arrived. |
 | Granted (again) | From the next pass, rows decided since then present normally; nothing rejected is re-presented. |
 | `.provisional` | Counts as `authorized` (delivered quietly to Notification Center); the app's banner offers to turn on alerts. |
@@ -1881,8 +1926,9 @@ newer app wrote), the row waits in the inbox, holding its lane, until a build
 that knows it owns the account (backbone 4.2; round 2: R2-INTEGRITY-08,
 R2-INTEGRITY-11).
 
-Routing. Which process macOS hands a response to is not yet verified for two
-processes of one bundle (0.3 W0-1, W0-2), so both roles install the same
+Routing. macOS hands a response to either process of the bundle while both
+run, not consistently (0.3 W0-1, F-PN16), and to the headless process while it
+runs alone (W0-2, F-PN17), so both roles install the same
 `NotificationResponseRouter` as their `UNUserNotificationCenterDelegate`
 before `finishLaunching`, and the router's effect does not depend on where it
 runs:
@@ -1890,9 +1936,9 @@ runs:
 | Response delivered to | Commands | Activation |
 |-----------------------|----------|------------|
 | The running UI role | `CommandSubmitter`, before the completion handler | navigate in-process; the click already activated the UI |
-| The UI role, launched by macOS for the click (W0-2, other outcome) | the same, once the delegate receives the response at launch | the destination is queued until the store and window are ready (F-PN5) |
-| The headless role while the UI runs (W0-1, other outcome) | the same | `ActivationRelay`, warm path |
-| The headless role while no UI runs (W0-2, expected) | the same | `ActivationRelay`, cold path |
+| The UI role, launched by macOS for the click (W0-2, other outcome; not observed) | the same, once the delegate receives the response at launch | the destination is queued until the store and window are ready (F-PN5) |
+| The headless role while the UI runs (W0-1, observed) | the same | `ActivationRelay`, warm path |
+| The headless role while no UI runs (W0-2, observed) | the same | `ActivationRelay`, cold path |
 
 `ActivationRelay` (headless role only) has one sequence for both paths, so it
 never depends on how LaunchServices picks among processes that share a bundle
@@ -1904,7 +1950,12 @@ identifier:
    Bundle.main.bundleURL, configuration:)` with
    `createsNewApplicationInstance = true`, `activates = true` and the arguments
    `["--activation", "<seq>"]`. It can never start the headless role, which
-   needs the agent argument (backbone 1.4.1).
+   needs the agent argument (backbone 1.4.1). macOS activates the headless
+   role for the response it delivered, possibly only after the launch (F-PN18),
+   so once `openApplication` returns the launched process, the headless role
+   calls `NSApp.yieldActivation(to:)` and `activate(from: .current)` for it, and
+   again each time it becomes active during the next 5 s; without that
+   hand-over the launched UI is put behind the headless role.
 3. The new process is a UI-role instance, running with activation policy
    `.accessory` until it holds `app.lock` (1.13). In its `instanceLock` phase:
    - it takes `app.lock` (cold path): it is the UI; it switches to `.regular`
@@ -1936,9 +1987,10 @@ CREATE TABLE activation_request (
 ```
 
 The agent's `NSApplicationDelegate` also hands `applicationShouldHandleReopen`
-and `application(_:open:)` to `ActivationRelay`'s cold path, so if
-LaunchServices ever routes an open of `Fabric.app` to the headless process
-(0.3 W0-8), the user still gets the UI. The URL is
+and `application(_:open:)` to `ActivationRelay`'s cold path: LaunchServices
+routes a Finder or Dock open of `Fabric.app` to the running headless process
+instead of starting the UI (0.3 W0-8, F-PN23), so this relay is what gives the
+user the UI. The URL is
 `x-fabric-open://n?v=1&a=<AccountKey>&k=<kind>&r=<room nid>&e=<event
 nid>&t=<thread root nid>`; the UI resolves nids through a reader, queues the
 destination until its store and window are ready (it can arrive before
@@ -2633,8 +2685,8 @@ meaning and to the owner that executes requests.
 | Unread counts and receipts | tuwunel (stores and returns receipts; unencrypted twin counts as a cross-check), nio second session | Counts against the oracle of sends and reads; receipts reaching the server | |
 | Ringing | nio sending `m.call.*` (all version variants) and its second session answering or rejecting | Ring, stop, missed call | aiortc is not needed for ringing (ES uses it for media) |
 | Ownership and handover | 2 to 3 `FabricHost` processes on one root, tuwunel, nio, the fault proxy counting concurrent `/sync` per token | One owner, no lost or duplicated work | |
-| Registration, launchd, activation, permission, Keychain continuity, delivered-list sharing, headless footprint | macOS itself in the opt-in platform suite (PN-P1 to PN-P7) on the scratch identifier `app.fabric.mac.platformtest`, authorised once by the owner | F-PN1 to F-PN6 and F-PN11 to F-PN15 stay true on each macOS update; the automatable wave 0 checks (0.3) | |
-| Real UserNotifications presentation (prompt, click routing, re-alert, Focus) | the owner, with the optional XCUITest layer where Notification Center is scriptable | | Manual checklist PN-M1 to PN-M8 |
+| Registration, launchd, activation, permission, Keychain continuity, delivered-list sharing, headless footprint | macOS itself in the opt-in platform suite (PN-P1 to PN-P7) on the scratch identifier `app.fabric.mac.platformtest`, whose permission prompt `FabricTestDriver` answers | F-PN1 to F-PN6 and F-PN11 to F-PN15 stay true on each macOS update; the wave 0 checks (0.3) | |
+| Real UserNotifications presentation (prompt, click routing, Focus, Notification Center settings, Login Items, Dock and switcher presence) | macOS's own interface, driven through the Accessibility API by `FabricTestDriver` (ES 1.13.7) in the same suite | Which process receives each response, what the user sees and what each setting does (0.3 W0-1 to W0-5, W0-8, W0-10) | The interface is found by text in the Accessibility tree, so a macOS release that renames a control fails the check with the element it could not find rather than passing: banner sightings follow a positive control (PN-M6, PN-M7), a settings row or page counts as absent only in a pane that shows its landmark texts, and a removal answers `removed` only once the entry is verified gone |
 
 ### 4.2 Tests
 
@@ -2711,7 +2763,7 @@ System (`FabricSystemTests`: `FabricHost` processes, tuwunel with `client_sync_t
 | PN-S33 | `twoAppCopiesAndTheAgentKeepOneSyncPerDevice` | Two app hosts on one root plus the agent: the second app yields activation to the first and exits, one long poll per device, 100 to-device messages applied once. |
 | PN-S34 | `stoppedOwnerKeepsOwnershipAndEscalationOnlySignals` | `SIGSTOP` agent owner for 2 minutes: no acquisition, app waits; clock jumps of ±2 h change nothing; `SIGCONT`: it yields; a test hook that ignores yields: `SIGTERM` after 10 s awake, never while stopped, and only to the process in the headless role. |
 | PN-S35 | `oldAgentIsReplacedBeforeMigration` | Hosts with different build IDs: the old agent yields, is unregistered and exits before migration, migration runs once, an old build that acquires fails before writing, no notification lost or repeated. |
-| PN-S36 | `agentNoticesAnUpdateOnDisk` | Changing `FabricBuildID` in the bundle copy on disk: `keepRunningUntilAppOpens` gives `agentOutdated` and one notice while delivery continues; `restartOnUpdate` gives an exit at a segment boundary and a new agent of the disk build within 10 s, no notice. |
+| PN-S36 | `agentNoticesAnUpdateOnDisk` | Changing `FabricBuildID` in the bundle copy on disk: `keepRunningUntilAppOpens` gives `agentOutdated` and one notice while delivery continues; `restartOnUpdate` gives an exit at a segment boundary and a new agent of the disk build within 20 s (launchd's 10 s throttle included, F-PN28), no notice; `restartOnUpdate` is primary (F-PN22). |
 | PN-S37 | `newOwnerDecryptsAndNotifiesWithoutRestart` | Agent receives an Olm session, app takes over, next message decrypts and is posted. |
 | PN-S38 | `unavailableSealingKeyInTheAgentNeverWritesAndIsVisible` | Agent's secret store answers `unavailable`: agent neither owns nor posts that account, health notice, no keychain write; app owns while running; switching to `present`: agent resumes. |
 | PN-S39 | `agentNeverCreatesAStoreOrADevice` | Registry entry without a store: `storeNotInitialized`, no request with that device's token, health shown. |
@@ -2737,7 +2789,7 @@ System (`FabricSystemTests`: `FabricHost` processes, tuwunel with `client_sync_t
 | PN-S58 | (replaced) | Round two's `appLaunchDuringAgentComputeWaitsForResponseNotRestart` is replaced by BB-A33 `yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse`, listed here with PN's handover tests: an app launch makes the agent cancel a byte-less request at once (the app reaches `owning` within p95 300 ms and issues its own request) and finish a response that is receiving bytes before it yields, with no `SIGTERM` while the agent shows liveness (1.3.2, 1.3.3; round 3: R3-PERFORMANCE-01, R3-PERFORMANCE-10). |
 | PN-S59 | `agentDyingOnOneCatchUpStopsAfterThreeAttemptsAndSaysSo` | Agent only; a crash point inside the apply of one large catch-up fires on every attempt: after the third ownership at that position the agent stays `observing(.blocked)`, posts one `catchUpKeepsFailing` notice, and the proxy counts exactly three `/sync` requests from that position; the app then launches and syncs past it (crash point disarmed), and the agent owns again after the next handover. Ten quick app launches and quits with no new events (same position) never accumulate a count, because each agent ownership ends by an orderly yield (round 3: R3-PERFORMANCE-08). |
 
-Opt-in platform (`scripts/test.sh platform`, scratch identifier `app.fabric.mac.platformtest`, authorised once by the owner, cleaned up):
+Opt-in platform (`scripts/test.sh platform --opt-in`, scratch identifier `app.fabric.mac.platformtest`, unattended after the one-time Accessibility grant of `FabricTestDriver`, which also answers the scratch identifier's permission prompt; cleaned up, every changed setting restored: no check starts while a setting an earlier check changed cannot be restored, a check that leaves one changed fails, and so does the run, naming it; each check writes its facts as it observes them, so a failing check still leaves what it saw, and `<run>/platform-facts/summary.json` merges them with each check's pass, fail or skip):
 
 | # | Test | Asserts |
 |---|------|---------|
@@ -2749,21 +2801,69 @@ Opt-in platform (`scripts/test.sh platform`, scratch identifier `app.fabric.mac.
 | PN-P6 | `deliveredListIsSharedByBothRolesAndSurvivesRebuild` | A notification posted by either role is listed and removed by the other; after a rebuild the new build lists the previous build's notifications (W0-6). |
 | PN-P7 | `headlessRoleFootprintStaysSmall` | The bundled executable in the headless role: footprint (`footprint -j`) under 25 MB idle and under 40 MB after a 10,000-event catch-up; dirty memory attributed to WebRTC and the UI frameworks (`vmmap --summary`) under 3 MB (W0-11, 1.2.5). |
 
-Manual checklist (wave 0 with the owner present, then each release; results
-recorded as facts F-PN16 onward, the facts recorded by wave-0 checks W0-1 to W0-12,
-and in REQUIREMENTS): PN-M1 with both roles
-running, a click, a Reply and an action button: which process receives them,
-and the UI comes to the front (W0-1, W0-3 warm); PN-M2 with only the headless role
-running: what macOS does on click, and the UI opens on the destination (W0-2,
-W0-3 cold); PN-M3 System Settings Login Items shows the agent as Fabric with the
-app icon, switching it off gives `needsApproval`, the headless role never shows
-a Dock icon, menu bar or switcher entry, and opening `Fabric.app` from Finder or
-the Dock while only the headless role runs opens the UI (W0-4, W0-8); PN-M4 inline
-reply sends from either routing; PN-M5 the ring re-alerts every 25 s without
-stacking, and closing the ring banner stops the re-alerts; PN-M6 Focus and "deliver quietly" behaviour; PN-M7 delivered-list behaviour
-with "Show in Notification Center" off (W0-10); PN-M8 with the permission reset to
-`.notDetermined`, the prompt appears from the UI role, and whether it can
-appear from the headless role (W0-5).
+Former manual checklist, now automated in the same suite (wave 0, then each
+release; results recorded as facts F-PN16 onward, the facts recorded by wave-0
+checks W0-1 to W0-12, and in REQUIREMENTS). Each interface step is performed by
+`FabricTestDriver` (ES 1.13.7) on real banners and real System Settings panes;
+outcomes that choose a primary branch are recorded, not asserted (0.3). A
+negative sighting is recorded only after a positive control: PN-M6 first
+requires a banner for a post under normal settings, and PN-M7 requires the
+banner it then watches disappear, so a driver that cannot see banners fails
+instead of recording "suppressed". Notification identifiers carry a tag unique
+to the run and every check starts by removing the bundle's delivered
+notifications, so nothing an earlier run left can be found or clicked.
+
+Exceptions to "every changed setting restored" (owner decision): a notification
+permission, once decided, cannot be forgotten through any interface macOS
+offers, so two decisions outlive every run. (1) The scratch identifier
+`app.fabric.mac.platformtest`: the first run on a Mac finds its permission
+undecided and the driver answers the UI role's prompt with Allow, because every
+check that posts needs it; its Notifications entry stays, authorised, and later
+runs find it so (a run that finds it denied switches "Allow notifications" on
+through the journal, which restores it). (2) PN-M8 runs once per machine, on one
+fixed scratch identifier of its own, `app.fabric.mac.platformtest.permission2`:
+skipped by default, it runs only while its record `~/Library/Application
+Support/Fabric Test Driver/platform-facts-PN-M8.json` is absent or names another
+identifier, writes that record before its first permission request, and is
+skipped from then on by every worktree and clone (`scripts/test.sh` merges the
+record into every later summary). PN-M8 finally asks the driver to remove its
+identifier's entry (`removeNotificationSettings` presses only a removal button
+on that application's confirmed page, confirms it and verifies that the entry is
+gone) and records whether macOS allowed it (it offers no way, F-PN20). So at
+most two Notifications entries, one per scratch identifier, are added from now
+on; a third, `app.fabric.mac.platformtest.permission` (decided `denied`), was
+left on the first Mac by PN-M8's first version, which waited for the headless
+role's request as if it had to complete and ended the agent while the request
+was still pending (whether a prompt was on screen was not observed, F-PN20).
+Deleting the record re-enables PN-M8, which then fails its `.notDetermined`
+precondition unless the entry is gone.
+
+The settings the driver changes belong to the Mac, so its journal, PN-M8's
+record and the run lock live in `~/Library/Application Support/Fabric Test
+Driver/`, never in a checkout's `build/`: a run from any worktree or clone
+restores what a crashed run elsewhere left changed, and `scripts/test.sh` holds
+the machine-wide run lock from before it assembles the driver until the driver
+has quit, so a second platform run is refused instead of undoing the first
+one's settings mid-check (a lock whose runner is gone is taken over; a platform
+check started outside the lock's run does not start).
+
+| # | Test | Asserts and records |
+|---|------|---------------------|
+| PN-M1 | `responsesWithBothRolesRunningReachARole` | With both roles running, a click, a Reply and "Mark as Read" on a notification posted by each role: some role receives every response, a reply is a text reply, the action carries its identifier; records which role received each, whether the UI role was frontmost afterwards and the most Dock tiles and switcher entries of the bundle while an activator ran (W0-1, W0-3 warm). |
+| PN-M2 | `clickWithOnlyTheHeadlessRoleRunningStartsTheInterface` | With only the headless role running, a click starts a UI role in either routing; records whether the headless role received it (relay sequence 1) or macOS launched the UI itself, and whether the UI was frontmost (W0-2, W0-3 cold). |
+| PN-M3 | `backgroundItemIsListedAndItsSwitchTurnsOffAndOnAgain`, `headlessRoleStaysInvisibleAndAFinderOpenReachesTheInterface` | "Allow in the Background" lists the job and its switch turns off and on again (name, icon, the status while off and the job's reaction recorded, W0-4); with only the headless role running the bundle has no Dock tile, switcher entry, window or menu bar, and a Finder-style open starts the UI role or reaches the headless role's reopen handler (W0-8). |
+| PN-M4 | `replyIsRecordedInEitherRouting` | A typed reply is recorded as a text reply with the UI role running and with only the headless role running. |
+| PN-M5 | (deferred) | The ring re-alerts every 25 s without stacking and closing the ring banner stops the re-alerts: built with the ring presenter (PLAN W8.1, W10.1), because the probe posts no ring. |
+| PN-M6 | `focusAndQuietDeliveryAreRecordedForBothRoles` | A control post from each role under normal settings shows a banner; then with Do Not Disturb on (Control Center) and with quiet delivery (alert style None, no sound), posts from both roles succeed; whether a banner appeared and whether the delivered list holds them is recorded. A Focus other than Do Not Disturb that is active is the owner's: the driver reads it (`readFocus`) and never switches it, so the Do Not Disturb trials are left out and that is recorded, while the controls and quiet delivery still run. |
+| PN-M7 | `deliveredListAfterTheBannerWithNotificationCenterOffIsRecorded` | With "Show in Notification Center" off, the banner must be seen and must go away; whether `deliveredNotifications()` still lists it is recorded (W0-10). |
+| PN-M8 | `onlyTheInterfaceRolesRequestNeedsToPromptAndTheHeadlessRoleSharesTheAnswer` | Once per machine (the exception above), on `app.fabric.mac.platformtest.permission2` while its permission was never decided: whether the headless role's request shows a prompt and how it and a post end are recorded (its answer waited for 20 s, none recorded as such, and a headless request without a prompt must never come back granted); the UI role's request is answered Allow by the driver and the headless role then reads `.authorized` (W0-5); whether the driver could remove the identifier's Notifications entry is recorded. |
+| PN-M9 | `permissionLossAndRegainReachBothRolesAlike` | "Allow notifications" switched off and on again in System Settings is read alike by both roles (`denied`, then `.authorized`), and the headless role posts again once it is regained (PN-D11). |
+
+The driver's own behaviour (signature that keeps its grant, the
+`accessibilityNotGranted` answer, presence without the grant, the channel) is
+checked by `TestDriverChecks` in the same target, which needs no grant and
+talks to a private driver on its own channel, sending only commands that read,
+because Swift Testing runs it in parallel with the serialized platform checks.
 
 Optional Xcode layer (Xcode is installed; the core suites stay runnable with
 `swift test`, and nothing below gates them):
@@ -2775,13 +2875,11 @@ Optional Xcode layer (Xcode is installed; the core suites stay runnable with
   image; Time Profiler traces with the `notify.*` signpost intervals are kept as
   artefacts for budget regressions.
 - `scripts/test.sh gui-notify` (the `scripts/gui-automation.sh` runner of ES
-  1.10.1, restricted to this check): an `xcodebuild`-driven XCUITest runner on the
-  scratch identifier that automates PN-M1 and PN-M2 where Notification Center's
-  interface is reachable through accessibility
-  (`XCUIApplication(bundleIdentifier: "com.apple.notificationcenterui")`):
-  it posts through each role, clicks and replies, and asserts the receiving
-  process and the opened destination from the hosts' logs. On a macOS release
-  where Notification Center is not scriptable, PN-M1 and PN-M2 stay manual.
+  1.10.1, restricted to this check): an `xcodebuild`-driven XCUITest runner that
+  repeats PN-M1 and PN-M2 against the production bundle once it exists, asserting
+  the opened destination from the hosts' logs. The platform suite does not depend
+  on it: `FabricTestDriver` already automates PN-M1 to PN-M8 on the scratch
+  identifier.
 
 ### 4.3 Fault injection
 
@@ -2909,10 +3007,10 @@ package enum OwnJoinKind: Sendable, Equatable {
 
 ### 5.4 Sequencing needed from the plan
 
-The wave 0 platform checks of 0.3 run in wave 0 with the owner present (the
-automatable ones as the opt-in platform suite PN-P1 to PN-P6 plus the W0-11
-measurement on the skeleton executable, with PN-P7 itself after the agent role
-exists, on the scratch identifier, the manual ones as PN-M1 to PN-M8), before the
+The wave 0 platform checks of 0.3 run in wave 0, unattended, in the opt-in
+platform suite on the scratch identifier (PN-P1 to PN-P6, the W0-11 measurement
+on the skeleton executable, with PN-P7 itself after the agent role exists, and
+PN-M1 to PN-M9 except the deferred PN-M5, driven by `FabricTestDriver`), before the
 ledger's presentation rules and the reconciler are built, and their results are
 recorded as facts F-PN16 onward (the facts recorded by wave-0 checks W0-1 to W0-12) and in REQUIREMENTS. No package depends on an
 answer: each branch is specified here and tested under both outcomes; the
@@ -2961,7 +3059,7 @@ the decision and where it lives:
 | A gap whose events are all younger than 7 days but longer than 50 pages (5,000 events) is not fully evaluated by the gap fill; later events placed by scrolling still notify once by age. | "More messages" in the room summary; `atLeast` counts |
 | Only under the `codeIdentityBoundList` branch (if wave 0 finds that a rebuilt app does not list the previous build's notifications): after an update the previous build's copies stay visible as orphans, beside silent re-presentations that keep withdrawals working. | `notice` log; release note |
 | While no process can own an account (agent not running or unable to read the sealing key) and the app is closed, nothing is delivered or withdrawn for it; a notification permission revoked while the app is closed cannot be announced by any process. | quit sheet where foreseeable; banner at next launch |
-| Which process receives a notification click is verified only in wave 0 (0.3 W0-1, W0-2); until then both routings are built and tested, and if neither warm activation path brings the UI to the front, the UI navigates and bounces in the Dock instead. | manual checklist PN-M1, PN-M2 |
+| Which process receives a notification click varies between runs while both roles run (F-PN16), and macOS activates whichever receives it (F-PN18): both routings are built and tested, the headless role hands activation to the UI it launches, and if no activation path brings the UI to the front (another application the user is working in may keep it), the UI navigates and bounces in the Dock instead. | platform checks PN-M1, PN-M2 (`FabricTestDriver`), re-run on each macOS update |
 | A user who touches nothing anywhere in the session for more than 120 s sends no receipts until the next input (then every visible row is receipted); after 5 minutes the open room's messages produce banners again. | none needed |
 | dyld maps WebRTC and the UI frameworks into the headless role; PN-P7 bounds the cost, with a plug-in fallback. | platform test PN-P7 |
 | A signing certificate whose leaf common name changes (another Apple ID) changes the designated requirement: the permission must be granted again and Keychain items ask once (EI). | permission prompt; EI's custody states |

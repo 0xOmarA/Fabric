@@ -1,11 +1,12 @@
 internal import Foundation
 internal import UserNotifications
 
-/// The UserNotifications calls of the probes (PN-P5, PN-P6 and the manual checks PN-M1, PN-M2, PN-M4).
+/// The UserNotifications calls of the probes (PN-P5, PN-P6 and the automated checks PN-M1 to PN-M4, PN-M6 to
+/// PN-M8).
 ///
 /// Every call reports through a completion handler that writes a record, so no task is started (lint L8). Only
-/// `requestAuthorization` can show a system prompt, and only the owner sends it: once to authorise the scratch
-/// identifier (PN 0.3) and for the manual check PN-M8; the suite never does.
+/// `requestAuthorization` can show a system prompt; the suite sends it only while `FabricTestDriver` waits to
+/// answer that prompt (authorising the scratch identifier when it is undecided, and PN-M8).
 enum NotificationProbe {
     /// The category of every probe notification: a text reply and one action button, so PN-M1 can see which
     /// process receives each kind of response.
@@ -22,11 +23,13 @@ enum NotificationProbe {
         ])
     }
 
-    /// Posts a notification with `identifier`, naming the posting role and pid in its body.
+    /// Posts a notification with `identifier`, naming the posting role, its pid and the identifier in its body;
+    /// the identifier is what `FabricTestDriver` finds the banner by.
     static func post(identifier: String, role: ProbeRole, then report: @escaping @Sendable ([String: String]) -> Void) {
         let content = UNMutableNotificationContent()
         content.title = "Fabric platform probe"
-        content.body = "Posted by the \(role.rawValue) role (pid \(ProcessInfo.processInfo.processIdentifier))."
+        content.body =
+            "Posted by the \(role.rawValue) role (pid \(ProcessInfo.processInfo.processIdentifier)) as \(identifier)."
         content.categoryIdentifier = categoryIdentifier
         content.sound = .default
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
@@ -47,6 +50,12 @@ enum NotificationProbe {
     static func remove(identifier: String) -> [String: String] {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [identifier])
         return ["removed": identifier]
+    }
+
+    /// Removes every delivered notification of this bundle.
+    static func removeAllDelivered() -> [String: String] {
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        return ["removed": "all"]
     }
 
     /// Reports the authorization status by name.

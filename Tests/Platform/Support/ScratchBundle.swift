@@ -1,30 +1,65 @@
 import Foundation
 
-/// The platform suite's bundle under PN's scratch identifier `app.fabric.mac.platformtest` (PN 0.3): assembled
-/// and signed by `scripts/bundle.sh --suite platform`, with the probe as `Contents/MacOS/Fabric`, and driven
-/// through LaunchServices, `SMAppService` (from the probe's UI role) and the probe's command channel.
+/// The platform suite's bundle under PN's scratch identifier `app.fabric.mac.platformtest` (PN 0.3): assembled and
+/// signed by `scripts/bundle.sh --suite platform`, with the probe as `Contents/MacOS/Fabric`, and driven through
+/// LaunchServices, `SMAppService` (from the probe's UI role), the probe's command channel and, for the interface steps,
+/// `FabricTestDriver`.
 ///
-/// The bundle is built with its own SwiftPM folder (`build/platform-swiftpm`), because the outer `swift test`
-/// holds the lock of the default one. Every check ends with `tearDown()`, which unregisters the job, quits the
-/// probes and deletes the probe's Keychain items, so a failing check leaves nothing registered.
+/// The bundle is built with its own SwiftPM folder (`build/platform-swiftpm`), because the outer `swift test` holds the
+/// lock of the default one. Every check ends with `tearDown()`, which removes the bundle's delivered notifications,
+/// unregisters the job, quits the probes, deletes the probe's Keychain items, and unregisters the bundle from
+/// LaunchServices and deletes it, so a failing check leaves nothing registered and no later open by identifier,
+/// notification click or login item can start a stale copy (`scripts/test.sh` sweeps what a teardown missed at the end
+/// of the run, and the copies earlier runs left at its start). Notification identifiers carry a tag unique to this
+/// assembly (`notification(_:)`), and `startBothRoles` removes every delivered notification first, so no check can find
+/// or click a notification an earlier run left. PN-M8 needs a notification permission that was never decided; macOS
+/// offers no way to forget one, so that check assembles the same probe once per machine under its own identifier
+/// (`ScratchIdentity.permission`).
 struct ScratchBundle {
-    /// The scratch bundle identifier.
+    /// The scratch bundle identifier of the standard bundle.
     static let identifier = "app.fabric.mac.platformtest"
 
+    /// The identity the bundle was assembled under.
+    let identity: ScratchIdentity
     /// The bundle folder.
     let app: URL
     /// The folder the probes record into (beside the bundle, see the probe's `ProbeRecorder`).
     let results: URL
+    /// A tag unique to this assembly, appended to every notification identifier.
+    let runTag: String
 
     /// The executable inside the bundle.
     var executable: URL { app.appending(path: "Contents/MacOS/Fabric") }
 
+    /// What `FabricTestDriver` watches for this bundle.
+    var presenceTarget: PresenceTarget {
+        PresenceTarget(bundleIdentifier: identity.bundleIdentifier, bundlePath: app.path(percentEncoded: false))
+    }
+
+    /// The bundle as System Settings > Notifications lists it.
+    var appReference: AppReference {
+        AppReference(name: identity.displayName, bundleIdentifier: identity.bundleIdentifier)
+    }
+
+    /// The notification identifier `name` made unique to this assembly, so neither a banner nor a delivered entry of an
+    /// earlier run carries it.
+    func notification(_ name: String) -> String {
+        "\(name)-\(runTag)"
+    }
+
+    /// The text that finds a probe notification with this identifier on screen.
+    func match(_ notification: String) -> NotificationMatch {
+        NotificationMatch(appName: identity.displayName, text: notification)
+    }
+
     /// Assembles a fresh bundle in this run's folder and clears earlier records.
-    static func assemble() throws(PlatformCheckError) -> ScratchBundle {
+    static func assemble(_ identity: ScratchIdentity = .standard) throws(PlatformCheckError) -> ScratchBundle {
         let folder = Repository.runDirectory.appending(path: "platform", directoryHint: .isDirectory)
         let bundle = ScratchBundle(
-            app: folder.appending(path: "FabricPlatformTest.app", directoryHint: .isDirectory),
-            results: folder.appending(path: "FabricPlatformTest.results", directoryHint: .isDirectory))
+            identity: identity,
+            app: folder.appending(path: "\(identity.bundleName).app", directoryHint: .isDirectory),
+            results: folder.appending(path: "\(identity.bundleName).results", directoryHint: .isDirectory),
+            runTag: String(UUID().uuidString.prefix(8)).lowercased())
         try? FileManager.default.removeItem(at: bundle.results)
         try bundle.rebuild()
         return bundle
@@ -37,7 +72,8 @@ struct ScratchBundle {
             "bundle.sh",
             [
                 "--suite", "platform", "--output", app.deletingLastPathComponent().path(), "--scratch-path",
-                Repository.root.appending(path: "build/platform-swiftpm").path(),
+                Repository.root.appending(path: "build/platform-swiftpm").path(), "--identity-plist",
+                try identity.identityPlist().path(),
             ])
         guard outcome.status == 0 else {
             throw .processFailed("bundle.sh --suite platform: \(outcome.standardError)")
@@ -49,19 +85,36 @@ struct ScratchBundle {
         try Repository.plistString("FabricBuildID", in: app.appending(path: "Contents/Info.plist"))
     }
 
-    /// Starts a UI-role instance through LaunchServices (`open -n`), as Finder or the Dock would.
+    /// Starts a UI-role instance through LaunchServices (`open -n`).
     func openInterface() throws(PlatformCheckError) {
         try Processes.tool("/usr/bin/open", ["-n", app.path()])
     }
 
-    /// Runs a one-shot probe through LaunchServices and waits for it to exit (`open -n -W … --args`).
-    func runThroughLaunchServices(_ probe: String) throws(PlatformCheckError) {
-        try Processes.tool("/usr/bin/open", ["-n", "-W", app.path(), "--args", "--platform-probe=\(probe)"])
+    /// Runs a one-shot probe through LaunchServices (`open -n … --args`) and waits up to 20 s for its record, whose
+    /// parent is launchd. `open -W` is not used: the probe exits within milliseconds, often before `open` starts
+    /// watching it, and `open` then fails with "Unable to block on applications".
+    @discardableResult
+    func runThroughLaunchServices(_ probe: String) throws(PlatformCheckError) -> ProbeRecord {
+        let earlier = Set(try records().filter { $0.kind == .oneShotResult }.map(\.pid))
+        try Processes.tool("/usr/bin/open", ["-n", app.path(), "--args", "--platform-probe=\(probe)"])
+        let deadline = ContinuousClock.now + .seconds(20)
+        while ContinuousClock.now < deadline {
+            let record = try records().first { record in
+                record.kind == .oneShotResult && record.values["probe"] == probe && record.values["ppid"] == "1"
+                    && !earlier.contains(record.pid)
+            }
+            if let record {
+                return record
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        throw .timedOut("the one-shot \(probe) started through LaunchServices")
     }
 
-    /// Runs a one-shot probe directly from this (shell-launched) test process.
+    /// Runs a one-shot probe directly from this (shell-launched) test process; a probe still running after 20 s
+    /// (blocked on a Keychain dialog) is terminated and reported as `timedOut`.
     func runFromShell(_ probe: String) throws(PlatformCheckError) -> ProcessOutcome {
-        try Processes.run(executable, arguments: ["--platform-probe=\(probe)"])
+        try Processes.run(executable, arguments: ["--platform-probe=\(probe)"], timeout: .seconds(20))
     }
 
     /// Posts one command to the probe processes of `role` and returns its token.
@@ -69,7 +122,7 @@ struct ScratchBundle {
         let token = UUID().uuidString
         let fields: [String: String?] = ["token": token, "target": role.rawValue, "command": command, "argument": argument]
         DistributedNotificationCenter.default().postNotificationName(
-            Notification.Name("\(Self.identifier).probe.command"), object: nil,
+            Notification.Name("\(identity.bundleIdentifier).probe.command"), object: nil,
             userInfo: fields.compactMapValues { $0 }, deliverImmediately: true)
         return token
     }
@@ -79,9 +132,12 @@ struct ScratchBundle {
         _ command: String, on role: ProbeRole, argument: String? = nil, timeout: Duration = .seconds(10)
     ) async throws(PlatformCheckError) -> ProbeRecord {
         let token = send(command, to: role, argument: argument)
-        return try await awaitRecord("\(command) on \(role)", timeout: timeout) {
-            $0.token == token && $0.kind == .commandResult
-        }
+        return try await awaitResult(of: token, "\(command) on \(role)", timeout: timeout)
+    }
+
+    /// Waits for the result record of the command sent with `token`.
+    func awaitResult(of token: String, _ what: String, timeout: Duration) async throws(PlatformCheckError) -> ProbeRecord {
+        try await awaitRecord(what, timeout: timeout) { $0.token == token && $0.kind == .commandResult }
     }
 
     /// Waits for the launch record of a new process of `role` whose pid is not in `earlier`.
@@ -107,15 +163,20 @@ struct ScratchBundle {
         throw .timedOut(what)
     }
 
+    /// The record matching `predicate` if one appears within `timeout`; used where its absence is a recorded
+    /// outcome rather than a failure (PN-M1, PN-M2).
+    func optionalRecord(within timeout: Duration, matching predicate: (ProbeRecord) -> Bool) async throws(PlatformCheckError) -> ProbeRecord? {
+        do {
+            return try await awaitRecord("an optional record", timeout: timeout, matching: predicate)
+        } catch .timedOut {
+            return nil
+        }
+    }
+
     /// Whether a record matching `predicate` appears within `timeout`; used where either answer is a recorded
     /// outcome rather than a failure (W0-7, W0-9).
     func recordAppears(within timeout: Duration, matching predicate: (ProbeRecord) -> Bool) async throws(PlatformCheckError) -> Bool {
-        do {
-            _ = try await awaitRecord("an optional record", timeout: timeout, matching: predicate)
-            return true
-        } catch .timedOut {
-            return false
-        }
+        try await optionalRecord(within: timeout, matching: predicate) != nil
     }
 
     /// Every record written so far, oldest first (file names start with the system uptime in nanoseconds).
@@ -135,16 +196,50 @@ struct ScratchBundle {
         }
     }
 
-    /// Opens the UI role and registers the agent job from it, then waits for the headless role to launch.
-    func startBothRoles() async throws(PlatformCheckError) -> RunningRoles {
+    /// Opens the UI role, removes every delivered notification of the bundle, makes sure notifications are authorised
+    /// (unless `authorization` says to leave the permission undecided), registers the agent job from the UI role and
+    /// waits for the headless role to launch.
+    func startBothRoles(authorization: AuthorizationSetup = .ensureAuthorized) async throws(PlatformCheckError) -> RunningRoles {
         try openInterface()
         let interface = try await awaitLaunch(of: .app)
+        _ = try await perform("removeAllDelivered", on: .app)
+        switch authorization {
+        case .ensureAuthorized: try await ensureNotificationsAuthorized()
+        case .leaveUndecided: break
+        }
         let registration = try await perform("register", on: .app)
         guard registration.values["outcome"] == "registered" else {
             throw .processFailed("register() failed: \(registration.values)")
         }
         let agent = try await awaitLaunch(of: .agent, timeout: .seconds(30))
         return RunningRoles(interface: interface, agent: agent)
+    }
+
+    /// Authorises notifications for the bundle without the owner: nothing when they already are; the UI role's
+    /// request answered "Allow" by `FabricTestDriver` while undecided; "Allow notifications" switched on in System
+    /// Settings (journaled, so `restoreAll` switches it off again) while denied.
+    ///
+    /// The "Allow" answer is one of the suite's two permanent changes (PN 4.2, `Tests/Platform/ManualChecks.md`): macOS
+    /// cannot forget a decided permission, so the first platform run on a Mac leaves `app.fabric.mac.platformtest`
+    /// authorised with its System Settings > Notifications entry, and every later run finds it authorised. It is kept
+    /// on purpose, because every check that posts needs it; PN-M8's identifier is the other permanent change.
+    func ensureNotificationsAuthorized() async throws(PlatformCheckError) {
+        let current = try await perform("authorization", on: .app).value("authorization")
+        switch current {
+        case "authorized":
+            return
+        case "notDetermined":
+            let driver = try TestDriver.connect()
+            let token = send("requestAuthorization", to: .app)
+            _ = try driver.answerPermissionPrompt(appName: identity.displayName, answer: .allow, timeout: .seconds(20))
+            let decision = try await awaitResult(of: token, "requestAuthorization on app", timeout: .seconds(20))
+            guard decision.values["decision"] == "granted" else {
+                throw .processFailed("notifications were not authorised: \(decision.values)")
+            }
+        default:
+            _ = try TestDriver.connect().change(
+                .setNotificationSetting(app: appReference, setting: .allowNotifications(.on)))
+        }
     }
 
     /// Quits the UI role and the headless role, unregisters, reassembles in place and starts both again
@@ -160,19 +255,96 @@ struct ScratchBundle {
         return RunningRoles(interface: interface, agent: agent)
     }
 
-    /// Best-effort cleanup after every check: unregister through a running UI role or, failing that, boot the job
-    /// out with `launchctl`; quit the probes; delete the Keychain items through LaunchServices.
+    /// Best-effort cleanup after every check: remove the delivered notifications through whichever role still runs,
+    /// unregister through a running UI role or, failing that, boot the job out with `launchctl`; quit the probes;
+    /// delete the Keychain items through LaunchServices; then unregister the bundle from LaunchServices and delete it.
     func tearDown() {
-        let interfaceAlive = ((try? records()) ?? []).contains { $0.kind == .launched && $0.role == .app && Processes.isAlive($0.pid) }
+        let alive = ((try? records()) ?? []).filter { $0.kind == .launched && Processes.isAlive($0.pid) }
+        let interfaceAlive = alive.contains { $0.role == .app }
+        [ProbeRole.app, .agent].filter { role in alive.contains { $0.role == role } }.forEach {
+            _ = send("removeAllDelivered", to: $0)
+        }
+        Thread.sleep(forTimeInterval: alive.isEmpty ? 0 : 1)
         if interfaceAlive {
             _ = send("unregister", to: .app)
             Thread.sleep(forTimeInterval: 3)
             _ = send("quit", to: .app)
         }
         _ = try? Processes.run(
-            URL(filePath: "/bin/launchctl"), arguments: ["bootout", "gui/\(getuid())/\(Self.identifier).agent"])
+            URL(filePath: "/bin/launchctl"), arguments: ["bootout", "gui/\(getuid())/\(identity.bundleIdentifier).agent"])
         _ = send("quit", to: .agent)
-        try? runThroughLaunchServices("keychain-cleanup")
+        _ = try? runThroughLaunchServices("keychain-cleanup")
+        removeFromLaunchServices()
+    }
+
+    /// Unregisters the bundle from LaunchServices (`lsregister -u`) and deletes it, keeping its results folder. The
+    /// tool's status is not checked: it is non-zero for a bundle LaunchServices never registered, and a deleted bundle
+    /// has nothing left to launch.
+    private func removeFromLaunchServices() {
+        _ = try? Processes.run(Self.launchServicesRegister, arguments: ["-u", app.path(percentEncoded: false)])
+        try? FileManager.default.removeItem(at: app)
+    }
+
+    /// LaunchServices' registration tool.
+    private static let launchServicesRegister = URL(
+        filePath: "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework"
+            + "/Versions/A/Support/lsregister")
+}
+
+/// Whether `startBothRoles` makes sure notifications are authorised.
+enum AuthorizationSetup {
+    /// Authorise them (through the driver if needed), as every check but PN-M8 needs.
+    case ensureAuthorized
+    /// Leave the permission as it is, so PN-M8 can observe `.notDetermined`.
+    case leaveUndecided
+}
+
+/// The identifier and names a scratch bundle is assembled under.
+struct ScratchIdentity: Equatable {
+    /// `CFBundleIdentifier`.
+    let bundleIdentifier: String
+    /// `CFBundleDisplayName`, which Notification Center, Login Items and the permission prompt show.
+    let displayName: String
+    /// `CFBundleName`, which names the bundle folder and its results folder.
+    let bundleName: String
+
+    /// PN's scratch identity, as `Packaging/Identity.plist` names it.
+    static let standard = ScratchIdentity(
+        bundleIdentifier: ScratchBundle.identifier, displayName: "Fabric Platform Test", bundleName: "FabricPlatformTest")
+
+    /// PN-M8's one fixed identifier, whose notification permission is `.notDetermined` until PN-M8 first runs on a
+    /// machine. PN-M8 runs only while its once-per-machine record (`PermissionCheckRecord`) is absent, so this is the
+    /// only identifier that can ever leave a permanent entry in System Settings > Notifications, and PN-M8 tries to
+    /// remove even that one through the driver.
+    ///
+    /// The identifier is `.permission2`: the first version of PN-M8 waited for the headless role's request as if it
+    /// had to answer, failed while it was still pending, and so left `.permission` decided (`denied`) on the owner's
+    /// Mac without recording an answer (PN F-PN20).
+    static let permission = ScratchIdentity(
+        bundleIdentifier: "\(ScratchBundle.identifier).permission2", displayName: "Fabric Platform Permission",
+        bundleName: "FabricPlatformPermission")
+
+    /// The `Identity.plist` that `bundle.sh` reads: the checked-in file for the standard identity, otherwise a
+    /// file with the checked-in signing identity and version whose only `Bundles` entry, `platform`, names this
+    /// identity.
+    func identityPlist() throws(PlatformCheckError) -> URL {
+        guard self != .standard else {
+            return Repository.identityPlist
+        }
+        let shared = try ["SigningIdentity", "ShortVersion", "BuildNumber"].map { key throws(PlatformCheckError) in
+            (key, try Repository.plistString(key, in: Repository.identityPlist))
+        }
+        let platform = ["BundleIdentifier": bundleIdentifier, "DisplayName": displayName, "BundleName": bundleName]
+        let root: [String: Any] = Dictionary(uniqueKeysWithValues: shared).merging(["Bundles": ["platform": platform]]) {
+            current, _ in current
+        }
+        let url = try Repository.scratchDirectory().appending(path: "Identity.plist")
+        do {
+            try PropertyListSerialization.data(fromPropertyList: root, format: .xml, options: 0).write(to: url)
+        } catch {
+            throw .fileFailed("cannot write a fresh Identity.plist: \(error)")
+        }
+        return url
     }
 }
 

@@ -114,8 +114,9 @@ struct BundleSigningTests {
         return url
     }
 
-    /// The common name of the identity `Identity.plist` names, as `security find-identity` lists it.
-    private static func identityName() throws -> String {
+    /// The common name of the identity `Identity.plist` names, as `security find-identity` lists it; also the leaf
+    /// `TestDriverChecks` expects in the driver's requirement.
+    static func identityName() throws -> String {
         let fingerprint = try Repository.plistString("SigningIdentity", in: Repository.identityPlist)
         let listing = try Processes.tool("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"]).standardOutput
         let line = try #require(listing.split(separator: "\n").first { $0.contains(fingerprint) })

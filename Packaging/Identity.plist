@@ -37,6 +37,15 @@
 			<key>BundleName</key>
 			<string>FabricPlatformTest</string>
 		</dict>
+		<key>testdriver</key>
+		<dict>
+			<key>BundleIdentifier</key>
+			<string>app.fabric.mac.testdriver</string>
+			<key>DisplayName</key>
+			<string>Fabric Test Driver</string>
+			<key>BundleName</key>
+			<string>Fabric Test Driver</string>
+		</dict>
 	</dict>
 </dict>
 </plist>

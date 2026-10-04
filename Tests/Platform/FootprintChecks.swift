@@ -12,20 +12,17 @@ extension PlatformChecks {
         /// does not exist yet; it links the same frameworks and runs no code of them, which is the property measured.
         @Test func skeletonHeadlessRoleKeepsMappedFrameworkDirtyMemoryUnderThreeMegabytes() async throws {
             // Arrange
+            let facts = try FactRecord("W0-11")
             let linked = try Skeleton.build(.linked)
             let baseline = try Skeleton.build(.baseline)
 
             // Act
             let linkedMeasurement = try await Skeleton.measure(linked)
+            try facts.note("linkedFootprintBytes", String(linkedMeasurement.footprintBytes))
             let baselineMeasurement = try await Skeleton.measure(baseline)
-            let attributedDirtyBytes = try linkedMeasurement.attributedDirtyBytes()
-            try PlatformSuite.recordFacts(
-                "W0-11",
-                [
-                    "linkedFootprintBytes": String(linkedMeasurement.footprintBytes),
-                    "baselineFootprintBytes": String(baselineMeasurement.footprintBytes),
-                    "attributedDirtyBytes": String(attributedDirtyBytes),
-                ])
+            try facts.note("baselineFootprintBytes", String(baselineMeasurement.footprintBytes))
+            let attributedDirtyBytes = try facts.note("attributedDirtyBytes", linkedMeasurement.attributedDirtyBytes())
+            try facts.finish()
 
             // Assert
             let bound: Int64 = 3 * 1024 * 1024

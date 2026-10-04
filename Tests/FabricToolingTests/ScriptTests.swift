@@ -49,7 +49,8 @@ struct TestRunnerScriptTests {
         #expect(result.standardError.contains("test.sh: python is missing: /nonexistent/python"))
     }
 
-    /// Suites that need the owner at the machine never start without an explicit `--opt-in`.
+    /// Opt-in suites (here the platform suite, which changes settings of this Mac) never start without an
+    /// explicit `--opt-in`.
     @Test func runnerScriptRefusesAnOptInSuiteWithoutTheFlag() throws {
         // Arrange
         let suite = "platform"
@@ -60,7 +61,7 @@ struct TestRunnerScriptTests {
         // Assert
         #expect(result.status == 1)
         #expect(
-            result.standardError.contains("the platform suite is opt-in and needs the owner present; pass --opt-in"))
+            result.standardError.contains("the platform suite is opt-in: it changes settings of this Mac and restores them; pass --opt-in"))
     }
 
     /// A mistyped suite name is an error, not an empty run that reports success.

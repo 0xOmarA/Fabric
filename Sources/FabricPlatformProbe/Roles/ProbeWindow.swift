@@ -1,7 +1,7 @@
 internal import AppKit
 
-/// The one window of the UI role stand-in, so the owner can see during the manual checks which process came to
-/// the front.
+/// The one window of the UI role stand-in, so `FabricTestDriver` and anyone debugging can see which process
+/// came to the front.
 @MainActor
 enum ProbeWindow {
     /// A titled window naming the role and its pid.

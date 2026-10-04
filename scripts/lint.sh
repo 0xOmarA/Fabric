@@ -255,6 +255,7 @@ frameworks_of() {
         FabricAgentRole) echo "$common AppKit" ;;
         FabricAppRole) echo "$common AppKit" ;;
         FabricPlatformProbe) echo "$common AppKit UserNotifications ServiceManagement Security" ;;
+        FabricTestDriver) echo "$common AppKit ApplicationServices CoreGraphics" ;;
         *) echo "$common" ;;
     esac
 }
@@ -306,6 +307,7 @@ Sources/FabricAccount/Keychain/KeychainCalls.swift
 Sources/FabricAccount/Platform/HostIdentity.swift
 Sources/FabricTextLayout/CoreTextBridge.swift
 Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift
+Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift
 "
 
 rule_L2() {

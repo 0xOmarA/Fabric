@@ -132,13 +132,68 @@ Set `FABRIC_SIGNING_IDENTITY` or save the selected certificate fingerprint in `~
   posts notifications, and reads the app-created login-keychain item silently
   (`SecItemCopyMatching` status 0, no prompt). All of this held after a
   rebuild and re-sign (build 1 to build 2).
-- Not yet verified: which process receives a notification click when both the
-  headless agent and the UI app (same bundle identifier) run, and what happens
-  on click when only the agent runs.
+- Which process receives a notification click, and what happens on a click
+  when only the agent runs, was verified later by the platform suite (next
+  section).
 - Processes launched directly from the development shell can read the login
   keychain; writes from shell-launched binaries signed with the Apple
-  Development certificate were not retested (the probe wrote through
-  LaunchServices, status 0).
+  Development certificate were verified later by the platform suite (next
+  section).
+
+### Verified platform behaviour (platform suite, 2026-10-04)
+
+The opt-in platform suite (`scripts/test.sh platform --opt-in`), run unattended
+through `FabricTestDriver` on macOS 27.0 with the scratch identifier
+`app.fabric.mac.platformtest`, seven green runs; recorded as F-PN16
+to F-PN32 in architecture 10, section 0.2, with the branch each answer makes
+primary in 0.3:
+
+- With both roles running, macOS hands a click, a Reply or an action to either
+  process, and not the same one from run to run; with only the headless role
+  running it hands them to the headless role, which launches the UI role.
+  Replies arrive as text replies with their action identifier.
+- macOS activates whichever process receives the response, also the headless
+  role (policy `.prohibited`): it becomes frontmost and owns the menu bar until
+  it hands activation to the UI role it launched (`yieldActivation(to:)`,
+  `activate(from:)`), repeated whenever it becomes active in the next 5 s,
+  because macOS can activate it after the launch; without that the UI role
+  stays behind it.
+- While it runs alone the headless role has no Dock tile, switcher entry,
+  window or menu bar; opening `Fabric.app` from Finder or the Dock then reaches
+  the headless role's reopen handler instead of starting the UI role.
+- Login Items & Extensions lists the job by `CFBundleName`; switching it off
+  reads `.requiresApproval` and stops the agent, on again `.enabled` and
+  restarts it.
+- The headless role's `requestAuthorization` while undecided shows the system
+  prompt; answered, it completes and the UI role's request no longer prompts.
+  System Settings offers no way to remove an application's Notifications entry.
+- Not yet verified: what the headless role's request does when nobody answers
+  its prompt. The one attempt left an incomplete record: the driver, still on
+  its old selectors, saw no prompt, the agent was ended while the request was
+  pending, and the next run found the permission denied, with both requests
+  failing with code 1 and no prompt.
+- Both roles list and remove each other's notifications, also across a rebuild
+  and re-sign; with "Show in Notification Center" off a notification stays
+  listed after its banner went away; with alert style None posts succeed
+  quietly and stay listed.
+- After an in-place rebuild, launchd's `KeepAlive` restart starts the new
+  executable without re-registration; launchd restarts an agent about 10.2 s
+  after either a `SIGKILL` or a clean exit that follows a recent launch
+  (launchd's throttle).
+- The headless role's own `unregister()` removes the job and ends the process
+  before its completion handler runs.
+- `NSRunningApplication(processIdentifier:)` resolves the headless role with
+  its executable URL and policy `.prohibited`.
+- Linking WebRTC and the UI frameworks costs the headless role 147,456 bytes
+  of dirty memory in every run; its footprint stays within about ±0.35 MB of
+  the baseline, which is run-to-run noise (skeleton executable).
+- The headless role reads, updates and keeps reading the login-keychain item the
+  UI role created, across a rebuild and re-sign, with no dialog; a
+  shell-launched process reads and writes it with no dialog.
+- With notifications switched off both roles read `denied` and
+  `UNUserNotificationCenter.add` still completes without an error.
+- Not yet verified: Do Not Disturb itself, because the owner's own Focus was
+  active in every run and the driver never switches it.
 
 ## How research on other clients is used
 

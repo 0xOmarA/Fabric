@@ -1,6 +1,7 @@
-// Sends one command to the platform probe processes of the scratch bundle, for the manual checks of
-// Tests/Platform/ManualChecks.md: `swift Tests/Platform/Tools/send-probe-command.swift <agent|app> <command> [argument]`.
-// The answer appears as a JSON record in build/FabricPlatformTest.results/.
+// Sends one command to the platform probe processes of the scratch bundle, for debugging a platform check by hand
+// (the checks themselves are automated, Tests/Platform/ManualChecks.md):
+// `swift Tests/Platform/Tools/send-probe-command.swift <agent|app> <command> [argument]`.
+// The answer appears as a JSON record in the results folder beside the bundle.
 import Foundation
 
 let arguments = CommandLine.arguments.dropFirst()
