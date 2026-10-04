@@ -64,7 +64,10 @@ package enum ParkReason: Sendable, Hashable, JSONCodable {
 /// Why an intent failed for good (backbone 4.3), persisted in `intent.terminal_reason`.
 ///
 /// `localFault` is the terminal reason of the `failAsLocalFault` decision of backbone 4.6 (a Fabric bug,
-/// logged at `fault`), which the frozen sketch has no case for.
+/// logged at `fault`), which the frozen sketch has no case for. `concurrentEditing` and `preconditionFailed`
+/// are DC 13.2's two typed ends of a shared-document edit, added under backbone 10.5 (W4.2): the frozen
+/// sketch had no case for either, and folding them into `rejected` or `gaveUp` would show the user a server
+/// rejection or a give-up where another device's edit is the cause.
 package enum TerminalReason: Sendable, Hashable, JSONCodable {
     /// The server rejected it with this code.
     case rejected(ErrorCode)
@@ -74,6 +77,12 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
     case cancelled
     /// A Fabric bug stopped it (`FailureClass.localFault`).
     case localFault
+    /// A shared-document edit was overwritten by another writer after each of its five merge rounds
+    /// (DC 13.2 `verify`), so the user decides whether to try again.
+    case concurrentEditing
+    /// A shared-document patch's precondition does not hold against the latest server copy (DC 13.2, 13.3):
+    /// the edit ended without a write, and the calling kind decides what that means.
+    case preconditionFailed
 
     /// The JSON array form stored in `terminal_reason`.
     package func jsonValue() -> JSONValue {
@@ -82,6 +91,8 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
         case .gaveUp: ["gaveUp"]
         case .cancelled: ["cancelled"]
         case .localFault: ["localFault"]
+        case .concurrentEditing: ["concurrentEditing"]
+        case .preconditionFailed: ["preconditionFailed"]
         }
     }
 
@@ -97,6 +108,8 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
         case ("gaveUp", 0): self = .gaveUp
         case ("cancelled", 0): self = .cancelled
         case ("localFault", 0): self = .localFault
+        case ("concurrentEditing", 0): self = .concurrentEditing
+        case ("preconditionFailed", 0): self = .preconditionFailed
         default: throw StoredReasonText.violation("work.terminalReason.unknown")
         }
     }

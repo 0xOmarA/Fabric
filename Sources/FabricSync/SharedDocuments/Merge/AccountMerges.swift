@@ -1,0 +1,278 @@
+internal import FabricCore
+internal import FabricJSON
+
+/// `m.direct`: arrays per user key; other keys and invalid entries verbatim; adding to a missing key creates
+/// `[room]` (DC 13.3). A user's value that is not an array cannot be changed without the user.
+extension DirectPatch: DocumentRule {
+    /// Added: the user's array lists the room. Removed: it does not (or the key is missing).
+    func isApplied(in document: LatestDocument) -> Bool {
+        switch (self, document.object.arrayMember(userKey)) {
+        case (.add(_, let room), .present(let rooms)): rooms.containsString(room.rawValue)
+        case (.add, .absent), (.add, .undecodable): false
+        case (.remove(_, let room), .present(let rooms)): !rooms.containsString(room.rawValue)
+        case (.remove, .absent): true
+        case (.remove, .undecodable): false
+        }
+    }
+
+    /// Appends or removes the one room.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        let object = document.object
+        switch (self, object.arrayMember(userKey), policy) {
+        case (.add(_, let room), .absent, _), (.add(_, let room), .undecodable, .replace):
+            return .changed(object.setting(userKey, [room.jsonValue()]))
+        case (.add(_, let room), .present(let rooms), _):
+            return .changed(object.setting(userKey, .array(rooms + [room.jsonValue()])))
+        case (.remove(_, let room), .present(let rooms), _):
+            let remaining = rooms.removingString(room.rawValue)
+            return .changed(object.setting(userKey, remaining.isEmpty ? nil : .array(remaining)))
+        case (.remove, .undecodable, .replace):
+            return .changed(object.setting(userKey, nil))
+        case (.remove, .absent, _):
+            return .unchanged
+        case (.add, .undecodable, .waitForUser), (.remove, .undecodable, .waitForUser):
+            return .entryUndecodable
+        }
+    }
+
+    /// The user's key in the content.
+    private var userKey: JSONKey {
+        switch self {
+        case .add(let user, _), .remove(let user, _): JSONKey(user.rawValue)
+        }
+    }
+}
+
+/// `m.ignored_user_list`: `ignored_users` object keys; unknown top-level keys kept (DC 13.3).
+extension IgnorePatch: DocumentRule {
+    /// Added: the user is a key of `ignored_users`. Removed: it is not.
+    func isApplied(in document: LatestDocument) -> Bool {
+        switch (self, document.object.objectMember(Self.listKey)) {
+        case (.add(let user), .present(let users)): users.contains(JSONKey(user.rawValue))
+        case (.add, .absent), (.add, .undecodable): false
+        case (.remove(let user), .present(let users)): !users.contains(JSONKey(user.rawValue))
+        case (.remove, .absent): true
+        case (.remove, .undecodable): false
+        }
+    }
+
+    /// Adds `{user: {}}` or removes the user's key.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        let object = document.object
+        switch (self, object.objectMember(Self.listKey), policy) {
+        case (.add(let user), .present(let users), _):
+            return .changed(object.setting(Self.listKey, .object(users.setting(JSONKey(user.rawValue), .object(JSONObject())))))
+        case (.add(let user), .absent, _), (.add(let user), .undecodable, .replace):
+            return .changed(object.setting(Self.listKey, [JSONKey(user.rawValue): .object(JSONObject())]))
+        case (.remove(let user), .present(let users), _):
+            return .changed(object.setting(Self.listKey, .object(users.setting(JSONKey(user.rawValue), nil))))
+        case (.remove, .undecodable, .replace):
+            return .changed(object.setting(Self.listKey, .object(JSONObject())))
+        case (.remove, .absent, _):
+            return .unchanged
+        case (.add, .undecodable, .waitForUser), (.remove, .undecodable, .waitForUser):
+            return .entryUndecodable
+        }
+    }
+
+    /// `ignored_users`.
+    private static let listKey: JSONKey = "ignored_users"
+}
+
+/// `m.recent_emoji`: move to front, increment the total, cap at 100 (spec `recent_emoji.md`, DC 13.3);
+/// entries Fabric does not understand are kept.
+///
+/// A use is not idempotent: merging always counts it, and a read-back accepts the emoji at the front. A use
+/// whose write landed although its response was lost may therefore count twice; nothing else is lost.
+extension RecentEmojiPatch: DocumentRule {
+    /// The most entries the array keeps (spec recommendation).
+    static let maximumEntries = 100
+    /// The largest total the spec allows (below 2^53).
+    static let maximumTotal: Int64 = 9_007_199_254_740_991
+
+    /// Every use counts, so merging never finds it applied.
+    func isApplied(in document: LatestDocument) -> Bool {
+        false
+    }
+
+    /// The emoji is at the front.
+    func isEffectPresent(in document: LatestDocument) -> Bool {
+        guard case .present(let entries) = document.object.arrayMember(Self.listKey), let first = entries.first else {
+            return false
+        }
+        return isThisEmoji(first)
+    }
+
+    /// Moves the emoji to the front with its total incremented.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        let object = document.object
+        let entries: [JSONValue]
+        switch (object.arrayMember(Self.listKey), policy) {
+        case (.present(let values), _): entries = values
+        case (.absent, _), (.undecodable, .replace): entries = []
+        case (.undecodable, .waitForUser): return .entryUndecodable
+        }
+        let existing = entries.firstIndex(where: isThisEmoji)
+        let previous: JSONObject? = existing.flatMap { index in
+            guard case .object(let entry) = entries[index] else { return nil }
+            return entry
+        }
+        let total: Int64
+        switch (previous.map(Self.total(of:)), policy) {
+        case (.none, _), (.some(.undecodable), .replace): total = 1
+        case (.some(.present(let count)), _): total = min(count, Self.maximumTotal - 1) + 1
+        case (.some(.absent), _): total = 1
+        case (.some(.undecodable), .waitForUser): return .entryUndecodable
+        }
+        let updated = (previous ?? JSONObject()).setting("emoji", .string(emoji.rawValue)).setting("total", .number(JSONNumber(total)))
+        let rest = existing.map { index in entries.enumerated().filter { $0.offset != index }.map(\.element) } ?? entries
+        let capped = Array(([JSONValue.object(updated)] + rest).prefix(Self.maximumEntries))
+        return .changed(object.setting(Self.listKey, .array(capped)))
+    }
+
+    /// The emoji.
+    private var emoji: RecentEmoji {
+        switch self {
+        case .used(let emoji): emoji
+        }
+    }
+
+    /// Whether an array element is this emoji's entry.
+    private func isThisEmoji(_ value: JSONValue) -> Bool {
+        guard case .object(let entry) = value, case .present(let text) = entry.stringMember("emoji") else {
+            return false
+        }
+        return text.utf8.elementsEqual(emoji.rawValue.utf8)
+    }
+
+    /// An entry's total when it is a non-negative integer.
+    private static func total(of entry: JSONObject) -> MemberShape<Int64> {
+        switch entry["total"] {
+        case .none:
+            return .absent
+        case .some(.number(let number)):
+            guard let value = try? number.int64(), value >= 0 else {
+                return .undecodable
+            }
+            return .present(value)
+        case .some(.null), .some(.bool), .some(.string), .some(.array), .some(.object):
+            return .undecodable
+        }
+    }
+
+    /// `recent_emoji`.
+    private static let listKey: JSONKey = "recent_emoji"
+}
+
+/// `m.invite_permission_config`: writes the spec's shape, unknown keys kept (DC 13.3).
+extension InvitePermissionPatch: DocumentRule {
+    /// Blocking: `default_action` is `"block"`. Allowing: there is no `default_action`.
+    func isApplied(in document: LatestDocument) -> Bool {
+        switch (action, document.object.stringMember(Self.actionKey)) {
+        case (.block, .present(let text)): text == "block"
+        case (.block, .absent), (.block, .undecodable): false
+        case (.allow, .absent): true
+        case (.allow, .present), (.allow, .undecodable): false
+        }
+    }
+
+    /// Sets or removes `default_action`.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        switch action {
+        case .block: .changed(document.object.setting(Self.actionKey, "block"))
+        case .allow: .changed(document.object.setting(Self.actionKey, nil))
+        }
+    }
+
+    /// The action set.
+    private var action: InviteDefaultAction {
+        switch self {
+        case .setDefaultAction(let action): action
+        }
+    }
+
+    /// `default_action`.
+    private static let actionKey: JSONKey = "default_action"
+}
+
+/// `m.image_pack.rooms`: nested objects kept (DC 13.3).
+extension ImagePackRoomsPatch: DocumentRule {
+    /// Enabled: `rooms[room][stateKey]` exists. Disabled: it does not.
+    func isApplied(in document: LatestDocument) -> Bool {
+        let packs: MemberShape<JSONObject> =
+            switch document.object.objectMember(Self.roomsKey) {
+            case .present(let rooms): rooms.objectMember(roomKey)
+            case .absent: .absent
+            case .undecodable: .undecodable
+            }
+        switch (self, packs) {
+        case (.enable, .present(let packs)): return packs.contains(packKey)
+        case (.enable, .absent), (.enable, .undecodable): return false
+        case (.disable, .present(let packs)): return !packs.contains(packKey)
+        case (.disable, .absent): return true
+        case (.disable, .undecodable): return false
+        }
+    }
+
+    /// Adds `{}` under the pack or removes it, dropping a room whose map empties.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        let object = document.object
+        let rooms: JSONObject
+        switch (object.objectMember(Self.roomsKey), policy) {
+        case (.present(let value), _): rooms = value
+        case (.absent, _), (.undecodable, .replace): rooms = JSONObject()
+        case (.undecodable, .waitForUser): return .entryUndecodable
+        }
+        let packs: JSONObject
+        switch (rooms.objectMember(roomKey), self, policy) {
+        case (.present(let value), _, _): packs = value
+        case (.absent, .disable, _): return .unchanged
+        case (.absent, .enable, _), (.undecodable, _, .replace): packs = JSONObject()
+        case (.undecodable, _, .waitForUser): return .entryUndecodable
+        }
+        let updated: JSONObject =
+            switch self {
+            case .enable: packs.contains(packKey) ? packs : packs.setting(packKey, .object(JSONObject()))
+            case .disable: packs.setting(packKey, nil)
+            }
+        let newRooms = rooms.setting(roomKey, updated.members.isEmpty ? nil : .object(updated))
+        return .changed(object.setting(Self.roomsKey, .object(newRooms)))
+    }
+
+    /// The room's key.
+    private var roomKey: JSONKey {
+        switch self {
+        case .enable(let room, _), .disable(let room, _): JSONKey(room.rawValue)
+        }
+    }
+
+    /// The pack's key.
+    private var packKey: JSONKey {
+        switch self {
+        case .enable(_, let key), .disable(_, let key): JSONKey(key.rawValue)
+        }
+    }
+
+    /// `rooms`.
+    private static let roomsKey: JSONKey = "rooms"
+}
+
+/// `m.key_backup`: `enabled` as a boolean, unknown keys kept (EI 1.27, DC 13.3).
+extension KeyBackupPatch: DocumentRule {
+    /// `enabled` is the boolean wanted.
+    func isApplied(in document: LatestDocument) -> Bool {
+        document.object["enabled"] == .bool(preference.flag)
+    }
+
+    /// Writes `enabled`.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        .changed(document.object.setting("enabled", .bool(preference.flag)))
+    }
+
+    /// The preference written.
+    private var preference: BackupPreference {
+        switch self {
+        case .set(let preference): preference
+        }
+    }
+}

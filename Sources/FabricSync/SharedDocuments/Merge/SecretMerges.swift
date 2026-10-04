@@ -1,0 +1,173 @@
+internal import FabricCore
+internal import FabricJSON
+
+/// `m.secret_storage.key.<id>`: `describeKey` is create-only, `clearKey` writes `{}` only over what this
+/// operation wrote (DC 13.3, EI 1.25).
+extension SecretStorageKeyPatch: DocumentRule {
+    /// Described: the latest copy is the description. Cleared: it is absent or `{}`.
+    func isApplied(in document: LatestDocument) -> Bool {
+        switch self {
+        case .describeKey(let description): document == .present(description)
+        case .clearKey: document.isAbsentOrEmpty
+        }
+    }
+
+    /// Writes the description into an absent or cleared ID, or `{}` over the operation's own description.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        switch (self, document.isAbsentOrEmpty, policy) {
+        case (.describeKey(let description), true, _), (.describeKey(let description), false, .replace):
+            return .changed(description)
+        case (.describeKey, false, .waitForUser):
+            return .entryUndecodable
+        case (.clearKey, true, _):
+            return .unchanged
+        case (.clearKey(let written), false, _):
+            return document == .present(written) ? .changed(JSONObject()) : .preconditionFailed
+        }
+    }
+}
+
+/// Secret documents: only the named entries of `encrypted` change; every other key ID and unknown field is
+/// kept verbatim (DC 13.3, attacks R2-NOTIFICATIONS-07, R2-NOTIFICATIONS-08).
+extension SecretPatch: DocumentRule {
+    /// The added copy is stored under its key ID and none of the removed key IDs has an entry.
+    func isApplied(in document: LatestDocument) -> Bool {
+        let entries: JSONObject
+        switch document.object.objectMember(Self.mapKey) {
+        case .present(let map): entries = map
+        case .absent: entries = JSONObject()
+        case .undecodable: return false
+        }
+        let added = addition.map { entries[$0.keyID.objectKey] == .object($0.encrypted) } ?? true
+        return added && removals.allSatisfy { !entries.contains($0.objectKey) }
+    }
+
+    /// Overwrites the added key ID's entry and removes the removed ones.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        let object = document.object
+        let entries: JSONObject
+        switch (object.objectMember(Self.mapKey), policy) {
+        case (.present(let map), _): entries = map
+        case (.absent, _), (.undecodable, .replace): entries = JSONObject()
+        case (.undecodable, .waitForUser): return .entryUndecodable
+        }
+        let withAddition = addition.map { entries.setting($0.keyID.objectKey, .object($0.encrypted)) } ?? entries
+        let edited = removals.reduce(withAddition) { map, keyID in map.setting(keyID.objectKey, nil) }
+        guard addition != nil || document != .absent else {
+            return .unchanged
+        }
+        return .changed(object.setting(Self.mapKey, .object(edited)))
+    }
+
+    /// `encrypted`.
+    private static let mapKey: JSONKey = "encrypted"
+}
+
+/// `m.secret_storage.default_key`: the unconditional and the compare-and-set switch (DC 13.3).
+extension DefaultKeyPatch: DocumentRule {
+    /// The latest copy names the target.
+    func isApplied(in document: LatestDocument) -> Bool {
+        guard case .key(let latest) = Self.named(in: document) else {
+            return false
+        }
+        return latest.utf8.elementsEqual(target.rawValue.utf8)
+    }
+
+    /// Writes `key`; the compare-and-set form only over the expected value.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        let written = ContentChange.changed(document.object.setting("key", target.jsonValue()))
+        switch (self, Self.named(in: document)) {
+        case (.switchDefault, _):
+            return written
+        case (.compareAndSwitch(.none, _), .none):
+            return written
+        case (.compareAndSwitch(.key(let expected), _), .key(let latest)):
+            return latest.utf8.elementsEqual(expected.rawValue.utf8) ? written : .preconditionFailed
+        case (.compareAndSwitch(.none, _), .key), (.compareAndSwitch(.none, _), .undecodable),
+            (.compareAndSwitch(.key, _), .none), (.compareAndSwitch(.key, _), .undecodable):
+            return .preconditionFailed
+        }
+    }
+
+    /// What the latest copy names.
+    private static func named(in document: LatestDocument) -> NamedDefault {
+        switch document.object.stringMember("key") {
+        case .absent: .none
+        case .present(let key): .key(key)
+        case .undecodable: .undecodable
+        }
+    }
+}
+
+/// The default key a latest copy names.
+private enum NamedDefault {
+    /// Absent, or without `key`.
+    case none
+    /// A key ID.
+    case key(String)
+    /// `key` is not a string.
+    case undecodable
+}
+
+/// `app.fabric.rollback_marker.<device_id>`: the precondition lives in the patch (EI 1.7, DC 13.3).
+extension RollbackMarkerPatch: DocumentRule {
+    /// The marker names this store at exactly this watermark, in version 1.
+    func isApplied(in document: LatestDocument) -> Bool {
+        guard case .marker(let store, let watermark, let version) = Self.marker(in: document) else {
+            return false
+        }
+        return store.utf8.elementsEqual(storeID.rawValue.utf8) && watermark == self.watermark.value && version == 1
+    }
+
+    /// Writes `{store_id, watermark, v: 1}` over an absent marker or this store's lower one.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        let written = ContentChange.changed(
+            document.object.setting("store_id", storeID.jsonValue()).setting("watermark", watermark.jsonValue()).setting("v", 1))
+        switch Self.marker(in: document) {
+        case .none:
+            return written
+        case .marker(let store, let latest, _):
+            return store.utf8.elementsEqual(storeID.rawValue.utf8) && latest <= watermark.value ? written : .preconditionFailed
+        case .undecodable:
+            return .preconditionFailed
+        }
+    }
+
+    /// The store the patch names.
+    private var storeID: MarkerStoreID {
+        switch self {
+        case .advanceMarker(let store, _): store
+        }
+    }
+
+    /// The watermark the patch writes.
+    private var watermark: MarkerWatermark {
+        switch self {
+        case .advanceMarker(_, let watermark): watermark
+        }
+    }
+
+    /// The marker a latest copy states.
+    private static func marker(in document: LatestDocument) -> StatedMarker {
+        guard !document.isAbsentOrEmpty else {
+            return .none
+        }
+        let object = document.object
+        guard case .present(let store) = object.stringMember("store_id"), case .some(.number(let watermark)) = object["watermark"],
+            let value = try? watermark.int64(), case .some(.number(let version)) = object["v"], let versionValue = try? version.int64()
+        else {
+            return .undecodable
+        }
+        return .marker(store: store, watermark: value, version: versionValue)
+    }
+}
+
+/// The marker a latest copy states.
+private enum StatedMarker {
+    /// Absent or `{}`.
+    case none
+    /// A marker.
+    case marker(store: String, watermark: Int64, version: Int64)
+    /// Something that is not a marker.
+    case undecodable
+}
