@@ -36,7 +36,9 @@ enum LockFile {
             throw FileSystemFailure(.createFile, error: error)
         }
         do {
-            return try FileHandle(forUpdating: url)
+            let handle = try FileHandle(forUpdating: url)
+            closeOnExec(handle)
+            return handle
         } catch {
             throw FileSystemFailure(.openFile, error: error)
         }
@@ -67,6 +69,19 @@ enum LockFile {
             }
         }
         return .locked(handle)
+    }
+
+    /// Marks `handle`'s descriptor close-on-exec, so a process Fabric spawns while the lock is held never carries
+    /// a reference to the lock's open file description past its own exec.
+    ///
+    /// `unlock` already releases the lock whoever else references the file, but a process that crashes never
+    /// reaches `unlock`: then only the kernel's close at death releases it, and an inherited reference would keep
+    /// the lock alive for the child's whole life. A failure is logged; `unlock` still covers every orderly release.
+    private static func closeOnExec(_ handle: FileHandle) {
+        if fcntl(handle.fileDescriptor, F_SETFD, FD_CLOEXEC) != 0 {
+            let failure = errno
+            Log.ownership.error("could not mark a lock file close-on-exec: errno \(failure, privacy: .public)")
+        }
     }
 
     /// Unlocks `handle` and closes it; every release of a held lock goes through here (backbone 3.2, F1).

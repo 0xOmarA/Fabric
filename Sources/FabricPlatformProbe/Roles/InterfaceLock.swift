@@ -15,6 +15,8 @@ struct InterfaceLock {
                 try Data().write(to: url)
             }
             let handle = try FileHandle(forUpdating: url)
+            /* Children never inherit the lock, so it ends with this process even after a crash. */
+            _ = fcntl(handle.fileDescriptor, F_SETFD, FD_CLOEXEC)
             guard flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) == 0 else {
                 try handle.close()
                 return .heldByAnother
