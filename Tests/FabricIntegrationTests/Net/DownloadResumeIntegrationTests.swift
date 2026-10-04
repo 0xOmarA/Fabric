@@ -54,6 +54,7 @@ struct DownloadResumeIntegrationTests {
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing(entityTag: "\"v1\"")), times: 1)
             try await fixture.proxy.addRule(resume.match, .dropAfterBytes(ResumeScenario.cut), times: 1)
             let first = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
+            let partialAfterFirst = try resume.partialBytes()
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing(entityTag: "\"v2\"")))
 
             // Act
@@ -66,7 +67,7 @@ struct DownloadResumeIntegrationTests {
             #expect((try? Data(contentsOf: resume.destination)) == resume.bytes)
             #expect(log.map(\.status) == [200, 200])
             #expect(log.map(\.bytesOut) == [ResumeScenario.cut, ResumeScenario.size])
-            #expect(log.last?.range == "bytes=\(ResumeScenario.cut)-")
+            #expect(log.last?.range == "bytes=\(partialAfterFirst.count)-")
             #expect(log.last?.ifRange == "\"v1\"")
             #expect(try resume.leftovers() == [resume.destination.lastPathComponent])
         }
@@ -82,6 +83,7 @@ struct DownloadResumeIntegrationTests {
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing()), times: 1)
             try await fixture.proxy.addRule(resume.match, .dropAfterBytes(ResumeScenario.cut), times: 1)
             let first = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
+            let partialAfterFirst = try resume.partialBytes()
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing(misreportedStart: 1_000)), times: 1)
 
             // Act
@@ -93,7 +95,7 @@ struct DownloadResumeIntegrationTests {
             #expect(second.networkFailure == nil)
             #expect((try? Data(contentsOf: resume.destination)) == resume.bytes)
             #expect(log.map(\.status) == [200, 206, 200])
-            #expect(log.map(\.range) == [nil, "bytes=\(ResumeScenario.cut)-", nil])
+            #expect(log.map(\.range) == [nil, "bytes=\(partialAfterFirst.count)-", nil])
             #expect(try resume.leftovers() == [resume.destination.lastPathComponent])
         }
     }
