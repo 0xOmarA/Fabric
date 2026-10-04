@@ -619,6 +619,9 @@ package protocol InputIdleSource: Sendable {
   the same threshold as focus suppression, 1.7.9). An
   always-running agent therefore never makes the user look online.
 
+
+Change record CR-W3-3: `SystemEvent.path` carries the primary interface (`NWPath.availableInterfaces.first`) alongside the satisfied or unsatisfied status, because the request coordinator starts a network epoch when the primary interface changes (ES 1.3.7).
+
 ### 1.4 Version skew and schema migration
 
 Both roles are the same executable with one build ID; skew exists only while
