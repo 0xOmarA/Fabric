@@ -221,15 +221,21 @@ private struct SessionDescriptionLines {
     private let endsWithTerminator: Bool
 
     /// Splits `sdp` into lines.
+    ///
+    /// Swift reads `\r\n` as one `Character`, distinct from `\n`, so lines are split on either character
+    /// rather than on `\n` alone.
     init(_ sdp: String) {
         terminator = sdp.contains("\r\n") ? "\r\n" : "\n"
-        endsWithTerminator = sdp.hasSuffix("\n")
-        lines = sdp.split(separator: "\n", omittingEmptySubsequences: false).map { line in
-            line.hasSuffix("\r") ? line.dropLast() : line
-        }
+        endsWithTerminator = sdp.last.map(Self.isTerminator) ?? false
+        lines = sdp.split(omittingEmptySubsequences: false, whereSeparator: Self.isTerminator)
         if endsWithTerminator, lines.last?.isEmpty == true {
             lines.removeLast()
         }
+    }
+
+    /// Whether `character` ends a line: `\n`, or `\r\n`, which Swift reads as one character.
+    private static func isTerminator(_ character: Character) -> Bool {
+        character == "\n" || character == "\r\n"
     }
 
     /// The text with the original terminators.

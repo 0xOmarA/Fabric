@@ -44,8 +44,8 @@ package actor CallSessionRegistry {
     var rooms: [RoomId: SessionSerial] = [:]
     /// The session owning each prepared media session.
     var mediaOwners: [MediaSessionID: SessionSerial] = [:]
-    /// Recently finished calls, oldest first.
-    var finished: [CallKey] = []
+    /// Recently finished calls with how they ended, oldest first.
+    var finished: [FinishedCall] = []
     /// The next session serial.
     var nextSerial = SessionSerial(1)
     /// The scheduled wake-up for the earliest deadline.
@@ -181,6 +181,11 @@ package actor CallSessionRegistry {
         rooms.values.compactMap { slots[$0]?.session.snapshot }.sorted { $0.call < $1.call }
     }
 
+    /// How `call` ended on this device, while it is among the recently finished calls.
+    package func outcome(of call: CallKey) -> CallEndReason? {
+        finished.last { $0.call == call }?.reason
+    }
+
     /// What the registry still holds: live and retiring sessions, attached media sessions and the wake-up.
     package func activity() -> RegistryActivity {
         RegistryActivity(
@@ -224,7 +229,7 @@ package actor CallSessionRegistry {
             case .confirmedAbsent, .unknown, .unavailable: .zero
             }
         let remaining = invite.lifetime - elapsed
-        guard forUs, signal.sender.user != ownUser, !finished.contains(CallKey(room: room, call: signal.call)),
+        guard forUs, signal.sender.user != ownUser, !finished.contains(where: { $0.call == CallKey(room: room, call: signal.call) }),
             remaining > .zero
         else {
             return nil
@@ -238,6 +243,14 @@ package actor CallSessionRegistry {
     private func removeObserver(_ key: Int) {
         observers[key] = nil
     }
+}
+
+/// A call that ended on this device.
+struct FinishedCall: Sendable, Equatable {
+    /// The call.
+    let call: CallKey
+    /// How it ended.
+    let reason: CallEndReason
 }
 
 /// Why a call could not be started.

@@ -31,9 +31,9 @@ extension CallSessionRegistry {
         slot.queue += slot.session.handle(input, at: clock.now)
         slots[serial] = slot
         let after = slot.session.snapshot
-        if case .ended = after.phase, rooms[after.call.room] == serial {
+        if case .ended(let reason) = after.phase, rooms[after.call.room] == serial {
             rooms[after.call.room] = nil
-            remember(after.call)
+            remember(FinishedCall(call: after.call, reason: reason))
         }
         if before != after {
             publish(after)
@@ -165,7 +165,7 @@ extension CallSessionRegistry {
     }
 
     /// Remembers a finished call, forgetting the oldest beyond the bound.
-    private func remember(_ call: CallKey) {
+    private func remember(_ call: FinishedCall) {
         finished.append(call)
         if finished.count > Self.finishedMemory {
             finished.removeFirst(finished.count - Self.finishedMemory)
