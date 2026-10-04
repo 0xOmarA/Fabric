@@ -7,6 +7,8 @@
 Sources/FabricCrypto/
 Sources/FabricStore/Sealing/SealingCodec.swift
 Sources/FabricE2EE/CryptoState/Codec/CryptoStateCodec.swift
+# FabricE2EE: the one file that parses decrypted Olm plaintext into its typed payload (W4.1, EI 1.16).
+Sources/FabricE2EE/Ingest/OlmPlaintextReader.swift
 # FabricAccount: the Keychain calls (item values cross into SecItem as Data) and the sealing-key item codec.
 Sources/FabricAccount/Keychain/KeychainCalls.swift
 Sources/FabricAccount/Keychain/SealingItem.swift

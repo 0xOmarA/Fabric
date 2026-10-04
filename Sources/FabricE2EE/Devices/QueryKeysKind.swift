@@ -1,0 +1,177 @@
+package import FabricAPI
+package import FabricCore
+internal import FabricJSON
+package import FabricStore
+package import FabricWork
+internal import os
+
+/// Keeps tracked device lists current (`e2ee.queryKeys`, EI 1.14, 1.34): one coalescing loop that queries the
+/// users whose lists are `neverQueried` or `dirty`, up to 250 per request, until none is left.
+///
+/// Steps: `prepare` (local) picks the next batch with each user's dirty generation; `query` issues
+/// `POST /keys/query` (`timeout: 10000`); recording applies the response (`DeviceQueryApplication`) and returns
+/// to `prepare`, which succeeds once nothing is pending. A variant created after a stream restart starts with
+/// `fetchChanges` (`GET /keys/changes`), which marks the listed users dirty, or every tracked user when the
+/// server cannot answer for the old token (EI 1.14).
+///
+/// There is one live loop per store (`DeviceTracker` creates it under one idempotency key), so a burst of
+/// dirty marks never queues more than one request at a time; users marked dirty while a request is in flight
+/// keep the newer generation and are picked by the next `prepare`. Users whose server is in `failures` become
+/// `failing` and are not picked again until the server reports a change for them or a caller asks for them,
+/// so a dead remote server costs a bounded number of requests while the account idles (C75).
+///
+/// ```swift
+/// try kinds.register(QueryKeysKind(device: own, sender: coordinator))
+/// ```
+package struct QueryKeysKind: IntentKind {
+    /// `e2ee.queryKeys`.
+    package static let id = IntentKindID("e2ee.queryKeys")
+    /// Device lists must eventually be current.
+    package static let profile = RetryProfile.mustSucceed
+    /// The first step.
+    package static let initialStep = QueryKeysStep.prepare
+    /// It never waits for the user.
+    package static let userParking = UserParking.never
+    /// Independent only.
+    package static let permittedLanes: Set<LaneKind> = [.independent]
+    /// One payload encoding so far.
+    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Users per request (EI 1.14).
+    package static let batchLimit: Int64 = 250
+
+    /// This device.
+    private let device: OwnDevice
+    /// The request coordinator.
+    private let sender: any RequestSender
+
+    /// A kind querying for `device` through `sender`.
+    package init(device: OwnDevice, sender: any RequestSender) {
+        self.device = device
+        self.sender = sender
+    }
+
+    /// `prepare` is local; the requests are reads.
+    package func placement(of step: QueryKeysStep) -> StepPlacement {
+        switch step {
+        case .prepare: .local(.ordinary)
+        case .fetchChanges, .query: .remote(.idempotent, .response)
+        }
+    }
+
+    /// Independent of every other intent.
+    package func lane(for payload: QueryKeysPayload) -> Lane {
+        .independent
+    }
+
+    /// Picks the next batch, or ends the loop when nothing is pending.
+    package func runLocal(_ step: QueryKeysStep, _ payload: QueryKeysPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<QueryKeysStep, QueryKeysPayload>
+    {
+        switch (step, payload.phase) {
+        case (.prepare, .changesSince):
+            return .next(.fetchChanges, payload)
+        case (.prepare, .idle), (.prepare, .querying):
+            let batch = try TrackedUserStore.pendingQueries(limit: Self.batchLimit, in: txn)
+            return batch.isEmpty ? .succeeded : .next(.query, QueryKeysPayload(phase: .querying(batch)))
+        case (.fetchChanges, _), (.query, _):
+            return .failed(.localFault)
+        }
+    }
+
+    /// Issues the step's request.
+    package func runRemote(_ step: QueryKeysStep, _ payload: QueryKeysPayload, trace: TraceID) async throws(RemoteFailure)
+        -> DeviceListResponse
+    {
+        let options = SendOptions(priority: .userInitiated, trace: trace)
+        switch (step, payload.phase) {
+        case (.fetchChanges, .changesSince(let from, let to)):
+            do {
+                let received = try await sender.send(GetKeysChanges(from: from, to: to), scope: device.scope, options: options)
+                return .changes(changed: received.value.changed ?? [], left: received.value.left ?? [])
+            } catch {
+                switch error {
+                case .rejected:
+                    Log.crypto.notice("keys/changes refused for the old token; every tracked list becomes dirty")
+                    return .changesUnavailable
+                case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
+                    .protocolViolation, .cancelled, .localFault:
+                    throw RemoteFailure(e2ee: error)
+                }
+            }
+        case (.query, .querying(let batch)):
+            do {
+                let received = try await sender.send(DeviceKeysQuery(users: batch.map(\.user)), scope: device.scope, options: options)
+                let validation: ListValidation =
+                    switch received.serverDate {
+                    case .known(let instant): .at(instant)
+                    case .confirmedAbsent, .unknown, .unavailable: .never
+                    }
+                return .devices(received.value, validation)
+            } catch {
+                throw RemoteFailure(e2ee: error)
+            }
+        case (.prepare, _), (.fetchChanges, _), (.query, _):
+            throw .classified(.localFault)
+        }
+    }
+
+    /// Applies the response and returns to `prepare`.
+    package func record(
+        _ step: QueryKeysStep, _ response: DeviceListResponse, _ payload: QueryKeysPayload, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> StepResult<QueryKeysStep, QueryKeysPayload> {
+        switch (response, payload.phase) {
+        case (.changes(let changed, let left), _):
+            for text in changed {
+                guard let user = try? UserId(text), case .interned(let nid) = try txn.lookup(user) else { continue }
+                _ = try TrackedUserStore.markDirty(user, nid: nid, in: &txn)
+            }
+            for text in left {
+                guard let user = try? UserId(text), case .interned(let nid) = try txn.lookup(user) else { continue }
+                try TrackedUserStore.untrack(user, nid: nid, in: &txn)
+            }
+        case (.changesUnavailable, _):
+            try TrackedUserStore.markAllDirty(in: &txn)
+        case (.devices(let result, let validation), .querying(let batch)):
+            _ = try DeviceQueryApplication.apply(result, to: batch, validation: validation, in: &txn)
+        case (.devices, .idle), (.devices, .changesSince):
+            return .failed(.localFault)
+        }
+        return .next(.prepare, QueryKeysPayload(phase: .idle))
+    }
+
+    /// A definitive rejection of a query fails the loop; the users stay pending and the next dirty mark starts
+    /// a new loop (a failed intent never blocks its successor, backbone 4.2).
+    package func interpret(_ rejection: ErrorCode, at step: QueryKeysStep) -> RejectionMeaning {
+        Log.crypto.notice("device query rejected: \(rejection.rawValue, privacy: .public)")
+        return .failure
+    }
+
+    /// Never asked: reads are retried.
+    package func verify(_ step: QueryKeysStep, _ payload: QueryKeysPayload, trace: TraceID) async
+        -> VerificationOutcome<DeviceListResponse>
+    {
+        .absent
+    }
+
+    /// Not an observation kind.
+    package func isObserved(_ step: QueryKeysStep, _ payload: QueryKeysPayload, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> ObservationState
+    {
+        .notYet
+    }
+
+    /// Reads are repeated as they are.
+    package func resumption(of step: QueryKeysStep) -> Resumption<QueryKeysStep> {
+        .resendCommittedBytes
+    }
+}
+
+/// What a remote step of `e2ee.queryKeys` received.
+package enum DeviceListResponse: Sendable {
+    /// `/keys/changes`: the users whose lists changed and those who left.
+    case changes(changed: [String], left: [String])
+    /// `/keys/changes` refused the old token: every tracked list must be treated as changed.
+    case changesUnavailable
+    /// `/keys/query`: the per-item result and the homeserver's time of the answer.
+    case devices(DeviceKeysQueryResult, ListValidation)
+}
