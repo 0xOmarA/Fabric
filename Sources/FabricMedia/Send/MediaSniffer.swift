@@ -47,8 +47,9 @@ enum MediaSniffer {
         }
         let identifier = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)
         let seconds = (try? await asset.load(.duration))?.seconds ?? 0
-        let milliseconds = seconds.isFinite ? Int64(max(seconds, 0) * 1_000) : 0
-        let duration = (try? MediaDuration(milliseconds: milliseconds)).map(AttachmentDuration.measured) ?? .none
+        let duration = Int64(exactly: (seconds * 1_000).rounded())
+            .flatMap { try? MediaDuration(milliseconds: $0) }
+            .map(AttachmentDuration.measured) ?? .none
         let video = tracks.first { $0.mediaType == .video }
         guard let video else {
             guard tracks.contains(where: { $0.mediaType == .audio }) else {
@@ -59,9 +60,21 @@ enum MediaSniffer {
         let natural = (try? await video.load(.naturalSize)) ?? .zero
         let transform = (try? await video.load(.preferredTransform)) ?? .identity
         let shown = natural.applying(transform)
-        let geometry = (try? PixelSize(width: Int(abs(shown.width).rounded()), height: Int(abs(shown.height).rounded())))
-            .map(AttachmentGeometry.pixels) ?? .none
+        let geometry = Self.geometry(width: abs(shown.width), height: abs(shown.height))
         return .video(SniffedAudioVisual(type: SniffedType(uniformType: identifier ?? .movie), geometry: geometry, duration: duration))
+    }
+}
+
+extension MediaSniffer {
+    /// The integer geometry of a displayed size, or `.none` when a side is not a finite whole number of
+    /// pixels within `PixelSize.sideRange` (a track may report anything).
+    static func geometry(width: Double, height: Double) -> AttachmentGeometry {
+        guard let width = Int(exactly: width.rounded()), let height = Int(exactly: height.rounded()),
+            let size = try? PixelSize(width: width, height: height)
+        else {
+            return .none
+        }
+        return .pixels(size)
     }
 }
 

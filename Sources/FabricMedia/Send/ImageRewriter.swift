@@ -87,7 +87,9 @@ package enum ImageRewriter {
         let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
         let shown = (5...8).contains(orientation) ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
         let scale = min(thumbnailBox.width / max(shown.width, 1), thumbnailBox.height / max(shown.height, 1), 1)
-        let longest = max(Int((max(shown.width, shown.height) * scale).rounded()), 1)
+        guard let longest = Int(exactly: (max(shown.width, shown.height) * scale).rounded()).map({ max($0, 1) }) else {
+            return .unavailable(.renderingFailed)
+        }
         let options: [CFString: Any] = [
             kCGImageSourceThumbnailMaxPixelSize: longest,
             kCGImageSourceCreateThumbnailFromImageAlways: true,
