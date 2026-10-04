@@ -10,6 +10,8 @@ extension RequestCoordinator {
         switch scope {
         case .anonymous(let homeserver):
             return homeserver
+        case .provisional(let credential):
+            return credential.homeserver
         case .account(let account):
             switch await configuration.accounts.homeserver(of: account) {
             case .found(let homeserver): return homeserver
@@ -21,9 +23,20 @@ extension RequestCoordinator {
     /// The credential `request` carries now. A required token that is unavailable (Keychain locked, sealing
     /// key unreadable) makes the request wait for the next credential change, never fail into a sign-in
     /// prompt (C56, C99); an account that cannot sign requests fails with `.authentication(.notSignedIn)`.
+    /// A provisional token is attached as given and reported as no generation, so its rejection classifies as
+    /// `rejected` for the caller and never starts a credential recovery (backbone 10.5 change record of W4.3).
     func authorization(for request: PreparedRequest) async throws(NetworkFailure) -> GrantedAuthorization {
-        guard case .account(let account) = request.scope else {
+        let account: AccountKey
+        switch request.scope {
+        case .anonymous:
             return GrantedAuthorization(header: .none, used: .none)
+        case .provisional(let credential):
+            switch request.auth {
+            case .none: return GrantedAuthorization(header: .none, used: .none)
+            case .optionalToken, .accessToken: return GrantedAuthorization(header: .bearer(credential.token), used: .none)
+            }
+        case .account(let key):
+            account = key
         }
         switch request.auth {
         case .none:

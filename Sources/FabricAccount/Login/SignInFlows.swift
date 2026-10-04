@@ -1,0 +1,65 @@
+package import FabricAPI
+package import FabricCore
+
+/// The sign-in executor of the app (EI 1.9, ES 1.4.3, ES 5.2): discovery, password and login-token sign-in,
+/// legacy SSO, OAuth 2.0 with the authorisation-code and device grants, legacy registration and login-token
+/// generation through the UIA engine, and the same-device re-authentication of a soft-logged-out account.
+///
+/// EI's component map calls it `LoginFlows`; FabricAPI already names the `GET /login` wire model `LoginFlows`,
+/// which this module imports, so the executor is `SignInFlows`. It runs only in the app, before a store
+/// exists (backbone 4.1's exception): every request goes through the one `RequestSender` (Law 13) with
+/// `.anonymous` scope, or `.provisional` for a token no store holds yet, and fails at once when offline so the
+/// sheet never hangs. Every answer's `Date` header feeds the homeserver-clock estimate, so the new tokens'
+/// schedule is on the server's clock and the Mac's clock is never consulted (auth report A6).
+///
+/// ```swift
+/// let flows = SignInFlows(sender: coordinator, authenticator: browser, channel: .release, estimate: estimate, time: .system)
+/// guard case .ready(let profile) = await flows.discover(.serverName(name)) else { return }
+/// let session = try await flows.signIn(user: .user("alice"), password: password, on: profile.baseURL)
+/// ```
+package actor SignInFlows {
+    /// The coordinator.
+    let sender: any RequestSender
+    /// The browser sheet.
+    let authenticator: any WebAuthenticator
+    /// The build channel, whose bundle identifier is the callback scheme.
+    let channel: Channel
+    /// This process's estimate of the homeserver clock.
+    let estimate: ServerClockEstimate
+    /// The continuous clock the device grant polls on.
+    let clock: ElapsedClock
+    /// Fabric's client ID at each authorisation server, by issuer, so one sign-in registers once.
+    var clientIds: [String: String] = [:]
+
+    /// An executor over `sender` that opens `authenticator` for browser stages.
+    package init(
+        sender: any RequestSender, authenticator: any WebAuthenticator, channel: Channel, estimate: ServerClockEstimate,
+        time: TimeSource
+    ) {
+        self.sender = sender
+        self.authenticator = authenticator
+        self.channel = channel
+        self.estimate = estimate
+        clock = ElapsedClock(time.continuous)
+    }
+
+    /// Options of a sign-in request: a user waits, and an offline Mac fails at once instead of hanging the sheet.
+    func options() -> SendOptions {
+        SendOptions(priority: .userInitiated, whenOffline: .failImmediately, trace: .random())
+    }
+
+    /// Options of a sign-in read.
+    func readOptions() -> ReadOptions {
+        ReadOptions(base: options())
+    }
+
+    /// The issue instant of tokens in `received`: its `Date` header, which also feeds the estimate, or the
+    /// estimate itself when the answer carried none (EI 1.10 step 3).
+    func issueInstant<Value>(of received: Received<Value>) -> Knowledge<ServerInstant> {
+        estimate.observe(received.serverDate)
+        switch received.serverDate {
+        case .known: return received.serverDate
+        case .confirmedAbsent, .unknown, .unavailable: return estimate.now
+        }
+    }
+}

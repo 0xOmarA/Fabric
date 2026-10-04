@@ -6,6 +6,36 @@ package enum RequestScope: Sendable, Hashable {
     case account(AccountKey)
     /// Before an account exists: discovery, login, registration, OAuth registration and token exchange.
     case anonymous(HomeserverURL)
+    /// A token that no stored credential generation holds: the `whoami` that names the user of an OAuth
+    /// sign-in before its store exists, the continuity check of a soft-logout re-authentication before its
+    /// tokens are stored, and the refresher's `whoami` confirmation of a definitive refresh answer (EI 1.9 to
+    /// 1.11). The token is attached as it is, and its rejection is returned to the caller as a `rejected`
+    /// failure without ever reaching `CredentialSource`, so the refresher's own confirmation cannot ask the
+    /// refresher to refresh again. Added by W4.3 as a change record (backbone 10.5): the frozen enum had no way
+    /// to send a token that the credential store does not hold.
+    case provisional(ProvisionalCredential)
+}
+
+/// A homeserver and a token used outside the credential store (`RequestScope.provisional`).
+///
+/// Equality compares the homeserver and the token; the hash covers only the homeserver, so equal values hash
+/// equally without the token ever choosing a hash bucket.
+package struct ProvisionalCredential: Sendable, Hashable {
+    /// The homeserver the token belongs to.
+    package let homeserver: HomeserverURL
+    /// The token attached to the request.
+    package let token: AccessToken
+
+    /// The token `token` at `homeserver`.
+    package init(homeserver: HomeserverURL, token: AccessToken) {
+        self.homeserver = homeserver
+        self.token = token
+    }
+
+    /// Hashes the homeserver only.
+    package func hash(into hasher: inout Hasher) {
+        hasher.combine(homeserver)
+    }
 }
 
 /// Ordering inside a rate class.

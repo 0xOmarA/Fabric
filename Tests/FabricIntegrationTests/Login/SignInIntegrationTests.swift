@@ -1,0 +1,305 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricJSON
+import FabricNet
+import FabricTestDoubles
+import FabricTestHarness
+import Foundation
+import Synchronization
+import Testing
+
+/// Discovery and OAuth sign-in against tuwunel (EI 1.9, ES 1.4.3; auth report A6, A9). L1: tuwunel's discovery
+/// documents and native OIDC server answer, its native login pages are driven by the headless browser, and
+/// every request of Fabric goes through the fault proxy.
+@Suite(.timeLimit(.minutes(3)))
+struct SignInIntegrationTests {
+    /// The local clock is never consulted: with the server's `Date` two hours ahead of the Mac, the new
+    /// tokens work and their schedule sits on the server's clock (half the 7-day lifetime after the shifted
+    /// `Date`). A callback of an earlier attempt that arrives again is ignored: no second code exchange, and the
+    /// new attempt exchanges only its own code, so two sign-ins make exactly two exchanges and two devices.
+    @Test func oauthLoginWithClockSkewAndDuplicateCallback() async throws {
+        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w43-oauth", listening: .reserved, oauth: .native)) { env in
+            // Arrange
+            try await env.proxy.setProfiles([.skewedAge(age: .zero, timestamp: .zero, date: .seconds(7_200))])
+            let metadata = try await env.oauthMetadata()
+            let first = try await env.flows.signInWithOAuth(metadata: metadata, on: env.homeserver)
+            let earlierCallback = try #require(await env.browser.produced.first)
+            await env.browser.queue(earlierCallback)
+            let mark = try await env.proxy.log().count
+
+            // Act
+            let second = try await env.flows.signInWithOAuth(metadata: metadata, on: env.homeserver)
+            let localNow = Date.now.timeIntervalSince1970
+            let exchanges = try await env.proxy.log(since: mark).filter { $0.method == "POST" && $0.path.hasPrefix("/_tuwunel/oidc/token") }
+            let firstOwner = try await env.rawWhoami(first.tokens.access)
+            let secondOwner = try await env.rawWhoami(second.tokens.access)
+
+            // Assert
+            #expect(exchanges.count == 1)
+            #expect(exchanges.allSatisfy { $0.status == 200 })
+            #expect(await env.browser.presented.count == 3)
+            #expect(await env.browser.produced.count == 2)
+            #expect(first.deviceId != second.deviceId)
+            #expect(firstOwner == DeviceOwner(user: env.alice.userID.rawValue, device: first.deviceId.rawValue))
+            #expect(secondOwner == DeviceOwner(user: env.alice.userID.rawValue, device: second.deviceId.rawValue))
+            #expect(second.userId == env.alice.userID)
+            guard case .known(let issued) = second.tokens.issuedAt,
+                case .scheduled(let schedule) = TokenSchedule(lifetime: second.tokens.lifetime, issuedAt: second.tokens.issuedAt)
+            else {
+                Issue.record("the second session has no schedule: \(second.tokens)")
+                return
+            }
+            let skew = Double(issued.milliseconds) / 1_000 - localNow
+            #expect(skew > 7_100 && skew < 7_300)
+            #expect(issued.duration(to: schedule.dueAt) == .seconds(302_400))
+            #expect(issued.duration(to: schedule.expiresAt) == .seconds(604_800))
+        }
+    }
+
+    /// Discovery from a server name follows `.well-known` to the base URL it names when the server publishes
+    /// one, falls back to `https://<server>` when it answers 404, survives a `/versions` that takes 3 s, and
+    /// ends `.failed(.cancelled)` when the user cancels while `/versions` never answers. Only the server and the
+    /// base URL it declares are contacted.
+    @Test func discoveryWithAndWithoutWellKnownAndSlowVersions() async throws {
+        // Arrange
+        let name = try ServerName("fabric.test")
+        let published = InstanceVariant(suite: "w43-discovery-wk", listening: .reserved, oauth: .native)
+        let unpublished = InstanceVariant(suite: "w43-discovery-plain")
+
+        // Act
+        let followed = try await LoginEnvironment.with(variant: published) { env in
+            DiscoveryRun(
+                outcome: await env.flows.discover(.serverName(name)), paths: try await env.proxy.log().map(\.path),
+                server: try HomeserverURL(validating: env.instance.baseURL.absoluteString))
+        }
+        let fallback = try await LoginEnvironment.with(variant: unpublished) { env in
+            _ = try await env.proxy.addRule(.exactPath("/_matrix/client/versions"), .delay(.seconds(3), at: .firstByte), times: 1)
+            let slow = await env.flows.discover(.serverName(name))
+            let wellKnownStatuses = try await env.proxy.log().filter { $0.path == "/.well-known/matrix/client" }.map(\.status)
+            _ = try await env.proxy.addRule(.exactPath("/_matrix/client/versions"), .blackHole, times: 1)
+            let cancelled = await withTaskGroup(of: DiscoveryOutcome?.self) { group -> DiscoveryOutcome? in
+                group.addTask { await env.flows.discover(.serverName(name)) }
+                _ = try? await eventually("the proxy holds the black-holed /versions") { try await env.proxy.pending().blackHoles == 1 }
+                group.cancelAll()
+                return await group.next() ?? nil
+            }
+            return FallbackRun(slow: slow, cancelled: cancelled, wellKnownStatuses: wellKnownStatuses)
+        }
+
+        // Assert
+        guard case .ready(let followedProfile) = followed.outcome, case .oauth = followedProfile.auth else {
+            Issue.record("expected an OAuth profile, got \(followed.outcome)")
+            return
+        }
+        #expect(followedProfile.baseURL == followed.server)
+        #expect(followed.paths.first == "/.well-known/matrix/client")
+        #expect(followed.paths.contains("/_matrix/client/versions"))
+        guard case .ready(let fallbackProfile) = fallback.slow, case .legacy(let flows) = fallbackProfile.auth else {
+            Issue.record("expected a legacy profile, got \(fallback.slow)")
+            return
+        }
+        #expect(fallbackProfile.baseURL == (try HomeserverURL(validating: "https://fabric.test")))
+        #expect(flows.flows.contains { $0.type == .password })
+        #expect(fallback.cancelled == .failed(.cancelled))
+        #expect(fallback.wellKnownStatuses.count == 1)
+        #expect(fallback.wellKnownStatuses.allSatisfy { $0 == 404 })
+    }
+}
+
+extension SignInIntegrationTests {
+    /// A password sign-in on tuwunel gets a fresh device with no refresh token and no lifetime (tuwunel limits
+    /// the lifetime of refresh-capable sessions only, T3), so its token cannot be lost to a refresh (R1-P12).
+    @Test func passwordSignInGetsAFreshDeviceWithoutRefreshToken() async throws {
+        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w43-password")) { env in
+            // Arrange
+            let localpart = String(env.alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
+
+            // Act
+            let session = try await env.flows.signIn(user: .user(localpart), password: Passphrase(env.alice.password), on: env.homeserver)
+            let owner = try await env.rawWhoami(session.tokens.access)
+
+            // Assert
+            #expect(session.userId == env.alice.userID)
+            #expect(session.deviceId != env.alice.deviceID)
+            #expect(session.api == .legacy)
+            #expect(session.tokens.refresh == .notIssued)
+            #expect(session.tokens.lifetime == .unstated)
+            #expect(owner == DeviceOwner(user: env.alice.userID.rawValue, device: session.deviceId.rawValue))
+        }
+    }
+
+    /// Legacy registration runs tuwunel's UIA through the engine: a wrong registration token is asked for again
+    /// with the server's rejection attached, the right one completes the flow, and the new account signs in
+    /// without a refresh token.
+    @Test func registrationReasksAWrongTokenThenSignsIn() async throws {
+        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w43-register")) { env in
+            // Arrange
+            let configuration = try String(contentsOf: env.instance.directory.appending(path: "tuwunel.toml"), encoding: .utf8)
+            let token = try #require(configuration.firstMatch(of: /registration_token = "([^"]+)"/)).output.1
+            let responder = ScriptedUIAResponder(answers: [.registrationToken("not-the-token"), .registrationToken(String(token))])
+
+            // Act
+            let session = try await env.flows.register(
+                username: "carol\(UUID().uuidString.prefix(8).lowercased())", password: Passphrase("carol-secret"), on: env.homeserver,
+                responder: responder)
+            let owner = try await env.rawWhoami(session.tokens.access)
+
+            // Assert
+            let asked = responder.asked
+            #expect(asked.count == 2)
+            #expect(asked.allSatisfy { $0.step == .collectRegistrationToken })
+            #expect(asked.first?.previousAttempt == StageError.none)
+            #expect(asked.last?.previousAttempt != StageError.none)
+            #expect(session.tokens.refresh == .notIssued)
+            #expect(owner == DeviceOwner(user: session.userId.rawValue, device: session.deviceId.rawValue))
+        }
+    }
+}
+
+/// A UIA responder that answers from a list and records what it was asked.
+final class ScriptedUIAResponder: UIAResponder {
+    /// The answers left and the requests seen.
+    private let state: Mutex<ScriptedUIAState>
+
+    /// A responder answering `answers` in order, then `.cancel`.
+    init(answers: [UIAAnswer]) {
+        state = Mutex(ScriptedUIAState(answers: answers))
+    }
+
+    /// The requests seen.
+    var asked: [UIAStageRequest] {
+        state.withLock { $0.asked }
+    }
+
+    /// Records `request` and gives the next answer.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        state.withLock { state in
+            state.asked.append(request)
+            return state.answers.isEmpty ? .cancel : state.answers.removeFirst()
+        }
+    }
+}
+
+/// What a scripted responder holds.
+private struct ScriptedUIAState {
+    /// The answers left.
+    var answers: [UIAAnswer]
+    /// The requests seen.
+    var asked: [UIAStageRequest] = []
+}
+
+/// What discovery against a server publishing `.well-known` gave.
+private struct DiscoveryRun: Sendable {
+    /// The outcome.
+    let outcome: DiscoveryOutcome
+    /// The paths the proxy saw, in order.
+    let paths: [String]
+    /// The server's own base URL, which `.well-known` names.
+    let server: HomeserverURL
+}
+
+/// What discovery against a server without `.well-known` gave.
+private struct FallbackRun: Sendable {
+    /// The outcome with a 3 s `/versions`.
+    let slow: DiscoveryOutcome
+    /// The outcome of a discovery cancelled while `/versions` never answered.
+    let cancelled: DiscoveryOutcome?
+    /// The statuses of every `.well-known` request.
+    let wellKnownStatuses: [Int?]
+}
+
+/// A user on a device, as `whoami` names them.
+struct DeviceOwner: Sendable, Equatable {
+    /// The user ID.
+    let user: String
+    /// The device ID.
+    let device: String?
+}
+
+/// A tuwunel instance behind the fault proxy, a registered user, and the sign-in executor over the real
+/// coordinator whose every request (OAuth endpoints and `https://fabric.test` included) is routed through the
+/// proxy.
+struct LoginEnvironment: Sendable {
+    /// The server.
+    let instance: TuwunelInstance
+    /// The proxy.
+    let proxy: FaultProxy
+    /// The user.
+    let alice: TestAccount
+    /// The homeserver as Fabric knows it: the proxy.
+    let homeserver: HomeserverURL
+    /// The coordinator.
+    let coordinator: RequestCoordinator
+    /// The browser.
+    let browser: TestBrowser
+    /// The executor under test.
+    let flows: SignInFlows
+
+    /// Runs `body` against a fresh environment of `variant`.
+    static func with<Result: Sendable>(
+        variant: InstanceVariant, body: @Sendable (LoginEnvironment) async throws -> Result
+    ) async throws -> Result {
+        let instance = try await TuwunelInstance.start(variant)
+        let outcome: Swift.Result<Result, any Error>
+        do {
+            let proxy = try await FaultProxy.start(upstream: instance.baseURL)
+            do {
+                let env = try await make(instance: instance, proxy: proxy)
+                outcome = .success(try await body(env))
+            } catch {
+                outcome = .failure(error)
+            }
+            await proxy.stop()
+        } catch {
+            outcome = .failure(error)
+        }
+        switch outcome {
+        case .success: await instance.stop()
+        case .failure: await instance.stop(retaining: .keep)
+        }
+        return try outcome.get()
+    }
+
+    /// The authorisation server metadata discovery finds at the proxy.
+    func oauthMetadata() async throws -> AuthServerMetadata {
+        guard case .ready(let profile) = await flows.discover(.url(homeserver)), case .oauth(let metadata, _) = profile.auth else {
+            throw LoginEnvironmentError.noOAuth
+        }
+        return metadata
+    }
+
+    /// Who `token` belongs to, asked of the server directly.
+    func rawWhoami(_ token: AccessToken) async throws -> DeviceOwner {
+        let response = try await HarnessHTTP(baseURL: instance.baseURL).send(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), bearer: token.revealForAuthorizationHeader()
+        ).requiring(status: 200..<300, path: "whoami")
+        let root = try response.document().root
+        return DeviceOwner(user: try root.decode(String.self, at: "user_id"), device: try? root.decode(String.self, at: "device_id"))
+    }
+
+    /// The environment around a started server and proxy.
+    private static func make(instance: TuwunelInstance, proxy: FaultProxy) async throws -> LoginEnvironment {
+        let alice = try await instance.registerUser(prefix: "alice")
+        let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
+        let account = try AccountKey("b43b43b43b43b43b43b43b43b43b43b4")
+        let coordinator = RequestCoordinator(
+            configuration: CoordinatorConfiguration(
+                accounts: SingleAccount(account: account, homeserver: homeserver),
+                credentials: StaticToken(token: AccessToken("unused")),
+                transport: RoutingTransport(routes: [instance.baseURL: proxy.url, try #require(URL(string: "https://fabric.test")): proxy.url]),
+                time: TestTimeSource().timeSource, spill: .memoryOnly))
+        let localpart = String(alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
+        let browser = await TestBrowser(username: localpart, password: alice.password)
+        let flows = SignInFlows(
+            sender: coordinator, authenticator: browser, channel: .release, estimate: ServerClockEstimate(time: .system), time: .system)
+        return LoginEnvironment(
+            instance: instance, proxy: proxy, alice: alice, homeserver: homeserver, coordinator: coordinator, browser: browser, flows: flows)
+    }
+}
+
+/// A login environment that did not reach its starting state.
+enum LoginEnvironmentError: Error {
+    /// Discovery found no OAuth server.
+    case noOAuth
+}

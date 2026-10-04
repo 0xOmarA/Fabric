@@ -1,0 +1,78 @@
+package import FabricAPI
+internal import FabricCore
+
+/// Discovery (EI 1.9, ES 1.4.3): runs FabricAPI's pure `DiscoveryMachine` against the coordinator.
+extension SignInFlows {
+    /// Resolves what the user typed to a homeserver profile, or to the specific problem (A9).
+    ///
+    /// `.well-known` absence is not an error; `/versions` follows; `/auth_metadata` and `/login` are probed in
+    /// parallel. Every request uses `TimeoutProfile.discovery` (30 s) through the coordinator and fails at once
+    /// offline; cancelling the calling task ends discovery with `.failed(.cancelled)`. Only the hosts the
+    /// machine names (the user's server and the base URL it declares) are contacted.
+    package func discover(_ input: DiscoveryInput) async -> DiscoveryOutcome {
+        var machine = DiscoveryMachine(input: input)
+        let first = machine.start()
+        return await follow(first, machine: &machine)
+    }
+
+    /// Makes the requests `step` names, in parallel, feeding each answer to `machine` as it arrives.
+    private func follow(_ step: DiscoveryStep, machine: inout DiscoveryMachine) async -> DiscoveryOutcome {
+        switch step {
+        case .finished(let outcome):
+            return outcome
+        case .waiting:
+            let cancelled = machine.cancel()
+            return await follow(cancelled, machine: &machine)
+        case .send(let requests):
+            let next = await withTaskGroup(of: DiscoveryAnswer.self) { group -> DiscoveryStep in
+                for request in requests {
+                    group.addTask { await self.answer(request) }
+                }
+                var latest = DiscoveryStep.waiting
+                for await answer in group {
+                    switch latest {
+                    case .finished: continue
+                    case .send, .waiting: latest = machine.receive(answer.request, answer.result)
+                    }
+                }
+                return latest
+            }
+            return await follow(next, machine: &machine)
+        }
+    }
+
+    /// Sends one discovery request and decodes its answer for the machine.
+    private func answer(_ request: DiscoveryRequest) async -> DiscoveryAnswer {
+        let result: Result<DiscoveryResponse, NetworkFailure>
+        do throws(NetworkFailure) {
+            switch request {
+            case .wellKnown(let base):
+                result = .success(.wellKnown(try await read(GetWellknown(), at: base)))
+            case .versions(let base):
+                result = .success(.versions(try await read(GetVersions(), at: base)))
+            case .authMetadata(let base):
+                result = .success(.authMetadata(try await read(GetAuthMetadata(), at: base)))
+            case .loginFlows(let base):
+                result = .success(.loginFlows(try await read(GetLoginFlows(), at: base)))
+            }
+        } catch {
+            result = .failure(error)
+        }
+        return DiscoveryAnswer(request: request, result: result)
+    }
+
+    /// Reads `endpoint` anonymously from `base`, feeding the answer's `Date` to the clock estimate.
+    private func read<E: ReadEndpoint>(_ endpoint: E, at base: HomeserverURL) async throws(NetworkFailure) -> E.Response {
+        let received = try await sender.read(endpoint, scope: .anonymous(base), options: readOptions())
+        estimate.observe(received.serverDate)
+        return received.value
+    }
+}
+
+/// One discovery request with its answer.
+private struct DiscoveryAnswer: Sendable {
+    /// The request.
+    let request: DiscoveryRequest
+    /// The decoded answer or the classified failure.
+    let result: Result<DiscoveryResponse, NetworkFailure>
+}
