@@ -14,15 +14,17 @@ struct PowerLevelRule: DocumentRule {
     let creators: ElevatedCreators
 
     /// The level the patch sets is the level the document states (integers, integer strings and the
-    /// spec's defaults read leniently).
+    /// spec's defaults read leniently); a level for an elevated creator never is, so it fails the precondition
+    /// even where the default happens to equal it.
     func isApplied(in document: LatestDocument) -> Bool {
         guard case .present(let object) = document else {
             return false
         }
         switch patch {
         case .setUser(let user, let level):
-            return Self.level(in: object, map: "users", key: JSONKey(user.rawValue), fallback: Self.level(of: object["users_default"]) ?? 0)
-                == level.value
+            return !creators.contains(user)
+                && Self.level(in: object, map: "users", key: JSONKey(user.rawValue), fallback: Self.level(of: object["users_default"]) ?? 0)
+                    == level.value
         case .setEvent(let type, let level):
             return Self.level(in: object, map: "events", key: JSONKey(type.rawValue), fallback: nil) == level.value
         case .setDefault(let field, let level):
