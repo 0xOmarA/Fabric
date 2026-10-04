@@ -125,8 +125,40 @@ package enum BodyDestination: Sendable, Hashable {
     /// In memory up to `threshold` bytes, then in `partial`, renamed to `complete` when the body ends
     /// (`staging/spill/`, backbone 2.1).
     case spill(SpillPlan)
-    /// A 2xx body is written to the file (downloads); other bodies stay in memory for classification.
-    case file(URL)
+    /// A 2xx body is written to the plan's file (downloads); other bodies stay in memory for classification.
+    case file(FileBodyPlan)
+}
+
+/// How a download's body is written to its file, so an interrupted download can continue (ES 1.3.8, Law 13).
+///
+/// The bytes written stay in the file when the exchange fails or is cancelled: the coordinator, which reads
+/// the head the collector recorded, decides whether they are worth keeping. A `206` continues the file only
+/// when its `Content-Range` starts exactly where the file ends; any other `206` is not written at all, so a
+/// server that answers another range can never splice wrong bytes into the file. Any other 2xx replaces
+/// the file's content from its first byte.
+package struct FileBodyPlan: Sendable, Hashable {
+    /// The file the body is written to.
+    package let url: URL
+    /// Which body the request asked for.
+    package let start: BodyStart
+    /// Receives the response head, so its validators are known even when the body fails.
+    package let head: ResponseHeadRecord
+
+    /// A plan writing to `url` for a request that asked for `start`, recording the head in `head`.
+    package init(url: URL, start: BodyStart, head: ResponseHeadRecord) {
+        self.url = url
+        self.start = start
+        self.head = head
+    }
+}
+
+/// Which part of the representation a download request asked for.
+package enum BodyStart: Sendable, Hashable {
+    /// The whole body, written from the file's first byte.
+    case wholeBody
+    /// The bytes from this offset on (`Range: bytes=<offset>-`), appended to the first `offset` bytes of the
+    /// file.
+    case continuing(fromOffset: Int64)
 }
 
 /// Where a large body spills.

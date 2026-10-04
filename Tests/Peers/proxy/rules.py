@@ -19,12 +19,18 @@ Faults (``kind`` plus its parameters):
     hold               name, until = null (release command) | {"path", "token", "status", "interval_seconds"}
     rewrite            rules (see jsonrewrite.py)
     truncate           at_byte
+    drop_after_bytes   bytes: sends this many body bytes (of the ranged body when serve_ranges applies), then
+                       closes the connection, so the client holds a partial download
+    serve_ranges       answers ``Range`` requests from the upstream body (tuwunel serves no ranges): see
+                       ranges.py for the parameters
 
 Every matching rule applies, in the order the rules were added. ``times`` limits how many requests a rule
 affects (omitted: unlimited).
 """
 
 import re
+
+from ranges import VALIDATORS
 
 KINDS = {
     "delay": {"milliseconds"},
@@ -36,6 +42,8 @@ KINDS = {
     "hold": set(),
     "rewrite": {"rules"},
     "truncate": {"at_byte"},
+    "drop_after_bytes": {"bytes"},
+    "serve_ranges": set(),
 }
 
 
@@ -59,6 +67,8 @@ class RuleSet:
             raise RuleError(f"fault {kind} needs {', '.join(sorted(missing))}")
         if fault.get("at", "request") not in ("request", "first_byte", "body"):
             raise RuleError(f"unknown delay position {fault['at']!r}")
+        if kind == "serve_ranges" and fault.get("validator", "etag") not in VALIDATORS:
+            raise RuleError(f"unknown validator {fault['validator']!r}; known: {', '.join(VALIDATORS)}")
         if "path" in match:
             try:
                 re.compile(match["path"])

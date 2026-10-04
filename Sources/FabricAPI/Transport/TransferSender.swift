@@ -5,7 +5,12 @@ package import Foundation
 package protocol TransferSender: Sendable {
     /// Streams a staged file to a created media ID; the caller is an intent step (backbone 4.5).
     func upload(_ request: UploadRequest, progress: TransferID) async throws(NetworkFailure) -> UploadReceipt
-    /// Downloads into a file owned by the caller; resumes with HTTP Range when the server allows it.
+    /// Downloads into a file owned by the caller, installed atomically when complete. An interrupted download
+    /// leaves its bytes beside the destination when the server offered `Accept-Ranges: bytes` with a strong
+    /// `ETag` or a `Last-Modified` date; the next call into the same destination asks only for the rest with
+    /// `Range` and `If-Range`, checks `Content-Range`, and starts over from the first byte when the server
+    /// ignores the range or the representation changed (CR-W3-2, closed by W4.4). Two calls must never
+    /// download into one destination at the same time.
     func download(_ request: DownloadRequest, into target: DownloadTarget, progress: TransferID)
         async throws(NetworkFailure) -> DownloadReceipt
 }
