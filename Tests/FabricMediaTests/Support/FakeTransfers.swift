@@ -1,0 +1,162 @@
+import FabricAPI
+import FabricCore
+import Foundation
+import Synchronization
+
+/// A `TransferSender` that answers downloads from a script, so the media repository's state machine can be
+/// driven without a server: bytes written to the destination, a classified failure, or an answer held until
+/// the download is cancelled.
+final class FakeTransfers: TransferSender, Sendable {
+    /// Scripts, requests and waiters.
+    private let state = Mutex(FakeTransfersState())
+
+    /// An empty script: every download fails with a 404.
+    init() {}
+
+    /// Answers every download of `path` (the encoded request path) with `answer`.
+    func answer(_ path: String, with answer: FakeAnswer) {
+        state.withLock { $0.answers[path] = answer }
+    }
+
+    /// The request paths seen so far, query included, in order.
+    var requests: [String] {
+        state.withLock { $0.requests }
+    }
+
+    /// The downloads cancelled so far.
+    var cancellations: Int {
+        state.withLock { $0.cancellations }
+    }
+
+    /// Returns once at least `count` downloads arrived.
+    func waitForRequests(_ count: Int) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let ready = state.withLock { state -> Bool in
+                guard state.requests.count < count else {
+                    return true
+                }
+                state.waiters.append(RequestWaiter(count: count, continuation: continuation))
+                return false
+            }
+            if ready {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Uploads are not part of these tests.
+    func upload(_ request: UploadRequest, progress: TransferID) async throws(NetworkFailure) -> UploadReceipt {
+        throw .localFault(.unclassifiedTransportOutcome)
+    }
+
+    /// Answers a download from the script.
+    func download(_ request: DownloadRequest, into target: DownloadTarget, progress: TransferID) async throws(NetworkFailure)
+        -> DownloadReceipt
+    {
+        let query = request.download.query.map(\.encoded).joined(separator: "&")
+        let path = request.download.path.encoded + (query.isEmpty ? "" : "?" + query)
+        let (answer, woken) = state.withLock { state -> (FakeAnswer, [RequestWaiter]) in
+            state.requests.append(path)
+            let woken = state.waiters.filter { $0.count <= state.requests.count }
+            state.waiters.removeAll { $0.count <= state.requests.count }
+            let pathOnly = request.download.path.encoded
+            return (state.answers[path] ?? state.answers[pathOnly] ?? .failure(.rejected(.notFound, status: 404)), woken)
+        }
+        woken.forEach { $0.continuation.resume() }
+        switch answer {
+        case .bytes(let data):
+            do {
+                try data.write(to: target.destination, options: .atomic)
+            } catch {
+                throw .localFault(.unclassifiedTransportOutcome)
+            }
+            return DownloadReceipt(
+                file: target.destination, byteCount: UInt64(data.count), contentType: nil, serverDate: .unknown(.notReportedByServer))
+        case .failure(let failure):
+            throw failure
+        case .hold:
+            let hold = HeldDownload()
+            await withTaskCancellationHandler {
+                await hold.wait()
+            } onCancel: {
+                hold.cancel()
+            }
+            state.withLock { $0.cancellations += 1 }
+            throw .cancelled
+        }
+    }
+}
+
+/// How a scripted download answers.
+enum FakeAnswer: Sendable {
+    /// These bytes.
+    case bytes(Data)
+    /// This failure.
+    case failure(NetworkFailure)
+    /// Nothing until the download is cancelled.
+    case hold
+}
+
+/// The state of a fake.
+private struct FakeTransfersState {
+    /// Answers by path.
+    var answers: [String: FakeAnswer] = [:]
+    /// Requests seen.
+    var requests: [String] = []
+    /// Downloads cancelled.
+    var cancellations = 0
+    /// Waiters for a request count.
+    var waiters: [RequestWaiter] = []
+}
+
+/// One download held until its task is cancelled.
+private final class HeldDownload: Sendable {
+    /// The parked continuation, or whether cancellation came first.
+    private let state = Mutex(HoldState.open)
+
+    /// Parks until `cancel()`.
+    func wait() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let cancelled = state.withLock { state -> Bool in
+                guard case .open = state else {
+                    return true
+                }
+                state = .parked(continuation)
+                return false
+            }
+            if cancelled {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Ends the wait.
+    func cancel() {
+        let parked = state.withLock { state -> CheckedContinuation<Void, Never>? in
+            defer { state = .cancelled }
+            guard case .parked(let continuation) = state else {
+                return nil
+            }
+            return continuation
+        }
+        parked?.resume()
+    }
+}
+
+/// The state of a held download.
+private enum HoldState {
+    /// Neither parked nor cancelled.
+    case open
+    /// Parked.
+    case parked(CheckedContinuation<Void, Never>)
+    /// Cancelled.
+    case cancelled
+}
+
+/// A waiter for a request count.
+private struct RequestWaiter {
+    /// The count it waits for.
+    let count: Int
+    /// Resumed when reached.
+    let continuation: CheckedContinuation<Void, Never>
+}

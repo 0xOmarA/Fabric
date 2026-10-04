@@ -1,0 +1,142 @@
+import CryptoKit
+import FabricAPI
+import FabricCore
+import FabricCrypto
+import FabricMedia
+import FabricProtocol
+import Foundation
+import Testing
+
+/// Preparing a send (ES 1.5.7): ciphertext-only staging under random names (R2-NOTIFICATIONS-17), GPS-free
+/// images, byte-exact animations, thumbnails and the upload limit.
+struct MediaPreparerTests {
+    /// Unit part of R2-NOTIFICATIONS-17: a file and an image carrying a marker are staged only as ciphertext.
+    /// `staging/` then holds exactly the staged files, each named by 32 random hexadecimal digits that differ
+    /// between two preparations of the same file and are not the content's hash; no staged byte sequence
+    /// contains the marker; the temporary plaintext area is empty; and the plan's key opens the ciphertext to
+    /// exactly the plaintext (the GPS-free image keeps its comment).
+    @Test func preparedMediaIsStagedAsCiphertextWithRandomName() async throws {
+        // Arrange
+        let scratch = try Scratch()
+        let marker = "FABRIC-PLAINTEXT-MARKER-7f3a"
+        let document = scratch.url.appending(path: "notes.txt")
+        try Data(String(repeating: marker + "\n", count: 500).utf8).write(to: document)
+        let photo = scratch.url.appending(path: "photo.jpg")
+        try ImageFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12), comment: marker).write(to: photo)
+        let staging = scratch.url.appending(path: "accounts/k/staging")
+        let area = TemporaryPlaintextArea(root: scratch.url.appending(path: "tmp"), processID: 9)
+        let preparer = MediaPreparer(staging: staging, temporary: area, mediaConfig: .unknown(.notYetLoaded))
+
+        // Act
+        let first = try await preparer.prepare(document, name: "notes.txt")
+        let second = try await preparer.prepare(document, name: "notes.txt")
+        let image = try await preparer.prepare(photo, name: "photo.jpg")
+        let names = try FileManager.default.contentsOfDirectory(atPath: staging.path(percentEncoded: false)).sorted()
+        let staged = try names.map { try Data(contentsOf: staging.appending(path: $0)) }
+        let opened = try decrypt(first.content)
+        let openedImage = try decrypt(image.content)
+
+        // Assert
+        guard case .staged(let thumbnail, _) = image.thumbnail else {
+            Issue.record("expected a staged thumbnail, got \(image.thumbnail)")
+            return
+        }
+        let planned = [first.content, second.content, image.content, thumbnail].map { $0.file.url.lastPathComponent }
+        #expect(names == planned.sorted())
+        #expect(names.allSatisfy { $0.count == 32 && $0.allSatisfy { "0123456789abcdef".contains($0) } })
+        #expect(first.content.file.url.lastPathComponent != second.content.file.url.lastPathComponent)
+        let contentHashes = try [Data(contentsOf: document)] + staged
+        #expect(contentHashes.allSatisfy { data in names.allSatisfy { !SHA256.hash(data: data).description.contains($0) } })
+        #expect(staged.allSatisfy { $0.range(of: Data(marker.utf8)) == nil })
+        #expect(opened == (try Data(contentsOf: document)))
+        #expect(openedImage.range(of: Data(marker.utf8)) != nil)
+        #expect(ImageFixtures.location(in: openedImage) == .none)
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? [] == [])
+        #expect(first.kind == .file)
+        #expect(first.mimeType.essence == "text/plain")
+        #expect(first.name == SafeFileName(untrusted: "notes.txt", sniffedExtension: .unknown))
+    }
+
+    /// A still photo is an image with its post-orientation size, a JPEG thumbnail within 800 × 600 that has its
+    /// own key, and an exact plaintext size.
+    @Test func stillPhotoGetsOrientedGeometryAndSeparatelyKeyedThumbnail() async throws {
+        // Arrange
+        let scratch = try Scratch()
+        let photo = scratch.url.appending(path: "portrait.jpg")
+        try ImageFixtures.jpeg(width: 2_000, height: 1_000, orientation: 6).write(to: photo)
+        let preparer = MediaPreparer(
+            staging: scratch.url.appending(path: "staging"), temporary: TemporaryPlaintextArea(root: scratch.url, processID: 3),
+            mediaConfig: .known(MediaConfig(uploadSize: 50 << 20)))
+
+        // Act
+        let plan = try await preparer.prepare(photo, name: "portrait.jpg")
+
+        // Assert
+        #expect(plan.kind == .image)
+        #expect(plan.mimeType.essence == "image/jpeg")
+        #expect(plan.geometry == .pixels(try PixelSize(width: 1_000, height: 2_000)))
+        #expect(plan.size.value == Int64(plan.content.file.byteCount))
+        guard case .staged(let thumbnail, let size) = plan.thumbnail else {
+            Issue.record("expected a thumbnail, got \(plan.thumbnail)")
+            return
+        }
+        #expect(size == (try PixelSize(width: 300, height: 600)))
+        #expect(thumbnail.encryption.key != plan.content.encryption.key)
+        #expect(ImageFixtures.pixelSize(of: try decrypt(thumbnail)) == FixtureSize(width: 300, height: 600))
+    }
+
+    /// An animated GIF is sent byte for byte (MEDIA-11).
+    @Test func animatedImageIsStagedByteIdentical() async throws {
+        // Arrange
+        let scratch = try Scratch()
+        let gif = ImageFixtures.gif(frames: 4, width: 50, height: 50)
+        let source = scratch.url.appending(path: "loop.gif")
+        try gif.write(to: source)
+        let preparer = MediaPreparer(
+            staging: scratch.url.appending(path: "staging"), temporary: TemporaryPlaintextArea(root: scratch.url, processID: 3),
+            mediaConfig: .unknown(.notYetLoaded))
+
+        // Act
+        let plan = try await preparer.prepare(source, name: "loop.gif")
+
+        // Assert
+        #expect(plan.kind == .image)
+        #expect(plan.mimeType.essence == "image/gif")
+        #expect(try decrypt(plan.content) == gif)
+    }
+
+    /// A file above the server's upload limit is refused before anything is staged.
+    @Test func fileAboveUploadLimitIsRefusedBeforeStaging() async throws {
+        // Arrange
+        let scratch = try Scratch()
+        let source = scratch.url.appending(path: "big.bin")
+        try Data(count: 2_048).write(to: source)
+        let staging = scratch.url.appending(path: "staging")
+        let preparer = MediaPreparer(
+            staging: staging, temporary: TemporaryPlaintextArea(root: scratch.url, processID: 3),
+            mediaConfig: .known(MediaConfig(uploadSize: 1_024)))
+
+        // Act
+        let result = await Result { () async throws(MediaPreparationFailure) in try await preparer.prepare(source, name: "big.bin") }
+
+        // Assert
+        #expect(throws: MediaPreparationFailure.tooLarge(limit: 1_024)) { try result.get() }
+        #expect(!FileManager.default.fileExists(atPath: staging.path(percentEncoded: false)))
+    }
+
+    /// The plaintext of staged ciphertext.
+    private func decrypt(_ staged: StagedCiphertext) throws -> Data {
+        let verdict = try AttachmentCipher.decrypt(
+            source: FixtureBytes(data: try Data(contentsOf: staged.file.url)), encryption: staged.encryption, into: MemoryAttachmentSink())
+        guard case .hashMatches(let sink) = verdict else {
+            throw StagedDecryptionFailure.hashMismatch
+        }
+        return Data(sink.bytes)
+    }
+}
+
+/// Why staged ciphertext did not open.
+enum StagedDecryptionFailure: Error {
+    /// The hash did not match.
+    case hashMismatch
+}

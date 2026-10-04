@@ -1,0 +1,149 @@
+import CoreGraphics
+import FabricAPI
+import FabricMedia
+import FabricProtocol
+import Foundation
+import Testing
+
+/// ImageIO decoding at display size, animation and the decode gate (ES 1.5.4). The oracle is ImageIO itself
+/// (generated corpora, ES 4.1).
+struct ImageDecodingTests {
+    /// A 4000 × 3000 JPEG is decoded with its longer side at the target, never at full resolution.
+    @Test func largeJPEGIsDecodedAtTargetSize() async throws {
+        // Arrange
+        let jpeg = ImageFixtures.jpeg(width: 4_000, height: 3_000)
+
+        // Act
+        let decoding = try await ImageDecoder.decode(.data(jpeg), target: try TargetPixels(400))
+
+        // Assert
+        guard case .still(let image) = decoding else {
+            Issue.record("expected a still image")
+            return
+        }
+        #expect(image.pixelSize == (try PixelSize(width: 400, height: 300)))
+    }
+
+    /// The EXIF orientation is applied: a 200 × 100 image tagged "rotate 90°" decodes as 100 × 200.
+    @Test func exifOrientationIsAppliedWhileDecoding() async throws {
+        // Arrange
+        let jpeg = ImageFixtures.jpeg(width: 200, height: 100, orientation: 6)
+
+        // Act
+        let decoding = try await ImageDecoder.decode(.data(jpeg), target: try TargetPixels(200))
+
+        // Assert
+        guard case .still(let image) = decoding else {
+            Issue.record("expected a still image")
+            return
+        }
+        #expect(image.pixelSize == (try PixelSize(width: 100, height: 200)))
+    }
+
+    /// A 20,000 × 10,001 image (just above 200 megapixels, a few kilobytes on disk) is refused before any
+    /// pixel is decoded.
+    @Test func imageAboveTwoHundredMegapixelsIsRefused() async throws {
+        // Arrange
+        let bomb = try ImageFixtures.pngBomb(width: 20_000, height: 10_001)
+        let target = try TargetPixels(400)
+
+        // Act
+        let result = await Result { () async throws(MediaFailure) in try await ImageDecoder.decode(.data(bomb), target: target) }
+
+        // Assert
+        #expect(throws: MediaFailure.tooManyPixels) { try result.get() }
+    }
+
+    /// Bytes ImageIO does not recognise fail as unsupported, whatever an event would have declared.
+    @Test func unrecognisedBytesFailAsUnsupportedFormat() async throws {
+        // Arrange
+        let bytes = Data("just some words, no image signature".utf8)
+        let target = try TargetPixels(400)
+
+        // Act
+        let result = await Result { () async throws(MediaFailure) in try await ImageDecoder.decode(.data(bytes), target: target) }
+
+        // Assert
+        #expect(throws: MediaFailure.unsupportedFormat(.unrecognized)) { try result.get() }
+    }
+
+    /// An animated GIF is decided after decoding: its first frame at display size, every frame on demand with
+    /// at most three buffered, and its delays.
+    @Test func animatedGIFDecodesFramesOnDemandWithThreeBuffered() async throws {
+        // Arrange
+        let gif = ImageFixtures.gif(frames: 6, width: 120, height: 60)
+        let decoding = try await ImageDecoder.decode(.data(gif), target: try TargetPixels(60))
+        guard case .animated(let frames) = decoding, let animation = AnimatedImage.open(frames) else {
+            Issue.record("expected an animation")
+            return
+        }
+
+        // Act
+        let fourth = await animation.frame(at: 3)
+        let buffered = await animation.bufferedFrames
+        let outside = await animation.frame(at: 6)
+
+        // Assert
+        #expect(animation.frameCount == 6)
+        #expect(animation.first.pixelSize == (try PixelSize(width: 60, height: 30)))
+        #expect(fourth.map { [$0.width, $0.height] } == [60, 30])
+        #expect(buffered == 3)
+        #expect(outside == nil)
+        #expect(animation.delays == Array(repeating: .milliseconds(100), count: 6))
+    }
+
+    /// An animation plays only with autoplay on, Reduce Motion off, the cell visible, its window key and the
+    /// app active; any other combination shows the first frame (MEDIA-11).
+    @Test(arguments: AutoplaySetting.allCases, MotionPreference.allCases)
+    func animationPolicyHonoursAutoplayAndReduceMotion(_ autoplay: AutoplaySetting, _ motion: MotionPreference) {
+        // Arrange
+        let combinations = CellVisibility.allCases.flatMap { visibility in
+            WindowFocus.allCases.flatMap { window in
+                AppActivity.allCases.map { app in
+                    AnimationConditions(autoplay: autoplay, motion: motion, visibility: visibility, window: window, app: app)
+                }
+            }
+        }
+
+        // Act
+        let playing = combinations.filter { AnimationPolicy.decide($0) == .play }
+
+        // Assert
+        let expected = autoplay == .on && motion == .full
+            ? [AnimationConditions(autoplay: .on, motion: .full, visibility: .visible, window: .key, app: .active)] : []
+        #expect(playing == expected)
+    }
+
+    /// The gate admits four decodes at once and then the waiting one with the highest priority, the most
+    /// recent among equals.
+    @Test(.timeLimit(.minutes(1)))
+    func decodeGateAdmitsFourThenHighestPriorityMostRecentFirst() async {
+        // Arrange
+        let gate = DecodeGate()
+        for _ in 0..<4 {
+            _ = await gate.enter(.visible)
+        }
+        let recorder = OrderRecorder()
+        let waiters = [("prefetch", RequestPriority.prefetch), ("visible-old", .visible), ("visible-new", .visible)]
+
+        // Act
+        await withTaskGroup(of: Void.self) { group in
+            for (index, waiter) in waiters.enumerated() {
+                group.addTask {
+                    if await gate.enter(waiter.1) == .admitted {
+                        recorder.append(waiter.0)
+                    }
+                }
+                await until { gate.waiting == index + 1 }
+            }
+            for released in 1...3 {
+                gate.leave()
+                await until { recorder.labels.count == released }
+            }
+        }
+
+        // Assert
+        #expect(recorder.labels == ["visible-new", "visible-old", "prefetch"])
+        #expect(gate.running == 4)
+    }
+}

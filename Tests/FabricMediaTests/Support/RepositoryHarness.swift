@@ -1,0 +1,193 @@
+import FabricAPI
+import FabricCore
+import FabricCrypto
+import FabricJSON
+import FabricMedia
+import Foundation
+import Synchronization
+
+/// A media repository over a fake transfer sender, a scratch cache and a manual clock, with its `run()` loop
+/// running for the duration of a test body.
+struct RepositoryHarness: Sendable {
+    /// The scratch folder holding the cache and the temporary area.
+    let root: URL
+    /// Both repository clocks.
+    let clock: ManualClock
+    /// The scripted downloads.
+    let transfers: FakeTransfers
+    /// Fabric's own staged uploads.
+    let outgoing: FakeOutgoing
+    /// The disk cache.
+    let cache: DiskMediaCache
+    /// The decoded images.
+    let decoded: DecodedImageCache
+    /// The temporary plaintext area.
+    let area: TemporaryPlaintextArea
+    /// The repository under test.
+    let repository: MediaRepository
+
+    /// The homeserver of the tests' media.
+    static let server = "example.org"
+
+    /// Runs `body` against a fresh repository whose loop runs until the body returns.
+    static func with<Result: Sendable>(
+        budgets: CacheBudgets = CacheBudgets(), _ body: @Sendable (RepositoryHarness) async throws -> Result
+    ) async throws -> Result {
+        let root = FileManager.default.temporaryDirectory.appending(path: "fabric-media-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let clock = ManualClock()
+        let transfers = FakeTransfers()
+        let outgoing = FakeOutgoing()
+        let cache = DiskMediaCache(directory: root.appending(path: "cache/media", directoryHint: .isDirectory), budgets: budgets)
+        let decoded = DecodedImageCache(caps: DecodedCacheCaps(content: 64 << 20, avatars: 8 << 20))
+        let area = TemporaryPlaintextArea(root: root.appending(path: "tmp", directoryHint: .isDirectory), processID: 1)
+        let repository = MediaRepository(
+            MediaDependencies(
+                scope: .account(try AccountKey("00112233445566778899aabbccddeeff")), homeserver: try ServerName(server),
+                generation: .authenticated, transfers: transfers, cache: cache, decoded: decoded, gate: DecodeGate(),
+                outgoing: outgoing, temporary: area, time: clock.timeSource))
+        let harness = RepositoryHarness(
+            root: root, clock: clock, transfers: transfers, outgoing: outgoing, cache: cache, decoded: decoded, area: area,
+            repository: repository)
+        return try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { await repository.run(memoryPressure: AsyncStream { $0.finish() }) }
+            do {
+                let result = try await body(harness)
+                group.cancelAll()
+                return result
+            } catch {
+                group.cancelAll()
+                throw error
+            }
+        }
+    }
+
+    /// A plain content URI on the test server.
+    static func uri(_ mediaID: String) throws -> MxcUri {
+        try MxcUri("mxc://\(server)/\(mediaID)")
+    }
+
+    /// The authenticated download path of `mediaID`.
+    static func downloadPath(_ mediaID: String) -> String {
+        "/_matrix/client/v1/media/download/\(server)/\(mediaID)"
+    }
+
+    /// The authenticated thumbnail path of `mediaID` in `bucket`, query included.
+    static func thumbnailPath(_ mediaID: String, _ bucket: ThumbnailBucket) -> String {
+        "/_matrix/client/v1/media/thumbnail/\(server)/\(mediaID)?width=\(bucket.width)&height=\(bucket.height)&method="
+            + (bucket.method == .crop ? "crop" : "scale")
+    }
+
+    /// The names of the files left in the temporary plaintext area.
+    func plaintextLeftovers() -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? []
+    }
+}
+
+/// An `OutgoingMediaReader` holding staged ciphertext by URI and recording imports.
+final class FakeOutgoing: OutgoingMediaReader, Sendable {
+    /// Staged files and imports.
+    private let state = Mutex(OutgoingState())
+
+    /// Nothing staged.
+    init() {}
+
+    /// Stages `ciphertext` for `uri`.
+    func stage(_ ciphertext: StagedCiphertext, for uri: MxcUri) {
+        state.withLock { $0.staged[uri] = ciphertext }
+    }
+
+    /// The URIs marked imported, in order.
+    var imported: [MxcUri] {
+        state.withLock { $0.imported }
+    }
+
+    /// The staged file of `uri`.
+    func stagedFile(for uri: MxcUri) async -> Knowledge<StagedCiphertext> {
+        state.withLock { $0.staged[uri].map(Knowledge.known) ?? .confirmedAbsent }
+    }
+
+    /// Records the import.
+    func markImported(_ uri: MxcUri) async {
+        state.withLock { $0.imported.append(uri) }
+    }
+}
+
+/// The state of the fake reader.
+private struct OutgoingState {
+    /// Staged files by URI.
+    var staged: [MxcUri: StagedCiphertext] = [:]
+    /// Imports.
+    var imported: [MxcUri] = []
+}
+
+/// The first state of `subscription` that satisfies `predicate`, or `nil` when the stream ends first.
+func firstState(of subscription: MediaSubscription, where predicate: (MediaFetchState) -> Bool) async -> MediaFetchState? {
+    for await state in subscription.states where predicate(state) {
+        return state
+    }
+    return nil
+}
+
+/// Whether a state is ready.
+func isReady(_ state: MediaFetchState) -> Bool {
+    if case .ready = state { true } else { false }
+}
+
+/// Whether a state is failed.
+func isFailed(_ state: MediaFetchState) -> Bool {
+    if case .failed = state { true } else { false }
+}
+
+/// Encrypts `plaintext` with the attachment cipher and returns the ciphertext and its encryption.
+func encryptAttachment(_ plaintext: Data) throws -> EncryptedFixture {
+    var sink = MemoryAttachmentSink()
+    let encryption = try AttachmentCipher.encrypt(source: FixtureBytes(data: plaintext), into: &sink)
+    return EncryptedFixture(ciphertext: Data(sink.bytes), encryption: encryption)
+}
+
+/// Ciphertext and what opens it.
+struct EncryptedFixture: Sendable {
+    /// The ciphertext.
+    let ciphertext: Data
+    /// Key, IV and hash.
+    let encryption: AttachmentEncryption
+}
+
+/// Bytes in memory as a byte source.
+struct FixtureBytes: JSONByteSource {
+    /// The bytes.
+    let data: Data
+
+    /// The count.
+    var byteCount: Int { data.count }
+
+    /// A range.
+    func read(_ range: Range<Int>) throws(JSONByteSourceError) -> [UInt8] {
+        Array(data[range])
+    }
+}
+
+/// Yields until `condition` holds: a wait on state another task changes, never on time.
+func until(_ condition: () -> Bool) async {
+    while !condition() {
+        await Task.yield()
+    }
+}
+
+/// Labels appended by concurrent tasks, in order.
+final class OrderRecorder: Sendable {
+    /// The labels.
+    private let state = Mutex<[String]>([])
+
+    /// Appends a label.
+    func append(_ label: String) {
+        state.withLock { $0.append(label) }
+    }
+
+    /// The labels so far.
+    var labels: [String] {
+        state.withLock { $0 }
+    }
+}
