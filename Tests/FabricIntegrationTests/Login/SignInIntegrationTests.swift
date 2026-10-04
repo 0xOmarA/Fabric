@@ -6,6 +6,7 @@ import FabricNet
 import FabricTestDoubles
 import FabricTestHarness
 import Foundation
+import Synchronization
 import Testing
 
 /// Discovery and OAuth sign-in against tuwunel (EI 1.9, ES 1.4.3; auth report A6, A9). L1: tuwunel's discovery
@@ -104,6 +105,88 @@ struct SignInIntegrationTests {
         #expect(fallback.wellKnownStatuses.count == 1)
         #expect(fallback.wellKnownStatuses.allSatisfy { $0 == 404 })
     }
+}
+
+extension SignInIntegrationTests {
+    /// A password sign-in on tuwunel gets a fresh device with no refresh token and no lifetime (tuwunel limits
+    /// the lifetime of refresh-capable sessions only, T3), so its token cannot be lost to a refresh (R1-P12).
+    @Test func passwordSignInGetsAFreshDeviceWithoutRefreshToken() async throws {
+        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w43-password")) { env in
+            // Arrange
+            let localpart = String(env.alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
+
+            // Act
+            let session = try await env.flows.signIn(user: .user(localpart), password: Passphrase(env.alice.password), on: env.homeserver)
+            let owner = try await env.rawWhoami(session.tokens.access)
+
+            // Assert
+            #expect(session.userId == env.alice.userID)
+            #expect(session.deviceId != env.alice.deviceID)
+            #expect(session.api == .legacy)
+            #expect(session.tokens.refresh == .notIssued)
+            #expect(session.tokens.lifetime == .unstated)
+            #expect(owner == DeviceOwner(user: env.alice.userID.rawValue, device: session.deviceId.rawValue))
+        }
+    }
+
+    /// Legacy registration runs tuwunel's UIA through the engine: a wrong registration token is asked for again
+    /// with the server's rejection attached, the right one completes the flow, and the new account signs in
+    /// without a refresh token.
+    @Test func registrationReasksAWrongTokenThenSignsIn() async throws {
+        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w43-register")) { env in
+            // Arrange
+            let configuration = try String(contentsOf: env.instance.directory.appending(path: "tuwunel.toml"), encoding: .utf8)
+            let token = try #require(configuration.firstMatch(of: /registration_token = "([^"]+)"/)).output.1
+            let responder = ScriptedUIAResponder(answers: [.registrationToken("not-the-token"), .registrationToken(String(token))])
+
+            // Act
+            let session = try await env.flows.register(
+                username: "carol\(UUID().uuidString.prefix(8).lowercased())", password: Passphrase("carol-secret"), on: env.homeserver,
+                responder: responder)
+            let owner = try await env.rawWhoami(session.tokens.access)
+
+            // Assert
+            let asked = responder.asked
+            #expect(asked.count == 2)
+            #expect(asked.allSatisfy { $0.step == .collectRegistrationToken })
+            #expect(asked.first?.previousAttempt == StageError.none)
+            #expect(asked.last?.previousAttempt != StageError.none)
+            #expect(session.tokens.refresh == .notIssued)
+            #expect(owner == DeviceOwner(user: session.userId.rawValue, device: session.deviceId.rawValue))
+        }
+    }
+}
+
+/// A UIA responder that answers from a list and records what it was asked.
+final class ScriptedUIAResponder: UIAResponder {
+    /// The answers left and the requests seen.
+    private let state: Mutex<ScriptedUIAState>
+
+    /// A responder answering `answers` in order, then `.cancel`.
+    init(answers: [UIAAnswer]) {
+        state = Mutex(ScriptedUIAState(answers: answers))
+    }
+
+    /// The requests seen.
+    var asked: [UIAStageRequest] {
+        state.withLock { $0.asked }
+    }
+
+    /// Records `request` and gives the next answer.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        state.withLock { state in
+            state.asked.append(request)
+            return state.answers.isEmpty ? .cancel : state.answers.removeFirst()
+        }
+    }
+}
+
+/// What a scripted responder holds.
+private struct ScriptedUIAState {
+    /// The answers left.
+    var answers: [UIAAnswer]
+    /// The requests seen.
+    var asked: [UIAStageRequest] = []
 }
 
 /// What discovery against a server publishing `.well-known` gave.
