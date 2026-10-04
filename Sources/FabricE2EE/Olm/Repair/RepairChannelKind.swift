@@ -163,15 +163,6 @@ package struct RepairChannelKind: IntentKind {
         .resendCommittedBytes
     }
 
-    /// The local steps before the claim and after the send are edited in place; `establish` follows a remote
-    /// step, but nothing of its request is committed until it runs.
-    package func editability(at step: RepairChannelStep) -> Editability {
-        switch step {
-        case .resolve, .claim, .establish: .inPlace
-        case .send: .bytesFrozen
-        }
-    }
-
     /// Finds the device of `payload.user` whose identity key is the peer's.
     private func resolve(_ payload: RepairChannelPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<RepairChannelStep, RepairChannelPayload>
