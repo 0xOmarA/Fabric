@@ -1,5 +1,5 @@
 package import FabricAPI
-package import FabricCore
+internal import FabricCore
 internal import FabricProtocol
 internal import Foundation
 
@@ -33,11 +33,11 @@ package actor MediaRepository {
     /// The jobs `run()` executes.
     private let jobs: AsyncStream<RepositoryJob>
     /// Where jobs are submitted.
-    private let jobInput: AsyncStream<RepositoryJob>.Continuation
+    let jobInput: AsyncStream<RepositoryJob>.Continuation
     /// The state machines.
-    private var records: [MediaResourceKey: FetchRecord] = [:]
+    var records: [MediaResourceKey: FetchRecord] = [:]
     /// The endpoint family; becomes `.legacy` when an unknown server does not recognise the authenticated one.
-    private var generation: MediaEndpointGeneration
+    var generation: MediaEndpointGeneration
     /// The last value handed out for tokens and subscription IDs.
     private var counter: UInt64 = 0
     /// Previews fetched in this session, by URL.
@@ -236,164 +236,8 @@ package actor MediaRepository {
         }
     }
 
-    /// Records how far a running fetch got.
-    func setStage(_ stage: FetchStage, of key: MediaResourceKey, token: FetchToken) {
-        guard var record = records[key], case .running(var running) = record.phase, running.token == token else {
-            return
-        }
-        running.stage = stage
-        record.phase = .running(running)
-        records[key] = record
-        publish(key)
-    }
-
-    /// Counts a network attempt of a running fetch, or says when the budget allows one.
-    func beginAttempt(of key: MediaResourceKey, token: FetchToken) -> AttemptGrant {
-        guard var record = records[key], case .running(let running) = record.phase, running.token == token else {
-            return .stale
-        }
-        let now = awake.now
-        switch record.budget.admission(at: now) {
-        case .now:
-            record.budget.record(at: now)
-            records[key] = record
-            return .granted
-        case .after(let instant):
-            return .deferred(instant)
-        }
-    }
-
-    /// Applies what a fetch produced.
-    func finishFetch(_ key: MediaResourceKey, token: FetchToken, outcome: FetchOutcome) {
-        guard var record = records[key], case .running(let running) = record.phase, running.token == token else {
-            return
-        }
-        record.linger = .none
-        switch outcome {
-        case .cached(let media):
-            record.phase = .cached(media)
-            record.targets = record.targets.mapValues { _ in .pending }
-        case .cancelled:
-            record.phase = .idle
-        case .awaitingUser(let declared):
-            record.phase = .failed(.awaitingUserAction(declared), .onUserAction)
-        case .deferred(let instant):
-            record.phase = .deferred(instant)
-            armTimer(key, at: instant, &record)
-        case .network(.rejected(.unrecognized, _)) where generation == .unknown:
-            generation = .legacy
-            record.phase = .idle
-        case .network(let failure):
-            record.phase = failed(by: failure, record)
-            if case .failed(_, .at(let instant)) = record.phase {
-                armTimer(key, at: instant, &record)
-            }
-        case .failed(let failure):
-            record.phase = failed(by: failure, record)
-            if case .failed(_, .at(let instant)) = record.phase {
-                armTimer(key, at: instant, &record)
-            }
-        }
-        guard record.interest > 0 || !record.isDisposable else {
-            records[key] = nil
-            return
-        }
-        records[key] = record
-        advance(key)
-    }
-
-    /// Applies what a decode produced.
-    func finishDecode(_ order: DecodeOrder, outcome: DecodeOutcome) {
-        let key = order.media.key
-        let target = MediaTarget.image(order.target)
-        guard var record = records[key], case .decoding(let token) = record.targets[target], token == order.token else {
-            return
-        }
-        switch outcome {
-        case .ready(let decoded):
-            record.targets[target] = .ready(decoded)
-        case .cancelled:
-            record.targets[target] = .pending
-        case .failed(.hashMismatch):
-            record.phase = .failed(.hashMismatch, .onUserAction)
-        case .failed(.storage(.io)):
-            record.phase = .idle
-            record.targets = record.targets.mapValues { _ in .pending }
-        case .failed(let failure):
-            record.targets[target] = .failed(failure, .onUserAction)
-        }
-        records[key] = record
-        if case .cancelled = outcome {
-            publish(key)
-            return
-        }
-        advance(key)
-    }
-
-    /// A retry timer fired.
-    func wakeFired(_ key: MediaResourceKey, token: FetchToken) {
-        guard var record = records[key], record.retryToken == token else {
-            return
-        }
-        record.retryToken = nil
-        if case .deferred = record.phase {
-            record.phase = .idle
-        }
-        records[key] = record
-        advance(key)
-    }
-
-    /// The linger delay of a fetch nobody wanted passed: cancel it if still nobody wants it.
-    func lingerFired(_ key: MediaResourceKey, token: FetchToken) {
-        guard let record = records[key], record.linger == .armed(token), record.interest == 0,
-            case .running(let running) = record.phase
-        else {
-            return
-        }
-        running.cancellation.trip()
-    }
-
-    /// The failed phase for `failure`, with its retry rule (ES 1.5.2).
-    private func failed(by failure: MediaFailure, _ record: FetchRecord) -> FetchPhase {
-        switch failure {
-        case .storage, .notYetUploaded:
-            .failed(failure, .at(record.budget.retryInstant(after: awake.now)))
-        case .network, .tooLarge, .hashMismatch, .decryptionFailed, .unsupportedFormat, .tooManyPixels,
-            .awaitingUserAction:
-            .failed(failure, .onUserAction)
-        }
-    }
-
-    /// The failed phase for a download failure, with its retry rule (ES 1.5.2).
-    private func failed(by failure: NetworkFailure, _ record: FetchRecord) -> FetchPhase {
-        switch failure {
-        case .rejected(.tooLarge, _):
-            .failed(.tooLarge, .onUserAction)
-        case .rejected(.notYetUploaded, _):
-            .failed(.notYetUploaded, .at(record.budget.retryInstant(after: awake.now)))
-        case .rejected, .interactiveAuthRequired, .protocolViolation, .cancelled:
-            .failed(.network(failure), .onUserAction)
-        case .authentication, .connectivity(.noPath):
-            .failed(.network(failure), .afterNetworkChange)
-        case .connectivity, .outcomeUnknown, .serverUnavailable, .rateLimited:
-            .failed(.network(failure), .at(record.budget.retryInstant(after: awake.now)))
-        case .localFault:
-            switch MediaStorageFailure.probe(dependencies.cache.directory) {
-            case .full: .failed(.storage(.full), .at(record.budget.retryInstant(after: awake.now)))
-            case .io: .failed(.network(failure), .onUserAction)
-            }
-        }
-    }
-
-    /// Arms the retry timer of `key` for `instant`.
-    private func armTimer(_ key: MediaResourceKey, at instant: MediaInstant, _ record: inout FetchRecord) {
-        let token = FetchToken(value: nextValue())
-        record.retryToken = token
-        jobInput.yield(.wake(key, at: instant, token: token))
-    }
-
     /// A fresh value for a token or a subscription.
-    private func nextValue() -> UInt64 {
+    func nextValue() -> UInt64 {
         counter &+= 1
         return counter
     }
@@ -401,68 +245,5 @@ package actor MediaRepository {
     /// The endpoint family downloads use now.
     package var endpointGeneration: MediaEndpointGeneration {
         generation
-    }
-}
-
-/// What the repository talks to.
-package struct MediaDependencies: Sendable {
-    /// The account whose credentials downloads use.
-    package let scope: RequestScope
-    /// The account's homeserver, so media of other servers is attributed to their breakers.
-    package let homeserver: ServerName
-    /// The media endpoint family from the persisted server facts.
-    package let generation: MediaEndpointGeneration
-    /// Downloads (FabricNet's coordinator).
-    package let transfers: any TransferSender
-    /// The account's disk cache.
-    package let cache: DiskMediaCache
-    /// Decoded images.
-    package let decoded: DecodedImageCache
-    /// At most four decodes at once.
-    package let gate: DecodeGate
-    /// Fabric's own staged uploads (DC).
-    package let outgoing: any OutgoingMediaReader
-    /// Where decrypted files go.
-    package let temporary: TemporaryPlaintextArea
-    /// The clocks.
-    package let time: TimeSource
-
-    /// The dependencies of one account's repository.
-    package init(
-        scope: RequestScope, homeserver: ServerName, generation: MediaEndpointGeneration, transfers: any TransferSender,
-        cache: DiskMediaCache, decoded: DecodedImageCache, gate: DecodeGate, outgoing: any OutgoingMediaReader,
-        temporary: TemporaryPlaintextArea, time: TimeSource
-    ) {
-        self.scope = scope
-        self.homeserver = homeserver
-        self.generation = generation
-        self.transfers = transfers
-        self.cache = cache
-        self.decoded = decoded
-        self.gate = gate
-        self.outgoing = outgoing
-        self.temporary = temporary
-        self.time = time
-    }
-}
-
-/// One view's subscription to one resource.
-package struct MediaSubscription: Sendable {
-    /// Its identity.
-    package let id: SubscriptionID
-    /// What it asked for.
-    package let request: MediaRequest
-    /// The states, newest kept when the view falls behind; finishes on `release`.
-    package let states: AsyncStream<MediaFetchState>
-}
-
-extension FetchRecord {
-    /// Whether the record holds nothing worth keeping once nobody wants the resource: no failure whose
-    /// retry rule must survive and no deferred budget.
-    var isDisposable: Bool {
-        switch phase {
-        case .idle, .cached: true
-        case .running, .failed, .deferred: false
-        }
     }
 }
