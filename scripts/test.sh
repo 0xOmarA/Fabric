@@ -519,10 +519,11 @@ swift_test() {
 
 # Everything `unit` leaves to another suite: the four integration-style targets, the opt-in and long suites that
 # are selected by name (an opt-in test in a library test target must not run without the owner present) and the
-# suites that run on their own (Calls, WireBytes) so no test runs twice.
+# suites that run on their own (Calls, WireBytes, and the wall-clock Budget suites, which run with bench so a
+# loaded machine cannot fail them) so no test runs twice.
 UNIT_SKIPS=(
     --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests
-    --skip Keychain --skip Platform --skip Gui --skip Long --skip Calls --skip WireBytes
+    --skip Keychain --skip Platform --skip Gui --skip Long --skip Calls --skip WireBytes --skip Budget
 )
 
 run_suite() {
@@ -551,7 +552,10 @@ run_suite() {
             return $status ;;
         bench)
             [[ -x "$SCRIPT_DIR/bench.sh" ]] || { echo "test.sh: scripts/bench.sh is not present yet (owned by W0.6)" >&2; return 1; }
-            "$SCRIPT_DIR/bench.sh" ${EXTRA[@]+"${EXTRA[@]}"} ;;
+            local status=0
+            swift_test budget --filter Budget --no-parallel || status=1
+            "$SCRIPT_DIR/bench.sh" ${EXTRA[@]+"${EXTRA[@]}"} || status=1
+            return $status ;;
     esac
 }
 
