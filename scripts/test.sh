@@ -529,10 +529,10 @@ UNIT_SKIPS=(
 run_suite() {
     case "$1" in
         unit) swift_test unit "${UNIT_SKIPS[@]}" ;;
-        integration) swift_test integration --filter FabricIntegrationTests ;;
-        interop) swift_test interop --filter FabricInteropTests --skip Calls ;;
+        integration) swift_test integration --filter FabricIntegrationTests --skip Long ;;
+        interop) swift_test interop --filter FabricInteropTests --skip Calls --skip Long ;;
         calls) swift_test calls --filter Calls ;;
-        system) swift_test system --filter FabricSystemTests ;;
+        system) swift_test system --filter FabricSystemTests --skip Long ;;
         ui) swift_test ui --filter FabricUITests ;;
         long) swift_test long --filter Long ;;
         keychain) swift_test keychain --filter Keychain ;;

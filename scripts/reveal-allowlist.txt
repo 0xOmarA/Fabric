@@ -12,6 +12,7 @@ Sources/FabricE2EE/Ingest/OlmPlaintextReader.swift
 # FabricAccount: the Keychain calls (item values cross into SecItem as Data) and the sealing-key item codec.
 Sources/FabricAccount/Keychain/KeychainCalls.swift
 Sources/FabricAccount/Keychain/SealingItem.swift
+Sources/FabricAccount/Credentials/TokenSealing.swift
 # User text: rendering and the rich-text pipeline.
 Sources/FabricRichText/
 Sources/FabricStrings/L10nFormatter.swift
