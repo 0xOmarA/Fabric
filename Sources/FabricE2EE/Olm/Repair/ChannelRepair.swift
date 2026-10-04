@@ -110,6 +110,12 @@ package struct RepairRecord: Sendable, Equatable {
     package let lastRepairAt: ServerInstant
     /// Whether it is still running.
     package let inFlight: RepairActivity
+
+    /// A record from its parts.
+    package init(lastRepairAt: ServerInstant, inFlight: RepairActivity) {
+        self.lastRepairAt = lastRepairAt
+        self.inFlight = inFlight
+    }
 }
 
 /// Whether a repair runs.

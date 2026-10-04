@@ -47,8 +47,10 @@ package struct CryptoIngest: Sendable {
         }
     }
 
-    /// Step 3: device-list changes and the continuity they depend on, one-time key counts, the fallback report,
-    /// and the expiry of superseded fallback keys once the to-device backlog is drained (EI 1.13, 1.14).
+    /// Step 3: device-list changes and the continuity they depend on, the fallback report, one-time key counts,
+    /// and the expiry of superseded fallback keys once the to-device backlog is drained (EI 1.13, 1.14). The
+    /// fallback report goes first: one upload exists at a time, and a rotating upload also tops up the
+    /// one-time keys, while a replenishing one would leave a used fallback key in place.
     package func applyKeyMetadata(_ metadata: KeyMetadata, context: IngestContext, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
@@ -63,8 +65,8 @@ package struct CryptoIngest: Sendable {
         case .initial(previous: .some(let previous)):
             try tracker.changes(since: previous, until: context.nextBatch, in: &txn)
         }
-        try keys.applyCounts(metadata.oneTimeKeyCounts, issuedAt: context.issuedAtCommit, in: &txn)
         try keys.applyFallbackReport(metadata.unusedFallbackKeyTypes, issuedAt: context.issuedAtCommit, in: &txn)
+        try keys.applyCounts(metadata.oneTimeKeyCounts, issuedAt: context.issuedAtCommit, in: &txn)
         if context.toDeviceCount < Self.drainedBatchLimit, case .known(let now) = context.serverTime {
             try PreKeyRetention.expireFallbacks(now: now, in: &txn)
         }

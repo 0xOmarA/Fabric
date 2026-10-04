@@ -9,7 +9,9 @@ package import FabricStore
 ///
 /// The payload names the sender, the recipient, the recipient's signing key and this device's signing key,
 /// so the receiver can bind the Olm channel to the identities it believes it has; `sender_device_keys` lets a
-/// receiver that has not fetched this device's list yet attribute the message. The inner content carries
+/// receiver that has not fetched this device's list yet attribute the message. `sender_device`, which the
+/// spec no longer lists, is sent as well: receivers of the libolm era (matrix-nio among them) refuse an
+/// `m.dummy` without it, and a repaired channel must reach them. The inner content carries
 /// `app.fabric.trace` and `org.matrix.msgid` (same value) so a share can be followed across devices and
 /// clients (backbone 7.4, Law 23).
 ///
@@ -37,6 +39,7 @@ package enum OlmEnvelope {
             JSONObject.Member(key: "type", value: type.jsonValue()),
             JSONObject.Member(key: "content", value: inner),
             JSONObject.Member(key: "sender", value: sender.device.user.jsonValue()),
+            JSONObject.Member(key: "sender_device", value: sender.device.device.jsonValue()),
             JSONObject.Member(key: "recipient", value: recipient.user.jsonValue()),
             JSONObject.Member(key: "recipient_keys", value: ["ed25519": .string(recipient.ed25519.base64)]),
             JSONObject.Member(key: "keys", value: ["ed25519": .string(sender.ed25519.base64)]),
