@@ -36,6 +36,9 @@ package actor ProactiveRefreshTimer {
     private var path = PathHistory.noChangeSeen
     /// The pause after a refresh that failed transiently.
     private var pause = RefreshPause.none
+    /// How many moments the timer has taken into account, so a caller that sent one can wait until it applies
+    /// before it moves time (diagnostics and tests, like the coordinator's network follow progress).
+    package private(set) var momentsNoted = 0
 
     /// A timer over `refresher`, sleeping on `time.continuous`. It starts at acquisition, so the first segment
     /// of the lease has not committed yet.
@@ -80,6 +83,7 @@ package actor ProactiveRefreshTimer {
             segment = .awaitingFirstSegment
             pause = .none
         }
+        momentsNoted += 1
         signal.notify()
     }
 

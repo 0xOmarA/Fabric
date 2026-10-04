@@ -29,6 +29,7 @@ struct ProactiveRefreshTimerTests {
             let beforeSegment = gate.arrivals
             feed.yield(.pathChanged)
             feed.yield(.firstSegmentCommitted)
+            await Self.waitUntil(timer, noted: 2)
             await settle()
             let withinQuietTime = gate.arrivals
             await fixture.clock.waitForSleepers(atLeast: 1)
@@ -71,10 +72,12 @@ struct ProactiveRefreshTimerTests {
             await fixture.clock.waitForSleepers(atLeast: 1)
             feed.yield(.firstSegmentCommitted)
             feed.yield(.willSleep)
+            await Self.waitUntil(timer, noted: 2)
             fixture.clock.advance(by: .seconds(70))
             await settle()
             let asleep = gate.arrivals
             feed.yield(.didWake)
+            await Self.waitUntil(timer, noted: 3)
             await settle()
             let wokenWithoutSegment = gate.arrivals
             feed.yield(.firstSegmentCommitted)
@@ -89,6 +92,18 @@ struct ProactiveRefreshTimerTests {
 
         // Assert
         #expect(arrivals == [0, 0, 1])
+    }
+}
+
+extension ProactiveRefreshTimerTests {
+    /// Returns once `timer` took `count` moments into account, giving up after a bounded number of turns.
+    fileprivate static func waitUntil(_ timer: ProactiveRefreshTimer, noted count: Int) async {
+        for _ in 0..<100_000 {
+            guard await timer.momentsNoted < count else {
+                return
+            }
+            await Task.yield()
+        }
     }
 }
 
