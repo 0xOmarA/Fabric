@@ -74,15 +74,16 @@ struct RunnerScratchPathTests {
         #expect(result.standardError.contains("test.sh: pass --scratch-path before the -- separator"))
     }
 
-    /// Opt-in and long suites are selected by test name, so `unit` (and therefore `all`) must skip those names or a
-    /// test of a library test target would run without the owner present, or twice.
+    /// Opt-in, long and wall-clock budget suites are selected by test name, so `unit` (and therefore `all`) must skip
+    /// those names or a test of a library test target would run without the owner present, twice, or on a loaded
+    /// machine that fails its budget.
     @Test func unitSuiteSkipsEveryTestNamedForAnotherSuite() throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let owned = [
             "FabricIntegrationTests", "FabricInteropTests", "FabricSystemTests", "FabricUITests", "Keychain",
-            "Platform", "Gui", "Long", "Calls", "WireBytes",
+            "Platform", "Gui", "Long", "Calls", "WireBytes", "Budget",
         ]
 
         // Act
