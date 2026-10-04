@@ -250,10 +250,14 @@ package actor TokenRefresher {
         }
     }
 
-    /// Takes a committed pair into the cache and tells the timer about its schedule.
+    /// Takes what the row holds into the cache and tells the timer about a new generation's schedule; marking
+    /// the stored pair in flight announces nothing.
     func record(_ credentials: KnownCredentials) {
+        let renewed = credentials.generation != known.generation
         known = credentials
-        scheduleUpdates.send(credentials.schedule)
+        if renewed {
+            scheduleUpdates.send(credentials.schedule)
+        }
     }
 
     /// The commit job's name.
