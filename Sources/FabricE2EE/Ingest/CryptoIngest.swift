@@ -1,0 +1,115 @@
+package import FabricCore
+internal import FabricJSON
+package import FabricProtocol
+package import FabricStore
+package import FabricWork
+internal import os
+
+/// Crypto effects of one sync batch, applied inside its fenced transaction (EI 1.16; backbone 2.2 steps 2,
+/// 3 and 5).
+///
+/// It never awaits the network (C40): anything that needs a request becomes an intent in the same
+/// transaction (device-list queries, key uploads, channel repairs). A batch is idempotent: re-applying it
+/// after a crash before commit starts from the old state, a re-delivered to-device message is filtered by
+/// `olm_seen`, and every write is a keyed upsert. Decryption of room events (step 5) belongs to the
+/// decryption service.
+///
+/// ```swift
+/// let ingest = CryptoIngest(device: own, creator: IntentCreator(kinds: registry))
+/// let summary = try ingest.applyToDevice(head.toDevice, context: context, in: &txn)   // step 2
+/// try ingest.applyKeyMetadata(head.keyMetadata, context: context, in: &txn)          // step 3
+/// try ingest.applyMembershipChanges(changes, room: room, in: &txn)                   // step 5, per room
+/// ```
+package struct CryptoIngest: Sendable {
+    /// To-device events of this many or more mean the server's backlog may not be drained (EI 1.13).
+    package static let drainedBatchLimit = 100
+
+    /// This device.
+    let device: OwnDevice
+    /// Device-list tracking.
+    let tracker: DeviceTracker
+    /// One-time and fallback key maintenance.
+    let keys: KeyMaintenance
+    /// Olm channel repair.
+    let repair: ChannelRepair
+    /// Handlers of further to-device event types, by type.
+    let consumers: [String: any ToDeviceConsumer]
+
+    /// Ingest for `device`, creating intents through `creator` and handing the event types of `consumers` to
+    /// them (the first consumer of a type wins).
+    package init(device: OwnDevice, creator: IntentCreator, consumers: [any ToDeviceConsumer] = []) {
+        self.device = device
+        tracker = DeviceTracker(creator: creator)
+        keys = KeyMaintenance(creator: creator)
+        repair = ChannelRepair(creator: creator)
+        self.consumers = consumers.reduce(into: [:]) { table, consumer in
+            consumer.eventTypes.forEach { type in table[type] = table[type] ?? consumer }
+        }
+    }
+
+    /// Step 3: device-list changes and the continuity they depend on, the fallback report, one-time key counts,
+    /// and the expiry of superseded fallback keys once the to-device backlog is drained (EI 1.13, 1.14). The
+    /// fallback report goes first: one upload exists at a time, and a rotating upload also tops up the
+    /// one-time keys, while a replenishing one would leave a used fallback key in place.
+    package func applyKeyMetadata(_ metadata: KeyMetadata, context: IngestContext, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        switch context.continuity {
+        case .incremental:
+            if case .known(let lists) = metadata.deviceLists {
+                _ = try tracker.markDirty(lists.changed.compactMap(\.validValue), in: &txn)
+                try tracker.untrack(lists.left.compactMap(\.validValue), in: &txn)
+            }
+        case .initial(previous: .none):
+            try tracker.markAllDirty(in: &txn)
+        case .initial(previous: .some(let previous)):
+            try tracker.changes(since: previous, until: context.nextBatch, in: &txn)
+        }
+        try keys.applyFallbackReport(metadata.unusedFallbackKeyTypes, issuedAt: context.issuedAtCommit, in: &txn)
+        try keys.applyCounts(metadata.oneTimeKeyCounts, issuedAt: context.issuedAtCommit, in: &txn)
+        if context.toDeviceCount < Self.drainedBatchLimit, case .known(let now) = context.serverTime {
+            try PreKeyRetention.expireFallbacks(now: now, in: &txn)
+        }
+    }
+
+    /// Step 5, per room (and per state part of an oversized room): members who join or are invited to a room
+    /// that is encrypted or not known to be unencrypted are tracked; a departure, or in a limited timeline any
+    /// membership other than a join, retires the room's outbound session (S5).
+    package func applyMembershipChanges(_ changes: MembershipChanges, room: RoomId, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        switch changes.encryption {
+        case .encrypted, .unknown:
+            let arriving = changes.transitions.filter { $0.after.receivesKeys }.map(\.user)
+            if !arriving.isEmpty {
+                try tracker.track(arriving, in: &txn)
+            }
+        case .unencrypted:
+            break
+        }
+        let departed = changes.transitions.contains { $0.before.receivesKeys && !$0.after.receivesKeys }
+        let limitedNonJoin =
+            changes.timeline == .limited && changes.transitions.contains { $0.after != .present(.join) }
+        guard departed || limitedNonJoin, case .interned(let nid) = try txn.lookup(room) else {
+            return
+        }
+        try OutboundMegolmStore.markRetiring(room: nid, in: &txn)
+    }
+
+    /// DC's continuity-loss transaction (DC 6.8): every tracked list becomes dirty at once, so no share is
+    /// prepared from a list that predates the loss.
+    package func continuityLost(in txn: inout WriteTransaction) throws(StoreFailure) {
+        try tracker.markAllDirty(in: &txn)
+    }
+}
+
+/// The value of a valid item.
+extension Decoded {
+    /// The decoded value when the item is valid.
+    var validValue: Value? {
+        switch self {
+        case .valid(let value, _): value
+        case .unrecognized, .malformed: nil
+        }
+    }
+}

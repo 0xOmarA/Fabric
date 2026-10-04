@@ -1,0 +1,111 @@
+internal import FabricCore
+internal import FabricJSON
+internal import FabricProtocol
+package import FabricStore
+internal import os
+
+/// Applies one `/keys/query` response to the users a query covered (EI 1.14), inside the recording
+/// transaction.
+///
+/// Per user: a server named in `failures` makes the user `failing` (unless a newer dirty mark wants another
+/// query); otherwise every listed device is validated and stored (a malformed or badly signed device is
+/// refused alone and logged), devices the server no longer lists are marked deleted, the cross-signing keys
+/// are checked and stored, and the user becomes `fresh` at this commit only if its dirty generation did not
+/// move since the query was issued.
+///
+/// ```swift
+/// let summary = try DeviceQueryApplication.apply(result, to: batch, validation: .at(serverDate), in: &txn)
+/// ```
+package enum DeviceQueryApplication {
+    /// Applies `result` to `batch`; users of the batch the response does not mention are treated as having no
+    /// devices (the server answered for them).
+    package static func apply(
+        _ result: DeviceKeysQueryResult, to batch: [PendingQuery], validation: ListValidation, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> DeviceQuerySummary {
+        var summary = DeviceQuerySummary()
+        for query in batch {
+            guard !result.failedServers.contains(query.user.server.rawValue) else {
+                try TrackedUserStore.recordFailure(query, in: &txn)
+                summary.failed += 1
+                continue
+            }
+            let listed = result.devices[query.user] ?? [:]
+            for (id, decoded) in listed.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+                summary.add(try store(decoded, id: id, owner: query, in: &txn))
+            }
+            _ = try DeviceStore.markUnlisted(query.user, user: query.nid, keeping: Set(listed.keys), in: &txn)
+            try CrossSigningKeys.store(
+                ListedCrossSigningKeys(
+                    master: result.masterKeys[query.user]?.validValue, selfSigning: result.selfSigningKeys[query.user]?.validValue,
+                    userSigning: result.userSigningKeys[query.user]?.validValue),
+                of: query.user, nid: query.nid, in: &txn)
+            switch try TrackedUserStore.recordQueried(query, validation: validation, in: &txn) {
+            case .fresh: summary.fresh += 1
+            case .stillDirty: summary.stillDirty += 1
+            }
+        }
+        Log.crypto.info(
+            "device query applied: \(summary.fresh, privacy: .public) fresh, \(summary.stillDirty, privacy: .public) still dirty, \(summary.failed, privacy: .public) failing, \(summary.refused, privacy: .public) devices refused, \(summary.conflicts, privacy: .public) key changes refused"
+        )
+        return summary
+    }
+
+    /// Validates and stores one listed device.
+    private static func store(
+        _ decoded: Decoded<DeviceKeysObject>, id: DeviceId, owner: PendingQuery, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> DeviceOutcome {
+        guard case .valid(let object, _) = decoded else {
+            return .refused
+        }
+        switch DeviceKeysValidation.validate(object, listedAs: owner.user, device: id) {
+        case .failure(let rejection):
+            Log.crypto.notice("device keys refused: \(rejection.name, privacy: .public)")
+            return .refused
+        case .success(let device):
+            switch try DeviceStore.upsertListed(device, user: owner.nid, in: &txn) {
+            case .inserted, .unchanged, .relisted: return .stored
+            case .keysChanged:
+                Log.crypto.notice("a listed device presented new keys for a known device ID; refused (C64)")
+                return .conflict
+            }
+        }
+    }
+}
+
+/// What one response did, for logs and tests.
+package struct DeviceQuerySummary: Sendable, Equatable {
+    /// Users now fresh.
+    package var fresh = 0
+    /// Users marked dirty while the query was in flight.
+    package var stillDirty = 0
+    /// Users whose server failed.
+    package var failed = 0
+    /// Devices stored or confirmed.
+    package var stored = 0
+    /// Devices refused (malformed or failing validation).
+    package var refused = 0
+    /// Known devices listed with other keys.
+    package var conflicts = 0
+
+    /// An empty summary.
+    package init() {}
+
+    /// Counts one device outcome.
+    fileprivate mutating func add(_ outcome: DeviceOutcome) {
+        switch outcome {
+        case .stored: stored += 1
+        case .refused: refused += 1
+        case .conflict: conflicts += 1
+        }
+    }
+}
+
+/// What happened to one listed device.
+private enum DeviceOutcome {
+    /// Stored, or confirmed unchanged.
+    case stored
+    /// Malformed or failed validation.
+    case refused
+    /// A known device ID with other keys.
+    case conflict
+}
