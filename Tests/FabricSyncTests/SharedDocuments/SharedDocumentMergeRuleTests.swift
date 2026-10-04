@@ -1,0 +1,114 @@
+import FabricCore
+import FabricJSON
+import FabricSync
+import FabricWork
+import Testing
+
+/// DC 13.3's preconditions and create-only rules, merged onto chosen latest copies: what is written, what
+/// succeeds without a write, and what ends with the typed `preconditionFailed(latest)`.
+struct SharedDocumentMergeRuleTests {
+    /// The description a `describeKey` writes.
+    static let description = JSONObject(members: [
+        JSONObject.Member(key: "algorithm", value: "m.secret_storage.v1.aes-hmac-sha2"), JSONObject.Member(key: "iv", value: "AAAA"),
+    ])
+
+    /// `describeKey` writes into an absent ID, succeeds without a write when the same description is there in
+    /// another key order, and waits for the user over a different description.
+    @Test func describeKeyIsCreateOnly() throws {
+        // Arrange
+        let edit = try KeyedDocumentEdit(.secretStorageKey(try SecretStorageKeyID("K"), .describeKey(Self.description)))
+        let reordered = JSONObject(members: Self.description.members.reversed())
+        let other = JSONObject(members: [JSONObject.Member(key: "algorithm", value: "m.secret_storage.v1.aes-hmac-sha2")])
+
+        // Act
+        let onAbsent = SharedDocumentMerge.merge(edit, onto: .absent, policy: .waitForUser)
+        let onSame = SharedDocumentMerge.merge(edit, onto: .present(reordered), policy: .waitForUser)
+        let onOther = SharedDocumentMerge.merge(edit, onto: .present(other), policy: .waitForUser)
+
+        // Assert
+        #expect(onAbsent == .write(.content(Self.description)))
+        #expect(onSame == .alreadyApplied)
+        #expect(onOther == .needsAttention(.globalAccountData(try EventType("m.secret_storage.key.K"))))
+    }
+
+    /// `clearKey` writes `{}` only over what the operation wrote, succeeds without a write on an absent or
+    /// cleared ID, and fails its precondition over anything else, carrying that copy.
+    @Test func clearKeyWritesOnlyOverItsOwnDescription() throws {
+        // Arrange
+        let edit = try KeyedDocumentEdit(.secretStorageKey(try SecretStorageKeyID("K"), .clearKey(written: Self.description)))
+        let foreign = JSONObject(members: [JSONObject.Member(key: "algorithm", value: "other")])
+
+        // Act
+        let onOwn = SharedDocumentMerge.merge(edit, onto: .present(Self.description), policy: .waitForUser)
+        let onCleared = SharedDocumentMerge.merge(edit, onto: .present(JSONObject()), policy: .waitForUser)
+        let onAbsent = SharedDocumentMerge.merge(edit, onto: .absent, policy: .waitForUser)
+        let onForeign = SharedDocumentMerge.merge(edit, onto: .present(foreign), policy: .waitForUser)
+
+        // Assert
+        #expect(onOwn == .write(.content(JSONObject())))
+        #expect(onCleared == .alreadyApplied)
+        #expect(onAbsent == .alreadyApplied)
+        #expect(onForeign == .preconditionFailed(.present(foreign)))
+    }
+
+    /// `advanceMarker` writes over an absent marker and over the same store's lower watermark keeping unknown
+    /// fields, and fails its precondition over another store's marker or a higher watermark (EI 1.7).
+    @Test func advanceMarkerHoldsItsPrecondition() throws {
+        // Arrange
+        let store = try MarkerStoreID("store-1")
+        let edit = try KeyedDocumentEdit(.rollbackMarker(try DeviceId("DEVICE"), .advanceMarker(store, try MarkerWatermark(CustodyWatermark(7)))))
+        let lower = Self.marker(store: "store-1", watermark: 5, extra: true)
+        let higher = Self.marker(store: "store-1", watermark: 9, extra: false)
+        let otherStore = Self.marker(store: "store-2", watermark: 1, extra: false)
+
+        // Act
+        let onAbsent = SharedDocumentMerge.merge(edit, onto: .absent, policy: .waitForUser)
+        let onLower = SharedDocumentMerge.merge(edit, onto: .present(lower), policy: .waitForUser)
+        let onHigher = SharedDocumentMerge.merge(edit, onto: .present(higher), policy: .waitForUser)
+        let onOtherStore = SharedDocumentMerge.merge(edit, onto: .present(otherStore), policy: .waitForUser)
+
+        // Assert
+        #expect(onAbsent == .write(.content(Self.marker(store: "store-1", watermark: 7, extra: false))))
+        #expect(onLower == .write(.content(Self.marker(store: "store-1", watermark: 7, extra: true))))
+        #expect(onHigher == .preconditionFailed(.present(higher)))
+        #expect(onOtherStore == .preconditionFailed(.present(otherStore)))
+    }
+
+    /// A power level for a version 12 creator fails its precondition even where the default equals it, and a
+    /// level for anyone else changes only that user's entry, keeping string-encoded entries as they were.
+    @Test func powerLevelsNeverNameElevatedCreators() throws {
+        // Arrange
+        let creator = try UserId("@creator:example.org")
+        let creators = ElevatedCreators(users: [creator])
+        let room = try RoomId("!r:example.org")
+        let base = JSONObject(members: [
+            JSONObject.Member(key: "users", value: ["@old:example.org": "50"]), JSONObject.Member(key: "users_default", value: 0),
+        ])
+        let forCreator = try KeyedDocumentEdit(.powerLevels(room, .setUser(creator, try PowerLevel(0)), creators))
+        let forBob = try KeyedDocumentEdit(.powerLevels(room, .setUser(try UserId("@bob:example.org"), try PowerLevel(20)), creators))
+
+        // Act
+        let creatorOutcome = SharedDocumentMerge.merge(forCreator, onto: .present(base), policy: .waitForUser)
+        let bobOutcome = SharedDocumentMerge.merge(forBob, onto: .present(base), policy: .waitForUser)
+
+        // Assert
+        #expect(creatorOutcome == .preconditionFailed(.present(base)))
+        #expect(
+            bobOutcome
+                == .write(
+                    .content(
+                        JSONObject(members: [
+                            JSONObject.Member(key: "users", value: ["@old:example.org": "50", "@bob:example.org": 20]),
+                            JSONObject.Member(key: "users_default", value: 0),
+                        ]))))
+    }
+
+    /// A marker object.
+    static func marker(store: String, watermark: Int64, extra: Bool) -> JSONObject {
+        JSONObject(
+            members: (extra ? [JSONObject.Member(key: "org.example.extra", value: true)] : []) + [
+                JSONObject.Member(key: "store_id", value: .string(store)), JSONObject.Member(key: "watermark", value: .number(JSONNumber(watermark))),
+                JSONObject.Member(key: "v", value: 1),
+            ])
+    }
+}
