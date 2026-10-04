@@ -54,6 +54,27 @@ import Testing
         #expect(agentElement.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines) == "true")
     }
 
+    /// `dumpTree` reads another application's tree without changing anything: with the grant the Dock's tree lists the
+    /// Finder's application item (the Dock always keeps it), without it the command answers `accessibilityNotGranted`.
+    @Test func treeDumpListsTheDocksFinderItemAccordingToTheDriversOwnTrust() throws {
+        // Arrange
+        let target = TreeDumpTarget(root: .application(bundleIdentifier: "com.apple.dock"), preparation: .nothing, maxDepth: 3)
+
+        // Act
+        let status = try driver.currentStatus()
+        let answer = try driver.send(.dumpTree(target: target), timeout: .seconds(10))
+
+        // Assert
+        switch (status.accessibility, answer) {
+        case (.granted, .tree(let lines)):
+            #expect(lines.contains { $0.contains("AXDockItem/AXApplicationDockItem") && $0.contains("title=\"Finder\"") })
+        case (.notGranted, _):
+            #expect(answer == .accessibilityNotGranted(instruction: status.instruction))
+        case (.granted, _):
+            Issue.record("dumpTree answered \(answer)")
+        }
+    }
+
     /// Started through LaunchServices, the driver reports its own trust and the one-time step; a command that needs the
     /// grant answers `accessibilityNotGranted` with exactly that step when it is missing, and answers from the
     /// interface (here: no such banner) when it is granted, instead of hanging either way.

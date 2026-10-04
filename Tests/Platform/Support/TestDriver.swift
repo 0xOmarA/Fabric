@@ -223,6 +223,16 @@ struct TestDriver {
         }
     }
 
+    /// The Focus Control Center shows.
+    func readFocus() throws(PlatformCheckError) -> FocusObservation {
+        try perform(.readFocus) { result in
+            guard case .focus(let observation) = result else {
+                return nil
+            }
+            return observation
+        }
+    }
+
     /// Removes an application's notification settings if macOS offers it.
     func removeNotificationSettings(of app: AppReference) throws(PlatformCheckError) -> RemovalOutcome {
         try perform(.removeNotificationSettings(app: app), timeout: .seconds(40)) { result in

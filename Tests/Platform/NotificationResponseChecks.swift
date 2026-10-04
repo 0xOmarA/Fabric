@@ -79,7 +79,7 @@ extension PlatformChecks {
             }
             try facts.note("openedInterfacePid", opened.pid)
             try facts.note("openedWithRelaySequence", opened.values["sequence"])
-            let front = try driver.presence(of: bundle.presenceTarget).frontmost
+            let front = try facts.note("frontmostAfterLaunch", Self.frontmost(awaiting: opened.pid, bundle, driver))
             try facts.note("interfaceFrontmost", front?.pid == opened.pid ? Frontmost.frontmost : .notFrontmost)
             try facts.finish()
 
@@ -87,6 +87,20 @@ extension PlatformChecks {
             #expect(click.receiver == .headless || click.receiver == .newInterface)
             #expect(opened.values["policy"] == "regular")
             #expect(Processes.isAlive(roles.agent.pid))
+        }
+
+        /// The frontmost application once `pid` is frontmost, or after five seconds of polling every 250 ms: a UI role
+        /// launched by the relay activates itself while it finishes launching, a moment after its launch record.
+        private static func frontmost(
+            awaiting pid: Int32, _ bundle: ScratchBundle, _ driver: TestDriver
+        ) throws(PlatformCheckError) -> RunningIdentity? {
+            let deadline = ContinuousClock.now + .seconds(5)
+            var front = try driver.presence(of: bundle.presenceTarget).frontmost
+            while front?.pid != pid, ContinuousClock.now < deadline {
+                Thread.sleep(forTimeInterval: 0.25)
+                front = try driver.presence(of: bundle.presenceTarget).frontmost
+            }
+            return front
         }
 
         /// PN-M4: a Reply typed through the notification's own field is recorded as a text reply both with the UI role

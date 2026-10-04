@@ -90,9 +90,25 @@ struct ScratchBundle {
         try Processes.tool("/usr/bin/open", ["-n", app.path()])
     }
 
-    /// Runs a one-shot probe through LaunchServices and waits for it to exit (`open -n -W … --args`).
-    func runThroughLaunchServices(_ probe: String) throws(PlatformCheckError) {
-        try Processes.tool("/usr/bin/open", ["-n", "-W", app.path(), "--args", "--platform-probe=\(probe)"])
+    /// Runs a one-shot probe through LaunchServices (`open -n … --args`) and waits up to 20 s for its record, whose
+    /// parent is launchd. `open -W` is not used: the probe exits within milliseconds, often before `open` starts
+    /// watching it, and `open` then fails with "Unable to block on applications".
+    @discardableResult
+    func runThroughLaunchServices(_ probe: String) throws(PlatformCheckError) -> ProbeRecord {
+        let earlier = Set(try records().filter { $0.kind == .oneShotResult }.map(\.pid))
+        try Processes.tool("/usr/bin/open", ["-n", app.path(), "--args", "--platform-probe=\(probe)"])
+        let deadline = ContinuousClock.now + .seconds(20)
+        while ContinuousClock.now < deadline {
+            let record = try records().first { record in
+                record.kind == .oneShotResult && record.values["probe"] == probe && record.values["ppid"] == "1"
+                    && !earlier.contains(record.pid)
+            }
+            if let record {
+                return record
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        throw .timedOut("the one-shot \(probe) started through LaunchServices")
     }
 
     /// Runs a one-shot probe directly from this (shell-launched) test process; a probe still running after 20 s
@@ -257,7 +273,7 @@ struct ScratchBundle {
         _ = try? Processes.run(
             URL(filePath: "/bin/launchctl"), arguments: ["bootout", "gui/\(getuid())/\(identity.bundleIdentifier).agent"])
         _ = send("quit", to: .agent)
-        try? runThroughLaunchServices("keychain-cleanup")
+        _ = try? runThroughLaunchServices("keychain-cleanup")
         removeFromLaunchServices()
     }
 
@@ -300,8 +316,12 @@ struct ScratchIdentity: Equatable {
     /// machine. PN-M8 runs only while its once-per-machine record (`PermissionCheckRecord`) is absent, so this is the
     /// only identifier that can ever leave a permanent entry in System Settings > Notifications, and PN-M8 tries to
     /// remove even that one through the driver.
+    ///
+    /// The identifier is `.permission2`: the first version of PN-M8 waited for the headless role's request as if it
+    /// had to answer, failed while it was still pending, and so left `.permission` decided (`denied`) on the owner's
+    /// Mac without recording an answer (PN F-PN20).
     static let permission = ScratchIdentity(
-        bundleIdentifier: "\(ScratchBundle.identifier).permission", displayName: "Fabric Platform Permission",
+        bundleIdentifier: "\(ScratchBundle.identifier).permission2", displayName: "Fabric Platform Permission",
         bundleName: "FabricPlatformPermission")
 
     /// The `Identity.plist` that `bundle.sh` reads: the checked-in file for the standard identity, otherwise a

@@ -65,13 +65,19 @@ enum PresenceObserver {
             frontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier)
     }
 
-    /// The processes `NSRunningApplication` lists for the bundle identifier at the target's path.
+    /// The processes `NSRunningApplication` lists for the bundle identifier at the target's path, both paths compared
+    /// with their symbolic links resolved (a worktree reaches the run folder through a link, LaunchServices reports the
+    /// real path).
     private static func registeredProcesses(of target: PresenceTarget) -> [Int32] {
-        let bundlePath = URL(filePath: target.bundlePath, directoryHint: .isDirectory).standardizedFileURL
-            .path(percentEncoded: false)
+        let bundlePath = resolvedPath(of: URL(filePath: target.bundlePath, directoryHint: .isDirectory))
         return NSRunningApplication.runningApplications(withBundleIdentifier: target.bundleIdentifier)
-            .filter { $0.bundleURL?.standardizedFileURL.path(percentEncoded: false) == bundlePath }
+            .filter { $0.bundleURL.map(resolvedPath(of:)) == bundlePath }
             .map(\.processIdentifier)
+    }
+
+    /// `url`'s path with symbolic links resolved and without a trailing slash.
+    private static func resolvedPath(of url: URL) -> String {
+        url.resolvingSymlinksInPath().standardizedFileURL.path(percentEncoded: false).trimmingSuffix("/")
     }
 
     /// The pids of every process whose executable is the bundle's, from `ps`, joined with the processes
@@ -83,7 +89,9 @@ enum PresenceObserver {
         return Array(Set(listed + registeredProcesses(of: target))).sorted()
     }
 
-    /// The pids whose command path is `executable` (`ps -axo pid=,comm=`).
+    /// The pids whose command path is `executable` (`ps -axo pid=,comm=`). launchd starts a job's `BundleProgram` by
+    /// its path inside the bundle, so the headless role's command is `Contents/MacOS/Fabric`, relative: a relative
+    /// command that ends `executable` counts when `NSRunningApplication` names `executable` for that pid.
     private static func processesRunning(_ executable: String) -> [Int32] {
         guard let listing = ToolRunner.output(of: "/bin/ps", ["-axo", "pid=,comm="]) else {
             return []
@@ -94,6 +102,11 @@ enum PresenceObserver {
                 return nil
             }
             let command = trimmed[space...].trimmingCharacters(in: .whitespaces)
+            guard command.hasPrefix("/") else {
+                let named = executable.hasSuffix("/\(command)")
+                    && NSRunningApplication(processIdentifier: pid)?.executableURL.map(resolvedPath(of:)) == executable
+                return named ? pid : nil
+            }
             return URL(filePath: command).resolvingSymlinksInPath().path(percentEncoded: false) == executable ? pid : nil
         }
     }
@@ -119,7 +132,8 @@ enum PresenceObserver {
             .map { String($0.1) }
     }
 
-    /// The Dock items whose URL is the bundle, or why they cannot be read.
+    /// The Dock tiles of the bundle that show it running (a tile whose `AXIsApplicationRunning` is false, such as the
+    /// "recent applications" tile a quit UI role leaves, is no presence), or why they cannot be read.
     static func dockTiles(of target: PresenceTarget, within deadline: Deadline) -> DockTileObservation {
         guard AccessibilityTrustCheck.current() == .granted else {
             return .notObservable(reason: "accessibilityNotGranted")
@@ -127,9 +141,13 @@ enum PresenceObserver {
         guard let dock = AXNode.application(bundleIdentifier: "com.apple.dock") else {
             return .notObservable(reason: "the Dock is not running")
         }
-        let bundlePath = URL(filePath: target.bundlePath, directoryHint: .isDirectory).standardizedFileURL.path(percentEncoded: false)
+        let bundlePath = resolvedPath(of: URL(filePath: target.bundlePath, directoryHint: .isDirectory))
         let items = dock.descendants(maxDepth: 3, limit: 500, within: deadline).compactMap { node in
-            node.subrole == "AXApplicationDockItem" ? DockItem(filePath: node.filePath) : nil
+            node.subrole == "AXApplicationDockItem"
+                ? DockItem(
+                    filePath: node.filePath.map { resolvedPath(of: URL(filePath: $0, directoryHint: .isDirectory)) },
+                    running: node.flag("AXIsApplicationRunning"))
+                : nil
         }
         guard !deadline.hasPassed else {
             return .notObservable(reason: "the command's deadline passed while the Dock was read")
@@ -137,14 +155,17 @@ enum PresenceObserver {
         guard !items.isEmpty else {
             return .notObservable(reason: "the Dock lists no application items")
         }
-        return .observed(count: items.filter { $0.filePath == bundlePath }.count)
+        return .observed(count: items.filter { $0.filePath == bundlePath && $0.running != false }.count)
     }
 }
 
-/// An application item of the Dock, with the file path read in the walk that found it.
+/// An application item of the Dock, with the file path and running state read in the walk that found it.
 private struct DockItem {
     /// The item's `AXURL` as a file path, when it has one.
     let filePath: String?
+    /// `AXIsApplicationRunning`, when the item reports it: false for a kept or recently used application's tile that
+    /// no running process owns.
+    let running: Bool?
 }
 
 /// One presence sample, folded into a `PresenceSummary`.
@@ -210,11 +231,14 @@ struct WindowCensus {
         return WindowCensus(
             windows: info.compactMap { entry in
                 guard let pid = entry[kCGWindowOwnerPID as String] as? Int32,
-                    let layer = entry[kCGWindowLayer as String] as? Int
+                    let layer = entry[kCGWindowLayer as String] as? Int,
+                    let number = entry[kCGWindowNumber as String] as? Int
                 else {
                     return nil
                 }
-                return WindowEntry(pid: pid, ownerName: entry[kCGWindowOwnerName as String] as? String ?? "", layer: layer)
+                return WindowEntry(
+                    number: number, pid: pid, ownerName: entry[kCGWindowOwnerName as String] as? String ?? "",
+                    layer: layer)
             })
     }
 
@@ -231,6 +255,8 @@ struct WindowCensus {
 
 /// One on-screen window.
 struct WindowEntry {
+    /// The window server's number of the window, unique while the window exists.
+    let number: Int
     /// The owning process.
     let pid: Int32
     /// The owning process's name.

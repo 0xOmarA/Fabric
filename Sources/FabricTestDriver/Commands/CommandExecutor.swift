@@ -57,7 +57,7 @@ struct CommandExecutor {
             return .quitting
         case .findNotification, .clickNotification, .pressNotificationAction, .replyToNotification, .awaitBannerGone,
             .answerPermissionPrompt, .readLoginItem, .setLoginItem, .setNotificationSetting,
-            .removeNotificationSettings, .setFocus:
+            .removeNotificationSettings, .setFocus, .readFocus, .dumpTree:
             guard AccessibilityTrustCheck.current() == .granted else {
                 return .accessibilityNotGranted(instruction: instruction)
             }
@@ -99,6 +99,10 @@ struct CommandExecutor {
             SettingsCommands.removeNotificationSettings(app: app, deadline: deadline)
         case .setFocus(let state):
             SettingsCommands.setFocus(state, deadline: deadline, journal: journal)
+        case .readFocus:
+            SettingsCommands.readFocus(deadline: deadline)
+        case .dumpTree(let target):
+            TreeDump.dump(target, deadline: deadline)
         case .status, .presence, .watchPresence, .openApplication, .systemDialogs, .restoreAll, .quit:
             .failed(reason: "\(command) does not need the Accessibility grant")
         }
@@ -191,7 +195,7 @@ enum EntryRestoration {
         case .accessibilityNotGranted, .timedOut, .failed:
             self = .unrestored(String(describing: result))
         case .status, .notification, .acted, .bannerGone, .promptAnswered, .loginItem, .changed, .removal, .presence,
-            .presenceSummary, .opened, .dialogs, .restored, .quitting:
+            .presenceSummary, .opened, .dialogs, .tree, .focus, .restored, .quitting:
             self = .restored
         }
     }
@@ -263,10 +267,15 @@ enum SystemDialogs {
     /// The processes that draw such dialogs.
     static let owners: Set<String> = ["SecurityAgent", "coreautha", "UserNotificationCenter"]
 
-    /// Their on-screen windows now.
+    /// Their on-screen windows now, each with the texts its process shows. `UserNotificationCenter` also draws the
+    /// privacy prompts of any application (a removable-volume prompt of the terminal running the tests), so the texts
+    /// tell a check whose dialog it is, and the window number tells it whether the window was there before it started.
     static func current() -> [DialogWindow] {
-        WindowCensus.current().windows.filter { owners.contains($0.ownerName) }.map {
-            DialogWindow(ownerName: $0.ownerName, pid: $0.pid, layer: $0.layer)
+        let deadline = Deadline.after(milliseconds: 2000)
+        return WindowCensus.current().windows.filter { owners.contains($0.ownerName) }.map { window in
+            DialogWindow(
+                ownerName: window.ownerName, pid: window.pid, layer: window.layer, windowNumber: window.number,
+                texts: AXNode.application(window.pid).windows.flatMap { $0.allTexts(within: deadline) })
         }
     }
 }

@@ -76,6 +76,11 @@ struct AXNode: TreeNode {
         }
     }
 
+    /// A boolean attribute; nothing when absent or not a number.
+    func flag(_ attribute: String) -> Bool? {
+        (AccessibilityCalls.copyAttribute(attribute, of: element) as? NSNumber)?.boolValue
+    }
+
     /// `AXURL` as a file path, which Dock items carry.
     var filePath: String? {
         (AccessibilityCalls.copyAttribute("AXURL", of: element) as? URL)?.standardizedFileURL.path(percentEncoded: false)
@@ -165,6 +170,11 @@ enum TextMatch {
     /// Whether `text` contains `fragment`.
     static func contains(_ text: String, _ fragment: String) -> Bool {
         fold(text).contains(fold(fragment))
+    }
+
+    /// Whether `text` starts with `prefix`.
+    static func hasPrefix(_ text: String, _ prefix: String) -> Bool {
+        fold(text).hasPrefix(fold(prefix))
     }
 
     /// Whether `text` equals `other`.

@@ -57,15 +57,24 @@ extension PlatformChecks {
 
         /// W0-9: the headless role's own `unregister()` either removes the job (the agent ends and is not
         /// restarted) or is refused and the agent stays idle; in neither branch does `KeepAlive` restart it in a
-        /// loop (PN 1.2.4). The branch is recorded.
+        /// loop (PN 1.2.4). The call may never answer, because removing the job ends the calling process before the
+        /// completion handler runs; that is the first branch, so the answer is waited for 20 s and its absence
+        /// recorded. A ping answered by the same agent first proves the command channel reaches it, so a missing
+        /// answer cannot hide a command that never arrived. The branch is recorded.
         @Test func headlessRoleOwnUnregisterRemovesTheJobOrLeavesItIdle() async throws {
             // Arrange
             let facts = try FactRecord("W0-9")
             let roles = try await bundle.startBothRoles()
+            let ping = try await bundle.perform("ping", on: .agent)
 
             // Act
-            let own = try await bundle.perform("unregister", on: .agent, timeout: .seconds(20))
-            try facts.note("ownUnregisterOutcome", own.values["outcome"])
+            let token = bundle.send("unregister", to: .agent)
+            let own = try await bundle.optionalRecord(within: .seconds(20)) {
+                $0.token == token && $0.kind == .commandResult
+            }
+            try facts.note("ownUnregisterOutcome", own?.values["outcome"] ?? OwnUnregister.noAnswer.rawValue)
+            try await facts.note(
+                "agentEndedAfterOwnUnregister", Processes.awaitExit(of: roles.agent.pid, within: .seconds(5)))
             let relaunched = try await facts.note(
                 "restartedByKeepAlive",
                 bundle.recordAppears(within: .seconds(15)) {
@@ -77,7 +86,8 @@ extension PlatformChecks {
             try facts.finish()
 
             // Assert
-            #expect(["unregistered", "failed"].contains(try own.value("outcome")))
+            #expect(ping.pid == roles.agent.pid)
+            #expect(own.map { ["unregistered", "failed"].contains($0.values["outcome"] ?? "") } ?? true)
             #expect(!relaunched)
             #expect(try status.value("status") == "notRegistered" || stillRunning)
         }
@@ -145,4 +155,10 @@ extension PlatformChecks {
             #expect(try recovered.value("ppid") == "1")
         }
     }
+}
+
+/// The recorded outcome of the headless role's own `unregister()` when its completion handler never ran.
+enum OwnUnregister: String {
+    /// No answer within 20 s; `agentEndedAfterOwnUnregister` tells whether removing the job ended the caller.
+    case noAnswer
 }

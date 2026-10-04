@@ -7,8 +7,11 @@ extension PlatformChecks {
     ///
     /// Weaker oracle for every Keychain read: the probe may not hold an out-pointer (backbone 1.6), so a read is a
     /// data-requesting `SecItemCopyMatching` whose result is discarded and only its status is observed, and
-    /// `FabricTestDriver` reports that no Keychain or authentication dialog (`SecurityAgent`, `coreautha`) is on
-    /// screen afterwards, which the owner used to watch for.
+    /// `FabricTestDriver` reports that no Keychain or authentication dialog (`SecurityAgent`, `coreautha`,
+    /// `UserNotificationCenter`) appeared on screen, which the owner used to watch for. A dialog already on screen when
+    /// a check started is not the check's (`UserNotificationCenter` also draws other applications' privacy prompts,
+    /// which stay until somebody answers them); it is recorded and left alone. The census itself is proven by a notice
+    /// the check shows through `UserNotificationCenter` and expects to find with its text.
     @Suite final class Custody {
         /// The scratch bundle of this check.
         let bundle: ScratchBundle
@@ -31,6 +34,7 @@ extension PlatformChecks {
         @Test func headlessRoleSharesPermissionAndKeychainAcrossRebuilds() async throws {
             // Arrange
             let facts = try FactRecord("PN-P5")
+            let earlier = try facts.note("dialogsAlreadyShown", driver.systemDialogs())
             let roles = try await bundle.startBothRoles()
             let created = try await bundle.perform("keychain", on: .app, argument: "create")
 
@@ -38,7 +42,7 @@ extension PlatformChecks {
             let before = try await facts.note("before", Self.headlessObservations(bundle, posting: bundle.notification("pn-p5-before")))
             let restarted = try await bundle.rebuildAndRestart(after: roles)
             let after = try await facts.note("rebuilt", Self.headlessObservations(bundle, posting: bundle.notification("pn-p5-after")))
-            let dialogs = try facts.note("dialogs", driver.systemDialogs())
+            let dialogs = try facts.note("dialogs", driver.systemDialogs().appeared(since: earlier))
             try facts.finish()
 
             // Assert
@@ -55,6 +59,7 @@ extension PlatformChecks {
         @Test func headlessRoleUpdatesAppKeychainItemSilently() async throws {
             // Arrange
             let facts = try FactRecord("EI-K12-update")
+            let earlier = try facts.note("dialogsAlreadyShown", driver.systemDialogs())
             let roles = try await bundle.startBothRoles()
             let created = try await bundle.perform("keychain", on: .app, argument: "create")
 
@@ -66,7 +71,7 @@ extension PlatformChecks {
             try facts.note("after", after.values["status"])
             let readByApp = try await bundle.perform("keychain", on: .app, argument: "read")
             try facts.note("appRead", readByApp.values["status"])
-            let dialogs = try facts.note("dialogs", driver.systemDialogs())
+            let dialogs = try facts.note("dialogs", driver.systemDialogs().appeared(since: earlier))
             try facts.finish()
 
             // Assert
@@ -87,6 +92,7 @@ extension PlatformChecks {
         @Test func shellLaunchedProcessReadsButTestsWriteThroughLaunchServices() async throws {
             // Arrange
             let facts = try FactRecord("EI-K13")
+            let earlier = try facts.note("dialogsAlreadyShown", driver.systemDialogs())
             try bundle.openInterface()
             let interface = try await bundle.awaitLaunch(of: .app)
             let created = try await bundle.perform("keychain", on: .app, argument: "create")
@@ -97,16 +103,15 @@ extension PlatformChecks {
             let shellRead = try bundle.runFromShell("keychain-read")
             let readRecord = try await Self.oneShot(bundle, "keychain-read", parent: shell)
             try facts.note("shellRead", readRecord.values["status"])
-            let readDialogs = try facts.note("dialogsAfterRead", driver.systemDialogs())
+            let readDialogs = try facts.note("dialogsAfterRead", driver.systemDialogs().appeared(since: earlier))
             let shellWrite = try facts.note("shellWrite", Self.shellWrite(bundle))
-            let writeDialogs = try facts.note("dialogsAfterShellWrite", Self.dialogsSettled(driver))
+            let writeDialogs = try facts.note("dialogsAfterShellWrite", Self.dialogsSettled(driver, since: earlier))
             let shellWriteRecord = try await bundle.optionalRecord(within: .seconds(5)) {
                 $0.kind == .oneShotResult && $0.values["probe"] == "keychain-write" && $0.values["ppid"] == shell
             }
             try facts.note("shellWriteStatus", shellWriteRecord?.values["status"])
             try bundle.runThroughLaunchServices("keychain-cleanup")
-            try bundle.runThroughLaunchServices("keychain-write")
-            let servicesWrite = try await Self.oneShot(bundle, "keychain-write", parent: "1")
+            let servicesWrite = try bundle.runThroughLaunchServices("keychain-write")
             try facts.note("launchServicesWrite", servicesWrite.values["status"])
             try facts.finish()
 
@@ -121,6 +126,40 @@ extension PlatformChecks {
             #expect(try servicesWrite.value("status") == "0")
         }
 
+        /// The oracle of every check above: a notice this check shows through `UserNotificationCenter` (the process
+        /// that draws Keychain alerts such as a missing keychain) is listed by the driver's dialog census as a window
+        /// that was not there before, with the notice's text, and is gone from it once cancelled.
+        @Test func dialogCensusListsANoticeUserNotificationCenterShows() throws {
+            // Arrange
+            let facts = try FactRecord("EI-dialog-census")
+            let header = "Fabric platform check \(UUID().uuidString.prefix(8))"
+            let earlier = try driver.systemDialogs()
+
+            // Act
+            let notice = try SystemNotice(header: header)
+            let shown = try facts.note("shown", Self.dialogs(driver, since: earlier) { !$0.isEmpty })
+            notice.cancel()
+            let afterCancel = try facts.note("afterCancel", Self.dialogs(driver, since: earlier) { $0.isEmpty })
+            try facts.finish()
+
+            // Assert
+            #expect(shown.contains { $0.ownerName == "UserNotificationCenter" && $0.texts.contains(header) })
+            #expect(afterCancel.isEmpty)
+        }
+
+        /// The dialogs that appeared since `earlier`, polled for up to five seconds until `settled` holds.
+        private static func dialogs(
+            _ driver: TestDriver, since earlier: [DialogWindow], until settled: ([DialogWindow]) -> Bool
+        ) throws(PlatformCheckError) -> [DialogWindow] {
+            let deadline = ContinuousClock.now + .seconds(5)
+            var dialogs = try driver.systemDialogs().appeared(since: earlier)
+            while !settled(dialogs), ContinuousClock.now < deadline {
+                Thread.sleep(forTimeInterval: 0.25)
+                dialogs = try driver.systemDialogs().appeared(since: earlier)
+            }
+            return dialogs
+        }
+
         /// Runs the shell-launched write; one still running after 20 s (blocked on a Keychain dialog) is terminated and
         /// reported as such. Any other failure (the executable could not start, its output could not be read) is
         /// thrown, so it can never pass for a blocked write.
@@ -133,14 +172,16 @@ extension PlatformChecks {
             }
         }
 
-        /// The Keychain and authentication dialogs on screen once they have had five seconds to go away; empty as soon
-        /// as none is shown.
-        private static func dialogsSettled(_ driver: TestDriver) throws(PlatformCheckError) -> [DialogWindow] {
+        /// The Keychain and authentication dialogs that appeared since `earlier` and are still on screen once they
+        /// have had five seconds to go away; empty as soon as none is shown.
+        private static func dialogsSettled(
+            _ driver: TestDriver, since earlier: [DialogWindow]
+        ) throws(PlatformCheckError) -> [DialogWindow] {
             let deadline = ContinuousClock.now + .seconds(5)
-            var dialogs = try driver.systemDialogs()
+            var dialogs = try driver.systemDialogs().appeared(since: earlier)
             while !dialogs.isEmpty, ContinuousClock.now < deadline {
                 Thread.sleep(forTimeInterval: 0.5)
-                dialogs = try driver.systemDialogs()
+                dialogs = try driver.systemDialogs().appeared(since: earlier)
             }
             return dialogs
         }
@@ -176,4 +217,39 @@ enum ShellWrite: String, Equatable, Encodable {
     case exited
     /// The probe was still running after 20 s, blocked on a Keychain dialog, and was terminated.
     case blockedAndTerminated
+}
+
+/// A notice shown through `UserNotificationCenter` (`CFUserNotification`), the positive control of the dialog census;
+/// it cancels itself after 30 s if the check never does.
+struct SystemNotice {
+    /// The shown notice.
+    private let notification: CFUserNotification
+
+    /// Shows a notice whose header is `header`.
+    init(header: String) throws(PlatformCheckError) {
+        let contents = [
+            kCFUserNotificationAlertHeaderKey as String: header,
+            kCFUserNotificationAlertMessageKey as String: "Shown and dismissed by the platform suite.",
+        ]
+        guard
+            let notification = CFUserNotificationCreate(
+                kCFAllocatorDefault, 30, kCFUserNotificationNoteAlertLevel, nil, contents as CFDictionary)
+        else {
+            throw .processFailed("UserNotificationCenter refused the notice \(header)")
+        }
+        self.notification = notification
+    }
+
+    /// Takes the notice off the screen.
+    func cancel() {
+        _ = CFUserNotificationCancel(notification)
+    }
+}
+
+extension [DialogWindow] {
+    /// The windows that were not among `earlier`, compared by window number.
+    func appeared(since earlier: [DialogWindow]) -> [DialogWindow] {
+        let known = Set(earlier.map(\.windowNumber))
+        return filter { !known.contains($0.windowNumber) }
+    }
 }

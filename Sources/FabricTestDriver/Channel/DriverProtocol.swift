@@ -55,6 +55,8 @@ enum DriverCommand: Codable, Equatable {
     /// Switch Do Not Disturb on or off through Control Center (journaled before the press); refused while a Focus other
     /// than Do Not Disturb is active.
     case setFocus(state: FocusState)
+    /// Report which Focus Control Center's Focus list shows, changing nothing.
+    case readFocus
     /// Report the Dock tiles, menu-bar ownership, status items and app-switcher entries of a bundle now.
     case presence(target: PresenceTarget)
     /// Sample the presence every 25 ms for a while and report the maxima.
@@ -63,6 +65,9 @@ enum DriverCommand: Codable, Equatable {
     case openApplication(path: String, mode: OpenMode)
     /// Report on-screen windows of the processes that show Keychain and authentication dialogs.
     case systemDialogs
+    /// Dump the Accessibility tree of an application as text, after opening the surface `target` names, for finding
+    /// the controls of an interface macOS changed.
+    case dumpTree(target: TreeDumpTarget)
     /// Restore every journaled setting, newest first; entries whose target no longer exists are dropped, entries that
     /// cannot be restored stay journaled and are reported.
     case restoreAll
@@ -148,6 +153,34 @@ enum AlertStyle: String, Codable, Equatable {
     case alerts
 }
 
+/// The application tree `dumpTree` reads and what opens the surface first.
+struct TreeDumpTarget: Codable, Equatable {
+    /// Where the dump starts.
+    let root: DumpRoot
+    /// What the driver does before the dump; it is undone afterwards.
+    let preparation: DumpPreparation
+    /// The deepest level dumped below each window.
+    let maxDepth: Int
+}
+
+/// Where `dumpTree` starts.
+enum DumpRoot: Codable, Equatable {
+    /// The application element of the first running process of this bundle, its extras menu bar and its windows.
+    case application(bundleIdentifier: String)
+    /// The element drawn at this point of the screen (top-left origin, in points), preceded by its ancestors.
+    case elementAt(x: Double, y: Double)
+}
+
+/// What the driver does before `dumpTree` reads a tree.
+enum DumpPreparation: Codable, Equatable {
+    /// Nothing: the tree as it is.
+    case nothing
+    /// Open this `x-apple.systempreferences:` URL (System Settings is quit afterwards).
+    case openURL(String)
+    /// Press the menu-bar extra with this identifier (`com.apple.menuextra.clock`), pressed again afterwards.
+    case pressMenuExtra(identifier: String)
+}
+
 /// How `openApplication` asks LaunchServices.
 enum OpenMode: String, Codable, Equatable {
     /// As Finder and the Dock do: an already running instance of the bundle may receive the open instead.
@@ -182,6 +215,8 @@ enum DriverResult: Codable, Equatable {
     case loginItem(observation: LoginItemObservation)
     /// `setNotificationSetting`, `setFocus`.
     case changed(change: SettingChange)
+    /// `readFocus`.
+    case focus(observation: FocusObservation)
     /// `removeNotificationSettings`.
     case removal(outcome: RemovalOutcome)
     /// `presence`.
@@ -192,6 +227,8 @@ enum DriverResult: Codable, Equatable {
     case opened(pid: Int32)
     /// `systemDialogs`.
     case dialogs(windows: [DialogWindow])
+    /// `dumpTree`: one line per element, indented by depth.
+    case tree(lines: [String])
     /// `restoreAll`: what happened to each journal entry.
     case restored(report: RestoreReport)
     /// `quit`.
@@ -323,6 +360,14 @@ enum FocusState: String, Codable, Equatable {
     case doNotDisturb
 }
 
+/// The Focus Control Center shows.
+enum FocusObservation: Codable, Equatable {
+    /// No Focus or Do Not Disturb.
+    case state(FocusState)
+    /// A Focus other than Do Not Disturb is active (the owner's, which the driver never switches); its name is kept.
+    case otherFocusActive(name: String)
+}
+
 /// What `restoreAll` did with each journal entry.
 struct RestoreReport: Codable, Equatable {
     /// Settings put back to their journaled value.
@@ -391,7 +436,7 @@ enum PolicyObservation: String, Codable, Equatable {
 
 /// The Dock tiles of a bundle, which only the Accessibility API can read.
 enum DockTileObservation: Codable, Equatable {
-    /// The number of Dock items whose URL is the bundle.
+    /// The number of Dock items whose URL is the bundle and that show it running (`AXIsApplicationRunning`).
     case observed(count: Int)
     /// The Dock could not be read; the reason is kept.
     case notObservable(reason: String)
@@ -425,4 +470,9 @@ struct DialogWindow: Codable, Equatable {
     let pid: Int32
     /// The window layer.
     let layer: Int
+    /// The window server's number of the window, unique while it exists: a check compares it with the dialogs that
+    /// were on screen before it started, which it cannot have caused.
+    let windowNumber: Int
+    /// The texts of the owning process's windows, read through the Accessibility API (empty without the grant).
+    let texts: [String]
 }

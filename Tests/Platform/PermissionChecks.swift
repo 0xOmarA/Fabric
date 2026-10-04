@@ -23,13 +23,16 @@ extension PlatformChecks {
         }
 
         /// PN-M8 (W0-5), once per machine: with the permission never decided, the headless role's own request is made
-        /// first and whether a prompt appears for it is recorded (designed: none, the request fails, PN 1.8.1), with
-        /// its decision and the outcome of a post; then the UI role's request shows the prompt, the driver allows it,
-        /// and the headless role reads the shared permission as authorised. macOS cannot forget a decision, so the
-        /// check uses its own fixed identifier (`ScratchIdentity.permission`) and runs only while its machine-wide
-        /// record (`PlatformState.permissionRecord`, shared by every worktree and clone) is absent; the record is
-        /// written before the first request, so the identifier is never asked twice and leaves at most one
-        /// Notifications entry, which the check finally asks the driver to remove.
+        /// first and whether a prompt appears for it is recorded (designed: none, the request fails or never answers,
+        /// PN 1.8.1), with its decision (waited for 20 s; no answer is recorded as such, and whether it answers once
+        /// the UI role's request is decided) and the outcome of a post; then the UI role's request shows the prompt,
+        /// the driver allows it, and the headless role reads the shared permission as authorised. The headless role's
+        /// `notDetermined` reading before the request is the proof that its command channel works, so a missing answer
+        /// is the platform's. Without a prompt the headless request must never come back granted. macOS cannot forget a
+        /// decision, so the check uses its own fixed identifier (`ScratchIdentity.permission`) and runs only while its
+        /// machine-wide record (`PlatformState.permissionRecord`, shared by every worktree and clone) is absent or
+        /// names another identifier; the record is written before the first request, so the identifier is never asked
+        /// twice and leaves at most one Notifications entry, which the check finally asks the driver to remove.
         @Test(.enabled(if: PermissionCheckRecord.isPending, "PN-M8 has run on this machine; see \(PermissionCheckRecord.path)"))
         func onlyTheInterfaceRolesRequestNeedsToPromptAndTheHeadlessRoleSharesTheAnswer() async throws {
             // Arrange
@@ -48,9 +51,10 @@ extension PlatformChecks {
             let headlessPrompt = try facts.note(
                 "headlessPrompt",
                 driver.answerPermissionPrompt(appName: bundle.identity.displayName, answer: .allow, timeout: .seconds(10)))
-            let headlessDecision = try await facts.note(
-                "headlessDecision",
-                bundle.awaitResult(of: headlessToken, "requestAuthorization on agent", timeout: .seconds(20)).values)
+            let headlessAnswer = try await bundle.optionalRecord(within: .seconds(20)) {
+                $0.token == headlessToken && $0.kind == .commandResult
+            }
+            try facts.note("headlessDecision", headlessAnswer?.values)
             try await facts.note(
                 "headlessPost", bundle.perform("post", on: .agent, argument: bundle.notification("pn-m8")).values)
             try bundle.openInterface()
@@ -63,12 +67,16 @@ extension PlatformChecks {
                 "interfaceDecision",
                 bundle.awaitResult(of: interfaceToken, "requestAuthorization on app", timeout: .seconds(20)).values)
             let after = try await facts.note("headlessAfter", bundle.perform("authorization", on: .agent).value("authorization"))
+            let lateAnswer = try await bundle.optionalRecord(within: .seconds(5)) {
+                $0.token == headlessToken && $0.kind == .commandResult
+            }
+            try facts.note("headlessDecisionAfterInterfaceDecision", headlessAnswer == nil ? lateAnswer?.values : nil)
             try facts.note("entryRemoval", driver.removeNotificationSettings(of: bundle.appReference))
             try facts.finish()
 
             // Assert
             #expect(before == "notDetermined")
-            #expect(headlessPrompt != .noPrompt || headlessDecision["decision"] == "notGranted")
+            #expect(headlessPrompt != .noPrompt || headlessAnswer?.values["decision"] != "granted")
             #expect(interfacePrompt != .noPrompt || headlessPrompt != .noPrompt)
             #expect(interfaceDecision["decision"] == "granted")
             #expect(after == "authorized")
@@ -109,7 +117,8 @@ extension PlatformChecks {
 /// clone or deleted `build/` folder makes PN-M8 pending again. While the file exists PN-M8 is skipped, because that
 /// identifier's permission has been decided and macOS cannot forget it; `scripts/test.sh platform` merges the file into
 /// every later run's summary. Deleting it re-enables PN-M8, which then fails its `notDetermined` precondition unless
-/// the identifier's Notifications entry is gone.
+/// the identifier's Notifications entry is gone; moving `ScratchIdentity.permission` to a fresh identifier re-enables
+/// it for that identifier.
 enum PermissionCheckRecord {
     /// The record's file.
     static let file = PlatformState.permissionRecord
@@ -119,9 +128,15 @@ enum PermissionCheckRecord {
         file.path(percentEncoded: false)
     }
 
-    /// Whether PN-M8 has never recorded on this machine.
+    /// Whether PN-M8 has not yet asked for `ScratchIdentity.permission`'s permission on this machine: no record, or a
+    /// record that names another identifier (one an earlier version of the check decided) or none (the check stopped
+    /// before it noted the identifier, which it does before any request).
     static var isPending: Bool {
-        !FileManager.default.fileExists(atPath: path)
+        guard let data = FileManager.default.contents(atPath: path) else {
+            return true
+        }
+        let recorded = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["bundleIdentifier"] as? String
+        return recorded != ScratchIdentity.permission.bundleIdentifier
     }
 }
 

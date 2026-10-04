@@ -73,18 +73,22 @@ restored.
    again afterwards).
 2. PN-M8 (the headless role's request while the permission is undecided) uses
    one fixed scratch identifier of its own,
-   `app.fabric.mac.platformtest.permission` ("Fabric Platform Permission"),
+   `app.fabric.mac.platformtest.permission2` ("Fabric Platform Permission"),
    and runs only while
    `~/Library/Application Support/Fabric Test Driver/platform-facts-PN-M8.json`
-   does not exist: it writes that record just before its first permission
-   request and is skipped by every later run, from any worktree or clone, whose
-   summary includes the record. PN-M8 finally asks the driver to remove that
-   identifier's entry, recording whether macOS offered a way. Deleting the
-   record re-enables PN-M8, which then fails unless that entry is gone (its
-   permission must be undecided again).
+   does not exist or names another identifier: it writes that record just
+   before its first permission request and is skipped by every later run, from
+   any worktree or clone, whose summary includes the record. PN-M8 finally asks
+   the driver to remove that identifier's entry, recording whether macOS
+   offered a way (it offers none). Deleting the record re-enables PN-M8, which
+   then fails unless that entry is gone (its permission must be undecided
+   again).
 
-So at most two entries, one per scratch identifier, are ever added to System
-Settings > Notifications.
+So at most two entries, one per scratch identifier, are added to System
+Settings > Notifications from now on. PN-M8's first version, on
+`app.fabric.mac.platformtest.permission`, left a third one on the first Mac,
+decided `denied`: it waited for the headless role's request as if it had to
+complete and stopped while the prompt was still unanswered.
 
 ## Running
 

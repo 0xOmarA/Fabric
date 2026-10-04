@@ -450,7 +450,7 @@ keychain` suite, which deletes what it creates.
 | `Sources/FabricAccount/Platform/HostIdentity.swift` | `gethostuuid()` and `sysctlbyname("kern.bootsessionuuid")` take raw buffers (EI H1, F20). |
 | `Sources/FabricTextLayout/CoreTextBridge.swift` | Core Text out-pointer and buffer APIs. |
 | `Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift` | `CVPixelBufferCreate` out-pointer and pixel writes for test frames (ES E4). |
-| `Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift` | `AXUIElementCopyAttributeValue` and `AXUIElementCopyActionNames` out-pointers, and the narrowing of a `CFTypeRef` to `AXUIElement`, which a checked cast cannot express (test-only driver, ES 1.13.7; CR-W0-10). |
+| `Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift` | `AXUIElementCopyAttributeValue`, `AXUIElementCopyActionNames`, `AXUIElementCopyAttributeNames` and `AXUIElementCopyElementAtPosition` out-pointers, and the narrowing of a `CFTypeRef` to `AXUIElement`, which a checked cast cannot express (test-only driver, ES 1.13.7; CR-W0-10). |
 
 ### 1.7 Lint rules
 

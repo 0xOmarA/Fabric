@@ -10,8 +10,10 @@ internal import ApplicationServices
 enum SettingsCommands {
     /// `readLoginItem`.
     static func readLoginItem(names: [String], deadline: Deadline) -> DriverResult {
-        SystemSettingsUI.withPane(SystemSettingsUI.loginItemsPane, deadline: deadline) { window in
-            guard let row = SystemSettingsUI.row(named: names, in: window, deadline: deadline.capped(atMilliseconds: 15000)) else {
+        SystemSettingsUI.withPane(
+            SystemSettingsUI.loginItemsPane, deadline: deadline, readyWhen: SystemSettingsUI.showsLoginItems
+        ) { window in
+            guard let row = SystemSettingsUI.loginItemRow(named: names, in: window, deadline: deadline.capped(atMilliseconds: 15000)) else {
                 return SystemSettingsUI.missingRow(
                     names, in: window, landmarks: SystemSettingsUI.loginItemsLandmarks, deadline: deadline)
             }
@@ -24,8 +26,10 @@ enum SettingsCommands {
     static func setLoginItem(
         names: [String], state: SwitchState, deadline: Deadline, journal: SettingsJournal?
     ) -> DriverResult {
-        SystemSettingsUI.withPane(SystemSettingsUI.loginItemsPane, deadline: deadline) { window in
-            guard let row = SystemSettingsUI.row(named: names, in: window, deadline: deadline.capped(atMilliseconds: 15000)) else {
+        SystemSettingsUI.withPane(
+            SystemSettingsUI.loginItemsPane, deadline: deadline, readyWhen: SystemSettingsUI.showsLoginItems
+        ) { window in
+            guard let row = SystemSettingsUI.loginItemRow(named: names, in: window, deadline: deadline.capped(atMilliseconds: 15000)) else {
                 return SystemSettingsUI.missingRow(
                     names, in: window, landmarks: SystemSettingsUI.loginItemsLandmarks, deadline: deadline)
             }
@@ -44,7 +48,10 @@ enum SettingsCommands {
     static func setNotificationSetting(
         app: AppReference, setting: NotificationSetting, deadline: Deadline, journal: SettingsJournal?
     ) -> DriverResult {
-        SystemSettingsUI.withPane(SystemSettingsUI.notificationsPane(of: app.bundleIdentifier), deadline: deadline) { window in
+        SystemSettingsUI.withPane(
+            SystemSettingsUI.notificationsPane(of: app.bundleIdentifier), deadline: deadline,
+            readyWhen: SystemSettingsUI.showsNotifications
+        ) { window in
             switch SystemSettingsUI.notificationPage(of: app, in: window, deadline: deadline) {
             case .absent:
                 return .notFound(what: "the Notifications page of \(app.name)")
@@ -66,9 +73,13 @@ enum SettingsCommands {
         app: AppReference, setting: NotificationSetting, to state: SwitchState, in window: AXNode, deadline: Deadline,
         journal: SettingsJournal?
     ) -> DriverResult {
+        let identifiers = SystemSettingsUI.identifiers(of: setting)
         let labels = SystemSettingsUI.labels(of: setting)
-        guard let row = SystemSettingsUI.row(named: labels, in: window, deadline: deadline.capped(atMilliseconds: 6000)) else {
-            return .failed(reason: "the Notifications page of \(app.name) has no switch named one of \(labels)")
+        guard
+            let row = SystemSettingsUI.row(
+                identifiedBy: identifiers, labels: labels, in: window, deadline: deadline.capped(atMilliseconds: 6000))
+        else {
+            return .failed(reason: "the Notifications page of \(app.name) has no switch \(identifiers) or named one of \(labels)")
         }
         let value: (SwitchState) -> SettingValue = { .notification(app: app, setting: setting.with($0)) }
         if let failure = journalCurrent(row, journal: journal, as: value) {
@@ -109,7 +120,10 @@ enum SettingsCommands {
     /// `removeNotificationSettings`: on the confirmed page of `app` only, presses the page's removal button, confirms
     /// the sheet or dialog that follows, and answers `removed` only once the application's name has left the window.
     static func removeNotificationSettings(app: AppReference, deadline: Deadline) -> DriverResult {
-        SystemSettingsUI.withPane(SystemSettingsUI.notificationsPane(of: app.bundleIdentifier), deadline: deadline) { window in
+        SystemSettingsUI.withPane(
+            SystemSettingsUI.notificationsPane(of: app.bundleIdentifier), deadline: deadline,
+            readyWhen: SystemSettingsUI.showsNotifications
+        ) { window in
             let row: SettingsRow
             switch SystemSettingsUI.notificationPage(of: app, in: window, deadline: deadline.capped(atMilliseconds: 10000)) {
             case .found(let page):
@@ -143,47 +157,60 @@ enum SettingsCommands {
         }
     }
 
-    /// `setFocus`: reads the Focus, journals it, then presses the toggle; refuses while a Focus other than Do Not
-    /// Disturb is active, and if the press turns such a Focus on, presses again and fails.
-    static func setFocus(_ desired: FocusState, deadline: Deadline, journal: SettingsJournal?) -> DriverResult {
-        ControlCenterUI.withFocusModule(deadline: deadline) { module in
-            switch module.reading(within: deadline) {
-            case .unreadable:
-                return .failed(reason: "the Focus module's state cannot be read")
-            case .otherFocus(let texts):
-                return .failed(reason: "a Focus other than Do Not Disturb is active (\(texts)); it is left as it is")
-            case .state(let previous) where previous == desired:
-                return .changed(change: SettingChange(previous: .focus(state: previous), current: .focus(state: previous)))
-            case .state(let previous):
-                return pressFocus(module, from: previous, to: desired, deadline: deadline, journal: journal)
+    /// `readFocus`: which Focus the Focus list shows, changing nothing.
+    static func readFocus(deadline: Deadline) -> DriverResult {
+        ControlCenterUI.withFocusList(deadline: deadline) { list in
+            switch list.reading() {
+            case .unreadable: .failed(reason: "the Focus list's state cannot be read")
+            case .state(let state): .focus(observation: .state(state))
+            case .otherFocus(let name): .focus(observation: .otherFocusActive(name: name))
             }
         }
     }
 
-    /// Journals `previous`, presses the Focus toggle and reads the outcome back.
-    private static func pressFocus(
-        _ module: FocusModule, from previous: FocusState, to desired: FocusState, deadline: Deadline,
+    /// `setFocus`: reads the Focus, journals it, then presses the Do Not Disturb toggle of the Focus list; refuses
+    /// while a Focus other than Do Not Disturb is active, which is the owner's and is left as it is.
+    static func setFocus(_ desired: FocusState, deadline: Deadline, journal: SettingsJournal?) -> DriverResult {
+        ControlCenterUI.withFocusList(deadline: deadline) { list in
+            switch list.reading() {
+            case .unreadable:
+                return .failed(reason: "the Focus list's state cannot be read")
+            case .otherFocus(let name):
+                return .failed(reason: "a Focus other than Do Not Disturb is active (\(name)); it is left as it is")
+            case .state(let previous) where previous == desired:
+                return .changed(change: SettingChange(previous: .focus(state: previous), current: .focus(state: previous)))
+            case .state(let previous):
+                return pressDoNotDisturb(in: list, from: previous, to: desired, deadline: deadline, journal: journal)
+            }
+        }
+    }
+
+    /// Journals `previous`, presses the Do Not Disturb toggle and reads the outcome back.
+    private static func pressDoNotDisturb(
+        in list: FocusList, from previous: FocusState, to desired: FocusState, deadline: Deadline,
         journal: SettingsJournal?
     ) -> DriverResult {
+        guard let toggle = list.doNotDisturb?.toggle else {
+            return .failed(reason: "the Focus list shows no \(ControlCenterUI.doNotDisturb) toggle")
+        }
         if let failure = record(.focus(state: previous), in: journal) {
             return failure
         }
-        guard module.toggle.perform("AXPress") == .success else {
-            return .failed(reason: "the Focus module refused the press")
+        guard toggle.perform("AXPress") == .success else {
+            return .failed(reason: "the \(ControlCenterUI.doNotDisturb) toggle refused the press")
         }
         let readBack = deadline.capped(atMilliseconds: 4000)
         let reached = readBack.poll { () -> FocusReading? in
-            let reading = module.reading(within: readBack)
+            let reading = list.reading()
             return reading == .state(previous) || reading == .unreadable ? nil : reading
         }
         switch reached {
         case .state(let current):
             return .changed(change: SettingChange(previous: .focus(state: previous), current: .focus(state: current)))
-        case .otherFocus(let texts):
-            _ = module.toggle.perform("AXPress")
-            return .failed(reason: "pressing the Focus module turned on another Focus (\(texts)); it was pressed again to turn it off")
+        case .otherFocus(let name):
+            return .failed(reason: "pressing \(ControlCenterUI.doNotDisturb) showed another Focus as active (\(name))")
         case .unreadable, nil:
-            return .timedOut(stage: "waiting for the Focus module to show \(desired)")
+            return .timedOut(stage: "waiting for the Focus list to show \(desired)")
         }
     }
 
