@@ -8,7 +8,8 @@ internal import Synchronization
 ///
 /// The body goes to memory, to a spill file once it passes the plan's threshold (backbone 2.1), or, for a
 /// 2xx download, straight to the caller's file, so memory stays O(chunk) for large bodies (MEM-05). Error
-/// bodies of downloads stay in memory because the classifier reads them.
+/// bodies of downloads stay in memory because the classifier reads them. A download file keeps the bytes it
+/// received when the exchange fails, so the coordinator can continue it with a range request (`FileBodyPlan`).
 final class ResponseCollector: Sendable {
     /// The exchange being reported to.
     private let observer: any TransportObserver
@@ -31,14 +32,14 @@ final class ResponseCollector: Sendable {
             }
             return ResponseHeaders.Field(name: name, value: text)
         }
-        let status = response.statusCode
+        let head = ResponseHead(status: response.statusCode, headers: ResponseHeaders(fields: fields))
         let sink: BodySink =
             switch destination {
             case .memory, .spill: .memory
-            case .file(let url): (200..<300).contains(status) ? Self.openFile(url) : .memory
+            case .file(let plan): Self.fileSink(for: head, plan: plan)
             }
         state.withLock { state in
-            state.head = ResponseHead(status: status, headers: ResponseHeaders(fields: fields))
+            state.head = head
             state.sink = sink
         }
         observer.transportReceivedHead()
@@ -73,7 +74,10 @@ final class ResponseCollector: Sendable {
         -> TransportCompletion
     {
         if let error {
-            closeAndRemove(state.sink)
+            switch destination {
+            case .file: close(state.sink)
+            case .memory, .spill: closeAndRemove(state.sink)
+            }
             state.sink = .memory
             switch (error as? URLError)?.code {
             case .some(.cancelled):
@@ -108,6 +112,8 @@ final class ResponseCollector: Sendable {
             state.memory = []
         case .file, .unwritable:
             state.sink = write(data, to: state.sink)
+        case .discarding:
+            break
         }
     }
 
@@ -122,7 +128,7 @@ final class ResponseCollector: Sendable {
                 try? handle.close()
                 return .unwritable
             }
-        case .memory, .unwritable:
+        case .memory, .unwritable, .discarding:
             return sink
         }
     }
@@ -150,6 +156,46 @@ final class ResponseCollector: Sendable {
             }
         case .unwritable:
             return nil
+        case .discarding:
+            return .memory([])
+        }
+    }
+
+    /// Where a download's body goes once its head arrived: the file from its first byte for a 2xx other than
+    /// 206, the file after its first `offset` bytes for a 206 that continues exactly there, nowhere for any
+    /// other 206 (the coordinator restarts the download), and memory for an error body. The head is recorded
+    /// for the coordinator first.
+    private static func fileSink(for head: ResponseHead, plan: FileBodyPlan) -> BodySink {
+        plan.head.record(head)
+        guard (200..<300).contains(head.status) else {
+            return .memory
+        }
+        guard head.status == 206 else {
+            return openFile(plan.url)
+        }
+        guard case .continuing(let offset) = plan.start,
+            let range = head.headers.value(of: "Content-Range").flatMap(ContentRange.init(header:)),
+            range.first == offset
+        else {
+            return .discarding
+        }
+        return openFile(plan.url, keepingFirst: offset)
+    }
+
+    /// Opens a body file for appending after its first `offset` bytes, cutting anything beyond them; a file
+    /// shorter than `offset` cannot be continued and is not written.
+    private static func openFile(_ url: URL, keepingFirst offset: Int64) -> BodySink {
+        do {
+            let handle = try FileHandle(forUpdating: url)
+            guard try handle.seekToEnd() >= UInt64(clamping: offset) else {
+                try? handle.close()
+                return .discarding
+            }
+            try handle.truncate(atOffset: UInt64(clamping: offset))
+            try handle.seek(toOffset: UInt64(clamping: offset))
+            return .file(handle, url)
+        } catch {
+            return .unwritable
         }
     }
 
@@ -173,6 +219,13 @@ final class ResponseCollector: Sendable {
             try? FileManager.default.removeItem(at: url)
         }
     }
+
+    /// Closes a partial download file after a failure, keeping its bytes for the coordinator to continue.
+    private static func close(_ sink: BodySink) {
+        if case .file(let handle, _) = sink {
+            try? handle.close()
+        }
+    }
 }
 
 /// The mutable part of a collector.
@@ -187,14 +240,6 @@ private struct CollectorState {
     var start: RequestStart = .notStarted
 }
 
-/// Status and headers.
-private struct ResponseHead {
-    /// The status.
-    let status: Int
-    /// The headers.
-    let headers: ResponseHeaders
-}
-
 /// Where body bytes are written.
 private enum BodySink {
     /// The collector's memory buffer.
@@ -203,6 +248,8 @@ private enum BodySink {
     case file(FileHandle, URL)
     /// The file failed; later bytes are dropped and the exchange fails as a local fault.
     case unwritable
+    /// A 206 that does not continue the file: its bytes are dropped and the body reads as empty.
+    case discarding
 }
 
 /// URL-loading error codes as the classifier names them.

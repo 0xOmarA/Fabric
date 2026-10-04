@@ -84,6 +84,13 @@ package enum ProxyFault: Sendable, Equatable {
     case rewrite([JSONRewrite])
     /// Cuts the body after this many bytes and closes the connection.
     case truncate(atByte: Int)
+    /// Sends this many bytes of the body (of the ranged body when `serveRanges` applies too), then closes the
+    /// connection, so the client is left holding a partial download (ES 1.13.3).
+    case dropAfterBytes(Int)
+    /// Answers `Range` requests from the upstream body, which tuwunel cannot (ES E11, 4.2): 206 with
+    /// `Content-Range`, 416 past the end, the whole body with 200 when `If-Range` no longer matches; every
+    /// answer carries `Accept-Ranges: bytes` and the validators of `ranges`.
+    case serveRanges(RangeServing)
 
     /// The wire form.
     var json: JSONValue {
@@ -111,8 +118,52 @@ package enum ProxyFault: Sendable, Equatable {
             ["kind": "rewrite", "rules": .array(rules.map(\.json))]
         case .truncate(let byte):
             ["kind": "truncate", "at_byte": .number(JSONNumber(byte))]
+        case .dropAfterBytes(let count):
+            ["kind": "drop_after_bytes", "bytes": .number(JSONNumber(count))]
+        case .serveRanges(let serving):
+            .object(JSONObject(members: [JSONObject.Member(key: "kind", value: "serve_ranges")] + serving.members))
         }
     }
+}
+
+/// How the `serveRanges` fault answers: which validators it sends and how it may lie.
+package struct RangeServing: Sendable, Equatable {
+    /// The validators every answer carries.
+    package var validators: RangeValidators
+    /// The entity tag to send instead of the one derived from the body; a later rule with another tag stands
+    /// for a representation that changed between two requests.
+    package var entityTag: String?
+    /// A first byte a 206 claims in `Content-Range` while it serves the requested bytes, so a client that does
+    /// not check the header would splice the wrong bytes.
+    package var misreportedStart: Int?
+
+    /// Range serving with a body-derived entity tag and honest `Content-Range` headers unless stated.
+    package init(validators: RangeValidators = .entityTag, entityTag: String? = nil, misreportedStart: Int? = nil) {
+        self.validators = validators
+        self.entityTag = entityTag
+        self.misreportedStart = misreportedStart
+    }
+
+    /// The wire fields.
+    fileprivate var members: [JSONObject.Member] {
+        [
+            JSONObject.Member(key: "validator", value: .string(validators.rawValue)),
+            entityTag.map { JSONObject.Member(key: "etag", value: .string($0)) },
+            misreportedStart.map { JSONObject.Member(key: "misreport_start", value: .number(JSONNumber($0))) },
+        ].compactMap { $0 }
+    }
+}
+
+/// The validators a range-serving answer carries.
+package enum RangeValidators: String, Sendable, Equatable {
+    /// A strong `ETag`.
+    case entityTag = "etag"
+    /// `Last-Modified` only.
+    case lastModified = "last_modified"
+    /// Both.
+    case both
+    /// Neither, so a client has nothing to make a resumed request conditional on.
+    case none
 }
 
 /// Where in the exchange a delay applies.

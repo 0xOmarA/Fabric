@@ -79,6 +79,10 @@ package struct ProxyLogEntry: Sendable, Equatable {
     package let method: String
     /// The request path.
     package let path: String
+    /// The request's `Range` header, when it carried one.
+    package let range: String?
+    /// The request's `If-Range` header, when it carried one.
+    package let ifRange: String?
     /// The status sent to the client, or `nil` when the proxy dropped the connection or has not answered yet.
     package let status: Int?
     /// Request bytes.

@@ -199,8 +199,8 @@ final class Exchange: TransportObserver, Sendable {
         board.recordReceived(total, trace: facts.trace, publication: .whenDue)
         facts.transfer.map { transfer in
             board.recordTransfer(
-                TransferProgress(completedBytes: Int64(total), totalBytes: transfer.expected), of: transfer.id,
-                publication: .whenDue)
+                TransferProgress(completedBytes: transfer.alreadyCompleted + Int64(total), totalBytes: transfer.expected),
+                of: transfer.id, publication: .whenDue)
         }
     }
 

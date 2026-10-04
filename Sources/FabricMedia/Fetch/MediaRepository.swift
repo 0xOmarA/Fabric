@@ -1,0 +1,249 @@
+package import FabricAPI
+internal import FabricCore
+internal import FabricProtocol
+internal import Foundation
+
+/// The app's media repository (ES 1.5.1, 1.5.2): one fetch state machine per `MediaResourceKey`, shared by
+/// every view that shows the resource.
+///
+/// A view subscribes with a `MediaRequest` and receives `MediaFetchState` values until it releases the
+/// subscription. The first subscription starts the machine: the disk cache, then Fabric's own staged upload
+/// (`OutgoingMediaReader`, MEDIA-10), then a download through `TransferSender` built by `MediaLocator` only
+/// (C92), a hash check for encrypted attachments before anything is cached (C61), and a decode per display
+/// size behind the `DecodeGate`. When the last subscription goes, a running download is cancelled after 2 s
+/// (scrolling back within 2 s keeps it); decodes stay cached. Failures are distinct (`MediaFailure`) and each
+/// carries its retry rule; at most five network attempts run per resource per hour of awake time, and a
+/// network epoch re-arms what failed on the network (MEDIA-03).
+///
+/// Every fetch, decode and timer runs inside `run()`, which the composition root keeps running for the
+/// account's lifetime; without it, subscriptions queue and nothing moves.
+///
+/// ```swift
+/// let subscription = await repository.subscribe(request, for: consumer)
+/// for await state in subscription.states { cell.show(state) }
+/// await repository.release(subscription)
+/// ```
+package actor MediaRepository {
+    /// What the repository talks to.
+    let dependencies: MediaDependencies
+    /// Awake time: the attempt budget and retry instants.
+    let awake: MediaClock
+    /// Continuous time: the linger delay and the access flush.
+    let continuous: MediaClock
+    /// The jobs `run()` executes.
+    private let jobs: AsyncStream<RepositoryJob>
+    /// Where jobs are submitted.
+    let jobInput: AsyncStream<RepositoryJob>.Continuation
+    /// The state machines.
+    var records: [MediaResourceKey: FetchRecord] = [:]
+    /// The endpoint family; becomes `.legacy` when an unknown server does not recognise the authenticated one.
+    var generation: MediaEndpointGeneration
+    /// The last value handed out for tokens and subscription IDs.
+    private var counter: UInt64 = 0
+    /// Previews fetched in this session, by URL.
+    var previews: [PreviewURL: LinkPreviewOutcome] = [:]
+
+    /// How long a fetch nobody wants keeps running.
+    static let lingerDelay = Duration.seconds(2)
+    /// How often batched cache access order is written.
+    static let flushInterval = Duration.seconds(30)
+
+    /// A repository over `dependencies`.
+    package init(_ dependencies: MediaDependencies) {
+        self.dependencies = dependencies
+        awake = MediaClock(dependencies.time.suspending)
+        continuous = MediaClock(dependencies.time.continuous)
+        generation = dependencies.generation
+        (jobs, jobInput) = AsyncStream.makeStream(of: RepositoryJob.self)
+    }
+
+    /// Runs every fetch, decode and timer until the calling task is cancelled, flushes the cache's access
+    /// order every 30 s, and purges decoded images on `memoryPressure`.
+    package func run(memoryPressure: AsyncStream<MemoryPressure>) async {
+        let decoded = dependencies.decoded
+        await withDiscardingTaskGroup { group in
+            group.addTask { await self.flushPeriodically() }
+            group.addTask {
+                for await pressure in memoryPressure {
+                    await decoded.purge(pressure)
+                }
+            }
+            for await job in jobs {
+                group.addTask { await self.perform(job) }
+            }
+        }
+    }
+
+    /// Starts showing `request` for `consumer`; states arrive on the subscription until `release`.
+    package func subscribe(_ request: MediaRequest, for consumer: MediaConsumer) -> MediaSubscription {
+        let id = SubscriptionID(value: nextValue())
+        let (states, continuation) = AsyncStream.makeStream(of: MediaFetchState.self, bufferingPolicy: .bufferingNewest(1))
+        var record = records[request.key] ?? FetchRecord()
+        record.subscribers[id] = Subscriber(request: request, consumer: consumer, continuation: continuation, order: id.value)
+        record.linger = .none
+        if record.targets[request.target] == nil {
+            record.targets[request.target] = .pending
+        }
+        records[request.key] = record
+        advance(request.key)
+        return MediaSubscription(id: id, request: request, states: states)
+    }
+
+    /// Ends a subscription. When nobody else wants the resource, a running download is cancelled after the
+    /// linger delay.
+    package func release(_ subscription: MediaSubscription) {
+        let key = subscription.request.key
+        guard var record = records[key], let removed = record.subscribers.removeValue(forKey: subscription.id) else {
+            return
+        }
+        removed.continuation.finish()
+        if !record.subscribers.values.contains(where: { $0.request.target == removed.request.target }) {
+            record.targets[removed.request.target] = nil
+        }
+        guard record.interest == 0 else {
+            records[key] = record
+            publish(key)
+            return
+        }
+        switch record.phase {
+        case .running:
+            let token = FetchToken(value: nextValue())
+            record.linger = .armed(token)
+            records[key] = record
+            jobInput.yield(.linger(key, token: token))
+        case .idle, .cached:
+            records[key] = nil
+        case .failed, .deferred:
+            records[key] = record
+        }
+    }
+
+    /// The user asked for the bytes (opening a video, "Download", "Try again"): downloads past the automatic
+    /// limits and re-arms any failure, within the hourly attempt budget.
+    package func requestDownload(_ key: MediaResourceKey) {
+        guard var record = records[key] else {
+            return
+        }
+        record.approval = .given
+        switch record.phase {
+        case .failed, .deferred: record.phase = .idle
+        case .idle, .running, .cached: break
+        }
+        record.targets = record.targets.mapValues { phase in
+            if case .failed = phase { .pending } else { phase }
+        }
+        records[key] = record
+        advance(key)
+    }
+
+    /// A network epoch (wake, path restored, interface change; ES 1.3.7): forgets every attempt budget and
+    /// restarts what failed on the network, so images that failed overnight load after wake (MEDIA-03).
+    package func networkChanged() {
+        for key in Array(records.keys) {
+            guard var record = records[key] else {
+                continue
+            }
+            record.budget.reset()
+            switch record.phase {
+            case .failed(_, .afterNetworkChange), .failed(_, .at), .deferred:
+                record.phase = .idle
+                record.retryToken = nil
+            case .failed(_, .onUserAction), .idle, .running, .cached:
+                break
+            }
+            records[key] = record
+            advance(key)
+        }
+    }
+
+    /// The resources the repository holds a state machine for.
+    var recordKeys: [MediaResourceKey] {
+        Array(records.keys)
+    }
+
+    /// Forgets where the bytes of `key` were (they were evicted): a running fetch is cancelled, cached bytes
+    /// and decodes are dropped, and views that still want the resource fetch it again.
+    func resetToIdle(_ key: MediaResourceKey) {
+        guard var record = records[key] else {
+            return
+        }
+        switch record.phase {
+        case .running(let running): running.cancellation.trip()
+        case .idle, .cached, .failed, .deferred: record.phase = .idle
+        }
+        record.targets = record.targets.mapValues { _ in .pending }
+        records[key] = record
+        advance(key)
+    }
+
+    /// The state machine's step: starts a fetch when one is wanted and allowed, starts decodes for cached
+    /// bytes, and publishes the state to every subscriber.
+    func advance(_ key: MediaResourceKey) {
+        guard var record = records[key] else {
+            return
+        }
+        switch record.phase {
+        case .idle where record.interest > 0:
+            startFetch(key, &record)
+        case .failed(_, .at(let instant)) where record.interest > 0 && instant <= awake.now:
+            startFetch(key, &record)
+        case .cached(let media):
+            startDecodes(media, &record)
+        case .idle, .failed, .running, .deferred:
+            break
+        }
+        records[key] = record
+        publish(key)
+    }
+
+    /// Sends every subscriber of `key` its current state.
+    func publish(_ key: MediaResourceKey) {
+        guard let record = records[key] else {
+            return
+        }
+        record.subscribers.values.forEach { $0.continuation.yield(record.state(for: $0.request.target)) }
+    }
+
+    /// Starts a fetch of `key`.
+    private func startFetch(_ key: MediaResourceKey, _ record: inout FetchRecord) {
+        let token = FetchToken(value: nextValue())
+        let cancellation = CancellationSwitch()
+        record.phase = .running(RunningFetch(token: token, cancellation: cancellation, stage: .queued(record.priority)))
+        record.retryToken = nil
+        jobInput.yield(
+            .fetch(
+                FetchOrder(
+                    key: key, token: token, cancellation: cancellation, permission: record.networkPermission,
+                    pool: CachePool(variant: key.variant, role: record.role), priority: record.priority,
+                    generation: generation)))
+    }
+
+    /// Starts the decode of every pending target of cached bytes; a file target is ready at once.
+    private func startDecodes(_ media: CachedMedia, _ record: inout FetchRecord) {
+        for (target, phase) in record.targets {
+            guard case .pending = phase else {
+                continue
+            }
+            switch target {
+            case .file:
+                record.targets[target] = .ready(.file(media))
+            case .image(let pixels):
+                let token = FetchToken(value: nextValue())
+                record.targets[target] = .decoding(token)
+                jobInput.yield(
+                    .decode(DecodeOrder(media: media, target: pixels, role: record.role, priority: record.priority, token: token)))
+            }
+        }
+    }
+
+    /// A fresh value for a token or a subscription.
+    func nextValue() -> UInt64 {
+        counter &+= 1
+        return counter
+    }
+
+    /// The endpoint family downloads use now.
+    package var endpointGeneration: MediaEndpointGeneration {
+        generation
+    }
+}

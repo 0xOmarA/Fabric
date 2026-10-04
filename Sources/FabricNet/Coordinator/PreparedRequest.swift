@@ -39,6 +39,9 @@ struct PreparedRequest: Sendable {
     let destination: DestinationRule
     /// The transfer the request moves, if it is one.
     let transfer: TransferTarget?
+    /// Headers the request sends besides `Content-Type` and `Authorization`: a download's range and encoding
+    /// headers.
+    let extraHeaders: [RequestHeader]
 
     /// A request for `endpoint`.
     init<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions, negativeKey: NegativeCacheKey?) {
@@ -72,10 +75,11 @@ struct PreparedRequest: Sendable {
         }
         destination = E.rateClass == .sync ? .spillSync : .memory
         transfer = nil
+        extraHeaders = []
     }
 
-    /// A download into `file`, reporting progress as `transfer`.
-    init(download: DownloadRequest, file: URL, transfer: TransferTarget) {
+    /// A download whose body is written as `plan` says, sending `headers`, reporting progress as `transfer`.
+    init(download: DownloadRequest, body plan: FileBodyPlan, headers: [RequestHeader], transfer: TransferTarget) {
         scope = download.scope
         operation = download.download.operation
         method = .get
@@ -91,8 +95,9 @@ struct PreparedRequest: Sendable {
         negativeKey = nil
         sharing = .exclusive
         pathRule = .anyPath
-        destination = .file(file)
+        destination = .file(plan)
         self.transfer = transfer
+        extraHeaders = headers
     }
 
     /// A copy that reports progress as `transfer` (uploads).
@@ -172,6 +177,7 @@ struct PreparedRequest: Sendable {
         pathRule = other.pathRule
         destination = other.destination
         self.transfer = transfer
+        extraHeaders = other.extraHeaders
     }
 }
 
@@ -214,5 +220,5 @@ enum DestinationRule: Sendable, Equatable {
     /// `/sync` bodies spill above 4 MiB when the coordinator has an account root.
     case spillSync
     /// A download's file.
-    case file(URL)
+    case file(FileBodyPlan)
 }

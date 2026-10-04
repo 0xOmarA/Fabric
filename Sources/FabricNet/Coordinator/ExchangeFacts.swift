@@ -30,6 +30,15 @@ struct TransferTarget: Sendable {
     let id: TransferID
     /// The size when known.
     let expected: Knowledge<Int64>
+    /// Bytes an earlier exchange already moved: a resumed download continues counting from them.
+    let alreadyCompleted: Int64
+
+    /// A transfer of `id` expecting `expected` bytes, of which `alreadyCompleted` are already in place.
+    init(id: TransferID, expected: Knowledge<Int64>, alreadyCompleted: Int64 = 0) {
+        self.id = id
+        self.expected = expected
+        self.alreadyCompleted = alreadyCompleted
+    }
 }
 
 /// What one caller of an exchange receives: the outcome, and whether this caller is the one that applies it.

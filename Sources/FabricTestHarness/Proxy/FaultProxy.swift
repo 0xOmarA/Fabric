@@ -98,6 +98,8 @@ package struct FaultProxy: Sendable {
                     index: try entry.decode(Int.self, at: "index"),
                     method: try entry.decode(String.self, at: "method"),
                     path: try entry.decode(String.self, at: "path"),
+                    range: try entry.decodeIfPresent(String.self, at: "range"),
+                    ifRange: try entry.decodeIfPresent(String.self, at: "if_range"),
                     status: try entry.decodeIfPresent(Int.self, at: "status"),
                     bytesIn: try entry.decode(Int.self, at: "bytes_in"),
                     bytesOut: try entry.decode(Int.self, at: "bytes_out"),

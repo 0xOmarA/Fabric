@@ -1,0 +1,286 @@
+package import FabricCore
+package import Foundation
+
+/// The media disk cache of one account (ES 1.5.3): `~/Library/Caches/Fabric/<AccountKey>/media/`, one file
+/// per resource named by the hex SHA-256 of its key, indexed by `media-index.sqlite` beside the folder.
+///
+/// Files hold the bytes exactly as served: ciphertext for encrypted attachments, so encrypted media is never
+/// at rest in plaintext here (ES 1.5.6). A file becomes visible only once its row exists; a kill between
+/// installing a file and indexing it leaves a file without a row, which the launch sweep deletes, and a row
+/// whose file vanished is deleted when looked up, so a kill at any point leaves a consistent cache. Access
+/// order is batched in memory and written by `flushAccesses` (every 30 s, by the repository's loop).
+/// Eviction of re-downloadable bytes is not a destructive action (backbone 5.4); clearing the whole cache is,
+/// and takes the user's `DestructiveConsent`.
+///
+/// ```swift
+/// let cache = DiskMediaCache(directory: paths.account(key).mediaCache)
+/// if let hit = await cache.lookup(key.digest) { ... }
+/// ```
+package actor DiskMediaCache {
+    /// The folder of the cache files.
+    package nonisolated let directory: URL
+    /// The index file beside the folder.
+    package nonisolated let indexURL: URL
+    /// Pool budgets.
+    private let budgets: CacheBudgets
+    /// The index, once opened.
+    private var index: IndexState = .closed
+    /// Access sequence numbers not written yet.
+    private var pendingAccesses: [MediaKeyDigest: Int64] = [:]
+
+    /// The largest total of partial downloads the launch sweep keeps (resumable bytes, ES 1.3.8).
+    package static let partialDownloadAllowance: Int64 = 1 << 30
+    /// Rows deleted per eviction transaction.
+    static let evictionBatch = 200
+
+    /// The cache in `directory`, with its index at `directory`'s sibling `media-index.sqlite`.
+    package init(directory: URL, budgets: CacheBudgets = CacheBudgets()) {
+        self.directory = directory
+        indexURL = directory.deletingLastPathComponent().appending(path: "media-index.sqlite", directoryHint: .notDirectory)
+        self.budgets = budgets
+    }
+
+    /// The file a resource's bytes are installed at; the download's partial file lives beside it.
+    package nonisolated func file(for key: MediaKeyDigest) -> URL {
+        directory.appending(path: key.hex, directoryHint: .notDirectory)
+    }
+
+    /// The cached file of `key`, marked as just used, or `nil` when it is not cached. A row whose file is gone
+    /// is deleted.
+    package func lookup(_ key: MediaKeyDigest) throws(MediaStorageFailure) -> CachedFile? {
+        let opened = try openIndex()
+        guard let entry = try opened.entry(key) else {
+            return nil
+        }
+        let url = file(for: key)
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+            try opened.delete([key])
+            return nil
+        }
+        pendingAccesses[key] = opened.takeSequence()
+        return CachedFile(url: url, bytes: entry.bytes, content: entry.content)
+    }
+
+    /// Indexes the file installed at `file(for: key)` in `pool`, then evicts the pool down to 80% of its
+    /// budget when it is over. A failed index write deletes the file, so no file exists without its row
+    /// for longer than the call.
+    package func commit(_ key: MediaKeyDigest, pool: CachePool, content: CachedContent) throws(MediaStorageFailure) -> CachedFile {
+        let url = file(for: key)
+        guard let size = Self.size(of: url) else {
+            throw .io
+        }
+        do {
+            let opened = try openIndex()
+            try opened.insert(IndexedEntry(key: key, pool: pool, bytes: size, content: content))
+            pendingAccesses[key] = nil
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
+        try evict(pool, keeping: key)
+        return CachedFile(url: url, bytes: size, content: content)
+    }
+
+    /// Moves `source` into the cache as `key`'s file and indexes it (imports of Fabric's own uploads,
+    /// ES 1.5.7). The source is consumed.
+    package func importFile(_ source: URL, as key: MediaKeyDigest, pool: CachePool, content: CachedContent)
+        throws(MediaStorageFailure) -> CachedFile
+    {
+        do {
+            try Self.makeDirectory(directory)
+            _ = try FileManager.default.replaceItemAt(file(for: key), withItemAt: source)
+        } catch {
+            try? FileManager.default.removeItem(at: source)
+            throw MediaStorageFailure(fileError: error)
+        }
+        return try commit(key, pool: pool, content: content)
+    }
+
+    /// Creates the cache folder if needed, so a download can write its partial file beside its destination.
+    package func prepareDirectory() throws(MediaStorageFailure) {
+        try Self.makeDirectory(directory)
+    }
+
+    /// Deletes `key`'s file and row (a redaction, a corrupted file).
+    package func remove(_ key: MediaKeyDigest) throws(MediaStorageFailure) {
+        try openIndex().delete([key])
+        pendingAccesses[key] = nil
+        try? FileManager.default.removeItem(at: file(for: key))
+    }
+
+    /// Writes the batched access order.
+    package func flushAccesses() throws(MediaStorageFailure) {
+        guard !pendingAccesses.isEmpty else {
+            return
+        }
+        try openIndex().recordAccesses(pendingAccesses)
+        pendingAccesses = [:]
+    }
+
+    /// The bytes indexed in `pool`.
+    package func bytes(in pool: CachePool) throws(MediaStorageFailure) -> Int64 {
+        try openIndex().bytes(in: pool)
+    }
+
+    /// The launch sweep (after the first frame, off the main actor): deletes cache files without a row and
+    /// rows without a file, and partial downloads beyond `partialDownloadAllowance` (largest first), so a kill
+    /// at any point leaves nothing behind for long.
+    package func sweep() throws(MediaStorageFailure) -> SweepReport {
+        let opened = try openIndex()
+        let indexed = try opened.allKeys()
+        let indexedNames = Set(indexed.map(\.hex))
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
+        let partials = names.filter { $0.hasPrefix(".") }
+        let present = Set(names.filter { !$0.hasPrefix(".") })
+        let orphanFiles = present.subtracting(indexedNames)
+        orphanFiles.forEach { try? FileManager.default.removeItem(at: directory.appending(path: $0, directoryHint: .notDirectory)) }
+        let missing = indexed.filter { !present.contains($0.hex) }
+        try opened.delete(Array(missing))
+        let removedPartials = trimPartials(partials)
+        return SweepReport(orphanFiles: orphanFiles.count, orphanRows: missing.count, partialFiles: removedPartials)
+    }
+
+    /// Deletes every cached file and row: "Clear media cache" in Settings, which only the confirmation that
+    /// constructs `DestructiveConsent` can reach (backbone 5.4, ES 1.5.3).
+    package func clear(_ consent: DestructiveConsent) throws(MediaStorageFailure) {
+        try openIndex().deleteAll()
+        pendingAccesses = [:]
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    /// Evicts least recently used rows of `pool` (never `kept`) until it is at 80% of its budget, 200 rows
+    /// per transaction.
+    private func evict(_ pool: CachePool, keeping kept: MediaKeyDigest) throws(MediaStorageFailure) {
+        let opened = try openIndex()
+        var total = try opened.bytes(in: pool)
+        guard total > budgets.budget(of: pool) else {
+            return
+        }
+        try flushAccesses()
+        let target = budgets.evictionTarget(of: pool)
+        while total > target {
+            let candidates = try opened.leastRecentlyUsed(in: pool, limit: Self.evictionBatch).filter { $0.key != kept }
+            guard !candidates.isEmpty else {
+                return
+            }
+            var running = total
+            let victims = candidates.prefix { entry in
+                guard running > target else {
+                    return false
+                }
+                running -= entry.bytes
+                return true
+            }
+            try opened.delete(victims.map(\.key))
+            victims.forEach { try? FileManager.default.removeItem(at: file(for: $0.key)) }
+            total = running
+        }
+    }
+
+    /// Deletes the partial downloads (and their records) beyond the allowance, largest first; returns how
+    /// many files it deleted.
+    private func trimPartials(_ names: [String]) -> Int {
+        let sized = names.filter { $0.hasSuffix(".download") }.map { name in
+            PartialFile(name: name, bytes: Self.size(of: directory.appending(path: name, directoryHint: .notDirectory)) ?? 0)
+        }
+        var total = sized.reduce(Int64(0)) { $0 + $1.bytes }
+        let excess = sized.sorted { $0.bytes > $1.bytes }.prefix { partial in
+            guard total > Self.partialDownloadAllowance else {
+                return false
+            }
+            total -= partial.bytes
+            return true
+        }
+        excess.forEach { partial in
+            try? FileManager.default.removeItem(at: directory.appending(path: partial.name, directoryHint: .notDirectory))
+            try? FileManager.default.removeItem(at: directory.appending(path: partial.name + "-resume", directoryHint: .notDirectory))
+        }
+        return excess.count
+    }
+
+    /// The index, opened on first use; a failed open is retried on the next call.
+    private func openIndex() throws(MediaStorageFailure) -> MediaIndex {
+        if case .open(let opened) = index {
+            return opened
+        }
+        try Self.makeDirectory(directory)
+        let opened = try MediaIndex(url: indexURL)
+        index = .open(opened)
+        return opened
+    }
+
+    /// Creates `url` and its parents, classifying a failure as a storage failure.
+    private static func makeDirectory(_ url: URL) throws(MediaStorageFailure) {
+        do {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        } catch {
+            throw MediaStorageFailure(fileError: error)
+        }
+    }
+
+    /// The size of a file, or `nil` when it does not exist.
+    private static func size(of url: URL) -> Int64? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false)))
+            .flatMap { $0[.size] as? NSNumber }
+            .map(\.int64Value)
+    }
+}
+
+/// A cached file.
+package struct CachedFile: Sendable, Equatable {
+    /// Where it is.
+    package let url: URL
+    /// Its size.
+    package let bytes: Int64
+    /// Whether it holds plain bytes or ciphertext.
+    package let content: CachedContent
+
+    /// A cached file.
+    package init(url: URL, bytes: Int64, content: CachedContent) {
+        self.url = url
+        self.bytes = bytes
+        self.content = content
+    }
+}
+
+/// What a launch sweep removed.
+package struct SweepReport: Sendable, Equatable {
+    /// Cache files that had no row.
+    package let orphanFiles: Int
+    /// Rows whose file was missing.
+    package let orphanRows: Int
+    /// Partial downloads beyond the allowance.
+    package let partialFiles: Int
+
+    /// A report.
+    package init(orphanFiles: Int, orphanRows: Int, partialFiles: Int) {
+        self.orphanFiles = orphanFiles
+        self.orphanRows = orphanRows
+        self.partialFiles = partialFiles
+    }
+}
+
+/// Whether the index is open.
+private enum IndexState {
+    /// Not opened yet, or the last open failed.
+    case closed
+    /// Open.
+    case open(MediaIndex)
+}
+
+/// A partial download in the cache folder.
+private struct PartialFile {
+    /// The file name.
+    let name: String
+    /// Its size.
+    let bytes: Int64
+}
+
+extension MediaStorageFailure {
+    /// The class of a file-system error: no space left, or another failure.
+    init(fileError: any Error) {
+        let posix = (fileError as NSError).underlyingErrors.compactMap { $0 as? POSIXError }.first ?? (fileError as? POSIXError)
+        let cocoa = (fileError as? CocoaError)?.code
+        self = posix?.code == .ENOSPC || cocoa == .fileWriteOutOfSpace ? .full : .io
+    }
+}

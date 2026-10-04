@@ -35,48 +35,115 @@ extension RequestCoordinator: TransferSender {
         }
     }
 
-    /// Downloads into a temporary file beside the destination, then renames it into place in one atomic step,
+    /// Downloads into a partial file beside the destination, then renames it into place in one atomic step,
     /// so the destination always holds either its earlier content (or nothing) or the complete new body.
     ///
-    /// Deviation from ES 1.3.8, recorded through BB 10.5: the body is collected by a data task whose 2xx bytes
-    /// stream into the temporary file (`ResponseCollector`), not by a `URLSessionDownloadTask`, so an
-    /// interrupted download always restarts and never resumes from URLSession resume data, even when the
-    /// server sent `Accept-Ranges: bytes` and a validator. A data task reports the response head before any
-    /// body byte, which the first-byte deadline and the epoch rule (ES 1.3.7: never cancel a request receiving
-    /// bytes) depend on, and keeps a non-2xx body in memory for the classifier; a download task gives neither.
-    /// Resuming would also need resume data kept across `download` calls, because the caller, not this
-    /// method, retries an interrupted transfer. tuwunel serves no ranges (E11), so restarting is what every
-    /// supported counterpart sees today.
+    /// Resume (ES 1.3.8, Law 13; CR-W3-2 closed by W4.4 through BB 10.5): when an earlier call into the same
+    /// destination was interrupted after an answer that offered `Accept-Ranges: bytes` with a strong `ETag` or
+    /// a `Last-Modified` date, its bytes stay in `.<name>.download` with a record of that validator
+    /// (`PartialDownload`), and this call asks only for the rest: `Range: bytes=<size>-` with `If-Range`. A
+    /// 206 is appended only when its `Content-Range` starts exactly at the partial file's end and runs to the
+    /// representation's end; a 200 (the server ignores ranges, or `If-Range` found a changed representation)
+    /// replaces the bytes from the first; a 416, or a 206 that does not continue the file, discards the bytes
+    /// and asks once more for the whole body. Bytes without a usable validator, and bytes of a request the
+    /// server refused, are deleted, so a later call starts clean.
+    ///
+    /// Still a data task, not the `URLSessionDownloadTask` and resume data ES 1.3.8 first named (BB 10.5): a
+    /// data task reports the response head before any body byte, which the first-byte deadline and the epoch
+    /// rule (ES 1.3.7: never cancel a request receiving bytes) depend on, and keeps a non-2xx body in memory
+    /// for the classifier; and resume data lives in memory, while the caller that retries an interrupted
+    /// transfer is the media fetch machine, which may retry after a wake or a relaunch. tuwunel serves no
+    /// ranges (E11), so against it every interrupted download restarts; the fault proxy's `serve_ranges` is
+    /// the resume oracle (ES 4.2).
     package func download(_ request: DownloadRequest, into target: DownloadTarget, progress: TransferID)
         async throws(NetworkFailure) -> DownloadReceipt
     {
-        let directory = target.destination.deletingLastPathComponent()
-        let temporary = directory.appending(
-            path: ".\(target.destination.lastPathComponent).\(TraceID.random().description).download",
-            directoryHint: .notDirectory)
-        let transfer = TransferTarget(id: progress, expected: .unknown(.notYetLoaded))
-        defer {
-            self.progress.endTransfer(progress)
-            try? FileManager.default.removeItem(at: temporary)
+        let partial = PartialDownload(destination: target.destination, resource: Self.resourceText(of: request))
+        defer { self.progress.endTransfer(progress) }
+        let start = partial.resumePoint()
+        switch try await downloadAttempt(request, into: target.destination, partial: partial, start: start, progress: progress) {
+        case .installed(let receipt):
+            return receipt
+        case .restartWholeBody:
+            partial.discard()
+            switch try await downloadAttempt(request, into: target.destination, partial: partial, start: .wholeBody, progress: progress) {
+            case .installed(let receipt):
+                return receipt
+            case .restartWholeBody:
+                partial.discard()
+                throw .protocolViolation(.unreadable(offset: 0))
+            }
         }
-        let prepared = PreparedRequest(download: request, file: temporary, transfer: transfer)
-        let answer = try await perform(prepared, attempt: 1)
-        guard case .source(let source) = answer.response.body else {
-            throw .localFault(.unclassifiedTransportOutcome)
+    }
+
+    /// One exchange of a download from `start`: installs the completed file, or says that only a whole-body
+    /// request can complete it (the server answered a continuation with 416 or with a range that does not
+    /// continue the partial file). A failure leaves the partial file as `PartialDownload.settle` decides.
+    private func downloadAttempt(
+        _ request: DownloadRequest, into destination: URL, partial: PartialDownload, start: ResumePoint, progress: TransferID
+    ) async throws(NetworkFailure) -> DownloadAttemptResult {
+        let head = ResponseHeadRecord()
+        let prepared = PreparedRequest(
+            download: request, body: FileBodyPlan(url: partial.file, start: start.bodyStart, head: head),
+            headers: start.headers,
+            transfer: TransferTarget(id: progress, expected: .unknown(.notYetLoaded), alreadyCompleted: start.alreadyCompleted))
+        let answer: SuccessAnswer
+        do {
+            answer = try await perform(prepared, attempt: 1)
+        } catch .rejected(let kind, status: 416) {
+            guard case .continuing = start else {
+                partial.discard()
+                throw .rejected(kind, status: 416)
+            }
+            return .restartWholeBody
+        } catch {
+            partial.settle(after: head.head, start: start, failure: error)
+            throw error
         }
-        try Self.install(temporary, at: target.destination)
-        self.progress.recordTransfer(
-            TransferProgress(completedBytes: Int64(source.byteCount), totalBytes: .known(Int64(source.byteCount))),
-            of: progress, publication: .final)
-        return DownloadReceipt(
-            file: target.destination, byteCount: UInt64(source.byteCount),
-            contentType: answer.response.headers.value(of: "Content-Type"), serverDate: Self.serverDate(of: answer.response))
+        guard case .source(let source) = answer.response.body, Self.completes(answer.response, start: start, size: source.byteCount)
+        else {
+            return .restartWholeBody
+        }
+        do {
+            try Self.install(partial.file, at: destination)
+        } catch {
+            partial.discard()
+            throw error
+        }
+        partial.forgetRecord()
+        let size = Int64(source.byteCount)
+        self.progress.recordTransfer(TransferProgress(completedBytes: size, totalBytes: .known(size)), of: progress, publication: .final)
+        return .installed(
+            DownloadReceipt(
+                file: destination, byteCount: UInt64(source.byteCount),
+                contentType: answer.response.headers.value(of: "Content-Type"), serverDate: Self.serverDate(of: answer.response)))
+    }
+
+    /// Whether a 2xx answer completed the file: any whole-body answer does; a 206 does when it continued the
+    /// partial file to the representation's end and the file now holds exactly that many bytes.
+    private static func completes(_ response: TransportResponse, start: ResumePoint, size: Int) -> Bool {
+        guard response.status == 206 else {
+            return true
+        }
+        guard case .continuing(let offset, _) = start,
+            let range = response.headers.value(of: "Content-Range").flatMap(ContentRange.init(header:)),
+            range.continuesToEnd(from: offset)
+        else {
+            return false
+        }
+        return Int64(size) == range.last + 1
+    }
+
+    /// The text that identifies a download's resource in a continuation record: path and query.
+    private static func resourceText(of request: DownloadRequest) -> String {
+        let query = request.download.query.map(\.encoded).joined(separator: "&")
+        return request.download.path.encoded + (query.isEmpty ? "" : "?" + query)
     }
 
     /// Moves the finished `temporary` file onto `destination` with rename(2) semantics: an existing
     /// destination is swapped out in one step, so a crash or failure never leaves the destination missing.
-    /// `replaceItemAt` also installs the file when nothing is at `destination` yet; on failure the caller's
-    /// cleanup removes the temporary file.
+    /// `replaceItemAt` also installs the file when nothing is at `destination` yet; on failure the caller
+    /// discards the partial download.
     private static func install(_ temporary: URL, at destination: URL) throws(NetworkFailure) {
         do {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
@@ -108,6 +175,14 @@ extension RequestCoordinator: TransferSender {
             throw .localFault(.unbuildableRequest(.invalidURL))
         }
     }
+}
+
+/// What one download exchange achieved.
+private enum DownloadAttemptResult {
+    /// The file is complete and installed.
+    case installed(DownloadReceipt)
+    /// The answer cannot complete the partial file; only a whole-body request can.
+    case restartWholeBody
 }
 
 /// The upload size check of ES 1.3.8, which the uploading intent step runs before any byte is sent (C91).

@@ -91,17 +91,19 @@ extension RequestCoordinator {
 
     /// The request headers other than `Authorization`.
     private func headers(of request: PreparedRequest) -> [RequestHeader] {
-        switch request.contentType {
-        case .absent: []
-        case .header(let value): [RequestHeader(name: "Content-Type", value: value)]
-        }
+        let contentType: [RequestHeader] =
+            switch request.contentType {
+            case .absent: []
+            case .header(let value): [RequestHeader(name: "Content-Type", value: value)]
+            }
+        return contentType + request.extraHeaders
     }
 
     /// Where the answer's body goes.
     private func destination(of request: PreparedRequest) -> BodyDestination {
         switch (request.destination, configuration.spill, request.scope) {
-        case (.file(let url), _, _):
-            return .file(url)
+        case (.file(let plan), _, _):
+            return .file(plan)
         case (.spillSync, .accounts(let paths), .account(let account)):
             let files = paths.account(account)
             return .spill(SpillPlan(threshold: SpillLocation.threshold, partial: files.partialSpillFile(.sync), complete: files.spillFile(.sync)))

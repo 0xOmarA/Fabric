@@ -21,6 +21,8 @@ class Entry:
         self.path = context.path
         self.query = context.query
         self.token = context.token
+        self.range = context.range
+        self.if_range = context.if_range
         self.sync_kind = context.since if SYNC_PATH.search(context.path) else None
         self.bytes_in = bytes_in
         self.bytes_out = 0
@@ -30,7 +32,7 @@ class Entry:
         self.duration = None
 
     def describe(self):
-        return {
+        described = {
             "index": self.index,
             "method": self.method,
             "path": self.path,
@@ -43,6 +45,9 @@ class Entry:
             "started": self.started,
             "duration": self.duration,
         }
+        headers = {"range": self.range, "if_range": self.if_range}
+        described.update({name: value for name, value in headers.items() if value is not None})
+        return described
 
 
 class Counters:

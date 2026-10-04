@@ -21,6 +21,7 @@ import aiohttp
 from aiohttp import web
 
 import profiles as profile_module
+import ranges
 from clock import RealClock, VirtualClock
 from counters import Counters
 from jsonrewrite import apply_rules
@@ -30,6 +31,7 @@ from spec_schema import SpecIndex
 HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authenticate"}
 DROPPED_RESPONSE_HEADERS = HOP_BY_HOP | {"content-length", "content-encoding"}
 DROPPED_REQUEST_HEADERS = HOP_BY_HOP | {"host", "content-length", "accept-encoding"}
+DELIVERY_GRACE_SECONDS = 0.3
 
 
 class RequestContext:
@@ -40,6 +42,8 @@ class RequestContext:
         self.path = request.rel_url.raw_path
         self.query = dict(request.rel_url.query)
         self.token = _token(request)
+        self.range = request.headers.get("Range")
+        self.if_range = request.headers.get("If-Range")
         self.spec = spec
 
     @property
@@ -129,8 +133,11 @@ class Proxy:
                 await asyncio.get_running_loop().create_future()
             elif kind == "replace" and fault.get("forward", "never") == "never":
                 return await self._write(request, entry, plan, *_replacement(fault))
-        status, headers, payload = await self._forward(request, context, body)
+        range_faults = [fault for fault in faults if fault["kind"] == "serve_ranges"]
+        status, headers, payload = await self._forward(request, context, body, strip_ranges=bool(range_faults))
         payload = self._rewrite(context, faults, headers, payload)
+        for fault in range_faults:
+            status, headers, payload = ranges.serve(fault, request.headers, status, headers, payload)
         for fault in faults:
             kind = fault["kind"]
             if kind == "delay" and fault.get("at") == "first_byte":
@@ -152,12 +159,16 @@ class Proxy:
                 plan.bytes_per_second = fault["bytes_per_second"]
             elif kind == "truncate":
                 plan.truncate_at = fault["at_byte"]
+            elif kind == "drop_after_bytes":
+                plan.truncate_at = fault["bytes"]
+                plan.deliver_before_close = True
         self.previous[(context.method, context.path)] = payload
         return await self._write(request, entry, plan, status, headers, payload)
 
-    async def _forward(self, request, context, body):
+    async def _forward(self, request, context, body, strip_ranges=False):
         query = profile_module.rewrite_request(self.profiles, context.method, context.path, context.query)
-        headers = {k: v for k, v in request.headers.items() if k.lower() not in DROPPED_REQUEST_HEADERS}
+        dropped = DROPPED_REQUEST_HEADERS | ({"range", "if-range"} if strip_ranges else set())
+        headers = {k: v for k, v in request.headers.items() if k.lower() not in dropped}
         headers["Accept-Encoding"] = "identity"
         async with self.session.request(
             request.method, self.upstream + context.path, params=query, headers=headers, data=body or None
@@ -201,6 +212,7 @@ class Proxy:
         if plan.body_delay is not None:
             await self.clock.sleep(plan.body_delay)
         data = payload if plan.truncate_at is None else payload[: plan.truncate_at]
+        entry.bytes_out = len(data)
         if plan.bytes_per_second is None:
             await response.write(data)
         else:
@@ -209,6 +221,8 @@ class Proxy:
                 await response.write(data[offset : offset + step])
                 await self.clock.sleep(0.1)
         if plan.truncate_at is not None:
+            if plan.deliver_before_close:
+                await _deliver(request.transport)
             request.transport.close()
             return response
         await response.write_eof()
@@ -222,6 +236,7 @@ class WritePlan:
         self.body_delay = None
         self.bytes_per_second = None
         self.truncate_at = None
+        self.deliver_before_close = False
 
     @property
     def plain(self):
@@ -261,6 +276,15 @@ class Hold:
         if self.name is not None:
             described["name"] = self.name
         return described
+
+
+async def _deliver(transport):
+    """Waits until the bytes written to ``transport`` have left the proxy and the client has had time to read
+    them, so a connection closed after them leaves the client holding exactly those bytes (``drop_after_bytes``):
+    a client library may drop bytes that arrive together with the connection's end."""
+    while transport.get_write_buffer_size() > 0 and not transport.is_closing():
+        await asyncio.sleep(0.01)
+    await asyncio.sleep(DELIVERY_GRACE_SECONDS)
 
 
 def _replacement(fault):
