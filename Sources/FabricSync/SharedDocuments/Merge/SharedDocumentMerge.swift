@@ -140,6 +140,51 @@ extension JSONObject {
     }
 }
 
+/// Value equality of JSON as a server returns it: object members compared by key whatever their order (the
+/// last occurrence of a duplicated key, as lookups read it), numbers by value. A homeserver stores account
+/// data and state as values and may re-serialise them with other key order or number spelling, so a read-back
+/// of what Fabric wrote must compare equal to it.
+extension JSONValue {
+    /// Whether `self` and `other` are the same JSON value.
+    func isSameValue(as other: JSONValue) -> Bool {
+        switch (self, other) {
+        case (.object(let left), .object(let right)):
+            return left.isSameValue(as: right)
+        case (.array(let left), .array(let right)):
+            return left.count == right.count && zip(left, right).allSatisfy { $0.isSameValue(as: $1) }
+        case (.number(let left), .number(let right)):
+            return left == right || left.double() == right.double()
+        case (.null, _), (.bool, _), (.string, _), (.number, _), (.array, _), (.object, _):
+            return self == other
+        }
+    }
+
+    /// Whether `self` is the same JSON value as `other`, which may be absent.
+    func isSameValue(as other: JSONValue?) -> Bool {
+        other.map(isSameValue(as:)) ?? false
+    }
+}
+
+/// Value equality of objects (`JSONValue.isSameValue(as:)`).
+extension JSONObject {
+    /// Whether both objects have the same keys with the same values.
+    func isSameValue(as other: JSONObject) -> Bool {
+        let keys = Set(self.keys)
+        return keys == Set(other.keys) && keys.allSatisfy { key in self[key].map { $0.isSameValue(as: other[key]) } ?? false }
+    }
+}
+
+/// Value equality of latest copies.
+extension LatestDocument {
+    /// Whether the copy is present with the same value as `object`.
+    func holds(_ object: JSONObject) -> Bool {
+        switch self {
+        case .absent: false
+        case .present(let present): present.isSameValue(as: object)
+        }
+    }
+}
+
 /// Byte-exact string membership of JSON arrays.
 extension Array where Element == JSONValue {
     /// Whether an element is the string `text`.

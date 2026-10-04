@@ -20,9 +20,10 @@ struct PushRuleRule: DocumentRule {
         case (.setEnabled(let state), .some(let rule)):
             return rule["enabled"] == .bool(state.flag)
         case (.setActions(let actions), .some(let rule)):
-            return rule["actions"] == .array(actions)
+            return JSONValue.array(actions).isSameValue(as: rule["actions"])
         case (.add(let body, let placement), .some(let rule)):
-            return rule["actions"] == .array(body.actions) && (body.conditions.map { rule["conditions"] == .array($0) } ?? true)
+            return JSONValue.array(body.actions).isSameValue(as: rule["actions"])
+                && (body.conditions.map { JSONValue.array($0).isSameValue(as: rule["conditions"]) } ?? true)
                 && (body.pattern.map { rule["pattern"] == .string($0) } ?? true) && isPlaced(placement, in: rules)
         case (.delete, .some):
             return false

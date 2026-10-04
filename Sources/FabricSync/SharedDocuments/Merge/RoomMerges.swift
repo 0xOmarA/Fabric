@@ -278,7 +278,7 @@ extension TagPatch: DocumentRule {
         case .undecodable: return false
         }
         switch (self, entry) {
-        case (.add(_, let order), .present(let object)): return object["order"] == order?.jsonValue()
+        case (.add(_, let order), .present(let object)): return order.map { $0.jsonValue().isSameValue(as: object["order"]) } ?? (object["order"] == nil)
         case (.add, .absent), (.add, .undecodable), (.remove, .undecodable): return false
         case (.remove, .absent): return true
         case (.remove, .present): return false

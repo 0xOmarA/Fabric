@@ -7,7 +7,7 @@ extension SecretStorageKeyPatch: DocumentRule {
     /// Described: the latest copy is the description. Cleared: it is absent or `{}`.
     func isApplied(in document: LatestDocument) -> Bool {
         switch self {
-        case .describeKey(let description): document == .present(description)
+        case .describeKey(let description): document.holds(description)
         case .clearKey: document.isAbsentOrEmpty
         }
     }
@@ -22,7 +22,7 @@ extension SecretStorageKeyPatch: DocumentRule {
         case (.clearKey, true, _):
             return .unchanged
         case (.clearKey(let written), false, _):
-            return document == .present(written) ? .changed(JSONObject()) : .preconditionFailed
+            return document.holds(written) ? .changed(JSONObject()) : .preconditionFailed
         }
     }
 }
@@ -38,7 +38,7 @@ extension SecretPatch: DocumentRule {
         case .absent: entries = JSONObject()
         case .undecodable: return false
         }
-        let added = addition.map { entries[$0.keyID.objectKey] == .object($0.encrypted) } ?? true
+        let added = addition.map { JSONValue.object($0.encrypted).isSameValue(as: entries[$0.keyID.objectKey]) } ?? true
         return added && removals.allSatisfy { !entries.contains($0.objectKey) }
     }
 
