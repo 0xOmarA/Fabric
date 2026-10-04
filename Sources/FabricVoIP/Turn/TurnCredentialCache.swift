@@ -35,8 +35,8 @@ package actor TurnCredentialCache: IceServerSource {
     private let clock: CallClock
     /// What is cached.
     private var entry: TurnEntry = .empty
-    /// The fetch in flight, shared by concurrent callers.
-    private var inFlight: Task<TurnFetch, Never>?
+    /// Whether a fetch is in flight, and the callers waiting for it.
+    private var fetching: FetchProgress = .idle
 
     /// A cache for `account`, fetching through `sender`.
     package init(sender: any RequestSender, account: AccountKey, time: TimeSource) {
@@ -65,24 +65,25 @@ package actor TurnCredentialCache: IceServerSource {
         }
     }
 
-    /// Fetches when the entry is stale, joining a fetch already in flight.
+    /// Fetches when the entry is stale; a caller arriving while a fetch is in flight waits for that fetch
+    /// instead of starting another.
     private func refreshIfStale() async {
         guard entry.isStale(at: clock.now) else {
             return
         }
-        let task: Task<TurnFetch, Never>
-        if let inFlight {
-            task = inFlight
-        } else {
-            let sender = sender
-            let account = account
-            task = Task { await Self.fetch(through: sender, account: account) }
-            inFlight = task
-        }
-        let fetched = await task.value
-        if inFlight == task {
-            inFlight = nil
+        switch fetching {
+        case .inFlight(let waiters):
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                fetching = .inFlight(waiters + [continuation])
+            }
+        case .idle:
+            fetching = .inFlight([])
+            let fetched = await Self.fetch(through: sender, account: account)
             apply(fetched)
+            if case .inFlight(let waiters) = fetching {
+                waiters.forEach { $0.resume() }
+            }
+            fetching = .idle
         }
     }
 
@@ -196,6 +197,14 @@ private enum TurnEntry: Sendable {
         case .empty, .fetched, .confirmedAbsent: []
         }
     }
+}
+
+/// Whether a fetch is in flight.
+private enum FetchProgress {
+    /// No fetch.
+    case idle
+    /// One fetch, with the callers waiting for it.
+    case inFlight([CheckedContinuation<Void, Never>])
 }
 
 /// The outcome of one fetch.

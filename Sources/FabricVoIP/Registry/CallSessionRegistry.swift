@@ -17,13 +17,17 @@ internal import FabricProtocol
 ///
 /// The runtime feeds it the room's call events (`receive(_:in:age:)`, after decryption), departures
 /// (`memberLeft(_:in:)`) and network epochs (`networkChanged()`); signalling leaves through `CallSignalSender`
-/// on each call's own lane, and media is the `CallMediaEngine`'s.
+/// on each call's own lane, and media is the `CallMediaEngine`'s. The UI role's composition root runs `run()` as
+/// a child task for the registry's lifetime (backbone 6.4): it owns the subscriptions to the engine's event
+/// streams and the deadline wake-ups, so the registry starts no unowned task.
 ///
 /// ```swift
 /// let registry = CallSessionRegistry(ownUser: me, engine: engine, sender: sends, iceServers: turn, time: .system)
 /// let call = try await registry.startCall(in: room, target: .user(peer), media: .voice, capture: plan)
 /// await registry.hangUp(in: room)
 /// ```
+///
+/// The runtime also runs `await registry.run()` in its task tree.
 package actor CallSessionRegistry {
     /// How many finished calls are remembered, so a re-delivered invite of a declined call does not ring again.
     static let finishedMemory = 64
@@ -48,8 +52,12 @@ package actor CallSessionRegistry {
     var finished: [FinishedCall] = []
     /// The next session serial.
     var nextSerial = SessionSerial(1)
-    /// The scheduled wake-up for the earliest deadline.
-    var timer: ScheduledWake?
+    /// The deadline of the wake-up last requested from `run()`, while any session has one.
+    var timer: CallInstant?
+    /// Work for `run()`: event subscriptions and wake-ups, consumed by its one task group.
+    let jobs: AsyncStream<RegistryJob>
+    /// The producing side of `jobs`.
+    let jobSink: AsyncStream<RegistryJob>.Continuation
     /// Observers of session changes.
     var observers: [Int: AsyncStream<CallSessionSnapshot>.Continuation] = [:]
     /// The next observer key.
@@ -65,6 +73,37 @@ package actor CallSessionRegistry {
         self.sender = sender
         self.iceServers = iceServers
         clock = CallClock(time)
+        (jobs, jobSink) = AsyncStream.makeStream(of: RegistryJob.self)
+    }
+
+    /// Runs the registry's background work until cancelled: follows each prepared media session's event stream
+    /// (until the engine finishes it at `end`) and wakes up at the earliest deadline. Run once, by the owner of
+    /// the registry's task tree.
+    package func run() async {
+        let clock = clock
+        let engine = engine
+        await withDiscardingTaskGroup { group in
+            for await job in jobs {
+                switch job {
+                case .follow(let session):
+                    group.addTask {
+                        for await event in engine.events(session) {
+                            await self.deliver(event, from: session)
+                        }
+                    }
+                case .wake(let deadline):
+                    group.addTask {
+                        do {
+                            try await clock.sleep(until: deadline)
+                        } catch {
+                            return
+                        }
+                        await self.woke(at: deadline)
+                    }
+                }
+            }
+            group.cancelAll()
+        }
     }
 
     /// Places a call in `room` (offered by the UI only in rooms with exactly two joined members, ES 1.6.1).
@@ -193,15 +232,13 @@ package actor CallSessionRegistry {
             wake: timer == nil ? .idle : .scheduled)
     }
 
-    /// Every session change from now on, ending with each session's `ended` snapshot.
+    /// Every session change from now on, ending with each session's `ended` snapshot; an observer whose stream
+    /// was dropped is forgotten at the next change.
     package func updates() -> AsyncStream<CallSessionSnapshot> {
         let (stream, continuation) = AsyncStream.makeStream(of: CallSessionSnapshot.self)
         let key = nextObserver
         nextObserver += 1
         observers[key] = continuation
-        continuation.onTermination = { [weak self] _ in
-            Task { await self?.removeObserver(key) }
-        }
         return stream
     }
 
@@ -239,10 +276,6 @@ package actor CallSessionRegistry {
             expires: clock.now.advanced(by: remaining))
     }
 
-    /// Forgets an observer whose stream ended.
-    private func removeObserver(_ key: Int) {
-        observers[key] = nil
-    }
 }
 
 /// A call that ended on this device.
@@ -251,6 +284,14 @@ struct FinishedCall: Sendable, Equatable {
     let call: CallKey
     /// How it ended.
     let reason: CallEndReason
+}
+
+/// Background work `run()` carries out.
+enum RegistryJob: Sendable {
+    /// Follow a prepared media session's events.
+    case follow(MediaSessionID)
+    /// Apply the deadlines due at this instant.
+    case wake(CallInstant)
 }
 
 /// Why a call could not be started.

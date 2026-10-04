@@ -118,23 +118,28 @@ import Testing
         #expect(harness.engine.live == [MediaSessionID(2)])
     }
 
-    /// The registry follows the engine's event stream: a connection reported there moves the call to
-    /// `connected`, observed through `updates()`.
-    @Test func engineEventStreamDrivesTheSession() async throws {
-        // Arrange
+    /// While `run()` runs, the registry follows the engine's event stream: a connection reported there moves
+    /// the call to `connected`, observed through `updates()`.
+    @Test func engineEventStreamDrivesTheSessionWhileRunning() async throws {
         let harness = SessionHarness()
-        await harness.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room)
-        await harness.registry.answer(in: room, capture: SessionHarness.capture)
-        await harness.advance(.milliseconds(200))
-        var updates = await harness.registry.updates().makeAsyncIterator()
+        let registry = harness.registry
+        await withDiscardingTaskGroup { group in
+            // Arrange
+            group.addTask { await registry.run() }
+            await harness.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room)
+            await registry.answer(in: room, capture: SessionHarness.capture)
+            await harness.advance(.milliseconds(200))
+            var updates = await registry.updates().makeAsyncIterator()
 
-        // Act
-        harness.engine.emit(.connection(.connected), on: MediaSessionID(1))
-        let update = await updates.next()
+            // Act
+            harness.engine.emit(.connection(.connected), on: MediaSessionID(1))
+            let update = await updates.next()
+            group.cancelAll()
 
-        // Assert
-        #expect(update?.phase.isConnectedPhase == true)
-        #expect(await harness.phase(in: room).isConnected)
+            // Assert
+            #expect(update?.phase.isConnectedPhase == true)
+            #expect(await harness.phase(in: room).isConnected)
+        }
     }
 
     /// Without an ICE connection the call hangs up with `ice_timeout` after 30 s in `connecting`.

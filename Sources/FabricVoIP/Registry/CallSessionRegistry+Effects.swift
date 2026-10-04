@@ -122,21 +122,15 @@ extension CallSessionRegistry {
         }
     }
 
-    /// Records a prepared media session and subscribes to its events.
+    /// Records a prepared media session and asks `run()` to follow its events.
     private func attach(_ session: MediaSessionID, to serial: SessionSerial) {
         mediaOwners[session] = serial
-        let events = engine.events(session)
-        slots[serial]?.subscriptions[session] = Task {
-            for await event in events {
-                await deliver(event, from: session)
-            }
-        }
+        jobSink.yield(.follow(session))
     }
 
-    /// Forgets a released media session and ends its subscription.
+    /// Forgets a released media session; its event stream ends with the engine's `end`.
     private func detach(_ session: MediaSessionID, from serial: SessionSerial) {
         mediaOwners[session] = nil
-        slots[serial]?.subscriptions.removeValue(forKey: session)?.cancel()
     }
 
     /// The reporter of one send: progress goes back to the session that submitted it.
@@ -157,8 +151,7 @@ extension CallSessionRegistry {
         else {
             return
         }
-        for (session, subscription) in slot.subscriptions {
-            subscription.cancel()
+        for (session, owner) in mediaOwners where owner == serial {
             mediaOwners[session] = nil
         }
         slots[serial] = nil
@@ -174,36 +167,29 @@ extension CallSessionRegistry {
 
     /// Publishes a snapshot to every observer.
     private func publish(_ snapshot: CallSessionSnapshot) {
-        for continuation in observers.values {
-            continuation.yield(snapshot)
+        for (key, continuation) in observers {
+            if case .terminated = continuation.yield(snapshot) {
+                observers[key] = nil
+            }
         }
     }
 
-    /// Schedules the wake-up for the earliest deadline of any session, replacing a different one.
+    /// Asks `run()` for a wake-up at the earliest deadline of any session when it changed; a wake-up for an
+    /// older deadline that fires later finds nothing due.
     func reschedule() {
         let next = slots.values.compactMap(\.session.deadline).min()
-        guard next != timer?.deadline else {
+        guard next != timer else {
             return
         }
-        timer?.task.cancel()
-        timer = next.map { deadline in
-            let clock = clock
-            return ScheduledWake(
-                deadline: deadline,
-                task: Task {
-                    do {
-                        try await clock.sleep(until: deadline)
-                    } catch {
-                        return
-                    }
-                    await woke(at: deadline)
-                })
+        timer = next
+        if let next {
+            jobSink.yield(.wake(next))
         }
     }
 
     /// The wake-up for `deadline` fired.
-    private func woke(at deadline: CallInstant) async {
-        if timer?.deadline == deadline {
+    func woke(at deadline: CallInstant) async {
+        if timer == deadline {
             timer = nil
         }
         await fireDueTimers()
@@ -218,8 +204,6 @@ struct SessionSlot: Sendable {
     var queue: [CallSessionEffect]
     /// Whether a call is carrying them out.
     var drain: DrainState = .idle
-    /// The event subscription of each attached media session.
-    var subscriptions: [MediaSessionID: Task<Void, Never>] = [:]
 }
 
 /// Whether a session's effects are being carried out.
@@ -228,12 +212,4 @@ enum DrainState: Sendable, Equatable {
     case idle
     /// A call is running them; new effects join its queue.
     case running
-}
-
-/// A scheduled deadline wake-up.
-struct ScheduledWake: Sendable {
-    /// The deadline it wakes for.
-    let deadline: CallInstant
-    /// The sleeping task.
-    let task: Task<Void, Never>
 }

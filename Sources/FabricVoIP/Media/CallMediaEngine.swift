@@ -7,7 +7,11 @@ package import FabricProtocol
 /// (which carries `a=ice-pwd`) stays unloggable from the wire to WebRTC; the engine reveals them in its own
 /// file. `end` releases the peer connection, capture, power activity and retained track wrappers, finishes the
 /// session's `events` stream, and is the only release path: a session the registry ends, whatever its phase,
-/// is ended here (Law 20, V4, V10).
+/// is ended here (Law 20, V4, V10). The engine begins power activity itself when it reports
+/// `.connection(.connected)` (ES 1.6.4 `connecting → connected`), so the protocol has no separate call for it.
+///
+/// ES 1.6.5 sketched descriptions and candidates as plain `SessionDescription` and `[IceCandidate]`; they cross
+/// as `SignallingPayload` so the SDP's `a=ice-pwd` stays unloggable on the way.
 ///
 /// ```swift
 /// let session = try await engine.prepare(MediaSessionRequest(iceServers: servers, capture: plan))
