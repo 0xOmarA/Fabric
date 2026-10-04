@@ -125,7 +125,7 @@ private enum SlotWaitResult: Sendable {
 
 /// Whether the arriving task was already cancelled when it reached the pool.
 ///
-/// The cancellation handler can run before the waiter arrives; `RateClassGate.acquire` samples
+/// The cancellation handler can run before the waiter arrives; `RateClassGate.wait(for:priority:)` samples
 /// `Task.isCancelled` inside the continuation so a cancelled task never takes a slot it will not use.
 private enum ArrivalState {
     /// The task is still running and competes for a slot.

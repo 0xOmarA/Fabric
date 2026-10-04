@@ -59,6 +59,11 @@ final class Exchange: TransportObserver, Sendable {
         state.withLock { state in state.issueTicket() }
     }
 
+    /// The callers attached now: the starter and every joiner that has not left.
+    var attachedCallers: Int {
+        state.withLock { $0.attached.count }
+    }
+
     /// A caller joining through single flight, or `nil` when the exchange's cancellation is already decided
     /// (its last caller left, an epoch, a yield or a deadline), so the caller must start its own exchange.
     func join() -> Int? {

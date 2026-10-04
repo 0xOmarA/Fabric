@@ -25,8 +25,9 @@ struct NetFixture: Sendable {
     let coordinator: RequestCoordinator
     /// Alice's account key.
     let account: AccountKey
-    /// Network observations for the coordinator.
-    let network: AsyncStream<NetworkObservation>.Continuation
+    /// Network observations for the coordinator; tests send them through `observe(_:)`, which waits for the
+    /// coordinator to apply each.
+    private let network: AsyncStream<NetworkObservation>.Continuation
 
     /// Runs `body` against a fresh server, proxy and coordinator, and tears everything down afterwards.
     static func with<Result: Sendable>(
@@ -118,8 +119,21 @@ struct NetFixture: Sendable {
         try await proxy.counters().sync(token: alice.accessToken, since: .present)?.total ?? 0
     }
 
-    /// Moves the coordinator's clocks forward in steps, letting woken work run between them.
-    func advance(by duration: Duration, step: Duration) async {
+    /// Sends `observation` to the coordinator and returns once the coordinator has applied it: a wake once its
+    /// epoch advanced, a path change once its debounce timer started at the clock's current instant. Moving
+    /// the clock before that would start the timer late, and the next change could then cancel it.
+    func observe(_ observation: NetworkObservation) async throws {
+        let before = await coordinator.networkFollowProgress.observationsApplied
+        network.yield(observation)
+        try await eventually("the coordinator applies \(observation)") {
+            await coordinator.networkFollowProgress.observationsApplied > before
+        }
+    }
+
+    /// Moves the coordinator's clocks forward in steps, letting woken work run between them; after each step
+    /// it waits until a debounce whose settle time passed has advanced the epoch, so the next observation
+    /// never reaches a timer that is due but has not fired.
+    func advance(by duration: Duration, step: Duration) async throws {
         var moved = Duration.zero
         while moved < duration {
             let next = min(step, duration - moved)
@@ -128,13 +142,9 @@ struct NetFixture: Sendable {
             for _ in 0..<50 {
                 await Task.yield()
             }
-        }
-    }
-
-    /// Lets the coordinator process what was just sent to it.
-    func settle() async {
-        for _ in 0..<200 {
-            await Task.yield()
+            try await eventually("the due epoch debounce fires") {
+                await coordinator.networkFollowProgress.debounce != .due
+            }
         }
     }
 }

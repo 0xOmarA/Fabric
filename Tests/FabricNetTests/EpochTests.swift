@@ -15,7 +15,7 @@ struct EpochTests {
         let fixture = try CoordinatorFixture()
         let room = try RoomId("!room:fabric.test")
         let messageType = try EventType("m.room.message")
-        let observed = await following(fixture.coordinator) { network in
+        let observed = await following(fixture) { network in
             async let bytelessPoll = outcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(
                     Sync(serverTimeout: .seconds(30), profile: .longPoll(serverTimeout: .seconds(30), attempt: 0)), scope: fixture.scope,
@@ -36,7 +36,7 @@ struct EpochTests {
             let send = await fixture.transport.next()
 
             // Act
-            network.yield(.wake)
+            await network.observe(.wake)
             let pollFailure = await bytelessPoll.failure
             let endings = [download.ending, send.ending]
             download.respond(status: 200, body: #"{"capabilities":{}}"#)
@@ -60,17 +60,17 @@ struct EpochTests {
     @Test func epochCancelsReadWhoseBytesStoppedFiveSecondsAgo() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        let failure = await following(fixture.coordinator) { network in
+        let failure = await following(fixture) { network in
             async let read = outcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
             }
             let exchange = await fixture.transport.next()
             exchange.head()
             exchange.bytes(500)
-            await fixture.clock.advance(by: .seconds(6), step: .seconds(1))
+            await network.advance(by: .seconds(6), step: .seconds(1))
 
             // Act
-            network.yield(.wake)
+            await network.observe(.wake)
             return await read.failure
         }
 
@@ -83,23 +83,19 @@ struct EpochTests {
     @Test func interfaceChangeIsDebouncedAndReturnWithinBurstIsNoChange() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        let epochs = await following(fixture.coordinator) { network -> [Int] in
-            network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
-            await settle()
+        let epochs = await following(fixture) { network -> [Int] in
+            await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
 
             // Act
-            network.yield(.pathSatisfied(PrimaryInterface(name: "utun3")))
-            await settle()
-            await fixture.clock.advance(by: .seconds(1), step: .milliseconds(100))
-            network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
-            await settle()
-            await fixture.clock.advance(by: .seconds(3), step: .milliseconds(100))
+            await network.observe(.pathSatisfied(PrimaryInterface(name: "utun3")))
+            await network.advance(by: .seconds(1), step: .milliseconds(100))
+            await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
+            await network.advance(by: .seconds(3), step: .milliseconds(100))
             let afterReturn = await fixture.coordinator.currentEpoch.value
-            network.yield(.pathSatisfied(PrimaryInterface(name: "en1")))
-            await settle()
-            await fixture.clock.advance(by: .milliseconds(1_900), step: .milliseconds(100))
+            await network.observe(.pathSatisfied(PrimaryInterface(name: "en1")))
+            await network.advance(by: .milliseconds(1_900), step: .milliseconds(100))
             let beforeSettled = await fixture.coordinator.currentEpoch.value
-            await fixture.clock.advance(by: .milliseconds(200), step: .milliseconds(100))
+            await network.advance(by: .milliseconds(200), step: .milliseconds(100))
             return [afterReturn, beforeSettled, await fixture.coordinator.currentEpoch.value]
         }
 
@@ -111,22 +107,18 @@ struct EpochTests {
     @Test func wakeFoldsPathUpdatesOfItsFirstTwoSeconds() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        let epochs = await following(fixture.coordinator) { network -> [Int] in
-            network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
-            await settle()
+        let epochs = await following(fixture) { network -> [Int] in
+            await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
 
             // Act
-            network.yield(.wake)
-            await settle()
-            network.yield(.pathUnsatisfied)
-            network.yield(.pathSatisfied(PrimaryInterface(name: "en1")))
-            await settle()
-            await fixture.clock.advance(by: .seconds(5), step: .milliseconds(100))
+            await network.observe(.wake)
+            await network.observe(.pathUnsatisfied)
+            await network.observe(.pathSatisfied(PrimaryInterface(name: "en1")))
+            await network.advance(by: .seconds(5), step: .milliseconds(100))
             let afterWake = await fixture.coordinator.currentEpoch.value
-            network.yield(.pathUnsatisfied)
-            network.yield(.pathSatisfied(PrimaryInterface(name: "en1")))
-            await settle()
-            await fixture.clock.advance(by: .seconds(3), step: .milliseconds(100))
+            await network.observe(.pathUnsatisfied)
+            await network.observe(.pathSatisfied(PrimaryInterface(name: "en1")))
+            await network.advance(by: .seconds(3), step: .milliseconds(100))
             return [afterWake, await fixture.coordinator.currentEpoch.value]
         }
 

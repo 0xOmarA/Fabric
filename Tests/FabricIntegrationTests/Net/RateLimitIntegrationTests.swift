@@ -53,12 +53,12 @@ struct RateLimitIntegrationTests {
             }
             try await Task.sleep(for: .milliseconds(1_500))
             let duringPause = try await fixture.proxy.counters().requests
-            await fixture.advance(by: .seconds(5), step: .milliseconds(100))
+            try await fixture.advance(by: .seconds(5), step: .milliseconds(100))
             let createAfterPause = await pausedCreate
-            await fixture.advance(by: .seconds(15), step: .milliseconds(500))
+            try await fixture.advance(by: .seconds(15), step: .milliseconds(500))
             let profileAfterPause = await pausedProfile
             let beforeIdle = try await fixture.proxy.log().count
-            await fixture.advance(by: .seconds(600), step: .seconds(5))
+            try await fixture.advance(by: .seconds(600), step: .seconds(5))
             try await Task.sleep(for: .milliseconds(300))
             let afterIdle = try await fixture.proxy.log().count
 
@@ -110,10 +110,10 @@ struct RateLimitIntegrationTests {
             let sends = [await message.networkFailure, await receipt.networkFailure]
             let sendTime = ContinuousClock.now - started
             let joinsDuringPause = Self.count(try await fixture.proxy.counters().requests, "POST /_matrix/client/v3/rooms/", suffix: "/join")
-            await fixture.advance(by: .seconds(29), step: .seconds(1))
+            try await fixture.advance(by: .seconds(29), step: .seconds(1))
             try await Task.sleep(for: .milliseconds(200))
             let joinsBeforeDelay = Self.count(try await fixture.proxy.counters().requests, "POST /_matrix/client/v3/rooms/", suffix: "/join")
-            await fixture.advance(by: .seconds(1), step: .milliseconds(100))
+            try await fixture.advance(by: .seconds(1), step: .milliseconds(100))
             let joined = await secondJoin
 
             // Assert

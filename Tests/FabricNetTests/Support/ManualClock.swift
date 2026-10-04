@@ -105,6 +105,20 @@ final class ManualClock: Clock, Sendable {
         }
     }
 
+    /// Waits until a sleeper is parked with a deadline at most `horizon` from now, giving up after a bounded
+    /// number of turns: a delay the code under test measures from `now` must be parked before the test moves
+    /// the clock, or it is measured from the moved clock and never comes due.
+    func waitForSleeper(dueWithin horizon: Duration) async {
+        for _ in 0..<100_000 where !hasSleeper(dueWithin: horizon) {
+            await Task.yield()
+        }
+    }
+
+    /// Whether a sleeper is parked with a deadline at most `horizon` from now.
+    private func hasSleeper(dueWithin horizon: Duration) -> Bool {
+        state.withLock { state in state.sleepers.values.contains { $0.deadline <= state.now + horizon } }
+    }
+
     /// The clocks a coordinator takes; both move together because these tests never model sleep.
     var timeSource: TimeSource {
         TimeSource(continuous: self, suspending: self)

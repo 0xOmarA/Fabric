@@ -3,6 +3,7 @@ import FabricCore
 import FabricNet
 import Foundation
 import Synchronization
+import Testing
 
 /// A coordinator over a scripted transport, a manual clock, one account and scripted credentials.
 struct CoordinatorFixture: Sendable {
@@ -39,6 +40,14 @@ struct CoordinatorFixture: Sendable {
 
     /// The account scope.
     var scope: RequestScope { .account(account) }
+
+    /// Waits until exactly one exchange is on the wire with `count` callers attached, so identical reads have
+    /// all joined it before the test answers it; gives up after a bounded number of turns.
+    func waitForJoinedCallers(_ count: Int) async {
+        for _ in 0..<100_000 where !(coordinator.exchangesInFlight == 1 && coordinator.callersInFlight == count) {
+            await Task.yield()
+        }
+    }
 
     /// Send options with a fresh trace.
     func options(_ priority: RequestPriority = .userInitiated, dependency: RemoteDependency = .homeserverOnly) -> SendOptions {
@@ -175,16 +184,65 @@ private struct CredentialLog {
     var reads = 0
 }
 
-/// Runs `body` while `observations` feed the coordinator's `follow` loop, then ends the loop.
+/// Runs `body` with a driver of the coordinator's `follow` loop, then ends the loop.
 func following<Result: Sendable>(
-    _ coordinator: RequestCoordinator, body: (AsyncStream<NetworkObservation>.Continuation) async throws -> Result
+    _ fixture: CoordinatorFixture, body: (NetworkDriver) async throws -> Result
 ) async rethrows -> Result {
     let (stream, continuation) = AsyncStream.makeStream(of: NetworkObservation.self)
-    async let loop: Void = coordinator.follow(stream)
-    let result = try await body(continuation)
+    async let loop: Void = fixture.coordinator.follow(stream)
+    let result = try await body(NetworkDriver(coordinator: fixture.coordinator, clock: fixture.clock, network: continuation))
     continuation.finish()
     await loop
     return result
+}
+
+/// Feeds network observations to a coordinator's `follow` loop and moves its clock, waiting each time on the
+/// coordinator's `networkFollowProgress` rather than on a count of scheduler turns: an observation applied
+/// after the clock moved would start its debounce late, and the next change could then cancel it.
+struct NetworkDriver: Sendable {
+    /// The coordinator whose loop is fed.
+    let coordinator: RequestCoordinator
+    /// Its clock.
+    let clock: ManualClock
+    /// The loop's observations.
+    let network: AsyncStream<NetworkObservation>.Continuation
+
+    /// Sends `observation` and returns once the coordinator applied it: a wake once its epoch advanced, a
+    /// path change once its debounce timer started at the clock's current instant.
+    func observe(_ observation: NetworkObservation) async {
+        let before = await coordinator.networkFollowProgress.observationsApplied
+        network.yield(observation)
+        await waitFor("the coordinator applies \(observation)") {
+            await coordinator.networkFollowProgress.observationsApplied > before
+        }
+    }
+
+    /// Moves the clock in steps; after each, lets woken work run and waits until a debounce whose settle time
+    /// passed has advanced the epoch.
+    func advance(by duration: Duration, step: Duration) async {
+        var moved = Duration.zero
+        while moved < duration {
+            let next = min(step, duration - moved)
+            clock.advance(by: next)
+            moved += next
+            await settle()
+            await waitFor("the due epoch debounce fires") {
+                await coordinator.networkFollowProgress.debounce != .due
+            }
+        }
+    }
+
+    /// Yields until `condition` holds, recording an issue named `what` when it still does not after a bounded
+    /// number of turns, so a coordinator that never catches up fails the test instead of hanging it.
+    private func waitFor(_ what: String, _ condition: () async -> Bool) async {
+        for _ in 0..<100_000 {
+            if await condition() {
+                return
+            }
+            await Task.yield()
+        }
+        Issue.record("gave up waiting: \(what)")
+    }
 }
 
 /// The result of a call that throws `NetworkFailure`, as a value a test can hold in an `async let`.

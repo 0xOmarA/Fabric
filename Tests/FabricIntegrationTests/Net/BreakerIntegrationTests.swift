@@ -79,8 +79,7 @@ struct BreakerIntegrationTests {
             }
             try await fixture.proxy.removeRule(failing)
             let beforeWake = try await Self.thumbnailRequests(fixture)
-            fixture.network.yield(.wake)
-            await fixture.settle()
+            try await fixture.observe(.wake)
             let afterWake = await netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.read(endpoint, scope: fixture.scope, options: options)
             }

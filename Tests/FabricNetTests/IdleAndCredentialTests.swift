@@ -11,21 +11,20 @@ struct IdleAndCredentialTests {
     @Test func idleCoordinatorIssuesNoRequestWithoutCallers() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        let observed = await following(fixture.coordinator) { network -> IdleObservation in
-            network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
-            await settle()
+        let observed = await following(fixture) { network -> IdleObservation in
+            await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
 
             // Act
             for minute in 0..<10 {
                 switch minute % 3 {
-                case 0: network.yield(.wake)
-                case 1: network.yield(.pathSatisfied(PrimaryInterface(name: minute % 2 == 0 ? "en0" : "utun4")))
+                case 0: await network.observe(.wake)
+                case 1: await network.observe(.pathSatisfied(PrimaryInterface(name: minute % 2 == 0 ? "en0" : "utun4")))
                 default:
-                    network.yield(.pathUnsatisfied)
-                    network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
+                    await network.observe(.pathUnsatisfied)
+                    await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
                 }
                 await settle()
-                await fixture.clock.advance(by: .seconds(60), step: .seconds(1))
+                await network.advance(by: .seconds(60), step: .seconds(1))
             }
             return IdleObservation(
                 epoch: await fixture.coordinator.currentEpoch.value, sleepers: fixture.clock.sleeperCount,
@@ -160,6 +159,7 @@ struct IdleAndCredentialTests {
         await fixture.transport.next().respond(status: 503, headers: ["Content-Type": "text/html"], body: "<html>busy</html>")
 
         // Act
+        await fixture.clock.waitForSleeper(dueWithin: .seconds(2))
         await fixture.clock.advance(by: .seconds(2), step: .milliseconds(100))
         await fixture.transport.next().respond(status: 200, body: #"{"capabilities":{}}"#)
         let received = await read

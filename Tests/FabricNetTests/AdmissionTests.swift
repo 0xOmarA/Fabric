@@ -53,10 +53,9 @@ struct AdmissionTests {
     @Test func offlineRequestsFailOrWaitPerTheirBehaviour() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        let result = await following(fixture.coordinator) { network in
-            network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
-            network.yield(.pathUnsatisfied)
-            await settle()
+        let result = await following(fixture) { network in
+            await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
+            await network.observe(.pathUnsatisfied)
 
             // Act
             let immediate = await outcome { () throws(NetworkFailure) in
@@ -69,7 +68,7 @@ struct AdmissionTests {
             }
             await settle()
             let sentWhileOffline = fixture.transport.requests.count
-            network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
+            await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
             await fixture.transport.next().respond(status: 200, body: #"{"capabilities":{}}"#)
             return OfflineObservation(immediate: immediate.failure, sentWhileOffline: sentWhileOffline, waited: await waiting.failure)
         }
@@ -239,10 +238,9 @@ struct AdmissionTests {
     @Test func refreshWaitsForFiveSecondsOfStablePath() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        let result = await following(fixture.coordinator) { network in
-            network.yield(.pathUnsatisfied)
-            network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
-            await settle()
+        let result = await following(fixture) { network in
+            await network.observe(.pathUnsatisfied)
+            await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
 
             // Act
             async let refreshed = outcome { () throws(NetworkFailure) in
@@ -250,9 +248,9 @@ struct AdmissionTests {
                     Refresh(request: RefreshRequest(refreshToken: RefreshToken("refresh-1"))), scope: fixture.scope,
                     options: fixture.options())
             }
-            await fixture.clock.advance(by: .milliseconds(4_900), step: .milliseconds(100))
+            await network.advance(by: .milliseconds(4_900), step: .milliseconds(100))
             let sentBeforeStable = fixture.transport.requests.count
-            await fixture.clock.advance(by: .milliseconds(200), step: .milliseconds(100))
+            await network.advance(by: .milliseconds(200), step: .milliseconds(100))
             await fixture.transport.next().respond(status: 200, body: #"{"access_token":"token-1"}"#)
             return StableObservation(sentBeforeStable: sentBeforeStable, failure: await refreshed.failure)
         }

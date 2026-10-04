@@ -8,25 +8,37 @@ extension RequestCoordinator {
     /// Follows the machine's network until `observations` ends or the caller is cancelled: the runtime runs
     /// this as a child task and feeds it PN's wake and path events. Wakes advance the epoch at once; path
     /// restorations and primary-interface changes after 2 s without further changes. The debounce timers are
-    /// child tasks of this call, so nothing outlives it.
+    /// child tasks of this call, so nothing outlives it. Every observation is counted in
+    /// `networkFollowProgress` once applied, after its epoch advanced or its debounce timer started.
     package func follow(_ observations: AsyncStream<NetworkObservation>) async {
         let clock = clock
         await withDiscardingTaskGroup { group in
             for await observation in observations {
-                guard let timer = await observe(observation) else {
-                    continue
-                }
-                group.addTask {
-                    do {
-                        try await clock.sleep(until: timer.due)
-                    } catch {
-                        return
+                if let timer = await observe(observation) {
+                    group.addTask {
+                        do {
+                            try await clock.sleep(until: timer.due)
+                        } catch {
+                            return
+                        }
+                        await self.debounceElapsed(token: timer.token)
                     }
-                    await self.debounceElapsed(token: timer.token)
                 }
+                observationApplied()
             }
             group.cancelAll()
         }
+    }
+
+    /// How far `follow` has got: the observations it applied and where the epoch debounce stands now. A driver
+    /// of observations and of the clock waits on this instead of counting scheduler turns.
+    package var networkFollowProgress: NetworkFollowProgress {
+        NetworkFollowProgress(observationsApplied: observationsApplied, debounce: debouncer.debounce(now: clock.now))
+    }
+
+    /// Counts one applied observation, saturating rather than trapping.
+    private func observationApplied() {
+        observationsApplied = observationsApplied == Int.max ? observationsApplied : observationsApplied + 1
     }
 
     /// Cancels every request of `account` in `rateClass` that has received no response byte, whatever its

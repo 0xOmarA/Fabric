@@ -29,7 +29,7 @@ struct EpochIntegrationTests {
 
             // Act
             let wokeAt = ContinuousClock.now
-            fixture.network.yield(.wake)
+            try await fixture.observe(.wake)
             let stuckFailure = await stuck.networkFailure
             async let reissued = netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(
@@ -63,7 +63,7 @@ struct EpochIntegrationTests {
             // Act
             for _ in 0..<18 {
                 try await fixture.proxy.advanceClock(by: .seconds(5))
-                await fixture.advance(by: .seconds(5), step: .seconds(1))
+                try await fixture.advance(by: .seconds(5), step: .seconds(1))
             }
             let answer = await catchUp
             let initialSyncs = try await fixture.proxy.counters().sync(token: fixture.alice.accessToken, since: .absent)?.total
@@ -83,8 +83,7 @@ struct EpochIntegrationTests {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-interface"), proxyClock: .virtual) { fixture in
             // Arrange
             let since = try await Self.initialSync(fixture)
-            fixture.network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
-            await fixture.settle()
+            try await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
             try await fixture.proxy.addRule(
                 ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present, query: ["timeout": "0"]), .delay(.seconds(90), at: .firstByte), times: 1)
             async let computing = netOutcome { () throws(NetworkFailure) in
@@ -92,12 +91,11 @@ struct EpochIntegrationTests {
             }
             try await eventually("the proxy withholds the first byte") { try await fixture.proxy.pending().waitingMilliseconds.count == 1 }
             try await fixture.proxy.advanceClock(by: .seconds(15))
-            await fixture.advance(by: .seconds(15), step: .seconds(1))
+            try await fixture.advance(by: .seconds(15), step: .seconds(1))
 
             // Act
-            fixture.network.yield(.pathSatisfied(PrimaryInterface(name: "en7")))
-            await fixture.settle()
-            await fixture.advance(by: .seconds(2), step: .milliseconds(100))
+            try await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en7")))
+            try await fixture.advance(by: .seconds(2), step: .milliseconds(100))
             let epochAt = ContinuousClock.now
             let cancelled = await computing.networkFailure
             let reissued = await netOutcome { () throws(NetworkFailure) in
@@ -130,7 +128,7 @@ struct EpochIntegrationTests {
             // Act
             fixture.clocks.sleepMachine(for: .seconds(40))
             let wokeAt = ContinuousClock.now
-            fixture.network.yield(.wake)
+            try await fixture.observe(.wake)
             let cancelled = await beforeSleep.networkFailure
             let reissued = await netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(Sync(since: since, serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
@@ -165,8 +163,7 @@ struct EpochIntegrationTests {
             try await fixture.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v1/media/download/"), .throttle(bytesPerSecond: 100_000), times: 1)
             try await fixture.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/capabilities$"), .blackHole)
             let destination = FileManager.default.temporaryDirectory.appending(path: "fabric-vpn-\(UUID().uuidString).bin")
-            fixture.network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
-            await fixture.settle()
+            try await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
 
             let syncOptions = fixture.options()
             let downloadOptions = fixture.options(.visible)
@@ -186,15 +183,17 @@ struct EpochIntegrationTests {
             await Self.firstBytes(of: downloadBytes)
             async let idleReissues = Self.reissueWhileCancelled(fixture)
             for cycle in 0..<9 {
-                fixture.network.yield(.pathSatisfied(PrimaryInterface(name: cycle % 2 == 0 ? "utun9" : "en0")))
-                await fixture.settle()
-                await fixture.advance(by: .milliseconds(2_200), step: .milliseconds(100))
+                try await eventually("byte-less read \(cycle + 1) reaches the proxy") {
+                    try await fixture.proxy.counters().requests["GET /_matrix/client/v3/capabilities", default: 0] > cycle
+                }
+                try await fixture.observe(.pathSatisfied(PrimaryInterface(name: cycle % 2 == 0 ? "utun9" : "en0")))
+                try await fixture.advance(by: .milliseconds(2_200), step: .milliseconds(100))
                 try await Task.sleep(for: .milliseconds(900))
             }
             let syncAnswer = await catchUp
             let downloadAnswer = await download
             try await fixture.proxy.clearRules()
-            fixture.network.yield(.wake)
+            try await fixture.observe(.wake)
             let reissues = await idleReissues
             let counters = try await fixture.proxy.counters()
 

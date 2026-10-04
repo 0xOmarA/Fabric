@@ -32,7 +32,7 @@ struct SyncFaultIntegrationTests {
             for fault in faults {
                 try await fixture.proxy.addRule(sync, fault, times: 1)
                 outcomes.append(await Self.poll(fixture, since: since))
-                await fixture.advance(by: .seconds(2), step: .milliseconds(100))
+                try await fixture.advance(by: .seconds(2), step: .milliseconds(100))
             }
             let eventId = try await fixture.sendText("after the faults", to: room)
             let final = await Self.poll(fixture, since: since)

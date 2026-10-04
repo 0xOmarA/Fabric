@@ -48,6 +48,15 @@ struct EpochDebouncer: Sendable {
         return pending.cause
     }
 
+    /// Where the pending advance stands at `now`, reported through `RequestCoordinator.networkFollowProgress`
+    /// so a driver of the clock can wait for a due timer to fire.
+    func debounce(now: NetInstant) -> DebounceProgress {
+        switch pending {
+        case .none: .idle
+        case .some(let waiting): now < waiting.due ? .settling : .due
+        }
+    }
+
     /// Whether the path has been satisfied for `duration` without interruption at `now`; an unobserved path
     /// counts as stable, since nothing shows it is still associating.
     func pathStable(for duration: Duration, now: NetInstant) -> PathStability {

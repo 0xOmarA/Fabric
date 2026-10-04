@@ -28,7 +28,7 @@ struct ExchangeEffectsTests {
         async let second = read(.remoteServer(remote))
         async let third = read(.remoteServer(remote))
         let exchange = await fixture.transport.next()
-        await settle()
+        await fixture.waitForJoinedCallers(3)
         let requestsWhileShared = fixture.transport.requests.count
 
         // Act
@@ -74,7 +74,7 @@ struct ExchangeEffectsTests {
         async let second = read()
         async let third = read()
         let exchange = await fixture.transport.next()
-        await settle()
+        await fixture.waitForJoinedCallers(3)
         let requestsWhileShared = fixture.transport.requests.count
 
         // Act

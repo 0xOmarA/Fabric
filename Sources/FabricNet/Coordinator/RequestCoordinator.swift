@@ -47,6 +47,8 @@ package actor RequestCoordinator {
     var debouncer = EpochDebouncer()
     /// The current epoch.
     var epoch = NetworkEpoch.initial
+    /// The network observations `follow` has applied, reported through `networkFollowProgress`.
+    var observationsApplied = 0
     /// When retry attempt counters last reset, so a flapping path resets them at most once per 60 s.
     var lastAttemptReset: NetInstant?
     /// The generation of attempt resets: retry loops restart their count when it moves.
@@ -81,5 +83,11 @@ package actor RequestCoordinator {
     /// The number of exchanges on the wire, for tests and the idle budget (ES 1.3.9).
     package nonisolated var exchangesInFlight: Int {
         inFlight.all.count
+    }
+
+    /// The callers attached to exchanges on the wire, the starters and their single-flight joiners, so a
+    /// test can tell when identical reads have all joined one exchange before it answers it.
+    package nonisolated var callersInFlight: Int {
+        inFlight.all.map(\.attachedCallers).reduce(0, +)
     }
 }
