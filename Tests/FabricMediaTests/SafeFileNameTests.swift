@@ -57,4 +57,17 @@ struct SafeFileNameTests {
         #expect(name.value.dropLast(5).allSatisfy { $0 == "👍🏽" })
         #expect(name.value.dropLast(5).count == (SafeFileName.maximumBytes - 5) / "👍🏽".utf8.count)
     }
+
+    /// A stem whose first grapheme cluster alone is above the byte budget keeps nothing, so the name becomes
+    /// `file` before the untrusted extension rather than a hidden name made of the extension alone.
+    @Test func oversizedFirstGraphemeBeforeExtensionBecomesFileWithExtension() {
+        // Arrange
+        let untrusted = "a" + String(repeating: "\u{0301}", count: 120) + ".png"
+
+        // Act
+        let name = SafeFileName(untrusted: untrusted, sniffedExtension: .unknown)
+
+        // Assert
+        #expect(name.value == "file.png")
+    }
 }

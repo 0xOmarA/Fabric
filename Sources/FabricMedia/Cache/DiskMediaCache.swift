@@ -122,9 +122,9 @@ package actor DiskMediaCache {
         try openIndex().bytes(in: pool)
     }
 
-    /// The launch sweep (after the first frame, off the main actor): deletes cache files without a row and
-    /// rows without a file, and partial downloads beyond `partialDownloadAllowance` (largest first), so a kill
-    /// at any point leaves nothing behind for long.
+    /// The launch sweep (after the first frame, off the main actor): deletes cache files without a row, rows
+    /// without a file, partial downloads whose size cannot be read, and partial downloads beyond
+    /// `partialDownloadAllowance` (largest first), so a kill at any point leaves nothing behind for long.
     package func sweep() throws(MediaStorageFailure) -> SweepReport {
         let opened = try openIndex()
         let indexed = try opened.allKeys()
@@ -177,19 +177,33 @@ package actor DiskMediaCache {
         }
     }
 
-    /// Deletes the partial downloads (and their records) beyond the allowance, largest first; returns how
-    /// many files it deleted.
+    /// Deletes the partial downloads (and their records) whose size cannot be read, then those beyond the
+    /// allowance, largest first; returns how many files it deleted.
+    ///
+    /// A partial download whose size cannot be read cannot be resumed reliably and would not count against
+    /// the allowance, so it is always deleted rather than counted as empty and kept.
     private func trimPartials(_ names: [String]) -> Int {
-        let sized = names.filter { $0.hasSuffix(".download") }.map { name in
-            PartialFile(name: name, bytes: Self.size(of: directory.appending(path: name, directoryHint: .notDirectory)) ?? 0)
+        let partials = names.filter { $0.hasSuffix(".download") }.map { name in
+            let size = Self.size(of: directory.appending(path: name, directoryHint: .notDirectory))
+            return PartialFile(name: name, size: size.map(PartialSize.measured) ?? .unreadable)
         }
-        var total = sized.reduce(Int64(0)) { $0 + $1.bytes }
-        let excess = sized.sorted { $0.bytes > $1.bytes }.prefix { partial in
-            guard total > Self.partialDownloadAllowance else {
-                return false
+        var total = partials.reduce(Int64(0)) { total, partial in
+            switch partial.size {
+            case .measured(let bytes): total + bytes
+            case .unreadable: total
             }
-            total -= partial.bytes
-            return true
+        }
+        let excess = partials.sorted { $0.size > $1.size }.prefix { partial in
+            switch partial.size {
+            case .unreadable:
+                return true
+            case .measured(let bytes):
+                guard total > Self.partialDownloadAllowance else {
+                    return false
+                }
+                total -= bytes
+                return true
+            }
         }
         excess.forEach { partial in
             try? FileManager.default.removeItem(at: directory.appending(path: partial.name, directoryHint: .notDirectory))
@@ -272,8 +286,20 @@ private enum IndexState {
 private struct PartialFile {
     /// The file name.
     let name: String
-    /// Its size.
-    let bytes: Int64
+    /// Its size, or that it could not be read.
+    let size: PartialSize
+}
+
+/// The size of a partial download as the launch sweep sees it.
+///
+/// The synthesised order (case order, then bytes) is the sweep's deletion order read from the largest:
+/// `unreadable` sorts above every measured size, so unreadable partial downloads are deleted first.
+private enum PartialSize: Comparable {
+    /// The file's size in bytes.
+    case measured(Int64)
+    /// The file's attributes could not be read (it vanished or is inaccessible), so it cannot be resumed
+    /// reliably.
+    case unreadable
 }
 
 extension MediaStorageFailure {

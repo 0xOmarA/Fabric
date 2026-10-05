@@ -174,18 +174,6 @@ package struct MediaPreparer: Sendable {
     }
 }
 
-/// Why a file could not be prepared.
-package enum MediaPreparationFailure: Error, Sendable, Equatable {
-    /// The file cannot be read.
-    case unreadable
-    /// The file is larger than the server's upload limit (`m.upload.size`, in bytes).
-    case tooLarge(limit: Int64)
-    /// Staging failed (disk full, I/O).
-    case storage(MediaStorageFailure)
-    /// The attachment cipher failed.
-    case cipher
-}
-
 /// The plaintext an image is staged from.
 private enum StagingPlaintext {
     /// The original file (animations).
@@ -219,4 +207,16 @@ private enum StagingPlaintext {
         case .temporary(_, let file): file.close()
         }
     }
+}
+
+/// Why a file could not be prepared.
+package enum MediaPreparationFailure: Error, Sendable, Equatable {
+    /// The file cannot be read.
+    case unreadable
+    /// The file is larger than the server's upload limit (`m.upload.size`, in bytes).
+    case tooLarge(limit: Int64)
+    /// Staging failed (disk full, I/O).
+    case storage(MediaStorageFailure)
+    /// The attachment cipher failed.
+    case cipher
 }

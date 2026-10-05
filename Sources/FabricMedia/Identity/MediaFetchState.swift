@@ -25,6 +25,30 @@ package enum MediaFetchState: Sendable, Equatable {
     case failed(MediaFailure, MediaRetry)
 }
 
+/// When a failed fetch may run again.
+///
+/// `at` carries a reading of the repository's awake clock instead of the `ContinuousClock.Instant` ES 1.5.2
+/// sketched: the clocks are injected (Law 14; the same shape as FabricNet's `NetInstant`, CR-W3-1), and the
+/// hourly attempt budget is measured in awake time, so backoff is too; a wake is a network epoch, which
+/// re-arms every waiting resource anyway.
+package enum MediaRetry: Sendable, Equatable {
+    /// At this instant (backoff), counted against the hourly budget.
+    case at(MediaInstant)
+    /// On the next network epoch (wake, path change).
+    case afterNetworkChange
+    /// Only on explicit user action (hash mismatch, unsupported format, too large).
+    case onUserAction
+}
+
+/// What content sniffing found in bytes that could not be displayed: the Uniform Type Identifier ImageIO
+/// reported, or nothing it recognised. The event's declared mimetype never decides this (ES 1.5.4).
+package enum DetectedType: Sendable, Hashable {
+    /// A type ImageIO recognised, by identifier (for example `public.mpeg-4`).
+    case uniformType(String)
+    /// ImageIO recognised nothing.
+    case unrecognized
+}
+
 /// Distinct failure kinds, shown distinctly (MEDIA-03): a network error never reads as "decryption failed".
 package enum MediaFailure: Error, Sendable, Equatable {
     /// The request failed; the classified failure says why.
@@ -47,21 +71,6 @@ package enum MediaFailure: Error, Sendable, Equatable {
     case awaitingUserAction(DeclaredByteCount)
     /// The cache directory failed (disk full, I/O); the image shows a placeholder and retries later.
     case storage(MediaStorageFailure)
-}
-
-/// When a failed fetch may run again.
-///
-/// `at` carries a reading of the repository's awake clock instead of the `ContinuousClock.Instant` ES 1.5.2
-/// sketched: the clocks are injected (Law 14; the same shape as FabricNet's `NetInstant`, CR-W3-1), and the
-/// hourly attempt budget is measured in awake time, so backoff is too; a wake is a network epoch, which
-/// re-arms every waiting resource anyway.
-package enum MediaRetry: Sendable, Equatable {
-    /// At this instant (backoff), counted against the hourly budget.
-    case at(MediaInstant)
-    /// On the next network epoch (wake, path change).
-    case afterNetworkChange
-    /// Only on explicit user action (hash mismatch, unsupported format, too large).
-    case onUserAction
 }
 
 /// Why an attachment cannot be opened.
@@ -95,13 +104,4 @@ package enum MediaStorageFailure: Error, Sendable, Hashable {
     case full
     /// Another file-system or database failure.
     case io
-}
-
-/// What content sniffing found in bytes that could not be displayed: the Uniform Type Identifier ImageIO
-/// reported, or nothing it recognised. The event's declared mimetype never decides this (ES 1.5.4).
-package enum DetectedType: Sendable, Hashable {
-    /// A type ImageIO recognised, by identifier (for example `public.mpeg-4`).
-    case uniformType(String)
-    /// ImageIO recognised nothing.
-    case unrecognized
 }
