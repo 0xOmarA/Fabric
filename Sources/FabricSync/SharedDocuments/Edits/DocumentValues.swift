@@ -189,6 +189,32 @@ package struct NotificationPowerKey: Sendable, Hashable, JSONCodable {
     package func jsonValue() -> JSONValue { .string(rawValue) }
 }
 
+/// The validated values and patches of shared-document edits, named in their refusals.
+package enum DocumentValueKind: String, Sendable, Hashable {
+    /// `SecretStorageKeyID`.
+    case secretStorageKeyID
+    /// `MarkerStoreID`.
+    case markerStoreID
+    /// `RecentEmoji`.
+    case recentEmoji
+    /// `TagOrder`.
+    case tagOrder
+    /// `ACLPattern`.
+    case aclPattern
+    /// `PowerLevel`.
+    case powerLevel
+    /// `SpaceChildFields.order`.
+    case spaceChildOrder
+    /// `NotificationPowerKey`.
+    case notificationPowerKey
+    /// `SecretPatch`.
+    case secretPatch
+    /// `SpaceChildFields.via`.
+    case spaceChildVia
+    /// `MarkerWatermark`.
+    case markerWatermark
+}
+
 /// Decoding of the validated values from JSON strings.
 enum DocumentValueDecoding {
     /// Reads the string at `json` (or, for number-backed values, ignores it) and validates it with `make`,
@@ -224,30 +250,4 @@ package enum DocumentValueError: Error, Sendable, Equatable {
         case .emptyOrNul(let kind), .outOfRange(let kind), .contradictory(let kind): kind.rawValue
         }
     }
-}
-
-/// The validated values and patches of shared-document edits, named in their refusals.
-package enum DocumentValueKind: String, Sendable, Hashable {
-    /// `SecretStorageKeyID`.
-    case secretStorageKeyID
-    /// `MarkerStoreID`.
-    case markerStoreID
-    /// `RecentEmoji`.
-    case recentEmoji
-    /// `TagOrder`.
-    case tagOrder
-    /// `ACLPattern`.
-    case aclPattern
-    /// `PowerLevel`.
-    case powerLevel
-    /// `SpaceChildFields.order`.
-    case spaceChildOrder
-    /// `NotificationPowerKey`.
-    case notificationPowerKey
-    /// `SecretPatch`.
-    case secretPatch
-    /// `SpaceChildFields.via`.
-    case spaceChildVia
-    /// `MarkerWatermark`.
-    case markerWatermark
 }
