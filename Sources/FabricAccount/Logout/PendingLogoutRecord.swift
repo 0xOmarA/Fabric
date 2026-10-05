@@ -1,0 +1,141 @@
+package import FabricAPI
+package import FabricCore
+internal import FabricJSON
+
+/// What the server logout after the local wipe needs once the store is gone (EI 1.6, 1.11): the homeserver and
+/// the tokens of the session to end, kept in the Keychain item `<bundle id>.logout` between `savingServerLogout`
+/// and `serverLogout`.
+///
+/// The value is a secret (it carries the tokens), so it travels only as `SecretBytes` and this file, which turns
+/// tokens into item bytes and back, is on the reveal allowlist (lint L5). Nothing else of the account survives
+/// the wipe: the journal reads this item, sends one request and deletes it.
+///
+/// ```swift
+/// let record = PendingLogoutRecord(homeserver: row.homeserver, session: .legacy(token))
+/// try await custodian.maintainer.savePendingLogout(record, for: account)
+/// ```
+package struct PendingLogoutRecord: Sendable, Equatable, CustomReflectable {
+    /// The homeserver the session belongs to.
+    package let homeserver: HomeserverURL
+    /// The session to end and how.
+    package let session: EndableSession
+
+    /// A record of `session` at `homeserver`.
+    package init(homeserver: HomeserverURL, session: EndableSession) {
+        self.homeserver = homeserver
+        self.session = session
+    }
+
+    /// The `pending_server_logout.auth_api` code of the session.
+    package var authAPI: AuthAPI {
+        switch session {
+        case .legacy: .legacy
+        case .oauth: .oauth
+        }
+    }
+
+    /// An empty mirror: reflection shows only the type name (backbone 7.3).
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// A session as the server logout ends it (EI 1.11 `serverLogout`).
+package enum EndableSession: Sendable, Equatable {
+    /// A legacy session: `POST /logout` with its access token.
+    case legacy(AccessToken)
+    /// An OAuth session: its tokens are revoked at the session's revocation endpoint (RFC 7009, MSC4254), or,
+    /// when its metadata declared none, ended with `POST /logout`.
+    case oauth(OAuthEnding)
+}
+
+/// The OAuth half of an endable session.
+package struct OAuthEnding: Sendable, Equatable {
+    /// The session persisted at sign-in: the client ID and the revocation endpoint.
+    package let session: OAuthSession
+    /// The access token.
+    package let access: AccessToken
+    /// The refresh token, when the server issued one.
+    package let refresh: RefreshTokenGrant
+
+    /// An ending of `session` with its tokens.
+    package init(session: OAuthSession, access: AccessToken, refresh: RefreshTokenGrant) {
+        self.session = session
+        self.access = access
+        self.refresh = refresh
+    }
+}
+
+/// The value layout of the pending-logout item: versioned JSON, so a later build can add members.
+///
+/// `{"v": 1, "homeserver": text, "api": "legacy" | "oauth", "access": token, "refresh": token?, "session": {...}?}`.
+/// A value of another version or shape is `malformed` and is never sent anywhere.
+enum PendingLogoutItemCodec {
+    /// The layout version this build writes and reads.
+    static let version: Int64 = 1
+
+    /// The item bytes of `record`.
+    static func encode(_ record: PendingLogoutRecord) -> SecretBytes {
+        var object = JSONObject(members: [
+            JSONObject.Member(key: "v", value: .number(JSONNumber(version))),
+            JSONObject.Member(key: "homeserver", value: .string(record.homeserver.baseText)),
+        ])
+        switch record.session {
+        case .legacy(let access):
+            object["api"] = "legacy"
+            object["access"] = .string(access.revealForAuthorizationHeader())
+        case .oauth(let ending):
+            object["api"] = "oauth"
+            object["access"] = .string(ending.access.revealForAuthorizationHeader())
+            object["session"] = ending.session.jsonValue()
+            if case .issued(let refresh) = ending.refresh {
+                object["refresh"] = .string(refresh.revealForTokenRequest())
+            }
+        }
+        return SecretBytes(JSONValue.object(object).encoded())
+    }
+
+    /// The record an item's bytes hold, or why they hold none.
+    static func decode(_ value: SecretBytes) -> PendingLogoutDecoding {
+        value.withSecretBytes { bytes -> PendingLogoutDecoding in
+            do {
+                return .decoded(try record(of: try JSONDocument.parse(bytes).root))
+            } catch {
+                return .malformed
+            }
+        }
+    }
+
+    /// The record of a parsed value.
+    private static func record(of json: JSONView) throws -> PendingLogoutRecord {
+        guard try json.decode(Int64.self, at: "v") == version else {
+            throw PendingLogoutLayoutError.unknownVersion
+        }
+        let homeserver = try HomeserverURL(validating: try json.decode(String.self, at: "homeserver"))
+        let access = AccessToken(try json.decode(String.self, at: "access"))
+        switch try json.decode(String.self, at: "api") {
+        case "legacy":
+            return PendingLogoutRecord(homeserver: homeserver, session: .legacy(access))
+        case "oauth":
+            let refresh = RefreshTokenGrant(try json.decodeOptional(String.self, at: "refresh").map(RefreshToken.init))
+            let ending = OAuthEnding(session: try json.decode(OAuthSession.self, at: "session"), access: access, refresh: refresh)
+            return PendingLogoutRecord(homeserver: homeserver, session: .oauth(ending))
+        default:
+            throw PendingLogoutLayoutError.unknownAPI
+        }
+    }
+}
+
+/// What decoding an item's bytes found.
+enum PendingLogoutDecoding: Sendable {
+    /// A record of this build's layout.
+    case decoded(PendingLogoutRecord)
+    /// Bytes of another version or shape.
+    case malformed
+}
+
+/// Why item bytes are not a record of this layout.
+private enum PendingLogoutLayoutError: Error {
+    /// The `v` member names another version.
+    case unknownVersion
+    /// The `api` member names an API this build does not know.
+    case unknownAPI
+}

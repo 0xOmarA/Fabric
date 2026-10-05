@@ -1,0 +1,242 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricJSON
+import FabricStore
+import Foundation
+import Synchronization
+
+/// A bound account store with legacy credentials, its sealing-key item in a `KeychainDouble`, an `active` registry
+/// row, and recording doubles for everything FabricRuntime wires into the logout journal: the wipe lease, the
+/// notification removal and the request coordinator.
+struct JournalFixture {
+    /// The store, keychain and host of the account.
+    let custody: CustodyFixture
+    /// The registry, opened as the app.
+    let registry: AccountRegistry
+    /// The registry's pending-logout rows.
+    let logouts: PendingServerLogouts
+    /// The coordinator double.
+    let sender: ScriptedSender
+    /// What the lease provider and the notification removal saw, in order.
+    let events: JournalEvents
+    /// The lease provider double.
+    let leases: RecordingLeases
+    /// The signals the journal posted.
+    let signals: RecordingSignals
+    /// The clocks of the server logout's backoff.
+    let clock: ManualClock
+
+    /// The token the store's credentials hold.
+    static let token = "token-of-the-device-to-sign-out"
+
+    /// A fixture whose server answers every logout with 2xx.
+    static func make() async throws -> JournalFixture {
+        let custody = try await CustodyFixture.make()
+        guard case .usable = await custody.custody.check(custody.account, deadline: .background) else {
+            throw FixtureError.storeSetup
+        }
+        let writer = try await custody.writer()
+        try await CustodyFixture.storeCredentials(writer, token: token, generation: 0)
+        await writer.release()
+        let signals = RecordingSignals()
+        let registry = try await custody.activeRegistry(as: .app, signals: signals)
+        let events = JournalEvents()
+        let sender = ScriptedSender()
+        sender.script(.logout, .value(JSONObject()), times: 10)
+        return JournalFixture(
+            custody: custody, registry: registry, logouts: try await PendingServerLogouts.open(custody.paths, profile: .host),
+            sender: sender, events: events, leases: RecordingLeases(events: events), signals: signals, clock: ManualClock())
+    }
+
+    /// The account.
+    var account: AccountKey { custody.account }
+
+    /// The keychain.
+    var keychain: KeychainDouble { custody.keychain }
+
+    /// The pending-logout item's name.
+    var pendingItem: KeychainItemName {
+        KeychainNamespace.testRun("unit").pendingLogoutItem(account)
+    }
+
+    /// The account directory.
+    var directory: URL { custody.store.paths.directory }
+
+    /// The user's confirmation of the logout.
+    var consent: DestructiveConsent {
+        DestructiveConsent(confirming: .account(account))
+    }
+
+    /// A journal of this fixture's parts, as a process of `writer`'s role builds it.
+    func journal(registry other: AccountRegistry? = nil, logouts otherLogouts: PendingServerLogouts? = nil, sender otherSender: ScriptedSender? = nil)
+        -> RegistryJournalRunner
+    {
+        let planner = StoreServerLogoutPlanner(custody: custody.custody, custodian: custody.custodian, paths: custody.paths, profile: .host)
+        return RegistryJournalRunner(
+            parts: JournalParts(
+                registry: other ?? registry, logouts: otherLogouts ?? logouts, custodian: custody.custodian, planner: planner,
+                leases: leases, notifications: RecordingNotifications(events: events, leases: leases, directory: directory),
+                sender: otherSender ?? sender, signals: signals, paths: custody.paths, time: clock.timeSource, jitter: .none))
+    }
+
+    /// The account's registry stage.
+    func stage() async throws -> AccountStage {
+        try await custody.registryRow(registry).stage
+    }
+}
+
+/// What the journal's collaborators saw, in order.
+final class JournalEvents: Sendable {
+    /// The events.
+    private let log = Mutex<[JournalEvent]>([])
+
+    /// No events yet.
+    init() {}
+
+    /// Appends `event`.
+    func record(_ event: JournalEvent) {
+        log.withLock { $0.append(event) }
+    }
+
+    /// The events so far.
+    var recorded: [JournalEvent] {
+        log.withLock { $0 }
+    }
+}
+
+/// One thing a collaborator of the journal saw.
+enum JournalEvent: Sendable, Equatable {
+    /// The provider handed out the lease.
+    case leaseAcquired
+    /// The provider refused the lease.
+    case leaseRefused
+    /// The lease was released.
+    case leaseReleased
+    /// Notifications were removed, with whether the lease was held and whether the directory was still there.
+    case notificationsRemoved(LeaseHolding, DirectoryState)
+}
+
+/// Whether the lease was held at an event.
+enum LeaseHolding: Sendable, Equatable {
+    /// Held.
+    case held
+    /// Not held.
+    case free
+}
+
+/// Whether the account directory existed at an event.
+enum DirectoryState: Sendable, Equatable {
+    /// At its path.
+    case present
+    /// Gone.
+    case gone
+}
+
+/// A lease provider standing for PN's `OwnershipCoordinator.acquireForWipe`: it hands out leases (or refuses
+/// with a chosen failure) and records both.
+final class RecordingLeases: WipeLeaseProvider {
+    /// The event log.
+    private let events: JournalEvents
+    /// The refusal, if armed, and whether a lease is out.
+    private let state = Mutex(LeaseState())
+
+    /// A provider recording into `events`.
+    init(events: JournalEvents) {
+        self.events = events
+    }
+
+    /// Every later acquisition fails with `failure` until `grant()`.
+    func refuse(with failure: WipeLeaseFailure) {
+        state.withLock { $0.refusal = failure }
+    }
+
+    /// Acquisitions succeed again.
+    func grant() {
+        state.withLock { $0.refusal = nil }
+    }
+
+    /// Whether a lease is out now.
+    var holding: LeaseHolding {
+        state.withLock { $0.out ? .held : .free }
+    }
+
+    /// Hands out a lease or refuses.
+    func acquireForWipe(_ account: AccountKey) async throws(WipeLeaseFailure) -> any WipeLease {
+        if let refusal = state.withLock({ $0.refusal }) {
+            events.record(.leaseRefused)
+            throw refusal
+        }
+        state.withLock { $0.out = true }
+        events.record(.leaseAcquired)
+        return RecordedLease(account: account, release: { [self] in
+            state.withLock { $0.out = false }
+            events.record(.leaseReleased)
+        })
+    }
+}
+
+/// The state of a `RecordingLeases`.
+private struct LeaseState {
+    /// The armed refusal.
+    var refusal: WipeLeaseFailure?
+    /// Whether a lease is out.
+    var out = false
+}
+
+/// A lease that records its release.
+struct RecordedLease: WipeLease {
+    /// The account.
+    let account: AccountKey
+    /// What releasing does.
+    let release: @Sendable () -> Void
+
+    /// Releases.
+    func release() async {
+        release()
+    }
+}
+
+/// The notification removal standing for FabricRuntime's adapter over `NotificationWipe.removeDelivered`.
+struct RecordingNotifications: NotificationWiping {
+    /// The event log.
+    let events: JournalEvents
+    /// The lease provider, to tell whether a lease is out.
+    let leases: RecordingLeases
+    /// The account directory.
+    let directory: URL
+
+    /// Records the removal with the lease and directory state at that moment.
+    func removeDelivered(account: AccountKey) async {
+        let present = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
+        events.record(.notificationsRemoved(leases.holding, present ? .present : .gone))
+    }
+}
+
+/// `owner.lock` held by the test itself, as the process's own ownership would hold it: a lock the journal must
+/// never try to take, since a second open in the same process conflicts with the holder (backbone F1).
+final class HeldLockFile: Sendable {
+    /// The open, locked file.
+    private let handle: FileHandle
+
+    /// Creates `url` with `record` as its contents and locks it exclusively.
+    init(_ url: URL, record: String) throws {
+        FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: Data(record.utf8))
+        handle = try FileHandle(forUpdating: url)
+        guard flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) == 0 else {
+            throw FixtureError.storeSetup
+        }
+    }
+
+    /// The file's contents now, read through the held descriptor.
+    func contents() throws -> String {
+        try handle.seek(toOffset: 0)
+        return String(decoding: try handle.readToEnd() ?? Data(), as: UTF8.self)
+    }
+
+    /// Unlocks and closes.
+    deinit {
+        flock(handle.fileDescriptor, LOCK_UN)
+        try? handle.close()
+    }
+}

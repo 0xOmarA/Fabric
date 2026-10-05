@@ -2,3 +2,5 @@
 # One repository-relative path per line; an entry ending in / allows a whole folder.
 # The confirmed removal and Clear Media Cache actions of ES and EI's RegistryJournalRunner are added by their
 # owners with the files that hold them.
+# FabricAccount: the logout journal rebuilds the consent the confirmation dialog gave from the persisted loggingOut stage (EI 1.11).
+Sources/FabricAccount/Logout/RegistryJournalRunner.swift

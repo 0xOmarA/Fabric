@@ -13,6 +13,8 @@ Sources/FabricE2EE/Ingest/OlmPlaintextReader.swift
 Sources/FabricAccount/Keychain/KeychainCalls.swift
 Sources/FabricAccount/Keychain/SealingItem.swift
 Sources/FabricAccount/Credentials/TokenSealing.swift
+# FabricAccount: the pending-logout Keychain item codec, which holds the tokens of the server logout after the wipe (EI 1.11).
+Sources/FabricAccount/Logout/PendingLogoutRecord.swift
 # User text: rendering and the rich-text pipeline.
 Sources/FabricRichText/
 Sources/FabricStrings/L10nFormatter.swift

@@ -1,0 +1,257 @@
+internal import FabricAPI
+package import FabricCore
+package import FabricStore
+internal import os
+
+/// Runs the logout journal of EI 1.11 from the registry, in the app and in the agent (PN 1.2.4, backbone 4.1).
+///
+/// The journal is the account row's `loggingOut(step)` stage: `stoppingOwners`, `savingServerLogout`,
+/// `wipingLocal`, `serverLogout`, then the row's removal. Only the app's confirmation dialog enters it
+/// (`beginLogout`, with the user's `DestructiveConsent`); from then on either process runs whichever step the
+/// row holds, each step's effect is idempotent, and each step ends with the registry compare-and-set to the next
+/// one. A kill anywhere therefore resumes the same step at the next pass of either process, and a process that
+/// loses a compare-and-set re-reads the row and re-decides. Local completion never waits for the network: the
+/// server logout runs last, from the pending-logout Keychain item, under the `mustSucceed` retry profile.
+///
+/// The consent that the destructive calls need is rebuilt here from the persisted `loggingOut` stage, which
+/// only the confirmation dialog can enter; this file is on `scripts/consent-allowlist.txt` for that one
+/// construction (lint L5). The wipe takes the account's lease from this process's own `OwnershipCoordinator`
+/// through `WipeLeaseProvider`, never by opening `owner.lock`, and under it removes the delivered notifications
+/// through `NotificationWiping` before the account directory leaves its place (attacks R2-INTEGRITY-13,
+/// R3-NOTIFICATIONS-10).
+///
+/// ```swift
+/// let journal = RegistryJournalRunner(parts: JournalParts(registry: registry, logouts: logouts, ...))
+/// try await journal.beginLogout(account, consent: consent)     // app: the confirmation dialog
+/// group.addTask { await journal.run() }                         // both roles: resume on every signal
+/// ```
+package actor RegistryJournalRunner {
+    /// Everything the journal reads and writes.
+    private let parts: JournalParts
+    /// The accounts a drive is running for in this process.
+    private var driving: Set<AccountKey> = []
+
+    /// A journal over `parts`.
+    package init(parts: JournalParts) {
+        self.parts = parts
+    }
+
+    /// Enters the journal for `account` with the user's confirmation (app only, EI 1.8): the registry moves the
+    /// account to `loggingOut(.stoppingOwners)`, whose `accountsChanged` makes every owner yield. An account
+    /// already logging out is returned as it is.
+    package func beginLogout(_ account: AccountKey, consent: DestructiveConsent) async throws(LogoutStartFailure)
+        -> RegisteredAccount
+    {
+        guard consent.subject == .account(account) else {
+            throw .consentForAnotherSubject
+        }
+        while true {
+            let row: RegisteredAccount
+            do throws(RegistryFailure) {
+                guard case .found(let found) = try await parts.registry.account(account) else {
+                    throw .accountNotFound(account)
+                }
+                row = found
+            } catch {
+                throw .registry(error)
+            }
+            switch row.stage {
+            case .loggingOut:
+                return row
+            case .creating, .unknown:
+                throw .notSignedIn(row.stage)
+            case .active, .softLoggedOut, .retired:
+                break
+            }
+            do throws(RegistryFailure) {
+                switch try await parts.registry.transition(account, from: row.sequence, to: .loggingOut(.stoppingOwners)) {
+                case .applied(let entered):
+                    Log.identity.notice("logout confirmed; journal entered")
+                    return entered
+                case .lostRace:
+                    continue
+                }
+            } catch {
+                throw .registry(error)
+            }
+        }
+    }
+
+    /// Runs one account's journal as far as it can go now: to its completion, or to the step that has to wait
+    /// (an unavailable keychain, a lease not obtainable yet, a cancelled task).
+    package func resume(_ account: AccountKey) async -> JournalProgress {
+        while true {
+            let row: RegisteredAccount
+            do throws(RegistryFailure) {
+                guard case .found(let found) = try await parts.registry.account(account) else {
+                    return .accountGone
+                }
+                row = found
+            } catch {
+                return .waiting(.registry(error))
+            }
+            guard case .loggingOut(let step) = row.stage, let consent = Self.consent(for: row) else {
+                return .notLoggingOut(row.stage)
+            }
+            switch await parts.advance(row, at: step, consent: consent) {
+            case .advanced:
+                continue
+            case .settled(let progress):
+                return progress
+            }
+        }
+    }
+
+    /// Resumes every logging-out account of the registry once and reports how each ended.
+    package func pass() async -> [AccountKey: JournalProgress] {
+        let accounts: [RegisteredAccount]
+        do throws(RegistryFailure) {
+            accounts = try await parts.registry.accounts()
+        } catch {
+            Log.identity.error("logout journal pass: registry unreadable: \(String(describing: error), privacy: .public)")
+            return [:]
+        }
+        var outcomes: [AccountKey: JournalProgress] = [:]
+        for account in accounts where Self.isLoggingOut(account.stage) {
+            outcomes[account.key] = await resume(account.key)
+        }
+        return outcomes
+    }
+
+    /// Resumes the journal now and after every registry change another process announces, every late Keychain
+    /// answer and every `wake()`, until the calling task is cancelled. Each account is driven by one child task
+    /// at a time, so a server logout waiting out its backoff never holds up another account's wipe.
+    package func run() async {
+        let (wakeups, wakeup) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let signals = parts.signals.incoming()
+        let lateAnswers = parts.custodian.lateAnswers()
+        await withDiscardingTaskGroup { group in
+            group.addTask {
+                for await signal in signals where signal == .accountsChanged {
+                    wakeup.yield()
+                }
+            }
+            group.addTask {
+                for await _ in lateAnswers {
+                    wakeup.yield()
+                }
+            }
+            wakeup.yield()
+            for await _ in wakeups {
+                for account in await claimAccountsToDrive() {
+                    group.addTask {
+                        let progress = await self.resume(account)
+                        await self.release(account, after: progress)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The logging-out accounts no drive is running for yet, now marked as driven.
+    private func claimAccountsToDrive() async -> [AccountKey] {
+        let accounts: [RegisteredAccount]
+        do throws(RegistryFailure) {
+            accounts = try await parts.registry.accounts()
+        } catch {
+            return []
+        }
+        let claimed = accounts.filter { Self.isLoggingOut($0.stage) && !driving.contains($0.key) }.map(\.key)
+        driving.formUnion(claimed)
+        return claimed
+    }
+
+    /// Ends the drive of `account`.
+    private func release(_ account: AccountKey, after progress: JournalProgress) {
+        driving.remove(account)
+        if case .waiting(let wait) = progress {
+            Log.identity.notice("logout journal waits: \(wait.caseName, privacy: .public)")
+        }
+    }
+
+    /// The consent the user gave when they confirmed the logout, rebuilt from the persisted stage: only the
+    /// confirmation dialog can move an account into `loggingOut` (EI 1.8, 1.11), so the stage is the record of
+    /// that confirmation. Any other stage gives none.
+    private static func consent(for row: RegisteredAccount) -> DestructiveConsent? {
+        guard case .loggingOut = row.stage else {
+            return nil
+        }
+        return DestructiveConsent(confirming: .account(row.key))
+    }
+
+    /// Whether `stage` is a journal step.
+    private static func isLoggingOut(_ stage: AccountStage) -> Bool {
+        if case .loggingOut = stage {
+            return true
+        }
+        return false
+    }
+}
+
+/// What a journal resumption reached.
+package enum JournalProgress: Sendable, Equatable {
+    /// The journal finished and the account's rows are gone.
+    case completed(ServerLogoutResult)
+    /// The registry holds no row for the account: nothing to resume (a finished journal, or a reinstall).
+    case accountGone
+    /// The account is not logging out.
+    case notLoggingOut(AccountStage)
+    /// The current step has to wait; the next pass resumes it.
+    case waiting(JournalWait)
+    /// A debug crash point stopped the drive, as a kill would (backbone 11, DC 20.3).
+    case interrupted(LogoutCrashPoint)
+}
+
+/// How the server side of a finished journal ended.
+package enum ServerLogoutResult: Sendable, Equatable {
+    /// The server ended the session (or its token was already dead).
+    case sessionEnded
+    /// No server logout was possible; the settings offer to delete the device from another signed-in session.
+    case notPossible
+    /// The server refused the logout definitively with this status.
+    case refused(status: Int)
+}
+
+/// Why a step waits.
+package enum JournalWait: Sendable, Equatable {
+    /// The registry could not be read or written.
+    case registry(RegistryFailure)
+    /// The `pending_server_logout` rows could not be read or written.
+    case pendingRows(StoreFailure)
+    /// The credentials cannot be read now (`savingServerLogout`).
+    case credentials(ServerLogoutDelay)
+    /// A Keychain call of this step cannot be answered now (`-25244` in the agent leaves the step to the app).
+    case keychain(LogoutStep, Unavailability)
+    /// The wipe lease could not be obtained.
+    case lease(WipeLeaseFailure)
+    /// The sealing-key item's deletion failed in a way that is not an unavailable keychain.
+    case sealingKey(CustodyFailure)
+    /// A file deletion failed.
+    case wipe(LocalWipeFailure)
+    /// The calling task was cancelled.
+    case cancelled
+
+    /// The case name for logs.
+    var caseName: String {
+        switch self {
+        case .registry: "registry"
+        case .pendingRows: "pendingRows"
+        case .credentials: "credentials"
+        case .keychain: "keychain"
+        case .lease: "lease"
+        case .sealingKey: "sealingKey"
+        case .wipe: "wipe"
+        case .cancelled: "cancelled"
+        }
+    }
+}
+
+/// Why the journal could not be entered.
+package enum LogoutStartFailure: Error, Sendable, Equatable {
+    /// The consent names something other than this account.
+    case consentForAnotherSubject
+    /// The account is still being created, or in a stage this build does not know.
+    case notSignedIn(AccountStage)
+    /// The registry refused or failed (an agent cannot enter the journal: `forbidden`).
+    case registry(RegistryFailure)
+}
