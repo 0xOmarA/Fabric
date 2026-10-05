@@ -14,8 +14,10 @@ internal import os
 /// pending sessions, so the upgrade costs the number of pending sessions instead of a scan of every session).
 /// When a `/keys/query` result for the owner is applied, the recording transaction upgrades every noted session
 /// of the listed users whose device now matches (same owner, identity key and signing key): the provenance and
-/// the recorded senders become `device(id, ...)`, and the note goes. A device that still does not match keeps
-/// the note for a later list.
+/// the recorded senders become `device(id, ...)`, marking `trust` for the owner so readers re-compute
+/// authenticity, and the note goes. A device that still does not match keeps the note for a later list. One
+/// application reads at most `notesPerApplication` notes, of every owner, so the work stays bounded; notes beyond
+/// it wait for a later list.
 ///
 /// ```swift
 /// try PendingEvidence.note(session, in: &txn)                              // at delivery
@@ -53,7 +55,7 @@ package enum PendingEvidence {
             }
             let resolved = SenderEvidence.device(device, curve25519: curve, ed25519: ed)
             if case .direct(.pendingDevice) = try SessionProvenance(stored: stored.provenance) {
-                try InboundMegolmStore.upgradeProvenance(id.crypto, to: SessionProvenance.direct(resolved).stored, in: &txn)
+                try SessionAuthenticity.upgrade(id.crypto, to: .direct(resolved), owner: stored.sender.user, in: &txn)
             }
             for row in try DecryptedEventStore.senders(of: text, in: txn) {
                 guard case .pendingDevice = row.sender.evidence else {

@@ -19,7 +19,9 @@ internal import os
 ///
 /// Every accepted delivery, also one that changes nothing, is noted for the waiting lookup (EI 1.20), so a
 /// waiting event can never be left behind by a copy that changed nothing; the arrival of a better copy
-/// fulfils the session's outstanding key request (EI 1.22).
+/// fulfils the session's outstanding key request (EI 1.22). A direct copy whose device list has not arrived
+/// that stores, improves or authenticates a session is noted for `PendingEvidence`, so the provenance it leaves
+/// is upgraded when the list arrives, also when the session was first held from backup.
 extension DecryptionService {
     /// Merges `copy` and notes the session in `waiting` unless the copy was refused.
     func merge(_ copy: InboundCopy, waiting: inout WaitingSessions, in txn: inout WriteTransaction) throws(StoreFailure)
@@ -50,8 +52,11 @@ extension DecryptionService {
         case .authenticated, .unchanged:
             break
         }
-        if case .direct(.pendingDevice) = copy.provenance, case .stored = outcome {
+        switch (copy.provenance, outcome) {
+        case (.direct(.pendingDevice), .stored), (.direct(.pendingDevice), .improved), (.direct(.pendingDevice), .authenticated):
             try PendingEvidence.note(text, in: &txn)
+        case (_, .stored), (_, .improved), (_, .authenticated), (_, .unchanged), (_, .rejected):
+            break
         }
         waiting.note(text)
         return outcome
@@ -163,9 +168,10 @@ enum SessionText {
 
 /// The provenance and shared-history writes of the merge, beside `InboundMegolmStore`'s ratchet writes.
 private enum InboundSessionWrites {
-    /// Records the authenticated provenance of `copy` and its shared-history flag.
+    /// Records the authenticated provenance of `copy`, marking `trust` for the session's owner so readers show
+    /// the better authenticity, and its shared-history flag.
     static func authenticate(_ copy: InboundCopy, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try InboundMegolmStore.upgradeProvenance(copy.state.sessionId, to: copy.provenance.stored, in: &txn)
+        try SessionAuthenticity.upgrade(copy.state.sessionId, to: copy.provenance, owner: copy.sender.user, in: &txn)
         try setSharedHistory(copy.sharedHistory, of: copy.state.sessionId, in: &txn)
     }
 
