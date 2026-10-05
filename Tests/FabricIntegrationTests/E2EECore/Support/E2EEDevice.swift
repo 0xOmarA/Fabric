@@ -55,7 +55,7 @@ final class E2EEDevice: Sendable {
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
         let full = IntentCreator(kinds: kinds)
         let created = E2EEDevice(
-            own: own, store: store, kinds: kinds, ingest: CryptoIngest(device: own, creator: full), creator: full, sender: sender)
+            own: own, store: store, kinds: kinds, ingest: CryptoIngest(device: own, creator: full, sources: .detached), creator: full, sender: sender)
         let keys = KeyMaintenance(creator: full)
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
         return created

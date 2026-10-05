@@ -3,22 +3,22 @@ internal import FabricCrypto
 internal import FabricJSON
 internal import FabricProtocol
 internal import FabricStore
-internal import os
 
 /// Stores an `m.room_key` received over Olm (EI 1.16 routing table, 1.21).
 ///
-/// A new session is inserted with provenance `direct` and the sender evidence of its channel. A known session
-/// is improved only by a copy of the same room and the same creating device that starts at a lower index;
-/// any other copy changes nothing. The full merge and provenance rules (forwarded and backup copies, the
-/// waiting lookup and re-decryption) belong to the decryption service and extend this.
+/// The key must be a Megolm session key whose creator signature verifies and whose session is the one the
+/// content names. The copy is merged by the decryption service's single upsert with provenance
+/// `direct(evidence)`, the sender evidence of the Olm channel that carried it, and its session is noted for the
+/// waiting lookup of this transaction (EI 1.20).
 ///
 /// ```swift
-/// switch try RoomKeyImport.importDirect(content, from: sender, evidence: evidence, in: &txn) { ... }
+/// switch try RoomKeyImport.importDirect(content, from: sender, evidence: evidence, decryption: service, waiting: &waiting, in: &txn) { ... }
 /// ```
 enum RoomKeyImport {
     /// Imports the room key in `content`, sent by `sender` over the channel `evidence` describes.
     static func importDirect(
-        _ content: JSONValue, from sender: UserId, evidence: SenderEvidence, in txn: inout WriteTransaction
+        _ content: JSONValue, from sender: UserId, evidence: SenderEvidence, decryption: DecryptionService,
+        waiting: inout WaitingSessions, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> RoomKeyOutcome {
         guard let document = try? JSONDocument.parse(content.encoded()), let key = try? RoomKeyContent(json: document.root),
             case .megolmV1 = key.algorithm
@@ -34,28 +34,15 @@ enum RoomKeyImport {
         guard state.sessionId.value == key.sessionId.rawValue else {
             return .refused
         }
-        let room = try txn.intern(key.roomId)
-        let user = try txn.intern(sender)
-        switch try InboundMegolmStore.session(state.sessionId, in: txn) {
-        case .confirmedAbsent:
-            _ = try InboundMegolmStore.insert(
-                NewInboundSession(
-                    state: state, room: room,
-                    sender: InboundSender(curve: evidence.curve25519, user: user, claimedEd25519: evidence.ed25519),
-                    provenance: StoredProvenance(kind: .direct, payload: ProvenancePayload(bytes: evidence.jsonValue().encoded())),
-                    sharedHistory: key.sharedHistory == true ? .shared : .notShared),
-                in: &txn)
-            return .stored
-        case .found(let stored):
-            guard stored.room == room, stored.sender.curve == evidence.curve25519, stored.sender.user == user else {
-                Log.crypto.notice("room key for a known session from another room or device refused")
-                return .refused
-            }
-            guard state.firstKnownIndex < stored.state.firstKnownIndex else {
-                return .unchanged
-            }
-            try InboundMegolmStore.replaceRatchet(state, capability: .direct, in: &txn)
-            return .improved
+        let copy = InboundCopy(
+            state: state, room: try txn.intern(key.roomId),
+            sender: InboundSender(curve: evidence.curve25519, user: try txn.intern(sender), claimedEd25519: evidence.ed25519),
+            provenance: .direct(evidence), sharedHistory: key.sharedHistory == true ? .shared : .notShared)
+        switch try decryption.merge(copy, waiting: &waiting, in: &txn) {
+        case .stored: return .stored
+        case .improved, .authenticated: return .improved
+        case .unchanged: return .unchanged
+        case .rejected: return .refused
         }
     }
 }
@@ -64,7 +51,7 @@ enum RoomKeyImport {
 enum RoomKeyOutcome: Equatable {
     /// A new session was stored.
     case stored
-    /// A known session now starts at a lower index.
+    /// A known session now starts at a lower index, or its provenance became authenticated.
     case improved
     /// The store already held the session from this index or lower.
     case unchanged

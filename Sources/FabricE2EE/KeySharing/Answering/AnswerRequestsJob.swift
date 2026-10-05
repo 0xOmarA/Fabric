@@ -1,0 +1,193 @@
+package import FabricCore
+internal import FabricCrypto
+internal import FabricJSON
+internal import FabricProtocol
+package import FabricStore
+package import FabricWork
+internal import os
+
+/// `e2ee.answerRequests` (EI 1.22, 1.34): answers the open `m.room_key_request`s of this account's other devices.
+///
+/// The batch only records requests (and collapses a request with its cancellation, element-desktop#1571); this
+/// coalescing job answers them in chunks. A requester listed and cross-signed by the current self-signing key
+/// gets `m.forwarded_room_key` exported at our first index over Olm (after a key claim when no Olm session to
+/// it exists); an unverified own device gets `m.room_key.withheld` with `m.unauthorised`; a session this device
+/// does not hold is refused without an answer. Requests from devices not stored yet stay open until their list
+/// arrives; other users' requests are never recorded at all. Either owner drains it (`anyOwner`).
+///
+/// ```swift
+/// try jobs.register(AnswerRequestsJob(device: own, creator: creator))
+/// ```
+package struct AnswerRequestsJob: DeferredJob {
+    /// `e2ee.answerRequests`.
+    package static let name = JobName("e2ee.answerRequests")
+    /// The app or the agent.
+    package static let drainPolicy = DrainPolicy.anyOwner
+    /// Level 4: another device's convenience, behind everything this device needs.
+    package static let priority = JobPriority.normal
+    /// Requests answered per chunk.
+    static let requestsPerChunk = 20
+
+    /// This device.
+    private let device: OwnDevice
+    /// Creates the to-device and claim intents.
+    private let creator: IntentCreator
+
+    /// A job answering for `device`, creating intents through `creator` (whose registry holds
+    /// `SendToDeviceKind` and `ClaimKeysKind`).
+    package init(device: OwnDevice, creator: IntentCreator) {
+        self.device = device
+        self.creator = creator
+    }
+
+    /// Whether any request from a stored own device is open.
+    package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<Int> {
+        guard case .interned(let user) = try snapshot.lookup(device.user),
+            !(try snapshot.query(OpenRequestsQuery.answerable, Parameters(user, Int64(1)))).isEmpty
+        else {
+            return .drained
+        }
+        return .chunk(Self.requestsPerChunk)
+    }
+
+    /// Nothing to do off the transaction.
+    package func compute(_ plan: Int) async throws(JobFailure) -> Int {
+        plan
+    }
+
+    /// Answers the next open requests.
+    package func commit(_ output: Int, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
+        guard case .interned(let user) = try txn.lookup(device.user) else {
+            return .drained
+        }
+        let open = try txn.query(OpenRequestsQuery.answerable, Parameters(user, Int64(output)))
+        guard !open.isEmpty else {
+            return .drained
+        }
+        var answered = 0
+        for request in open {
+            guard case .found(let requester) = try DeviceStore.device(request.requester, of: user, in: txn) else {
+                continue
+            }
+            let state = try answer(request, from: requester, in: &txn)
+            try txn.execute(RequestClose.close, Parameters(state, request.requester.rawValue, request.requestID), effect: .bookkeeping)
+            answered += 1
+        }
+        Log.crypto.info("key requests answered: \(answered, privacy: .public)")
+        return .progressed(processed: answered)
+    }
+
+    /// Answers one request and returns the state it ends in.
+    private func answer(_ request: OpenKeyRequest, from requester: StoredDevice, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> IncomingState
+    {
+        guard let session = try? FabricCore.MegolmSessionId(String(decoding: request.subject, as: UTF8.self)),
+            let id = CryptoSessionID(session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: txn),
+            case .interned(let room) = try txn.identifier(of: stored.room)
+        else {
+            return .refused
+        }
+        let recipient = ToDeviceRecipient(user: device.user, device: requester)
+        let outbox = ToDeviceOutbox(creator: creator)
+        switch try OwnTrustedDevices.standing(of: requester, owner: device, in: txn) {
+        case .untrusted:
+            let notice: JSONValue = [
+                "algorithm": "m.megolm.v1.aes-sha2", "room_id": room.jsonValue(), "session_id": session.jsonValue(),
+                "sender_key": .string(stored.sender.curve.base64), "code": "m.unauthorised",
+            ]
+            try outbox.sendPlaintext(
+                type: try Self.eventType("m.room_key.withheld"),
+                messages: [PlaintextToDevice(user: device.user, target: .device(requester.id), content: notice)], in: &txn)
+            return .refused
+        case .trusted:
+            let withheld: WithheldCode? =
+                switch try WithheldNoticeStore.notice(for: session, in: txn) {
+                case .found(let code): code
+                case .confirmedAbsent: nil
+                }
+            let content: JSONValue
+            do {
+                content = try ForwardedKeyContent.content(for: stored, session: session, room: room, withheld: withheld)
+            } catch {
+                Log.crypto.fault("held session does not export at its first index: \(String(describing: error), privacy: .public)")
+                return .refused
+            }
+            let claims = try OlmChannels(creator: creator).claim(try OlmChannels.withoutSession([recipient], in: txn), in: &txn)
+            try outbox.sendEncrypted(
+                type: try Self.eventType("m.forwarded_room_key"), content: content, to: [recipient],
+                dependencies: claims.map { IntentDependency(target: $0, kind: .mustSucceedFirst) }, in: &txn)
+            return .answered
+        }
+    }
+
+    /// The event type `name`.
+    private static func eventType(_ name: String) throws(StoreFailure) -> EventType {
+        do {
+            return try EventType(name)
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "\(name) is not an event type"))
+        }
+    }
+}
+
+/// One open room-key request of a stored own device.
+private struct OpenKeyRequest: SQLRowDecodable, Sendable {
+    /// The requesting device.
+    let requester: DeviceId
+    /// The request ID.
+    let requestID: String
+    /// The session ID bytes.
+    let subject: [UInt8]
+
+    /// Decodes `requester, request_id, subject`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        do {
+            requester = try DeviceId(try row.text(0))
+        } catch {
+            throw row.failure(0, .outOfRange)
+        }
+        requestID = try row.text(1)
+        subject = try row.blob(2)
+    }
+}
+
+/// Open room-key requests whose requester is a stored device of this account.
+private enum OpenRequestsQuery: StoreQuery {
+    /// Answerable now.
+    case answerable
+
+    /// The account's user and the limit.
+    typealias Bindings = Parameters<UserNid, Int64>
+    /// The request.
+    typealias Row = OpenKeyRequest
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT r.requester, r.request_id, r.subject FROM incoming_request AS r
+        WHERE r.state = 1 AND r.kind = 1
+          AND EXISTS (SELECT 1 FROM device AS d WHERE d.user_nid = ?1 AND d.device_id = r.requester)
+        ORDER BY r.requester, r.request_id LIMIT ?2
+        """
+    }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Closes one request with its final state.
+private enum RequestClose: StoreStatement {
+    /// The update.
+    case close
+
+    /// State, requester and request ID.
+    typealias Bindings = Parameters<IncomingState, String, String>
+
+    /// The SQL; a request cancelled meanwhile stays cancelled.
+    var sql: StaticString {
+        "UPDATE incoming_request SET state = ?1 WHERE requester = ?2 AND request_id = ?3 AND state = 1"
+    }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}

@@ -9,16 +9,18 @@ internal import os
 /// 3 and 5).
 ///
 /// It never awaits the network (C40): anything that needs a request becomes an intent in the same
-/// transaction (device-list queries, key uploads, channel repairs). A batch is idempotent: re-applying it
-/// after a crash before commit starts from the old state, a re-delivered to-device message is filtered by
-/// `olm_seen`, and every write is a keyed upsert. Decryption of room events (step 5) belongs to the
-/// decryption service.
+/// transaction (device-list queries, key uploads, channel repairs, key requests). A batch is idempotent:
+/// re-applying it after a crash before commit starts from the old state, a re-delivered to-device message is
+/// filtered by `olm_seen`, and every write is a keyed upsert. Room keys, forwards and withheld notices go through
+/// the decryption service, which also decrypts the room events of step 5 (`decryptRoomEvents`) and the waiting
+/// events of every key step 2 delivered.
 ///
 /// ```swift
-/// let ingest = CryptoIngest(device: own, creator: IntentCreator(kinds: registry))
+/// let ingest = CryptoIngest(device: own, creator: IntentCreator(kinds: registry), sources: sources)
 /// let summary = try ingest.applyToDevice(head.toDevice, context: context, in: &txn)   // step 2
 /// try ingest.applyKeyMetadata(head.keyMetadata, context: context, in: &txn)          // step 3
 /// try ingest.applyMembershipChanges(changes, room: room, in: &txn)                   // step 5, per room
+/// let decrypted = try ingest.decryptRoomEvents(refs, room: room, prepared: prepared, in: &txn)
 /// ```
 package struct CryptoIngest: Sendable {
     /// To-device events of this many or more mean the server's backlog may not be drained (EI 1.13).
@@ -34,14 +36,21 @@ package struct CryptoIngest: Sendable {
     let repair: ChannelRepair
     /// Handlers of further to-device event types, by type.
     let consumers: [String: any ToDeviceConsumer]
+    /// Decryption of room events, the inbound session merge and late keys; DC's prepare stage, redaction step
+    /// and eviction chunk call it directly (`preDecrypt`, `eventRedacted`, `eventsEvicted`).
+    package let decryption: DecryptionService
 
-    /// Ingest for `device`, creating intents through `creator` and handing the event types of `consumers` to
-    /// them (the first consumer of a type wins).
-    package init(device: OwnDevice, creator: IntentCreator, consumers: [any ToDeviceConsumer] = []) {
+    /// Ingest for `device`, creating intents through `creator` (whose registry also holds `RequestKeyKind`),
+    /// reading other subsystems through `sources`, and handing the event types of `consumers` to them (the first
+    /// consumer of a type wins).
+    package init(
+        device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, consumers: [any ToDeviceConsumer] = []
+    ) {
         self.device = device
         tracker = DeviceTracker(creator: creator)
         keys = KeyMaintenance(creator: creator)
         repair = ChannelRepair(creator: creator)
+        decryption = DecryptionService(device: device, creator: creator, sources: sources)
         self.consumers = consumers.reduce(into: [:]) { table, consumer in
             consumer.eventTypes.forEach { type in table[type] = table[type] ?? consumer }
         }

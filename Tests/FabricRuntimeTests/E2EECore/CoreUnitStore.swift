@@ -41,7 +41,7 @@ struct CoreUnitStore {
             RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
         let creator = IntentCreator(kinds: kinds)
         return CoreUnitStore(
-            bound: bound, feed: feed, kinds: kinds, own: own, creator: creator, ingest: CryptoIngest(device: own, creator: creator))
+            bound: bound, feed: feed, kinds: kinds, own: own, creator: creator, ingest: CryptoIngest(device: own, creator: creator, sources: .detached))
     }
 
     /// Runs an intent engine over the store until the intent `id` settles, then stops it.
