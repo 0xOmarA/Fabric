@@ -11,7 +11,8 @@ internal import os
 /// query); otherwise every listed device is validated and stored (a malformed or badly signed device is
 /// refused alone and logged), devices the server no longer lists are marked deleted, the cross-signing keys
 /// are checked and stored, and the user becomes `fresh` at this commit only if its dirty generation did not
-/// move since the query was issued.
+/// move since the query was issued. Sessions and decrypted events of the answered users that recorded a
+/// pending sender evidence are upgraded to the device the list now names (`PendingEvidence`, EI 1.16 step 4).
 ///
 /// ```swift
 /// let summary = try DeviceQueryApplication.apply(result, to: batch, validation: .at(serverDate), in: &txn)
