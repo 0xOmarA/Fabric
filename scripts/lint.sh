@@ -244,6 +244,7 @@ frameworks_of() {
         FabricCrypto) echo "$common CryptoKit CommonCrypto" ;;
         FabricStore) echo "$common CryptoKit" ;;
         FabricTestHarness) echo "$common Network" ;;
+        FabricTestScratch) echo "$common System" ;;
         FabricTestScratchTesting) echo "$common Testing" ;;
         FabricNet) echo "$common Network CryptoKit" ;;
         FabricAccount) echo "$common Security" ;;
@@ -685,14 +686,92 @@ rule_L15() {
 # scratch facility, not the per-user temporary folder, provides their folders (L16).
 TEST_CODE_TARGETS="FabricTestScratch FabricTestScratchTesting FabricTestHarness FabricTestDoubles FabricBench FabricHost FabricTestDriver FabricPlatformProbe"
 
-# l16_scan FILE: the L16 findings of one file. API names are matched outside string literals, `/tmp` paths inside them.
+# The message of every L16 finding.
+L16_MESSAGE="system temporary folder in test code; take folders from FabricTestScratch (withScratchDirectory, .scratchDirectory) (BB 1.7)"
+# APIs that name or create files in the system temporary folder, matched in code outside string literals.
+L16_API='(^|[^A-Za-z0-9_])(temporaryDirectory|NSTemporaryDirectory|itemReplacementDirectory|mkdtemps?|mkstemps?|mkostemps?|tmpfile|tmpnam|tempnam|confstr)([^A-Za-z0-9_]|$)'
+# Paths of the system temporary folders (/tmp, /var/tmp, the per-user /var/folders/.../T and their /private
+# forms) wherever they stand in a string literal: a path of its own, a shell command, a multi-line script.
+L16_PATH='(^|[^A-Za-z0-9_.~-])((/private)?(/var)?/tmp|(/private)?/var/folders)([^A-Za-z0-9_.-]|$)'
+# The name of the per-user temporary folder (getconf, confstr), in code or strings.
+L16_DARWIN='DARWIN_USER_TEMP_DIR'
+# Reading TMPDIR, which is the system temporary folder whenever tests run outside scripts/test.sh (setting it for a
+# child, `environment["TMPDIR"] = folder` or `"TMPDIR": folder`, is how peers are kept in their run folder).
+L16_TMPDIR='getenv\([[:space:]]*"TMPDIR"|\[[[:space:]]*"TMPDIR"[[:space:]]*\]([[:space:]]*$|[[:space:]]*([^=[:space:]]|==))'
+
+# l16_split FILE: three views of a Swift file, line numbers preserved: $WORK/l16.code (comments removed, the
+# contents of string literals blanked), $WORK/l16.strings (only the contents of string literals) and
+# $WORK/l16.full (comments removed, strings kept). Unlike code_of it follows multi-line ("""), raw (#"..."#) and
+# interpolated strings, so a /tmp inside a multi-line script or an API call inside \( ) is seen for what it is.
+l16_split() {
+    capture "$WORK/l16.code" 0 awk -v strings="$WORK/l16.strings" -v full="$WORK/l16.full" '
+    function rep(text, count,    result) { result = ""; while (count-- > 0) result = result text; return result }
+    BEGIN { printf "" > strings; printf "" > full }
+    {
+        line = $0; n = length(line); i = 1; code = ""; strs = ""; kept = ""
+        while (i <= n) {
+            c = substr(line, i, 1)
+            top = sp > 0 ? kind[sp] : ""
+            if (depth > 0) {
+                if (substr(line, i, 2) == "/*") { depth++; i += 2 }
+                else if (substr(line, i, 2) == "*/") { depth--; i += 2 }
+                else { i++ }
+                continue
+            }
+            if (top == "s" || top == "m") {
+                h = rep("#", hashes[sp]); hl = length(h)
+                if (top == "m" && substr(line, i, 3 + hl) == "\"\"\"" h) { sp--; code = code "\"\"\"" h; kept = kept "\"\"\"" h; i += 3 + hl; continue }
+                if (top == "s" && substr(line, i, 1 + hl) == "\"" h) { sp--; code = code "\"" h; kept = kept "\"" h; i += 1 + hl; continue }
+                if (c == "\\" && substr(line, i + 1, hl) == h) {
+                    e = substr(line, i + 1 + hl, 1)
+                    if (e == "(") { sp++; kind[sp] = "i"; parens[sp] = 1; code = code "\\" h "("; kept = kept "\\" h "("; i += 2 + hl; continue }
+                    strs = strs c e; code = code "  "; kept = kept c h e; i += 2 + hl; continue
+                }
+                strs = strs c; code = code " "; kept = kept c; i++; continue
+            }
+            if (substr(line, i, 2) == "//") { break }
+            if (substr(line, i, 2) == "/*") { depth = 1; i += 2; continue }
+            if (c == "#" || c == "\"") {
+                j = i; while (substr(line, j, 1) == "#") { j++ }
+                if (substr(line, j, 1) == "\"") {
+                    h = substr(line, i, j - i); sp++; hashes[sp] = j - i
+                    if (substr(line, j, 3) == "\"\"\"") { kind[sp] = "m"; q = "\"\"\"" } else { kind[sp] = "s"; q = "\"" }
+                    code = code h q; kept = kept h q; strs = strs " "; i = j + length(q); continue
+                }
+            }
+            if (top == "i") {
+                if (c == "(") { parens[sp]++ }
+                else if (c == ")" && --parens[sp] == 0) { sp--; code = code c; kept = kept c; i++; continue }
+            }
+            code = code c; kept = kept c; i++
+        }
+        # Single-line strings and their interpolations end with the line (the compiler reports an unterminated one).
+        while (sp > 0 && kind[sp] != "m") { sp-- }
+        print code
+        print strs > strings
+        print kept > full
+    }' "$1"
+}
+
+# l16_report REGEX VIEW FILE: one L16 finding per line of VIEW matching REGEX, reported against FILE.
+l16_report() {
+    grep_hits "$WORK/hits.l16" "$1" "$2" && report_hits L16 "$3" "$WORK/hits.l16" "$L16_MESSAGE"
+}
+
+# l16_scan FILE: the L16 findings of one Swift file.
 l16_scan() {
-    local message="system temporary folder in test code; take folders from FabricTestScratch (withScratchDirectory, .scratchDirectory) (BB 1.7)"
-    nostr_of "$1" || return 0
-    grep_hits "$WORK/hits.l16.api" '(^|[^A-Za-z0-9_])(temporaryDirectory|NSTemporaryDirectory|mkdtemp|itemReplacementDirectory)([^A-Za-z0-9_]|$)' "$NOSTR" \
-        && report_hits L16 "$1" "$WORK/hits.l16.api" "$message"
-    grep_hits "$WORK/hits.l16.tmp" '"(/private)?/tmp(/|")' "$CODE" \
-        && report_hits L16 "$1" "$WORK/hits.l16.tmp" "$message"
+    l16_split "$1" || return 0
+    l16_report "$L16_API" "$WORK/l16.code" "$1"
+    l16_report "$L16_PATH|$L16_DARWIN" "$WORK/l16.strings" "$1"
+    l16_report "$L16_DARWIN" "$WORK/l16.code" "$1"
+    l16_report "$L16_TMPDIR" "$WORK/l16.full" "$1"
+}
+
+# l16_scan_python FILE: the L16 findings of one Python counterpart: system temporary paths outside comment lines.
+# Python's tempfile is fine there, because the harness starts every peer with TMPDIR in its run folder.
+l16_scan_python() {
+    capture "$WORK/l16.python" 0 sed -E 's/^[[:space:]]*#.*$//' "$1" || return 0
+    l16_report "$L16_PATH|$L16_DARWIN" "$WORK/l16.python" "$1"
 }
 
 rule_L16() {
@@ -703,6 +782,10 @@ rule_L16() {
         swift_list "Sources/$target" || continue
         while IFS= read -r file; do l16_scan "$file"; done < "$LIST"
     done
+    if [[ -d "$ROOT/Tests" ]]; then
+        capture "$WORK/l16.pylist" 0 find "$ROOT/Tests" -name '*.py' -not -path '*/Fixtures/*' -not -path '*/__pycache__/*' || return 0
+        while IFS= read -r file; do l16_scan_python "$file"; done < "$WORK/l16.pylist"
+    fi
 }
 
 DESCRIPTOR_LIMIT="$(ulimit -n)" || internal_error "cannot read the descriptor limit"

@@ -75,7 +75,7 @@ struct LifelineTests {
         // Arrange
         let variant = InstanceVariant(suite: "lifeline-cancel-\(UUID().uuidString.prefix(8).lowercased())")
         try await TuwunelInstance.prepareTemplate(for: variant)
-        let folder = HarnessEnvironment.current.runDirectory.appending(path: variant.suite)
+        let folder = try HarnessEnvironment.current.runDirectory().appending(path: variant.suite)
         let attempts = 8
         let pool = HarnessPool(environment: HarnessEnvironment(variables: ["FABRIC_MAX_SERVERS": "\(attempts)"]))
 

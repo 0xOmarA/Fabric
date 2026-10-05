@@ -43,9 +43,10 @@
 #
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_MAX_SERVERS, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests).
-# Exported to every tool the run starts: TMPDIR and FABRIC_TEST_SCRATCH_ROOT, both inside .build/test-tmp/run-<pid>,
-# which is deleted when the run ends (lint, swift build, swift test and bench never write the per-user temporary
-# folder).
+# Exported to every tool the run starts: TMPDIR and FABRIC_TEST_SCRATCH_ROOT, both inside a folder
+# .build/test-tmp/run-XXXXXXXX of this run, which is deleted when the run ends (lint, swift build, swift test and
+# bench never write the per-user temporary folder). Every tool inherits descriptor 9, the run folder's lock, so a
+# later run keeps the folder while any of them lives, even after this runner was killed.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -115,20 +116,63 @@ esac
 # 0. Temporary files of the run stay in the repository. SwiftPM creates TemporaryDirectory.* folders in $TMPDIR on
 # every call (even a `swift test` that matches nothing), and the per-user temporary folder is never emptied, so
 # TMPDIR points into a folder of this run under .build/test-tmp, and the scratch facility of the tests
-# (FabricTestScratch, lint L16) roots its process folders there too. The folder goes when the run ends, and a run
-# folder whose runner is gone (a run that was killed) is deleted when the next run starts.
+# (FabricTestScratch, lint L16) roots its process folders there too. The folder goes when the run ends, and the
+# folder of a run that was killed goes when a later run starts.
+#
+# Whether a run folder is still in use is decided by locks, never by the runner's pid: a runner killed with
+# SIGKILL leaves its `swift build`, `swift test` or bench children running with TMPDIR in its folder, and a pid
+# can be reused. The runner opens run.lock in its folder on descriptor 9 and flocks it; every process it starts
+# inherits that descriptor, and with it the lock, so the lock is held for as long as any of them lives. A folder
+# is deleted only when its run.lock and every process lock of its test-scratch folder (each held by a live test
+# process, CR-W0-11) can be taken. Sweeping and creating happen under .build/test-tmp/.runs.lock (descriptor 8,
+# released once this run's folder is locked), so a sweep never sees a folder whose run.lock is not locked yet.
 TEST_TMP_ROOT="$REPO_ROOT/.build/test-tmp"
-RUN_TMP="$TEST_TMP_ROOT/run-$$"
-for stale in "$TEST_TMP_ROOT"/run-*; do
-    [[ -d "$stale" ]] || continue
-    owner="${stale##*/run-}"
-    if [[ "$owner" == "$$" ]] || ! { [[ "$owner" =~ ^[0-9]+$ ]] && kill -0 "$owner" 2>/dev/null; }; then
-        rm -rf "$stale"
-    fi
-done
+command -v perl >/dev/null 2>&1 || fail "required tool perl is missing from PATH (it takes the run folder's locks)"
+
+# lock_descriptor FD wait|now: an exclusive flock on the open file of descriptor FD, which this shell and every
+# process it starts share; `wait` blocks until it is free, `now` fails at once when another open file holds it.
+lock_descriptor() {
+    perl -MFcntl=:flock -e '
+        open(my $fh, ">>&=", $ARGV[0]) or exit 2;
+        flock($fh, $ARGV[1] eq "wait" ? LOCK_EX : LOCK_EX | LOCK_NB) or exit 1;
+        exit 0' "$1" "$2"
+}
+
+# sweep_run_folders ROOT: deletes every run-* folder of ROOT that no live process uses (see above); a folder
+# without run.lock is half made or from an older runner, and no run can be making one during the sweep.
+sweep_run_folders() {
+    perl -MFcntl=:flock -e '
+        my $root = $ARGV[0];
+        opendir(my $listing, $root) or exit 0;
+        my @runs = grep { /^run-/ && -d "$root/$_" } readdir($listing);
+        closedir($listing);
+        for my $run (@runs) {
+            my $folder = "$root/$run";
+            my (@held, $busy, @locks);
+            if (opendir(my $scratch, "$folder/test-scratch")) {
+                @locks = map { "$folder/test-scratch/$_" } grep { /\.lock(-new)?$/ } readdir($scratch);
+                closedir($scratch);
+            }
+            for my $lock ("$folder/run.lock", @locks) {
+                open(my $fh, "<", $lock) or next;
+                if (flock($fh, LOCK_EX | LOCK_NB)) { push @held, $fh } else { $busy = 1; last }
+            }
+            next if $busy;
+            system("rm", "-rf", $folder) == 0 or print STDERR "test.sh: cannot delete the abandoned run folder $folder\n";
+        }' "$1"
+}
+
+mkdir -p "$TEST_TMP_ROOT" || fail "cannot create $TEST_TMP_ROOT"
+exec 8>>"$TEST_TMP_ROOT/.runs.lock" || fail "cannot open $TEST_TMP_ROOT/.runs.lock"
+lock_descriptor 8 wait || fail "cannot lock $TEST_TMP_ROOT/.runs.lock"
+sweep_run_folders "$TEST_TMP_ROOT"
+RUN_TMP="$(mktemp -d "$TEST_TMP_ROOT/run-XXXXXXXX")" || fail "cannot create the run's temporary folder in $TEST_TMP_ROOT"
+trap 'rm -rf "$RUN_TMP"' EXIT
+exec 9>"$RUN_TMP/run.lock" || fail "cannot open $RUN_TMP/run.lock"
+lock_descriptor 9 now || fail "cannot lock $RUN_TMP/run.lock"
+exec 8>&-
 mkdir -p "$RUN_TMP/tmp" "$RUN_TMP/test-scratch" || fail "cannot create the run's temporary folder $RUN_TMP"
 export TMPDIR="$RUN_TMP/tmp" FABRIC_TEST_SCRATCH_ROOT="$RUN_TMP/test-scratch"
-trap 'rm -rf "$RUN_TMP"' EXIT
 
 # 1. Preflight: a missing tool fails the run with its name, never a silent skip.
 FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}"
@@ -492,6 +536,9 @@ platform_summary() {
 cleanup() {
     local status=$? pids pid
     driver_stop || status=1
+    # The runner lets go of the run lock first: a process that still holds it is one this run started and left
+    # behind, and the lookup's own subshell must not hold it (lsof would name that subshell).
+    exec 9>&-
     pids="$({ lsof -t +D "$FABRIC_RUN_DIR"; lsof -t +D "$RUN_TMP"; } 2>/dev/null | sort -u | grep -vx "$$" || true)"
     for pid in $pids; do kill -TERM "$pid" 2>/dev/null || true; done
     if [[ -n "$pids" ]]; then

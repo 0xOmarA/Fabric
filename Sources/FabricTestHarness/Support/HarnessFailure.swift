@@ -1,3 +1,5 @@
+package import FabricTestScratch
+
 /// Everything that can go wrong while the harness prepares, runs or talks to a counterpart.
 ///
 /// The harness throws this one type so a failing test prints what the harness was doing and, where a child
@@ -36,6 +38,9 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     /// A test started a server while every slot of its reservation was in use (it runs more servers at once than
     /// it reserved) or after the reservation ended.
     case reservationExhausted(reserved: Int)
+    /// The test scratch facility could not provide the folder of this process, where the run folder lives when
+    /// no runner named one.
+    case scratchUnavailable(ScratchFailure)
 }
 
 /// The error object of a JSON-lines answer from a peer or the proxy.

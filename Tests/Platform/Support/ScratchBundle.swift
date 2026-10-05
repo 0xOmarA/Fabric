@@ -54,7 +54,7 @@ struct ScratchBundle {
 
     /// Assembles a fresh bundle in this run's folder and clears earlier records.
     static func assemble(_ identity: ScratchIdentity = .standard) throws(PlatformCheckError) -> ScratchBundle {
-        let folder = try Repository.runDirectory.appending(path: "platform", directoryHint: .isDirectory)
+        let folder = try Repository.runFolder(named: "platform")
         let bundle = ScratchBundle(
             identity: identity,
             app: folder.appending(path: "\(identity.bundleName).app", directoryHint: .isDirectory),

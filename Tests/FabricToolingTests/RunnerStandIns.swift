@@ -5,23 +5,23 @@ import Foundation
 ///
 /// `swift` records every invocation in `swiftLog`, `scripts/lint.sh` records the build folder it was given in
 /// `lintLog`, both record the temporary folders they were given in `environmentLog` (`<tool><TAB><TMPDIR><TAB>
-/// <FABRIC_TEST_SCRATCH_ROOT><TAB><whether both folders existed>`), `scripts/bench.sh` records its arguments in
-/// `benchLog`, and the fetch, tuwunel and Python stand-ins succeed. For the platform suite,
-/// `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and `open` starts
-/// `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written before it
-/// started and writes a `hello` status from `FAKE_DRIVER_ACCESSIBILITY`, `FAKE_DRIVER_JOURNAL` (the `JournalContents`
-/// JSON) and `FAKE_DRIVER_JOURNAL_PATH` (default: the machine-wide journal under the run's `HOME`). It answers the n-th
-/// `restoreAll` with the n-th result of the JSON array `FAKE_DRIVER_RESTORES` (default, and past its end: a `restored`
-/// report with nothing remaining), exits without a word after `FAKE_DRIVER_EXIT_AFTER_RESTORES` of them when that is
-/// set (a driver dying mid-suite), and answers `quit` by quitting. With `FAKE_SWIFT_RESTARTS_DRIVER` set, `swift test`
-/// acts like a check whose driver died: it waits for the latest driver of the exported channel to exit, starts a
-/// replacement there (which never exits on its own) and records the replacement's pid in `driverLog`; with
-/// `FAKE_SWIFT_LEAVES_SCRATCH_BUNDLE` set it acts like a check whose teardown left its scratch bundle registered and on
-/// disk. `lsregister` stands in for LaunchServices: it records every call in `lsregisterLog` and keeps its
-/// registrations in `launchServicesDatabase` (`register(_:at:)`), which `-dump` prints in LaunchServices' layout and
-/// `-u` removes from (none with `FAKE_LS_KEEPS_REGISTRATIONS` set), so the runner never touches the real database.
-/// `HOME` is a scratch folder, so the machine-wide state the runner keeps under Application Support never touches the
-/// real one.
+/// <FABRIC_TEST_SCRATCH_ROOT><TAB><whether both folders existed><TAB><whether descriptor 9 is the run lock>`),
+/// `scripts/bench.sh` records its arguments in `benchLog`, and the fetch, tuwunel and Python stand-ins succeed. For the
+/// platform suite, `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and
+/// `open` starts `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written
+/// before it started and writes a `hello` status from `FAKE_DRIVER_ACCESSIBILITY`, `FAKE_DRIVER_JOURNAL` (the
+/// `JournalContents` JSON) and `FAKE_DRIVER_JOURNAL_PATH` (default: the machine-wide journal under the run's `HOME`).
+/// It answers the n-th `restoreAll` with the n-th result of the JSON array `FAKE_DRIVER_RESTORES` (default, and past
+/// its end: a `restored` report with nothing remaining), exits without a word after `FAKE_DRIVER_EXIT_AFTER_RESTORES`
+/// of them when that is set (a driver dying mid-suite), and answers `quit` by quitting. With
+/// `FAKE_SWIFT_RESTARTS_DRIVER` set, `swift test` acts like a check whose driver died: it waits for the latest driver
+/// of the exported channel to exit, starts a replacement there (which never exits on its own) and records the
+/// replacement's pid in `driverLog`; with `FAKE_SWIFT_LEAVES_SCRATCH_BUNDLE` set it acts like a check whose teardown
+/// left its scratch bundle registered and on disk. `lsregister` stands in for LaunchServices: it records every call in
+/// `lsregisterLog` and keeps its registrations in `launchServicesDatabase` (`register(_:at:)`), which `-dump` prints in
+/// LaunchServices' layout and `-u` removes from (none with `FAKE_LS_KEEPS_REGISTRATIONS` set), so the runner never
+/// touches the real database. `HOME` is a scratch folder, so the machine-wide state the runner keeps under Application
+/// Support never touches the real one.
 struct RunnerStandIns {
     /// Scratch folder removed by the caller.
     let scratch: URL
@@ -217,11 +217,15 @@ struct RunnerStandIns {
         return try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map(String.init)
     }
 
-    /// The shell line a stand-in uses to record the temporary folders it was given in `environmentLog`.
+    /// The shell lines a stand-in uses to record the temporary folders it was given in `environmentLog`, and
+    /// whether its descriptor 9 is the run folder's `run.lock` (inherited from the runner, which holds its lock).
     private static func recordEnvironment(_ tool: String) -> String {
         """
         if [ -d "$TMPDIR" ] && [ -d "$FABRIC_TEST_SCRATCH_ROOT" ]; then present=present; else present=missing; fi; \
-        printf '\(tool)\t%s\t%s\t%s\n' "$TMPDIR" "$FABRIC_TEST_SCRATCH_ROOT" "$present" >> "$ENVIRONMENT_LOG"
+        if perl -e 'open(my $fh, ">>&=", 9) or exit 1; my @own = stat($fh); my @lock = stat($ARGV[0]) or exit 1; \
+            exit(($own[0] == $lock[0] && $own[1] == $lock[1]) ? 0 : 1)' "$(dirname "$TMPDIR")/run.lock"; \
+        then lock=inherited; else lock=missing; fi; \
+        printf '\(tool)\t%s\t%s\t%s\t%s\n' "$TMPDIR" "$FABRIC_TEST_SCRATCH_ROOT" "$present" "$lock" >> "$ENVIRONMENT_LOG"
 
         """
     }

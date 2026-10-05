@@ -1,4 +1,5 @@
 package import Foundation
+internal import FabricTestScratch
 
 /// Where the harness finds its third-party counterparts and where it keeps what a run produces.
 ///
@@ -6,6 +7,9 @@ package import Foundation
 /// `FABRIC_MAX_SERVERS` (ES 1.13.6). Without them (a test started from Xcode or `swift test` directly) every
 /// value is derived: the repository root from this file's location, and `.tools` from the nearest ancestor of
 /// the repository that holds one, so a git worktree under the main checkout finds the main checkout's tools.
+/// Those tools are only read; without `FABRIC_RUN_DIR` the run folder lives in this process's test scratch
+/// folder (`FabricTestScratch`), so what servers and peers write stays in this checkout's `.build` and goes when
+/// the process exits (or at the next sweep after a crash), never in `.tools/run` where nothing removes it.
 package struct HarnessEnvironment: Sendable, Equatable {
     /// The repository root (the folder holding `Package.swift`).
     package let repositoryRoot: URL
@@ -17,8 +21,8 @@ package struct HarnessEnvironment: Sendable, Equatable {
     package let python: URL
     /// The Matrix specification checkout (`data/api/client-server/*.yaml` inside).
     package let specDirectory: URL
-    /// The folder of this run; instance and template folders live below it.
-    package let runDirectory: URL
+    /// Where the folder of this run lives; instance and template folders live below it (`runDirectory()`).
+    package let runFolder: RunFolder
     /// How many tuwunel instances may run at once in this process.
     package let maximumServers: Int
 
@@ -49,12 +53,34 @@ package struct HarnessEnvironment: Sendable, Equatable {
         tuwunel = variables["FABRIC_TUWUNEL"].map { URL(filePath: $0) } ?? tools.appending(path: "bin/tuwunel")
         python = variables["FABRIC_PYTHON"].map { URL(filePath: $0) } ?? tools.appending(path: "venv/bin/python")
         specDirectory = tools.appending(path: "matrix-spec/data", directoryHint: .isDirectory)
-        runDirectory =
-            variables["FABRIC_RUN_DIR"].map { URL(filePath: $0, directoryHint: .isDirectory) }
-            ?? tools.appending(
-                path: "run/harness-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString.prefix(8))",
-                directoryHint: .isDirectory)
+        runFolder = variables["FABRIC_RUN_DIR"].map { .runner(URL(filePath: $0, directoryHint: .isDirectory)) } ?? .processScratch
         maximumServers = variables["FABRIC_MAX_SERVERS"].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? Self.defaultMaximumServers
+    }
+
+    /// The folder of this run: the runner's `FABRIC_RUN_DIR`, or `harness` in this process's test scratch folder.
+    ///
+    /// The process folder is claimed on first use, which fails only when the repository's `.build` cannot be
+    /// written; the harness then fails the test that needed a server instead of writing elsewhere.
+    package func runDirectory() throws(HarnessFailure) -> URL {
+        switch runFolder {
+        case .runner(let folder):
+            return folder
+        case .processScratch:
+            do {
+                return try TestScratch.processFolder().appending(path: "harness", directoryHint: .isDirectory)
+            } catch {
+                throw .scratchUnavailable(error)
+            }
+        }
+    }
+
+    /// Where the run folder of a test process lives.
+    package enum RunFolder: Sendable, Equatable {
+        /// The folder `scripts/test.sh` made for its run (`FABRIC_RUN_DIR`); the runner keeps it for the logs of
+        /// failed tests and prunes it after a day.
+        case runner(URL)
+        /// No runner: a folder inside this process's test scratch folder, deleted with it.
+        case processScratch
     }
 
     /// What `FABRIC_KEEP_RUN_DIRS` asks for: `.keep` when it is `1`, so instance folders stay after their tests,

@@ -76,13 +76,13 @@ package actor HarnessPool {
     package func allocateDirectory(suite: String) throws(HarnessFailure) -> URL {
         let number = nextNumber[suite, default: 0]
         nextNumber[suite] = number + 1
-        let directory = environment.runDirectory.appending(path: "\(suite)/\(number)", directoryHint: .isDirectory)
+        let directory = try environment.runDirectory().appending(path: "\(suite)/\(number)", directoryHint: .isDirectory)
         return try Self.createDirectory(directory)
     }
 
     /// The folder of the run, created on demand.
     package func runDirectory() throws(HarnessFailure) -> URL {
-        try Self.createDirectory(environment.runDirectory)
+        try Self.createDirectory(environment.runDirectory())
     }
 
     /// Returns a slot and hands the free slots, in arrival order, to every waiting caller whose whole request

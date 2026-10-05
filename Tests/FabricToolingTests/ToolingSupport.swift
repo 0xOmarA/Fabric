@@ -45,7 +45,10 @@ enum Tooling {
 
     /// Runs an executable to completion with the given extra environment and returns its output.
     ///
-    /// Output goes through files so a chatty child can never fill a pipe and block.
+    /// Output goes through files so a chatty child can never fill a pipe and block. The child's `TMPDIR` is a new
+    /// folder of the test's scratch scope unless `environment` names one: SwiftPM, which a child may start, puts
+    /// lock files and `TemporaryDirectory.*` folders there, and the test process's own `TMPDIR` would keep them for
+    /// good.
     static func run(
         _ executable: URL,
         arguments: [String] = [],
@@ -65,7 +68,9 @@ enum Tooling {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
-        process.environment = inheritedEnvironment.merging(environment) { _, new in new }
+        let childTemporaryFolder = try makeScratchDirectory().path(percentEncoded: false)
+        process.environment = inheritedEnvironment.merging(["TMPDIR": childTemporaryFolder]) { _, new in new }
+            .merging(environment) { _, new in new }
         process.currentDirectoryURL = currentDirectory
         let output = try FileHandle(forWritingTo: outputURL)
         let error = try FileHandle(forWritingTo: errorURL)

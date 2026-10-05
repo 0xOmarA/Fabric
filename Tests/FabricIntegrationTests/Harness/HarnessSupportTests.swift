@@ -189,4 +189,25 @@ import Testing
         #expect(Duration.milliseconds(1500).wholeMilliseconds == 1500)
         #expect(Duration.milliseconds(-2500).wholeMilliseconds == -2500)
     }
+
+    /// Without a runner (`swift test` or Xcode directly) the run folder, and so every instance and peer folder the
+    /// pool hands out, lies in this process's test scratch folder inside the checkout, which goes when the process
+    /// exits; the runner's `FABRIC_RUN_DIR` still wins when it is set.
+    @Test func runFolderWithoutARunnerLivesInTheProcessScratchFolder() async throws {
+        // Arrange
+        let runner = try TestScratch.newFolder(named: "runner-run")
+        let unattended = HarnessPool(environment: HarnessEnvironment(variables: [:]))
+        let underRunner = HarnessEnvironment(variables: ["FABRIC_RUN_DIR": runner.path(percentEncoded: false)])
+
+        // Act
+        let instance = try await unattended.allocateDirectory(suite: "scratch-run-folder")
+        let processFolder = try TestScratch.processFolder()
+        let runnerFolder = try underRunner.runDirectory()
+
+        // Assert
+        #expect(instance.path(percentEncoded: false).hasPrefix(processFolder.path(percentEncoded: false)))
+        #expect(instance.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent == "harness")
+        #expect(FileManager.default.fileExists(atPath: instance.path(percentEncoded: false)))
+        #expect(runnerFolder.standardizedFileURL == runner.standardizedFileURL)
+    }
 }
