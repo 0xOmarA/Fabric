@@ -89,7 +89,11 @@ package struct FaultProxy: Sendable {
         _ = try await peer.send("reset_counters")
     }
 
-    /// The requests handled since log position `since`.
+    /// The requests the proxy received since log position `since`, those it is still handling included.
+    ///
+    /// An entry in flight may not have its status yet, and its byte count may still grow: a test that inspects
+    /// what the proxy answered reads `finishedLog(since:timeout:where:)` instead, while one that counts what the
+    /// client sent reads this one.
     package func log(since: Int = 0) async throws(HarnessFailure) -> [ProxyLogEntry] {
         let result = try await peer.send("log", ["since": .number(JSONNumber(since))])
         return try Self.decoded("log") { () throws(JSONDecodingError) in
@@ -100,11 +104,32 @@ package struct FaultProxy: Sendable {
                     path: try entry.decode(String.self, at: "path"),
                     range: try entry.decodeIfPresent(String.self, at: "range"),
                     ifRange: try entry.decodeIfPresent(String.self, at: "if_range"),
-                    status: try entry.decodeIfPresent(Int.self, at: "status"),
+                    status: try Self.nullable(Int.self, at: "status", in: entry),
+                    progress: try entry.decode(Bool.self, at: "finished") ? .finished : .inFlight,
                     bytesIn: try entry.decode(Int.self, at: "bytes_in"),
                     bytesOut: try entry.decode(Int.self, at: "bytes_out"),
                     faults: try entry.decode([String].self, at: "faults"))
             }
+        }
+    }
+
+    /// The requests logged since `since` that `selected` picks, once the proxy has finished every one of them.
+    ///
+    /// A request whose answer the proxy is still waiting for (from the server, a delay or a hold) is logged
+    /// without its status, and one answered through a delayed, throttled or truncated body is marked finished
+    /// only after its last byte. Polling until the picked entries are finished means a test inspects final
+    /// statuses and byte counts however slow the machine is, while requests it does not pick (a long poll, a
+    /// black hole) may stay in flight.
+    ///
+    /// ```swift
+    /// let refreshes = try await proxy.finishedLog(since: mark) { $0.path.hasPrefix("/_tuwunel/oidc/token") }
+    /// ```
+    package func finishedLog(
+        since: Int = 0, timeout: Duration = .seconds(10), where selected: (ProxyLogEntry) -> Bool = { _ in true }
+    ) async throws(HarnessFailure) -> [ProxyLogEntry] {
+        try await eventuallyFinds("the proxy finishes the requests it logged since \(since)", timeout: timeout) {
+            let entries = try await log(since: since).filter(selected)
+            return entries.allSatisfy { $0.progress == .finished } ? entries : nil
         }
     }
 
@@ -151,6 +176,17 @@ package struct FaultProxy: Sendable {
     /// Stops the proxy process.
     package func stop() async {
         await peer.stop()
+    }
+
+    /// The member `key` of `object` as `Value`, `nil` when it is absent or `null` (the proxy writes `null` for a
+    /// value it does not have yet).
+    private static func nullable<Value: JSONDecodable>(
+        _ type: Value.Type, at key: JSONKey, in object: JSONView
+    ) throws(JSONDecodingError) -> Value? {
+        guard let value = object[key], !value.isNull else {
+            return nil
+        }
+        return try object.decode(type, at: key)
     }
 
     /// Runs a decoding closure and maps its error to a harness failure naming `what`.

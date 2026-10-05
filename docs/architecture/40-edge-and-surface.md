@@ -3125,6 +3125,7 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `profile("spec-minimum")` | remove every optional field, turn empty arrays into absent keys, omit `end` at the room start and one-time key counts (C46) |
 | `serve_ranges(path)` | answer `Range` requests from its own buffered copy (resume oracle; weaker, 4.2) |
 | `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12) |
+| `log(since)`, `finishedLog(since, where)` | the request log; an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished |
 
 #### 1.13.4 Browser stand-in for OAuth and SSO
 

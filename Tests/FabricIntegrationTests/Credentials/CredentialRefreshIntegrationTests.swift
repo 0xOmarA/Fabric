@@ -187,7 +187,7 @@ struct CredentialRefreshIntegrationTests {
                 return WakePreparation(preparation: preparation, requestsBeforeHold: before)
             }
             let whoami = await fixture.whoami()
-            let log = try await fixture.proxy.log(since: mark)
+            let log = try await fixture.proxy.finishedLog(since: mark)
 
             // Assert
             #expect(observed.requestsBeforeHold == 0)
@@ -225,7 +225,7 @@ struct CredentialRefreshIntegrationTests {
                 await group.waitForAll()
                 return next
             }
-            let log = try await fixture.proxy.log(since: mark)
+            let log = try await fixture.proxy.finishedLog(since: mark)
             let row = try await fixture.row()
 
             // Assert

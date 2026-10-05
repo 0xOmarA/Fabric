@@ -178,9 +178,10 @@ final class SessionFixture: Sendable {
         return AccessToken(try response.document().root.decode(String.self, at: "access_token"))
     }
 
-    /// The token endpoint requests carrying the refresh grant the proxy has logged since `since`.
+    /// The token endpoint requests carrying the refresh grant the proxy has logged since `since`, once it has
+    /// finished each of them, so their statuses are final.
     func refreshes(since: Int = 0) async throws -> [ProxyLogEntry] {
-        try await proxy.log(since: since).filter { $0.method == "POST" && $0.path.hasPrefix("/_tuwunel/oidc/token") }
+        try await proxy.finishedLog(since: since) { $0.method == "POST" && $0.path.hasPrefix("/_tuwunel/oidc/token") }
     }
 
     /// The proxy log's current length, a mark for `refreshes(since:)`.

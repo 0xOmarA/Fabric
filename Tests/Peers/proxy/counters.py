@@ -13,7 +13,13 @@ SYNC_PATH = re.compile(r"/_matrix/client/(r0|v3)/sync$")
 
 
 class Entry:
-    """One request, from arrival to answer."""
+    """One request, from arrival to answer.
+
+    ``status`` stays ``None`` until the proxy has chosen the answer's status (it may still be waiting for the
+    server, a delay or a hold) and for good when it drops the connection without one; ``finished`` turns true
+    once the handler is done with the request, so a reader can wait for the entries it inspects instead of
+    reading one mid-flight.
+    """
 
     def __init__(self, index, context, bytes_in, started):
         self.index = index
@@ -44,6 +50,7 @@ class Entry:
             "faults": self.faults,
             "started": self.started,
             "duration": self.duration,
+            "finished": self.duration is not None,
         }
         headers = {"range": self.range, "if_range": self.if_range}
         described.update({name: value for name, value in headers.items() if value is not None})

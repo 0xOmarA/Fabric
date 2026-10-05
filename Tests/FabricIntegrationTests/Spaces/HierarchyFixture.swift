@@ -94,9 +94,10 @@ struct HierarchyFixture {
         }
     }
 
-    /// The `/hierarchy` requests the proxy has answered, oldest first, as their statuses.
+    /// The `/hierarchy` requests the proxy has answered, oldest first, as their statuses, once it has finished
+    /// each of them.
     func hierarchyStatuses() async throws -> [Int?] {
-        try await net.proxy.log().filter { $0.path.contains("/hierarchy") }.map(\.status)
+        try await net.proxy.finishedLog { $0.path.contains("/hierarchy") }.map(\.status)
     }
 
     /// Creates a room with `body` as `account`.

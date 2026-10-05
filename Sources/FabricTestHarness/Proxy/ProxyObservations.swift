@@ -83,14 +83,25 @@ package struct ProxyLogEntry: Sendable, Equatable {
     package let range: String?
     /// The request's `If-Range` header, when it carried one.
     package let ifRange: String?
-    /// The status sent to the client, or `nil` when the proxy dropped the connection or has not answered yet.
+    /// The status the proxy chose for the client; `nil` while it has not chosen one (it is still waiting for the
+    /// server, a delay or a hold) and for good when it dropped the connection without one.
     package let status: Int?
+    /// Whether the proxy is done with the request, so its status and byte counts are final.
+    package let progress: ProxyRequestProgress
     /// Request bytes.
     package let bytesIn: Int
     /// Response bytes.
     package let bytesOut: Int
     /// The kinds of the faults that applied.
     package let faults: [String]
+}
+
+/// Whether the proxy is done with a logged request.
+package enum ProxyRequestProgress: Sendable, Equatable {
+    /// The proxy is still handling it: waiting for the server, a delay or a hold, or writing the answer.
+    case inFlight
+    /// The proxy's handler ended: the answer was written or handed to the connection, or the connection dropped.
+    case finished
 }
 
 /// What the proxy is holding back right now.

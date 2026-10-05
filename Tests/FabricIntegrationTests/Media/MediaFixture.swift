@@ -94,9 +94,9 @@ struct MediaFixture: Sendable {
         return nil
     }
 
-    /// The proxy's log entries of media requests.
+    /// The proxy's log entries of media requests, once it has finished each of them.
     func mediaRequests() async throws -> [ProxyLogEntry] {
-        try await net.proxy.log().filter { $0.path.contains("/media/") }
+        try await net.proxy.finishedLog { $0.path.contains("/media/") }
     }
 }
 

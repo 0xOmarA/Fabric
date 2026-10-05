@@ -27,7 +27,7 @@ struct DownloadResumeIntegrationTests {
             let first = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
             let partialAfterFirst = try resume.partialBytes()
             let second = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
-            let log = try await fixture.proxy.log().filter { $0.path == resume.path }
+            let log = try await fixture.proxy.finishedLog { $0.path == resume.path }
 
             // Assert
             #expect(first.networkFailure == .connectivity(.lostAfterSend))
@@ -59,7 +59,7 @@ struct DownloadResumeIntegrationTests {
 
             // Act
             let second = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
-            let log = try await fixture.proxy.log().filter { $0.path == resume.path }
+            let log = try await fixture.proxy.finishedLog { $0.path == resume.path }
 
             // Assert
             #expect(first.networkFailure == .connectivity(.lostAfterSend))
@@ -88,7 +88,7 @@ struct DownloadResumeIntegrationTests {
 
             // Act
             let second = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
-            let log = try await fixture.proxy.log().filter { $0.path == resume.path }
+            let log = try await fixture.proxy.finishedLog { $0.path == resume.path }
 
             // Assert
             #expect(first.networkFailure == .connectivity(.lostAfterSend))
@@ -113,7 +113,7 @@ struct DownloadResumeIntegrationTests {
             let first = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
             let leftoversAfterFirst = try resume.leftovers()
             let second = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
-            let log = try await fixture.proxy.log().filter { $0.path == resume.path }
+            let log = try await fixture.proxy.finishedLog { $0.path == resume.path }
 
             // Assert
             #expect(first.networkFailure == .connectivity(.lostAfterSend))

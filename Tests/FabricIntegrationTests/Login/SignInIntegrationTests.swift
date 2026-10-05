@@ -31,7 +31,7 @@ struct SignInIntegrationTests {
             // Act
             let second = try await env.flows.signInWithOAuth(metadata: metadata, on: env.homeserver)
             let localNow = Date.now.timeIntervalSince1970
-            let exchanges = try await env.proxy.log(since: mark).filter { $0.method == "POST" && $0.path.hasPrefix("/_tuwunel/oidc/token") }
+            let exchanges = try await env.proxy.finishedLog(since: mark) { $0.method == "POST" && $0.path.hasPrefix("/_tuwunel/oidc/token") }
             let firstOwner = try await env.rawWhoami(first.tokens.access)
             let secondOwner = try await env.rawWhoami(second.tokens.access)
 
@@ -76,7 +76,7 @@ struct SignInIntegrationTests {
         let fallback = try await LoginEnvironment.with(variant: unpublished) { env in
             _ = try await env.proxy.addRule(.exactPath("/_matrix/client/versions"), .delay(.seconds(3), at: .firstByte), times: 1)
             let slow = await env.flows.discover(.serverName(name))
-            let wellKnownStatuses = try await env.proxy.log().filter { $0.path == "/.well-known/matrix/client" }.map(\.status)
+            let wellKnownStatuses = try await env.proxy.finishedLog { $0.path == "/.well-known/matrix/client" }.map(\.status)
             _ = try await env.proxy.addRule(.exactPath("/_matrix/client/versions"), .blackHole, times: 1)
             let cancelled = await withTaskGroup(of: DiscoveryOutcome?.self) { group -> DiscoveryOutcome? in
                 group.addTask { await env.flows.discover(.serverName(name)) }
