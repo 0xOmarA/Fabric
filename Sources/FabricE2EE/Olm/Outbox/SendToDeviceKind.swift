@@ -157,15 +157,15 @@ package struct SendToDeviceKind: IntentKind {
 
     /// `{"messages": {user: {device: content}}}` of plaintext messages, users and devices in the given order.
     private static func plaintextBody(_ messages: [PlaintextToDevice]) -> JSONValue {
-        var users: [UserId: JSONObject] = [:]
-        var order: [UserId] = []
-        for message in messages {
-            if users[message.user] == nil {
-                order.append(message.user)
+        let users = messages.reduce(into: [(user: UserId, devices: JSONObject)]()) { users, message in
+            let device = JSONObject.Member(key: JSONKey(message.target.wire), value: message.content)
+            if let position = users.firstIndex(where: { $0.user == message.user }) {
+                users[position].devices[device.key] = device.value
+            } else {
+                users.append((user: message.user, devices: JSONObject(members: [device])))
             }
-            users[message.user, default: JSONObject()][JSONKey(message.target.wire)] = message.content
         }
-        let members = order.map { JSONObject.Member(key: JSONKey($0.rawValue), value: .object(users[$0] ?? JSONObject())) }
+        let members = users.map { JSONObject.Member(key: JSONKey($0.user.rawValue), value: .object($0.devices)) }
         return ["messages": .object(JSONObject(members: members))]
     }
 }

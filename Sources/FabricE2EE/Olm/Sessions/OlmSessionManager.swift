@@ -164,14 +164,6 @@ package enum PreKeyConsumption: Sendable, Equatable {
     case fallback(PreKeyId)
 }
 
-/// Why an Olm message could not be decrypted.
-package enum OlmInboundFailure: Error, Sendable, Equatable {
-    /// No session with the peer exists for a normal message.
-    case noSession
-    /// The Olm operation refused the message.
-    case olm(OlmError)
-}
-
 /// The result of encrypting for one device.
 package enum OlmOutboundResult: Sendable {
     /// Encrypted; the successor is stored and the watermark advanced in the transaction.
@@ -226,4 +218,12 @@ private enum SessionPrune: StoreStatement {
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
+}
+
+/// Why an Olm message could not be decrypted.
+package enum OlmInboundFailure: Error, Sendable, Equatable {
+    /// No session with the peer exists for a normal message.
+    case noSession
+    /// The Olm operation refused the message.
+    case olm(OlmError)
 }
