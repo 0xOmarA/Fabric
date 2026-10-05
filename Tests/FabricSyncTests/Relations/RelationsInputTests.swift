@@ -2,11 +2,13 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// DC 8.1's inputs of the relations index: the events that entered their room's timeline. A state event that
 /// only a state block carried has no relation row, thread assignment or effective content until a timeline
 /// writer stores it, in `apply` and in the rebuild alike.
+@Suite(.scratchDirectory)
 struct RelationsInputTests {
     /// A room joined with a complete state snapshot, then given a message with its edit and a back-paginated
     /// page holding one of the snapshot's state events: the snapshot's other events have no effective content,
