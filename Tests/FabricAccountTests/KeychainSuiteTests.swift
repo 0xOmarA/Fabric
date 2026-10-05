@@ -55,6 +55,30 @@ struct KeychainSuiteTests {
     }
 }
 
+/// The launches of the keychain suite outside the opt-in gate: what every child of `SignedBundle.launch` is
+/// given, so the opt-in runs, which build and sign through `scripts/bundle.sh`, leave nothing in the per-user
+/// temporary folder.
+@Suite(.scratchDirectory)
+struct SignedBundleLaunchTests {
+    /// A child of `launch` sees a `TMPDIR` that is an existing folder inside the calling test's scratch scope,
+    /// never the test process's own temporary folder.
+    @Test func launchedChildTemporaryFolderIsInsideTheTestScratchScope() throws {
+        // Arrange
+        let scope = try TestScratch.folder().path(percentEncoded: false)
+        let report = try TestScratch.newFolder(named: "report").appending(path: "tmpdir.txt")
+
+        // Act
+        try SignedBundle.launch(
+            URL(filePath: "/bin/sh"),
+            ["-c", "[ -d \"$TMPDIR\" ] && printf %s \"$TMPDIR\" > \"$0\"", report.path(percentEncoded: false)])
+        let folder = try String(contentsOf: report, encoding: .utf8)
+
+        // Assert
+        #expect(folder.hasPrefix(scope))
+        #expect(URL(filePath: folder).lastPathComponent.hasPrefix("bundle-tmp"))
+    }
+}
+
 /// The signed bundle of the keychain suite and its self-test launches.
 enum SignedBundle {
     /// The repository root.
@@ -97,12 +121,20 @@ enum SignedBundle {
         try lines.joined(separator: "\n").write(to: folder.appending(path: name + ".txt"), atomically: true, encoding: .utf8)
     }
 
-    /// Runs `executable` with `arguments` and throws unless it exits 0.
-    private static func launch(_ executable: URL, _ arguments: [String]) throws {
+    /// Runs `executable` with `arguments` and throws unless it exits 0. The child's `TMPDIR` is a new folder of
+    /// the calling test's scratch scope: `scripts/bundle.sh` makes its work folder with `mktemp` in `TMPDIR` and
+    /// runs `swift build`, which leaves `TemporaryDirectory.*` folders and lock files there, and the test process's
+    /// own `TMPDIR` is the per-user temporary folder outside `scripts/test.sh`, which would keep them for good
+    /// (and the work folder, too, when the test is killed). The scope deletes the folder, and the facility's next
+    /// sweep does so after a kill.
+    static func launch(_ executable: URL, _ arguments: [String]) throws {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = root
+        let temporaryFolder = try TestScratch.newFolder(named: "bundle-tmp")
+        process.environment = ProcessInfo.processInfo.environment
+            .merging(["TMPDIR": temporaryFolder.path(percentEncoded: false)]) { _, new in new }
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
