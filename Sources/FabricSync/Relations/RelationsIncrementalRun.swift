@@ -142,7 +142,7 @@ struct RelationsIncrementalRun {
         if let input = try formulas.event(event, in: txn)?.asInput {
             let outgoing = try OutgoingContribution.read(txn.query(OutgoingRelationQuery.ofTarget, event.value), in: txn)
             new = try formulas.effective(
-                of: input, replacements: try txn.query(ReplacementInputQuery.ofTarget, event), outgoing: outgoing,
+                of: input, replacements: try txn.query(ReplacementInputQuery.ofTarget, Parameters(event, input.room)), outgoing: outgoing,
                 in: txn)
         } else {
             new = nil

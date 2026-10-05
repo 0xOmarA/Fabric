@@ -2032,7 +2032,9 @@ timeline writer stores it, for example by back-pagination, which marks
 `timeline` at the event. `apply`, `rebuild`, the chunked rebuild and the audit
 digest select inputs through one definition (`RelationEvent.asInput`), so a
 state snapshot never leaves the audit a mismatch
-(`stateSnapshotThenTimelineLeavesTheAuditNoMismatch`). A state-only event is
+(`stateSnapshotThenTimelineLeavesTheAuditNoMismatch`), and a state event a
+snapshot stored gets its rows once a page the timeline merge stores carries it
+(`stateBlockEventThenPaginatedPageEntersTheRelationsIndex`). A state-only event is
 still read as a relation target (validity, thread inheritance), like any
 stored event.
 
@@ -2048,7 +2050,10 @@ stored event.
 ### 8.3 Edits and effective content
 
 `event_effective.edit_nid` = the valid replacement with the greatest
-(`order_ts`, event ID) (D20); `content_version` hashes the original's raw (or
+(`order_ts`, event ID) (D20), among the replacement rows stored under the
+original's own room: a valid replacement always lies there, so a row of another
+room that still says valid is stale until that room is repaired, and `apply`,
+`rebuild` and the chunked rebuild all ignore it; `content_version` hashes the original's raw (or
 redacted) form, the edit's raw and the decryption versions of both, so every
 consumer (summary preview, search, notification body) detects staleness by
 comparing versions. A redacted original makes its edits irrelevant (the event
@@ -3211,7 +3216,7 @@ mechanism is backbone-wide and DC's part is named.
 | Work: payload versions across builds | 5.6, backbone 4.2. | `unknownIntentPayloadVersionIsNeitherRunNorWritten`, `IntentFixtureTests`, BB-A30 |
 | Storage: data jobs and the agent | 2.6, 5.5. | `notificationPathCorrectAtEveryMigrationChunk`, `agentRunsDataJobWithinFootprint` |
 | Storage: checkpoints stall the writer | 2.1, 16. | `truncateCheckpointDefersWhileOtherProcessReads` [two processes], `aCommitNeverCheckpointsTheLog`, `backgroundPassesKeepTheLogBoundedUnderSustainedWrites`, `durabilityPragmasMatchFileKind` (`wal_autocheckpoint=0` on every writer) |
-| Storage: whole-room rebuilds | 4.1, 6.9, 10.1. | `repairOfTwentyThousandMemberRoomStaysUnder50msPerTransaction` (bench), `auditMismatchRepairsInChunks`, `snapshotChunkProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted, not timed], `chunkedRelationsRebuildFromNothingEqualsWholeRoomRebuild`, `chunkedRelationsRebuildOfLargeRoomResumesInsidePhasesAndEqualsWholeRoomRebuild`, `chunkedSummaryRebuildOfDamagedNamesEqualsWholeRoomRebuild`, `chunkedRelationsRebuildWithAStrayReplacementRowEqualsWholeRoomRebuild`, `stateSnapshotThenTimelineLeavesTheAuditNoMismatch`, `unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted], `memberNameReadsSeekTheirIndexes`, `relationsTailStatementsSeekTheirRoomIndexes`, `heroAndMemberCountReadsAreBoundedSeeks` |
+| Storage: whole-room rebuilds | 4.1, 6.9, 10.1. | `repairOfTwentyThousandMemberRoomStaysUnder50msPerTransaction` (bench), `auditMismatchRepairsInChunks`, `snapshotChunkProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted, not timed], `chunkedRelationsRebuildFromNothingEqualsWholeRoomRebuild`, `chunkedRelationsRebuildOfLargeRoomResumesInsidePhasesAndEqualsWholeRoomRebuild`, `chunkedSummaryRebuildOfDamagedNamesEqualsWholeRoomRebuild`, `chunkedRelationsRebuildWithAStrayReplacementRowEqualsWholeRoomRebuild`, `chunkedRelationsRebuildIgnoresAStaleReplacementRowOfAnotherRoom`, `applyIgnoresAStaleReplacementRowOfAnotherRoom`, `chunkedRelationsRebuildMovesEqualAggregatesStoredUnderAStaleHome`, `stateSnapshotThenTimelineLeavesTheAuditNoMismatch`, `stateBlockEventThenPaginatedPageEntersTheRelationsIndex`, `unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted], `memberNameReadsSeekTheirIndexes`, `relationsTailStatementsSeekTheirRoomIndexes`, `heroAndMemberCountReadsAreBoundedSeeks` |
 | Receipts: counts and notifications disagree | 11.3. | `countsAndLedgerShareReadPosition` (property) |
 | Storage: derived indexes not rebuildable | 4.1, 14.8. | `truncatedFtsAndDeletedSummariesRebuildInBackground` |
 | Storage: in-process divergence | One writer actor; immutable pages. | `concurrentReadersAndWritersEqualSerialReplay` (TSan) |

@@ -135,7 +135,7 @@ struct RelationsRebuildRun {
             let effective = try event.asInput.map { input throws(StoreFailure) in
                 let outgoing = try OutgoingContribution.read(txn.query(OutgoingRelationQuery.ofTarget, input.nid.value), in: txn)
                 return try formulas.effective(
-                    of: input, replacements: try txn.query(ReplacementInputQuery.ofTarget, input.nid), outgoing: outgoing, in: txn)
+                    of: input, replacements: try txn.query(ReplacementInputQuery.ofTarget, Parameters(input.nid, input.room)), outgoing: outgoing, in: txn)
             }
             switch (try txn.query(StoredEffectiveQuery.ofEvent, event.nid).first, effective) {
             case (let old, .some(let new)) where old != new: try RelationsWrite.put(new, marking: marks, in: &txn)

@@ -108,6 +108,33 @@ struct SummaryFixture {
         }.record
     }
 
+    /// Merges `events` at `room`'s live end through the production timeline merge (`TimelineMerge`, whose
+    /// `TimelineSlots.store` writes each event row with `EventRowInsert`) as a limited sync timeline whose
+    /// `prev_batch` is `prevBatch`, and returns the gap the merge leaves before them. Unlike `deliver`, nothing
+    /// here is a test copy of a production statement, so a test of how the timeline writer treats a stored row
+    /// goes through this.
+    func syncLimited(_ events: [Decoded<TimelineEvent>], in room: RoomId, prevBatch: String) async throws -> GapID {
+        let edges = SyncTimelineEdges(
+            limited: .limited, prevBatch: try PaginationToken(prevBatch), requestedLimit: try TimelineLimit(events.count), since: nil, epoch: 1)
+        let batch = try ServerOrderedBatch(room: room, events: try events.map(Self.batchEvent), arrival: .liveSync, edges: .sync(edges))
+        let report = try await merge(batch, at: .liveEnd, origin: try SummaryDelivery.sync.commitOrigin(room)) { txn throws(StoreFailure) in
+            ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
+        }
+        guard let gap = report.gapsPlaced.first?.gap else {
+            throw Fixture.failure("a limited sync timeline placed no gap: \(report)")
+        }
+        return gap
+    }
+
+    /// Merges `events` (oldest first) into `gap` of `room` through the production timeline merge as a backward
+    /// `/messages` page that reached the room's start (no `end`, no `to`).
+    func paginate(_ events: [Decoded<TimelineEvent>], into gap: GapID, in room: RoomId) async throws {
+        let batch = try ServerOrderedBatch(room: room, events: try events.map(Self.batchEvent), arrival: .pagination, edges: .page)
+        _ = try await merge(batch, at: .gap(gap, .backward), origin: try SummaryDelivery.pagination.commitOrigin(room)) { _ throws(StoreFailure) in
+            .paginationResponse(end: nil, bound: .unbounded)
+        }
+    }
+
     /// Records `content` as the decrypted payload of `event` and marks `decryption` at it.
     func decrypt(_ event: EventId, in room: RoomId, type: String, content: JSONValue) async throws {
         let decryption = TestDecryption(event: event, type: type, content: content)
@@ -203,6 +230,31 @@ struct SummaryFixture {
                 try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
             }
         }
+    }
+
+    /// Applies `batch` at `site` in one commit inside the room's savepoint, as the batch applier and the
+    /// pagination writer do, with the evidence `evidence` computes from the transaction.
+    private func merge(
+        _ batch: ServerOrderedBatch, at site: MergeSite, origin: CommitOrigin,
+        evidence: @escaping @Sendable (borrowing WriteTransaction) throws(StoreFailure) -> ContinuityEvidence
+    ) async throws -> MergeReport {
+        try await writer.write(origin, context: SchemaFixture.context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(batch.room)) { txn throws(StoreFailure) in
+                switch try TimelineMerge.apply(batch, at: site, evidence: try evidence(txn), in: &txn) {
+                case .applied(let report): report
+                case .siteGone(let gap): throw Fixture.failure("merge site \(gap) gone")
+                }
+            }
+        }.value
+    }
+
+    /// The batch form of a decoded event with its received bytes; an event that did not decode is a test setup
+    /// failure.
+    private static func batchEvent(_ event: Decoded<TimelineEvent>) throws(StoreFailure) -> BatchEvent {
+        guard case .valid(let decoded, let raw) = event else {
+            throw Fixture.failure("test event did not decode: \(event.raw)")
+        }
+        return BatchEvent(decoded, raw: raw.bytes)
     }
 
     /// Runs `body` with the room's integer and marks `kind` at the room.

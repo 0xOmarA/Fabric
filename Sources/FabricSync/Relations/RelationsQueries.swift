@@ -107,13 +107,16 @@ enum AnnotationInputQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The valid replacements of one original with their selection keys (hot).
+/// The valid replacements of one original with their selection keys (hot), read only from the original's own
+/// room: a valid replacement always lies there (`RelationFormulas` marks one from another room `crossRoom`), so
+/// a row of another room that still says valid is stale until that room's rows are recomputed, and the whole-room
+/// rebuild (`RelationsRoomModel.computed`, which groups the room's own rows) never counts it either.
 enum ReplacementInputQuery: StoreQuery {
     /// The replacements.
     case ofTarget
 
-    /// The original.
-    typealias Bindings = EventNid
+    /// The original and its room.
+    typealias Bindings = Parameters<EventNid, RoomNid>
     /// One replacement.
     typealias Row = ReplacementInput
 
@@ -122,7 +125,7 @@ enum ReplacementInputQuery: StoreQuery {
         """
         SELECT r.relating_nid, r.order_ts, f.event_id
         FROM event_relation AS r JOIN event_ref AS f ON f.event_nid = r.relating_nid
-        WHERE r.target_nid = ? AND r.rel_type = 1 AND r.validity = 1
+        WHERE r.target_nid = ?1 AND r.rel_type = 1 AND r.validity = 1 AND r.room_nid = ?2
         """
     }
 
