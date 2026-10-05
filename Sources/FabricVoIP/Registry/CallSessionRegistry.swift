@@ -294,16 +294,6 @@ enum RegistryJob: Sendable {
     case wake(CallInstant)
 }
 
-/// Why a call could not be started.
-package enum CallStartRefusal: Error, Sendable, Equatable {
-    /// The room already has a session.
-    case sessionInRoom
-    /// Another call is being placed, answered or held.
-    case anotherCallActive
-    /// No valid call ID could be generated (a Fabric bug).
-    case identifierUnavailable
-}
-
 /// What a registry holds, for diagnostics and tests.
 package struct RegistryActivity: Sendable, Equatable {
     /// Sessions that have not ended.
@@ -343,4 +333,14 @@ struct SessionSerial: Sendable, Hashable, Comparable {
 
     /// Orders by number.
     static func < (lhs: SessionSerial, rhs: SessionSerial) -> Bool { lhs.value < rhs.value }
+}
+
+/// Why a call could not be started.
+package enum CallStartRefusal: Error, Sendable, Equatable {
+    /// The room already has a session.
+    case sessionInRoom
+    /// Another call is being placed, answered or held.
+    case anotherCallActive
+    /// No valid call ID could be generated (a Fabric bug).
+    case identifierUnavailable
 }

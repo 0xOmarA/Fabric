@@ -130,20 +130,6 @@ package enum TurnTransport: String, Sendable, Hashable {
     case tcp
 }
 
-/// Why one URI was dropped; logged at `notice` with the server-supplied text kept private (ES 1.6.4).
-package enum IceURIRejection: Error, Sendable, Equatable {
-    /// Not `stun`, `stuns`, `turn` or `turns`.
-    case unsupportedScheme
-    /// `turn://host` style, which RFC 7065 does not define.
-    case authorityForm
-    /// No host, a bad character, user information or a fragment.
-    case malformedHost
-    /// A port that is not a number from 1 to 65535.
-    case invalidPort
-    /// A query other than `transport=udp` or `transport=tcp`.
-    case unsupportedQuery
-}
-
 /// The host and port part of an ICE URI.
 private struct HostPort {
     /// The text between the scheme and the query.
@@ -197,4 +183,18 @@ private struct HostPort {
         }
         return value
     }
+}
+
+/// Why one URI was dropped; logged at `notice` with the server-supplied text kept private (ES 1.6.4).
+package enum IceURIRejection: Error, Sendable, Equatable {
+    /// Not `stun`, `stuns`, `turn` or `turns`.
+    case unsupportedScheme
+    /// `turn://host` style, which RFC 7065 does not define.
+    case authorityForm
+    /// No host, a bad character, user information or a fragment.
+    case malformedHost
+    /// A port that is not a number from 1 to 65535.
+    case invalidPort
+    /// A query other than `transport=udp` or `transport=tcp`.
+    case unsupportedQuery
 }

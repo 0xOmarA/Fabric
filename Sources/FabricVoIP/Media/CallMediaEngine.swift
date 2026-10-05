@@ -205,22 +205,6 @@ package enum SyntheticPattern: Sendable, Hashable {
     case frameCounter
 }
 
-/// Distinct media failures; a peer-connection or TURN problem never reads as a microphone problem (V8).
-package enum CallMediaFailure: Error, Sendable, Equatable {
-    /// The user denied this permission.
-    case permissionDenied(CaptureKind)
-    /// No such device.
-    case noDevice(CaptureKind)
-    /// The device is in use or failed to start.
-    case deviceUnavailable(CaptureKind)
-    /// WebRTC rejected a description (SDP) with this message.
-    case negotiationFailed(EngineMessage)
-    /// The ICE server configuration was rejected even after dropping invalid URIs.
-    case iceConfigurationRejected
-    /// The session ID is unknown (a Fabric bug).
-    case unknownSession
-}
-
 /// A capture source a failure is about.
 package enum CaptureKind: Sendable, Hashable {
     /// The microphone.
@@ -240,4 +224,20 @@ package struct EngineMessage: Sendable, Hashable {
     package init(_ text: String) {
         self.text = text
     }
+}
+
+/// Distinct media failures; a peer-connection or TURN problem never reads as a microphone problem (V8).
+package enum CallMediaFailure: Error, Sendable, Equatable {
+    /// The user denied this permission.
+    case permissionDenied(CaptureKind)
+    /// No such device.
+    case noDevice(CaptureKind)
+    /// The device is in use or failed to start.
+    case deviceUnavailable(CaptureKind)
+    /// WebRTC rejected a description (SDP) with this message.
+    case negotiationFailed(EngineMessage)
+    /// The ICE server configuration was rejected even after dropping invalid URIs.
+    case iceConfigurationRejected
+    /// The session ID is unknown (a Fabric bug).
+    case unknownSession
 }
