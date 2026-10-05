@@ -10,9 +10,10 @@ internal import os
 /// creates a new session, sends `m.dummy` over it and resets the device's shares of active outbound sessions
 /// to `pending`, so the keys it missed are shared again over the new channel.
 ///
-/// `ChannelRepair.trigger` creates it at most once per peer per hour; the `olm_repair` row names it while it
-/// runs. A peer whose device is not in any stored list has its user's list marked dirty and the repair ends;
-/// the next undecryptable message after the hour starts another.
+/// `ChannelRepair.trigger` creates it at most once per peer per hour; the `olm_repair` row names it, and it
+/// counts as in flight while its intent is live. A peer whose device is not in any stored list has its user's
+/// list marked dirty and the repair ends; so does a rejected claim or send, which the engine records as
+/// failed. Either way the next undecryptable message after the hour starts another.
 ///
 /// ```swift
 /// try kinds.register(RepairChannelKind(device: own, sender: coordinator, custody: mirror, tracker: tracker))

@@ -32,6 +32,11 @@ package struct ChannelRepair: Sendable {
 
     /// Starts a repair of the channel to the device of `user` whose identity key is `peer`, unless one is in
     /// flight or the last started less than an hour of homeserver time before `now`.
+    ///
+    /// A repair is in flight only while the intent its row names is live (pending, awaiting observation or
+    /// parked). The kind clears the name on its own successful endings, but the engine also ends repairs it
+    /// fails (a rejected claim or send, a local fault) or that are cancelled, and those leave the name behind;
+    /// reading liveness from the intent table keeps such a peer repairable after the hour.
     @discardableResult
     package func trigger(
         peer: Curve25519PublicKey, user: UserId, at now: Knowledge<ServerInstant>, in txn: inout WriteTransaction
@@ -131,14 +136,14 @@ package enum RepairActivity: Sendable, Equatable {
     case idle
 }
 
-/// One `olm_repair` row.
+/// One `olm_repair` row, with its intent only while that intent is live.
 private struct RepairRow: SQLRowDecodable, Sendable {
     /// `last_repair_at`.
     let lastRepairAt: ServerInstant
-    /// `intent_id`, absent when no repair runs.
+    /// `intent_id` when that intent is still live, absent when no repair runs.
     let inFlight: IntentID?
 
-    /// Decodes `last_repair_at, intent_id`.
+    /// Decodes `last_repair_at` and the live intent's ID.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         lastRepairAt = ServerInstant(milliseconds: try row.int64(0))
         let raw = try row.optionalBlob(1)
@@ -150,7 +155,8 @@ private struct RepairRow: SQLRowDecodable, Sendable {
     }
 }
 
-/// Reads one peer's row.
+/// Reads one peer's row, naming its repair intent only while the intent is pending (1), awaiting observation
+/// (2) or parked (3): a failed or cancelled intent, or one whose row is gone, leaves no repair in flight.
 private enum RepairQuery: StoreQuery {
     /// The read.
     case read
@@ -161,7 +167,13 @@ private enum RepairQuery: StoreQuery {
     typealias Row = RepairRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT last_repair_at, intent_id FROM olm_repair WHERE peer_curve = ?" }
+    var sql: StaticString {
+        """
+        SELECT r.last_repair_at, i.intent_id FROM olm_repair AS r
+        LEFT JOIN intent AS i ON i.intent_id = r.intent_id AND i.state IN (1, 2, 3)
+        WHERE r.peer_curve = ?
+        """
+    }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

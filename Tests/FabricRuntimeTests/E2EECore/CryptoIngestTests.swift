@@ -2,6 +2,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricJSON
+import FabricProtocol
 import FabricStore
 import FabricWork
 import Testing
@@ -117,6 +118,56 @@ struct CryptoIngestTests {
         #expect(firstID != laterID)
         #expect(Array(decisions[1...3]) == [.inFlight, .rateLimited, .serverTimeUnknown])
         let record = try await unit.read { txn throws(StoreFailure) in try ChannelRepair.lastRepair(of: peer, in: txn) }
+        #expect(record == .found(RepairRecord(lastRepairAt: start.advanced(by: .seconds(3_660)), inFlight: .inFlight(laterID))))
+    }
+
+    /// A repair the engine ends failed, here because the server rejects its key claim, leaves its intent's
+    /// name in the peer's row, yet does not block the peer: a trigger 30 minutes later is rate limited and one
+    /// 61 minutes later starts a new repair (C37).
+    @Test(.timeLimit(.minutes(1)))
+    func failedRepairDoesNotBlockTheNextAfterAnHour() async throws {
+        // Arrange
+        let unit = try await CoreUnitStore.make(sender: ForbiddingServer())
+        let repair = ChannelRepair(creator: unit.creator)
+        let tracker = DeviceTracker(creator: unit.creator)
+        let bob = try UserId("@bob:fabric.test")
+        let phone = try DeviceId("PHONE")
+        let identity = try DeviceIdentity.generate(for: OwnDevice(user: bob, device: phone, account: try AccountKey("00000000000000000000000000000000")))
+        let listing = DeviceKeysQueryResult(
+            failedServers: [], devices: [bob: [phone: Decoded<DeviceKeysObject>.decode(from: try JSONDocument.parse(identity.deviceKeys).root)]],
+            masterKeys: [:], selfSigningKeys: [:], userSigningKeys: [:])
+        try await unit.write { txn throws(StoreFailure) in _ = try tracker.track([bob], in: &txn) }
+        let issued = try await unit.read { txn throws(StoreFailure) in try TrackedUserStore.pendingQueries(limit: 10, in: txn) }
+        let peer = try await unit.write { txn throws(StoreFailure) -> Curve25519PublicKey? in
+            _ = try DeviceQueryApplication.apply(listing, to: issued, validation: .never, in: &txn)
+            guard case .interned(let nid) = try txn.lookup(bob) else { return nil }
+            return try DeviceStore.devices(of: nid, in: txn).first?.curve25519
+        }
+        let curve = try #require(peer)
+        let start = ServerInstant(milliseconds: 1_760_000_000_000)
+        let first = try await unit.write { txn throws(StoreFailure) in try repair.trigger(peer: curve, user: bob, at: .known(start), in: &txn) }
+        guard case .scheduled(let firstID) = first else {
+            Issue.record("the first repair did not start: \(first)")
+            return
+        }
+
+        // Act
+        let outcome = try await unit.runEngine(until: firstID)
+        let decisions = try await unit.write { txn throws(StoreFailure) in
+            let soon = try repair.trigger(peer: curve, user: bob, at: .known(start.advanced(by: .seconds(1_800))), in: &txn)
+            let later = try repair.trigger(peer: curve, user: bob, at: .known(start.advanced(by: .seconds(3_660))), in: &txn)
+            return [soon, later]
+        }
+
+        // Assert
+        #expect(outcome == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
+        #expect(decisions.first == .rateLimited)
+        guard case .scheduled(let laterID) = decisions.last else {
+            Issue.record("the repair after the hour did not start: \(decisions)")
+            return
+        }
+        #expect(laterID != firstID)
+        let record = try await unit.read { txn throws(StoreFailure) in try ChannelRepair.lastRepair(of: curve, in: txn) }
         #expect(record == .found(RepairRecord(lastRepairAt: start.advanced(by: .seconds(3_660)), inFlight: .inFlight(laterID))))
     }
 }
