@@ -14,7 +14,7 @@ import Testing
 struct NotificationGapFillTests {
     /// R1-B1 (unit variant): a visible-gap demand fills and closes the gap first; the fill then finds no work
     /// row (PN deletes it with the gap) and succeeds without a request of its own.
-    @Test func gapFillClosedByAnotherDemandSucceedsWithoutRequest() async throws {
+    @Test func fillWhoseWorkEndedSucceedsWithoutRequestAgainstScriptedServer() async throws {
         // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "rb", head: 41))
         try await fixture.createRoom()
@@ -38,7 +38,7 @@ struct NotificationGapFillTests {
     /// token is the response's `next_batch` and whose forward token is the request's `since`; the next batch is
     /// appended after the gap, never contiguously; the fill pages from `next_batch` bounded by `since` and
     /// places the quarantined events between the older events and the newer batch in server order.
-    @Test func quarantinedBatchBecomesGapFilledInServerOrder() async throws {
+    @Test func quarantinedDeltaIsPlacedByItsGapFillInScriptedServerOrder() async throws {
         // Arrange
         var room = try ServerRoom(tag: "qg", head: 51)
         let fixture = try await PaginationFixture.make(room)
@@ -150,7 +150,7 @@ struct NotificationGapFillTests {
     /// Law 19 (unit variant): a page held while another demand closes its gap is discarded by its commit's
     /// check, and a page held while nothing changes is applied to its gap; either way every event is placed
     /// once, in server order.
-    @Test func delayedMessagesResponseAppliedToItsGapOrDiscarded() async throws {
+    @Test func heldPageIsDiscardedWhenItsGapClosedAndAppliedOtherwise() async throws {
         // Arrange
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "dl", head: 31))
         try await fixture.createRoom()

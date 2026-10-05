@@ -44,6 +44,8 @@ struct HistoryFixture: Sendable {
     let syncer: SyncDriver
     /// The controller's clock.
     let clock: IntegrationClock
+    /// DC's projections, as registered on the writer.
+    let projections: [any Projection]
 
     /// Runs `body` with a fresh server, peers and store.
     static func with(suite: String, body: @Sendable (HistoryFixture) async throws -> Void) async throws {
@@ -100,7 +102,8 @@ struct HistoryFixture: Sendable {
             net: net, bob: bob, aliceElsewhere: elsewhere, store: store, writer: writer, readers: readers, feed: feed, kinds: kinds,
             anomalies: anomalies, controller: PaginationController(exchange: exchange, readers: readers, focus: focus, now: { clock.now() }),
             loader: EventLoader(sender: net.coordinator, account: net.account, readers: readers, writer: writer, settlement: settlement),
-            work: work, syncer: SyncDriver(net: net, writer: writer, quarantine: QuarantineWrite(account: me, anomalies: anomalies)), clock: clock)
+            work: work, syncer: SyncDriver(net: net, writer: writer, quarantine: QuarantineWrite(account: me, anomalies: anomalies)), clock: clock,
+            projections: projections)
     }
 
     /// DC's projections, as the runtime registers them.
@@ -239,6 +242,13 @@ struct StoredOrder: Sendable, Equatable {
     /// Main's gaps.
     var mainGaps: [String] {
         main.filter { $0.hasPrefix("gap:") }
+    }
+
+    /// Main's gaps after its first event: the ones that separate stored events, leaving out the gap above
+    /// the oldest stored event that an initial sync leaves when its timeline does not say it reached the
+    /// room's start.
+    var interiorGaps: [String] {
+        main.drop { !$0.hasPrefix("$") }.filter { $0.hasPrefix("gap:") }
     }
 
     /// Main's boundaries.

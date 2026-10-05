@@ -109,7 +109,7 @@ package actor GapFillThrottle {
             running += 1
             return
         }
-        arrivals += 1
+        arrivals &+= 1
         let arrival = arrivals
         await withCheckedContinuation { continuation in
             waiting.append(ThrottleWaiter(priority: priority, arrival: arrival, continuation: continuation))

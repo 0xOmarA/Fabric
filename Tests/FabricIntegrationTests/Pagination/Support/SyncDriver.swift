@@ -74,7 +74,9 @@ actor SyncDriver {
             return result
         }.value
         since = nextBatch
-        return AppliedSync(nextBatch: nextBatch, rooms: applied)
+        return AppliedSync(
+            nextBatch: nextBatch, rooms: applied, serverUnread: Dictionary(uniqueKeysWithValues: rooms.map { ($0.delta.room, $0.serverUnread) }),
+            limited: Dictionary(uniqueKeysWithValues: rooms.map { ($0.delta.room, $0.delta.timeline.limited) }))
     }
 
     /// Applies one room inside its savepoint, quarantining it when the savepoint throws.
@@ -160,7 +162,11 @@ actor SyncDriver {
                 }
                 return BatchEvent(event, raw: raw.bytes)
             }
-            return ReceivedRoom(delta: delta, events: events, raw: view.raw.bytes)
+            let unread = view[JSONKey("unread_notifications")]
+            let serverUnread = ServerUnread(
+                notifications: try unread?.decodeIfPresent(Int64.self, at: "notification_count") ?? 0,
+                highlights: try unread?.decodeIfPresent(Int64.self, at: "highlight_count") ?? 0)
+            return ReceivedRoom(delta: delta, events: events, raw: view.raw.bytes, serverUnread: serverUnread)
         }
     }
 
@@ -182,6 +188,16 @@ struct ReceivedRoom: Sendable {
     let events: [BatchEvent]
     /// The room's raw JSON.
     let raw: [UInt8]
+    /// tuwunel's `unread_notifications` for the room.
+    let serverUnread: ServerUnread
+}
+
+/// tuwunel's own counts of one room (`unread_notifications`), the third-party oracle of the unread counts.
+struct ServerUnread: Sendable, Equatable {
+    /// `notification_count`, zero when absent.
+    let notifications: Int64
+    /// `highlight_count`, zero when absent.
+    let highlights: Int64
 }
 
 /// The tokens of one request.
@@ -198,6 +214,10 @@ struct AppliedSync: Sendable {
     let nextBatch: String
     /// Each joined room's outcome.
     let rooms: [RoomId: RoomApplication]
+    /// tuwunel's counts of each joined room.
+    let serverUnread: [RoomId: ServerUnread]
+    /// Whether each joined room's timeline was limited.
+    let limited: [RoomId: LimitedFlag]
 }
 
 /// How one room was applied.

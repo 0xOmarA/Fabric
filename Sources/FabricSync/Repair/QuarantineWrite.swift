@@ -59,7 +59,12 @@ package struct QuarantineWrite: Sendable {
         -> ResidueApplication
     {
         do {
-            try txn.isolated(.room(residue.room)) { txn throws(StoreFailure) in try residue.apply(in: &txn) }
+            try txn.isolated(.room(residue.room)) { txn throws(StoreFailure) in
+                if case .fail = Self.residuePoint.reach() {
+                    throw .constraint(ConstraintName(kind: .storeInvariant, detail: "injected failure at \(Self.residuePoint.text)"))
+                }
+                try residue.apply(in: &txn)
+            }
             return .applied
         } catch {
             guard case .isolatable = error.scope else {
@@ -101,6 +106,10 @@ package struct QuarantineWrite: Sendable {
         run.liveEnd = .broken(.sealed)
         return run.report
     }
+
+    /// The debug crash point inside the residue's savepoint (backbone 11, DC 20.3): an armed `fail` rule makes
+    /// the residue throw like a deterministic fault, so tests reach the `quarantine_item` path (BB-A14).
+    private static let residuePoint = CrashPoint("sync.quarantineResidue")
 
     /// A sync token as a pagination token; sync tokens are valid `/messages` tokens (DC D19).
     private static func token(_ text: String) throws(StoreFailure) -> PaginationToken {
