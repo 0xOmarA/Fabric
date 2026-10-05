@@ -65,20 +65,14 @@ enum RelationsWrite {
         try txn.execute(RelationDeleteWrite.effective, event, effect: .changes([.relations: scopes]))
     }
 
-    /// Replaces every aggregate of `target` with `rows`, each stored under the target's current home (the room
-    /// it is stored in, else the room it was first named from), so a room's aggregates are read through
-    /// `reaction_aggregate_room`.
+    /// Replaces every aggregate of `target` with `rows`, each stored under `home`, the target's current home (the
+    /// room it is stored in, else the room it was first named from, `EventHomeQuery`), so a room's aggregates are
+    /// read through `reaction_aggregate_room`.
     static func replaceAggregates(
-        of target: EventNid, with rows: [ReactionAggregateValue], marking scopes: Set<DirtyScope>,
+        of target: EventNid, home: RoomNid, with rows: [ReactionAggregateValue], marking scopes: Set<DirtyScope>,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(RelationDeleteWrite.aggregates, target, effect: .changes([.relations: scopes]))
-        guard !rows.isEmpty else {
-            return
-        }
-        guard let home = try txn.query(EventHomeQuery.of, target).first else {
-            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "relations: an aggregated target has no home"))
-        }
         for row in rows {
             try txn.execute(
                 AggregateWrite.insert,
@@ -87,19 +81,18 @@ enum RelationsWrite {
         }
     }
 
-    /// Whether the stored aggregates of `target` differ from `rows`, or are stored under a room that is no
-    /// longer the target's home (its event was stored in another room after it was first named).
-    static func aggregatesDiffer(of target: EventNid, from rows: [ReactionAggregateValue], in txn: borrowing WriteTransaction)
-        throws(StoreFailure) -> Bool
-    {
+    /// Whether the stored aggregates of `target` differ from `rows`, or are stored under a room other than
+    /// `home`, the target's current home (its event was stored in another room after it was first named).
+    static func aggregatesDiffer(
+        of target: EventNid, home: RoomNid, from rows: [ReactionAggregateValue], in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> Bool {
         guard try txn.query(StoredAggregateQuery.ofTarget, target) == rows else {
             return true
         }
         guard !rows.isEmpty else {
             return false
         }
-        let homes = try txn.query(StoredAggregateHomeQuery.ofTarget, target)
-        return homes != [try txn.query(EventHomeQuery.of, target).first].compactMap(\.self)
+        return try txn.query(StoredAggregateHomeQuery.ofTarget, target) != [home]
     }
 
     /// Writes or replaces a thread summary.

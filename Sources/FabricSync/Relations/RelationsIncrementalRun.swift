@@ -160,20 +160,23 @@ struct RelationsIncrementalRun {
 
     /// Recomputes every reaction aggregate of `target`.
     private mutating func recomputeAggregates(of target: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let home = try EventHomeQuery.home(of: target, in: txn)
         let outgoing = try OutgoingContribution.read(txn.query(OutgoingRelationQuery.ofTarget, target.value), in: txn)
         let new = ReactionAggregateFormula.aggregates(
-            of: target, annotations: try txn.query(AnnotationInputQuery.ofTarget, target), outgoing: outgoing,
+            of: target, annotations: try txn.query(AnnotationInputQuery.ofTarget, Parameters(target, home)), outgoing: outgoing,
             ownUser: ownUser)
-        guard try RelationsWrite.aggregatesDiffer(of: target, from: new, in: txn) else {
+        guard try RelationsWrite.aggregatesDiffer(of: target, home: home, from: new, in: txn) else {
             return
         }
-        try RelationsWrite.replaceAggregates(of: target, with: new, marking: try scopes.event(target, in: txn), in: &txn)
+        try RelationsWrite.replaceAggregates(
+            of: target, home: home, with: new, marking: try scopes.event(target, in: txn), in: &txn)
     }
 
     /// Recomputes the summary of the thread of `root`.
     private mutating func recomputeSummary(of root: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         var replies: [ThreadReplyInput] = []
-        for reply in try txn.query(ThreadReplyInputQuery.ofRoot, root) {
+        let home = try EventHomeQuery.home(of: root, in: txn)
+        for reply in try txn.query(ThreadReplyInputQuery.ofRoot, Parameters(root, home)) {
             replies.append(ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: txn)))
         }
         let new = ThreadSummaryFormula.summary(

@@ -2047,6 +2047,18 @@ stored event.
 | `m.thread` | The target is not a state event; validity is not withdrawn when the root is unknown. |
 | any | Becomes `redacted` when the relating event is redacted. |
 
+Every relation also needs its relating event in the target's home (the room
+the target is stored in, else the room it was first named from); a row of
+another room is `invalid(crossRoom)`. So every aggregate of a target (edits
+8.3, reactions 8.4, thread summaries 8.5) reads only the rows stored under the
+target's home (`ReplacementInputQuery`, `AnnotationInputQuery`,
+`ThreadReplyInputQuery`, each bound to the home from `EventHomeQuery`): a row
+of another room that still says valid is stale until that room is repaired,
+and `apply`, the chunked rebuild and the whole-room rebuild, which groups the
+home's own rows, all ignore it
+(`applyIgnoresAStaleAnnotationRowOfAnotherRoom`,
+`chunkedRelationsRebuildIgnoresAStaleThreadReplyRowOfAnotherRoom`).
+
 ### 8.3 Edits and effective content
 
 `event_effective.edit_nid` = the valid replacement with the greatest
@@ -2068,7 +2080,13 @@ rows plus the user's outgoing reaction if any; `own_relating_nid` or
 it, 12.7); `first_order` keeps key order stable. Local and remote echoes never
 double-count because the outgoing contribution disappears in the transaction
 that stores the real reaction (relations mode 2, mode 3). Keys are grouped by NFC with variation selectors removed;
-the original key is kept for display and for redaction.
+the original key is kept for display and for redaction. Only the annotations
+stored under the target's home count (8.2), and the group's display key is the
+first of those, never a stale row's of another room. Each row records that
+home (`reaction_aggregate.room_nid`); when it is stale (the target's event was
+stored in another room after it was first named), `apply` and the chunked
+rebuild rewrite the rows under the current home even when the counts are equal
+(`applyMovesEqualAggregatesStoredUnderAStaleHome`).
 
 ### 8.5 Threads
 
@@ -2078,7 +2096,7 @@ the original key is kept for display and for redaction.
 | Thread order | `thread_item(root_nid, order_key, kind, event_nid, gap_id)` and `thread_gap(gap_id, root_nid, from_token, to_token, fill, attempts)`, a per-thread persisted order with the same `OrderKey`, merge algorithm (7.3) and gap model. |
 | Live appends | A reply in a sync batch is appended to its thread's end when the thread's `continuous_through` equals the room's last gap-free position (`thread_state(root_nid, continuous_through, room_gap_seq)` against `room_meta.live_gap_seq`); otherwise a thread gap is inserted first with `to = continuous_through` and `from` = the current batch's `next_batch`. |
 | Filling | `GET /rooms/{roomId}/relations/{root}/m.thread?dir=b&from=..&to=..` (sync tokens are valid `from`/`to` for `/relations`, relations.yaml), merged with the same algorithm. |
-| Existence | A thread exists when one reply is known; `thread_summary` is maintained without the root. A missing, undecryptable or invisible root renders as a placeholder that can be fetched by ID (C89). |
+| Existence | A thread exists when one reply is known (a valid reply row stored under the root's home, 8.2); `thread_summary` is maintained without the root. A missing, undecryptable or invisible root renders as a placeholder that can be fetched by ID (C89). |
 | Thread list | `GET /rooms/{roomId}/threads` results are stored as events (roots) and `thread_summary` rows; list order is `thread_summary.activity_commit` (latest reply's commit), never timestamps (relations mode 7). |
 | Main timeline | Rows in thread(root) are not shown in `main` windows; the root shows its summary. An undecryptable root affects only its own row. |
 
@@ -3216,7 +3234,7 @@ mechanism is backbone-wide and DC's part is named.
 | Work: payload versions across builds | 5.6, backbone 4.2. | `unknownIntentPayloadVersionIsNeitherRunNorWritten`, `IntentFixtureTests`, BB-A30 |
 | Storage: data jobs and the agent | 2.6, 5.5. | `notificationPathCorrectAtEveryMigrationChunk`, `agentRunsDataJobWithinFootprint` |
 | Storage: checkpoints stall the writer | 2.1, 16. | `truncateCheckpointDefersWhileOtherProcessReads` [two processes], `aCommitNeverCheckpointsTheLog`, `backgroundPassesKeepTheLogBoundedUnderSustainedWrites`, `durabilityPragmasMatchFileKind` (`wal_autocheckpoint=0` on every writer) |
-| Storage: whole-room rebuilds | 4.1, 6.9, 10.1. | `repairOfTwentyThousandMemberRoomStaysUnder50msPerTransaction` (bench), `auditMismatchRepairsInChunks`, `snapshotChunkProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted, not timed], `chunkedRelationsRebuildFromNothingEqualsWholeRoomRebuild`, `chunkedRelationsRebuildOfLargeRoomResumesInsidePhasesAndEqualsWholeRoomRebuild`, `chunkedSummaryRebuildOfDamagedNamesEqualsWholeRoomRebuild`, `chunkedRelationsRebuildWithAStrayReplacementRowEqualsWholeRoomRebuild`, `chunkedRelationsRebuildIgnoresAStaleReplacementRowOfAnotherRoom`, `applyIgnoresAStaleReplacementRowOfAnotherRoom`, `chunkedRelationsRebuildMovesEqualAggregatesStoredUnderAStaleHome`, `stateSnapshotThenTimelineLeavesTheAuditNoMismatch`, `stateBlockEventThenPaginatedPageEntersTheRelationsIndex`, `unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted], `memberNameReadsSeekTheirIndexes`, `relationsTailStatementsSeekTheirRoomIndexes`, `heroAndMemberCountReadsAreBoundedSeeks` |
+| Storage: whole-room rebuilds | 4.1, 6.9, 10.1. | `repairOfTwentyThousandMemberRoomStaysUnder50msPerTransaction` (bench), `auditMismatchRepairsInChunks`, `snapshotChunkProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted, not timed], `chunkedRelationsRebuildFromNothingEqualsWholeRoomRebuild`, `chunkedRelationsRebuildOfLargeRoomResumesInsidePhasesAndEqualsWholeRoomRebuild`, `chunkedSummaryRebuildOfDamagedNamesEqualsWholeRoomRebuild`, `chunkedRelationsRebuildWithAStrayReplacementRowEqualsWholeRoomRebuild`, `chunkedRelationsRebuildIgnoresAStaleReplacementRowOfAnotherRoom`, `applyIgnoresAStaleReplacementRowOfAnotherRoom`, `chunkedRelationsRebuildMovesEqualAggregatesStoredUnderAStaleHome`, `chunkedRelationsRebuildIgnoresAStaleAnnotationRowOfAnotherRoom`, `chunkedRelationsRebuildIgnoresAStaleThreadReplyRowOfAnotherRoom`, `applyIgnoresAStaleAnnotationRowOfAnotherRoom`, `applyIgnoresAStaleThreadReplyRowOfAnotherRoom`, `applyMovesEqualAggregatesStoredUnderAStaleHome`, `stateSnapshotThenTimelineLeavesTheAuditNoMismatch`, `stateBlockEventThenPaginatedPageEntersTheRelationsIndex`, `unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted], `memberNameReadsSeekTheirIndexes`, `relationsTailStatementsSeekTheirRoomIndexes`, `heroAndMemberCountReadsAreBoundedSeeks` |
 | Receipts: counts and notifications disagree | 11.3. | `countsAndLedgerShareReadPosition` (property) |
 | Storage: derived indexes not rebuildable | 4.1, 14.8. | `truncatedFtsAndDeletedSummariesRebuildInBackground` |
 | Storage: in-process divergence | One writer actor; immutable pages. | `concurrentReadersAndWritersEqualSerialReplay` (TSan) |

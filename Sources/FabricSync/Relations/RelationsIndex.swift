@@ -76,8 +76,11 @@ package struct RelationsIndex: Projection {
         for row in model.effective {
             try RelationsWrite.put(row, marking: marks, in: &txn)
         }
+        // Every computed aggregate's target has the room as its home: its annotations are valid rows of the
+        // room, which `RelationFormulas` marks `crossRoom` unless the target's home is the room, and its outgoing
+        // reactions are taken only for targets whose home is the room.
         for (target, rows) in Dictionary(grouping: model.aggregates, by: \.target).sorted(by: { $0.key < $1.key }) {
-            try RelationsWrite.replaceAggregates(of: target, with: rows, marking: marks, in: &txn)
+            try RelationsWrite.replaceAggregates(of: target, home: room, with: rows, marking: marks, in: &txn)
         }
         for row in model.summaries {
             try RelationsWrite.put(row, marking: marks, in: &txn)

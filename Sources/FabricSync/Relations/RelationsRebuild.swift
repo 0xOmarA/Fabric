@@ -155,16 +155,19 @@ struct RelationsRebuildRun {
             targets.insert(target)
         }
         for target in targets.sorted() {
+            let home = try EventHomeQuery.home(of: target, in: txn)
             let new = ReactionAggregateFormula.aggregates(
-                of: target, annotations: try txn.query(AnnotationInputQuery.ofTarget, target), outgoing: outgoing, ownUser: ownUser)
-            if try RelationsWrite.aggregatesDiffer(of: target, from: new, in: txn) {
-                try RelationsWrite.replaceAggregates(of: target, with: new, marking: marks, in: &txn)
+                of: target, annotations: try txn.query(AnnotationInputQuery.ofTarget, Parameters(target, home)), outgoing: outgoing,
+                ownUser: ownUser)
+            if try RelationsWrite.aggregatesDiffer(of: target, home: home, from: new, in: txn) {
+                try RelationsWrite.replaceAggregates(of: target, home: home, with: new, marking: marks, in: &txn)
             }
         }
         let roots = Set(try txn.query(RelationsRebuildQuery.threadRoots, room))
             .union(try txn.query(RoomStoredSummariesQuery.ofRoom, room).map(\.root))
         for root in roots.sorted() {
-            let replies = try txn.query(ThreadReplyInputQuery.ofRoot, root).map { reply throws(StoreFailure) in
+            let home = try EventHomeQuery.home(of: root, in: txn)
+            let replies = try txn.query(ThreadReplyInputQuery.ofRoot, Parameters(root, home)).map { reply throws(StoreFailure) in
                 ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: txn))
             }
             let new = ThreadSummaryFormula.summary(of: root, replies: replies, rootEvent: try formulas.event(root, in: txn), ownUser: ownUser)

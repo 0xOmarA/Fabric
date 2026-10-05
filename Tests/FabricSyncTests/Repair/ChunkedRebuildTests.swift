@@ -139,6 +139,71 @@ struct ChunkedRebuildTests {
         #expect(audit.mismatches == [])
     }
 
+    /// A valid annotation row stored under another room, naming a target of the room being rebuilt, is stale
+    /// until that other room is repaired (a valid annotation lies in its target's home); the whole-room rebuild
+    /// never counts it, since it groups only the room's own rows. The chunked rebuild of the target's room counts
+    /// only the real reaction and names the group by its key, and the audit of the room finds nothing.
+    @Test func chunkedRelationsRebuildIgnoresAStaleAnnotationRowOfAnotherRoom() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make()
+        let room = RoomID.make("staleAnnotationTarget")
+        let elsewhere = RoomID.make("staleAnnotationElsewhere")
+        try await fixture.store([.message("stale-annotation-target", "first", timestamp: 100)], in: room)
+        try await fixture.store(
+            [.reaction("stale-annotation", to: "stale-annotation-target", key: "👍\u{FE0F}", sender: RelationsFixture.carol)], in: elsewhere)
+        try await fixture.store(
+            [.reaction("stale-annotation-real", to: "stale-annotation-target", key: "👍", sender: RelationsFixture.bob)], in: room)
+        try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
+            try ChunkedRebuilds.revalidate(EventID.make("stale-annotation"), txn: &txn)
+        }
+        let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
+
+        // Act
+        let chunks = try await ChunkedRebuilds.run(index, room: room, writer: fixture.writer)
+        let reactions = try await fixture.read { snapshot throws(StoreFailure) in
+            try RelationsRead.reactions(on: EventID.make("stale-annotation-target"), in: snapshot)
+        }
+        let audit = try await fixture.audit([room])
+
+        // Assert
+        #expect(chunks == 3)
+        #expect(reactions == [ReactionGroup(key: "👍", groupKey: "👍", count: 1, own: .none)])
+        #expect(audit.mismatches == [])
+    }
+
+    /// A valid thread-reply row stored under another room, naming a root of the room being rebuilt, is stale
+    /// until that other room is repaired (a valid reply lies in its root's home); the whole-room rebuild never
+    /// counts it. The chunked rebuild of the root's room summarises only the real reply, and the audit of the
+    /// room finds nothing.
+    @Test func chunkedRelationsRebuildIgnoresAStaleThreadReplyRowOfAnotherRoom() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make()
+        let room = RoomID.make("staleReplyRoot")
+        let elsewhere = RoomID.make("staleReplyElsewhere")
+        try await fixture.store(
+            [.message("stale-reply-root", "topic", timestamp: 100), .threadReply("stale-reply-real", root: "stale-reply-root", "a", timestamp: 200)],
+            in: room)
+        try await fixture.store(
+            [.threadReply("stale-reply", root: "stale-reply-root", "b", sender: RelationsFixture.carol, timestamp: 300)], in: elsewhere)
+        try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
+            try ChunkedRebuilds.revalidate(EventID.make("stale-reply"), txn: &txn)
+        }
+        let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
+
+        // Act
+        let chunks = try await ChunkedRebuilds.run(index, room: room, writer: fixture.writer)
+        let summary = try await fixture.read { snapshot throws(StoreFailure) in
+            try RelationsRead.threadSummary(of: EventID.make("stale-reply-root"), in: snapshot)
+        }
+        let audit = try await fixture.audit([room])
+
+        // Assert
+        #expect(chunks == 3)
+        #expect(summary.replies == .exact(1))
+        #expect(summary.latest == EventID.make("stale-reply-real"))
+        #expect(audit.mismatches == [])
+    }
+
     /// A room of 763 stored events of four types (create, 751 member events, name, ten messages) is rebuilt in
     /// nine chunks: four batches of relation rows, four of effective content (each resuming after the last
     /// event's type and integer), and the tail; afterwards the audit finds the relations index equal to a
@@ -238,6 +303,15 @@ enum ChunkedRebuilds {
         try txn.execute(StrayRelationInsert.replacement, Parameters(stray.nid, rowRoomNid, target.nid, sender), effect: .bookkeeping)
     }
 
+    /// Marks the stored relation row of `relating` valid behind the relations index's back, as a row of another
+    /// room still says valid before that room's rows are recomputed.
+    static func revalidate(_ relating: EventId, txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .interned(let reference) = try txn.lookup(relating) else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "relating event \(relating) is not interned"))
+        }
+        try txn.execute(RelationRevalidate.row, reference.nid, effect: .bookkeeping)
+    }
+
     /// Rewrites the stored home of every aggregate of `target` to `room`, leaving its values as they are.
     static func moveAggregates(of target: EventId, to room: RoomId, txn: inout WriteTransaction) throws(StoreFailure) {
         let roomNid = try txn.intern(room)
@@ -311,6 +385,20 @@ private enum StrayRelationInsert: StoreStatement {
     var module: SchemaModuleID { .sync }
 }
 
+/// Marks one relation row valid behind the relations index's back.
+private enum RelationRevalidate: StoreStatement {
+    /// The update.
+    case row
+
+    /// The relating event.
+    typealias Bindings = EventNid
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE event_relation SET validity = 1, validity_reason = NULL WHERE relating_nid = ?" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
 /// Rewrites the home of a target's aggregates behind the relations index's back.
 private enum AggregateHomeMove: StoreStatement {
     /// The update.
@@ -326,7 +414,7 @@ private enum AggregateHomeMove: StoreStatement {
 }
 
 /// The rooms a target's aggregates are stored under, by event ID.
-private enum AggregateHomes: StoreQuery {
+enum AggregateHomes: StoreQuery {
     /// The rooms.
     case of
 

@@ -82,13 +82,17 @@ enum RelationDependentQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The valid annotations of one target with the commit that stored each (hot: per touched target).
+/// The valid annotations of one target with the commit that stored each (hot: per touched target), read only
+/// from the target's home (`EventHomeQuery`): a valid annotation always lies there (`RelationFormulas` marks one
+/// from another room `crossRoom`), so a row of another room that still says valid is stale until that room's
+/// rows are recomputed, and the whole-room rebuild (`RelationsRoomModel.computed`, which groups the home's own
+/// rows) never counts it either.
 enum AnnotationInputQuery: StoreQuery {
     /// The annotations.
     case ofTarget
 
-    /// The target.
-    typealias Bindings = EventNid
+    /// The target and its home.
+    typealias Bindings = Parameters<EventNid, RoomNid>
     /// One annotation.
     typealias Row = AnnotationInput
 
@@ -97,7 +101,7 @@ enum AnnotationInputQuery: StoreQuery {
         """
         SELECT r.relating_nid, r.sender_nid, r.key, r.key_norm, e.first_commit
         FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
-        WHERE r.target_nid = ? AND r.rel_type = 2 AND r.validity = 1
+        WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1 AND r.room_nid = ?2
         """
     }
 
@@ -135,13 +139,16 @@ enum ReplacementInputQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The valid replies of one thread root (hot).
+/// The valid replies of one thread root (hot), read only from the root's home (`EventHomeQuery`): a valid reply
+/// always lies there (`RelationFormulas` marks one from another room `crossRoom`), so a row of another room that
+/// still says valid is stale until that room's rows are recomputed, and the whole-room rebuild
+/// (`RelationsRoomModel.computed`, which groups the home's own rows) never counts it either.
 enum ThreadReplyInputQuery: StoreQuery {
     /// The replies.
     case ofRoot
 
-    /// The root.
-    typealias Bindings = EventNid
+    /// The root and its home.
+    typealias Bindings = Parameters<EventNid, RoomNid>
     /// One reply.
     typealias Row = ThreadReplyRow
 
@@ -150,7 +157,7 @@ enum ThreadReplyInputQuery: StoreQuery {
         """
         SELECT r.relating_nid, r.room_nid, r.sender_nid, e.first_commit
         FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
-        WHERE r.target_nid = ? AND r.rel_type = 3 AND r.validity = 1
+        WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
         """
     }
 

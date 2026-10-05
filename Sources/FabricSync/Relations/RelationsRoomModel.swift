@@ -295,8 +295,8 @@ enum AllOutgoingRelationsQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
 }
 
-/// The home room of an interned event: the room it is stored in, else the room it was first named from
-/// (ordinary).
+/// The home room of an interned event: the room it is stored in, else the room it was first named from (hot:
+/// `apply` reads it per touched reaction target and thread root; two primary-key probes).
 enum EventHomeQuery: StoreQuery {
     /// The home.
     case of
@@ -316,6 +316,23 @@ enum EventHomeQuery: StoreQuery {
 
     /// `sync`.
     var module: SchemaModuleID { .sync }
+    /// Runs per touched target and root.
+    var heat: StatementHeat { .hot }
+}
+
+extension EventHomeQuery {
+    /// The home of `event`, the one room whose relation rows may count for it (a valid annotation or reply lies
+    /// in its target's home, `RelationFormulas`), so `apply`, the chunked rebuild and the whole-room rebuild all
+    /// read a target's inputs from the same room. Every interned event has one (`event_ref.room_nid` is not
+    /// null), so a missing home is a broken store.
+    static func home<Store: RelationsReading & ~Copyable>(of event: EventNid, in store: borrowing Store)
+        throws(StoreFailure) -> RoomNid
+    {
+        guard let home = try store.query(EventHomeQuery.of, event).first else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "relations: a relation target has no home"))
+        }
+        return home
+    }
 }
 
 /// The stored summaries of one room's threads (ordinary).
