@@ -3,10 +3,12 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// Snapshots fetched outside the stream, state parts of oversized rooms and per-item isolation (DC 6.4 step
 /// 5a, 6.5, 6.6, 6.9).
+@Suite(.scratchDirectory)
 struct StateSnapshotTests {
     /// A snapshot whose request was issued before the stream wrote a key keeps the stream's value and does not
     /// delete stream keys it lacks; keys written before its request take its values (DC 6.5 "Stream wins").

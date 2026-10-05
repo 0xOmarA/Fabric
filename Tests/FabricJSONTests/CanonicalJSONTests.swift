@@ -1,4 +1,5 @@
 import FabricJSON
+import FabricTestScratch
 import Foundation
 import Testing
 
@@ -33,8 +34,7 @@ extension FabricJSONSuite {
                 let value = corpus.object(maxDepth: 4)
                 return corpus.text(of: value)
             }
-            let scratch = try Support.scratchDirectory()
-            defer { try? FileManager.default.removeItem(at: scratch) }
+            let scratch = try TestScratch.newFolder(named: "json")
             let input = scratch.appending(path: "corpus.b64")
             try Support.writeBase64Lines(texts, to: input)
 

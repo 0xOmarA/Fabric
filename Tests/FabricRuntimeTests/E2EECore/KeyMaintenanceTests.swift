@@ -3,10 +3,12 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// The count authority and confirmation rules of `KeyMaintenance` (EI 1.13).
+@Suite(.scratchDirectory)
 struct KeyMaintenanceTests {
     /// Counts decoded from a sync response's `device_one_time_keys_count`.
     private static func counts(_ signed: Int64) throws -> Knowledge<OneTimeKeyCounts> {

@@ -2,6 +2,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
@@ -9,7 +10,7 @@ import Testing
 /// `sync.repairRoom` against a scripted `/state` (DC 6.9): it never touches the timeline, refetches a missing
 /// snapshot, leaves no spill file, restores state and quarantine, and stops after two unsuccessful repairs. The
 /// scripted server is a weaker oracle; `RepairIntegrationTests` checks the restored state against tuwunel.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct RoomRepairTests {
     /// R3-INTEGRITY-02 (property): repairs run step by step with sync batches and `/context` islands committed
     /// between their steps; no repair step changes a timeline row, and the final order of every sequence equals

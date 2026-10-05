@@ -2,11 +2,13 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The maintained latest-event pointer's bound (DC 10.3, attack R1-P5). Weaker oracle: the expected latest
 /// items are the candidates the test placed, found by the rule itself.
+@Suite(.scratchDirectory)
 struct LatestEventScanTests {
     /// When the latest message is redacted and 300 reactions separate it from the previous message, the
     /// redacting commit reads at most 200 items and shows no latest item, and the `latestEventScan` job then

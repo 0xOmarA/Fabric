@@ -1,9 +1,11 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The quarantine tables of backbone 3.2 and 2.7.
+@Suite(.scratchDirectory)
 struct QuarantineTests {
     /// A room that faults on every batch keeps one `quarantine` row and at most one `quarantine_item` per key.
     @Test func quarantineRowsAreBoundedByKeys() async throws {

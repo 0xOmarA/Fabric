@@ -1,10 +1,12 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Synchronization
 import Testing
 
 /// The commit pipeline: dirty sets, stage order, savepoints and the projection registry (backbone 2.3, 2.7).
+@Suite(.scratchDirectory)
 struct ProjectionTests {
     /// A projection that marks an input consumed at an earlier stage would leave that stage's projection stale, so the
     /// commit pipeline throws `projectionOrder` naming the offender and the whole transaction rolls back, the body's

@@ -1,5 +1,6 @@
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// Property tests of `TimelineMerge.apply` over random interleavings (DC 20.4).
@@ -9,7 +10,7 @@ import Testing
 /// (no event twice, server order, no hidden hole, usable gap tokens), and every scenario ends by filling main
 /// to the room's start and comparing it with the server's history. The integration oracle (tuwunel's full
 /// `/messages` history) complements both.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct MergePropertyTests {
     /// 2,000 random scenarios of 50 operations, 10^5 operations in all (syncs with faulted `limited` flags,
     /// overlapping pages in both directions, `/context` islands, permalinks racing a sync), leave the store

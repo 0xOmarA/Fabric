@@ -4,11 +4,13 @@ import FabricCrypto
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// The decryption service's bookkeeping (EI 1.20 to 1.22): key requests, withheld notices, redaction and
 /// eviction, the sender check, the waiting lookup and the upgrade of pending sender evidence.
+@Suite(.scratchDirectory)
 struct DecryptionServiceTests {
     /// EI 1.22: undecryptable events of one session open one key request (and one `e2ee.requestKey` intent);
     /// when the key arrives the request is fulfilled and the waiting events decrypt in that transaction.

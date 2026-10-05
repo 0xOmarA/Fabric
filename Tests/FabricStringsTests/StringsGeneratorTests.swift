@@ -1,10 +1,13 @@
 import CryptoKit
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 import FabricStrings
 
 /// The checked-in generated file and `scripts/gen-strings.rb` (backbone G7, ES 1.8.13).
+@Suite(.scratchDirectory)
 struct StringsGeneratorTests {
     /// One strings file the generator must refuse, and the reason it must name.
     struct MalformedInput: Sendable, CustomTestStringConvertible {
@@ -111,8 +114,7 @@ struct StringsGeneratorTests {
     /// `--check` fails with a message when the output file is stale and leaves it untouched.
     @Test func checkModeFailsOnAStaleOutputWithoutWritingIt() throws {
         // Arrange
-        let directory = try StringsFixtures.scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try TestScratch.newFolder(named: "strings")
         let input = directory.appending(path: "en.strings")
         let output = directory.appending(path: "L10n.swift")
         try "/* One. */\n\"a\" = \"x\";\n".write(to: input, atomically: true, encoding: .utf8)
@@ -132,8 +134,7 @@ struct StringsGeneratorTests {
     @Test(arguments: malformed)
     func generatorRefusesMalformedStrings(input malformed: MalformedInput) throws {
         // Arrange
-        let directory = try StringsFixtures.scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try TestScratch.newFolder(named: "strings")
         let input = directory.appending(path: "en.strings")
         let output = directory.appending(path: "L10n.swift")
         try malformed.contents.write(to: input, atomically: true, encoding: .utf8)
@@ -152,8 +153,7 @@ struct StringsGeneratorTests {
     /// order even when the template reorders them, and special characters survive into the Swift literal.
     @Test func generatorEmitsOneTypedFunctionPerKeyWithItsArgumentKinds() throws {
         // Arrange
-        let directory = try StringsFixtures.scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try TestScratch.newFolder(named: "strings")
         let input = directory.appending(path: "en.strings")
         let output = directory.appending(path: "L10n.swift")
         let strings = """

@@ -1,4 +1,5 @@
 import FabricJSON
+import FabricTestScratch
 import Foundation
 import Testing
 
@@ -142,8 +143,7 @@ extension FabricJSONSuite {
         @Test func poisonedDocumentFailsOnlyOnGrammar() throws {
             // Arrange
             let documents = corpus()
-            let scratch = try Support.scratchDirectory()
-            defer { try? FileManager.default.removeItem(at: scratch) }
+            let scratch = try TestScratch.newFolder(named: "json")
             let corpusURL = scratch.appending(path: "corpus.b64")
             let answersURL = scratch.appending(path: "fabric.txt")
             try Support.writeBase64Lines(documents, to: corpusURL)

@@ -3,12 +3,14 @@ import FabricCore
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
 
 /// Receipt storage and resolution, other users' receipt traffic and the own-marker intent (DC 11.1, 11.5;
 /// C43, R1-P5, BB 4.2).
+@Suite(.scratchDirectory)
 struct ReceiptTests {
     /// The room every test uses.
     static let room = try! RoomId("!receipts:example.org")

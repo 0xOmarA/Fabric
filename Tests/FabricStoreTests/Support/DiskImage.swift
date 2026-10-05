@@ -1,3 +1,4 @@
+import FabricTestScratch
 import Foundation
 
 /// A small APFS disk image mounted for a test, so a store can run out of space for real (DC 20.3).
@@ -9,7 +10,7 @@ struct DiskImage {
 
     /// Creates and mounts a blank image of `megabytes`.
     static func mount(megabytes: Int) throws -> DiskImage {
-        let folder = try TemporaryFolder.make()
+        let folder = try TestScratch.newFolder(named: "store")
         let image = folder.appending(path: "volume.dmg")
         let mountPoint = folder.appending(path: "mnt")
         try FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: true)

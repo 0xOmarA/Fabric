@@ -37,14 +37,6 @@ enum StringsFixtures {
     /// The system Ruby that runs the generator.
     static let ruby = URL(filePath: "/usr/bin/ruby")
 
-    /// A new empty folder under the temporary directory; the caller removes it.
-    static func scratchDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appending(
-            path: "fabric-strings-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     /// Arguments that fill every placeholder of `key`'s base template: user text for text slots and a
     /// number for integer slots, in position order.
     static func sampleArguments(for key: L10nKey) -> [L10nArgument] {

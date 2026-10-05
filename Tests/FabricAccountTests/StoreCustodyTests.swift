@@ -2,13 +2,15 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Synchronization
 import Testing
 
 /// The custody check (EI 1.7): Keychain first, store second, the watermark comparison with its one repeat, and
 /// the rule that unavailability and absence never write or delete anything (C6, C13, C29, C56, C99).
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct StoreCustodyTests {
     /// For every class of unavailable keychain, and for a dialog nobody answers, the check reports
     /// `waitingForKey` with that reason, the account's key slot and its credential read report the same
@@ -428,7 +430,7 @@ struct ScriptState {
 enum DirectoryCopy {
     /// Copies `directory` aside and returns the copy.
     static func take(_ directory: URL) throws -> URL {
-        let copy = try TemporaryFolder.make().appending(path: "backup", directoryHint: .isDirectory)
+        let copy = try TestScratch.newFolder(named: "account").appending(path: "backup", directoryHint: .isDirectory)
         try FileManager.default.copyItem(at: directory, to: copy)
         return copy
     }

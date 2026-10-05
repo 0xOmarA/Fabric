@@ -2,10 +2,12 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricJSON
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The pending-logout item (EI 1.6, 1.11) and the wipe's file deletions.
+@Suite(.scratchDirectory)
 struct PendingLogoutItemTests {
     /// A legacy and an OAuth session survive the item: written by `savingServerLogout`, read back equal by
     /// `serverLogout`, in the documented layout (version 1, the homeserver, the API and the tokens), and gone after

@@ -3,12 +3,14 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// DC 6.9 `rebuild` "chunked under 50 ms": the chunked rebuilds of the relations index and the summary write
 /// exactly the rows of their whole-room rebuild. Every chunk runs with a spent budget, so it stops at its
 /// first batch boundary, and its cursor passes through JSON between transactions as the repair's payload does.
 /// Weaker oracle: the reference is Fabric's own whole-room rebuild and audit digest.
+@Suite(.scratchDirectory)
 struct ChunkedRebuildTests {
     /// After the random relation-heavy commits of the incremental suite, every output row of the relations index
     /// is deleted; rebuilding each room in chunks restores the digests of a whole-room rebuild, and the audit

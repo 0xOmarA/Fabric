@@ -2,10 +2,12 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// Poll folds over reference relations (DC 8.10, MSC3381). The expected tally is MSC3381's rules applied
 /// by hand to the scenario.
+@Suite(.scratchDirectory)
 struct PollFoldTests {
     /// Each voter's latest response counts in either spelling, a redacted response stops counting, a
     /// response without a valid answer is spoiled, an end event from anyone but the poll's sender is

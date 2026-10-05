@@ -2,11 +2,12 @@ import FabricCore
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// Scripted cases of `TimelineMerge.apply` (DC 7.3), each a regression test of a failure mode or a worked case
 /// of the design, checked against the scripted server's order.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct TimelineMergeTests {
     /// C45: sync [D,E,F]; an empty sync with a new `prev_batch`; `/messages` from the gap returns [A..F]; the
     /// stored order is A..F, every event once, A, B and C are the only new placements, and the gap stays older

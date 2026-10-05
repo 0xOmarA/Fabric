@@ -4,6 +4,8 @@ import FabricE2EE
 import FabricSQLite
 import FabricStore
 import FabricSync
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -14,7 +16,7 @@ import Testing
 /// whose catalog records `account` at this build's version is held to the objects `AccountModule.creation`
 /// makes, and every object of the fixture must be explained by some module of this build: a table added to,
 /// changed in or dropped from the module's DDL under an unchanged version shows up as drift.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct AccountFixtureSchemaTests {
     /// `account-v1.sqlite` and `e2ee-v1.sqlite` (and any later fixture recording `account` at this build's
     /// version) hold exactly the `account` objects the module creates, read through temporary copies so the
@@ -72,7 +74,7 @@ enum AccountFixtures {
 
     /// A copy of `url` in a fresh temporary folder.
     private static func copy(_ url: URL) throws -> URL {
-        let copy = try TemporaryFolder.make().appending(path: url.lastPathComponent)
+        let copy = try TestScratch.newFolder(named: "crypto").appending(path: url.lastPathComponent)
         try FileManager.default.copyItem(at: url, to: copy)
         return copy
     }
@@ -102,7 +104,7 @@ enum ModuleObjects {
     /// A new account store of `modules` behind `core`, as its database file.
     private static func freshStore(_ modules: [any SchemaModule.Type]) throws -> URL {
         let store = StoreLocation(
-            root: FabricPaths(root: try TemporaryFolder.make()), account: try AccountKey("abcdefabcdefabcdefabcdefabcdefab"))
+            root: FabricPaths(root: try TestScratch.newFolder(named: "crypto")), account: try AccountKey("abcdefabcdefabcdefabcdefabcdefab"))
         _ = try AccountStoreFile.create(store, modules: try SchemaModuleSet.accountStore(modules), creator: .app)
         return store.paths.store
     }

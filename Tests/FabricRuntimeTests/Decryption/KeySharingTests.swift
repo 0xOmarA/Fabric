@@ -4,12 +4,14 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// Key requests and their answers (EI 1.22): requests go only to own devices cross-signed by the current
 /// self-signing key and only after the key had 10 s to arrive by itself; incoming requests of own devices are
 /// answered with a forward, a withheld notice or nothing.
+@Suite(.scratchDirectory)
 struct KeySharingTests {
     /// The request waits in observation while pending, then asks exactly the own devices cross-signed by the
     /// current self-signing key (never this device, never an unsigned own device) and becomes `sent`.

@@ -1,16 +1,19 @@
 import FabricCore
 import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Account store creation and lifecycle (backbone 2.6, 3.8; DC 22, row 22.5).
+@Suite(.scratchDirectory)
 struct LifecycleTests {
     /// A new account store is built under its `.creating` name and renamed into place at generation 0 and commit 0,
     /// awaiting its first sync, with a 16-byte store ID, no `.creating` leftover and `accounts/` excluded from backup
     /// (backbone 2.6, 3.1).
     @Test func newStoreIsRenamedIntoPlaceAwaitingItsFirstSync() async throws {
         // Arrange
-        let root = try TemporaryFolder.make()
+        let root = try TestScratch.newFolder(named: "store")
 
         // Act
         let fixture = try StoreFixture(rootURL: root)
@@ -43,7 +46,7 @@ struct LifecycleTests {
     /// A `.creating` file left by an interrupted creation is removed and the store is created afresh.
     @Test func leftoverOfAnInterruptedCreationIsReplaced() throws {
         // Arrange
-        let root = try TemporaryFolder.make()
+        let root = try TestScratch.newFolder(named: "store")
         let paths = FabricPaths(root: root).account(try AccountKey("0123456789abcdef0123456789abcdef"))
         try FileManager.default.createDirectory(at: paths.directory, withIntermediateDirectories: true)
         try Data("half a store".utf8).write(to: paths.creatingStore)

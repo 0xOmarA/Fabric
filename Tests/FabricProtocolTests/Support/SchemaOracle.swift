@@ -1,4 +1,5 @@
 import FabricJSON
+import FabricTestScratch
 import Foundation
 
 /// One event to put in front of the specification's JSON schema.
@@ -67,8 +68,7 @@ struct SchemaVerdict: Sendable {
 enum SchemaOracle {
     /// The verdict of every case, in order.
     static func verdicts(for cases: [SchemaCase]) throws -> [SchemaVerdict] {
-        let scratch = try Support.scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        let scratch = try TestScratch.newFolder(named: "protocol")
         let input = scratch.appending(path: "cases.json")
         let document: JSONValue = .array(
             cases.map { ["schema": .string($0.schema), "event": $0.event] as JSONValue })

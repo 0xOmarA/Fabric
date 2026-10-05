@@ -3,6 +3,7 @@ import FabricE2EE
 import FabricSQLite
 import FabricStore
 import FabricSync
+import FabricTestScratch
 import Foundation
 
 /// Holds every checked-in fixture's schema to the DDL this build's modules create (DC 2.6, backbone 3.8), so a
@@ -45,7 +46,7 @@ enum FixtureSchema {
     /// build's versions.
     private static func check(_ url: URL, against modules: ModuleSchemas) throws -> FixtureSchemaCheck {
         let owner = try FixtureCase(fileName: url.lastPathComponent)
-        let copy = try TemporaryFolder.make().appending(path: url.lastPathComponent)
+        let copy = try TestScratch.newFolder(named: "sync").appending(path: url.lastPathComponent)
         try FileManager.default.copyItem(at: url, to: copy)
         let catalog = try SchemaObjects.catalog(copy)
         let judged = catalog.compactMap { entry in modules.schema(of: entry.key, at: entry.value) }
@@ -158,14 +159,14 @@ struct ModuleSchemas {
 
     /// A new account store of `modules` (after `core`), returned as its database file.
     private static func freshAccountStore(_ modules: [any SchemaModule.Type]) throws -> URL {
-        try SchemaFixture(rootURL: try TemporaryFolder.make(), modules: try SchemaModuleSet.accountStore(modules))
+        try SchemaFixture(rootURL: try TestScratch.newFolder(named: "sync"), modules: try SchemaModuleSet.accountStore(modules))
             .store.paths.store
     }
 
     /// A new inbox file, returned as its database file.
     private static func freshInbox() async throws -> URL {
         let target = try SchemaFixture(
-            rootURL: try TemporaryFolder.make(), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
+            rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.directory, withIntermediateDirectories: true)
         _ = try await InboxWriter.open(target.store.paths, profile: .host, sealing: target.keys, modules: .inbox)
         return target.store.paths.inbox

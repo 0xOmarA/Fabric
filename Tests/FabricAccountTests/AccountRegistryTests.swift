@@ -3,11 +3,14 @@ import FabricAccount
 import FabricCore
 import FabricSQLite
 import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// `registry.sqlite` (EI 1.8, backbone 3.1, 3.8): the transition table per writer, compare-and-set, and the
 /// additive decoding of stages a newer build wrote.
+@Suite(.scratchDirectory)
 struct AccountRegistryTests {
     /// Walking one account through its whole life, the agent is refused every transition EI 1.8 reserves for
     /// the app (creating the row, finishing creation, re-authentication, the continuity-check retirement and the
@@ -16,7 +19,7 @@ struct AccountRegistryTests {
     /// final removal) apply and post `accountsChanged`.
     @Test func registryRejectsAgentOnlyForbiddenTransitions() async throws {
         // Arrange
-        let paths = FabricPaths(root: try TemporaryFolder.make())
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let signals = RecordingSignals()
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         let agent = try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: signals)
@@ -67,7 +70,7 @@ struct AccountRegistryTests {
     /// returns the row's current state for the caller to re-decide (EI 1.8).
     @Test func staleSequenceLosesTheRaceAndWritesNothing() async throws {
         // Arrange
-        let paths = FabricPaths(root: try TemporaryFolder.make())
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
         let key = try AccountKey("ffeeddccbbaa99887766554433221100")
         let created = try await app.create(
@@ -95,7 +98,7 @@ struct AccountRegistryTests {
     /// 3.8: "not loadable by this build").
     @Test func stageWrittenByANewerBuildReadsAsUnknown() async throws {
         // Arrange
-        let paths = FabricPaths(root: try TemporaryFolder.make())
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
         let newer = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         let newerReason = try AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
@@ -123,7 +126,7 @@ struct AccountRegistryTests {
     /// same case after a round trip through the registry file.
     @Test func everyStageRoundTripsThroughTheRegistry() async throws {
         // Arrange
-        let paths = FabricPaths(root: try TemporaryFolder.make())
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let stages: [AccountStage] = [
             .creating(.creatingKey), .creating(.creatingStore), .active, .softLoggedOut(.serverRequested),
             .softLoggedOut(.refreshTokenExpired), .retired(.copiedFromAnotherMac), .retired(.rolledBack(.keychainAhead)),

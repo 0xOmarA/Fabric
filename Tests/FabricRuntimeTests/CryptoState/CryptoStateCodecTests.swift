@@ -3,12 +3,14 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The sealed crypto-state codec (EI 1.5, C7, EI 2.3 multi-process 12): every sealed crypto value carries
 /// its own codec version, and a row whose version this build does not know is `corruptRow` for that row
 /// alone, never a default and never absent.
+@Suite(.scratchDirectory)
 struct CryptoStateCodecTests {
     /// A session row rewritten with codec version 2 (unknown to this build) reads as
     /// `corruptRow(.sealedFormat)` from a reader snapshot and from the owner's write transaction, while its

@@ -1,9 +1,12 @@
 import FabricCore
 import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Corruption policies per file kind (backbone 2.4, 5.2, 5.4; BB-A29 unit variant).
+@Suite(.scratchDirectory)
 struct CorruptionTests {
     /// The bytes flipped in every damaged file: the start of the first page's b-tree, right after the
     /// 100-byte header, which holds the schema table, so every first statement sees the damage.
@@ -63,7 +66,7 @@ struct CorruptionTests {
     /// `.corrupt-1`: an earlier copy is never overwritten (backbone 5.2).
     @Test func secondDamageOfARecreatedFileTakesTheNextAsideName() async throws {
         // Arrange
-        let root = try TemporaryFolder.make()
+        let root = try TestScratch.newFolder(named: "store")
         let url = root.appending(path: "agent.sqlite")
         let notes = try SchemaModuleSet([NoteModule.self])
         try await Self.seedNote(url, kind: .agentStatus, modules: notes)

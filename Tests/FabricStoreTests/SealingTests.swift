@@ -1,9 +1,11 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The sealed-column codec (DC 2.3, 2.4; C29).
+@Suite(.scratchDirectory)
 struct SealingTests {
     /// A sealed value copied byte for byte into another row fails authentication there, because the row key is part of
     /// the authenticated data (DC 2.3), while it still opens in the row it was sealed for; a swapped blob can never be

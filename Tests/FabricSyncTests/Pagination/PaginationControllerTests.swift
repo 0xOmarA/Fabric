@@ -3,12 +3,13 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// The pagination controller against a scripted homeserver (DC 7.4): targets, budget, single flight, the
 /// progress rule, failures and stale pages. The scripted server is a weaker oracle (written by Fabric's
 /// authors); `PaginationIntegrationTests` checks the same rules against tuwunel.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct PaginationControllerTests {
     /// A visible gap is paged backward until enough rows were added: one page of 50 satisfies a target of 30,
     /// places events 41 to 90 right before the batch, and leaves the gap older than them with the page's `end`.

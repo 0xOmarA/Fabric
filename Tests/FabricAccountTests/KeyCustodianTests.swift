@@ -1,11 +1,13 @@
 @testable import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The Keychain gateway (EI 1.6): deadlines, one outstanding read per item, the OSStatus table, and items that
 /// another process overwrote (K2, K5; C6).
+@Suite(.scratchDirectory)
 struct KeyCustodianTests {
     /// A read blocked on an access dialog (K2) answers `interactionRequired` at the launch deadline instead of
     /// hanging; a second caller joins the same outstanding call instead of stacking another; when the dialog is

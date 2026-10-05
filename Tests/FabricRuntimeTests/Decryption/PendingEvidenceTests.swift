@@ -4,13 +4,14 @@ import FabricCrypto
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// The bound of `PendingEvidence` never leaves a session pending for good (EI 1.16 step 4, E4): notes are read by
 /// owner, so the notes of a user whose list never arrives cannot fill another user's application, and a note
 /// that keeps missing sinks behind newer ones of the same owner.
-@Suite(.serialized) struct PendingEvidenceTests {
+@Suite(.serialized, .scratchDirectory) struct PendingEvidenceTests {
     /// The per-user bound of the sinking test, small so it needs few sessions.
     static let bound = 16
 

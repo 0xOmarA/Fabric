@@ -7,22 +7,19 @@ import Testing
 struct SasTests {
     /// The generated table is exactly what the generator renders from the spec's `sas-emoji.json`, its
     /// stamp is that file's digest, and the compiled entries carry the JSON's numbers, emoji, names and
-    /// non-null translations. On a difference the regenerated file is written to a scratch folder named in
-    /// the failure.
+    /// non-null translations.
     @Test func sasEmojiTableMatchesTheSpecDefinition() throws {
         // Arrange
         let data = try Data(contentsOf: try SasEmojiGenerator.definitionURL())
         let checkedIn = CryptoTestSupport.repositoryRoot.appending(path: "Sources/FabricCrypto/SAS/SasEmojiTable.generated.swift")
-        let regenerated = try CryptoTestSupport.scratchDirectory().appending(path: "SasEmojiTable.generated.swift")
 
         // Act
         let rendered = try SasEmojiGenerator.render(data)
-        try rendered.write(to: regenerated, atomically: true, encoding: .utf8)
         let current = try String(contentsOf: checkedIn, encoding: .utf8)
         let expected = try SasEmojiGenerator.entries(from: data)
 
         // Assert
-        #expect(current == rendered, "regenerated file: \(regenerated.path(percentEncoded: false))")
+        #expect(current == rendered, "SasEmojiTable.generated.swift differs from what SasEmojiGenerator renders")
         #expect(SasEmojiTable.sourceDigest == SasEmojiGenerator.digest(data))
         #expect(SasEmojiTable.entries.map(\.number) == Array(0..<64))
         #expect(SasEmojiTable.entries.map(\.number) == expected.map(\.number))

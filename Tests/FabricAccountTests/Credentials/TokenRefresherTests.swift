@@ -2,11 +2,13 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Testing
 
 /// The owner's `TokenRefresher` over a real account store and a scripted coordinator (EI 1.10; C57, C58,
 /// attacks R1-B11, R1-P12). Weaker oracle: the server answers are scripted from the specification and tuwunel's
 /// documented behaviour; the integration suite checks the same sequences against tuwunel itself.
+@Suite(.scratchDirectory)
 struct TokenRefresherTests {
     /// Five rejections of one generation arriving while the refresh is on the wire join it: one request, one
     /// commit of generation 1 with both new tokens, the new schedule and `refresh_state` idle.

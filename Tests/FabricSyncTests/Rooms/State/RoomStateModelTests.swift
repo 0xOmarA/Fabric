@@ -3,6 +3,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// The room state model of DC 6.6 and 9.4 (PLAN W2.6 acceptance): only snapshots replace, deltas never
@@ -11,6 +12,7 @@ import Testing
 ///
 /// Weaker oracle: these tests check the store against the rules of the spec and DC written into each test;
 /// `RoomStateInteropTests` checks the same state map against tuwunel's `GET /state` (DC 20.2).
+@Suite(.scratchDirectory)
 struct RoomStateModelTests {
     /// With `state_after`, the timeline's state events never touch the state map; a complete snapshot
     /// replaces the non-member keys it did not carry and leaves member keys alone (DC 6.6, D3, C85).

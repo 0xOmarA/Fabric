@@ -1,13 +1,14 @@
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The spill file under damage (DC 6.9, R3-INTEGRITY-06): `applyState` reads it one batch at a time, so damage
 /// part-way through a chunk is found only when a batch reaches it. The scripted `/state` is a weaker oracle for
 /// the server; the reading rules are Fabric's.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct RepairSpillTests {
     /// A spill file cut part-way through its records: the first `applyState` applies the whole records before the
     /// cut and continues, the next one finds the cut at its first batch, writes nothing and asks for the snapshot

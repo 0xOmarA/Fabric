@@ -2,14 +2,15 @@ import Foundation
 import Testing
 
 import FabricSQLite
+import FabricTestScratch
+import FabricTestScratchTesting
 
 /// The SQLite boundary: connection switches, typed binding and result-code classification (DC 2.1 to 2.3).
+@Suite(.scratchDirectory)
 struct ConnectionTests {
-    /// A fresh database file in its own temporary folder.
+    /// A fresh database file in its own folder of the test's scratch scope.
     private static func temporaryDatabasePath() throws -> String {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-sqlite-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.appending(path: "probe.sqlite").path(percentEncoded: false)
+        try TestScratch.newFolder(named: "sqlite").appending(path: "probe.sqlite").path(percentEncoded: false)
     }
 
     /// With `SQLITE_DBCONFIG_DQS_DML` off (DC 2.1), a double-quoted word that names no column is an error instead of

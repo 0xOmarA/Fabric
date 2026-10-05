@@ -3,11 +3,13 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The `CryptoState/` repositories' behaviour beyond the watermark (EI 1.5, 1.13, 1.19, 1.21): key-ID
 /// counters, the pre-key lifecycle, retirement, inbound copy replacement and the stored private keys.
+@Suite(.scratchDirectory)
 struct CryptoRepositoryTests {
     /// Key IDs are drawn from a counter that never repeats; the boot-session jump moves it to the next
     /// multiple of 2^32, and IDs are the 11-character Base64 of the counter's eight big-endian bytes (V7).

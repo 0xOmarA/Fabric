@@ -4,10 +4,12 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// `CryptoIngest`'s membership step and channel-repair limits (EI 1.14, 1.15, S5, S10).
+@Suite(.scratchDirectory)
 struct CryptoIngestTests {
     /// Members joining an encrypted or not-yet-known room are tracked and queried; members of a room known to
     /// be unencrypted are not; a re-applied part tracks nobody new (EI 1.14 "oversized rooms").

@@ -3,11 +3,13 @@ import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The logout journal of EI 1.11 with the wipe lease, the notification removal and the coordinator as doubles:
 /// the order of the wipe's sub-steps, the steps that wait, and what a reinstall resumes.
+@Suite(.scratchDirectory)
 struct RegistryJournalTests {
     /// The wipe takes the lease the provider hands out (PN's `acquireForWipe`), removes the notifications while
     /// holding it and before the account directory leaves its place, and releases it afterwards; it never opens

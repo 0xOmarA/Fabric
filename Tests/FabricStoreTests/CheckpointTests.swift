@@ -1,10 +1,12 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The checkpoint policy (backbone 5.2; DC 2.1, 16; attack R1-IC-13; C27): commits never checkpoint, a
 /// background checkpointer runs `PASSIVE` passes on its own connection, and compaction truncates.
+@Suite(.scratchDirectory)
 struct CheckpointTests {
     /// R1-IC-13 with a reader in another OS process: while it holds a snapshot, a `TRUNCATE` checkpoint on the
     /// separate connection returns `deferred` at once instead of waiting; once the reader is done the next

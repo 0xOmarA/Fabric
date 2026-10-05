@@ -2,12 +2,14 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The room list built by the summary and list-order projections (DC 10.1, 10.4, 10.5). Weaker oracle: the
 /// expected rows follow the design's rules; the server-side counterpart of these scenarios is W6.1's sync
 /// tests.
+@Suite(.scratchDirectory)
 struct RoomListTests {
     /// C88 unit variant: rooms with a custom join rule, a member event whose state key is not a user ID, a
     /// name event without content, no create event, and a room whose stored name event is damaged all keep

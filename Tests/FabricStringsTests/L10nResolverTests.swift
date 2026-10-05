@@ -1,10 +1,13 @@
 import FabricCore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 import FabricStrings
 
 /// Choosing between a translation and the base string (ES 1.8.13, C104, I18N-05).
+@Suite(.scratchDirectory)
 struct L10nResolverTests {
     /// A resolver with no translations, so every string renders from its base.
     private let base = L10nResolver(translations: [:])
@@ -86,8 +89,7 @@ struct L10nResolverTests {
     /// does gives its translations.
     @Test func missingLocaleFallsBackToBase() throws {
         // Arrange
-        let directory = try StringsFixtures.scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try TestScratch.newFolder(named: "strings")
         let german = StringsFixtures.stringsFileText(["previewImage": "Foto"])
         let bundle = try StringsFixtures.bundle(in: directory, tables: ["de": german])
 
@@ -103,8 +105,7 @@ struct L10nResolverTests {
     /// A strings file that cannot be parsed never reaches the user as a missing string.
     @Test func unreadableTableInABundleFallsBackToBase() throws {
         // Arrange
-        let directory = try StringsFixtures.scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try TestScratch.newFolder(named: "strings")
         let bundle = try StringsFixtures.bundle(in: directory, tables: ["de": "\"previewImage\" = \"unterminated"])
 
         // Act
@@ -117,8 +118,7 @@ struct L10nResolverTests {
     /// A strings file holding something other than a table of text fails with the matching error.
     @Test func tableThatIsNotAStringDictionaryIsRefused() throws {
         // Arrange
-        let directory = try StringsFixtures.scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try TestScratch.newFolder(named: "strings")
         let url = directory.appending(path: "Localizable.strings")
         try "{ \"previewImage\" = (\"a\", \"b\"); }".write(to: url, atomically: true, encoding: .utf8)
 
@@ -132,8 +132,7 @@ struct L10nResolverTests {
     /// A missing file fails as unreadable rather than yielding an empty table.
     @Test func missingTableFileIsReportedAsUnreadable() throws {
         // Arrange
-        let url = try StringsFixtures.scratchDirectory().appending(path: "absent.strings")
-        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let url = try TestScratch.newFolder(named: "strings").appending(path: "absent.strings")
 
         // Act
         let read = { try L10nTable.contents(of: url) }

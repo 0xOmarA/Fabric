@@ -2,13 +2,14 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The space graph projection (DC 9.6) driven through real state ingest. Weaker oracle: the expected
 /// closures and orders are the spec's rules worked by hand; the federation counterpart of this behaviour is
 /// the integration test `grandchildThroughUnjoinedSubspaceAppears`.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(1)), .scratchDirectory)
 struct SpaceGraphTests {
     /// Two joined spaces that list each other as children (A child of B, B child of A) plus a room under A:
     /// joining both commits, each closure holds the other space and the room at the depths a visited-set walk
@@ -81,6 +82,7 @@ struct SpaceGraphTests {
 }
 
 /// Canonical parents (DC 9.6, element-meta#306): checked against the parent's power levels.
+@Suite(.scratchDirectory)
 struct SpaceParentTests {
     /// A room joined before its space claims the space as canonical parent twice, once from a user the space
     /// lets add children and once from one it does not: when the space is joined, only the first room shows

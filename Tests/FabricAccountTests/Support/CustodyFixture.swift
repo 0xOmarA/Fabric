@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestScratch
 import Foundation
 import Synchronization
 
@@ -37,7 +38,7 @@ struct CustodyFixture {
     /// A bound store at watermark 0 and its item at watermark 0, on the host the double names, with Keychain
     /// deadlines measured on `time`.
     static func make(time: TimeSource = .system) async throws -> CustodyFixture {
-        let paths = FabricPaths(root: try TemporaryFolder.make())
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = StoreLocation(root: paths, account: account)
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, AccountModule.self])
@@ -320,12 +321,3 @@ enum CryptoOracle {
     }
 }
 
-/// Fresh temporary folders.
-enum TemporaryFolder {
-    /// A new, empty folder.
-    static func make() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-account-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
-    }
-}

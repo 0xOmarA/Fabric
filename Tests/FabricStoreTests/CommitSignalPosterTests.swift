@@ -1,10 +1,12 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Synchronization
 import Testing
 
 /// The owner's coalesced `storeCommitted` signal (backbone 2.5).
+@Suite(.scratchDirectory)
 struct CommitSignalPosterTests {
     /// Commits within one window post a single `storeCommitted` signal, and only once the window ends, so a burst never
     /// floods the other process (backbone 2.5).

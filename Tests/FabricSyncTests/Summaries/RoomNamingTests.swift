@@ -1,12 +1,14 @@
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// DC 10.2's display-name rules through the real summary projection (unit variant of the integration test
 /// that cross-checks tuwunel's names). Weaker oracle: expected names follow the spec's algorithm ("Calculating
 /// the display name for a room" and for a user) worked by hand.
+@Suite(.scratchDirectory)
 struct RoomNamingTests {
     /// Each fixture room gets the name DC 10.2's first applicable rule gives: the trimmed name, the alias when
     /// the name is blank, heroes by user ID with disambiguated names and the count of further members, the

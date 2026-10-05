@@ -2,6 +2,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// The incremental relations index equals a rebuild from primary data (DC 4.1, 20.4, C89).
@@ -9,6 +10,7 @@ import Testing
 /// Weaker oracle: the rebuild is Fabric's own (`RelationsIndex.rebuild` and its digest). It is combined
 /// with the hand-computed expectations of the other suites in this folder and with tuwunel in
 /// `RelationsInteropTests`.
+@Suite(.scratchDirectory)
 struct IncrementalRelationsTests {
     /// Random interleavings of messages, edits (valid and invalid, encrypted and later decrypted),
     /// reactions with and without variation selectors, thread replies, references, relations to events that

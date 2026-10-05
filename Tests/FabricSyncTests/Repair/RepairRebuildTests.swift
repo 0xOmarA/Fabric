@@ -2,6 +2,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Synchronization
 import Testing
 
@@ -9,7 +10,7 @@ import Testing
 /// chunk per transaction, resumed at the cursor its last chunk returned (persisted in the payload, which the
 /// driver round-trips through JSON as the intent engine does), and restarted from `.start` when the room's epoch
 /// moved; any other projection is rebuilt in one transaction.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct RepairRebuildTests {
     /// A chunked projection that needs three chunks is rebuilt in three transactions, each resuming at the
     /// cursor of the one before; a whole-room projection after it is rebuilt once, in one more transaction.

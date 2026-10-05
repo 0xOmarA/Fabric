@@ -1,9 +1,11 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Durability per file kind (backbone 2.4, F3, F4; DC 2.1).
+@Suite(.scratchDirectory)
 struct DurabilityTests {
     /// Store probe, a weaker oracle: it reads back what each writer connection is configured to do, which no
     /// counterpart can observe on a commit. `checkpoint_fullfsync=1` and `wal_autocheckpoint=0` (commits never

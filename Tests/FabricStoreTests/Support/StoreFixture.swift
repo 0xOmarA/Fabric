@@ -1,6 +1,7 @@
 import CryptoKit
 import FabricCore
 import FabricStore
+import FabricTestScratch
 import Foundation
 import Synchronization
 
@@ -33,7 +34,7 @@ struct StoreFixture {
 
     /// A fixture in a fresh temporary folder.
     static func fresh(modules: [any SchemaModule.Type] = [ProbeModule.self]) throws -> StoreFixture {
-        try StoreFixture(rootURL: TemporaryFolder.make(), modules: modules)
+        try StoreFixture(rootURL: TestScratch.newFolder(named: "store"), modules: modules)
     }
 
     /// The acquirer of this build.
@@ -133,16 +134,6 @@ private enum KeyState: Sendable {
     case available(SealingKey)
     /// The key is unavailable.
     case unavailable(Unavailability)
-}
-
-/// Temporary folders for tests.
-enum TemporaryFolder {
-    /// A new, empty folder.
-    static func make() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-store-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
-    }
 }
 
 /// Byte-level views of files, for "byte-identical" assertions and damage injection.

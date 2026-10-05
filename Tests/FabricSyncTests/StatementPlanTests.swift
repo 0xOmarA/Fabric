@@ -1,5 +1,7 @@
 import FabricSQLite
 import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -10,6 +12,7 @@ import Testing
 /// The scratch store is built from the creation DDL the sources themselves declare, so a module added by a
 /// later package joins it without editing this suite, and a statement that refers to a table or column its
 /// module does not create fails here.
+@Suite(.scratchDirectory)
 struct StatementPlanTests {
     /// Every statement of every target prepares with double-quoted literals off and defensive mode on; a
     /// double-quoted literal and a write to the schema table are refused on the same connection, so the
@@ -18,7 +21,7 @@ struct StatementPlanTests {
         // Arrange
         let sources = try SourceStatements.scan(root: Repository.root)
         let probe = try StatementPlanProbe(
-            at: try TemporaryFolder.make().appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }
 
         // Act
@@ -52,7 +55,7 @@ struct StatementPlanTests {
         let sources = try SourceStatements.scan(root: Repository.root)
         let largeTables = try LargeTables.read()
         let probe = try StatementPlanProbe(
-            at: try TemporaryFolder.make().appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }
         let hot = sources.statements.filter { $0.heat == .hot }
 
@@ -77,7 +80,7 @@ struct StatementPlanTests {
         // Arrange
         let sources = try SourceStatements.scan(root: Repository.root)
         let probe = try StatementPlanProbe(
-            at: try TemporaryFolder.make().appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }
         let names = sources.statements.filter { $0.file.hasSuffix("Summaries/MemberDisplayStatements.swift") }
         let changed = names.filter { $0.sql.contains("FROM room_state") }

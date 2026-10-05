@@ -21,14 +21,6 @@ enum CryptoTestSupport {
         return found.deletingLastPathComponent()
     }
 
-    /// A new empty scratch folder under the temporary directory.
-    static func scratchDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appending(path: "fabric-crypto-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     /// Failures of the helpers.
     enum SupportError: Error {
         /// No `.tools/matrix-spec` exists at or above this path.

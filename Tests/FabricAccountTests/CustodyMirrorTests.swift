@@ -1,12 +1,13 @@
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Synchronization
 import Testing
 
 /// The owner's lease-scoped Keychain mirror of the custody watermark (EI 1.7, DC 12.2, attack R3-INTEGRITY-11).
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct CustodyMirrorTests {
     /// While the keychain refuses the mirror write, an outbound remote step that awaits `ensure(atLeast:)` is
     /// held in a readiness wait: its request is not issued, `state` and `stateChanges()` show

@@ -1,9 +1,12 @@
 import FabricCore
 @testable import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Ownership: the kernel lock, the fencing generation and the lease (backbone 3.2; BB-A1, C27).
+@Suite(.scratchDirectory)
 struct OwnershipTests {
     /// BB-A1 with two OS processes on one store: the stale process's transaction rolls back with `fenced`
     /// and no row from it exists. The second process reaches the store through a replaced lock file (F2),
@@ -101,7 +104,7 @@ struct OwnershipTests {
     /// `heldBy` until the child execs or exits (backbone 3.2, F1).
     @Test func releasedLockIsFreeWhileAChildProcessStillSharesItsOpenFile() throws {
         // Arrange
-        let url = try TemporaryFolder.make().appending(path: "owner.lock")
+        let url = try TestScratch.newFolder(named: "store").appending(path: "owner.lock")
         let handle = try #require(LockFile.lock(url, wait: .immediate).lockedHandle)
         let descriptor = LockDescriptor(handle)
         let sharer = try OpenFileSharer.start(sharing: handle)
