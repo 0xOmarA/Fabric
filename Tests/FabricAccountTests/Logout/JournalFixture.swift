@@ -69,15 +69,16 @@ struct JournalFixture {
     }
 
     /// A journal of this fixture's parts, as a process of `writer`'s role builds it.
-    func journal(registry other: AccountRegistry? = nil, logouts otherLogouts: PendingServerLogouts? = nil, sender otherSender: ScriptedSender? = nil)
-        -> RegistryJournalRunner
-    {
+    func journal(
+        registry other: AccountRegistry? = nil, logouts otherLogouts: PendingServerLogouts? = nil, sender otherSender: ScriptedSender? = nil,
+        signals otherSignals: (any ProcessSignals)? = nil
+    ) -> RegistryJournalRunner {
         let planner = StoreServerLogoutPlanner(custody: custody.custody, custodian: custody.custodian, paths: custody.paths, profile: .host)
         return RegistryJournalRunner(
             parts: JournalParts(
                 registry: other ?? registry, logouts: otherLogouts ?? logouts, custodian: custody.custodian, planner: planner,
                 leases: leases, notifications: RecordingNotifications(events: events, leases: leases, directory: directory),
-                sender: otherSender ?? sender, signals: signals, paths: custody.paths, time: clock.timeSource, jitter: .none))
+                sender: otherSender ?? sender, signals: otherSignals ?? signals, paths: custody.paths, time: clock.timeSource, jitter: .none))
     }
 
     /// The account's registry stage.
@@ -210,6 +211,40 @@ struct RecordingNotifications: NotificationWiping {
     func removeDelivered(account: AccountKey) async {
         let present = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
         events.record(.notificationsRemoved(leases.holding, present ? .present : .gone))
+    }
+}
+
+/// The signals of another process delivered to the journal, and the journal's own posts observable as they
+/// happen.
+final class RelaySignals: ProcessSignals {
+    /// The other process's signals.
+    private let delivered: AsyncStream<FabricStore.ProcessSignal>
+    /// Feeds `delivered`.
+    private let deliver: AsyncStream<FabricStore.ProcessSignal>.Continuation
+    /// This process's posts.
+    let posts: AsyncStream<FabricStore.ProcessSignal>
+    /// Feeds `posts`.
+    private let post: AsyncStream<FabricStore.ProcessSignal>.Continuation
+
+    /// No signals yet.
+    init() {
+        (delivered, deliver) = AsyncStream.makeStream(of: FabricStore.ProcessSignal.self)
+        (posts, post) = AsyncStream.makeStream(of: FabricStore.ProcessSignal.self)
+    }
+
+    /// Delivers `signal` as another process posting it.
+    func announce(_ signal: FabricStore.ProcessSignal) {
+        deliver.yield(signal)
+    }
+
+    /// Records this process's post.
+    func post(_ signal: FabricStore.ProcessSignal) {
+        post.yield(signal)
+    }
+
+    /// The other process's signals (one subscriber).
+    func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
+        delivered
     }
 }
 

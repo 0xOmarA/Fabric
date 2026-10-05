@@ -134,7 +134,9 @@ struct RegistryJournalTests {
         let journal = fixture.journal(sender: sender)
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
         async let progress = journal.resume(fixture.account)
-        await fixture.clock.waitForSleepers(atLeast: 1)
+        while fixture.clock.sleeperCount < 1 {
+            await Task.yield()
+        }
         let owedWhileWaiting = try await fixture.logouts.lookup(fixture.account)
 
         // Act
@@ -195,5 +197,34 @@ struct RegistryJournalTests {
         #expect(fixture.sender.requests(.logout).map(\.scope) == [
             .provisional(ProvisionalCredential(homeserver: try HomeserverURL(validating: "https://example.org"), token: AccessToken("token-refreshed-late")))
         ])
+    }
+
+    /// The journal's run loop resumes a journal another process entered once that process announces the registry
+    /// change: the app confirms the logout in its own process, the running journal (here as in the agent) drives
+    /// every step to the end.
+    @Test(.timeLimit(.minutes(1)))
+    func runLoopResumesAJournalAnotherProcessAnnounces() async throws {
+        // Arrange
+        let fixture = try await JournalFixture.make()
+        let relay = RelaySignals()
+        let journal = fixture.journal(signals: relay)
+        let app = fixture.journal()
+
+        // Act
+        let gone = await withTaskGroup(of: Void.self) { group -> Bool in
+            group.addTask { await journal.run() }
+            _ = try? await app.beginLogout(fixture.account, consent: fixture.consent)
+            relay.announce(.accountsChanged)
+            for await _ in relay.posts where (try? await fixture.registry.account(fixture.account)) == .confirmedAbsent {
+                group.cancelAll()
+                return true
+            }
+            return false
+        }
+
+        // Assert
+        #expect(gone)
+        #expect(fixture.sender.requests(.logout).count == 1)
+        #expect(!FileManager.default.fileExists(atPath: fixture.directory.path(percentEncoded: false)))
     }
 }
