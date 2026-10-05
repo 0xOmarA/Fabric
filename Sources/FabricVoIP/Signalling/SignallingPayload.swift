@@ -53,7 +53,10 @@ extension SignallingPayload where Value == SessionDescription {
             guard !candidate.value.candidate.isEmpty else {
                 return true
             }
-            return !lines.insert(candidate: candidate.value)
+            switch lines.insert(candidate: candidate.value) {
+            case .placed: return false
+            case .sectionNotFound: return true
+            }
         }
         let description = SessionDescription(type: value.type, sdp: lines.text, extensions: value.extensions)
         return EmbeddedDescription(description: SignallingPayload(description), unplaced: unplaced)
@@ -217,8 +220,8 @@ private struct SessionDescriptionLines {
     private var lines: [Substring]
     /// The terminator the description uses (`\r\n` as RFC 8866 requires, or `\n`).
     private let terminator: String
-    /// Whether the text ended with a terminator.
-    private let endsWithTerminator: Bool
+    /// Whether the text ended with a terminator, so `text` gives it back the same way.
+    private let trailingTerminator: TrailingTerminator
 
     /// Splits `sdp` into lines.
     ///
@@ -226,11 +229,13 @@ private struct SessionDescriptionLines {
     /// rather than on `\n` alone.
     init(_ sdp: String) {
         terminator = sdp.contains("\r\n") ? "\r\n" : "\n"
-        endsWithTerminator = sdp.last.map(Self.isTerminator) ?? false
-        lines = sdp.split(omittingEmptySubsequences: false, whereSeparator: Self.isTerminator)
-        if endsWithTerminator, lines.last?.isEmpty == true {
-            lines.removeLast()
-        }
+        trailingTerminator = sdp.last.map(Self.isTerminator) == true ? .present : .absent
+        let split = sdp.split(omittingEmptySubsequences: false, whereSeparator: Self.isTerminator)
+        lines =
+            switch trailingTerminator {
+            case .present: Array(split.dropLast())
+            case .absent: split
+            }
     }
 
     /// Whether `character` ends a line: `\n`, or `\r\n`, which Swift reads as one character.
@@ -240,7 +245,11 @@ private struct SessionDescriptionLines {
 
     /// The text with the original terminators.
     var text: String {
-        lines.joined(separator: terminator) + (endsWithTerminator ? terminator : "")
+        let joined = lines.joined(separator: terminator)
+        return switch trailingTerminator {
+        case .present: joined + terminator
+        case .absent: joined
+        }
     }
 
     /// Whether a video section sends video.
@@ -257,8 +266,9 @@ private struct SessionDescriptionLines {
         }
     }
 
-    /// Inserts `candidate` at the end of its media section; returns whether its section was found.
-    mutating func insert(candidate: IceCandidate) -> Bool {
+    /// Inserts `candidate` at the end of its media section, or reports that its section was not found so
+    /// the caller sends it in the first candidate batch instead.
+    mutating func insert(candidate: IceCandidate) -> CandidatePlacement {
         let sections = sections
         let byIndex = candidate.sdpMLineIndex.flatMap { index in
             index >= 0 && index < sections.count ? sections[Int(index)] : nil
@@ -267,11 +277,11 @@ private struct SessionDescriptionLines {
             sections.first { section in lines[section.start..<section.end].contains { $0 == "a=mid:\(mid)" } }
         }
         guard let section = byIndex ?? byMid else {
-            return false
+            return .sectionNotFound
         }
         let line = candidate.candidate.hasPrefix("a=") ? candidate.candidate : "a=\(candidate.candidate)"
         lines.insert(Substring(line), at: section.end)
-        return true
+        return .placed
     }
 
     /// The media sections, as half-open line ranges starting at their `m=` line.
@@ -292,6 +302,22 @@ private struct SessionDescriptionLines {
             }
         }
     }
+}
+
+/// Whether an SDP's text ended with a line terminator, kept so an edited description ends the same way.
+private enum TrailingTerminator {
+    /// The last character was `\n` or `\r\n`.
+    case present
+    /// The text ended mid-line, or was empty.
+    case absent
+}
+
+/// Where `SessionDescriptionLines.insert(candidate:)` put a candidate.
+private enum CandidatePlacement {
+    /// Written as an `a=candidate` line at the end of its media section.
+    case placed
+    /// Neither its `sdpMLineIndex` nor its `sdpMid` names a section of the description.
+    case sectionNotFound
 }
 
 /// A half-open range of SDP lines.
