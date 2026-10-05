@@ -23,12 +23,14 @@ package enum DeviceQueryApplication {
         _ result: DeviceKeysQueryResult, to batch: [PendingQuery], validation: ListValidation, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> DeviceQuerySummary {
         var summary = DeviceQuerySummary()
+        var answered: [UserNid: UserId] = [:]
         for query in batch {
             guard !result.failedServers.contains(query.user.server.rawValue) else {
                 try TrackedUserStore.recordFailure(query, in: &txn)
                 summary.failed += 1
                 continue
             }
+            answered[query.nid] = query.user
             let listed = result.devices[query.user] ?? [:]
             for (id, decoded) in listed.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
                 summary.add(try store(decoded, id: id, owner: query, in: &txn))
@@ -44,6 +46,7 @@ package enum DeviceQueryApplication {
             case .stillDirty: summary.stillDirty += 1
             }
         }
+        summary.upgradedEvidence = try PendingEvidence.listsArrived(for: answered, in: &txn)
         Log.crypto.info(
             "device query applied: \(summary.fresh, privacy: .public) fresh, \(summary.stillDirty, privacy: .public) still dirty, \(summary.failed, privacy: .public) failing, \(summary.refused, privacy: .public) devices refused, \(summary.conflicts, privacy: .public) key changes refused"
         )
@@ -86,6 +89,8 @@ package struct DeviceQuerySummary: Sendable, Equatable {
     package var refused = 0
     /// Known devices listed with other keys.
     package var conflicts = 0
+    /// Sessions whose pending sender evidence the listed devices resolved (EI 1.16 step 4).
+    package var upgradedEvidence = 0
 
     /// An empty summary.
     package init() {}

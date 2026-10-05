@@ -9,7 +9,9 @@ internal import os
 extension CryptoIngest {
     /// Applies `events` strictly in server order; the crash point `e2ee.afterToDevice(k)` is reached before
     /// event `k`. Malformed events are skipped (DC keeps them inert), Olm messages are de-duplicated,
-    /// decrypted, checked and routed by inner type, and plaintext events are routed by type.
+    /// decrypted, checked and routed by inner type, and plaintext events are routed by type. After the last
+    /// event, the waiting events of every session the batch delivered decrypt within the transaction's 200-event
+    /// budget, notify candidates first; the rest are marked for `e2ee.redecrypt` (EI 1.20).
     package func applyToDevice(
         _ events: [Decoded<ToDeviceEvent>], context: IngestContext, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> ToDeviceSummary {
@@ -20,17 +22,19 @@ extension CryptoIngest {
             return summary
         }
         let own = try OwnDeviceKeys(device: device, account: account)
+        var waiting = WaitingSessions()
         for (index, event) in events.enumerated() {
             try CrashSite.reach(CrashPoint("e2ee.afterToDevice", index: index))
             switch event {
             case .valid(let event, _):
-                try apply(event, own: own, account: account, context: context, summary: &summary, in: &txn)
+                try apply(event, own: own, account: account, context: context, summary: &summary, waiting: &waiting, in: &txn)
             case .unrecognized, .malformed:
                 summary.discarded += 1
             }
         }
+        summary.lateKeys = try decryption.decryptWaiting(waiting, in: &txn)
         Log.crypto.notice(
-            "to-device batch: \(summary.decrypted, privacy: .public) decrypted, \(summary.duplicates, privacy: .public) duplicates, \(summary.undecryptable, privacy: .public) undecryptable, \(summary.discarded, privacy: .public) discarded, \(summary.plaintext, privacy: .public) plaintext, \(summary.roomKeys, privacy: .public) room keys"
+            "to-device batch: \(summary.decrypted, privacy: .public) decrypted, \(summary.duplicates, privacy: .public) duplicates, \(summary.undecryptable, privacy: .public) undecryptable, \(summary.discarded, privacy: .public) discarded, \(summary.plaintext, privacy: .public) plaintext, \(summary.roomKeys, privacy: .public) room keys, \(summary.forwardedKeys, privacy: .public) forwarded keys, \(summary.withheldNotices, privacy: .public) withheld notices"
         )
         return summary
     }
@@ -38,7 +42,7 @@ extension CryptoIngest {
     /// Applies one well-formed event.
     private func apply(
         _ event: ToDeviceEvent, own: OwnDeviceKeys, account: StoredOlmAccount, context: IngestContext,
-        summary: inout ToDeviceSummary, in txn: inout WriteTransaction
+        summary: inout ToDeviceSummary, waiting: inout WaitingSessions, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         guard event.type.rawValue == OlmEnvelope.encryptedType else {
             try applyPlaintext(event, summary: &summary, in: &txn)
@@ -74,14 +78,15 @@ extension CryptoIngest {
             if case .oneTime = inbound.consumed {
                 try keys.preKeyConsumed(in: &txn)
             }
-            try applyDecrypted(inbound, from: event.sender, sessionKey: senderKey, own: own, summary: &summary, in: &txn)
+            try applyDecrypted(
+                inbound, from: event.sender, sessionKey: senderKey, own: own, summary: &summary, waiting: &waiting, in: &txn)
         }
     }
 
     /// Checks a decrypted payload, resolves its sender and routes it by inner type.
     private func applyDecrypted(
         _ inbound: OlmInbound, from sender: UserId, sessionKey: Curve25519PublicKey, own: OwnDeviceKeys,
-        summary: inout ToDeviceSummary, in txn: inout WriteTransaction
+        summary: inout ToDeviceSummary, waiting: inout WaitingSessions, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         guard case .success(let payload) = OlmPlaintextReader.payload(of: inbound.plaintext) else {
             summary.discarded += 1
@@ -104,11 +109,24 @@ extension CryptoIngest {
         Log.crypto.debug("to-device \(payload.type, privacy: .public) decrypted")
         switch payload.type {
         case "m.room_key":
-            switch try RoomKeyImport.importDirect(payload.content, from: sender, evidence: resolution.evidence, in: &txn) {
+            switch try RoomKeyImport.importDirect(
+                payload.content, from: sender, evidence: resolution.evidence, decryption: decryption, waiting: &waiting, in: &txn)
+            {
             case .stored, .improved: summary.roomKeys += 1
             case .unchanged: break
             case .refused: summary.discarded += 1
             }
+        case "m.forwarded_room_key":
+            switch try ForwardedKeyImport.accept(
+                payload.content, from: sender, channel: resolution.evidence, own: device, decryption: decryption, waiting: &waiting,
+                in: &txn)
+            {
+            case .merged(.stored), .merged(.improved), .merged(.authenticated): summary.forwardedKeys += 1
+            case .merged(.unchanged): break
+            case .merged(.rejected), .refused: summary.discarded += 1
+            }
+        case "m.room_key.withheld":
+            summary.count(try WithheldNotices.apply(payload.content, in: &txn))
         case RepairChannelKind.dummyType:
             break
         default:
@@ -159,6 +177,12 @@ extension CryptoIngest {
             case (.request, .none), (.unknown, _):
                 summary.discarded += 1
             }
+        case "m.room_key.withheld":
+            guard let content = try? event.content.view.value() else {
+                summary.discarded += 1
+                return
+            }
+            summary.count(try WithheldNotices.apply(content, in: &txn))
         case "m.room_key", "m.forwarded_room_key", "m.secret.send", "m.room_key_bundle", RepairChannelKind.dummyType:
             Log.crypto.notice("to-device \(event.type.rawValue, privacy: .public) arrived unencrypted; ignored")
             summary.discarded += 1

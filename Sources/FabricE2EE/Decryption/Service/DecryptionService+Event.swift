@@ -1,0 +1,164 @@
+internal import FabricCore
+internal import FabricCrypto
+internal import FabricProtocol
+internal import FabricStore
+internal import os
+
+/// Decryption of one event inside the writer's transaction (EI 1.20), shared by every path: the batch's step 5,
+/// late keys and the re-decryption job.
+extension DecryptionService {
+    /// Decrypts `event` of `room` and records the outcome: a decrypted row, or an undecryptable row with its
+    /// reason (and a key request where one helps). An event already decrypted is left as it is: a re-delivered
+    /// or re-paginated event is never decrypted twice (C74).
+    func decrypt(_ event: EncryptedEventRef, in room: RoomId, prepared: PreDecryption?, txn: inout WriteTransaction)
+        throws(StoreFailure) -> EventDecryptionOutcome
+    {
+        guard case .absent = try DecryptedEventStore.presence(of: event.nid, in: txn) else {
+            return .alreadyDecrypted
+        }
+        let target = DecryptionTarget(
+            event: event, room: room, roomNid: try txn.intern(room), sender: try txn.intern(event.sender))
+        switch event.session {
+        case .unsupported(let algorithm):
+            return try record(.unsupportedAlgorithm(algorithm), session: nil, for: target, in: &txn)
+        case .missing:
+            return try record(.invalid(.missingSessionId), session: nil, for: target, in: &txn)
+        case .named(let session, let ciphertext):
+            guard let message = try? MegolmMessage(base64: ciphertext.ciphertext) else {
+                return try record(.invalid(.malformedCiphertext), session: session, for: target, in: &txn)
+            }
+            guard let id = CryptoSessionID(session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: txn)
+            else {
+                return try undecryptable(session: session, ciphertext: ciphertext, held: .absent, for: target, in: &txn)
+            }
+            let outcome: PreDecryptedOutcome =
+                switch (prepared?.observation, prepared?.outcome) {
+                case (.found(let version), .some(.decrypted(let result))) where version == stored.rowVersion: .decrypted(result)
+                case (.found(let version), .some(.failed(let failure))) where version == stored.rowVersion: .failed(failure)
+                default: attempt(message, with: stored.state)
+                }
+            switch outcome {
+            case .decrypted(let decryption):
+                return try accept(decryption, session: session, stored: stored, for: target, in: &txn)
+            case .failed(.unknownMessageIndex(let first)):
+                return try undecryptable(session: session, ciphertext: ciphertext, held: .ratchetedPast(first), for: target, in: &txn)
+            case .failed(.badSignature):
+                return try record(.invalid(.badSignature), session: session, for: target, in: &txn)
+            case .failed(.badMac):
+                return try record(.invalid(.badMac), session: session, for: target, in: &txn)
+            case .failed(.badCiphertext), .failed(.cipher):
+                return try record(.invalid(.badCiphertext), session: session, for: target, in: &txn)
+            case .failed(.malformedMessage), .failed(.malformedSessionKey), .failed(.keyGeneration), .failed(.signingFailed),
+                .notAttempted:
+                return try record(.invalid(.malformedCiphertext), session: session, for: target, in: &txn)
+            }
+        }
+    }
+
+    /// Validates a decrypted payload, checks the sender and the replay guard, and stores it.
+    private func accept(
+        _ decryption: MegolmDecryption, session: FabricCore.MegolmSessionId, stored: StoredInboundSession, for target: DecryptionTarget,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> EventDecryptionOutcome {
+        let payload: DecryptedPayload
+        switch MegolmPlaintextReader.payload(of: decryption.plaintext, container: target.room) {
+        case .success(let valid): payload = valid
+        case .failure(let invalidity): return try record(.invalid(invalidity), session: session, for: target, in: &txn)
+        }
+        let binding: SenderBinding
+        switch try SenderVerdict.binding(of: stored.sender, eventSender: target.sender, in: txn) {
+        case .success(let bound): binding = bound
+        case .failure(let invalidity): return try record(.invalid(invalidity), session: session, for: target, in: &txn)
+        }
+        guard case .claimed = try ReplayGuard.claim(session: stored.nid, index: decryption.index, by: target.event.id, in: &txn)
+        else {
+            Log.crypto.error(
+                "megolm index \(decryption.index.value, privacy: .public) reused by another event of session \(session.rawValue, privacy: .private(mask: .hash))"
+            )
+            return try record(.duplicateIndex, session: session, for: target, in: &txn)
+        }
+        let sender = RecordedSender(evidence: try SenderVerdict.evidence(of: stored.sender, in: txn), binding: binding)
+        try DecryptedEventStore.record(
+            NewDecryptedEvent(
+                event: target.event.nid, room: target.roomNid, session: session, index: decryption.index, payload: payload,
+                sender: sender),
+            scope: target.scope, in: &txn)
+        try UndecryptableStore.delete(target.event.nid, effect: .changes([.decryption: [target.scope]]), in: &txn)
+        if case .pendingDevice = sender.evidence {
+            try PendingEvidence.note(session, in: &txn)
+        }
+        Log.crypto.debug("event decrypted with session \(session.rawValue, privacy: .private(mask: .hash))")
+        return .decrypted
+    }
+
+    /// Classifies an event whose session copy is absent or starts too late, records the reason, and requests the
+    /// key where a request can help (EI 1.22).
+    private func undecryptable(
+        session: FabricCore.MegolmSessionId, ciphertext: MegolmCiphertext, held: HeldSession, for target: DecryptionTarget,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> EventDecryptionOutcome {
+        let facts = try UTDFactsReader.facts(
+            for: target.event, room: target.room, session: session, ciphertext: ciphertext, held: held, sources: sources,
+            in: txn)
+        let reason = UTDClassifier.classify(facts)
+        switch (reason, facts.backup) {
+        case (.keyNotYetReceived, .noUsableBackup), (.sentBeforeThisDevice, .noUsableBackup),
+            (.ratchetedPastIndex, .noUsableBackup):
+            try requests.ensure(session, room: target.room, roomNid: target.roomNid, in: &txn)
+        case (_, .noUsableBackup), (_, .fetchPending), (_, .copyUnusable):
+            break
+        }
+        return try record(reason, session: session, for: target, in: &txn)
+    }
+
+    /// Records `reason` for the target.
+    private func record(
+        _ reason: UndecryptableReason, session: FabricCore.MegolmSessionId?, for target: DecryptionTarget, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> EventDecryptionOutcome {
+        try UndecryptableStore.record(
+            NewUndecryptable(
+                event: target.event.nid, room: target.roomNid, session: session, sender: target.sender, reason: reason,
+                priority: try priority(of: target, in: txn)),
+            scope: target.scope, in: &txn)
+        Log.crypto.debug("event undecryptable: \(String(describing: reason), privacy: .public)")
+        return .undecryptable(reason)
+    }
+
+    /// The re-decryption priority of the target: its room is shown, it would notify, or neither.
+    private func priority(of target: DecryptionTarget, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> RedecryptPriority
+    {
+        if case .app(let app) = txn.context.attention, case .showing(let timeline) = app.timeline, timeline.room == target.room {
+            return .focused
+        }
+        guard case .known(.candidate) = try sources.relevance.relevance(of: target.event, in: target.room, txn: txn) else {
+            return .background
+        }
+        return .notifyCandidate
+    }
+}
+
+/// What decrypting one event did.
+enum EventDecryptionOutcome: Sendable, Equatable {
+    /// Decrypted and stored.
+    case decrypted
+    /// A decryption row already existed.
+    case alreadyDecrypted
+    /// Recorded as undecryptable for this reason.
+    case undecryptable(UndecryptableReason)
+}
+
+/// One event being decrypted, with its interned room and sender.
+private struct DecryptionTarget {
+    /// The event.
+    let event: EncryptedEventRef
+    /// Its container room.
+    let room: RoomId
+    /// The room's integer.
+    let roomNid: RoomNid
+    /// The sender's integer.
+    let sender: UserNid
+
+    /// The change scope of the event's rows.
+    var scope: DirtyScope { .event(room, event.id) }
+}

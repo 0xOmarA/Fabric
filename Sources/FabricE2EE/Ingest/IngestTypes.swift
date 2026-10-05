@@ -58,11 +58,26 @@ package struct ToDeviceSummary: Sendable, Equatable {
     package var plaintext = 0
     /// Room keys stored or improved.
     package var roomKeys = 0
+    /// Forwarded keys accepted that stored, improved or authenticated a session.
+    package var forwardedKeys = 0
+    /// Withheld notices recorded.
+    package var withheldNotices = 0
     /// Events whose type nothing here handles.
     package var ignored = 0
+    /// The waiting events of the delivered sessions decrypted inline or deferred (EI 1.20).
+    package var lateKeys = LateKeySummary()
 
     /// An empty summary.
     package init() {}
+
+    /// Counts one withheld notice.
+    mutating func count(_ outcome: WithheldOutcome) {
+        switch outcome {
+        case .recorded: withheldNotices += 1
+        case .noSession: ignored += 1
+        case .malformed: discarded += 1
+        }
+    }
 }
 
 /// The membership changes of one room (or one state part of an oversized room) that matter to EI (EI 1.14,

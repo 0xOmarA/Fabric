@@ -1,0 +1,54 @@
+internal import FabricCore
+internal import FabricCrypto
+internal import FabricJSON
+internal import FabricProtocol
+internal import FabricStore
+internal import os
+
+/// Applies an `m.room_key.withheld` notice (EI 1.16 routing table, 1.20): records it and re-classifies the
+/// session's waiting events without decrypting.
+///
+/// The notice is kept per (session, sending device), a keyed upsert so a re-delivered notice changes nothing.
+/// Events of the session still waiting for its key become `withheld(code)`; events whose held copy starts too
+/// late keep `ratchetedPastIndex`, which the classifier ranks first. A notice that names no session (`m.no_olm`
+/// about the Olm channel) changes no event.
+///
+/// ```swift
+/// let outcome = try WithheldNotices.apply(content, in: &txn)
+/// ```
+enum WithheldNotices {
+    /// Records the notice in `content` and re-classifies its session's waiting events.
+    static func apply(_ content: JSONValue, in txn: inout WriteTransaction) throws(StoreFailure) -> WithheldOutcome {
+        guard let document = try? JSONDocument.parse(content.encoded()), let notice = try? RoomKeyWithheldContent(json: document.root),
+            let sender = try? Curve25519PublicKey(base64: notice.senderKey)
+        else {
+            return .malformed
+        }
+        guard let session = notice.sessionId else {
+            return .noSession
+        }
+        try WithheldNoticeStore.record(notice.code, session: session, sender: sender, in: &txn)
+        let waiting = try UndecryptableStore.awaitingKey(for: session, in: txn)
+        for row in waiting {
+            guard case .interned(let room) = try txn.identifier(of: row.room), case .interned(let event) = try txn.identifier(of: row.event)
+            else {
+                continue
+            }
+            try UndecryptableStore.reclassify(row.event, as: .withheld(notice.code), scope: .event(room, event), in: &txn)
+        }
+        Log.crypto.info(
+            "withheld notice \(notice.code.wireValue, privacy: .public) recorded; \(waiting.count, privacy: .public) waiting events re-classified"
+        )
+        return .recorded(reclassified: waiting.count)
+    }
+}
+
+/// What one withheld notice did.
+enum WithheldOutcome: Sendable, Equatable {
+    /// Recorded; this many waiting events were re-classified.
+    case recorded(reclassified: Int)
+    /// The notice names no session.
+    case noSession
+    /// The content does not decode.
+    case malformed
+}

@@ -54,7 +54,7 @@ struct CoreDevice: Sendable {
         let device = CoreDevice(
             own: own, writer: try FencedWriter(store: location, lease: lease, registry: .empty, sealing: keys, feed: feed),
             readers: try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys), feed: feed,
-            kinds: kinds, creator: creator, ingest: CryptoIngest(device: own, creator: creator))
+            kinds: kinds, creator: creator, ingest: CryptoIngest(device: own, creator: creator, sources: .detached))
         try await device.write { txn throws(StoreFailure) in try txn.execute(CoreBinding.insert, NoBindings(), effect: .bookkeeping) }
         try await device.publishLocally(oneTimeKeys: oneTimeKeys)
         return device

@@ -1,0 +1,100 @@
+internal import FabricCore
+internal import FabricJSON
+internal import FabricProtocol
+internal import FabricStore
+internal import FabricWork
+internal import os
+
+/// Outgoing key requests (EI 1.22): opened for undecryptable events whose key may still come from another own
+/// device, fulfilled when a copy arrives from any source, and cancelled on the wire once sent.
+///
+/// A UTD with reason `keyNotYetReceived`, `sentBeforeThisDevice` or `ratchetedPastIndex` gets one request per
+/// session when no trusted backup can deliver it (the decryption service decides). The `e2ee.requestKey` intent
+/// waits 10 s for the key to arrive by itself, then asks only the own devices cross-signed by the current
+/// self-signing key (spec lines 1345 to 1350); requests are never sent to other users (matrix-js-sdk#2982). When
+/// the key arrives after the request went out, a `request_cancellation` goes to every own device.
+///
+/// ```swift
+/// try requests.ensure(session, room: room, roomNid: nid, in: &txn)   // from a UTD
+/// try requests.fulfil(session, in: &txn)                             // a copy arrived
+/// ```
+struct KeyRequests: Sendable {
+    /// This device.
+    let device: OwnDevice
+    /// Creates the request and cancellation intents.
+    let creator: IntentCreator
+
+    /// The `m.room_key_request` event type.
+    static let requestType = "m.room_key_request"
+
+    /// Opens a request for `session` of `room` unless one is outstanding.
+    func ensure(_ session: MegolmSessionId, room: RoomId, roomNid: RoomNid, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        if case .found(let existing) = try KeyRequestStore.request(for: session, in: txn), existing.state.isOutstanding {
+            return
+        }
+        let id = IntentID.random()
+        let requestID = id.description
+        let trace = TraceID.random()
+        let insertion = try creator.insert(
+            NewIntent<RequestKeyKind>(
+                id: id, payload: RequestKeyPayload(session: session, room: room, requestID: requestID, stage: .planned),
+                key: IdempotencyKey(kind: RequestKeyKind.id, naturalText: "\(session.rawValue)|\(requestID)"),
+                source: .internalWork, dependencies: [], trace: trace),
+            in: &txn)
+        let intent: IntentID =
+            switch insertion {
+            case .inserted(let inserted), .alreadyPresent(let inserted), .alreadyLive(let inserted): inserted
+            }
+        _ = try KeyRequestStore.open(session, room: roomNid, requestID: requestID, intent: intent, in: &txn)
+        Log.crypto.info("key request opened for session \(session.rawValue, privacy: .private(mask: .hash))")
+    }
+
+    /// Ends the outstanding request for `session`: a pending one simply ends (its intent observes it and sends
+    /// nothing), a sent one is cancelled on the wire.
+    func fulfil(_ session: MegolmSessionId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .found(let request) = try KeyRequestStore.request(for: session, in: txn) else {
+            return
+        }
+        switch request.state {
+        case .pending:
+            try KeyRequestStore.setState(.fulfilled, of: session, in: &txn)
+        case .sent:
+            try KeyRequestStore.setState(.fulfilled, of: session, in: &txn)
+            try cancelOnTheWire(requestID: request.requestID, in: &txn)
+        case .fulfilled, .cancelled:
+            break
+        }
+    }
+
+    /// The room of the outstanding request for `session`, if one is outstanding (forwards are accepted only
+    /// then, EI 1.16).
+    static func outstanding<Source: CryptoStateSource & ~Copyable>(_ session: MegolmSessionId, in source: borrowing Source)
+        throws(StoreFailure) -> RoomNid?
+    {
+        guard case .found(let request) = try KeyRequestStore.request(for: session, in: source), request.state.isOutstanding else {
+            return nil
+        }
+        return request.room
+    }
+
+    /// Queues a `request_cancellation` of `requestID` to every own device.
+    func cancelOnTheWire(requestID: String, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let content: JSONValue = [
+            "action": "request_cancellation", "requesting_device_id": device.device.jsonValue(), "request_id": .string(requestID),
+        ]
+        try ToDeviceOutbox(creator: creator).sendPlaintext(
+            type: try Self.eventType(), messages: [PlaintextToDevice(user: device.user, target: .allDevices, content: content)],
+            in: &txn)
+    }
+
+    /// `m.room_key_request`.
+    static func eventType() throws(StoreFailure) -> EventType {
+        do {
+            return try EventType(requestType)
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "m.room_key_request is not an event type"))
+        }
+    }
+}
