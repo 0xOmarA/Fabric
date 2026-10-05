@@ -1,0 +1,326 @@
+internal import FabricAPI
+internal import FabricCore
+internal import FabricStore
+internal import os
+
+/// The four steps of the logout journal (EI 1.11), each idempotent and each ending with the registry
+/// compare-and-set to the next step. `RegistryJournalRunner` calls `advance` with the consent it rebuilt from the
+/// persisted stage.
+extension JournalParts {
+    /// Runs `step` of `row`'s journal once.
+    func advance(_ row: RegisteredAccount, at step: LogoutStep, consent: DestructiveConsent) async -> StepOutcome {
+        switch step {
+        case .stoppingOwners: await stopOwners(row)
+        case .savingServerLogout: await saveServerLogout(row, consent: consent)
+        case .wipingLocal: await wipeLocal(row, consent: consent)
+        case .serverLogout: await logOutOfServer(row, consent: consent)
+        }
+    }
+
+    /// `stoppingOwners`: re-posts the signal every owner yields on (`YieldReason.loggingOut`, PN 1.3.2) and moves
+    /// on. Nothing waits here for the owners: the wipe's lease does.
+    private func stopOwners(_ row: RegisteredAccount) async -> StepOutcome {
+        signals.post(.accountsChanged)
+        if LogoutCrashPoint.afterOwnersSignalled.stops {
+            return .settled(.interrupted(.afterOwnersSignalled))
+        }
+        return await moveOn(row, from: .stoppingOwners)
+    }
+
+    /// `savingServerLogout`: copies what the server logout needs into the pending-logout item and records the
+    /// owed logout in the registry, or records that none is possible.
+    private func saveServerLogout(_ row: RegisteredAccount, consent: DestructiveConsent) async -> StepOutcome {
+        switch await planner.plan(for: row) {
+        case .notNow(let delay):
+            return .settled(.waiting(.credentials(delay)))
+        case .notPossible(let reason):
+            Log.identity.notice("logout: no server logout possible: \(String(describing: reason), privacy: .public)")
+            if case .settled(let progress) = await deletePendingItem(of: row, at: .savingServerLogout, consent: consent) {
+                return .settled(progress)
+            }
+            do throws(StoreFailure) {
+                try await logouts.discard(row.key)
+            } catch {
+                return .settled(.waiting(.pendingRows(error)))
+            }
+        case .end(let record):
+            do throws(LogoutItemFailure) {
+                try await custodian.maintainer.savePendingLogout(record, for: row.key)
+            } catch {
+                return .settled(.waiting(Self.wait(after: error, at: .savingServerLogout)))
+            }
+            if LogoutCrashPoint.afterPendingItemSaved.stops {
+                return .settled(.interrupted(.afterPendingItemSaved))
+            }
+            do throws(StoreFailure) {
+                try await logouts.save(row.key, homeserver: record.homeserver, api: record.authAPI)
+            } catch {
+                return .settled(.waiting(.pendingRows(error)))
+            }
+            if LogoutCrashPoint.afterPendingRowSaved.stops {
+                return .settled(.interrupted(.afterPendingRowSaved))
+            }
+        }
+        return await moveOn(row, from: .savingServerLogout)
+    }
+
+    /// `wipingLocal`: under the wipe lease, the account's delivered notifications are removed and its directory
+    /// leaves its place; then the tombstone, the caches and the sealing-key item are deleted.
+    private func wipeLocal(_ row: RegisteredAccount, consent: DestructiveConsent) async -> StepOutcome {
+        if wipe.directoryPresent(of: row.key) {
+            let lease: any WipeLease
+            do throws(WipeLeaseFailure) {
+                lease = try await leases.acquireForWipe(row.key)
+            } catch {
+                return .settled(.waiting(.lease(error)))
+            }
+            let underLease = await wipeUnderLease(row, consent: consent)
+            await lease.release()
+            if case .settled = underLease {
+                return underLease
+            }
+        } else {
+            await notifications.removeDelivered(account: row.key)
+        }
+        do throws(LocalWipeFailure) {
+            try wipe.removeRemains(of: row.key, consent: consent)
+        } catch {
+            return .settled(.waiting(.wipe(error)))
+        }
+        if LogoutCrashPoint.afterRemainsRemoved.stops {
+            return .settled(.interrupted(.afterRemainsRemoved))
+        }
+        do throws(CustodyFailure) {
+            try await custodian.maintainer.deleteSealingKey(row.key, consent: consent)
+        } catch {
+            switch error {
+            case .unavailable(let reason): return .settled(.waiting(.keychain(.wipingLocal, reason)))
+            case .cancelled: return .settled(.waiting(.cancelled))
+            case .itemAbsent, .itemMismatched, .duplicateItem, .consentForAnotherSubject:
+                return .settled(.waiting(.sealingKey(error)))
+            }
+        }
+        if LogoutCrashPoint.afterSealingKeyDeleted.stops {
+            return .settled(.interrupted(.afterSealingKeyDeleted))
+        }
+        return await moveOn(row, from: .wipingLocal)
+    }
+
+    /// The part of the wipe that needs the lease: proof that no owner exists in any process, so no notification
+    /// of the account can be presented after the removal and no writer has the store open. Ends `advanced` when
+    /// the directory left its place (or another process moved the journal on first).
+    private func wipeUnderLease(_ row: RegisteredAccount, consent: DestructiveConsent) async -> StepOutcome {
+        do throws(RegistryFailure) {
+            guard case .found(let current) = try await registry.account(row.key), current == row else {
+                return .advanced
+            }
+        } catch {
+            return .settled(.waiting(.registry(error)))
+        }
+        await refreshPendingItem(of: row)
+        await notifications.removeDelivered(account: row.key)
+        if LogoutCrashPoint.afterNotificationsRemoved.stops {
+            return .settled(.interrupted(.afterNotificationsRemoved))
+        }
+        do throws(LocalWipeFailure) {
+            try wipe.retireDirectory(of: row.key, consent: consent)
+        } catch {
+            return .settled(.waiting(.wipe(error)))
+        }
+        if LogoutCrashPoint.afterDirectoryRetired.stops {
+            return .settled(.interrupted(.afterDirectoryRetired))
+        }
+        return .advanced
+    }
+
+    /// Re-reads the credentials once no owner exists and rewrites the pending-logout item when they changed: an
+    /// owner still finishing a token refresh while `savingServerLogout` read the store commits a newer token
+    /// before it releases, and the server logout must end the session with the token that is current.
+    private func refreshPendingItem(of row: RegisteredAccount) async {
+        guard case .owed = try? await logouts.lookup(row.key), case .end(let record) = await planner.plan(for: row) else {
+            return
+        }
+        guard case .present(let saved) = await custodian.maintainer.readPendingLogout(for: row.key), saved != record else {
+            return
+        }
+        Log.identity.notice("logout: credentials changed after they were saved; the pending-logout item is rewritten")
+        do throws(LogoutItemFailure) {
+            try await custodian.maintainer.savePendingLogout(record, for: row.key)
+        } catch {
+            Log.identity.error("logout: the newer credentials could not be saved: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// `serverLogout`: ends the session on the server from the pending-logout item under the `mustSucceed`
+    /// profile, then deletes the item and both registry rows.
+    private func logOutOfServer(_ row: RegisteredAccount, consent: DestructiveConsent) async -> StepOutcome {
+        let owed: PendingServerLogoutLookup
+        do throws(StoreFailure) {
+            owed = try await logouts.lookup(row.key)
+        } catch {
+            return .settled(.waiting(.pendingRows(error)))
+        }
+        guard case .owed = owed else {
+            return await complete(row, result: .notPossible)
+        }
+        let result: ServerLogoutResult
+        switch await custodian.maintainer.readPendingLogout(for: row.key) {
+        case .absent:
+            return await complete(row, result: .sessionEnded)
+        case .malformed:
+            Log.identity.fault("logout: the pending-logout item has an unknown layout; nothing is sent")
+            result = .notPossible
+        case .unavailable(let reason):
+            return .settled(.waiting(.keychain(.serverLogout, reason)))
+        case .cancelled:
+            return .settled(.waiting(.cancelled))
+        case .present(let record):
+            switch await endSession(record, of: row) {
+            case .ended(let ended): result = ended
+            case .stopped(let progress): return .settled(progress)
+            }
+        }
+        if case .settled(let progress) = await deletePendingItem(of: row, at: .serverLogout, consent: consent) {
+            return .settled(progress)
+        }
+        if LogoutCrashPoint.afterPendingItemDeleted.stops {
+            return .settled(.interrupted(.afterPendingItemDeleted))
+        }
+        return await complete(row, result: result)
+    }
+
+    /// Sends the server logout until the server answers definitively, waiting out the central policy's delays
+    /// between attempts (backbone 4.6, `mustSucceed`: never gives up on transient classes).
+    private func endSession(_ record: PendingLogoutRecord, of row: RegisteredAccount) async -> SessionEnding {
+        let request = ServerLogoutRequest(sender: sender)
+        let trace = TraceID.random()
+        while true {
+            let answer = await request.end(record, trace: trace)
+            if LogoutCrashPoint.afterServerLogoutAnswered.stops {
+                return .stopped(.interrupted(.afterServerLogoutAnswered))
+            }
+            switch answer {
+            case .ended:
+                Log.identity.notice("logout: the server ended the session")
+                return .ended(.sessionEnded)
+            case .refused(let status):
+                Log.identity.fault("logout: the server refused the logout with status \(status, privacy: .public)")
+                return .ended(.refused(status: status))
+            case .failed(let failure):
+                guard let failureClass = failure.failureClass else {
+                    return .stopped(.waiting(.cancelled))
+                }
+                let attempt: RetryAttempt
+                do throws(StoreFailure) {
+                    attempt = try await logouts.recordFailure(row.key, failureClass)
+                } catch {
+                    return .stopped(.waiting(.pendingRows(error)))
+                }
+                switch Self.delay(after: failureClass, attempt: attempt, jitter: jitter.factor) {
+                case .wait(let delay):
+                    do {
+                        try await time.continuous.sleep(for: delay)
+                    } catch {
+                        return .stopped(.waiting(.cancelled))
+                    }
+                case .refused:
+                    Log.identity.fault("logout: the server logout cannot succeed: \(failureClass.name.rawValue, privacy: .public)")
+                    return .ended(.notPossible)
+                }
+            }
+        }
+    }
+
+    /// Deletes the pending-logout item; `advanced` when it is gone.
+    private func deletePendingItem(of row: RegisteredAccount, at step: LogoutStep, consent: DestructiveConsent) async
+        -> StepOutcome
+    {
+        do throws(LogoutItemFailure) {
+            try await custodian.maintainer.deletePendingLogout(for: row.key, consent: consent)
+            return .advanced
+        } catch {
+            return .settled(.waiting(Self.wait(after: error, at: step)))
+        }
+    }
+
+    /// Removes both registry rows and announces it.
+    private func complete(_ row: RegisteredAccount, result: ServerLogoutResult) async -> StepOutcome {
+        let completion: JournalCompletion
+        do throws(StoreFailure) {
+            completion = try await logouts.complete(row.key, expected: row.sequence)
+        } catch {
+            return .settled(.waiting(.pendingRows(error)))
+        }
+        switch completion {
+        case .removed:
+            signals.post(.accountsChanged)
+            Log.identity.notice("logout complete")
+            return .settled(.completed(result))
+        case .alreadyGone:
+            return .settled(.completed(result))
+        case .lostRace:
+            return .advanced
+        }
+    }
+
+    /// The registry compare-and-set from `step` to the next step; a lost race re-reads and re-decides.
+    private func moveOn(_ row: RegisteredAccount, from step: LogoutStep) async -> StepOutcome {
+        guard case .step(let next) = step.next else {
+            return .advanced
+        }
+        do throws(RegistryFailure) {
+            switch try await registry.transition(row.key, from: row.sequence, to: .loggingOut(next)) {
+            case .applied, .lostRace: return .advanced
+            }
+        } catch {
+            return .settled(.waiting(.registry(error)))
+        }
+    }
+
+    /// The wait a failed pending-item call causes.
+    private static func wait(after failure: LogoutItemFailure, at step: LogoutStep) -> JournalWait {
+        switch failure {
+        case .unavailable(let reason): .keychain(step, reason)
+        case .cancelled, .consentForAnotherSubject: .cancelled
+        }
+    }
+
+    /// What the central policy makes of a failed server logout attempt: transient classes wait (connectivity and
+    /// credentials included, with the backoff of their attempt, since the token is the journal's own and no
+    /// other component restores the path for it), and the classes a retry cannot change end the attempts.
+    private static func delay(after failure: FailureClass, attempt: RetryAttempt, jitter: Jitter) -> RetryWait {
+        let backoff = RetryPolicy.backoff(profile: .mustSucceed, attempt: attempt, jitter: jitter)
+        switch RetryPolicy.decide(failure, profile: .mustSucceed, attempt: attempt, idempotency: .idempotent, jitter: jitter) {
+        case .retry(let delay), .verifyThenRetry(let delay):
+            return .wait(delay)
+        case .waitForConnectivity, .waitForCredentials, .abandonOwnership:
+            return .wait(backoff)
+        case .park, .interpretRejection, .failAsLocalFault, .giveUp:
+            return .refused
+        }
+    }
+}
+
+/// What one step did.
+enum StepOutcome: Sendable {
+    /// The registry may now hold another step (or the same one after a lost race): read it again and go on.
+    case advanced
+    /// The drive ends here.
+    case settled(JournalProgress)
+}
+
+/// How the attempts at a server logout ended.
+private enum SessionEnding: Sendable {
+    /// With this result; the item and rows go next.
+    case ended(ServerLogoutResult)
+    /// The drive stops, the step stays.
+    case stopped(JournalProgress)
+}
+
+/// What follows a failed server logout attempt.
+private enum RetryWait: Sendable {
+    /// Try again after this delay.
+    case wait(Duration)
+    /// No retry can succeed.
+    case refused
+}

@@ -1,0 +1,150 @@
+package import FabricAPI
+package import FabricCore
+package import FabricJSON
+package import FabricWork
+
+/// One account-management request run as a durable intent (EI 1.34, ES 3.x, backbone 4.7): device deletion and
+/// renaming, password change, deactivation, administrative contacts, profile edits and admin moderation.
+///
+/// Each operation is a value: the payload of its intent, committed before the request leaves, so a kill or a
+/// handover resends exactly the same request. `AccountOperationKind` turns any operation into an intent kind:
+/// a `send` step that issues the request (with the `auth` object of a user-interactive authentication when the
+/// server asked for one), a local `awaitAuthentication` step that parks for the user, and, for operations whose
+/// effect is confirmed by a read (device deletions), a `confirm` step.
+///
+/// ```swift
+/// struct RenameDevice: AccountOperation { ... }
+/// try kinds.register(AccountOperationKind<RenameDeviceOperation>(context: context))
+/// ```
+package protocol AccountOperation: Sendable, Equatable, JSONCodable {
+    /// The intent kind (and command kind) of the operation.
+    static var kindID: IntentKindID { get }
+    /// Whether the server may ask for user-interactive authentication, which parks the intent for the user.
+    static var authentication: OperationAuthentication { get }
+    /// How the effect is confirmed after the server accepted the request.
+    static var confirmation: OperationConfirmation { get }
+    /// Sends the request once, carrying `auth` when the exchange produced one.
+    func send(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(NetworkFailure)
+    /// Reads whether the effect exists (operations confirmed by a read only).
+    func readBack(in context: OperationContext, trace: TraceID) async -> OperationReadBack
+    /// What `M_NOT_FOUND` means for the request: for a deletion, that the thing is already gone; every other
+    /// rejection is a failure the user sees.
+    static var notFoundMeaning: RejectionMeaning { get }
+}
+
+extension AccountOperation {
+    /// Confirmed by the response alone.
+    package static var confirmation: OperationConfirmation { .response }
+
+    /// Never asked for operations confirmed by their response.
+    package func readBack(in context: OperationContext, trace: TraceID) async -> OperationReadBack {
+        .present
+    }
+
+    /// `M_NOT_FOUND` is a failure the user sees.
+    package static var notFoundMeaning: RejectionMeaning { .failure }
+}
+
+/// Whether an operation's request can meet a user-interactive authentication challenge.
+package enum OperationAuthentication: Sendable, Equatable {
+    /// The server may answer 401 with UIA flows: the intent parks until the user answers (`.mayPark`).
+    case interactive
+    /// The access token alone authenticates the request (`.never` parks).
+    case accessToken
+}
+
+/// How an operation's effect is confirmed.
+package enum OperationConfirmation: Sendable, Equatable {
+    /// The 2xx response proves it.
+    case response
+    /// A read after the response must show it (EI 1.34: deletions read back with `GET /devices`).
+    case readBack
+}
+
+/// What an operation's read-back found.
+package enum OperationReadBack: Sendable, Equatable {
+    /// The effect exists.
+    case present
+    /// The effect does not exist (yet).
+    case absent
+    /// The read failed with this class; it is retried under the same policy.
+    case indeterminate(FailureClass)
+}
+
+/// The `auth` object an attempt carries.
+package enum InteractiveAuthSubmission: Sendable, Equatable {
+    /// No `auth`: the first attempt, which asks the server for its flows.
+    case none
+    /// This stage answer.
+    case auth(UIAAuthData)
+
+    /// The member for a request model.
+    package var data: UIAAuthData? {
+        switch self {
+        case .none: nil
+        case .auth(let data): data
+        }
+    }
+}
+
+/// What every operation of one account sends with: the coordinator, the account's scope, its user and
+/// homeserver (which pre-fill the password stage and name the fallback pages).
+package struct OperationContext: Sendable {
+    /// The request coordinator.
+    package let sender: any RequestSender
+    /// The account the requests are sent for.
+    package let account: AccountKey
+    /// The account's user.
+    package let user: UserId
+    /// The account's homeserver.
+    package let homeserver: HomeserverURL
+
+    /// A context of the given parts.
+    package init(sender: any RequestSender, account: AccountKey, user: UserId, homeserver: HomeserverURL) {
+        self.sender = sender
+        self.account = account
+        self.user = user
+        self.homeserver = homeserver
+    }
+
+    /// The account's request scope.
+    package var scope: RequestScope { .account(account) }
+
+    /// The UIA context: the homeserver and the fully qualified user ID for the password stage.
+    package var interactiveAuth: UIAContext {
+        UIAContext(homeserver: homeserver, user: .user(user.rawValue))
+    }
+
+    /// Default options of an operation's requests.
+    package func options(_ trace: TraceID) -> SendOptions {
+        SendOptions(priority: .userInitiated, trace: trace)
+    }
+}
+
+/// The remote failures of account operations, from the coordinator's typed failure (backbone 5.1, 4.6).
+extension RemoteFailure {
+    /// The failure of an operation's request that failed with `failure` (a UIA challenge never gets here: the
+    /// kind records it).
+    init(operation failure: NetworkFailure) {
+        switch failure {
+        case .rejected(let kind, _):
+            self = kind.recordedCode.map(RemoteFailure.rejected) ?? .classified(.permanent)
+        case .interactiveAuthRequired:
+            self = .needsUser(.interactiveAuthRequired)
+        case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .protocolViolation, .cancelled,
+            .localFault:
+            self = .classified(failure.failureClass ?? .outcomeUnknown)
+        }
+    }
+}
+
+/// Error kinds as the codes intents record.
+extension MatrixErrorKind {
+    /// The kind's code, when it has one.
+    var recordedCode: ErrorCode? {
+        switch self {
+        case .unrecognizedCode(let code): code
+        default: specCode.flatMap { try? ErrorCode($0) }
+        }
+    }
+}
