@@ -106,7 +106,7 @@ struct StatementPlanTests {
         // Arrange
         let sources = try SourceStatements.scan(root: Repository.root)
         let probe = try StatementPlanProbe(
-            at: try TemporaryFolder.make().appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }
         let relations = sources.statements.filter { $0.file.contains("Sources/FabricSync/Relations/") }
         let rebuild = relations.filter { $0.file.hasSuffix("RelationsRebuild.swift") && !$0.sql.contains("FROM event AS e JOIN") }
@@ -142,7 +142,7 @@ struct StatementPlanTests {
         // Arrange
         let sources = try SourceStatements.scan(root: Repository.root)
         let probe = try StatementPlanProbe(
-            at: try TemporaryFolder.make().appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }
         let inputs = sources.statements.filter { $0.file.hasSuffix("Summaries/SummaryInputStatements.swift") }
         let heroes = inputs.filter { $0.sql.contains("UNION ALL") }
