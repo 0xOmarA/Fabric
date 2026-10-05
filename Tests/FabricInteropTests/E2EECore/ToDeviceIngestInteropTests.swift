@@ -4,13 +4,14 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// `CryptoIngest.applyToDevice` on to-device batches whose Olm messages vodozemac 0.10 encrypted (EI 1.16;
 /// level L2: the sender is vodozemac's `Account` and `Session`, so the messages are an independent
 /// implementation's bytes).
-@Suite(.serialized) struct ToDeviceIngestInteropTests {
+@Suite(.serialized, .scratchDirectory) struct ToDeviceIngestInteropTests {
     /// The context of a batch of `count` events.
     private static func context(events count: Int) throws -> IngestContext {
         IngestContext(

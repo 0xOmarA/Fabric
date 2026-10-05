@@ -1,3 +1,4 @@
+import FabricTestScratch
 import Foundation
 
 /// Locations the platform checks use.
@@ -27,26 +28,29 @@ enum Repository {
         Bundle(for: ProductsMarker.self).bundleURL.deletingLastPathComponent()
     }
 
-    /// The folder of this run's artefacts: `FABRIC_RUN_DIR` from `scripts/test.sh`, else a fresh temporary
-    /// folder.
-    static let runDirectory: URL = {
-        if let run = ProcessInfo.processInfo.environment["FABRIC_RUN_DIR"] {
-            return URL(filePath: run, directoryHint: .isDirectory)
+    /// The folder of this run's artefacts: `FABRIC_RUN_DIR` from `scripts/test.sh`, else this test process's own
+    /// scratch folder, which the facility deletes at exit.
+    static var runDirectory: URL {
+        get throws(PlatformCheckError) {
+            if let run = ProcessInfo.processInfo.environment["FABRIC_RUN_DIR"] {
+                return URL(filePath: run, directoryHint: .isDirectory)
+            }
+            do {
+                return try TestScratch.processFolder()
+            } catch {
+                throw .fileFailed("no run folder: \(error)")
+            }
         }
-        return FileManager.default.temporaryDirectory
-            .appending(path: "fabric-platform-run-\(UUID().uuidString)", directoryHint: .isDirectory)
-    }()
+    }
 
-    /// A fresh empty folder under the system temporary directory.
-    static func scratchDirectory() throws(PlatformCheckError) -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appending(path: "fabric-platform-\(UUID().uuidString)", directoryHint: .isDirectory)
+    /// A fresh empty folder in the scratch scope of the running test (`.scratchDirectory`), deleted when the test
+    /// ends.
+    static func scratchFolder(named label: String) throws(PlatformCheckError) -> URL {
         do {
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            return try TestScratch.newFolder(named: label)
         } catch {
-            throw .fileFailed("cannot create \(url.path()): \(error)")
+            throw .fileFailed("cannot create a scratch folder \(label): \(error)")
         }
-        return url
     }
 
     /// The `ProgramArguments` array of a launch-agent plist.

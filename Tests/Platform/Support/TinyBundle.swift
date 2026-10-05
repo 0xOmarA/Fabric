@@ -15,7 +15,7 @@ struct TinyBundle {
     /// Creates the bundle in a fresh scratch folder, with the launch-agent arguments given (none: no plist).
     static func make(agentArguments: [String]? = nil) throws(PlatformCheckError) -> TinyBundle {
         let identifier = "app.fabric.mac.platformtest.signing"
-        let url = try Repository.scratchDirectory().appending(path: "Tiny.app", directoryHint: .isDirectory)
+        let url = try Repository.scratchFolder(named: "tiny-bundle").appending(path: "Tiny.app", directoryHint: .isDirectory)
         let contents = url.appending(path: "Contents", directoryHint: .isDirectory)
         let info: [String: Any] = [
             "CFBundleIdentifier": identifier, "CFBundleExecutable": "Tiny", "CFBundlePackageType": "APPL",

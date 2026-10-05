@@ -1,4 +1,5 @@
 import FabricCore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -6,7 +7,7 @@ import Testing
 /// R3-INTEGRITY-05, R3-NOTIFICATIONS-02). The parser's own table is in FabricCoreTests; this suite holds the plist
 /// half, which reads the checked-in template and the plists `scripts/bundle.sh` renders, and the process half, which
 /// starts the built `Fabric` executable.
-struct RoleDispatchTests {
+@Suite(.scratchDirectory) struct RoleDispatchTests {
     /// `ProgramArguments` of the checked-in template and of every plist `bundle.sh` renders (both channels and
     /// the platform suite's scratch identifier) select the agent role.
     @Test func roleDispatchSelectsOnlyByTheCanonicalArgument() throws {
@@ -66,7 +67,7 @@ struct RoleDispatchTests {
 
     /// The launch-agent plist `bundle.sh agent-plist` renders with these options, in a scratch folder.
     private static func render(_ options: [String]) throws -> URL {
-        let output = try Repository.scratchDirectory().appending(path: "agent.plist")
+        let output = try Repository.scratchFolder(named: "agent-plist").appending(path: "agent.plist")
         let outcome = try Processes.script("bundle.sh", ["agent-plist", "--output", output.path()] + options)
         guard outcome.status == 0 else {
             throw PlatformCheckError.processFailed("bundle.sh agent-plist \(options): \(outcome.standardError)")

@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -7,7 +8,7 @@ import Testing
 ///
 /// The identity checks run against the owner's real login keychain: `security find-identity` and `codesign`
 /// read it without a prompt (the key's access list allows `codesign`), and nothing here writes it.
-struct BundleSigningTests {
+@Suite(.scratchDirectory) struct BundleSigningTests {
     /// A self-signed certificate is never a valid code-signing identity, so an `Identity.plist` naming one (or
     /// any fingerprint `find-identity -v` does not list) is refused before anything is built; ad-hoc signing is
     /// refused without `--test-bundle`, whether asked of the assembly or of `sign`; and `verify` refuses an
@@ -16,7 +17,7 @@ struct BundleSigningTests {
     /// certificate), and a self-signed signature is covered by the `anchor apple generic` check of `verify`.
     @Test func bundleRefusesSelfSignedAndUnlistedAdHoc() throws {
         // Arrange
-        let output = try Repository.scratchDirectory()
+        let output = try Repository.scratchFolder(named: "bundle-output")
         let unlisted = try Self.identityPlist(naming: String(repeating: "0", count: 40))
         let adHoc = try TinyBundle.make()
         try adHoc.signAdHoc()
@@ -79,7 +80,7 @@ struct BundleSigningTests {
     /// A suite bundle is a real bundle, so `--test-bundle` is refused for it before anything is built.
     @Test func suiteBundleRefusesTheTestBundleFlag() throws {
         // Arrange
-        let output = try Repository.scratchDirectory()
+        let output = try Repository.scratchFolder(named: "bundle-output")
 
         // Act
         let outcome = try Processes.script(
@@ -108,7 +109,7 @@ struct BundleSigningTests {
 
     /// A copy of `Identity.plist` whose `SigningIdentity` is `fingerprint`.
     private static func identityPlist(naming fingerprint: String) throws -> URL {
-        let url = try Repository.scratchDirectory().appending(path: "Identity.plist")
+        let url = try Repository.scratchFolder(named: "identity-plist").appending(path: "Identity.plist")
         try FileManager.default.copyItem(at: Repository.identityPlist, to: url)
         try Processes.tool("/usr/bin/plutil", ["-replace", "SigningIdentity", "-string", fingerprint, url.path()])
         return url

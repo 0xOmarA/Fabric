@@ -4,6 +4,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -15,7 +16,7 @@ import Testing
 /// tuwunel exactly as served, and ingested into a Fabric store; Fabric's answers are then compared with
 /// tuwunel's own: the bundled `m.replace` of `/event` (tuwunel's newest valid replacement), the
 /// `/relations` sets, and the bundled `m.thread` summary.
-struct RelationsInteropTests {
+@Suite(.scratchDirectory) struct RelationsInteropTests {
     /// After each phase (two edits and a foreign edit, a newer edit, the redaction of that edit), Fabric's
     /// winning edit is the replacement tuwunel bundles, and the redaction reverts both to the previous edit.
     @Test func editSelectionMatchesTuwunelBundledReplacement() async throws {

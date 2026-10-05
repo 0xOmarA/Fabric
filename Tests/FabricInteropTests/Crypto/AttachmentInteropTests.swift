@@ -1,12 +1,14 @@
 import FabricCore
 import FabricCrypto
 import FabricJSON
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Encrypted attachments between Fabric and matrix-nio's `encrypt_attachment`/`decrypt_attachment`
 /// (EI 4.1 level L1).
-@Suite(.serialized) struct AttachmentInteropTests {
+@Suite(.serialized, .scratchDirectory) struct AttachmentInteropTests {
     /// Files from empty to 5 MiB: nio decrypts every file Fabric streams through `AttachmentCipher`, and
     /// Fabric decrypts every file nio encrypts, both in chunk sizes that split AES blocks; a flipped
     /// ciphertext byte is refused by both, and Fabric discards the plaintext it had written; a received IV
@@ -15,8 +17,7 @@ import Testing
     @Test func attachmentsInteropBothDirections() async throws {
         // Arrange
         var generator = SeededGenerator(seed: 0xA77_0001)
-        let scratch = try EIPeer.scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        let scratch = try TestScratch.newFolder(named: "ei")
         let sizes = [0, 1, 15, 16, 17, 1_048_579, 5_242_887]
         let originals = try sizes.enumerated().map { index, size in
             let url = scratch.appending(path: "plain-\(index)")

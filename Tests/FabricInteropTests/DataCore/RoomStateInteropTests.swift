@@ -6,10 +6,11 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestScratchTesting
 
 /// Differential tests of the room state model against tuwunel (DC 20.2 "Sync engine, state model",
 /// third-party oracle).
-struct RoomStateInteropTests {
+@Suite(.scratchDirectory) struct RoomStateInteropTests {
     /// After an initial sync, an incremental `state_after` sync and an incremental legacy sync, Fabric's state
     /// map holds exactly tuwunel's state keys with tuwunel's event IDs; the topic Bob set to invalid content
     /// keeps its key and reads as absent (DC 6.6, D3, backbone 8.2; C47, C49, C85).

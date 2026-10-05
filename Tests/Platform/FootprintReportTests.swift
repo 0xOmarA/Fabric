@@ -1,9 +1,10 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// How `SkeletonMeasurement` reads a `footprint` report (W0-11), checked on synthetic reports outside the opt-in
 /// suite so a report the check cannot measure is refused instead of measuring zero and passing the 3 MB bound.
-struct FootprintReportTests {
+@Suite(.scratchDirectory) struct FootprintReportTests {
     /// The attributed figure adds `dirty` and `swapped` of every WebRTC and UI framework category and nothing of
     /// AppKit or the heap, which the headless role pays for anyway.
     @Test func attributedDirtyBytesSumsDirtyAndSwappedOfOnlyTheAttributedImages() throws {
@@ -76,7 +77,7 @@ struct FootprintReportTests {
     /// bytes and the given categories.
     private static func report(categories: [String: [String: Any]]) throws -> URL {
         let object: [String: Any] = ["processes": [["name": "skeleton", "footprint": 1_000_000, "categories": categories]]]
-        let url = try Repository.scratchDirectory().appending(path: "footprint.json")
+        let url = try Repository.scratchFolder(named: "footprint-report").appending(path: "footprint.json")
         try JSONSerialization.data(withJSONObject: object).write(to: url)
         return url
     }

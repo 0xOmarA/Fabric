@@ -1,9 +1,11 @@
 import FabricBench
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// `BenchCommand`, `BenchCatalog` and `BenchTool`: the command line `scripts/bench.sh` drives.
-struct BenchToolTests {
+@Suite(.scratchDirectory) struct BenchToolTests {
     /// The two commands parse, with and without an output file.
     @Test func commandsParseWithAndWithoutAnOutputFile() throws {
         // Arrange
@@ -12,12 +14,12 @@ struct BenchToolTests {
         // Act
         let list = try BenchCommand(arguments: ["list"])
         let toStandardOutput = try BenchCommand(arguments: ["run", "framework.syncBodyGeneration"])
-        let toFile = try BenchCommand(arguments: ["run", "framework.syncBodyGeneration", "--out", "/tmp/report.json"])
+        let toFile = try BenchCommand(arguments: ["run", "framework.syncBodyGeneration", "--out", "/reports/report.json"])
 
         // Assert
         #expect(list == .list)
         #expect(toStandardOutput == .run(name, destination: .standardOutput))
-        #expect(toFile == .run(name, destination: .file(URL(filePath: "/tmp/report.json"))))
+        #expect(toFile == .run(name, destination: .file(URL(filePath: "/reports/report.json"))))
     }
 
     /// Anything else is a usage error that keeps the arguments, and a malformed name is reported as such.
@@ -60,9 +62,7 @@ struct BenchToolTests {
     /// and exits with success.
     @Test func runningAScenarioWritesItsReportFile() async throws {
         // Arrange
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-bench-test-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try TestScratch.newFolder(named: "bench-report")
         let file = folder.appending(path: "report.json")
         let command = BenchCommand.run(try ScenarioName("framework.syncBodyGeneration"), destination: .file(file))
 
@@ -80,8 +80,7 @@ struct BenchToolTests {
     /// An unknown scenario exits with the failure status and writes no report.
     @Test func runningAnUnknownScenarioFailsWithoutAReport() async throws {
         // Arrange
-        let file = FileManager.default.temporaryDirectory.appending(
-            path: "fabric-bench-missing-\(UUID().uuidString).json")
+        let file = try TestScratch.newFolder(named: "bench-missing").appending(path: "report.json")
         let command = BenchCommand.run(try ScenarioName("nobody.registered.this"), destination: .file(file))
 
         // Act
