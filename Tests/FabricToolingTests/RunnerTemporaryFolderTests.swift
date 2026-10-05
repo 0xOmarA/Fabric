@@ -97,7 +97,7 @@ struct RunnerTemporaryFolderTests {
 
 /// A Perl process holding an exclusive `flock` on a file until its standard input closes: a process of a killed
 /// run that still holds that run's lock.
-private struct FlockHolder {
+struct FlockHolder {
     /// The Perl process.
     let process: Process
     /// Its standard input; closing it ends the process.

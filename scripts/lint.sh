@@ -41,8 +41,56 @@ done
 
 [[ -n "${FABRIC_SCRATCH_PATH:-}" && "$ROOT" == "$OWN_ROOT" ]] && SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/fabric-lint.XXXXXX")" || { echo "lint: internal error: cannot create a scratch folder" >&2; exit 70; }
+# Scratch files of the run stay in the repository this script belongs to, never in the per-user temporary folder
+# (which nothing empties): $WORK is a folder run-XXXXXXXX of .build/lint-tmp, deleted when the run ends, and TMPDIR
+# points into it for every tool the run starts, so the TemporaryDirectory.* folder and lock files that each
+# `swift package` call makes go with it. A run killed with SIGKILL leaves its folder behind; the next run deletes
+# it. Whether a folder is in use is decided by a lock, never by a pid: the run opens run.lock in its folder on
+# descriptor 7 and flocks it, every tool it starts inherits that descriptor, and a folder goes only when its
+# run.lock can be taken. Sweeping and creating happen under .build/lint-tmp/.runs.lock (descriptor 6, released
+# once this run's folder is locked), so a sweep never sees a folder whose run.lock is not locked yet.
+# Descriptors 8 and 9 are left alone: scripts/test.sh holds its own locks there and every lint run inherits them.
+LINT_TMP_ROOT="$OWN_ROOT/.build/lint-tmp"
+command -v perl >/dev/null 2>&1 || { echo "lint: internal error: required tool perl is missing from PATH (it takes the run folder's locks)" >&2; exit 70; }
+
+# lint_lock_descriptor FD wait|now: an exclusive flock on the open file of descriptor FD, which this shell and
+# every process it starts share; `wait` blocks until it is free, `now` fails at once when another file holds it.
+lint_lock_descriptor() {
+    perl -MFcntl=:flock -e '
+        open(my $fh, ">>&=", $ARGV[0]) or exit 2;
+        flock($fh, $ARGV[1] eq "wait" ? LOCK_EX : LOCK_EX | LOCK_NB) or exit 1;
+        exit 0' "$1" "$2"
+}
+
+# lint_sweep_run_folders ROOT: deletes every run-* folder of ROOT whose run.lock can be taken; a folder without
+# run.lock is half made by a run that was killed, and no run can be making one during the sweep.
+lint_sweep_run_folders() {
+    perl -MFcntl=:flock -e '
+        my $root = $ARGV[0];
+        opendir(my $listing, $root) or exit 0;
+        my @runs = grep { /^run-/ && -d "$root/$_" } readdir($listing);
+        closedir($listing);
+        for my $run (@runs) {
+            my $folder = "$root/$run";
+            if (open(my $fh, "<", "$folder/run.lock")) {
+                next unless flock($fh, LOCK_EX | LOCK_NB);
+            }
+            system("rm", "-rf", $folder) == 0 or print STDERR "lint: cannot delete the abandoned run folder $folder\n";
+        }' "$1"
+}
+
+lint_scratch_failure() { echo "lint: internal error: $*" >&2; exit 70; }
+mkdir -p "$LINT_TMP_ROOT" || lint_scratch_failure "cannot create $LINT_TMP_ROOT"
+exec 6>>"$LINT_TMP_ROOT/.runs.lock" || lint_scratch_failure "cannot open $LINT_TMP_ROOT/.runs.lock"
+lint_lock_descriptor 6 wait || lint_scratch_failure "cannot lock $LINT_TMP_ROOT/.runs.lock"
+lint_sweep_run_folders "$LINT_TMP_ROOT"
+WORK="$(mktemp -d "$LINT_TMP_ROOT/run-XXXXXXXX")" || lint_scratch_failure "cannot create a scratch folder in $LINT_TMP_ROOT"
 trap 'rm -rf "$WORK"' EXIT
+exec 7>"$WORK/run.lock" || lint_scratch_failure "cannot open $WORK/run.lock"
+lint_lock_descriptor 7 now || lint_scratch_failure "cannot lock $WORK/run.lock"
+exec 6>&-
+mkdir "$WORK/tmp" || lint_scratch_failure "cannot create $WORK/tmp"
+export TMPDIR="$WORK/tmp"
 FINDINGS=0
 ERRORS=0
 # Shell glob of file names that grep_sources skips; set around one call by rules with a file-level exception.
