@@ -96,6 +96,36 @@ struct ThreadTests {
         #expect(audit.mismatches == [])
     }
 
+    /// A valid thread-reply row stored under another room, naming a root, is stale (a valid reply lies in its
+    /// root's home) and counts for nothing: when a new reply commits, `apply` summarises only the replies of the
+    /// root's room, as the whole-room rebuild does, so the thread has two replies, not three, and the audit finds
+    /// nothing.
+    @Test func applyIgnoresAStaleThreadReplyRowOfAnotherRoom() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make()
+        let room = RoomID.make("applyStaleReply")
+        let elsewhere = RoomID.make("applyStaleReplyElsewhere")
+        try await fixture.store([.message("apply-stale-root", "topic"), .threadReply("apply-stale-first", root: "apply-stale-root", "a")], in: room)
+        try await fixture.store(
+            [.threadReply("apply-stale-reply", root: "apply-stale-root", "b", sender: RelationsFixture.carol)], in: elsewhere)
+        try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
+            try ChunkedRebuilds.revalidate(EventID.make("apply-stale-reply"), txn: &txn)
+        }
+
+        // Act
+        try await fixture.store([.threadReply("apply-stale-second", root: "apply-stale-root", "c")], in: room)
+        let summary = try await fixture.read { snapshot throws(StoreFailure) in
+            try RelationsRead.threadSummary(of: EventID.make("apply-stale-root"), in: snapshot)
+        }
+        let audit = try await fixture.audit([room])
+
+        // Assert
+        #expect(summary.replies == .exact(2))
+        #expect(summary.latest == EventID.make("apply-stale-second"))
+        #expect(summary.participation == .no)
+        #expect(audit.mismatches == [])
+    }
+
     /// A redacted reply loses its relation with its content but keeps the thread it holds a slot in, so it
     /// never falls into the main timeline; it no longer counts as a reply.
     @Test func redactedReplyKeepsItsThreadSlot() async throws {

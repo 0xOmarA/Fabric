@@ -44,9 +44,13 @@ package enum RelationsRead {
         }
         let rows = try snapshot.query(StoredAggregateQuery.ofTarget, reference.nid)
             .sorted { ($0.firstOrder, $0.key) < ($1.firstOrder, $1.key) }
+        guard !rows.isEmpty else {
+            return []
+        }
+        let home = try EventHomeQuery.home(of: reference.nid, in: snapshot)
         var groups: [ReactionGroup] = []
         for row in rows {
-            let display = try snapshot.query(DisplayKeyQuery.first, Parameters(reference.nid, row.key.text)).first
+            let display = try snapshot.query(DisplayKeyQuery.first, Parameters(reference.nid, home, row.key.text)).first
             let own: OwnReaction =
                 switch (row.ownRelating, row.ownOutgoing) {
                 case (.some(let nid), _): .confirmed(try eventID(nid, in: snapshot))
@@ -253,13 +257,15 @@ package struct StoredRelation: Sendable, Equatable {
     package let validity: RelationRowValidity
 }
 
-/// The key as sent of a target's first valid annotation with one grouping key (hot: per displayed group).
+/// The key as sent of a target's first valid annotation with one grouping key (hot: per displayed group), among
+/// the annotations of the target's home only, the ones its aggregate counts (`AnnotationInputQuery`), so a stale
+/// valid row of another room never names the group.
 private enum DisplayKeyQuery: StoreQuery {
     /// The key.
     case first
 
-    /// target, grouping key.
-    typealias Bindings = Parameters<EventNid, String>
+    /// target, its home, grouping key.
+    typealias Bindings = Parameters<EventNid, RoomNid, String>
     /// The key as sent.
     typealias Row = String
 
@@ -267,7 +273,7 @@ private enum DisplayKeyQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT key FROM event_relation
-        WHERE target_nid = ? AND rel_type = 2 AND validity = 1 AND key_norm = ?
+        WHERE target_nid = ?1 AND rel_type = 2 AND validity = 1 AND room_nid = ?2 AND key_norm = ?3
         ORDER BY relating_nid LIMIT 1
         """
     }

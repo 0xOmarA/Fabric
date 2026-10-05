@@ -422,6 +422,7 @@ CREATE INDEX room_state_by_commit ON room_state (room_nid, written_commit, type)
 CREATE TABLE room_member (               -- decoded index of m.room.member rows of room_state (written with them)
   room_nid        INTEGER NOT NULL,
   user_nid        INTEGER NOT NULL,
+  user_id         TEXT    NOT NULL,       -- user_ref.user_id of user_nid: the hero order of 10.2, read without a join
   membership      INTEGER NOT NULL,       -- Membership: 1 join, 2 invite, 3 knock, 4 leave, 5 ban, 6 unknown(raw kept in event)
   display_name    TEXT,                   -- present iff the content has a string displayname
   avatar_mxc      TEXT,                   -- present iff the content has a valid mxc avatar_url
@@ -429,8 +430,14 @@ CREATE TABLE room_member (               -- decoded index of m.room.member rows 
   PRIMARY KEY (room_nid, user_nid)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX room_member_by_user ON room_member (user_nid, membership);
-CREATE INDEX room_member_by_membership ON room_member (room_nid, membership);
+CREATE INDEX room_member_by_membership ON room_member (room_nid, membership, user_id);  -- heroes in user-ID order (10.2)
 CREATE INDEX room_member_by_name ON room_member (room_nid, display_name, membership);  -- members sharing a name (10.1)
+
+CREATE TABLE room_member_count (         -- maintained by the state writer with every room_member row (10.2)
+  room_nid  INTEGER PRIMARY KEY,
+  present   INTEGER NOT NULL,             -- rows of room_member that are join or invite, the user's included
+  CHECK (present >= 0)
+) STRICT;
 
 CREATE TABLE member_profile_seen (       -- member content seen outside current state: display only (D7, 9.3)
   room_nid    INTEGER NOT NULL,
@@ -504,6 +511,8 @@ CREATE TABLE event (
   raw_size       INTEGER NOT NULL,
   first_arrival  INTEGER NOT NULL,        -- Arrival (7.6): diagnostic and call-history input only; never notification eligibility
   first_commit   INTEGER NOT NULL,
+  timeline_entry INTEGER NOT NULL,        -- TimelineEntry: 1 stateOnly (only a state block carried it), 2 entered (a
+                                          --   timeline writer stored it, also after a state block); the inputs of 8.1
   CHECK ((redaction = 2) = (redacted_by IS NOT NULL)),
   CHECK (raw_size <= 1048576)
 ) STRICT;
@@ -762,6 +771,7 @@ CREATE TABLE event_relation (
   CHECK ((validity = 2) = (validity_reason IS NOT NULL))
 ) STRICT;
 CREATE INDEX event_relation_target ON event_relation (target_nid, rel_type, validity);
+CREATE INDEX event_relation_room ON event_relation (room_nid, rel_type, validity, target_nid);  -- a room's rows (6.9)
 
 CREATE TABLE event_thread (               -- one thread assignment per stored event (8.5)
   event_nid  INTEGER PRIMARY KEY,
@@ -785,12 +795,15 @@ CREATE TABLE event_effective (            -- effective content pointer (8.3)
 CREATE TABLE reaction_aggregate (
   target_nid  INTEGER NOT NULL,
   key_norm    TEXT    NOT NULL,
+  room_nid    INTEGER NOT NULL,           -- the target's home when written: the room it is stored in, else the room it
+                                          --   was first named from (rewritten when the home changes)
   count       INTEGER NOT NULL,           -- distinct senders over valid rows
   own_relating_nid INTEGER,               -- present iff the user's confirmed reaction with this key exists
   own_txn     TEXT,                       -- present iff the user's reaction with this key is still outgoing
   first_order INTEGER NOT NULL,           -- smallest relating_nid, stable display order of keys
   PRIMARY KEY (target_nid, key_norm)
 ) STRICT, WITHOUT ROWID;
+CREATE INDEX reaction_aggregate_room ON reaction_aggregate (room_nid, target_nid);  -- a room's aggregates (6.9)
 
 CREATE TABLE thread_summary (
   root_nid          INTEGER PRIMARY KEY,
@@ -1576,7 +1589,7 @@ latest events.
 | `fetchState` | remote, `readBack` n/a, idempotent read | `GET /rooms/{roomId}/state`, the body spilled to `staging/spill/intent-<intent id>.json` when large (one fixed name per intent, overwritten by a retry, backbone 2.1); the issuing commit is kept in the payload for the stream-wins rule. |
 | `applyState` (repeated) | local, chunks | Check `room_epoch` unchanged (else `discardedStale` and restart at `capture`). If the spill file is missing (always after an ownership change, whose acquisition empties `staging/spill/`, backbone 2.1), the step returns the typed outcome `snapshotMissing`: `.next(.fetchState)` with the cursor cleared, so the snapshot is fetched again and nothing reads a file another process wrote (attacks R3-INTEGRITY-06, R3-PERFORMANCE-03). Otherwise upsert at most 2,000 state keys or 2 MiB per transaction from the snapshot with the stream-wins rule, a cursor and the commit of this snapshot's first chunk in the payload; people-index rows become `SearchIndex` marks, not inline work; the last chunk deletes the non-member keys that are absent from the snapshot (those written before this snapshot's first chunk and not protected by the stream-wins rule, so keys an abandoned earlier snapshot wrote are judged against the new one), sets member coverage complete and state coverage full, and the spill file is deleted after that commit. A 20,000-member room is ten transactions of under 50 ms, never one (attack R1-P6). |
 | `replay` | local | Replay the room's `quarantine_item` rows, if any, through the normal paths (own receipts by the rule of 11.1, room account data, stripped state). Quarantined timeline events are not re-ingested from raw bytes: they come back through the quarantine gap's fill in server order (above). |
-| `rebuild` (repeated) | local, chunks | `projection.rebuild(.room(id))` for every DC projection and PN's ledger derived layer, chunked under 50 ms with the epoch check; delete the `room_health` row. A projection whose whole-room rebuild grows with the room conforms to `ChunkedRoomRebuild`: `RoomSummary` (member names in batches of 250 members, then the row) and `RelationsIndex` (relation rows and assignments, then effective content, in batches of 200 events in `(type, event_nid)` order through `event_room_type`, then aggregates and thread summaries from the rewritten relation rows). |
+| `rebuild` (repeated) | local, chunks | `projection.rebuild(.room(id))` for every DC projection and PN's ledger derived layer, chunked under 50 ms with the epoch check; delete the `room_health` row. A projection whose whole-room rebuild grows with the room conforms to `ChunkedRoomRebuild`: `RoomSummary` (member names in batches of 250 members, then the row) and `RelationsIndex` (the first chunk deletes the room's stray relation rows, whose relating event is not stored in the room, before anything reads a relation row; then relation rows and assignments, then effective content, in batches of 200 events in `(type, event_nid)` order through `event_room_type`, with no rows for an event that is no input (8.1); then aggregates and thread summaries from the rewritten relation rows). The stray delete and the tail are bounded by the room's own relation rows, stored aggregates and thread summaries (`event_relation_room`, `reaction_aggregate_room`, `thread_summary_room`) plus the account's unreconciled outgoing items, never by the room's events or other rooms' rows. |
 | `verify` | local | Re-run detectors; when none fires, delete the room's `quarantine` and `quarantine_item` rows (their values were replayed by `replay`). A second consecutive repair with the same anomaly keeps `degraded` visible and stops automatic repair for that room (no repair loop), offering the manual action; its quarantine rows stay (bounded by keys) until a repair verifies; PN's `quarantinedActivity` alert carries a generation: after the user dismisses it, a later quarantine of that room presents a new generation once the homeserver clock is an hour past the previous one's `shown_at` (immediately after a withdrawal), so the room is never silently mute (PN 1.7.3). A room quarantined again after a successful repair starts a new quarantine row and enqueues a new repair. |
 
 Repair never deletes events, receipts, outgoing rows or crypto state; it
@@ -2007,6 +2020,24 @@ when the real event arrives, the same transaction removes the `outgoing` row
 and the real relation row takes over (relations mode 2). Reply relations
 (`m.in_reply_to`) are not aggregates and are read at render time (8.6).
 
+Inputs. The index's per-event rows (relation row, thread assignment,
+effective content) exist exactly for the stored events that have entered
+their room's timeline: `event.timeline_entry = entered`, set by every timeline
+writer (`EventRowInsert`: sync timeline, pagination, context, fetch by ID,
+relations endpoint, bundled relating events), also for an event a state block
+stored first. A state block (a sync `state` or `state_after` section, a
+repair snapshot) records state without entering the timeline
+(`timeline_entry = stateOnly`), so a state-only event has no rows until a
+timeline writer stores it, for example by back-pagination, which marks
+`timeline` at the event. `apply`, `rebuild`, the chunked rebuild and the audit
+digest select inputs through one definition (`RelationEvent.asInput`), so a
+state snapshot never leaves the audit a mismatch
+(`stateSnapshotThenTimelineLeavesTheAuditNoMismatch`), and a state event a
+snapshot stored gets its rows once a page the timeline merge stores carries it
+(`stateBlockEventThenPaginatedPageEntersTheRelationsIndex`). A state-only event is
+still read as a relation target (validity, thread inheritance), like any
+stored event.
+
 ### 8.2 Validity
 
 | Relation | Valid when |
@@ -2016,10 +2047,25 @@ and the real relation row takes over (relations mode 2). Reply relations
 | `m.thread` | The target is not a state event; validity is not withdrawn when the root is unknown. |
 | any | Becomes `redacted` when the relating event is redacted. |
 
+Every relation also needs its relating event in the target's home (the room
+the target is stored in, else the room it was first named from); a row of
+another room is `invalid(crossRoom)`. So every aggregate of a target (edits
+8.3, reactions 8.4, thread summaries 8.5) reads only the rows stored under the
+target's home (`ReplacementInputQuery`, `AnnotationInputQuery`,
+`ThreadReplyInputQuery`, each bound to the home from `EventHomeQuery`): a row
+of another room that still says valid is stale until that room is repaired,
+and `apply`, the chunked rebuild and the whole-room rebuild, which groups the
+home's own rows, all ignore it
+(`applyIgnoresAStaleAnnotationRowOfAnotherRoom`,
+`chunkedRelationsRebuildIgnoresAStaleThreadReplyRowOfAnotherRoom`).
+
 ### 8.3 Edits and effective content
 
 `event_effective.edit_nid` = the valid replacement with the greatest
-(`order_ts`, event ID) (D20); `content_version` hashes the original's raw (or
+(`order_ts`, event ID) (D20), among the replacement rows stored under the
+original's own room: a valid replacement always lies there, so a row of another
+room that still says valid is stale until that room is repaired, and `apply`,
+`rebuild` and the chunked rebuild all ignore it; `content_version` hashes the original's raw (or
 redacted) form, the edit's raw and the decryption versions of both, so every
 consumer (summary preview, search, notification body) detects staleness by
 comparing versions. A redacted original makes its edits irrelevant (the event
@@ -2034,7 +2080,13 @@ rows plus the user's outgoing reaction if any; `own_relating_nid` or
 it, 12.7); `first_order` keeps key order stable. Local and remote echoes never
 double-count because the outgoing contribution disappears in the transaction
 that stores the real reaction (relations mode 2, mode 3). Keys are grouped by NFC with variation selectors removed;
-the original key is kept for display and for redaction.
+the original key is kept for display and for redaction. Only the annotations
+stored under the target's home count (8.2), and the group's display key is the
+first of those, never a stale row's of another room. Each row records that
+home (`reaction_aggregate.room_nid`); when it is stale (the target's event was
+stored in another room after it was first named), `apply` and the chunked
+rebuild rewrite the rows under the current home even when the counts are equal
+(`applyMovesEqualAggregatesStoredUnderAStaleHome`).
 
 ### 8.5 Threads
 
@@ -2044,7 +2096,7 @@ the original key is kept for display and for redaction.
 | Thread order | `thread_item(root_nid, order_key, kind, event_nid, gap_id)` and `thread_gap(gap_id, root_nid, from_token, to_token, fill, attempts)`, a per-thread persisted order with the same `OrderKey`, merge algorithm (7.3) and gap model. |
 | Live appends | A reply in a sync batch is appended to its thread's end when the thread's `continuous_through` equals the room's last gap-free position (`thread_state(root_nid, continuous_through, room_gap_seq)` against `room_meta.live_gap_seq`); otherwise a thread gap is inserted first with `to = continuous_through` and `from` = the current batch's `next_batch`. |
 | Filling | `GET /rooms/{roomId}/relations/{root}/m.thread?dir=b&from=..&to=..` (sync tokens are valid `from`/`to` for `/relations`, relations.yaml), merged with the same algorithm. |
-| Existence | A thread exists when one reply is known; `thread_summary` is maintained without the root. A missing, undecryptable or invisible root renders as a placeholder that can be fetched by ID (C89). |
+| Existence | A thread exists when one reply is known (a valid reply row stored under the root's home, 8.2); `thread_summary` is maintained without the root. A missing, undecryptable or invisible root renders as a placeholder that can be fetched by ID (C89). |
 | Thread list | `GET /rooms/{roomId}/threads` results are stored as events (roots) and `thread_summary` rows; list order is `thread_summary.activity_commit` (latest reply's commit), never timestamps (relations mode 7). |
 | Main timeline | Rows in thread(root) are not shown in `main` windows; the root shows its summary. An undecryptable root affects only its own row. |
 
@@ -2324,8 +2376,16 @@ names are maintained set-based: one read of the commit's member keys through
 sharing an affected name (a changed member's old or new display name, compared
 byte for byte) through `room_member_by_name`, and a write per name that
 differs; a member whose row is gone loses its name in the same pass. The
-member facts of the display name (counts and heroes) are read only when no
-name, alias or invitation names the room. A repair rebuilds the room in chunks
+member facts of the display name (counts and heroes) are read only when the
+room has neither a name nor an alias (an invitation still reads them, because
+an unnamed room's avatar is its only other member's), and reading them is
+bounded: the joined plus invited count is `room_member_count`, which the
+state writer moves with every `room_member` row that starts or stops being
+joined or invited, and the heroes are an index-ordered read of
+`room_member_by_membership` that stops after five members per membership
+(10.2). `unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers`
+asserts that one member's rename in an unnamed room costs the same projection
+steps in both rooms. A repair rebuilds the room in chunks
 (`ChunkedRoomRebuild`, 6.9): names a batch of members at a time in user order,
 each counted against its exact display name through `room_member_by_name`,
 then the row. `WriteTransaction.projectionSteps` counts the SQLite steps of a
@@ -2362,9 +2422,12 @@ Rules:
 1. `m.room.name` with valid non-empty content (after trimming whitespace).
 2. `m.room.canonical_alias` `alias`, if valid.
 3. Heroes: `server_hint.heroes` if present, else up to 5 joined or invited
-   members other than the user ordered by user ID; their `member_display`
-   names, with `others` from the room's joined plus invited count (local when
-   member coverage is complete, else the hint).
+   members other than the user ordered by user ID (byte order of
+   `room_member.user_id`, read through `room_member_by_membership` with at
+   most five rows per membership); their `member_display` names, with
+   `others` from the room's joined plus invited count (local when member
+   coverage is complete, from `room_member_count` less the user's own row,
+   else the hint).
 4. `empty` when no other members, with the names of members who left.
 5. Invites: `invitedBy` (9.2); unknown rooms: `roomId`.
 
@@ -3171,7 +3234,7 @@ mechanism is backbone-wide and DC's part is named.
 | Work: payload versions across builds | 5.6, backbone 4.2. | `unknownIntentPayloadVersionIsNeitherRunNorWritten`, `IntentFixtureTests`, BB-A30 |
 | Storage: data jobs and the agent | 2.6, 5.5. | `notificationPathCorrectAtEveryMigrationChunk`, `agentRunsDataJobWithinFootprint` |
 | Storage: checkpoints stall the writer | 2.1, 16. | `truncateCheckpointDefersWhileOtherProcessReads` [two processes], `aCommitNeverCheckpointsTheLog`, `backgroundPassesKeepTheLogBoundedUnderSustainedWrites`, `durabilityPragmasMatchFileKind` (`wal_autocheckpoint=0` on every writer) |
-| Storage: whole-room rebuilds | 4.1, 6.9, 10.1. | `repairOfTwentyThousandMemberRoomStaysUnder50msPerTransaction` (bench), `auditMismatchRepairsInChunks`, `snapshotChunkProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted, not timed], `chunkedRelationsRebuildFromNothingEqualsWholeRoomRebuild`, `chunkedRelationsRebuildOfLargeRoomResumesInsidePhasesAndEqualsWholeRoomRebuild`, `chunkedSummaryRebuildOfDamagedNamesEqualsWholeRoomRebuild`, `memberNameReadsSeekTheirIndexes` |
+| Storage: whole-room rebuilds | 4.1, 6.9, 10.1. | `repairOfTwentyThousandMemberRoomStaysUnder50msPerTransaction` (bench), `auditMismatchRepairsInChunks`, `snapshotChunkProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted, not timed], `chunkedRelationsRebuildFromNothingEqualsWholeRoomRebuild`, `chunkedRelationsRebuildOfLargeRoomResumesInsidePhasesAndEqualsWholeRoomRebuild`, `chunkedSummaryRebuildOfDamagedNamesEqualsWholeRoomRebuild`, `chunkedRelationsRebuildWithAStrayReplacementRowEqualsWholeRoomRebuild`, `chunkedRelationsRebuildIgnoresAStaleReplacementRowOfAnotherRoom`, `applyIgnoresAStaleReplacementRowOfAnotherRoom`, `chunkedRelationsRebuildMovesEqualAggregatesStoredUnderAStaleHome`, `chunkedRelationsRebuildIgnoresAStaleAnnotationRowOfAnotherRoom`, `chunkedRelationsRebuildIgnoresAStaleThreadReplyRowOfAnotherRoom`, `applyIgnoresAStaleAnnotationRowOfAnotherRoom`, `applyIgnoresAStaleThreadReplyRowOfAnotherRoom`, `applyMovesEqualAggregatesStoredUnderAStaleHome`, `stateSnapshotThenTimelineLeavesTheAuditNoMismatch`, `stateBlockEventThenPaginatedPageEntersTheRelationsIndex`, `unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted], `memberNameReadsSeekTheirIndexes`, `relationsTailStatementsSeekTheirRoomIndexes`, `heroAndMemberCountReadsAreBoundedSeeks` |
 | Receipts: counts and notifications disagree | 11.3. | `countsAndLedgerShareReadPosition` (property) |
 | Storage: derived indexes not rebuildable | 4.1, 14.8. | `truncatedFtsAndDeletedSummariesRebuildInBackground` |
 | Storage: in-process divergence | One writer actor; immutable pages. | `concurrentReadersAndWritersEqualSerialReplay` (TSan) |

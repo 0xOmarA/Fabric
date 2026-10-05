@@ -98,6 +98,79 @@ struct StatementPlanTests {
         #expect(sharingPlans.first?.dropFirst().first?.hasPrefix("SEARCH m USING COVERING INDEX room_member_by_name") == true, "\(sharingPlans)")
     }
 
+    /// Law 11 for a room repair's relations tail (DC 6.9): the stray delete and the reads of the room's annotated
+    /// targets, thread roots and aggregated targets seek `event_relation_room` or `reaction_aggregate_room`, as do
+    /// the audit's read of the room's stored aggregates and the whole-room clear, so none of them reads another
+    /// room's rows.
+    @Test func relationsTailStatementsSeekTheirRoomIndexes() throws {
+        // Arrange
+        let sources = try SourceStatements.scan(root: Repository.root)
+        let probe = try StatementPlanProbe(
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let relations = sources.statements.filter { $0.file.contains("Sources/FabricSync/Relations/") }
+        let rebuild = relations.filter { $0.file.hasSuffix("RelationsRebuild.swift") && !$0.sql.contains("FROM event AS e JOIN") }
+        let byRoom = relations.filter {
+            !$0.file.hasSuffix("RelationsRebuild.swift")
+                && $0.sql.contains("WHERE room_nid = ?")
+                && ($0.sql.contains("FROM event_relation") || $0.sql.contains("FROM reaction_aggregate"))
+        }
+
+        // Act
+        let plans = try (rebuild + byRoom).map { statement in (sql: statement.sql, details: try probe.plan(statement.sql).details) }
+
+        // Assert
+        #expect(rebuild.count == 4, "\(rebuild.map(\.sql))")
+        #expect(byRoom.count == 4, "\(byRoom.map(\.sql))")
+        for plan in plans {
+            let first = plan.details.first ?? ""
+            #expect(
+                first.contains("USING COVERING INDEX event_relation_room (room_nid=?")
+                    || first.contains("USING COVERING INDEX reaction_aggregate_room (room_nid=?)")
+                    || first.contains("USING INDEX reaction_aggregate_room (room_nid=?)")
+                    || first.contains("USING INDEX event_relation_room (room_nid=?"),
+                "\(plan.sql): \(plan.details)")
+            #expect(!plan.details.contains { $0.hasPrefix("SCAN") }, "\(plan.sql): \(plan.details)")
+        }
+    }
+
+    /// Law 11 for an unnamed room's name (DC 10.2): each membership's heroes are read in user-ID order from
+    /// `room_member_by_membership` (the co-routine of each arm is the seek alone, with no sort of its own, so it
+    /// stops after five rows), only the arms' at most five rows each are sorted for the merge, and the count of
+    /// the others reads the maintained `room_member_count` and the user's own row by primary key.
+    @Test func heroAndMemberCountReadsAreBoundedSeeks() throws {
+        // Arrange
+        let sources = try SourceStatements.scan(root: Repository.root)
+        let probe = try StatementPlanProbe(
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let inputs = sources.statements.filter { $0.file.hasSuffix("Summaries/SummaryInputStatements.swift") }
+        let heroes = inputs.filter { $0.sql.contains("UNION ALL") }
+        let count = inputs.filter { $0.sql.contains("room_member_count") }
+
+        // Act
+        let heroPlans = try heroes.map { try probe.plan($0.sql).details }
+        let countPlans = try count.map { try probe.plan($0.sql).details }
+
+        // Assert
+        #expect(heroPlans.count == 2)
+        for details in heroPlans {
+            let searches = details.indices.filter { details[$0].contains("room_member") }
+            #expect(searches.count == 2, "\(details)")
+            for index in searches {
+                #expect(
+                    details[index] == "SEARCH room_member USING COVERING INDEX room_member_by_membership (room_nid=? AND membership=?)",
+                    "\(details)")
+                #expect(details.dropFirst(index + 1).first?.hasPrefix("SCAN (subquery-") == true, "\(details)")
+            }
+            #expect(details.filter { $0.hasPrefix("SCAN") }.allSatisfy { $0.hasPrefix("SCAN (subquery-") }, "\(details)")
+        }
+        #expect(countPlans.count == 1)
+        #expect(countPlans.first?.contains { $0.contains("SEARCH c USING INTEGER PRIMARY KEY (rowid=?)") } == true, "\(countPlans)")
+        #expect(countPlans.first?.contains { $0.contains("SEARCH m USING PRIMARY KEY (room_nid=? AND user_nid=?)") } == true, "\(countPlans)")
+        #expect(countPlans.first?.contains { $0.hasPrefix("SCAN") } == false, "\(countPlans)")
+    }
+
     /// FabricSearch's statements over `sync` tables were reviewed against the current `sync` version (DC 1.3);
     /// a `sync` migration that does not bump `SearchModule.syncVersion` fails here.
     @Test func searchModuleRecordsTheCurrentSyncVersion() {

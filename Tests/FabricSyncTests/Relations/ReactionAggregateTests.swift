@@ -147,6 +147,72 @@ struct ReactionAggregateTests {
         #expect(audit.mismatches == [])
     }
 
+    /// A valid annotation row stored under another room, naming a target, is stale (a valid annotation lies in
+    /// its target's home) and counts for nothing: when a new reaction to the target commits, `apply` counts only
+    /// the annotations of the target's room, as the whole-room rebuild does, and names the group by the real
+    /// reaction's key although the stale row is older and sent another form of it; the audit finds nothing.
+    @Test func applyIgnoresAStaleAnnotationRowOfAnotherRoom() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make()
+        let room = RoomID.make("applyStaleAnnotation")
+        let elsewhere = RoomID.make("applyStaleAnnotationElsewhere")
+        try await fixture.store([.message("apply-stale-target", "react to me")], in: room)
+        try await fixture.store(
+            [.reaction("apply-stale-annotation", to: "apply-stale-target", key: "👍\u{FE0F}", sender: RelationsFixture.carol)], in: elsewhere)
+        try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
+            try ChunkedRebuilds.revalidate(EventID.make("apply-stale-annotation"), txn: &txn)
+        }
+
+        // Act
+        try await fixture.store([.reaction("apply-stale-real", to: "apply-stale-target", key: "👍", sender: RelationsFixture.bob)], in: room)
+        let reactions = try await fixture.read { snapshot throws(StoreFailure) in
+            try RelationsRead.reactions(on: EventID.make("apply-stale-target"), in: snapshot)
+        }
+        let audit = try await fixture.audit([room])
+
+        // Assert
+        #expect(reactions == [ReactionGroup(key: "👍", groupKey: "👍", count: 1, own: .none)])
+        #expect(audit.mismatches == [])
+    }
+
+    /// Aggregates whose values are right but whose stored home is another room are rewritten under the target's
+    /// room by `apply` as soon as a commit touches the target, here with a reaction from another room that is
+    /// invalid (`crossRoom`) and so leaves every count as it is: the values alone compare equal, so only the home
+    /// check finds them. Afterwards the aggregate's one home is the target's room and the audit of both rooms
+    /// finds nothing.
+    @Test func applyMovesEqualAggregatesStoredUnderAStaleHome() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make()
+        let room = RoomID.make("applyHomeTarget")
+        let elsewhere = RoomID.make("applyHomeElsewhere")
+        try await fixture.store(
+            [.message("apply-home-target", "react to me"), .reaction("apply-home-real", to: "apply-home-target", key: "👍", sender: RelationsFixture.bob)],
+            in: room)
+        try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
+            try ChunkedRebuilds.moveAggregates(of: EventID.make("apply-home-target"), to: elsewhere, txn: &txn)
+        }
+
+        // Act
+        try await fixture.store(
+            [.reaction("apply-home-foreign", to: "apply-home-target", key: "👍", sender: RelationsFixture.carol)], in: elsewhere)
+        let homes = try await fixture.read { snapshot throws(StoreFailure) in
+            try snapshot.query(AggregateHomes.of, EventID.make("apply-home-target").rawValue)
+        }
+        let reactions = try await fixture.read { snapshot throws(StoreFailure) in
+            try RelationsRead.reactions(on: EventID.make("apply-home-target"), in: snapshot)
+        }
+        let foreign = try await fixture.read { snapshot throws(StoreFailure) in
+            try RelationsRead.relation(of: EventID.make("apply-home-foreign"), in: snapshot).validity
+        }
+        let audit = try await fixture.audit([room, elsewhere])
+
+        // Assert
+        #expect(homes == [room.rawValue])
+        #expect(reactions == [ReactionGroup(key: "👍", groupKey: "👍", count: 1, own: .none)])
+        #expect(foreign == .invalid(.crossRoom))
+        #expect(audit.mismatches == [])
+    }
+
     /// An annotation of an annotation or of an edit is ignored (spec "Event annotations").
     @Test func annotationOfAnAnnotationIsIgnored() async throws {
         // Arrange

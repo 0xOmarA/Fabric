@@ -81,7 +81,7 @@ package enum NamingInvitation: Sendable, Hashable {
 package enum NamingMembers: Sendable, Hashable {
     /// Nothing: no member list, no server hint.
     case unknown
-    /// Not read: the room's name, alias or invitation names it before its members could.
+    /// Not read: the room's name or alias names it before its members could.
     case notConsulted
     /// The heroes and counts.
     case known(NamingMemberFacts)

@@ -1,41 +1,41 @@
 {
   "account" : {
     "deviceKeys" : "{\"fixture\":\"device keys\"}",
-    "identityKey" : "xlEnmg0UwevxXEgvV2ftW2z8BvO5uH4W\/7fTpw\/hDjQ"
+    "identityKey" : "Fb\/7Bt0Vi6U\/sV1alw\/z\/sBVk5dCOvokntk78djp5iY"
   },
   "megolm" : {
-    "body" : "AwgAEiAXZBDc7XEKjzUuyCjIgr5w9V\/PvhpKtOZX0rsgP2w0h+lG8uHnP7\/A01wzjpE8veNVqEPeCAUiOtwY6+2H0G8p8Mg\/BawiAjR08nSIXpmOBzKHse6RXSMVS90YBpbWFrFqZr2sdWYzBA",
+    "body" : "AwgAEiCAdV+87nnKPLtX9DPYgA1HwOUPALr2QMOCg6WRCQRxGLSK\/D4DkaLPp1TE15y64Og11yDMfrrFMI1afCFpofA5lTjq\/G0kVG3BDWfnJASS6oXtnP3g0TpJc55jWmhh46tpJ9z6zoOrAg",
     "plaintext" : "Zml4dHVyZSBtZWdvbG0gbWVzc2FnZQ",
-    "sessionId" : "B119R6ft93fKFFOZEjqv1YSTA5yVX2Hji7jI9MDzkLg"
+    "sessionId" : "RztSAbhghYsMzluZzNpg0gpeFGJQ6ze+KeDkdfJPgDM"
   },
   "olm" : {
-    "body" : "AwogeJADg9nLOhXazqY9f3wMTHDog7P02F5GjYZhZJ4FGxcQACIgT1eNxSro+Mwb8B+aFL\/oQNpfQWcQN3SOF1BqQ9ORIhfURaLle7TiBw",
-    "peerIdentity" : "FIecJ6KJdJ8eSfVb04Kkx3tO1L0R3AFKARpW3rewvCo",
+    "body" : "Awog4cW8Fz3vcgtS+0aQnBIyjeDHHMzhpLI2yxVusJkyog0QACIgpvBlBDJdg7Twrm3dX0doUc7Qw4c5MzTrnnD6hPBOL253byP2HiLmUQ",
+    "peerIdentity" : "V911J1jGrcM9QTJPedslbL9twmPD+lBJ33CpYi5FEyw",
     "plaintext" : "Zml4dHVyZSBvbG0gcmVwbHk",
-    "sessionId" : "rbqz6y2x0gtU43rH95ZM\/lthxycb1AQHRy8n5ygDBWw",
+    "sessionId" : "CWtPk2\/8BGTrC\/f\/7d4gOLI6JYyjIX2TlJakktj0eRo",
     "type" : 1
   },
   "outbound" : {
     "messages" : 1,
     "nextIndex" : 1,
     "roomId" : "!fixture:example.org",
-    "sessionId" : "V1UJdXl52UhVDwbGPPF6NnIyajoVw3xYfwVpH+1brAQ"
+    "sessionId" : "+fF2Uiof1LWshTkqsINMPiGjD9QHUtuJsJ6KufMXHKU"
   },
   "preKeys" : [
     {
       "keyId" : "AAAAAAAAAAA",
       "kind" : 1,
-      "publicKey" : "SZHUoakFCjF+uuC5cFmy5rHFwES+jEpN0G170jyd5iY"
+      "publicKey" : "xKMEHuplNhb6e2ki67VmOduJQZkp0JuKQxlZsXcOpH8"
     },
     {
       "keyId" : "AAAAAAAAAAE",
       "kind" : 2,
-      "publicKey" : "2KD9FyDFzYjku4TI1XrXF1d4HsXB2smRjUxaIzqw93s"
+      "publicKey" : "yI6JnAEQEmV5uZMUW\/CWTQcslW1FpKhUJeukreN+23M"
     }
   ],
   "privateKey" : {
     "publicKey" : "Bwc",
-    "secret" : "qrVQlEtZ0X22UwgBdEXKJinId3f6se61S1SGhz\/HxrU",
+    "secret" : "SEwqXGrLG7hYFBYiKtokXy8DdwuI2G9j8NDfxeUbP\/k",
     "usage" : 2
   },
   "sealingKeyLabel" : "fabric e2ee crypto-state fixtures",

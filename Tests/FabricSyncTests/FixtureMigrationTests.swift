@@ -202,8 +202,8 @@ enum FixtureGrowth {
             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(missing))
             INSERT INTO event_ref (event_id, room_nid) SELECT '$grown' || i, 1 FROM n;
             INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction,
-                               redacted_by, raw, raw_size, first_arrival, first_commit)
-            SELECT event_nid, 1, 1, 'm.room.message', NULL, 1700000000000 + event_nid, 1, 1, NULL, randomblob(200), 200, 1, 1
+                               redacted_by, raw, raw_size, first_arrival, first_commit, timeline_entry)
+            SELECT event_nid, 1, 1, 'm.room.message', NULL, 1700000000000 + event_nid, 1, 1, NULL, randomblob(200), 200, 1, 1, 2
             FROM event_ref WHERE event_id LIKE '$grown%';
             COMMIT;
             """, on: store)

@@ -34,7 +34,9 @@
 #   gui          the bundled app and app benchmarks; needs the owner at the machine
 # Dispatch-only subcommands (outside `swift test`, the scripts belong to later packages; `bench` also runs
 # inside `all`):
-#   bench          scripts/bench.sh
+#   bench          the wall-clock Budget suites (names containing Budget) in a release build with testing enabled,
+#                  since their budgets are release budgets, in the build folder's budget-release subfolder so
+#                  bench.sh's own release build stays untouched; then scripts/bench.sh
 #   profile        scripts/profile.sh
 #   gui-automation scripts/gui-automation.sh
 #   gui-notify     scripts/gui-automation.sh gui-notify
@@ -566,9 +568,21 @@ esac
 # Accessibility grant stops the run at once with the owner's one-time step.
 [[ "$SUITE" == platform ]] && driver_start
 
-(cd "$REPO_ROOT" && swift build --build-tests "${SWIFT_FLAGS[@]}") || fail "swift build failed"
-BIN_PATH="$(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --show-bin-path)"
-export FABRIC_HOST_BIN="$BIN_PATH/FabricHost"
+# `bench` alone needs only its release build (`run_suite bench`), so it skips the debug one.
+if [[ "$SUITE" != bench ]]; then
+    (cd "$REPO_ROOT" && swift build --build-tests "${SWIFT_FLAGS[@]}") || fail "swift build failed"
+    BIN_PATH="$(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --show-bin-path)"
+    export FABRIC_HOST_BIN="$BIN_PATH/FabricHost"
+fi
+
+# The Budget suites' build: release, as their budgets are, with testing enabled because some test targets use
+# `@testable import`; in a folder of its own, so the flag never invalidates bench.sh's release build.
+BUDGET_SCRATCH="${SCRATCH_PATH:-$REPO_ROOT/.build}/budget-release"
+BUDGET_FLAGS=(--cache-path "$SWIFTPM_CACHE")
+case "$(xcode-select -p 2>/dev/null)" in
+    */CommandLineTools*) BUDGET_FLAGS+=(-Xswiftc -load-plugin-library -Xswiftc "$TESTING_MACROS") ;;
+esac
+BUDGET_FLAGS+=(-c release -Xswiftc -enable-testing --scratch-path "$BUDGET_SCRATCH")
 
 case "$SUITE" in
     keychain | platform | gui) export FABRIC_OPT_IN_SUITE="$SUITE" ;;
@@ -621,8 +635,15 @@ run_suite() {
             return $status ;;
         bench)
             [[ -x "$SCRIPT_DIR/bench.sh" ]] || { echo "test.sh: scripts/bench.sh is not present yet (owned by W0.6)" >&2; return 1; }
-            local status=0
-            swift_test budget --filter Budget --no-parallel || status=1
+            local status=0 log="$FABRIC_RUN_DIR/swift-test-budget.log"
+            if (cd "$REPO_ROOT" && swift build --build-tests "${BUDGET_FLAGS[@]}"); then
+                (cd "$REPO_ROOT" && swift test --skip-build "${BUDGET_FLAGS[@]}" --filter Budget --no-parallel) 2>&1 | tee "$log"
+                [[ "${PIPESTATUS[0]}" -eq 0 ]] || status=1
+                grep -q "No matching test cases were run" "$log" && echo "test.sh: NOTICE suite budget matched no tests" >&2
+            else
+                echo "test.sh: the release build of the Budget suites failed" >&2
+                status=1
+            fi
             "$SCRIPT_DIR/bench.sh" ${EXTRA[@]+"${EXTRA[@]}"} || status=1
             return $status ;;
     esac

@@ -2,6 +2,10 @@ extension SyncTables {
     /// DC 3.5: the outputs of DC's projections (relations, summaries, unread counts, room-list order and the
     /// space graph), written only by their projection (backbone 2.3).
     ///
+    /// `event_relation_room` and `reaction_aggregate_room` (whose `room_nid` is the target's home: the room it is
+    /// stored in, else the room it was first named from) let a room's repair and audit read the room's relation
+    /// rows and aggregates without reading the account's (DC 6.9, Law 11).
+    ///
     /// `room_unread.root_nid` holds `-1` for the room-total and main scopes, pinned by `CHECK` to `thread`, for
     /// the same reason as the placeholders of DC 3.4.
     static let projections: [StaticString] = [
@@ -23,6 +27,7 @@ extension SyncTables {
         ) STRICT
         """,
         "CREATE INDEX event_relation_target ON event_relation (target_nid, rel_type, validity)",
+        "CREATE INDEX event_relation_room ON event_relation (room_nid, rel_type, validity, target_nid)",
         """
         CREATE TABLE event_thread (
           event_nid  INTEGER PRIMARY KEY,
@@ -48,6 +53,7 @@ extension SyncTables {
         CREATE TABLE reaction_aggregate (
           target_nid  INTEGER NOT NULL,
           key_norm    TEXT    NOT NULL,
+          room_nid    INTEGER NOT NULL,           -- the target's home when the row was written
           count       INTEGER NOT NULL,
           own_relating_nid INTEGER,               -- present iff the user's confirmed reaction exists
           own_txn     TEXT,                       -- present iff the user's reaction is still outgoing
@@ -55,6 +61,7 @@ extension SyncTables {
           PRIMARY KEY (target_nid, key_norm)
         ) STRICT, WITHOUT ROWID
         """,
+        "CREATE INDEX reaction_aggregate_room ON reaction_aggregate (room_nid, target_nid)",
         """
         CREATE TABLE thread_summary (
           root_nid          INTEGER PRIMARY KEY,

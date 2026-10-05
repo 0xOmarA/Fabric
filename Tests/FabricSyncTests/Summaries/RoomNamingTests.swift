@@ -1,4 +1,6 @@
 import FabricCore
+import FabricJSON
+import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -29,6 +31,45 @@ struct RoomNamingTests {
         #expect(summary?.displayName == row.expected(room), "\(row)")
         #expect(summary?.health == .healthy)
         #expect(audit.isEmpty, "\(row): \(audit)")
+    }
+
+    /// A former direct room the user is invited to again has neither a name nor an avatar, and its other member
+    /// is still stored: the invitation names the room, and the other member's avatar is the room's, because the
+    /// members are read whenever no name or alias names the room.
+    @Test func reinvitedFormerDirectRoomShowsTheOtherMembersAvatar() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("formerDirect")
+        try await fixture.join(room, state: try SummaryState.room(room, extra: [try FormerDirectRoom.bobWithAvatar(in: room)]))
+        try await fixture.leave(room, [try SummaryState.member(TestMember("@me:example.org", "leave", name: "Me"), in: room)])
+
+        // Act
+        try await fixture.invite(
+            room,
+            stripped: [
+                #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}"#,
+                #"{"type":"m.room.member","state_key":"@bob:example.org","sender":"@bob:example.org","content":{"membership":"join","displayname":"Bob"}}"#,
+            ])
+        let summary = try await fixture.summary(room)
+        let audit = try await fixture.audit([room])
+
+        // Assert
+        #expect(summary?.displayName == .invitedBy(UserText("Bob")))
+        #expect(summary?.avatar?.rawValue == FormerDirectRoom.bobAvatar)
+        #expect(audit.isEmpty, "\(audit)")
+    }
+}
+
+/// The other member of a former direct room, with an avatar.
+enum FormerDirectRoom {
+    /// Bob's avatar.
+    static let bobAvatar = "mxc://example.org/bob"
+
+    /// Bob's member event in `room`: joined, named and with his avatar.
+    static func bobWithAvatar(in room: RoomId) throws -> Decoded<TimelineEvent> {
+        try SummaryState.event(
+            "m.room.member", "@bob:example.org", #"{"membership":"join","displayname":"Bob","avatar_url":"\#(bobAvatar)"}"#,
+            in: room, sender: "@bob:example.org")
     }
 }
 

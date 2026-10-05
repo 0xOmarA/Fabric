@@ -71,6 +71,8 @@ enum FixtureInsert: StoreStatement, CaseIterable {
     case roomState
     /// `room_member`.
     case roomMember
+    /// `room_member_count`.
+    case roomMemberCount
     /// `room_encryption`, with the rotation limits of the encrypted room.
     case roomEncryption
     /// `receipt`.
@@ -104,8 +106,8 @@ enum FixtureInsert: StoreStatement, CaseIterable {
         switch self {
         case .storeIdentity: .dataCore
         case .quarantine, .quarantineItem: .core
-        case .syncPosition, .roomMeta, .events, .sequence, .gap, .items, .roomState, .roomMember, .roomEncryption, .receipt,
-            .accountData, .summaries, .unread, .listEntries:
+        case .syncPosition, .roomMeta, .events, .sequence, .gap, .items, .roomState, .roomMember, .roomMemberCount, .roomEncryption,
+            .receipt, .accountData, .summaries, .unread, .listEntries:
             .sync
         case .searchDoc, .searchTokens, .searchCoverage, .roomDirectory: .search
         case .intent, .jobMark: SchemaModuleID("work")
@@ -138,10 +140,10 @@ enum FixtureInsert: StoreStatement, CaseIterable {
         case .events:
             """
             INSERT INTO event VALUES
-              (1, 1, 1, 'm.room.message', NULL, 1700000000000, 1, 1, NULL, CAST('{"event_id":"$a1"}' AS BLOB), 18, 1, 1),
-              (2, 1, 2, 'm.room.message', NULL, 1700000001000, 1, 1, NULL, CAST('{"event_id":"$a2"}' AS BLOB), 18, 1, 1),
+              (1, 1, 1, 'm.room.message', NULL, 1700000000000, 1, 1, NULL, CAST('{"event_id":"$a1"}' AS BLOB), 18, 1, 1, 2),
+              (2, 1, 2, 'm.room.message', NULL, 1700000001000, 1, 1, NULL, CAST('{"event_id":"$a2"}' AS BLOB), 18, 1, 1, 2),
               (3, 2, 1, 'm.room.member', '@alice:fixture.example', 1700000002000, 1, 1, NULL,
-               CAST('{"event_id":"$b1"}' AS BLOB), 18, 1, 1)
+               CAST('{"event_id":"$b1"}' AS BLOB), 18, 1, 1, 1)
             """
         case .sequence:
             "INSERT INTO timeline_sequence VALUES (1, 1, 1, 1, 1)"
@@ -155,7 +157,9 @@ enum FixtureInsert: StoreStatement, CaseIterable {
         case .roomState:
             "INSERT INTO room_state VALUES (2, 'm.room.member', '@alice:fixture.example', 3, 1, 2, 1)"
         case .roomMember:
-            "INSERT INTO room_member VALUES (2, 1, 1, 'Alice', NULL, 'alice')"
+            "INSERT INTO room_member VALUES (2, 1, '@alice:fixture.example', 1, 'Alice', NULL, 'alice')"
+        case .roomMemberCount:
+            "INSERT INTO room_member_count VALUES (2, 1)"
         case .roomEncryption:
             """
             INSERT INTO room_encryption (room_nid, state, confirmed_by, confirmed_commit, algorithm, settings_event_nid,

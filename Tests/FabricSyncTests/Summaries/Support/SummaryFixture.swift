@@ -64,6 +64,11 @@ struct SummaryFixture {
         try await apply(try RoomEvents.join(RoomEvents.after(events), in: room))
     }
 
+    /// Applies `events` to `room` as a `state_after` delta of a room the user left (a sync `rooms.leave` section).
+    func leave(_ room: RoomId, _ events: [Decoded<TimelineEvent>]) async throws {
+        try await apply(try RoomEvents.delta(.leave, RoomEvents.after(events), in: room))
+    }
+
     /// Records an invite to `room` with stripped events given as JSON texts.
     func invite(_ room: RoomId, stripped: [String]) async throws {
         let events = try stripped.map { text in
@@ -101,6 +106,33 @@ struct SummaryFixture {
                 try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([.decryption: [.event(room, decryption.event)]]))
             }
         }.record
+    }
+
+    /// Merges `events` at `room`'s live end through the production timeline merge (`TimelineMerge`, whose
+    /// `TimelineSlots.store` writes each event row with `EventRowInsert`) as a limited sync timeline whose
+    /// `prev_batch` is `prevBatch`, and returns the gap the merge leaves before them. Unlike `deliver`, nothing
+    /// here is a test copy of a production statement, so a test of how the timeline writer treats a stored row
+    /// goes through this.
+    func syncLimited(_ events: [Decoded<TimelineEvent>], in room: RoomId, prevBatch: String) async throws -> GapID {
+        let edges = SyncTimelineEdges(
+            limited: .limited, prevBatch: try PaginationToken(prevBatch), requestedLimit: try TimelineLimit(events.count), since: nil, epoch: 1)
+        let batch = try ServerOrderedBatch(room: room, events: try events.map(Self.batchEvent), arrival: .liveSync, edges: .sync(edges))
+        let report = try await merge(batch, at: .liveEnd, origin: try SummaryDelivery.sync.commitOrigin(room)) { txn throws(StoreFailure) in
+            ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
+        }
+        guard let gap = report.gapsPlaced.first?.gap else {
+            throw Fixture.failure("a limited sync timeline placed no gap: \(report)")
+        }
+        return gap
+    }
+
+    /// Merges `events` (oldest first) into `gap` of `room` through the production timeline merge as a backward
+    /// `/messages` page that reached the room's start (no `end`, no `to`).
+    func paginate(_ events: [Decoded<TimelineEvent>], into gap: GapID, in room: RoomId) async throws {
+        let batch = try ServerOrderedBatch(room: room, events: try events.map(Self.batchEvent), arrival: .pagination, edges: .page)
+        _ = try await merge(batch, at: .gap(gap, .backward), origin: try SummaryDelivery.pagination.commitOrigin(room)) { _ throws(StoreFailure) in
+            .paginationResponse(end: nil, bound: .unbounded)
+        }
     }
 
     /// Records `content` as the decrypted payload of `event` and marks `decryption` at it.
@@ -179,13 +211,10 @@ struct SummaryFixture {
         return try await JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app).drainAvailable().chunks.count
     }
 
-    /// The audit of `rooms` for this package's projections (summary, list order, space graph): every stored row
-    /// against the digest of a rebuild. The relations index is left out because state written by
-    /// `RoomStateIngest` carries no event scopes, which that projection's incremental path needs.
+    /// The audit of `rooms` for every registered projection (relations, summary, list order, space graph): every
+    /// stored row against the digest of a rebuild.
     func audit(_ rooms: [RoomId]) async throws -> [ProjectionMismatch] {
-        let names: Set<ProjectionName> = [RoomSummary.name, RoomListOrder.name, SpaceGraph.name]
-        return try await ProjectionAudit(registry: registry, readers: readers).audit(rooms.map(DirtyScope.room)).mismatches
-            .filter { names.contains($0.projection) }
+        try await ProjectionAudit(registry: registry, readers: readers).audit(rooms.map(DirtyScope.room)).mismatches
     }
 
     /// Runs `body` on a reader snapshot.
@@ -201,6 +230,31 @@ struct SummaryFixture {
                 try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
             }
         }
+    }
+
+    /// Applies `batch` at `site` in one commit inside the room's savepoint, as the batch applier and the
+    /// pagination writer do, with the evidence `evidence` computes from the transaction.
+    private func merge(
+        _ batch: ServerOrderedBatch, at site: MergeSite, origin: CommitOrigin,
+        evidence: @escaping @Sendable (borrowing WriteTransaction) throws(StoreFailure) -> ContinuityEvidence
+    ) async throws -> MergeReport {
+        try await writer.write(origin, context: SchemaFixture.context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(batch.room)) { txn throws(StoreFailure) in
+                switch try TimelineMerge.apply(batch, at: site, evidence: try evidence(txn), in: &txn) {
+                case .applied(let report): report
+                case .siteGone(let gap): throw Fixture.failure("merge site \(gap) gone")
+                }
+            }
+        }.value
+    }
+
+    /// The batch form of a decoded event with its received bytes; an event that did not decode is a test setup
+    /// failure.
+    private static func batchEvent(_ event: Decoded<TimelineEvent>) throws(StoreFailure) -> BatchEvent {
+        guard case .valid(let decoded, let raw) = event else {
+            throw Fixture.failure("test event did not decode: \(event.raw)")
+        }
+        return BatchEvent(decoded, raw: raw.bytes)
     }
 
     /// Runs `body` with the room's integer and marks `kind` at the room.

@@ -2,9 +2,11 @@ extension SyncTables {
     /// DC 3.3: every known event, own transaction IDs, timeline sequences with their items and gaps, page
     /// boundaries for eviction, and per-thread order.
     ///
-    /// `event` holds every event Fabric knows; `timeline_item` holds only events placed in a room order, so an
-    /// event without an item is known but unplaced and never renders inside a timeline. The partial unique
-    /// index `timeline_item_event` gives every event at most one slot in any sequence (C45).
+    /// `event` holds every event Fabric knows; `timeline_entry` says whether a timeline writer has stored it or
+    /// only a state block carried it (the relations index's inputs, DC 8.1); `timeline_item` holds only events
+    /// placed in a room order, so an event without an item is known but unplaced and never renders inside a
+    /// timeline. The partial unique index `timeline_item_event` gives every event at most one slot in any sequence
+    /// (C45).
     static let eventsAndTimeline: [StaticString] = [
         """
         CREATE TABLE event (
@@ -21,6 +23,7 @@ extension SyncTables {
           raw_size       INTEGER NOT NULL,
           first_arrival  INTEGER NOT NULL,
           first_commit   INTEGER NOT NULL,
+          timeline_entry INTEGER NOT NULL,        -- TimelineEntry
           CHECK ((redaction = 2) = (redacted_by IS NOT NULL)),
           CHECK (raw_size <= 1048576)
         ) STRICT

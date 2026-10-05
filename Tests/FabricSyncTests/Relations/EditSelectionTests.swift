@@ -149,6 +149,36 @@ struct EditSelectionTests {
         #expect(decrypted.1.version != pending.1.version)
         #expect(audit.mismatches == [])
     }
+
+    /// A valid replacement row stored under another room, naming an original, is stale (a valid replacement lies
+    /// in its original's room) and counts for nothing: when a new edit of the original commits, `apply` selects
+    /// among the original's own room's replacements only, as the whole-room rebuild does, so the new edit wins
+    /// over the stale row's later timestamp, the edit count is two, and the audit finds nothing.
+    @Test func applyIgnoresAStaleReplacementRowOfAnotherRoom() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make()
+        let room = RoomID.make("applyStale")
+        let elsewhere = RoomID.make("applyStaleElsewhere")
+        try await fixture.store(
+            [.message("apply-stale-original", "first", timestamp: 100), .edit("apply-stale-edit", of: "apply-stale-original", "second", timestamp: 200)],
+            in: room)
+        try await fixture.store([.message("apply-stale-neighbour", "hi", timestamp: 100)], in: elsewhere)
+        try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
+            try ChunkedRebuilds.strayReplacement(of: EventID.make("apply-stale-original"), in: room, storedUnder: elsewhere, txn: &txn)
+        }
+
+        // Act
+        try await fixture.store([.edit("apply-stale-later", of: "apply-stale-original", "third", timestamp: 300)], in: room)
+        let effective = try await fixture.read { snapshot throws(StoreFailure) in
+            try RelationsRead.effectiveContent(of: EventID.make("apply-stale-original"), in: snapshot)
+        }
+        let audit = try await fixture.audit([room])
+
+        // Assert
+        #expect(effective.edit == .edited(by: EventID.make("apply-stale-later")))
+        #expect(effective.editCount == 2)
+        #expect(audit.mismatches == [])
+    }
 }
 
 extension RelationRead {

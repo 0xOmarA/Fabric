@@ -18,7 +18,7 @@ enum RelationEventQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT e.event_nid, r.event_id, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.redaction,
-               e.redacted_by, e.raw, e.first_commit
+               e.redacted_by, e.raw, e.first_commit, e.timeline_entry
         FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid
         WHERE e.event_nid = ?
         """
@@ -82,13 +82,17 @@ enum RelationDependentQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The valid annotations of one target with the commit that stored each (hot: per touched target).
+/// The valid annotations of one target with the commit that stored each (hot: per touched target), read only
+/// from the target's home (`EventHomeQuery`): a valid annotation always lies there (`RelationFormulas` marks one
+/// from another room `crossRoom`), so a row of another room that still says valid is stale until that room's
+/// rows are recomputed, and the whole-room rebuild (`RelationsRoomModel.computed`, which groups the home's own
+/// rows) never counts it either.
 enum AnnotationInputQuery: StoreQuery {
     /// The annotations.
     case ofTarget
 
-    /// The target.
-    typealias Bindings = EventNid
+    /// The target and its home.
+    typealias Bindings = Parameters<EventNid, RoomNid>
     /// One annotation.
     typealias Row = AnnotationInput
 
@@ -97,7 +101,7 @@ enum AnnotationInputQuery: StoreQuery {
         """
         SELECT r.relating_nid, r.sender_nid, r.key, r.key_norm, e.first_commit
         FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
-        WHERE r.target_nid = ? AND r.rel_type = 2 AND r.validity = 1
+        WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1 AND r.room_nid = ?2
         """
     }
 
@@ -107,13 +111,16 @@ enum AnnotationInputQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The valid replacements of one original with their selection keys (hot).
+/// The valid replacements of one original with their selection keys (hot), read only from the original's own
+/// room: a valid replacement always lies there (`RelationFormulas` marks one from another room `crossRoom`), so
+/// a row of another room that still says valid is stale until that room's rows are recomputed, and the whole-room
+/// rebuild (`RelationsRoomModel.computed`, which groups the room's own rows) never counts it either.
 enum ReplacementInputQuery: StoreQuery {
     /// The replacements.
     case ofTarget
 
-    /// The original.
-    typealias Bindings = EventNid
+    /// The original and its room.
+    typealias Bindings = Parameters<EventNid, RoomNid>
     /// One replacement.
     typealias Row = ReplacementInput
 
@@ -122,7 +129,7 @@ enum ReplacementInputQuery: StoreQuery {
         """
         SELECT r.relating_nid, r.order_ts, f.event_id
         FROM event_relation AS r JOIN event_ref AS f ON f.event_nid = r.relating_nid
-        WHERE r.target_nid = ? AND r.rel_type = 1 AND r.validity = 1
+        WHERE r.target_nid = ?1 AND r.rel_type = 1 AND r.validity = 1 AND r.room_nid = ?2
         """
     }
 
@@ -132,13 +139,16 @@ enum ReplacementInputQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The valid replies of one thread root (hot).
+/// The valid replies of one thread root (hot), read only from the root's home (`EventHomeQuery`): a valid reply
+/// always lies there (`RelationFormulas` marks one from another room `crossRoom`), so a row of another room that
+/// still says valid is stale until that room's rows are recomputed, and the whole-room rebuild
+/// (`RelationsRoomModel.computed`, which groups the home's own rows) never counts it either.
 enum ThreadReplyInputQuery: StoreQuery {
     /// The replies.
     case ofRoot
 
-    /// The root.
-    typealias Bindings = EventNid
+    /// The root and its home.
+    typealias Bindings = Parameters<EventNid, RoomNid>
     /// One reply.
     typealias Row = ThreadReplyRow
 
@@ -147,7 +157,7 @@ enum ThreadReplyInputQuery: StoreQuery {
         """
         SELECT r.relating_nid, r.room_nid, r.sender_nid, e.first_commit
         FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
-        WHERE r.target_nid = ? AND r.rel_type = 3 AND r.validity = 1
+        WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
         """
     }
 
@@ -292,6 +302,25 @@ enum StoredAggregateQuery: StoreQuery {
         WHERE target_nid = ? ORDER BY key_norm
         """
     }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per touched target.
+    var heat: StatementHeat { .hot }
+}
+
+/// The rooms the stored aggregates of one target are stored under: its home when they were written (hot).
+enum StoredAggregateHomeQuery: StoreQuery {
+    /// The rooms.
+    case ofTarget
+
+    /// The target.
+    typealias Bindings = EventNid
+    /// One room.
+    typealias Row = RoomNid
+
+    /// The SQL.
+    var sql: StaticString { "SELECT DISTINCT room_nid FROM reaction_aggregate WHERE target_nid = ? ORDER BY room_nid" }
 
     /// `sync`.
     var module: SchemaModuleID { .sync }

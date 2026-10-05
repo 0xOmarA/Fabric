@@ -86,8 +86,8 @@ struct RelationsIncrementalRun {
     /// Recomputes the relation row of `event` and records the keys its old and new rows touch.
     private mutating func recomputeRow(of event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         let old = try txn.query(StoredRelationQuery.byRelating, event).first
-        let stored = try formulas.event(event, in: txn)
-        let new = try stored.flatMap { stored throws(StoreFailure) in try formulas.row(for: stored, in: txn) }
+        let input = try formulas.event(event, in: txn)?.asInput
+        let new = try input.flatMap { input throws(StoreFailure) in try formulas.row(for: input, in: txn) }
         touched.record(old)
         touched.record(new)
         guard old != new else {
@@ -114,9 +114,9 @@ struct RelationsIncrementalRun {
                 continue
             }
             let old = try txn.query(StoredAssignmentQuery.ofEvent, event).first
-            let stored = try formulas.event(event, in: txn)
-            let new = try stored.map { stored throws(StoreFailure) in
-                StoredAssignment(event: event, assignment: try formulas.assignment(of: stored, in: txn))
+            let input = try formulas.event(event, in: txn)?.asInput
+            let new = try input.map { input throws(StoreFailure) in
+                StoredAssignment(event: event, assignment: try formulas.assignment(of: input, in: txn))
             }
             guard old != new else {
                 continue
@@ -129,7 +129,7 @@ struct RelationsIncrementalRun {
             }
             queue.append(contentsOf: try txn.query(RelationDependentQuery.relatingTo, event))
             queue.append(contentsOf: try txn.query(RelationDependentQuery.waitingOn, event))
-            if case .redacted(let redaction)? = stored?.redaction {
+            if case .redacted(let redaction)? = input?.redaction {
                 queue.append(redaction)
             }
         }
@@ -139,10 +139,10 @@ struct RelationsIncrementalRun {
     private mutating func recomputeEffective(of event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         let old = try txn.query(StoredEffectiveQuery.ofEvent, event).first
         let new: EffectiveContentValue?
-        if let stored = try formulas.event(event, in: txn) {
+        if let input = try formulas.event(event, in: txn)?.asInput {
             let outgoing = try OutgoingContribution.read(txn.query(OutgoingRelationQuery.ofTarget, event.value), in: txn)
             new = try formulas.effective(
-                of: stored, replacements: try txn.query(ReplacementInputQuery.ofTarget, event), outgoing: outgoing,
+                of: input, replacements: try txn.query(ReplacementInputQuery.ofTarget, Parameters(event, input.room)), outgoing: outgoing,
                 in: txn)
         } else {
             new = nil
@@ -160,21 +160,23 @@ struct RelationsIncrementalRun {
 
     /// Recomputes every reaction aggregate of `target`.
     private mutating func recomputeAggregates(of target: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let home = try EventHomeQuery.home(of: target, in: txn)
         let outgoing = try OutgoingContribution.read(txn.query(OutgoingRelationQuery.ofTarget, target.value), in: txn)
         let new = ReactionAggregateFormula.aggregates(
-            of: target, annotations: try txn.query(AnnotationInputQuery.ofTarget, target), outgoing: outgoing,
+            of: target, annotations: try txn.query(AnnotationInputQuery.ofTarget, Parameters(target, home)), outgoing: outgoing,
             ownUser: ownUser)
-        let old = try txn.query(StoredAggregateQuery.ofTarget, target)
-        guard old != new else {
+        guard try RelationsWrite.aggregatesDiffer(of: target, home: home, from: new, in: txn) else {
             return
         }
-        try RelationsWrite.replaceAggregates(of: target, with: new, marking: try scopes.event(target, in: txn), in: &txn)
+        try RelationsWrite.replaceAggregates(
+            of: target, home: home, with: new, marking: try scopes.event(target, in: txn), in: &txn)
     }
 
     /// Recomputes the summary of the thread of `root`.
     private mutating func recomputeSummary(of root: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         var replies: [ThreadReplyInput] = []
-        for reply in try txn.query(ThreadReplyInputQuery.ofRoot, root) {
+        let home = try EventHomeQuery.home(of: root, in: txn)
+        for reply in try txn.query(ThreadReplyInputQuery.ofRoot, Parameters(root, home)) {
             replies.append(ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: txn)))
         }
         let new = ThreadSummaryFormula.summary(
