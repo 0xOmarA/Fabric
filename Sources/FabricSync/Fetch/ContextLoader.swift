@@ -48,7 +48,7 @@ package actor ContextLoader {
     /// Where `event` is placed, fetching its context when it is not placed yet.
     package func focus(on event: EventId, in room: RoomId, trace: TraceID) async -> FocusResult {
         let key = FocusKey(room: room, event: event)
-        guard flights.lead(key) else {
+        guard case .leading = flights.lead(key) else {
             return await withCheckedContinuation { flights.wait(for: key, $0) }
         }
         let result = await load(event, in: room, trace: trace)

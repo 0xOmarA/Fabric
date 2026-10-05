@@ -140,7 +140,7 @@ package struct PageExchange: Sendable {
             try GapTargets.markUnavailable(target.gap, room: target.room, in: &txn)
             return .unavailable
         case .some(let failureClass):
-            return try GapTargets.recordFailure(target.gap, room: target.room, failure: GapFailureName(failureClass), limit: .unbounded, in: &txn)
+            return try GapTargets.recordFailure(target.gap, room: target.room, failure: GapFailureName(failureClass), limit: .never, in: &txn)
         case .none:
             return .idle
         }
@@ -240,9 +240,4 @@ enum GapAfterPage: Sendable, Equatable {
     case boundary(TimelineBoundary)
     /// Coalesced into an older gap, which keeps its ID.
     case mergedInto(GapID)
-}
-
-extension GapAttemptLimit {
-    /// Transient failures never make a gap `unavailable`; they are retried under the retry policy.
-    static let unbounded = GapAttemptLimit(value: .max)
 }

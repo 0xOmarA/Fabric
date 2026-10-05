@@ -32,12 +32,6 @@ package struct VisibleItemTarget: Sendable, Hashable {
     }
 }
 
-/// Why a visible-item target was refused.
-package enum VisibleItemTargetError: Error, Sendable, Equatable {
-    /// The count was zero or negative.
-    case notPositive(Int)
-}
-
 /// Pagination of one room in one direction (DC 7.4, timeline report mode 6).
 package enum PaginationState: Sendable, Equatable {
     /// Nothing in flight.
@@ -98,4 +92,10 @@ package enum PaginationStop: Sendable, Equatable {
     case discardedStale
     /// A one-page demand placed its page.
     case pageDone
+}
+
+/// Why a visible-item target was refused.
+package enum VisibleItemTargetError: Error, Sendable, Equatable {
+    /// The count was zero or negative.
+    case notPositive(Int)
 }

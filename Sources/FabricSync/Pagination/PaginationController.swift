@@ -72,7 +72,7 @@ package actor PaginationController {
             return .failing(target.gap, retry.failure)
         }
         let key = PaginationKey(room: target.room, direction: target.plan.direction)
-        guard flights.lead(key) else {
+        guard case .leading = flights.lead(key) else {
             return await withCheckedContinuation { flights.wait(for: key, $0) }
         }
         states[key] = .loading(target.gap)

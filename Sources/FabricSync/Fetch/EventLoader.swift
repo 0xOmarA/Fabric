@@ -55,7 +55,7 @@ package actor EventLoader {
     /// The stored event, or the outcome of fetching it once.
     package func load(_ event: EventId, in room: RoomId, trace: TraceID) async -> EventLoad {
         let key = LoadKey(room: room, event: event)
-        guard flights.lead(key) else {
+        guard case .leading = flights.lead(key) else {
             return await withCheckedContinuation { flights.wait(for: key, $0) }
         }
         let result = await resolve(key, trace: trace)
@@ -95,8 +95,9 @@ package actor EventLoader {
 
     /// Requests the event within the slot limits and commits what came back.
     private func fetch(_ key: LoadKey, trace: TraceID) async -> EventLoad {
-        if !slots.acquire(key.room) {
-            await withCheckedContinuation { slots.wait(for: key.room, $0) }
+        switch slots.acquire(key.room) {
+        case .acquired: break
+        case .mustWait: await withCheckedContinuation { slots.wait(for: key.room, $0) }
         }
         let answer: Result<Received<ReceivedEvent>, NetworkFailure>
         do {

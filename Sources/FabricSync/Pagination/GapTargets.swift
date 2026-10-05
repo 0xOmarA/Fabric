@@ -88,7 +88,10 @@ enum GapTargets {
         }
         let attempts = record.attempts.addingReportingOverflow(1)
         let next: GapFillState =
-            attempts.overflow || attempts.partialValue >= limit.value ? .unavailable : .retrying(failure: failure.rawValue)
+            switch limit {
+            case .after(let count) where attempts.overflow || attempts.partialValue >= count: .unavailable
+            case .after, .never: .retrying(failure: failure.rawValue)
+            }
         try write(next, attempts: attempts.overflow ? record.attempts : attempts.partialValue, of: gap, room: room, in: &txn)
         return next
     }
@@ -153,13 +156,15 @@ enum GapTargets {
     }
 }
 
-/// How many failed or non-progressing pages make a gap `unavailable`.
-struct GapAttemptLimit: Sendable, Hashable {
-    /// The limit, at least one.
-    let value: Int64
+/// Whether failed or non-progressing pages ever make a gap `unavailable`, and after how many.
+enum GapAttemptLimit: Sendable, Hashable {
+    /// The gap becomes `unavailable` at this many attempts, at least one.
+    case after(Int64)
+    /// Attempts never make the gap `unavailable`: transient failures are retried under the retry policy.
+    case never
 
     /// The progress rule of DC 7.4: the third non-progress response.
-    static let progressRule = GapAttemptLimit(value: 3)
+    static let progressRule = GapAttemptLimit.after(3)
 }
 
 /// The text a `retrying` gap records in `last_failure`: a `FailureClass` case name, or `noProgress`.

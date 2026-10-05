@@ -159,13 +159,13 @@ struct FetchSlots {
         self.perAccount = perAccount
     }
 
-    /// Takes a slot for `room` when one is free.
-    mutating func acquire(_ room: RoomId) -> Bool {
+    /// Takes a slot for `room` when one is free, or says that the caller must queue for one.
+    mutating func acquire(_ room: RoomId) -> SlotGrant {
         guard admits(room) else {
-            return false
+            return .mustWait
         }
         running[room, default: 0] += 1
-        return true
+        return .acquired
     }
 
     /// Queues a caller that found no free slot; it resumes holding one.
@@ -187,6 +187,14 @@ struct FetchSlots {
     private func admits(_ room: RoomId) -> Bool {
         running[room, default: 0] < perRoom && running.values.reduce(0, +) < perAccount
     }
+}
+
+/// What `FetchSlots.acquire(_:)` gave the caller.
+enum SlotGrant: Sendable, Equatable {
+    /// The caller holds a slot and releases it after its request.
+    case acquired
+    /// No slot was free: the caller queues through `FetchSlots.wait(for:_:)` and resumes holding one.
+    case mustWait
 }
 
 /// One caller waiting for a slot.

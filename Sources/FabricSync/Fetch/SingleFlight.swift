@@ -7,7 +7,7 @@
 /// with the callers' own tasks (backbone 6.4).
 ///
 /// ```swift
-/// guard flights.lead(key) else {
+/// guard case .leading = flights.lead(key) else {
 ///     return await withCheckedContinuation { flights.wait(for: key, $0) }
 /// }
 /// let value = await work()
@@ -21,13 +21,14 @@ struct SingleFlight<Key: Hashable & Sendable, Value: Sendable> {
     /// An empty set of flights.
     init() {}
 
-    /// Starts a flight of `key` and returns `true` when none is running; `false` when the caller must wait.
-    mutating func lead(_ key: Key) -> Bool {
+    /// Starts a flight of `key` when none is running and says whether the caller leads it or joins the running
+    /// one.
+    mutating func lead(_ key: Key) -> FlightRole {
         guard waiting[key] == nil else {
-            return false
+            return .joining
         }
         waiting[key] = []
-        return true
+        return .leading
     }
 
     /// Queues a caller for the running flight of `key`.
@@ -52,4 +53,12 @@ struct SingleFlight<Key: Hashable & Sendable, Value: Sendable> {
     func waiters(of key: Key) -> Int {
         waiting[key]?.count ?? 0
     }
+}
+
+/// The part a caller of `SingleFlight.lead(_:)` plays in the flight of its key.
+enum FlightRole: Sendable, Equatable {
+    /// No flight was running: the caller does the work and finishes the flight with its result.
+    case leading
+    /// A flight is running: the caller waits for its result through `SingleFlight.wait(for:_:)`.
+    case joining
 }
