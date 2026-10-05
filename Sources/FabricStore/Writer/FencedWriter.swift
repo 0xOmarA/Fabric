@@ -145,14 +145,16 @@ package actor FencedWriter {
         try DurabilityReport.read(connection)
     }
 
-    /// Closes the connection and releases the lock; every later `write` throws `fenced`.
+    /// Stops the background checkpointer, closes the connection and releases the lock; every later `write`
+    /// throws `fenced`. The checkpointer stops first, so no pass it has queued opens its checkpoint connection
+    /// after the writer closed and before the lock is released.
     package func release() {
         guard case .active = state else {
             return
         }
         state = .revoked(found: generation)
-        connection.close()
         checkpointer.stop()
+        connection.close()
         lease.lock.release()
         Log.ownership.notice("released store ownership: generation \(self.generation.value, privacy: .public)")
     }

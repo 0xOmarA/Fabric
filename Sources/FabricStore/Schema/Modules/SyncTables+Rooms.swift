@@ -8,6 +8,10 @@ extension SyncTables {
     /// bytes would fall to the spec defaults and anyone allowed to redact could weaken Megolm rotation; the
     /// stored limits keep "the settings of the first event" (DC 9.4).
     ///
+    /// `room_member` carries each member's user ID so `room_member_by_membership` lists a room's heroes in user-ID
+    /// order with a bounded read, and `room_member_count` keeps the room's joined plus invited count, written by
+    /// the state writer with each member row, so a room's name never counts its members (DC 10.2, Law 11).
+    ///
     /// Changing this DDL without a version bump is allowed only while `sync`'s version is unreleased, and then
     /// every account-store fixture is regenerated: `everyFixtureSchemaEqualsItsModulesDDL` fails on any
     /// fixture whose schema differs from what the modules create at its catalog's versions.
@@ -61,6 +65,7 @@ extension SyncTables {
         CREATE TABLE room_member (
           room_nid        INTEGER NOT NULL,
           user_nid        INTEGER NOT NULL,
+          user_id         TEXT    NOT NULL,       -- user_ref.user_id of user_nid, the hero order (DC 10.2)
           membership      INTEGER NOT NULL,       -- Membership
           display_name    TEXT,                   -- present iff the content has a string displayname
           avatar_mxc      TEXT,                   -- present iff the content has a valid mxc avatar_url
@@ -69,8 +74,15 @@ extension SyncTables {
         ) STRICT, WITHOUT ROWID
         """,
         "CREATE INDEX room_member_by_user ON room_member (user_nid, membership)",
-        "CREATE INDEX room_member_by_membership ON room_member (room_nid, membership)",
+        "CREATE INDEX room_member_by_membership ON room_member (room_nid, membership, user_id)",
         "CREATE INDEX room_member_by_name ON room_member (room_nid, display_name, membership)",
+        """
+        CREATE TABLE room_member_count (
+          room_nid  INTEGER PRIMARY KEY,
+          present   INTEGER NOT NULL,             -- rows of room_member that are join or invite, the user's included
+          CHECK (present >= 0)
+        ) STRICT
+        """,
         """
         CREATE TABLE member_profile_seen (
           room_nid    INTEGER NOT NULL,

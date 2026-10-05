@@ -18,7 +18,7 @@ enum RelationEventQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT e.event_nid, r.event_id, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.redaction,
-               e.redacted_by, e.raw, e.first_commit
+               e.redacted_by, e.raw, e.first_commit, e.timeline_entry
         FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid
         WHERE e.event_nid = ?
         """
@@ -292,6 +292,25 @@ enum StoredAggregateQuery: StoreQuery {
         WHERE target_nid = ? ORDER BY key_norm
         """
     }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per touched target.
+    var heat: StatementHeat { .hot }
+}
+
+/// The rooms the stored aggregates of one target are stored under: its home when they were written (hot).
+enum StoredAggregateHomeQuery: StoreQuery {
+    /// The rooms.
+    case ofTarget
+
+    /// The target.
+    typealias Bindings = EventNid
+    /// One room.
+    typealias Row = RoomNid
+
+    /// The SQL.
+    var sql: StaticString { "SELECT DISTINCT room_nid FROM reaction_aggregate WHERE target_nid = ? ORDER BY room_nid" }
 
     /// `sync`.
     var module: SchemaModuleID { .sync }

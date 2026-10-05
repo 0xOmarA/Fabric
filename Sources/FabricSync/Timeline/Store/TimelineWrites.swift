@@ -156,7 +156,9 @@ enum LiveUpdate: StoreStatement {
 }
 
 /// Stores an event the first time a batch carries it; an event already stored (fetched by ID, a relation
-/// source, an own event recorded by the send path) keeps its row and its first arrival (DC 7.6).
+/// source, an own event recorded by the send path) keeps its row and its first arrival (DC 7.6). Either way the
+/// event has now entered the timeline (`TimelineEntry.entered`), also when only a state block stored it before,
+/// which makes it an input of the relations index (DC 8.1).
 enum EventRowInsert: StoreStatement {
     /// The insert.
     case ifAbsent
@@ -168,9 +170,9 @@ enum EventRowInsert: StoreStatement {
     var sql: StaticString {
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction,
-                           redacted_by, raw, raw_size, first_arrival, first_commit)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, NULL, ?8, ?9, ?10, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        ON CONFLICT (event_nid) DO NOTHING
+                           redacted_by, raw, raw_size, first_arrival, first_commit, timeline_entry)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, NULL, ?8, ?9, ?10, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), 2)
+        ON CONFLICT (event_nid) DO UPDATE SET timeline_entry = 2 WHERE timeline_entry = 1
         """
     }
     /// `sync`.

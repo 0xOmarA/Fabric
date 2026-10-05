@@ -14,9 +14,16 @@ package import FabricStore
 /// (`ChunkedRoomRebuild`, `RelationsRebuildRun`), so a room of 20,000 stored events is never rewritten in one
 /// transaction.
 ///
+/// Its per-event rows (relation row, thread assignment, effective content) exist only for events that entered
+/// their room's timeline (`RelationEvent.asInput`, `event.timeline_entry`, DC 8.1): a state event that only a
+/// state block carried gets none until a timeline writer stores it (back-pagination, for example), and `apply`,
+/// `rebuild`, the chunked rebuild and `digest` share that one definition, so a state snapshot never leaves the
+/// audit a mismatch.
+///
 /// Input contract with the writers of primary data (DC 4.3):
 /// - storing, placing or evicting an event marks `timeline` at `.event(room, event)`; a `.room` scope alone
-///   recomputes nothing here, because only event scopes say which keys changed;
+///   recomputes nothing here, because only event scopes say which keys changed; a state block stores events
+///   without that mark, and they are no inputs;
 /// - a decryption result that changes marks `decryption` at `.event(room, event)` (EI);
 /// - a redaction applied marks `redactions` at `.event(room, target)` (`RedactionCascade`);
 /// - an outgoing reaction or edit that is inserted, changed or deleted marks `outgoing` at

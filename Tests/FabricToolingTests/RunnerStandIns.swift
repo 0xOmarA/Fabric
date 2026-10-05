@@ -4,7 +4,8 @@ import Foundation
 /// own logic is tested without building, linting or touching the Mac.
 ///
 /// `swift` records every invocation in `swiftLog`, `scripts/lint.sh` records the build folder it was given in
-/// `lintLog`, and the fetch, tuwunel and Python stand-ins succeed. For the platform suite,
+/// `lintLog`, `scripts/bench.sh` records its arguments in `benchLog`, and the fetch, tuwunel and Python stand-ins
+/// succeed. For the platform suite,
 /// `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and `open` starts
 /// `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written before it
 /// started and writes a `hello` status from `FAKE_DRIVER_ACCESSIBILITY`, `FAKE_DRIVER_JOURNAL` (the `JournalContents`
@@ -29,6 +30,8 @@ struct RunnerStandIns {
     let swiftLog: URL
     /// One line per lint run, holding the build folder the lint script was given.
     let lintLog: URL
+    /// One line per run of the stand-in benchmark gate, holding its arguments.
+    let benchLog: URL
     /// One line per call of the stand-in driver assembly script.
     let bundleLog: URL
     /// One line per replacement driver the stand-in `swift test` started, holding its pid.
@@ -77,6 +80,7 @@ struct RunnerStandIns {
         try FileManager.default.copyItem(at: Tooling.script("test.sh"), to: scripts.appending(path: "test.sh"))
         let swiftLog = scratch.appending(path: "swift.log")
         let lintLog = scratch.appending(path: "lint.log")
+        let benchLog = scratch.appending(path: "bench.log")
         let bundleLog = scratch.appending(path: "bundle.log")
         let driverLog = scratch.appending(path: "driver.log")
         let lsregisterLog = scratch.appending(path: "lsregister.log")
@@ -84,6 +88,7 @@ struct RunnerStandIns {
         try writeExecutable(
             "#!/bin/sh\necho \"${FABRIC_SCRATCH_PATH-unset}\" >> \"$LINT_LOG\"\n", to: scripts.appending(path: "lint.sh"))
         try writeExecutable("#!/bin/sh\nexit 0\n", to: scripts.appending(path: "fetch-webrtc.sh"))
+        try writeExecutable("#!/bin/sh\necho \"$*\" >> \"$BENCH_LOG\"\n", to: scripts.appending(path: "bench.sh"))
         try writeExecutable(
             "#!/bin/sh\necho \"$*\" >> \"$BUNDLE_LOG\"\necho \"/stand-in/Fabric Test Driver.app\"\n",
             to: scripts.appending(path: "bundle-test-driver.sh"))
@@ -183,11 +188,12 @@ struct RunnerStandIns {
             to: bin.appending(path: "lsregister"))
         let path = "\(bin.path()):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
         return RunnerStandIns(
-            scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog, lintLog: lintLog,
+            scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog, lintLog: lintLog, benchLog: benchLog,
             bundleLog: bundleLog, driverLog: driverLog, lsregisterLog: lsregisterLog,
             launchServicesDatabase: launchServicesDatabase, home: home,
             environment: [
-                "PATH": path, "SWIFT_LOG": swiftLog.path(), "LINT_LOG": lintLog.path(), "BUNDLE_LOG": bundleLog.path(),
+                "PATH": path, "SWIFT_LOG": swiftLog.path(), "LINT_LOG": lintLog.path(), "BENCH_LOG": benchLog.path(),
+                "BUNDLE_LOG": bundleLog.path(),
                 "DRIVER_LOG": driverLog.path(), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
                 "LAUNCH_SERVICES_DATABASE": launchServicesDatabase.path(percentEncoded: false),
                 "FABRIC_LSREGISTER": bin.appending(path: "lsregister").path(percentEncoded: false),

@@ -64,6 +64,11 @@ struct SummaryFixture {
         try await apply(try RoomEvents.join(RoomEvents.after(events), in: room))
     }
 
+    /// Applies `events` to `room` as a `state_after` delta of a room the user left (a sync `rooms.leave` section).
+    func leave(_ room: RoomId, _ events: [Decoded<TimelineEvent>]) async throws {
+        try await apply(try RoomEvents.delta(.leave, RoomEvents.after(events), in: room))
+    }
+
     /// Records an invite to `room` with stripped events given as JSON texts.
     func invite(_ room: RoomId, stripped: [String]) async throws {
         let events = try stripped.map { text in
@@ -179,13 +184,10 @@ struct SummaryFixture {
         return try await JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app).drainAvailable().chunks.count
     }
 
-    /// The audit of `rooms` for this package's projections (summary, list order, space graph): every stored row
-    /// against the digest of a rebuild. The relations index is left out because state written by
-    /// `RoomStateIngest` carries no event scopes, which that projection's incremental path needs.
+    /// The audit of `rooms` for every registered projection (relations, summary, list order, space graph): every
+    /// stored row against the digest of a rebuild.
     func audit(_ rooms: [RoomId]) async throws -> [ProjectionMismatch] {
-        let names: Set<ProjectionName> = [RoomSummary.name, RoomListOrder.name, SpaceGraph.name]
-        return try await ProjectionAudit(registry: registry, readers: readers).audit(rooms.map(DirtyScope.room)).mismatches
-            .filter { names.contains($0.projection) }
+        try await ProjectionAudit(registry: registry, readers: readers).audit(rooms.map(DirtyScope.room)).mismatches
     }
 
     /// Runs `body` on a reader snapshot.

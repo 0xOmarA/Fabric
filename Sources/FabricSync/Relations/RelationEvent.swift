@@ -29,6 +29,8 @@ struct RelationEvent: Sendable {
     let raw: [UInt8]
     /// The commit that first stored the event.
     let firstCommit: Int64
+    /// Whether the event has entered its room's timeline, which makes it one of the index's inputs (DC 8.1).
+    let entry: TimelineEntry
     /// The relation or redaction target the stored bytes name.
     let link: EventLink
     /// The cleartext `content` object of `raw`, when it parses.
@@ -37,7 +39,7 @@ struct RelationEvent: Sendable {
     /// An event from its stored columns; the link and content are read from `raw` once.
     init(
         nid: EventNid, id: EventId, room: RoomNid, sender: UserNid, type: String, category: StoredEventCategory,
-        originTimestamp: Int64, redaction: StoredRedaction, raw: [UInt8], firstCommit: Int64
+        originTimestamp: Int64, redaction: StoredRedaction, raw: [UInt8], firstCommit: Int64, entry: TimelineEntry
     ) {
         self.nid = nid
         self.id = id
@@ -49,6 +51,7 @@ struct RelationEvent: Sendable {
         self.redaction = redaction
         self.raw = raw
         self.firstCommit = firstCommit
+        self.entry = entry
         let document = try? JSONDocument.parse(raw)
         content = ParsedContent(document: document)
         link = EventLink.read(type: type, document: document)
@@ -56,6 +59,17 @@ struct RelationEvent: Sendable {
 
     /// Whether the outer type says the content is a Megolm payload.
     var isEncrypted: Bool { type == EventTypeNames.encrypted }
+
+    /// The event when it is one of the index's inputs: an event that has entered its room's timeline (DC 8.1).
+    /// Only inputs have a relation row, a thread assignment and an effective content pointer; a state event
+    /// that only a state block carried gets them once it enters the timeline. `apply`, `rebuild`, the chunked
+    /// rebuild and the digest all select inputs through this one definition.
+    var asInput: RelationEvent? {
+        switch entry {
+        case .entered: self
+        case .stateOnly: nil
+        }
+    }
 }
 
 /// Whether an envelope carries a `state_key`.
@@ -145,7 +159,7 @@ enum EventTypeNames {
 
 extension RelationEvent: SQLRowDecodable {
     /// Decodes `event_nid, event_id, room_nid, sender_nid, type, state_key, origin_ts, redaction, redacted_by,
-    /// raw, first_commit`.
+    /// raw, first_commit, timeline_entry`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let idText = try row.text(1)
         guard let id = try? EventId(idText) else {
@@ -160,7 +174,8 @@ extension RelationEvent: SQLRowDecodable {
             nid: try RelationColumns.event(row, 0), id: id, room: try RelationColumns.room(row, 2),
             sender: try RelationColumns.user(row, 3), type: try row.text(4),
             category: try row.optionalText(5) == nil ? .message : .state, originTimestamp: try row.int64(6),
-            redaction: redaction, raw: try row.blob(9), firstCommit: try row.int64(10))
+            redaction: redaction, raw: try row.blob(9), firstCommit: try row.int64(10),
+            entry: try row.code(TimelineEntry.self, 11))
     }
 }
 

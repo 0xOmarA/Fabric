@@ -13,9 +13,9 @@ enum SummaryTestEvent: StoreStatement {
     var sql: StaticString {
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
-                           raw, raw_size, first_arrival, first_commit)
-        VALUES (?, ?, ?, ?, ?, ?, 1, 1, NULL, ?, ?, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-        ON CONFLICT (event_nid) DO NOTHING
+                           raw, raw_size, first_arrival, first_commit, timeline_entry)
+        VALUES (?, ?, ?, ?, ?, ?, 1, 1, NULL, ?, ?, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1), 2)
+        ON CONFLICT (event_nid) DO UPDATE SET timeline_entry = 2 WHERE timeline_entry = 1
         """
     }
     /// `sync`.

@@ -65,18 +65,41 @@ enum RelationsWrite {
         try txn.execute(RelationDeleteWrite.effective, event, effect: .changes([.relations: scopes]))
     }
 
-    /// Replaces every aggregate of `target` with `rows`.
+    /// Replaces every aggregate of `target` with `rows`, each stored under the target's current home (the room
+    /// it is stored in, else the room it was first named from), so a room's aggregates are read through
+    /// `reaction_aggregate_room`.
     static func replaceAggregates(
         of target: EventNid, with rows: [ReactionAggregateValue], marking scopes: Set<DirtyScope>,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(RelationDeleteWrite.aggregates, target, effect: .changes([.relations: scopes]))
+        guard !rows.isEmpty else {
+            return
+        }
+        guard let home = try txn.query(EventHomeQuery.of, target).first else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "relations: an aggregated target has no home"))
+        }
         for row in rows {
             try txn.execute(
                 AggregateWrite.insert,
-                Parameters(row.target, row.key.text, row.count, row.ownRelating, row.ownOutgoing?.rawValue, row.firstOrder),
+                Parameters(row.target, row.key.text, home, row.count, row.ownRelating, row.ownOutgoing?.rawValue, row.firstOrder),
                 effect: .changes([.relations: scopes]))
         }
+    }
+
+    /// Whether the stored aggregates of `target` differ from `rows`, or are stored under a room that is no
+    /// longer the target's home (its event was stored in another room after it was first named).
+    static func aggregatesDiffer(of target: EventNid, from rows: [ReactionAggregateValue], in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> Bool
+    {
+        guard try txn.query(StoredAggregateQuery.ofTarget, target) == rows else {
+            return true
+        }
+        guard !rows.isEmpty else {
+            return false
+        }
+        let homes = try txn.query(StoredAggregateHomeQuery.ofTarget, target)
+        return homes != [try txn.query(EventHomeQuery.of, target).first].compactMap(\.self)
     }
 
     /// Writes or replaces a thread summary.
@@ -213,14 +236,14 @@ private enum AggregateWrite: StoreStatement {
     /// The insert.
     case insert
 
-    /// target, grouping key, count, own annotation, own outgoing reaction, first order.
-    typealias Bindings = Parameters<EventNid, String, Int64, EventNid?, String?, Int64>
+    /// target, grouping key, home room, count, own annotation, own outgoing reaction, first order.
+    typealias Bindings = Parameters<EventNid, String, RoomNid, Int64, EventNid?, String?, Int64>
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO reaction_aggregate (target_nid, key_norm, count, own_relating_nid, own_txn, first_order)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO reaction_aggregate (target_nid, key_norm, room_nid, count, own_relating_nid, own_txn, first_order)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         """
     }
 
@@ -298,7 +321,7 @@ private enum RoomClearWrite: StoreStatement, CaseIterable {
     case assignments
     /// Effective content pointers of the room's events.
     case effective
-    /// Aggregates of the targets whose home is the room (stored there, or first named from there).
+    /// Aggregates stored under the room as their target's home (`reaction_aggregate_room`).
     case aggregates
     /// Summaries of the room's threads.
     case summaries
@@ -316,11 +339,7 @@ private enum RoomClearWrite: StoreStatement, CaseIterable {
         case .effective:
             "DELETE FROM event_effective WHERE event_nid IN (SELECT event_nid FROM event WHERE room_nid = ?)"
         case .aggregates:
-            """
-            DELETE FROM reaction_aggregate WHERE target_nid IN (
-              SELECT f.event_nid FROM event_ref AS f LEFT JOIN event AS e ON e.event_nid = f.event_nid
-              WHERE coalesce(e.room_nid, f.room_nid) = ?)
-            """
+            "DELETE FROM reaction_aggregate WHERE room_nid = ?"
         case .summaries:
             "DELETE FROM thread_summary WHERE room_nid = ?"
         }

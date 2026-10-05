@@ -124,7 +124,8 @@ package enum RoomStateWriter {
     }
 
     /// Keeps `room_member` equal to the decoded member keys: a valid member event upserts its row, an invalid
-    /// one removes it (the key reads as absent).
+    /// one removes it (the key reads as absent). `room_member_count` moves with every row that starts or stops
+    /// being joined or invited, so the count is never recounted (DC 10.2, Law 11).
     private static func index(_ reading: MemberReading, validity: FabricStore.StateContentValidity, context: StateWriteContext, in txn: inout WriteTransaction)
         throws(StoreFailure) -> MemberChange?
     {
@@ -141,13 +142,18 @@ package enum RoomStateWriter {
             try txn.execute(
                 MemberUpsert.upsert,
                 Parameters(
-                    context.nid, userNid, Membership(content.membership), name, content.avatarUrl?.rawValue,
+                    context.nid, userNid, user.rawValue, Membership(content.membership), name, content.avatarUrl?.rawValue,
                     name.map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }),
                 effect: effect)
             after = .present(Membership(content.membership))
         } else {
             try txn.execute(MemberDelete.byUser, Parameters(context.nid, userNid), effect: effect)
             after = .absent
+        }
+        switch (before.isJoinedOrInvited, after.isJoinedOrInvited) {
+        case (false, true): try txn.execute(MemberCountMove.increment, context.nid, effect: effect)
+        case (true, false): try txn.execute(MemberCountMove.decrement, context.nid, effect: effect)
+        case (true, true), (false, false): break
         }
         return before == after ? nil : MemberChange(user: user, before: before, after: after)
     }

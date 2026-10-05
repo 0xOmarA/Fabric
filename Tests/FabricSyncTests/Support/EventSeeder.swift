@@ -59,8 +59,8 @@ enum SeedEventInsert: StoreStatement {
     var sql: StaticString {
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction,
-                           redacted_by, raw, raw_size, first_arrival, first_commit)
-        VALUES (?1, ?2, ?3, 'm.room.message', NULL, ?4, 1, 1, NULL, ?5, ?6, 1, 1)
+                           redacted_by, raw, raw_size, first_arrival, first_commit, timeline_entry)
+        VALUES (?1, ?2, ?3, 'm.room.message', NULL, ?4, 1, 1, NULL, ?5, ?6, 1, 1, 2)
         """
     }
 

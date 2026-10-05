@@ -9,8 +9,10 @@ internal import FabricStore
 /// Heroes are the server's `m.heroes` hint when present, else up to five joined or invited members other than
 /// the user ordered by user ID; the count of others is local when the member list is complete and the
 /// server's counts otherwise (Law 17: hints only where local knowledge is partial). The members are read only
-/// when they can name the room (no name, no alias, no invitation), so a named room of 20,000 members never
-/// counts them on a state change (Law 11).
+/// when the room has neither a name nor an alias, so a named or aliased room never reads them; an invitation
+/// still reads them, because an unnamed room's avatar is its only other member's (`RoomDescription`). Reading
+/// them is bounded (Law 11): the count is the maintained `room_member_count` and the heroes are an index-ordered
+/// read of at most five members per membership (`HeroQuery`).
 extension RoomNameFacts {
     /// The facts of `room`, naming members through `names`.
     static func read<Store: SummaryReading & ~Copyable>(
@@ -21,9 +23,9 @@ extension RoomNameFacts {
         let alias = source.content("m.room.canonical_alias").flatMap { try? CanonicalAliasContent(json: $0) }?.alias
         let invitation = try invitation(room: room, source: source, invite: invite, in: store)
         let members: NamingMembers =
-            switch (name, alias, invitation) {
-            case (.none, .none, .notInvited): try members(room: room, names: names, in: store)
-            case (.some, _, _), (_, .some, _), (_, _, .invited): .notConsulted
+            switch (name, alias) {
+            case (.none, .none): try members(room: room, names: names, in: store)
+            case (.some, _), (_, .some): .notConsulted
             }
         return RoomNameFacts(room: room.id, name: name, alias: alias, invitation: invitation, members: members)
     }

@@ -5,9 +5,10 @@ internal import FabricStore
 /// what `rebuild` writes and `digest` hashes) or read from the stored tables (`stored`, what
 /// `storedDigest` hashes) (DC 4.1, BB-A9).
 ///
-/// A room's rows are: relation rows of its events, thread assignments and effective content pointers of
-/// its events, aggregates of the targets whose home is the room (the room a target is stored in, or for a
-/// target not stored, the room it was first named from), and summaries of its threads. A valid annotation
+/// A room's rows are: relation rows, thread assignments and effective content pointers of its events that are
+/// inputs (`RelationEvent.asInput`: they entered the timeline, DC 8.1), aggregates of the targets whose home is
+/// the room (the room a target is stored in, or for a target not stored, the room it was first named from;
+/// stored rows record it in `reaction_aggregate.room_nid`), and summaries of its threads. A valid annotation
 /// always lies in its target's home, so every aggregate belongs to exactly one room. Outgoing items are read
 /// for the whole account (the table holds only unreconciled items), so an item never depends on which room
 /// it was queued in. Both sides list rows in key order, so equal rows give equal digests.
@@ -27,8 +28,9 @@ struct RelationsRoomModel: Sendable, Equatable {
     static func computed<Store: RelationsReading & ~Copyable>(
         room: RoomNid, ownUser: UserNid?, plaintext: any RelationPlaintextSource, in store: borrowing Store
     ) throws(StoreFailure) -> RelationsRoomModel {
-        let events = try store.query(RoomEventsQuery.ofRoom, room)
-        var formulas = RelationFormulas(plaintextSource: plaintext, preloaded: events)
+        let stored = try store.query(RoomEventsQuery.ofRoom, room)
+        var formulas = RelationFormulas(plaintextSource: plaintext, preloaded: stored)
+        let events = stored.compactMap(\.asInput)
         let byNid = Dictionary(events.map { ($0.nid, $0) }, uniquingKeysWith: { first, _ in first })
         var relations: [RelationRowValue] = []
         var assignments: [StoredAssignment] = []
@@ -169,7 +171,7 @@ private enum RoomEventsQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT e.event_nid, r.event_id, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.redaction,
-               e.redacted_by, e.raw, e.first_commit
+               e.redacted_by, e.raw, e.first_commit, e.timeline_entry
         FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid
         WHERE e.room_nid = ? ORDER BY e.event_nid
         """
@@ -248,7 +250,8 @@ private enum RoomStoredEffectiveQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
 }
 
-/// The stored aggregates of the targets whose home is one room (ordinary).
+/// The stored aggregates of the targets whose home is one room, as their rows record it
+/// (`reaction_aggregate_room`; ordinary).
 private enum RoomStoredAggregatesQuery: StoreQuery {
     /// The rows, by target then key.
     case ofRoom
@@ -261,10 +264,8 @@ private enum RoomStoredAggregatesQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT a.target_nid, a.key_norm, a.count, a.own_relating_nid, a.own_txn, a.first_order
-        FROM reaction_aggregate AS a JOIN event_ref AS f ON f.event_nid = a.target_nid
-        LEFT JOIN event AS e ON e.event_nid = a.target_nid
-        WHERE coalesce(e.room_nid, f.room_nid) = ? ORDER BY a.target_nid, a.key_norm
+        SELECT target_nid, key_norm, count, own_relating_nid, own_txn, first_order FROM reaction_aggregate
+        WHERE room_nid = ? ORDER BY target_nid, key_norm
         """
     }
 

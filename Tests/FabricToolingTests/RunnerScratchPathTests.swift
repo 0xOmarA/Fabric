@@ -74,6 +74,33 @@ struct RunnerScratchPathTests {
         #expect(result.standardError.contains("test.sh: pass --scratch-path before the -- separator"))
     }
 
+    /// The Budget suites hold release budgets, so `bench` builds the tests in release with testing enabled (test
+    /// targets use `@testable import`) in the build folder's `budget-release` subfolder, runs only the Budget
+    /// suites from that build one at a time, never builds debug, and hands the arguments after `--` to the
+    /// benchmark gate alone.
+    @Test func benchSuiteRunsTheBudgetSuitesFromATestableReleaseBuild() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let folder = repository.scratch.appending(path: "build-here").path()
+        let release = "-c release -Xswiftc -enable-testing --scratch-path \(folder)/budget-release"
+
+        // Act
+        let result = try Tooling.run(
+            repository.runner, arguments: ["bench", "--scratch-path", folder, "--", "--record"], environment: repository.environment)
+        let calls = try repository.lines(of: repository.swiftLog)
+        let gate = try repository.lines(of: repository.benchLog)
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(calls.count == 2, "\(calls)")
+        #expect(calls.first?.hasPrefix("build --build-tests ") == true, "\(calls)")
+        #expect(calls.first?.hasSuffix(release) == true, "\(calls)")
+        #expect(calls.last?.hasPrefix("test --skip-build ") == true, "\(calls)")
+        #expect(calls.last?.hasSuffix("\(release) --filter Budget --no-parallel") == true, "\(calls)")
+        #expect(gate == ["--record"])
+    }
+
     /// Opt-in, long and wall-clock budget suites are selected by test name, so `unit` (and therefore `all`) must skip
     /// those names or a test of a library test target would run without the owner present, twice, or on a loaded
     /// machine that fails its budget.

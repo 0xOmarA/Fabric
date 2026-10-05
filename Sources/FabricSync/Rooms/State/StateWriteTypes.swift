@@ -111,6 +111,14 @@ package enum MemberIndexState: Sendable, Hashable {
     case absent
     /// The membership the current member event states.
     case present(Membership)
+
+    /// Whether the row counts in `room_member_count`: a joined or invited member.
+    var isJoinedOrInvited: Bool {
+        switch self {
+        case .present(.join), .present(.invite): true
+        case .present(.knock), .present(.leave), .present(.ban), .present(.unknown), .absent: false
+        }
+    }
 }
 
 /// What a state item says as a member event.

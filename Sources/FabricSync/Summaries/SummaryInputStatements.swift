@@ -95,6 +95,10 @@ enum ServerHintQuery: StoreQuery {
 
 /// Up to five members of a room other than the user, by user ID: joined or invited ones (heroes), or ones who
 /// left or were banned (an empty room's former members).
+///
+/// Each membership is read in user-ID order through `room_member_by_membership` (room, membership, user ID) and
+/// stops after five rows, at most six index entries with the user skipped, so the read is bounded by the hero
+/// count, never by the room (DC 10.2, Law 11).
 enum HeroQuery: StoreQuery {
     /// Joined or invited.
     case present
@@ -111,21 +115,36 @@ enum HeroQuery: StoreQuery {
         switch self {
         case .present:
             """
-            SELECT m.user_nid, u.user_id FROM room_member AS m JOIN user_ref AS u ON u.user_nid = m.user_nid
-            WHERE m.room_nid = ?1 AND m.membership IN (1, 2) AND m.user_nid IS NOT ?2 ORDER BY u.user_id LIMIT 5
+            SELECT user_nid, user_id FROM (
+              SELECT user_nid, user_id FROM room_member WHERE room_nid = ?1 AND membership = 1 AND user_nid IS NOT ?2
+              ORDER BY user_id LIMIT 5)
+            UNION ALL
+            SELECT user_nid, user_id FROM (
+              SELECT user_nid, user_id FROM room_member WHERE room_nid = ?1 AND membership = 2 AND user_nid IS NOT ?2
+              ORDER BY user_id LIMIT 5)
+            ORDER BY user_id LIMIT 5
             """
         case .former:
             """
-            SELECT m.user_nid, u.user_id FROM room_member AS m JOIN user_ref AS u ON u.user_nid = m.user_nid
-            WHERE m.room_nid = ?1 AND m.membership IN (4, 5) AND m.user_nid IS NOT ?2 ORDER BY u.user_id LIMIT 5
+            SELECT user_nid, user_id FROM (
+              SELECT user_nid, user_id FROM room_member WHERE room_nid = ?1 AND membership = 4 AND user_nid IS NOT ?2
+              ORDER BY user_id LIMIT 5)
+            UNION ALL
+            SELECT user_nid, user_id FROM (
+              SELECT user_nid, user_id FROM room_member WHERE room_nid = ?1 AND membership = 5 AND user_nid IS NOT ?2
+              ORDER BY user_id LIMIT 5)
+            ORDER BY user_id LIMIT 5
             """
         }
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+    /// Per summarised room without a name or alias.
+    var heat: StatementHeat { .hot }
 }
 
-/// How many members other than the user are joined or invited (hot, `room_member_by_membership`).
+/// How many members other than the user are joined or invited: the maintained `room_member_count` less the
+/// user's own row when it counts (two primary-key reads, never a count over the room; DC 10.2, Law 11).
 enum PresentCountQuery: StoreQuery {
     /// By room.
     case others
@@ -137,11 +156,15 @@ enum PresentCountQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership IN (1, 2) AND user_nid IS NOT ?2"
+        """
+        SELECT c.present - EXISTS (
+          SELECT 1 FROM room_member AS m WHERE m.room_nid = ?1 AND m.user_nid = ?2 AND m.membership IN (1, 2))
+        FROM room_member_count AS c WHERE c.room_nid = ?1
+        """
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
-    /// Per summarised room without a name.
+    /// Per summarised room without a name or alias.
     var heat: StatementHeat { .hot }
 }
 

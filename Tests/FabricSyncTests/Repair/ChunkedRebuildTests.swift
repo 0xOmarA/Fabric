@@ -40,6 +40,36 @@ struct ChunkedRebuildTests {
         #expect(chunks.allSatisfy { $0 == 3 }, "\(chunks)")
     }
 
+    /// A stray replacement row is the damage a repair exists to fix: a valid `m.replace` row of the room whose
+    /// relating event is not stored in the room, later than the real edit. The chunked rebuild deletes it before
+    /// effective content reads replacements, so the original keeps its real edit and edit count, as the
+    /// whole-room rebuild computes them, and the audit finds nothing.
+    @Test func chunkedRelationsRebuildWithAStrayReplacementRowEqualsWholeRoomRebuild() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make()
+        let room = RoomID.make("stray")
+        try await fixture.store(
+            [.message("stray-original", "first", timestamp: 100), .edit("stray-edit", of: "stray-original", "second", timestamp: 200)],
+            in: room)
+        try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
+            try ChunkedRebuilds.strayReplacement(of: EventID.make("stray-original"), in: room, txn: &txn)
+        }
+        let index = RelationsIndex(ownUser: RelationsFixture.alice, plaintext: fixture.plaintexts)
+
+        // Act
+        let chunks = try await ChunkedRebuilds.run(index, room: room, writer: fixture.writer)
+        let effective = try await fixture.read { snapshot throws(StoreFailure) in
+            try RelationsRead.effectiveContent(of: EventID.make("stray-original"), in: snapshot)
+        }
+        let audit = try await fixture.audit([room])
+
+        // Assert
+        #expect(chunks == 3)
+        #expect(effective.edit == .edited(by: EventID.make("stray-edit")))
+        #expect(effective.editCount == 1)
+        #expect(audit.mismatches == [])
+    }
+
     /// A room of 763 stored events of four types (create, 751 member events, name, ten messages) is rebuilt in
     /// nine chunks: four batches of relation rows, four of effective content (each resuming after the last
     /// event's type and integer), and the tail; afterwards the audit finds the relations index equal to a
@@ -125,6 +155,16 @@ enum ChunkedRebuilds {
         }
     }
 
+    /// Writes a valid replacement row of `room` naming `original`, later than any real edit, whose relating
+    /// event is interned in the room but not stored in it.
+    static func strayReplacement(of original: EventId, in room: RoomId, txn: inout WriteTransaction) throws(StoreFailure) {
+        let roomNid = try txn.intern(room)
+        let stray = try txn.intern(EventID.make("stray-unstored"), receivedIn: roomNid)
+        let target = try txn.intern(original, receivedIn: roomNid)
+        let sender = try txn.intern(RelationsFixture.bob)
+        try txn.execute(StrayRelationInsert.replacement, Parameters(stray.nid, roomNid, target.nid, sender), effect: .bookkeeping)
+    }
+
     /// Deletes the name of `@u1`, renames `@u2` and stores a name for `@ghost`, who is no member of the room.
     static func damageNames(of room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let roomNid = try txn.intern(room)
@@ -162,6 +202,27 @@ private enum RelationOutputsWipe: StoreStatement, CaseIterable {
         case .aggregates: "DELETE FROM reaction_aggregate"
         case .summaries: "DELETE FROM thread_summary"
         }
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Writes a valid replacement row behind the relations index's back.
+private enum StrayRelationInsert: StoreStatement {
+    /// The insert.
+    case replacement
+
+    /// Relating event, room, original, sender.
+    typealias Bindings = Parameters<EventNid, RoomNid, EventNid, UserNid>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO event_relation (relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key, key_norm,
+                                    validity, validity_reason, order_ts)
+        VALUES (?1, ?2, ?3, 1, 'm.replace', ?4, NULL, NULL, 1, NULL, 9999)
+        """
     }
 
     /// `sync`.

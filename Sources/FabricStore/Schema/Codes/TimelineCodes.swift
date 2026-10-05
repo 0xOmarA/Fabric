@@ -18,6 +18,17 @@ package enum RedactionState: Int64, PersistedCode, CaseIterable {
     case redacted = 2
 }
 
+/// `event.timeline_entry`: whether the event has entered its room's timeline, which makes it an input of the
+/// relations index (DC 8.1). A state block (a sync `state` section, a snapshot) records state without entering
+/// the timeline; any timeline writer (sync timeline, pagination, context, fetch by ID) enters it, also for an
+/// event a state block stored first.
+package enum TimelineEntry: Int64, PersistedCode, CaseIterable {
+    /// Only a state block carried the event.
+    case stateOnly = 1
+    /// A timeline writer stored the event.
+    case entered = 2
+}
+
 /// `timeline_sequence.role`: whether a sequence is the room's main order or an island (DC 7.2, 7.5).
 package enum SequenceRole: Int64, PersistedCode, CaseIterable {
     /// The one main sequence of the room (partial unique index `timeline_sequence_main`).

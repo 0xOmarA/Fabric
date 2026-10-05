@@ -205,14 +205,14 @@ enum MemberUpsert: StoreStatement {
     /// Inserts or replaces the row.
     case upsert
 
-    /// Room, user, membership, display name, avatar and folded name.
-    typealias Bindings = Parameters<RoomNid, UserNid, Membership, String?, String?, String?>
+    /// Room, user, user ID, membership, display name, avatar and folded name.
+    typealias Bindings = Parameters<RoomNid, UserNid, String, Membership, String?, String?, String?>
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO room_member (room_nid, user_nid, membership, display_name, avatar_mxc, name_fold)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        INSERT INTO room_member (room_nid, user_nid, user_id, membership, display_name, avatar_mxc, name_fold)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
         ON CONFLICT (room_nid, user_nid) DO UPDATE SET membership = excluded.membership,
           display_name = excluded.display_name, avatar_mxc = excluded.avatar_mxc, name_fold = excluded.name_fold
         """
@@ -240,7 +240,8 @@ enum MemberDelete: StoreStatement {
 }
 
 /// Records a state event in `event` unless it is already known (events delivered twice are upserts by event
-/// ID, DC 6.10; the first arrival is kept).
+/// ID, DC 6.10; the first arrival is kept). A state block does not enter the timeline, so a new row is
+/// `TimelineEntry.stateOnly` and a known one keeps its entry.
 enum StateEventInsert: StoreStatement {
     /// The insert.
     case insertIfAbsent
@@ -253,14 +254,42 @@ enum StateEventInsert: StoreStatement {
     var sql: StaticString {
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
-                           raw, raw_size, first_arrival, first_commit)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, NULL, ?8, ?9, ?10, ?11)
+                           raw, raw_size, first_arrival, first_commit, timeline_entry)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, NULL, ?8, ?9, ?10, ?11, 1)
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
     /// The sync module.
     var module: SchemaModuleID { .sync }
     /// Once per state event.
+    var heat: StatementHeat { .hot }
+}
+
+/// Moves a room's joined plus invited count by one member (`room_member_count`, DC 10.2).
+enum MemberCountMove: StoreStatement {
+    /// One more member: creates the room's row at one, or adds one.
+    case increment
+    /// One member fewer: the room's row exists, because the member was counted when it joined or was invited.
+    case decrement
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .increment:
+            """
+            INSERT INTO room_member_count (room_nid, present) VALUES (?1, 1)
+            ON CONFLICT (room_nid) DO UPDATE SET present = present + 1
+            """
+        case .decrement:
+            "UPDATE room_member_count SET present = present - 1 WHERE room_nid = ?1"
+        }
+    }
+    /// The sync module.
+    var module: SchemaModuleID { .sync }
+    /// Once per member event that changes the count.
     var heat: StatementHeat { .hot }
 }
 

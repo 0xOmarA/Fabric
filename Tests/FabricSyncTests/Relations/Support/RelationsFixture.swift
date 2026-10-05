@@ -354,8 +354,8 @@ private enum TestEventInsert: StoreStatement {
     var sql: StaticString {
         """
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
-                           raw, raw_size, first_arrival, first_commit)
-        VALUES (?, ?, ?, ?, ?, ?, 1, 1, NULL, ?, ?, 1, ?)
+                           raw, raw_size, first_arrival, first_commit, timeline_entry)
+        VALUES (?, ?, ?, ?, ?, ?, 1, 1, NULL, ?, ?, 1, ?, 2)
         ON CONFLICT (event_nid) DO NOTHING
         """
     }
