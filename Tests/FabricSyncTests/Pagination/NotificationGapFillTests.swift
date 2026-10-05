@@ -1,0 +1,239 @@
+import FabricAPI
+import FabricCore
+import FabricJSON
+import FabricProtocol
+import FabricStore
+import FabricSync
+import FabricWork
+import Testing
+
+/// `sync.notificationGapFill` run by the intent engine against a scripted homeserver, with PN's work rows
+/// faked by PN's rules (DC 7.4, PN 1.7.7). The scripted server is a weaker oracle; the integration suite runs
+/// the same fills against tuwunel.
+@Suite(.serialized)
+struct NotificationGapFillTests {
+    /// R1-B1 (unit variant): a visible-gap demand fills and closes the gap first; the fill then finds no work
+    /// row (PN deletes it with the gap) and succeeds without a request of its own.
+    @Test func fillWhoseWorkEndedSucceedsWithoutRequestAgainstScriptedServer() async throws {
+        // Arrange
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "rb", head: 41))
+        try await fixture.createRoom()
+        try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
+        let gap = try #require(try await fixture.shape().gaps.first?.id)
+        let intent = try await fixture.createGapFill(gap)
+        _ = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(100)))
+        let requestsBefore = await fixture.server.requests(.messages).count
+
+        // Act
+        let outcome = await fixture.run(intent)
+        let shape = try await fixture.shape()
+
+        // Assert
+        #expect(outcome == .removed || outcome == .succeeded)
+        #expect(await fixture.server.requests(.messages).count == requestsBefore)
+        #expect(shape.shape.main == [.boundary(.roomStart)] + (0...40).map(ShapeItem.event))
+    }
+
+    /// C20 (unit variant): a quarantined delta seals the live end behind a `quarantined` gap whose backward
+    /// token is the response's `next_batch` and whose forward token is the request's `since`; the next batch is
+    /// appended after the gap, never contiguously; the fill pages from `next_batch` bounded by `since` and
+    /// places the quarantined events between the older events and the newer batch in server order.
+    @Test func quarantinedDeltaIsPlacedByItsGapFillInScriptedServerOrder() async throws {
+        // Arrange
+        var room = try ServerRoom(tag: "qg", head: 51)
+        let fixture = try await PaginationFixture.make(room)
+        try await fixture.createRoom()
+        try await fixture.applySync(try room.sync(since: nil, limit: 60, epoch: 1))
+        room.head = 61
+        await fixture.server.setHead(61)
+        let quarantine = QuarantineWrite(account: PaginationFixture.me, anomalies: fixture.anomalies)
+        let delta = try QuarantineFixture.joinedDelta(room.room)
+
+        // Act
+        let outcome = try await fixture.write { txn throws(StoreFailure) in
+            try quarantine.write(
+                QuarantinedDelta(
+                    delta: delta, failure: .constraint(ConstraintName(kind: .storeInvariant, detail: "test hook")), raw: .plain(Array("{}".utf8)),
+                    stream: QuarantineStreamEdges(since: try! SyncToken("t51"), nextBatch: try! SyncToken("t61"), epoch: 1),
+                    batch: .incremental(.unobserved)), trace: .random(), in: &txn)
+        }
+        let sealed = try await fixture.shape()
+        let roomID = room.room
+        let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
+        let quarantineRow = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: .room(roomID)) }
+        room.head = 65
+        await fixture.server.setHead(65)
+        try await fixture.applySync(try room.sync(since: 61, limit: 10, epoch: 1))
+        let appended = try await fixture.shape()
+        let gap = try #require(appended.gaps.last?.id)
+        let fill = await fixture.run(try await fixture.createGapFill(gap))
+        let filled = try await fixture.shape()
+
+        // Assert
+        #expect(outcome.timeline.gapsPlaced.count == 1)
+        #expect(sealed.shape.main.suffix(2) == [.event(50), .gap(ShapeGap(backward: 61, forward: 51, cause: .quarantined))])
+        #expect(appended.shape.main.suffix(6) == [.event(50), .gap(ShapeGap(backward: 61, forward: 51, cause: .limitedSync))] + (61...64).map(ShapeItem.event))
+        #expect(appended.gaps.count == 2)
+        #expect(fill == .removed || fill == .succeeded)
+        #expect(filled.shape.main == [.gap(ShapeGap(backward: 0, forward: nil, cause: .limitedSync))] + (0...64).map(ShapeItem.event))
+        #expect(await fixture.server.requests(.messages).map(\.target).allSatisfy { $0.contains("from=t61") && $0.contains("to=t51") })
+        guard case .degraded(let record) = health, case .quarantined(let row) = quarantineRow else {
+            Issue.record("room not degraded or not quarantined: \(health) \(quarantineRow)")
+            return
+        }
+        #expect(record.reason == .quarantined)
+        #expect(row.deltas == 1)
+    }
+
+    /// A definitive rejection of the fill's page makes the gap `unavailable` and the intent succeeds: every end
+    /// is visible on the gap row, never a terminal failure (attack R3-INTEGRITY-07).
+    @Test func definitiveRejectionMakesGapUnavailableAndTheFillSucceeds() async throws {
+        // Arrange
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "dr", head: 41))
+        try await fixture.createRoom()
+        try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
+        let gap = try #require(try await fixture.shape().gaps.first?.id)
+        await fixture.server.script(.messages, .failure(.rejected(.forbidden, status: 403)))
+        let intent = try await fixture.createGapFill(gap)
+
+        // Act
+        let outcome = await fixture.run(intent)
+        let fill = try await fixture.fill(of: gap)
+
+        // Assert
+        #expect(outcome == .removed || outcome == .succeeded)
+        #expect(fill?.fill == .unavailable)
+        #expect(await fixture.server.requests(.messages).count == 1)
+    }
+
+    /// A merge that throws an isolatable failure (a damaged row next to the gap) rolls back to the room's
+    /// savepoint, makes the gap `unavailable`, records the room anomaly `quarantined` with its repair, and the
+    /// fill succeeds; no event of the page is placed.
+    @Test func mergeFaultMakesGapUnavailableAndRecordsQuarantinedAnomaly() async throws {
+        // Arrange
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "mf", head: 41))
+        try await fixture.createRoom()
+        try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
+        let gap = try #require(try await fixture.shape().gaps.first?.id)
+        try await fixture.write { txn throws(StoreFailure) in
+            try txn.execute(DamageStatement.keyAfterGap, Parameters(gap.value, "$mfe31"), effect: .bookkeeping)
+        }
+        let intent = try await fixture.createGapFill(gap)
+        let payload = NotificationGapFillPayload(intent: intent, room: fixture.room.room)
+
+        // Act
+        let response = try await fixture.gapFill.runRemote(.page, payload, trace: .random())
+        let kind = fixture.gapFill
+        let step = try await fixture.write { txn throws(StoreFailure) in
+            switch try kind.record(.page, response, payload, in: &txn) {
+            case .succeeded: "succeeded"
+            case .next, .awaitObservation, .park, .failed: "not succeeded"
+            }
+        }
+        let fill = try await fixture.fill(of: gap)
+        let roomID = fixture.room.room
+        let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
+        let placed = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(PlacedCount.all, NoBindings()).first ?? 0 }
+
+        // Assert
+        #expect(response == .committed(.unavailable))
+        #expect(step == "succeeded")
+        #expect(fill?.fill == .unavailable)
+        #expect(placed == 10)
+        guard case .degraded(let record) = health else {
+            Issue.record("room not degraded: \(health)")
+            return
+        }
+        #expect(record.reason == .quarantined)
+    }
+
+    /// Law 19 (unit variant): a page held while another demand closes its gap is discarded by its commit's
+    /// check, and a page held while nothing changes is applied to its gap; either way every event is placed
+    /// once, in server order.
+    @Test func heldPageIsDiscardedWhenItsGapClosedAndAppliedOtherwise() async throws {
+        // Arrange
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "dl", head: 31))
+        try await fixture.createRoom()
+        try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
+        let gap = try #require(try await fixture.shape().gaps.first?.id)
+        let controller = fixture.controller
+        let target = try VisibleItemTarget(5)
+        await fixture.server.hold(.messages)
+
+        // Act
+        async let delayed = controller.paginate(.visibleGap(gap, targetVisibleItems: target))
+        try await waitUntil { await fixture.server.waiting(.messages) == 1 }
+        let fill = await fixture.run(try await fixture.createGapFill(gap))
+        await fixture.server.release(.messages)
+        let discarded = await delayed
+        let afterDiscard = try await fixture.shape()
+        let other = try await PaginationFixture.make(try ServerRoom(tag: "dm", head: 31))
+        try await other.createRoom()
+        try await other.applySync(try other.room.sync(since: nil, limit: 10, epoch: 1))
+        let otherGap = try #require(try await other.shape().gaps.first?.id)
+        await other.server.hold(.messages)
+        async let held = other.controller.paginate(.visibleGap(otherGap, targetVisibleItems: target))
+        try await waitUntil { await other.server.waiting(.messages) == 1 }
+        await other.server.release(.messages)
+        let applied = await held
+        let afterApply = try await other.shape()
+
+        // Assert
+        #expect(fill == .removed || fill == .succeeded)
+        guard case .paged(let stale) = discarded, case .paged(let fresh) = applied else {
+            Issue.record("unexpected results \(discarded) \(applied)")
+            return
+        }
+        #expect(stale.stop == .discardedStale)
+        #expect(stale.placed == 0)
+        #expect(afterDiscard.shape.main == [.boundary(.roomStart)] + (0...30).map(ShapeItem.event))
+        #expect(fresh.placed == 21)
+        #expect(afterApply.shape.main == [.boundary(.roomStart)] + (0...30).map(ShapeItem.event))
+    }
+}
+
+/// Room deltas for quarantine tests.
+enum QuarantineFixture {
+    /// A joined room's delta with nothing but its section: the quarantine write reads the residue from it.
+    static func joinedDelta(_ room: RoomId) throws -> RoomDelta {
+        RoomDelta(
+            room: room, section: .join, state: .after(StateBlock(events: []), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .limited, prevBatch: nil, requestedLimit: try TimelineLimit(10)), receipts: [],
+            accountData: [], hints: .none)
+    }
+}
+
+/// Damages one timeline row for fault tests.
+enum DamageStatement: StoreStatement {
+    /// Gives an event's item a malformed key (a trailing zero byte) that sorts right after the gap's key.
+    case keyAfterGap
+
+    /// The gap, the event ID.
+    typealias Bindings = Parameters<Int64, String>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        UPDATE timeline_item SET order_key = CAST((SELECT order_key FROM timeline_item WHERE gap_id = ?1) || x'00' AS BLOB)
+        WHERE event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?2)
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Counts placed events.
+enum PlacedCount: StoreQuery {
+    /// Every event item.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT COUNT(*) FROM timeline_item WHERE kind = 1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
