@@ -3025,7 +3025,8 @@ package actor TuwunelInstance {
     package func adminRequest(_ request: RawAdminRequest) async throws(HarnessFailure) -> RawJSONResponse
     /// Last lines of the server log, attached to failing tests.
     package func logTail(lines: Int) -> String
-    /// SIGINT, then SIGKILL after 2 s; deletes the instance directory unless the test failed.
+    /// SIGTERM, then SIGKILL after 5 s; returns once the server is gone, also when the task is cancelled;
+    /// deletes the instance directory unless the test failed.
     package func stop() async
 }
 ```
@@ -3076,17 +3077,41 @@ log_colors = false
 
 Lifecycle: `HarnessPool` caps concurrent instances at `FABRIC_MAX_SERVERS`
 (default 8); per (server name, admin room) a template database is created once
-per run and each instance starts from an APFS clone (`cp -c -R`); every process
-the harness starts runs under the stdin lifeline wrapper
-(`/bin/sh -c '"$BIN" "$@" & pid=$!; cat >/dev/null; kill -INT $pid; wait $pid'`),
-so a crashed test process leaves no server or peer behind. Readiness: the
-listening line within 10 s, then `GET /_matrix/client/versions`. A test with a
-`.timeLimit` that starts servers carries `.reservedServerSlots(n)` beside it:
-the trait builds the template and takes its `n` slots together
-(`HarnessPool.reserve`) in the test function's scope, which Swift Testing runs
-outside the time limit of each case, and the instances the test starts borrow
-those slots (`SlotReservation`), so the limit never counts the wait for other
-tests' servers; a server beyond the `n` is refused.
+per run and each instance starts from an APFS clone (`cp -c -R`). Every process
+the harness starts is tied to the test process by a lifeline: the write end of
+its standard-input pipe, which only the test process holds (close-on-exec, so
+no other child inherits it), so the kernel closes it however the test process
+ends. A peer reads its commands from that pipe and exits at end of file; every
+other process (tuwunel, a crash-test host) runs under the lifeline wrapper
+
+```sh
+/bin/sh -c 'exec 3<&0 </dev/null
+  { cat <&3; kill -CONT $$; kill -TERM $$ || exit 0
+    # poll kill -0 $$ every 100 ms for up to 5 s
+    kill -KILL $$; } >/dev/null &
+  exec "$BIN" "$@" 3<&-'
+```
+
+which replaces itself with the program, so the pid, the signals a test sends and
+the exit are the program's own. Its background reader of the lifeline sends
+SIGTERM, not SIGINT: a non-interactive shell starts its background jobs with
+SIGINT ignored, and a program keeps it ignored until it installs its own
+handler, so a lifeline that closed while tuwunel was starting went unheard and
+the server ran on for good. SIGKILL follows after 5 s for a program that ignores
+SIGTERM or hangs while shutting down; the write end is also closed when the
+program exits, which ends the reader at once. Stopping a server (`stop`, and a
+start that fails or is cancelled while the server starts) closes the lifeline
+and waits for the exit, whatever the task's cancellation, before the slot goes
+back to the pool, so a server never outlives its slot. Python counterparts run
+with `TMPDIR` set to their run folder, so a killed one leaves its scratch files
+(nio's store) there and nowhere else. Readiness: the listening line within 10 s,
+then `GET /_matrix/client/versions`. A test with a `.timeLimit` that starts
+servers carries `.reservedServerSlots(n)` beside it: the trait builds the
+template and takes its `n` slots together (`HarnessPool.reserve`) in the test
+function's scope, which Swift Testing runs outside the time limit of each case,
+and the instances the test starts borrow those slots (`SlotReservation`), so the
+limit never counts the wait for other tests' servers; a server beyond the `n` is
+refused.
 
 #### 1.13.2 Peers over JSON lines
 

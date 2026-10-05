@@ -3,15 +3,24 @@ internal import Synchronization
 
 /// A child process the harness started: its pid, its log, its output lines and its way to die.
 ///
-/// Every process the harness starts is tied to the test process by a lifeline, so a test that crashes leaves
-/// nothing behind (ES 1.13.1): servers run under a shell wrapper that stops them when its standard input
-/// closes, and peers read their own standard input and exit on end of file. The write end of that pipe is held
-/// only here, so the kernel closes it when the test process dies, whatever the cause.
+/// Every process the harness starts is tied to the test process by a lifeline, so a test that crashes, is
+/// cancelled or is killed leaves nothing behind (ES 1.13.1). A process that reads commands
+/// (`ProcessInput.commands`, the peers) exits itself at the end of its standard input; every other process runs
+/// under a shell wrapper whose standard input is the lifeline and which then replaces itself with the program,
+/// so the pid, the signals tests send and the exit are the program's own. The wrapper first starts a background
+/// reader of the lifeline that, at end of file, resumes the program, sends it `SIGTERM` and, when it is still
+/// running after `shutdownGrace`, `SIGKILL`.
+///
+/// The write end of the lifeline is held only here: it is close-on-exec, so no child the test process starts in
+/// any other way inherits it and keeps it open, and the kernel closes it when the test process dies, whatever the
+/// cause. It is also closed as soon as the process exits, which ends the wrapper's reader at once.
 package final class ManagedProcess: Sendable {
+    /// How long the lifeline wrapper gives a process to shut down after `SIGTERM` before it sends `SIGKILL`.
+    package static let shutdownGrace = Duration.seconds(5)
+
     /// A short name for failures and logs (`tuwunel`, `nio-peer`).
     package let name: String
-    /// The operating-system process identifier. For a lifeline process this is the wrapper shell; the server
-    /// is its child (`childProcessIdentifiers`).
+    /// The operating-system process identifier of the program (the lifeline wrapper replaces itself with it).
     package let processIdentifier: Int32
     /// The file that receives standard error (and standard output for `ProcessOutput.log`).
     package let logFile: URL
@@ -20,8 +29,8 @@ package final class ManagedProcess: Sendable {
 
     /// The exit, recorded by the termination handler.
     private let exitState: ExitState
-    /// The write end of the standard-input pipe, until closed.
-    private let input: Mutex<FileHandle?>
+    /// The write end of the standard-input pipe: the command channel of a peer, the lifeline of a wrapped process.
+    private let input: StandardInput
 
     /// Starts the process described by `spec`.
     package static func launch(_ spec: ProcessSpec) throws(HarnessFailure) -> ManagedProcess {
@@ -39,17 +48,17 @@ package final class ManagedProcess: Sendable {
         }
         let process = Process()
         switch spec.input {
-        case .none, .commands:
-            process.executableURL = spec.executable
-            process.arguments = spec.arguments
         case .lifeline:
             process.executableURL = URL(filePath: "/bin/sh")
             process.arguments = ["-c", Self.lifelineScript, spec.executable.path()] + spec.arguments
+        case .commands:
+            process.executableURL = spec.executable
+            process.arguments = spec.arguments
         }
         process.environment = ProcessInfo.processInfo.environment.merging(spec.environment) { _, new in new }
         process.standardError = log
         let output = LineBuffer()
-        let outputPipe = Pipe()
+        let outputPipe = Self.privatePipe()
         switch spec.output {
         case .log:
             process.standardOutput = log
@@ -57,43 +66,48 @@ package final class ManagedProcess: Sendable {
             process.standardOutput = outputPipe
             Self.feed(output, from: outputPipe.fileHandleForReading)
         }
-        let inputPipe = Pipe()
-        switch spec.input {
-        case .none:
-            process.standardInput = FileHandle.nullDevice
-        case .lifeline, .commands:
-            process.standardInput = inputPipe
-        }
+        let inputPipe = Self.privatePipe()
+        process.standardInput = inputPipe
+        let input = StandardInput(inputPipe.fileHandleForWriting)
         let exitState = ExitState()
         process.terminationHandler = { finished in
             exitState.record(reason: finished.terminationReason, status: finished.terminationStatus)
+            input.close()
         }
         do {
             try process.run()
         } catch {
+            input.close()
             /* Process.run throws Cocoa errors; their text is the reason. */
             throw .launchFailed(name: spec.name, reason: String(describing: error))
         }
         try? log.close()
+        try? inputPipe.fileHandleForReading.close()
         if case .lines = spec.output {
             try? outputPipe.fileHandleForWriting.close()
         }
-        let writeEnd: FileHandle?
-        switch spec.input {
-        case .none:
-            writeEnd = nil
-        case .lifeline, .commands:
-            try? inputPipe.fileHandleForReading.close()
-            writeEnd = inputPipe.fileHandleForWriting
-        }
         return ManagedProcess(
             name: spec.name, processIdentifier: process.processIdentifier, logFile: spec.logFile, output: output,
-            exitState: exitState, input: writeEnd)
+            exitState: exitState, input: input)
     }
 
     /// Writing to a counterpart that died must fail with an error the test can read, not end the test process
     /// with `SIGPIPE`. The first launch switches the signal off for the whole process.
     private static let ignoreBrokenPipes: Void = { _ = signal(SIGPIPE, SIG_IGN) }()
+
+    /// A pipe whose two descriptors are close-on-exec in the test process.
+    ///
+    /// `Process` hands the child its end as standard input or output, which clears the flag on the child's copy,
+    /// and closes every other descriptor in the child. A child started any other way (`posix_spawn` without
+    /// `POSIX_SPAWN_CLOEXEC_DEFAULT`, `fork`) would inherit every descriptor without the flag, and one that held
+    /// the write end of a lifeline would keep it from reaching end of file after the test process died.
+    private static func privatePipe() -> Pipe {
+        let pipe = Pipe()
+        for handle in [pipe.fileHandleForReading, pipe.fileHandleForWriting] {
+            _ = fcntl(handle.fileDescriptor, F_SETFD, FD_CLOEXEC)
+        }
+        return pipe
+    }
 
     /// Appends everything written to `reader` to `output` until end of file, then closes `output`.
     ///
@@ -113,26 +127,41 @@ package final class ManagedProcess: Sendable {
         }
     }
 
-    /// The wrapper of ES 1.13.1: `$0` is the server, the rest its arguments. A background reader of the
-    /// lifeline stops the server (after resuming it, in case a test stopped it) once standard input reaches
-    /// end of file, which also happens when the test process dies. The wrapper itself waits for the server, so
-    /// a server that exits on its own (a refused configuration) ends the wrapper at once and the harness sees
-    /// the exit instead of waiting out a timeout. The server is started before the reader, so the reader
-    /// only needs the lifeline duplicated onto descriptor 3 (background commands read the null device).
-    private static let lifelineScript =
-        "exec 3<&0; \"$0\" \"$@\" </dev/null 3<&- & pid=$!; { cat <&3 >/dev/null; kill -CONT $pid 2>/dev/null; kill -INT $pid 2>/dev/null; } & wait $pid"
+    /// How many times the lifeline reader checks, 100 ms apart, whether the program ended after `SIGTERM`.
+    private static let gracePolls = shutdownGrace.wholeMilliseconds / 100
+
+    /// The wrapper of ES 1.13.1: `$0` is the program, the rest its arguments.
+    ///
+    /// The lifeline moves to descriptor 3 and standard input becomes the null device. The background reader
+    /// (whose standard output is the null device, so it never holds a `ProcessOutput.lines` pipe open) waits for
+    /// end of file on the lifeline, then resumes the program in case a test stopped it, sends it `SIGTERM` and,
+    /// when it still runs after `shutdownGrace`, `SIGKILL`. The shell then replaces itself with the program, so
+    /// `$$`, the pid the reader signals, is the program's.
+    ///
+    /// The program is not a background job of the shell: a non-interactive shell starts its background jobs with
+    /// `SIGINT` ignored, which made a lifeline that closed while the server was still starting (before it
+    /// installed its own handler) a no-op and left the server running for good. `SIGTERM` reaches a program
+    /// that has not installed a handler yet as well (its default action ends it), even before the shell
+    /// replaced itself, and `SIGKILL` ends a program that ignores it or hangs while shutting down.
+    private static let lifelineScript = """
+        exec 3<&0 </dev/null
+        { cat <&3; kill -CONT $$ 2>/dev/null; kill -TERM $$ 2>/dev/null || exit 0
+          n=0; while [ $n -lt \(gracePolls) ] && kill -0 $$ 2>/dev/null; do sleep 0.1; n=$((n + 1)); done
+          kill -KILL $$ 2>/dev/null; } >/dev/null &
+        exec "$0" "$@" 3<&-
+        """
 
     /// Wraps a launched process.
     private init(
         name: String, processIdentifier: Int32, logFile: URL, output: LineBuffer, exitState: ExitState,
-        input: FileHandle?
+        input: StandardInput
     ) {
         self.name = name
         self.processIdentifier = processIdentifier
         self.logFile = logFile
         self.output = output
         self.exitState = exitState
-        self.input = Mutex(input)
+        self.input = input
     }
 
     /// How the process ended; `nil` while it runs.
@@ -153,30 +182,21 @@ package final class ManagedProcess: Sendable {
         if let exit {
             throw HarnessFailure.processExited(name: name, exit: exit, logTail: logTail(lines: 50))
         }
-        try input.withLock { handle throws(HarnessFailure) in
-            guard let handle else {
-                throw .transport(reason: "\(name) has no open standard input")
-            }
-            do {
-                try handle.write(contentsOf: Data((line + "\n").utf8))
-            } catch {
-                /* FileHandle.write throws Cocoa errors; their text is the reason. */
-                throw .transport(reason: "writing to \(name): \(error)")
-            }
-        }
+        try input.write(Data((line + "\n").utf8), to: name)
     }
 
-    /// Closes standard input: the lifeline signal for servers and peers alike.
+    /// Closes standard input: the lifeline signal for wrapped processes and peers alike.
     package func closeInput() {
-        input.withLock { handle in
-            try? handle?.close()
-            handle = nil
-        }
+        input.close()
     }
 
     /// Waits for the process to end; `nil` when it is still running after `timeout`.
+    ///
+    /// Cancellation of the waiting task does not cut the wait short. The callers stop or kill the process and
+    /// must see it gone before they give back what it held: a server stopped by a cancelled test (one past its
+    /// time limit, one cancelled while the server started) would otherwise outlive its pool slot.
     package func waitForExit(timeout: Duration) async -> ProcessExit? {
-        try? await eventuallyFinds("\(name) exits", timeout: timeout) { () async throws -> ProcessExit? in exit }
+        await exitState.wait(timeout: timeout)
     }
 
     /// The last `lines` lines of the log, for failure messages.
@@ -185,11 +205,6 @@ package final class ManagedProcess: Sendable {
             return ""
         }
         return text.split(separator: "\n", omittingEmptySubsequences: false).suffix(lines).joined(separator: "\n")
-    }
-
-    /// The identifiers of the processes started by this one (the server below its lifeline wrapper).
-    package func childProcessIdentifiers() -> [Int32] {
-        ProcessTree.children(of: processIdentifier)
     }
 }
 
@@ -213,7 +228,7 @@ package struct ProcessSpec: Sendable {
     /// A spec; `input` and `output` default to the quietest choices.
     package init(
         name: String, executable: URL, arguments: [String] = [], environment: [String: String] = [:], logFile: URL,
-        input: ProcessInput = .none, output: ProcessOutput = .log
+        input: ProcessInput = .lifeline, output: ProcessOutput = .log
     ) {
         self.name = name
         self.executable = executable
@@ -225,13 +240,12 @@ package struct ProcessSpec: Sendable {
     }
 }
 
-/// What a child process reads from standard input.
+/// What a child process reads from standard input, and so what ties it to the test process.
 package enum ProcessInput: Sendable, Equatable {
-    /// Nothing (the null device).
-    case none
-    /// A pipe that only serves as lifeline: the process runs under the stdin wrapper of ES 1.13.1.
+    /// Nothing (the null device); the process runs under the lifeline wrapper of ES 1.13.1, which ends it once
+    /// the test process closes the lifeline or dies.
     case lifeline
-    /// A pipe the harness writes command lines to; the process exits itself on end of file.
+    /// A pipe the harness writes command lines to; the process exits itself on end of file, which is its lifeline.
     case commands
 }
 
@@ -269,35 +283,98 @@ package enum ProcessSignal: Sendable, Equatable {
     }
 }
 
-/// The exit of a process, written by the termination handler and read by tests.
+/// The write end of a child's standard-input pipe, until closed.
+///
+/// The termination handler closes it when the child exits, and `ManagedProcess.closeInput` when a test stops
+/// the child; one lock serializes both with writes.
+private final class StandardInput: Sendable {
+    /// The open handle, `nil` once closed.
+    private let handle: Mutex<FileHandle?>
+
+    /// Holds `handle` until `close()`.
+    init(_ handle: FileHandle) {
+        self.handle = Mutex(handle)
+    }
+
+    /// Writes `data`; `name` names the process in failures.
+    func write(_ data: Data, to name: String) throws(HarnessFailure) {
+        try handle.withLock { handle throws(HarnessFailure) in
+            guard let handle else {
+                throw .transport(reason: "\(name) has no open standard input")
+            }
+            do {
+                try handle.write(contentsOf: data)
+            } catch {
+                /* FileHandle.write throws Cocoa errors; their text is the reason. */
+                throw .transport(reason: "writing to \(name): \(error)")
+            }
+        }
+    }
+
+    /// Closes the write end; a second call does nothing.
+    func close() {
+        handle.withLock { handle in
+            try? handle?.close()
+            handle = nil
+        }
+    }
+}
+
+/// The exit of a process, written by the termination handler and awaited by tests and stops.
 private final class ExitState: Sendable {
-    /// The recorded exit.
-    private let storage = Mutex<ProcessExit?>(nil)
+    /// The recorded exit and the callers waiting for it.
+    private let state = Mutex(ExitWatch())
 
     /// The exit once recorded.
     var value: ProcessExit? {
-        storage.withLock { $0 }
+        state.withLock { $0.exit }
     }
 
-    /// Records how the process ended.
+    /// Records how the process ended and wakes every waiter.
     func record(reason: Process.TerminationReason, status: Int32) {
-        storage.withLock { storage in
+        let exit: ProcessExit =
             switch reason {
-            case .exit: storage = .exited(status)
-            case .uncaughtSignal: storage = .signaled(status)
-            @unknown default: storage = .exited(status)
+            case .exit: .exited(status)
+            case .uncaughtSignal: .signaled(status)
+            @unknown default: .exited(status)
+            }
+        let waiters = state.withLock { watch in
+            watch.exit = exit
+            defer { watch.waiters = [:] }
+            return Array(watch.waiters.values)
+        }
+        for waiter in waiters {
+            waiter.resume(returning: exit)
+        }
+    }
+
+    /// The exit, waiting up to `timeout` for it; `nil` when none was recorded by then. The wait ignores
+    /// cancellation of the calling task (see `ManagedProcess.waitForExit(timeout:)`).
+    func wait(timeout: Duration) async -> ProcessExit? {
+        let ticket = UUID()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<ProcessExit?, Never>) in
+            let recorded = state.withLock { watch -> ProcessExit? in
+                guard let exit = watch.exit else {
+                    watch.waiters[ticket] = continuation
+                    return nil
+                }
+                return exit
+            }
+            if let recorded {
+                continuation.resume(returning: recorded)
+                return
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(timeout.wholeMilliseconds)) {
+                self.state.withLock { $0.waiters.removeValue(forKey: ticket) }?.resume(returning: nil)
             }
         }
     }
 }
 
-/// Child lookup through `pgrep`, for processes that run below a lifeline wrapper.
-private enum ProcessTree {
-    /// The direct children of `parent`.
-    static func children(of parent: Int32) -> [Int32] {
-        guard let output = try? CommandRunner.run("/usr/bin/pgrep", ["-P", String(parent)]) else {
-            return []
-        }
-        return output.text.split(separator: "\n").compactMap { Int32($0) }
-    }
+/// What `ExitState` guards.
+private struct ExitWatch {
+    /// The recorded exit; `nil` while the process runs.
+    var exit: ProcessExit?
+    /// Callers waiting for the exit, by ticket, so a timeout can take its own waiter out.
+    var waiters: [UUID: CheckedContinuation<ProcessExit?, Never>] = [:]
 }

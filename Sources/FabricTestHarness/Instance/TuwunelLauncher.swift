@@ -19,7 +19,7 @@ struct TuwunelLauncher: Sendable {
 
     /// A server that answers.
     struct Running: Sendable {
-        /// The lifeline process.
+        /// The server process, under its lifeline.
         let process: ManagedProcess
         /// The configuration it runs with.
         let configuration: TuwunelConfiguration
@@ -82,6 +82,7 @@ struct TuwunelLauncher: Sendable {
             let baseURL = try await waitUntilReady(process: process, configuredPort: port)
             return Running(process: process, configuration: configuration, baseURL: baseURL)
         } catch {
+            /* Also the way out of a cancelled start: the half-started server stops before the slot goes back. */
             await Self.terminate(process)
             throw error
         }
@@ -127,13 +128,18 @@ struct TuwunelLauncher: Sendable {
         return UInt16(log[marker.upperBound...].prefix { $0.isNumber })
     }
 
-    /// Stops a server: closes its lifeline, then kills it if it has not exited after two seconds.
+    /// Stops a server and returns once it is gone: closes its lifeline, whose wrapper sends `SIGTERM` and,
+    /// after `ManagedProcess.shutdownGrace`, `SIGKILL`; the harness sends `SIGKILL` itself only when the
+    /// server outlives that too (its wrapper's reader is gone).
+    ///
+    /// The waits ignore the cancellation of the calling task, so a test cancelled while its server started (or
+    /// past its time limit) still stops the server before its slot goes back to the pool.
     static func terminate(_ process: ManagedProcess) async {
         process.closeInput()
-        if await process.waitForExit(timeout: .seconds(2)) == nil {
-            process.childProcessIdentifiers().forEach { kill($0, SIGKILL) }
-            process.send(.kill)
-            _ = await process.waitForExit(timeout: .seconds(5))
+        guard await process.waitForExit(timeout: ManagedProcess.shutdownGrace + .seconds(5)) == nil else {
+            return
         }
+        process.send(.kill)
+        _ = await process.waitForExit(timeout: .seconds(5))
     }
 }

@@ -84,7 +84,8 @@ package final class JSONLinePeer: Sendable {
         }
     }
 
-    /// Asks the counterpart to shut down by closing its standard input, then makes sure it is gone.
+    /// Asks the counterpart to shut down by closing its standard input, then makes sure it is gone, also when the
+    /// calling task is cancelled (`ManagedProcess.waitForExit(timeout:)`).
     package func stop() async {
         process.closeInput()
         if await process.waitForExit(timeout: .seconds(3)) == nil {

@@ -20,7 +20,7 @@ package actor TuwunelInstance {
     package nonisolated let serverName: String
     /// The run folder holding the configuration, database and log.
     package nonisolated let directory: URL
-    /// The server process (the lifeline wrapper; the server is its child).
+    /// The server process, under its lifeline.
     package nonisolated let process: ManagedProcess
 
     /// The variant the instance runs.
@@ -149,9 +149,10 @@ package actor TuwunelInstance {
         directory.appending(path: "db", directoryHint: .isDirectory)
     }
 
-    /// Ends the server (its lifeline closes, tuwunel gets `SIGINT`, `SIGKILL` after 2 s), puts the slot back
-    /// (into the test's reservation or the pool) and deletes the instance folder unless `retaining` keeps it or
-    /// `FABRIC_KEEP_RUN_DIRS=1` asks to.
+    /// Ends the server (its lifeline closes: tuwunel gets `SIGTERM`, then `SIGKILL` after
+    /// `ManagedProcess.shutdownGrace`), and once it is gone puts the slot back (into the test's reservation or the
+    /// pool) and deletes the instance folder unless `retaining` keeps it or `FABRIC_KEEP_RUN_DIRS=1` asks to. A
+    /// cancelled task stops the server all the same.
     package func stop(retaining: DirectoryRetention = .discard) async {
         guard lifecycle == .running else {
             return
