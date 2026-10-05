@@ -2,6 +2,8 @@ import FabricAPI
 import FabricCore
 import FabricNet
 import FabricTestHarness
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -9,6 +11,7 @@ import Testing
 /// proxy. tuwunel serves no ranges (E11), so the proxy's `serveRanges` answers them from the body tuwunel
 /// served, which makes these tests a weaker oracle for range handling (ES 4.2); the bytes themselves are
 /// tuwunel's, uploaded and compared without Fabric code.
+@Suite(.scratchDirectory)
 struct DownloadResumeIntegrationTests {
     /// A download cut off after the proxy sent 60% of its bytes leaves the bytes the client received beside
     /// the destination (a prefix of the file, at most the 60%); the next download into the same destination
@@ -146,8 +149,7 @@ private struct ResumeScenario: Sendable {
     static func make(_ fixture: NetFixture) async throws -> ResumeScenario {
         let bytes = Data((0..<size).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ $0 / 251) })
         let uri = try await fixture.upload(bytes)
-        let directory = FileManager.default.temporaryDirectory.appending(path: "fabric-resume-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try TestScratch.newFolder(named: "resume")
         return ResumeScenario(
             bytes: bytes, uri: uri, path: "/_matrix/client/v1/media/download/\(uri.server.rawValue)/\(uri.mediaId)",
             destination: directory.appending(path: "media.bin", directoryHint: .notDirectory))

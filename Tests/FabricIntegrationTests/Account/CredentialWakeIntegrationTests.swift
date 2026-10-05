@@ -2,11 +2,13 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricNet
+import FabricTestScratchTesting
 import Testing
 
 /// FabricAccount's `CredentialStore` wired into FabricNet's `RequestCoordinator` (EI 1.10, ES 1.3.7): a request
 /// that needs a token while the keychain is locked waits without spinning, and the unlock, which makes the same
 /// credential generation readable again without any commit, sends it exactly once (C56, C99).
+@Suite(.scratchDirectory)
 struct CredentialWakeIntegrationTests {
     /// With the sealing key unavailable a required-token read issues no request and reads the store once, also
     /// after 300 ms of real time in which a request spinning on replayed or repeated generations would read again

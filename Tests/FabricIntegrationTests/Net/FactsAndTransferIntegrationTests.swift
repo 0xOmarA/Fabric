@@ -5,12 +5,15 @@ import FabricNet
 import FabricProtocol
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// `ServerFactsJob` and the transfer path against tuwunel (`versions.yaml` and `capabilities.yaml` at
 /// runtime, `authed-content-repo.yaml` config and transfers); the oracle is the server's own answer read
 /// without Fabric code.
+@Suite(.scratchDirectory)
 struct FactsAndTransferIntegrationTests {
     /// `/versions` through the job equals the server's raw answer, and its v1.11 advertisement selects the
     /// authenticated media endpoints.
@@ -91,7 +94,7 @@ struct FactsAndTransferIntegrationTests {
             let downloadID = TransferID(owner: "transfer-test", part: .thumbnail)
             let uploadProgress = fixture.coordinator.progress.progress(of: uploadID)
             let downloadProgress = fixture.coordinator.progress.progress(of: downloadID)
-            let destination = FileManager.default.temporaryDirectory.appending(path: "fabric-transfer-\(UUID().uuidString).bin")
+            let destination = try TestScratch.newFolder(named: "transfer").appending(path: "download.bin", directoryHint: .notDirectory)
 
             // Act
             let receipt = try await fixture.coordinator.upload(
@@ -130,8 +133,7 @@ struct FactsAndTransferIntegrationTests {
             _ = try await fixture.coordinator.upload(
                 UploadRequest(scope: fixture.scope, operation: .toCreated(UploadContentToMXC(serverName: created.server, mediaId: created.mediaId, file: file)), options: fixture.options()),
                 progress: TransferID(owner: "replace-test", part: .original))
-            let directory = FileManager.default.temporaryDirectory.appending(path: "fabric-replace-\(UUID().uuidString)", directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let directory = try TestScratch.newFolder(named: "replace")
             let destination = directory.appending(path: "media.bin")
             try Data("stale earlier content".utf8).write(to: destination)
 
@@ -145,7 +147,6 @@ struct FactsAndTransferIntegrationTests {
             #expect(downloaded.byteCount == UInt64(bytes.count))
             #expect((try? Data(contentsOf: destination)) == bytes)
             #expect(contents == ["media.bin"])
-            try? FileManager.default.removeItem(at: directory)
         }
     }
 
@@ -154,7 +155,7 @@ struct FactsAndTransferIntegrationTests {
     /// partial file is left behind; a small body stays in memory.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
     func largeSyncBodySpillsToTheAccountSpillFile() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "fabric-spill-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let root = try TestScratch.newFolder(named: "spill")
         try await NetFixture.with(variant: InstanceVariant(suite: "net-spill"), spill: .accounts(FabricPaths(root: root))) { fixture in
             // Arrange
             let padding = String(repeating: "y", count: 5 * 1_024 * 1_024)
@@ -187,7 +188,6 @@ struct FactsAndTransferIntegrationTests {
             #expect(String(decoding: spilled, as: UTF8.self).contains(#""next_batch":"s-large""#))
             #expect(!FileManager.default.fileExists(atPath: files.partialSpillFile(.sync).path(percentEncoded: false)))
         }
-        try? FileManager.default.removeItem(at: root)
     }
 
     /// The first progress value that reaches `total`.

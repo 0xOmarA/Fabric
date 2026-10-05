@@ -6,6 +6,7 @@ import FabricNet
 import FabricProtocol
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratch
 import Foundation
 import ImageIO
 
@@ -22,7 +23,7 @@ struct MediaFixture: Sendable {
     let area: TemporaryPlaintextArea
     /// Its clocks.
     let clocks: TestTimeSource
-    /// The scratch folder.
+    /// The scratch folder, deleted with the test's scratch scope.
     let scratch: URL
 
     /// Runs `body` with a repository whose cache lives in `cacheFolder` (a scratch folder when `nil`).
@@ -30,9 +31,7 @@ struct MediaFixture: Sendable {
         variant: InstanceVariant, cacheFolder: URL? = nil, body: @Sendable (MediaFixture) async throws -> Result
     ) async throws -> Result {
         try await NetFixture.with(variant: variant) { net in
-            let scratch = FileManager.default.temporaryDirectory.appending(path: "fabric-media-it-\(UUID().uuidString)", directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-            defer { try? FileManager.default.removeItem(at: scratch) }
+            let scratch = try TestScratch.newFolder(named: "media-it")
             let cache = DiskMediaCache(
                 directory: (cacheFolder ?? scratch).appending(path: "Caches/\(net.account.rawValue)/media", directoryHint: .isDirectory))
             let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp", directoryHint: .isDirectory), processID: 1)

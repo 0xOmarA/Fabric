@@ -4,10 +4,12 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricTestHarness
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Persisted instants of the E2EE core come from the homeserver's `Date` header only (EI E9, R2-NOTIFICATIONS-15).
+@Suite(.scratchDirectory)
 struct ServerTimeIntegrationTests {
     /// With the proxy's `skewed-age` profile shifting every `origin_server_ts` ten years ahead and every
     /// `unsigned.age` by two hours while leaving `Date` alone, the three instants this package persists (a

@@ -1,3 +1,5 @@
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Synchronization
 import Testing
@@ -5,7 +7,7 @@ import Testing
 @testable import FabricTestHarness
 
 /// Tests of the harness's own plumbing: line buffering, polling, template sharing and configuration.
-struct HarnessSupportTests {
+@Suite(.scratchDirectory) struct HarnessSupportTests {
     /// Bytes may arrive split anywhere; only complete lines become visible, in order.
     @Test func lineBufferExposesOnlyCompleteLinesInOrder() {
         // Arrange
@@ -63,7 +65,7 @@ struct HarnessSupportTests {
         // Arrange
         let store = TemplateStore()
         let builds = Mutex(0)
-        let folder = URL(filePath: "/tmp/template-under-test")
+        let folder = try TestScratch.newFolder(named: "template-under-test")
 
         // Act
         let results = await withTaskGroup(of: URL?.self) { group in
@@ -89,7 +91,7 @@ struct HarnessSupportTests {
     @Test func failedTemplateBuildIsRetriedByTheNextCaller() async throws {
         // Arrange
         let store = TemplateStore()
-        let folder = URL(filePath: "/tmp/template-retried")
+        let folder = try TestScratch.newFolder(named: "template-retried")
 
         // Act
         let first = await #expect(throws: HarnessFailure.self) { try await store.template(key: "flaky") { () async throws(HarnessFailure) -> URL in throw .timedOut(what: "the first build") } }
@@ -106,9 +108,8 @@ struct HarnessSupportTests {
         let variant = InstanceVariant(
             tokens: .shortLived(access: .seconds(5), refresh: .seconds(60), grace: .seconds(0), expiredRefresh: .hardLogout),
             media: .uploadLimit(bytes: 10 * 1024 * 1024), bundling: .editsAndReferences)
-        let configuration = TuwunelConfiguration(
-            variant: variant, directory: URL(filePath: "/tmp/instance", directoryHint: .isDirectory), port: nil,
-            registrationToken: "secret")
+        let directory = try TestScratch.newFolder(named: "instance")
+        let configuration = TuwunelConfiguration(variant: variant, directory: directory, port: nil, registrationToken: "secret")
 
         // Act
         let text = try configuration.rendered()
@@ -133,7 +134,7 @@ struct HarnessSupportTests {
     @Test func nativeOAuthNeedsAReservedPortAndWritesItsWellKnownTable() throws {
         // Arrange
         let variant = InstanceVariant(listening: .reserved, oauth: .native)
-        let directory = URL(filePath: "/tmp/instance", directoryHint: .isDirectory)
+        let directory = try TestScratch.newFolder(named: "instance")
         let withoutPort = TuwunelConfiguration(variant: variant, directory: directory, port: nil, registrationToken: "t")
         let withPort = TuwunelConfiguration(variant: variant, directory: directory, port: 40123, registrationToken: "t")
 

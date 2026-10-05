@@ -5,6 +5,7 @@ import FabricCore
 import FabricJSON
 import FabricNet
 import FabricStore
+import FabricTestScratch
 import Foundation
 import Synchronization
 
@@ -38,7 +39,7 @@ struct CredentialWakeFixture: Sendable {
 
     /// A store whose `credentials` row holds `token` at `generation`, checked, attached and wired.
     static func make(token: String, generation: Int64) async throws -> CredentialWakeFixture {
-        let paths = FabricPaths(root: try Self.temporaryFolder())
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "credential-wake"))
         let account = try AccountKey("fedcba9876543210fedcba9876543210")
         let store = StoreLocation(root: paths, account: account)
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, AccountModule.self])
@@ -142,13 +143,6 @@ struct CredentialWakeFixture: Sendable {
         Array(
             HMAC<SHA256>.authenticationCode(
                 for: Array("fabric.sealing.check".utf8) + storeID.bytes, using: SymmetricKey(data: key)))
-    }
-
-    /// A fresh, empty temporary folder.
-    private static func temporaryFolder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-credential-wake-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
     }
 
     /// A commit context for the fixture's writes.

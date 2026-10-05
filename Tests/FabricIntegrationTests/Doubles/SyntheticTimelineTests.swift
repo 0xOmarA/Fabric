@@ -1,10 +1,13 @@
 import FabricCore
 import FabricStore
 import FabricTestDoubles
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// `SyntheticTimeline` and its seeding into a real account store (DC 17, ES 1.10).
+@Suite(.scratchDirectory)
 struct SyntheticTimelineTests {
     /// Two stores seeded from one spec hold the same 2,000 rooms and the same messages, row for row, and
     /// what they hold is exactly what the plan says; a different seed changes the content.
@@ -15,7 +18,6 @@ struct SyntheticTimelineTests {
         let first = try SeededStore.make()
         let second = try SeededStore.make()
         let other = try SeededStore.make()
-        defer { [first, second, other].forEach { $0.remove() } }
 
         // Act
         let firstSeeded = try await SyntheticTimelineSeeder(timeline).seedFreshRoot(
@@ -116,7 +118,6 @@ struct SyntheticTimelineTests {
         // Arrange
         let timeline = SyntheticTimeline(try SyntheticTimelineSpec(seed: 2, roomCount: 10, eventsPerRoom: 2))
         let store = try SeededStore.make()
-        defer { store.remove() }
 
         // Act
         let zero = #expect(throws: SyntheticSeedingError.self) { try RoomBatchSize(0) }
@@ -133,17 +134,16 @@ struct SyntheticTimelineTests {
 
 /// A folder to seed into and the account and sealing key a reader of it needs.
 private struct SeededStore {
-    /// The data root to seed into; it does not exist until seeding creates the store under it.
+    /// The data root to seed into: an empty folder of the test's scratch scope, deleted with it.
     let folder: URL
     /// The account the store belongs to.
     let account: AccountKey
     /// The location the store will have.
     let location: StoreLocation
 
-    /// A new folder name and a fixed account.
+    /// A new scratch folder and a fixed account.
     static func make() throws -> SeededStore {
-        let folder = FileManager.default.temporaryDirectory
-            .appending(path: "fabric-doubles-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let folder = try TestScratch.newFolder(named: "doubles")
         let account = try AccountKey("00000000000000000000000000000002")
         return SeededStore(
             folder: folder, account: account, location: StoreLocation(root: FabricPaths(root: folder), account: account)
@@ -157,10 +157,5 @@ private struct SeededStore {
         return try ReaderPool(
             store: store, connections: ReaderCount(1), profile: .host,
             sealing: secrets.sealingKeyProvider(for: .sealingKey))
-    }
-
-    /// Deletes the folder.
-    func remove() {
-        try? FileManager.default.removeItem(at: folder)
     }
 }

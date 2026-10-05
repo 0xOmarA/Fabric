@@ -3,12 +3,13 @@ import FabricCore
 import FabricJSON
 import FabricSync
 import FabricTestHarness
+import FabricTestScratchTesting
 import Testing
 
 /// The `/hierarchy` cache of DC 9.6 "Unjoined intermediates" against tuwunel through the real coordinator and
 /// the fault proxy (`space_hierarchy.yaml`). The oracle for which rooms a space holds, and in which order, is
 /// tuwunel's own answer to one raw request with a large `limit`; the cached rows are read back from the store.
-@Suite(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+@Suite(.reservedServerSlots(1), .timeLimit(.minutes(2)), .scratchDirectory)
 struct SpaceHierarchyIntegrationTests {
     /// A `from` token the server refuses with `M_INVALID_PARAM` (injected by the proxy, as Synapse answers an
     /// expired token) makes `loadMore` restart from the first page: the first page is fetched again without

@@ -4,11 +4,14 @@ import FabricJSON
 import FabricNet
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Per-operation rate-limit pauses against tuwunel's real media limiter and the fault proxy's HTML 429s
 /// (ES 1.3.5, BB-A16, attack R2-PERFORMANCE-13).
+@Suite(.scratchDirectory)
 struct RateLimitIntegrationTests {
     /// BB-A16: tuwunel's media-create limiter answers the second `createContent` with `M_LIMIT_EXCEEDED` and no
     /// delay, so creations pause for the policy's 5 s: none is sent meanwhile, while another operation of the
@@ -131,9 +134,9 @@ struct RateLimitIntegrationTests {
         requests.filter { $0.key.hasPrefix(prefix) && $0.key.hasSuffix(suffix) }.values.reduce(0, +)
     }
 
-    /// A temporary file of `bytes` bytes, staged for an upload.
+    /// A file of `bytes` bytes in the test's scratch scope, staged for an upload.
     static func stagedFile(bytes: Int) throws -> StagedFile {
-        let url = FileManager.default.temporaryDirectory.appending(path: "fabric-net-\(UUID().uuidString).bin")
+        let url = try TestScratch.newFolder(named: "staged").appending(path: "upload.bin", directoryHint: .notDirectory)
         try Data(repeating: 0x5A, count: bytes).write(to: url)
         return StagedFile(url: url, byteCount: UInt64(bytes))
     }

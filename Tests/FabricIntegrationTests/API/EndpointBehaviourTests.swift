@@ -3,11 +3,14 @@ import FabricCore
 import FabricJSON
 import FabricProtocol
 import FabricTestHarness
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The generated endpoints against a real tuwunel: the requests FabricAPI builds are accepted, and the
 /// answers decode into FabricAPI's typed models. The counterpart is the server, never Fabric itself.
+@Suite(.scratchDirectory)
 struct EndpointBehaviourTests {
     /// The discovery machine runs against the server: `/versions` first, then the sign-in probes in
     /// parallel, and it ends with a legacy profile whose flows offer a password login.
@@ -173,9 +176,8 @@ struct EndpointBehaviourTests {
             let executor = try EndpointExecutor(instance: instance)
             let locator = MediaLocator(generation: .authenticated)
             let bytes = Data((0..<4096).map { UInt8(truncatingIfNeeded: $0 &* 31) })
-            let file = FileManager.default.temporaryDirectory.appending(path: "fabric-api-\(UUID().uuidString).bin")
+            let file = try TestScratch.newFolder(named: "api").appending(path: "blob.bin", directoryHint: .notDirectory)
             try bytes.write(to: file)
-            defer { try? FileManager.default.removeItem(at: file) }
             let staged = StagedFile(url: file, byteCount: UInt64(bytes.count), contentType: "application/octet-stream")
 
             // Act

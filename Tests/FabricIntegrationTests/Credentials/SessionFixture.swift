@@ -7,6 +7,7 @@ import FabricNet
 import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratch
 import Foundation
 import Synchronization
 
@@ -244,7 +245,7 @@ final class SessionFixture: Sendable {
     private static func make(
         instance: TuwunelInstance, proxy: FaultProxy, alice: TestAccount, network: AsyncStream<NetworkObservation>.Continuation
     ) async throws -> SessionFixture {
-        let paths = FabricPaths(root: try temporaryFolder())
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "session"))
         let account = try AccountKey("a43a43a43a43a43a43a43a43a43a43a4")
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: QuietSignals())
@@ -323,13 +324,6 @@ final class SessionFixture: Sendable {
         else {
             throw SessionSetupError.registry
         }
-    }
-
-    /// A fresh temporary folder.
-    private static func temporaryFolder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-w43-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
     }
 
     /// The commit context of the fixture's writes.

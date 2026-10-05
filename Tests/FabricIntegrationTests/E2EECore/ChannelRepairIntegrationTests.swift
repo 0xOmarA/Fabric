@@ -4,11 +4,13 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricTestHarness
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Olm channel repair against nio (C37; EI 1.15, 4.2 "Olm": nio to-device): nio is the peer whose messages
 /// Fabric cannot decrypt and the receiver of Fabric's `m.dummy`.
+@Suite(.scratchDirectory)
 struct ChannelRepairIntegrationTests {
     /// Fabric loses its Olm session with nio's device after receiving nio's first room key. nio's next room
     /// key arrives on the session Fabric no longer has, and is undecryptable: Fabric starts one repair, claims

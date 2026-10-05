@@ -4,6 +4,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
@@ -11,7 +12,7 @@ import Testing
 /// Pagination, focused views and fetch by ID against tuwunel through the fault proxy, with Bob's history
 /// written by nio (DC 7.4, 7.5, 8.8). The third-party oracle is tuwunel's own `/messages` order, paged to the
 /// room's start as Alice.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct PaginationIntegrationTests {
     /// DC 7.5: a permalink to an old message on a cold cache becomes an island centred on it; paging forward
     /// through the island's newer gap reaches main, folds the island into it, and main then holds the server's

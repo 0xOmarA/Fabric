@@ -7,6 +7,7 @@ import FabricProtocol
 import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -16,7 +17,7 @@ import Testing
 /// soft logouts; every request passes the fault proxy, whose log is the oracle for what was sent.
 ///
 /// Serialized: some tests arm process-wide crash points, which every refresher of the process would reach.
-@Suite(.serialized, .reservedServerSlots(1), .timeLimit(.minutes(3)))
+@Suite(.serialized, .reservedServerSlots(1), .timeLimit(.minutes(3)), .scratchDirectory)
 struct CredentialRefreshIntegrationTests {
     /// Eight requests rejected together with one expired token cause exactly one refresh, in each of three
     /// expiry cycles, with `refresh_token_reuse_grace = 0` and reuse revocation on: a second spend of one
