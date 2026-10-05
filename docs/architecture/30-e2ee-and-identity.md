@@ -1466,6 +1466,13 @@ intent in the same transaction.
 ```swift
 /// Crypto effects of one sync batch, applied inside its fenced transaction.
 package struct CryptoIngest: Sendable {
+    /// Ingest for `device`, creating intents through `creator` (whose registry also holds `RequestKeyKind`) and
+    /// reading DC, PN and the key backup through `sources` (5.2 D1, D13, P7).
+    package init(device: OwnDevice, creator: IntentCreator, sources: DecryptionSources,
+                 consumers: [any ToDeviceConsumer] = [])
+    /// Decryption of room events, the inbound session merge and late keys (1.20, 1.21); DC's prepare stage,
+    /// redaction step and eviction chunk call it directly (`preDecrypt`, `eventRedacted`, `eventsEvicted`).
+    package let decryption: DecryptionService
     /// Step 2: to-device events strictly in server order; crash point `afterToDevice(k)` before each.
     package func applyToDevice(_ events: [Decoded<ToDeviceEvent>], context: IngestContext,
                                in txn: inout WriteTransaction) throws(StoreFailure) -> ToDeviceSummary
@@ -1506,14 +1513,21 @@ To-device processing of one event:
    session's and whose user is the event's `sender`; if none exists yet the
    evidence is `pendingDevice(curve, claimedEd25519)`, the user is marked
    dirty, and the evidence is upgraded when the list arrives. Nothing is
-   dropped for lack of a device list (element-web#24682).
+   dropped for lack of a device list (element-web#24682). Each session with
+   pending evidence is noted in `job_mark` under its owner's job
+   `e2ee.pendingEvidence.<user_nid>` (an index no drain runs), and the
+   transaction that records a `/keys/query` result upgrades the noted
+   sessions of every user it answered whose device now matches (provenance
+   and the recorded senders of decrypted events, 1.21); at most 4,096 notes
+   are read per listed user, and a note its list does not resolve moves one
+   priority step back.
 5. Routing by inner type:
 
 | Type | Effect in the same transaction |
 |------|-------------------------------|
-| `m.room_key` | Upsert `inbound_megolm` (provenance `direct(evidence)`, `shared_history`); re-decrypt waiting events of the session (1.20). |
+| `m.room_key` | The single merge upsert of 1.21 (provenance `direct(evidence)`, `shared_history`); re-decrypt waiting events of the session (1.20). |
 | `m.forwarded_room_key` | Accepted only when an outstanding `key_request` exists for the session and the sender is an own device cross-signed by the current self-signing key; then upsert with provenance `forwarded`. Otherwise dropped and logged (C60, C70). |
-| `m.room_key.withheld` | Upsert `withheld_notice`; update `undecryptable.reason` of affected events (marks `decryption`). |
+| `m.room_key.withheld` | Upsert `withheld_notice`; update `undecryptable.reason` of the session's waiting events whose `sender_nid` is the to-device sender of the notice, so nobody relabels another user's events as withheld (marks `decryption`). |
 | `m.room_key_request`, `m.secret.request` | Insert or cancel `incoming_request`; a cancellation removes the matching open request before any answer is built, so a backlog of thousands collapses before work (element-desktop#1571). |
 | `m.secret.send` (Olm only) | Accepted only for an outstanding `secret_request` sent to that device; validated against published public keys (1.24); stored in `private_key`. |
 | `m.key.verification.*` | Transition of the flow (1.24); unknown flow IDs follow the spec's cancellation rules. |
@@ -1869,13 +1883,15 @@ Merge rules, applied by the single upsert used by every path:
 | New `first_index` lower and its ratchet advanced to the stored `first_index` equals the stored ratchet | Replace the ratchet, `first_index` and `capability`; reset `backed_up_gen` to `NULL`; re-decrypt waiting events (1.20). |
 | New `first_index` lower but does not connect | Reject, `fault` log. |
 | New `first_index` equal or higher | Keep the ratchet (a worse copy never replaces a better one, hydrogen-web#116). |
-| Provenance | `provenance` keeps the most authentic seen: it upgrades to `direct` only when a direct `m.room_key` arrives whose ratchet connects with the stored one at its index, which turns history decrypted from backup into authenticated history (element-web#14323). It never downgrades. |
+| Provenance | `provenance` keeps the most authentic seen: it upgrades to `direct` only when a direct `m.room_key` arrives whose ratchet connects with the stored one at its index, which turns history decrypted from backup into authenticated history (element-web#14323). It never downgrades. Every upgrade, by the merge or by a device list resolving pending evidence (1.16 step 4), marks `trust` at the session owner's user scope, so readers re-compute authenticity (1.23). |
 | `shared_history` | The direct copy's flag wins when one exists; otherwise the flag of the copy that gave the capability. |
 
 ### 1.22 Key requests and forwarding
 
 - Outgoing: a UTD with reason `keyNotYetReceived`, `sentBeforeThisDevice` or
-  `ratchetedPastIndex` gets one `key_request` row per session (deduplicated)
+  `ratchetedPastIndex` gets one `key_request` row per session (deduplicated:
+  a sent request, or a pending one whose `e2ee.requestKey` intent is still
+  live, stands; any other row reopens with a new request ID)
   when no trusted backup exists or the backup fetch answered "not found". The
   `e2ee.requestKey` intent waits 10 s for the key to arrive by observation,
   then sends `m.room_key_request` to the own devices cross-signed by the
@@ -2418,7 +2434,7 @@ with a 10% regression gate (Law 22). Derived from B1.
 | To-device batch of 100 `m.room_key` (Olm decrypt, upsert, waiting-event lookup) inside the batch transaction | 40 ms |
 | Encrypt step of one room event (Megolm, seal, commit) | 1 ms excluding the commit's fsync (backbone F4) |
 | Key-share preparation for 1,000 recipient devices with existing Olm sessions | 100 ms, split into 50 ms transactions |
-| Re-decryption after late keys: at most 200 waiting events per transaction across all keys it imports | 20 ms |
+| Re-decryption after late keys: at most 200 waiting events per transaction across all keys it imports | 20 ms for the inline re-decryption (`redecrypt200OnLateKey`); a transaction importing 400 keys is bounded by its count (4.5) |
 | Membership tracking of one state part of an oversized room (2,000 member events of an encrypted room: tracked-user upserts and query intents) | 15 ms, inside the part's 50 ms (DC 17); DC's `encryptedJoinOf40000TracksMembersPartByPart` (every part under 50 ms and 8 MB, at most 2,000 members tracked per transaction, each joined member tracked once) |
 | Backup: local part of a version change with 400,000 sessions | under 1 ms (one row) |
 | Backup upload chunk (100 sessions: encrypt off-writer, record in one transaction) | transaction under 10 ms |
@@ -2794,6 +2810,13 @@ decisions). Every EI test states its level in its documentation comment.
 `backupVersionChange400kSessions`, `backupUploadChunk`, `restore20kSessions`,
 `import300MBExport` (resident memory), `coldStartZeroDecryptions`,
 `redecrypt200OnLateKey`, `fourHundredForwardedKeysDecryptAtMostTwoHundredInline`. Budgets in 1.33; 10% regression fails the run.
+`fourHundredForwardedKeysDecryptAtMostTwoHundredInline` has no time budget
+of its own: every run checks exactly 200 events decrypted inline and 200
+sessions deferred to `e2ee.redecrypt`, and its time is gated on the
+baseline. 1.33's 20 ms row covers its inline re-decryption, which
+`redecrypt200OnLateKey` measures alone; merging its 400 session copies is
+covered by no 1.33 row (about 36 ms in total on the development Mac, about
+19 ms of it the merge).
 `custodyMirrorWriteLatency` (one Keychain watermark write, p50 and p99) runs
 in the opt-in keychain suite, because only the real login keychain gives a
 meaningful number; its result is recorded with the baselines.
@@ -2843,6 +2866,7 @@ From DC:
 | D10 | `SecretBytes` zeroes its storage on deinit (best effort) | E10 |
 | D11 | The post-commit `CommitObserver` of DC 15 on the owner's writer, so EI's `CustodyMirror` starts the Keychain watermark write right after a commit that advanced the watermark; `StoreIdentity` keeps carrying `commitSeq` for diagnostics only | 1.7 |
 | D12 | Media send steps that use the staged ciphertext and the `EncryptedFile` from the command payload (DC 12.5): upload it as-is when the decision is `encrypt`, decrypt it into a temporary file for the upload when the decision is `plaintext`; no `encryptAttachment` step | 1.29 |
+| D13 | `EncryptedEventSource` (declared in FabricE2EE's `DecryptionSources` with `EventMembershipSource`, which is D1's membership at an event, PN's `NotificationRelevance` and the key backup's `SessionBackupStatus`): the stored encrypted events among a set of `event_nid`s with their container room, read inside the writer transaction, so a late key and `e2ee.redecrypt` decrypt events of earlier transactions | 1.20 |
 
 From PN:
 
