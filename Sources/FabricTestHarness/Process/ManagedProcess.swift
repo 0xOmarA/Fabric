@@ -55,15 +55,7 @@ package final class ManagedProcess: Sendable {
             process.standardOutput = log
         case .lines:
             process.standardOutput = outputPipe
-            outputPipe.fileHandleForReading.readabilityHandler = { handle in
-                let data = handle.availableData
-                if data.isEmpty {
-                    handle.readabilityHandler = nil
-                    output.close()
-                } else {
-                    output.append(data)
-                }
-            }
+            Self.feed(output, from: outputPipe.fileHandleForReading)
         }
         let inputPipe = Pipe()
         switch spec.input {
@@ -102,6 +94,24 @@ package final class ManagedProcess: Sendable {
     /// Writing to a counterpart that died must fail with an error the test can read, not end the test process
     /// with `SIGPIPE`. The first launch switches the signal off for the whole process.
     private static let ignoreBrokenPipes: Void = { _ = signal(SIGPIPE, SIG_IGN) }()
+
+    /// Appends everything written to `reader` to `output` until end of file, then closes `output`.
+    ///
+    /// The handler holds `reader` itself and lets go of it only at end of file. Nothing else keeps the read end
+    /// alive: Foundation releases the `Process`, and with it the pipe, once the child exits, and a released
+    /// handle closes its descriptor. Without that hold, an exit handled before the handler ran (routine on a
+    /// loaded machine) would drop the bytes still in the pipe, and the stream would never end.
+    private static func feed(_ output: LineBuffer, from reader: FileHandle) {
+        reader.readabilityHandler = { _ in
+            let data = reader.availableData
+            guard data.isEmpty else {
+                output.append(data)
+                return
+            }
+            output.close()
+            reader.readabilityHandler = nil
+        }
+    }
 
     /// The wrapper of ES 1.13.1: `$0` is the server, the rest its arguments. A background reader of the
     /// lifeline stops the server (after resuming it, in case a test stopped it) once standard input reaches
@@ -229,7 +239,8 @@ package enum ProcessInput: Sendable, Equatable {
 package enum ProcessOutput: Sendable, Equatable {
     /// Into the log file next to standard error.
     case log
-    /// Into the process's `LineBuffer`.
+    /// Into the process's `LineBuffer`, up to end of file: lines written just before the process exited, or by
+    /// its children after it exited, arrive too.
     case lines
 }
 
