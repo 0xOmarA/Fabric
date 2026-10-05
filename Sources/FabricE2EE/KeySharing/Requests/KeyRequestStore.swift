@@ -13,17 +13,13 @@ internal import FabricWork
 /// switch try KeyRequestStore.request(for: session, in: txn) { case .found(let request): ...; case .confirmedAbsent: ... }
 /// ```
 package enum KeyRequestStore {
-    /// Opens a pending request for `session` of `room` with `requestID`, driven by `intent`; an outstanding
-    /// request is left as it is and reported.
+    /// Opens a pending request for `session` of `room` with `requestID`, driven by `intent`, replacing the
+    /// session's previous request; `KeyRequests.ensure` decides whether the previous one still stands.
     static func open(
         _ session: MegolmSessionId, room: RoomNid, requestID: String, intent: IntentID, in txn: inout WriteTransaction
-    ) throws(StoreFailure) -> RequestOpening {
-        if case .found(let existing) = try request(for: session, in: txn), existing.state.isOutstanding {
-            return .alreadyOutstanding
-        }
+    ) throws(StoreFailure) {
         try txn.execute(
             RequestUpsert.upsert, Parameters(session.rawValue, requestID, room, intent.bytes), effect: .bookkeeping)
-        return .opened
     }
 
     /// The request for `session`.
@@ -80,21 +76,20 @@ package struct StoredKeyRequest: SQLRowDecodable, Sendable, Equatable {
     package let room: RoomNid
     /// Where it stands.
     package let state: RequestState
+    /// The `e2ee.requestKey` intent that asks for it while it is pending or sent; none once it ended.
+    package let intent: IntentID?
 
-    /// Decodes `request_id, room_nid, state`.
+    /// Decodes `request_id, room_nid, state, intent_id`.
     package init(row: borrowing RowCursor) throws(StoreFailure) {
         requestID = try row.text(0)
         room = try row.roomNid(1)
         state = try row.code(RequestState.self, 2)
+        do {
+            intent = try row.optionalBlob(3).map { bytes throws(IdentifierLengthError) in try IntentID(bytes: bytes) }
+        } catch {
+            throw row.failure(3, .outOfRange)
+        }
     }
-}
-
-/// Whether opening a request created one.
-enum RequestOpening: Sendable, Equatable {
-    /// A new pending request.
-    case opened
-    /// A request was already outstanding.
-    case alreadyOutstanding
 }
 
 /// Reads one session's request.
@@ -108,7 +103,7 @@ private enum RequestQuery: StoreQuery {
     typealias Row = StoredKeyRequest
 
     /// The SQL.
-    var sql: StaticString { "SELECT request_id, room_nid, state FROM key_request WHERE session_id = ?" }
+    var sql: StaticString { "SELECT request_id, room_nid, state, intent_id FROM key_request WHERE session_id = ?" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

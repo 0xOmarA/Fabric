@@ -74,6 +74,41 @@ struct KeySharingTests {
         #expect(try await Self.state(of: request.session, in: unit) == .fulfilled)
     }
 
+    /// A pending request whose intent ended without sending (here cancelled, as a rejection or exhausted retries
+    /// end it) no longer stands: the next undecryptable event of the session opens a new request and intent.
+    @Test func pendingRequestWhoseIntentEndedIsReplacedByTheNextUndecryptableEvent() async throws {
+        // Arrange
+        let unit = try await DecryptionUnit.make()
+        let request = try await Self.openRequest(in: unit)
+        var kinds = unit.unit.kinds
+        try kinds.register(RequestKeyKind(device: unit.unit.own, sender: RecordingToDeviceServer(), custody: OpenCustody()))
+        let control = IntentControl(kinds: kinds)
+        let session = request.session
+        let ended = try await unit.write { txn throws(StoreFailure) in
+            guard case .found(let stored) = try KeyRequestStore.request(for: session, in: txn), let intent = stored.intent else {
+                return CancelOutcome.noRow
+            }
+            return try control.cancel(intent, in: &txn)
+        }
+        var outbound = request.outbound
+        let later = try await unit.events(["$again:fabric.test"], from: request.sender, session: &outbound)
+
+        // Act
+        let summary = try await unit.decrypt(later)
+
+        // Assert
+        #expect(ended == .cancelled)
+        #expect(summary.undecryptable == [.keyNotYetReceived: 1])
+        let reopened = try await unit.read { txn throws(StoreFailure) in try KeyRequestStore.request(for: session, in: txn) }
+        guard case .found(let replacement) = reopened else {
+            Issue.record("no request stands for the session")
+            return
+        }
+        #expect(replacement.state == .pending)
+        #expect(replacement.requestID != request.requestID)
+        #expect(try await unit.unit.intents(of: RequestKeyKind.id) == 1)
+    }
+
     /// `e2ee.answerRequests`: a cross-signed own device gets the session forwarded over Olm (after a key claim,
     /// as no Olm session to it exists), an unsigned own device gets `m.unauthorised`, and a request for a
     /// session this device does not hold is refused without an answer.

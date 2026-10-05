@@ -27,11 +27,13 @@ struct KeyRequests: Sendable {
     /// The `m.room_key_request` event type.
     static let requestType = "m.room_key_request"
 
-    /// Opens a request for `session` of `room` unless one is outstanding.
+    /// Opens a request for `session` of `room` unless one still stands: a sent request, or a pending one whose
+    /// intent is still live. A pending request whose intent ended without sending (a rejection, or retries
+    /// exhausted while offline) is replaced, so a later undecryptable event of the session asks again.
     func ensure(_ session: MegolmSessionId, room: RoomId, roomNid: RoomNid, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        if case .found(let existing) = try KeyRequestStore.request(for: session, in: txn), existing.state.isOutstanding {
+        if case .found(let existing) = try KeyRequestStore.request(for: session, in: txn), try Self.stands(existing, in: txn) {
             return
         }
         let id = IntentID.random()
@@ -47,7 +49,7 @@ struct KeyRequests: Sendable {
             switch insertion {
             case .inserted(let inserted), .alreadyPresent(let inserted), .alreadyLive(let inserted): inserted
             }
-        _ = try KeyRequestStore.open(session, room: roomNid, requestID: requestID, intent: intent, in: &txn)
+        try KeyRequestStore.open(session, room: roomNid, requestID: requestID, intent: intent, in: &txn)
         Log.crypto.info("key request opened for session \(session.rawValue, privacy: .private(mask: .hash))")
     }
 
@@ -65,6 +67,24 @@ struct KeyRequests: Sendable {
             try cancelOnTheWire(requestID: request.requestID, in: &txn)
         case .fulfilled, .cancelled:
             break
+        }
+    }
+
+    /// Whether `request` still stands, so no new request is opened for its session.
+    static func stands(_ request: StoredKeyRequest, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        switch (request.state, request.intent) {
+        case (.sent, _):
+            return true
+        case (.pending, .some(let intent)):
+            guard case .found(let header) = try IntentRecords.header(of: intent, in: txn) else {
+                return false
+            }
+            switch header.state {
+            case .pending, .awaitingObservation, .parked: return true
+            case .succeeded, .failed, .cancelled: return false
+            }
+        case (.pending, .none), (.fulfilled, _), (.cancelled, _):
+            return false
         }
     }
 

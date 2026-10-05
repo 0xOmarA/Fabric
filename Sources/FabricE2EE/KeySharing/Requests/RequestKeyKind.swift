@@ -114,7 +114,8 @@ package struct RequestKeyKind: IntentKind {
         return .succeeded
     }
 
-    /// A rejected request ends the intent; the row stays pending for a later UTD to reopen.
+    /// A rejected request ends the intent; the row stays pending until the next undecryptable event of the
+    /// session replaces it (`KeyRequests.ensure`).
     package func interpret(_ rejection: ErrorCode, at step: RequestKeyStep) -> RejectionMeaning {
         Log.crypto.notice("key request rejected: \(rejection.rawValue, privacy: .public)")
         return .failure
