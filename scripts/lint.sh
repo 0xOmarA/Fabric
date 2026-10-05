@@ -743,14 +743,32 @@ L16_API='(^|[^A-Za-z0-9_])(temporaryDirectory|NSTemporaryDirectory|itemReplaceme
 L16_PATH='(^|[^A-Za-z0-9_.~-])((/private)?(/var)?/tmp|(/private)?/var/folders)([^A-Za-z0-9_.-]|$)'
 # The name of the per-user temporary folder (getconf, confstr), in code or strings.
 L16_DARWIN='DARWIN_USER_TEMP_DIR'
-# Reading TMPDIR, which is the system temporary folder whenever tests run outside scripts/test.sh (setting it for a
-# child, `environment["TMPDIR"] = folder` or `"TMPDIR": folder`, is how peers are kept in their run folder).
-L16_TMPDIR='getenv\([[:space:]]*"TMPDIR"|\[[[:space:]]*"TMPDIR"[[:space:]]*\]([[:space:]]*$|[[:space:]]*([^=[:space:]]|==))'
+# Reading TMPDIR in Swift, which is the system temporary folder whenever tests run outside scripts/test.sh:
+# `getenv("TMPDIR")`, a subscript `["TMPDIR"]` that is not assigned to, one with a default
+# (`environment["TMPDIR", default: ...]`) and a key compared with "TMPDIR" (`.first { $0.key == "TMPDIR" }`,
+# `!=`, `~=`, `case "TMPDIR"`). Setting it for a child, `environment["TMPDIR"] = folder`, `"TMPDIR": folder`,
+# `.merging(["TMPDIR": folder])` or `updateValue(folder, forKey: "TMPDIR")`, is how children are kept in a
+# scratch folder and stays allowed.
+L16_TMPDIR='getenv\([[:space:]]*"TMPDIR"|\[[[:space:]]*"TMPDIR"[[:space:]]*\]([[:space:]]*$|[[:space:]]*([^=[:space:]]|==))|\[[[:space:]]*"TMPDIR"[[:space:]]*,[[:space:]]*default[[:space:]]*:|(==|!=|~=)[[:space:]]*"TMPDIR"|"TMPDIR"[[:space:]]*(==|!=|~=)|(^|[^A-Za-z0-9_])case[[:space:]]+"TMPDIR"'
+# A shell `mktemp` inside a string literal that puts its file in TMPDIR: no template after its options (up to the
+# end of the string or the command: `;`, `|`, `&`, `)`, a backtick, a redirection), or `-t` / `--tmpdir`, which
+# name a prefix inside TMPDIR. A template of its own (`mktemp -d "$WORK/x.XXXXXX"`, `mktemp -d \(folder)/x.XXXXXX`)
+# is fine. Strings on one line read as one command line, so `["/usr/bin/mktemp", "-d", path]` keeps its template.
+L16_MKTEMP_BARE='(^|[^A-Za-z0-9_.-])mktemp([[:space:]]+(-[A-Za-su-z]+|--[a-z-]+=[^[:space:]]*|--[a-su-z][a-z-]*))*[[:space:]]*($|[;|&)`<>]|[0-9]+[<>])'
+L16_MKTEMP_PREFIX='(^|[^A-Za-z0-9_.-])mktemp([[:space:]]+-[^[:space:]]*)*[[:space:]]+(-[A-Za-z]*t|--tmpdir([[:space:]]|$))'
+# A shell expansion of TMPDIR inside a string literal (`$TMPDIR`, `${TMPDIR}`, `${TMPDIR:-...}`), which a script
+# run by /bin/sh -c or written out as a stand-in uses as the folder for its files. A file whose stand-ins read
+# TMPDIR because the test checks the TMPDIR a tool hands its children is listed in scripts/tmpdir-allowlist.txt.
+L16_SHELL_TMPDIR='\$\{?TMPDIR([^A-Za-z0-9_]|$)'
+# The message of an L16 finding for a shell TMPDIR expansion, which the allowlist can lift.
+L16_SHELL_MESSAGE="TMPDIR expansion in a string of test code; give the child a folder from FabricTestScratch, or list a test of the TMPDIR a tool hands its children in scripts/tmpdir-allowlist.txt (BB 1.7)"
 
 # l16_split FILE: three views of a Swift file, line numbers preserved: $WORK/l16.code (comments removed, the
 # contents of string literals blanked), $WORK/l16.strings (only the contents of string literals) and
 # $WORK/l16.full (comments removed, strings kept). Unlike code_of it follows multi-line ("""), raw (#"..."#) and
 # interpolated strings, so a /tmp inside a multi-line script or an API call inside \( ) is seen for what it is.
+# Each interpolation reads as one `~` in the strings view: an unknown value, so `"\(scope.path)/tmp"` (a tmp
+# folder inside a scratch scope) is no system path, as `~/tmp` is none, while `"/tmp\(name)"` still is one.
 l16_split() {
     capture "$WORK/l16.code" 0 awk -v strings="$WORK/l16.strings" -v full="$WORK/l16.full" '
     function rep(text, count,    result) { result = ""; while (count-- > 0) result = result text; return result }
@@ -772,7 +790,7 @@ l16_split() {
                 if (top == "s" && substr(line, i, 1 + hl) == "\"" h) { sp--; code = code "\"" h; kept = kept "\"" h; i += 1 + hl; continue }
                 if (c == "\\" && substr(line, i + 1, hl) == h) {
                     e = substr(line, i + 1 + hl, 1)
-                    if (e == "(") { sp++; kind[sp] = "i"; parens[sp] = 1; code = code "\\" h "("; kept = kept "\\" h "("; i += 2 + hl; continue }
+                    if (e == "(") { sp++; kind[sp] = "i"; parens[sp] = 1; code = code "\\" h "("; kept = kept "\\" h "("; strs = strs "~"; i += 2 + hl; continue }
                     strs = strs c e; code = code "  "; kept = kept c h e; i += 2 + hl; continue
                 }
                 strs = strs c; code = code " "; kept = kept c; i++; continue
@@ -813,6 +831,11 @@ l16_scan() {
     l16_report "$L16_PATH|$L16_DARWIN" "$WORK/l16.strings" "$1"
     l16_report "$L16_DARWIN" "$WORK/l16.code" "$1"
     l16_report "$L16_TMPDIR" "$WORK/l16.full" "$1"
+    l16_report "$L16_MKTEMP_BARE|$L16_MKTEMP_PREFIX" "$WORK/l16.strings" "$1"
+    if ! in_allowlist "$1" tmpdir-allowlist.txt; then
+        grep_hits "$WORK/hits.l16" "$L16_SHELL_TMPDIR" "$WORK/l16.strings" \
+            && report_hits L16 "$1" "$WORK/hits.l16" "$L16_SHELL_MESSAGE"
+    fi
 }
 
 # l16_scan_python FILE: the L16 findings of one Python counterpart: system temporary paths outside comment lines.
