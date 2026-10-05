@@ -17,7 +17,7 @@ struct LogoutJournalIntegrationTests {
     /// notifications) and waits at `serverLogout` with the pending-logout item; nothing reaches the server and
     /// the token still works. Once the path is back the server logout goes out, tuwunel rejects the token, and the
     /// item and both registry rows are gone.
-    @Test(.timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func logoutWithoutNetworkWipesLocallyThenLogsOutServer() async throws {
         try await LogoutScenario.with { scenario in
             // Arrange
@@ -64,7 +64,7 @@ struct LogoutJournalIntegrationTests {
     /// that resumes the same step and completes it: nothing local remains, tuwunel rejects the token, and the
     /// account's notifications were removed. Single-process variant: the system variant that kills the host
     /// process is W11.6's (EI 4.3).
-    @Test(.timeLimit(.minutes(5)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
     func killAtEachLogoutStepCompletesWipe() async throws {
         try await LogoutScenario.with { scenario in
             // Arrange

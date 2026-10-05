@@ -14,7 +14,7 @@ import Testing
 struct EpochIntegrationTests {
     /// A long poll stuck on a stale connection (black-holed, never reset) is cancelled by a wake and its
     /// reissue reaches the server within one second.
-    @Test(.timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-wake")) { fixture in
             // Arrange
@@ -49,7 +49,7 @@ struct EpochIntegrationTests {
 
     /// A computed `/sync` (`timeout=0`) whose first byte the server takes 90 s to produce is never cut: its
     /// first-byte deadline is 120 s, and it completes as one request (attack R1-P1).
-    @Test(.timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func computedRequestSurvivesNinetySecondFirstByte() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-computed"), proxyClock: .virtual) { fixture in
             // Arrange
@@ -78,7 +78,7 @@ struct EpochIntegrationTests {
     /// A computed `/sync` still waiting for its first byte when the primary interface changes 15 s in is
     /// cancelled at the epoch (2 s later) and reissued on a new connection within one second; the proxy sees
     /// two continuations and the second answer is applied (attack R3-PERFORMANCE-01).
-    @Test(.timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func interfaceChangeReissuesByteLessComputedRequestAtOnce() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-interface"), proxyClock: .virtual) { fixture in
             // Arrange
@@ -114,7 +114,7 @@ struct EpochIntegrationTests {
 
     /// A computed `/sync` issued before the Mac slept, black-holed by a connection that died meanwhile, is
     /// cancelled at the wake and reissued within one second (attack R2-PERFORMANCE-03).
-    @Test(.timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func wakeCancelsComputedRequestIssuedBeforeSleep() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-sleep")) { fixture in
             // Arrange
@@ -147,7 +147,7 @@ struct EpochIntegrationTests {
     /// 1 MB media download flow at 100 KB/s: neither is restarted, both complete byte-exact, while a byte-less
     /// request held by the server is cancelled at every epoch and reissued at once (attack R1-P11; scaled from
     /// 5 MB at 20 KB/s and 200 MB to keep the run short, the rule under test is the same).
-    @Test(.timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func vpnRekeyEveryMinuteNeverRestartsFlowingDownload() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-vpn")) { fixture in
             // Arrange

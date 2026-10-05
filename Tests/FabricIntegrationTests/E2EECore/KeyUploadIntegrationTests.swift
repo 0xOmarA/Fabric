@@ -15,7 +15,7 @@ struct KeyUploadIntegrationTests {
     /// resumes with the same key IDs: the second owner sends byte-identical bytes, tuwunel skips the IDs it
     /// already stores (T1), the authoritative count is 50 rather than 100, and a key claimed by another user
     /// is one of the IDs Fabric holds the private half of. Level L1 (tuwunel).
-    @Test(.timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func otkUploadResumesWithSameKeyIdsAfterKill() async throws {
         try await E2EEScenario.with { scenario in
             // Arrange
@@ -57,7 +57,7 @@ extension KeyUploadIntegrationTests {
     /// nio's room message. The fallback private key survives the pre-key message, the server's report that it
     /// was used publishes a new fallback key with new one-time keys, and the used one stays as the superseded
     /// key for late pre-key messages. Levels L1 (tuwunel, nio).
-    @Test(.timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func exhaustingOneTimeKeysThenFallbackStillDecrypts() async throws {
         try await E2EEScenario.with { scenario in
             // Arrange
@@ -111,7 +111,7 @@ extension KeyUploadIntegrationTests {
     /// not one per response and not a regenerated batch; once a response reports counts again the streak
     /// ends, and the next streak of three stripped responses asks once more. Level L1 (tuwunel through the
     /// fault proxy).
-    @Test(.timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func omittedOtkCountTriggersOneConfirmationNotAStorm() async throws {
         try await E2EEScenario.with { scenario in
             // Arrange

@@ -14,7 +14,7 @@ import Testing
 struct FactsAndTransferIntegrationTests {
     /// `/versions` through the job equals the server's raw answer, and its v1.11 advertisement selects the
     /// authenticated media endpoints.
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
     func versionsBehavesAgainstTuwunel() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-versions")) { fixture in
             // Arrange
@@ -34,7 +34,7 @@ struct FactsAndTransferIntegrationTests {
 
     /// `/capabilities` through the job decodes the server's default room version and marks it available as
     /// the raw answer does.
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
     func capabilitiesBehavesAgainstTuwunel() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-capabilities")) { fixture in
             // Arrange
@@ -59,7 +59,7 @@ struct FactsAndTransferIntegrationTests {
 
     /// `/media/config` (authenticated) through the job reports the server's `max_request_size`; the server
     /// without OAuth answers `auth_metadata` with 404, which makes that never-known fact `confirmedAbsent`.
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
     func authedContentRepoConfigBehavesAgainstTuwunel() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-mediaconfig", media: .uploadLimit(bytes: 20 * 1_024 * 1_024))) { fixture in
             // Arrange
@@ -78,7 +78,7 @@ struct FactsAndTransferIntegrationTests {
     /// A media ID created and filled through the transfer path holds exactly the staged bytes (read back from
     /// the server without Fabric code), the download returns them into the destination file, and both
     /// transfers publish a final progress of the full size.
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
     func uploadedMediaIsServedBackByteExactWithProgress() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-transfer")) { fixture in
             // Arrange
@@ -118,7 +118,7 @@ struct FactsAndTransferIntegrationTests {
     /// A download onto a destination that already holds a file replaces it in place (ES 1.3.8 atomic
     /// rename): the destination holds exactly the server's bytes afterwards and no temporary file is left in
     /// the destination's directory.
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
     func downloadOntoExistingFileReplacesItAndLeavesNoTemporaryFile() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-transfer-replace")) { fixture in
             // Arrange
@@ -152,7 +152,7 @@ struct FactsAndTransferIntegrationTests {
     /// A `/sync` body above 4 MiB is collected in `staging/spill/sync.json` of the account (backbone 2.1, DC 6.3
     /// step 3): the answer's body reads from that file byte for byte as the server's proxy sent it, and no
     /// partial file is left behind; a small body stays in memory.
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
     func largeSyncBodySpillsToTheAccountSpillFile() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "fabric-spill-\(UUID().uuidString)", directoryHint: .isDirectory)
         try await NetFixture.with(variant: InstanceVariant(suite: "net-spill"), spill: .accounts(FabricPaths(root: root))) { fixture in

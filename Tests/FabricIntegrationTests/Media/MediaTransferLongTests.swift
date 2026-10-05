@@ -29,7 +29,7 @@ struct MediaTransferLongTests {
     /// The file round-trips byte for byte (its SHA-256 equals the source's) while the test process's
     /// physical footprint, sampled every half second, never grows by 64 MB or more over its value before the
     /// transfer (MEM-05: every stage streams in chunks).
-    @Test(.timeLimit(.minutes(60)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(60)))
     func encryptedFourGigabyteFileRoundTripsWithinFootprintLong() async throws {
         let instance = try await TuwunelInstance.start(
             InstanceVariant(suite: "media-4g", media: .uploadLimit(bytes: Self.transferBytes + (64 << 20))))

@@ -14,7 +14,7 @@ struct ServerTimeIntegrationTests {
     /// device list's validation, a fallback key's supersession and a channel repair) all lie within the wall
     /// clock window of the test (tuwunel shares the machine's clock), never near the shifted event times the
     /// same responses carried. Level L1 (tuwunel through the fault proxy).
-    @Test(.timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func serverInstantNeverDerivesFromEventTimestamps() async throws {
         try await E2EEScenario.with { scenario in
             // Arrange

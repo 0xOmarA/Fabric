@@ -12,7 +12,7 @@ struct DeviceTrackingIntegrationTests {
     /// after one `/keys/query`, five idle sync batches query nobody, and a change reported for the user
     /// costs exactly one more query, after which the user is failing for the second time. Level L1
     /// (tuwunel, federation disabled, so every remote server fails).
-    @Test(.timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func failingRemoteUserQueriedBoundedTimesWhenIdle() async throws {
         try await E2EEScenario.with { scenario in
             // Arrange

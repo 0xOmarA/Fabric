@@ -3080,7 +3080,13 @@ per run and each instance starts from an APFS clone (`cp -c -R`); every process
 the harness starts runs under the stdin lifeline wrapper
 (`/bin/sh -c '"$BIN" "$@" & pid=$!; cat >/dev/null; kill -INT $pid; wait $pid'`),
 so a crashed test process leaves no server or peer behind. Readiness: the
-listening line within 10 s, then `GET /_matrix/client/versions`.
+listening line within 10 s, then `GET /_matrix/client/versions`. A test with a
+`.timeLimit` that starts servers carries `.reservedServerSlots(n)` beside it:
+the trait builds the template and takes its `n` slots together
+(`HarnessPool.reserve`) in the test function's scope, which Swift Testing runs
+outside the time limit of each case, and the instances the test starts borrow
+those slots (`SlotReservation`), so the limit never counts the wait for other
+tests' servers; a server beyond the `n` is refused.
 
 #### 1.13.2 Peers over JSON lines
 

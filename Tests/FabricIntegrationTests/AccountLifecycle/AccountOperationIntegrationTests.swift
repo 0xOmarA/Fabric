@@ -17,7 +17,7 @@ struct AccountOperationIntegrationTests {
     /// flow; the intent parks with the challenge in its payload, the process is killed, and in the next process
     /// the sheet answers from the stored challenge. The new owner resends with the same UIA session and tuwunel
     /// publishes the new master key (A10; the full 13-step reset journal is W8.2's).
-    @Test(.timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func crossSigningResetKilledAfterUia401ResumesToCompletion() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -52,7 +52,7 @@ struct AccountOperationIntegrationTests {
     /// right one deletes alice's second device, which the deletion's read-back of `GET /devices` confirms, and
     /// tuwunel no longer accepts that device's token. The request reaches the operation through ES's
     /// `edge.deviceManagement` command.
-    @Test(.timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func wrongPasswordRepromptsThenDeviceDeletionIsReadBack() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -82,7 +82,7 @@ struct AccountOperationIntegrationTests {
 
     /// Token-only edits run in the account-security lane in the order the user made them: two display-name edits
     /// end with the second one on the server, and a device rename shows in `GET /devices`; none of them parks.
-    @Test(.timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func profileEditsAndRenameApplyInOrder() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -108,7 +108,7 @@ struct AccountOperationIntegrationTests {
 
     /// A password change behind UIA keeps the other sessions (`logout_devices: false`, EI 3.1): afterwards the new
     /// password signs in, the old one does not, and Fabric's own token still works.
-    @Test(.timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func passwordChangeKeepsOtherSessions() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange

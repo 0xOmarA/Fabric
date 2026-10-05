@@ -5,8 +5,17 @@ internal import Synchronization
 ///
 /// tuwunel with the test configuration uses about 36 threads, so a test process may run only
 /// `FABRIC_MAX_SERVERS` instances at once (default 8); the next `acquire()` waits, in order, until an
-/// instance stops and releases its slot (ES 1.13.1 `HarnessPool`). Run folders are numbered
-/// `<run>/<suite>/<n>` so a failing test's server log is easy to find.
+/// instance stops and releases its slot (ES 1.13.1 `HarnessPool`). A test with a time limit takes its slots
+/// before the limit starts, with `reserve(_:)`, so the wait for other tests' servers is never counted against
+/// it (see `SlotReservation`).
+///
+/// A caller that needs several slots (`acquireAll`, a reservation of more than one) takes them together once
+/// that many are free and holds none while it waits, and a free slot goes to the first waiting caller whose
+/// whole request fits. So a test that holds one slot and asks for a second (two servers at once) is never stuck
+/// behind a caller that waits for its slot; the larger request waits instead until enough slots are free at
+/// once.
+///
+/// Run folders are numbered `<run>/<suite>/<n>` so a failing test's server log is easy to find.
 package actor HarnessPool {
     /// The pool of this process, sized by the environment.
     package static let shared = HarnessPool(environment: .current)
@@ -15,8 +24,8 @@ package actor HarnessPool {
     private let environment: HarnessEnvironment
     /// Slots not currently held.
     private var freeSlots: Int
-    /// Callers waiting for a slot, in arrival order.
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    /// Callers waiting for slots, in arrival order.
+    private var waiters: [SlotRequest] = []
     /// The next folder number per suite.
     private var nextNumber: [String: Int] = [:]
 
@@ -28,37 +37,39 @@ package actor HarnessPool {
 
     /// Takes a slot, waiting while all are held. The slot must be released exactly once, by `release`.
     package func acquire() async -> PoolSlot {
-        if freeSlots > 0 {
-            freeSlots -= 1
-        } else {
-            await withCheckedContinuation { waiters.append($0) }
-        }
+        await take(1)
         return PoolSlot(pool: self)
     }
 
-    /// Returns a slot, handing it to the longest waiting caller if there is one.
-    fileprivate func giveBack() {
-        if waiters.isEmpty {
-            freeSlots += 1
-        } else {
-            waiters.removeFirst().resume()
-        }
-    }
-
-    /// Takes every slot, waiting until the running instances stop and keeping new ones from starting. Timing
-    /// tests use it to measure on a quiet machine; the caller releases each slot, or hands one to
+    /// Takes every slot at once, waiting until no instance runs; while the caller holds them no instance starts.
+    /// Timing tests use it to measure on a quiet machine; the caller releases each slot, or hands one to
     /// `TuwunelInstance.start(_:using:)`.
     package func acquireAll() async -> [PoolSlot] {
-        var slots: [PoolSlot] = []
-        for _ in 0..<environment.maximumServers {
-            slots.append(await acquire())
+        await take(environment.maximumServers)
+        return mint(environment.maximumServers)
+    }
+
+    /// Takes `count` slots together for a test's `SlotReservation`, waiting until that many are free.
+    ///
+    /// The slots are taken at once rather than one by one, so a reservation never holds part of what it needs
+    /// while it waits for the rest. A count below one or above the pool's size could never be granted and is
+    /// refused at once.
+    package func reserve(_ count: Int) async throws(HarnessFailure) -> SlotReservation {
+        guard (1...environment.maximumServers).contains(count) else {
+            throw .reservationRefused(requested: count, poolSize: environment.maximumServers)
         }
-        return slots
+        await take(count)
+        return SlotReservation(slots: mint(count))
     }
 
     /// Slots currently held, for tests of the cap itself.
     package var heldSlots: Int {
         environment.maximumServers - freeSlots
+    }
+
+    /// Callers waiting for slots, for tests of the cap itself.
+    package var waitingCallers: Int {
+        waiters.count
     }
 
     /// Creates the next numbered folder of `suite` under the run directory.
@@ -72,6 +83,35 @@ package actor HarnessPool {
     /// The folder of the run, created on demand.
     package func runDirectory() throws(HarnessFailure) -> URL {
         try Self.createDirectory(environment.runDirectory)
+    }
+
+    /// Returns a slot and hands the free slots, in arrival order, to every waiting caller whose whole request
+    /// fits.
+    fileprivate func giveBack() {
+        freeSlots += 1
+        while let index = waiters.firstIndex(where: { $0.count <= freeSlots }) {
+            let granted = waiters.remove(at: index)
+            freeSlots -= granted.count
+            granted.continuation.resume()
+        }
+    }
+
+    /// Waits until `count` slots are free, then takes them together.
+    ///
+    /// A caller whose request fits takes the free slots even while a larger request waits for more: holding
+    /// them back for it would leave a test that holds one slot and asks for a second waiting for a caller that
+    /// waits for that test's slot.
+    private func take(_ count: Int) async {
+        guard freeSlots >= count else {
+            await withCheckedContinuation { waiters.append(SlotRequest(count: count, continuation: $0)) }
+            return
+        }
+        freeSlots -= count
+    }
+
+    /// `count` handles of slots this pool just counted as held.
+    private func mint(_ count: Int) -> [PoolSlot] {
+        (0..<count).map { _ in PoolSlot(pool: self) }
     }
 
     /// Creates `directory` with its parents.
@@ -116,4 +156,12 @@ private enum SlotState: Sendable, Equatable {
     case held
     /// The slot went back to the pool.
     case returned
+}
+
+/// A caller of `HarnessPool` waiting for slots.
+private struct SlotRequest {
+    /// How many slots it takes together.
+    let count: Int
+    /// Resumed once the slots are counted as its own.
+    let continuation: CheckedContinuation<Void, Never>
 }

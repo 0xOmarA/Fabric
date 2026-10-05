@@ -3,9 +3,10 @@ package import Foundation
 
 /// A running tuwunel process (FabricTestHarness; imports nothing above FabricCore).
 ///
-/// `start` takes a slot from the `HarnessPool`, clones the variant's template database into a numbered run
-/// folder, starts the server under its stdin lifeline and returns once it answers `/versions`. `stop` ends the
-/// server, returns the slot and deletes the folder. Tests that must not leak a server use `withInstance`.
+/// `start` takes a slot (from the test's `SlotReservation` when it has one, else from the `HarnessPool`),
+/// clones the variant's template database into a numbered run folder, starts the server under its stdin
+/// lifeline and returns once it answers `/versions`. `stop` ends the server, puts the slot back where it came
+/// from and deletes the folder. Tests that must not leak a server use `withInstance`.
 ///
 /// ```swift
 /// try await TuwunelInstance.withInstance(InstanceVariant()) { instance in
@@ -28,8 +29,8 @@ package actor TuwunelInstance {
     private let http: HarnessHTTP
     /// The token users register with.
     private let registrationToken: String
-    /// The pool slot, returned on stop.
-    private let slot: PoolSlot
+    /// The pool slot and where it goes back on stop.
+    private let slot: SlotLease
     /// Users registered so far, the first one being the admin of an admin-room variant.
     private var accounts: [TestAccount] = []
     /// Whether the server is up or `stop` already ran.
@@ -37,7 +38,7 @@ package actor TuwunelInstance {
 
     /// Wraps a started server.
     private init(
-        variant: InstanceVariant, directory: URL, running: TuwunelLauncher.Running, slot: PoolSlot
+        variant: InstanceVariant, directory: URL, running: TuwunelLauncher.Running, slot: SlotLease
     ) {
         self.variant = variant
         self.directory = directory
@@ -51,14 +52,16 @@ package actor TuwunelInstance {
 
     /// Starts an instance of the variant; waits until it answers `/versions`.
     ///
-    /// The instance takes a slot of the pool, or the one in `slot` when the caller already holds it (a timing
-    /// test that holds every slot so no other test competes for the machine). `stop` releases it either way.
+    /// The instance uses the slot in `slot` when the caller already holds it (a timing test that holds every
+    /// slot so no other test competes for the machine), else borrows one of the task's `SlotReservation` (failing
+    /// with `HarnessFailure.reservationExhausted` when the test already runs as many servers as it reserved),
+    /// else takes one of the pool, waiting while all are held. `stop` puts it back where it came from.
     package static func start(
         _ variant: InstanceVariant = InstanceVariant(), using slot: PoolSlot? = nil
     ) async throws(HarnessFailure) -> TuwunelInstance {
         let environment = HarnessEnvironment.current
         let pool = HarnessPool.shared
-        let slot = if let slot { slot } else { await pool.acquire() }
+        let slot = try await SlotLease.take(handedIn: slot, from: pool)
         do {
             let directory = try await pool.allocateDirectory(suite: variant.suite)
             let launcher = TuwunelLauncher(environment: environment)
@@ -68,7 +71,7 @@ package actor TuwunelInstance {
             let running = try await launcher.start(variant: variant, directory: directory, registrationToken: token)
             return TuwunelInstance(variant: variant, directory: directory, running: running, slot: slot)
         } catch {
-            await slot.release()
+            await slot.end()
             throw error
         }
     }
@@ -146,15 +149,16 @@ package actor TuwunelInstance {
         directory.appending(path: "db", directoryHint: .isDirectory)
     }
 
-    /// Ends the server (its lifeline closes, tuwunel gets `SIGINT`, `SIGKILL` after 2 s), returns the pool slot
-    /// and deletes the instance folder unless `retaining` keeps it or `FABRIC_KEEP_RUN_DIRS=1` asks to.
+    /// Ends the server (its lifeline closes, tuwunel gets `SIGINT`, `SIGKILL` after 2 s), puts the slot back
+    /// (into the test's reservation or the pool) and deletes the instance folder unless `retaining` keeps it or
+    /// `FABRIC_KEEP_RUN_DIRS=1` asks to.
     package func stop(retaining: DirectoryRetention = .discard) async {
         guard lifecycle == .running else {
             return
         }
         lifecycle = .stopped
         await TuwunelLauncher.terminate(process)
-        await slot.release()
+        await slot.end()
         switch (retaining, HarnessEnvironment.runDirectoryRetention) {
         case (.discard, .discard):
             try? FileManager.default.removeItem(at: directory)

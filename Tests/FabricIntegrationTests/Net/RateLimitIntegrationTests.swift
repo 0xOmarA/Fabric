@@ -16,7 +16,7 @@ struct RateLimitIntegrationTests {
     /// only them) for 20 s; after the pauses nothing is sent for 10 idle minutes (weaker scope: no sync engine
     /// runs here, so the idle check shows that pauses leave no retry loop behind; the long-poll part is DC's
     /// and W13.1's).
-    @Test(.timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func rateLimitPausesOperationAndHonoursRetryAfter() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-ratelimit", media: .createRateLimited)) { fixture in
             // Arrange
@@ -78,7 +78,7 @@ struct RateLimitIntegrationTests {
 
     /// "Join all rooms of this space" answered with 429 and `Retry-After: 30` on `joinRoom` holds only joins:
     /// a message and a receipt in another room go out within a second, and the join waits its 30 s.
-    @Test(.timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func joinRateLimitDoesNotDelayMessageSends() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-join")) { fixture in
             // Arrange
