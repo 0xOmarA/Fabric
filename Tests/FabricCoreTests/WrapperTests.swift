@@ -104,6 +104,10 @@ struct WrapperTests {
             "--table", table.path(percentEncoded: false), "--modules-dir",
             modules.path(percentEncoded: false), "--package-name", swiftPMPackageName(ofCheckoutAt: root),
         ]
+        // The script makes its work folder under TMPDIR, so the child gets one inside the scope; a killed or
+        // timed-out run then leaves nothing in the per-user temporary folder.
+        let childTemporary = try TestScratch.newFolder(named: "unloggable-tmp")
+        process.environment = ProcessInfo.processInfo.environment.merging(["TMPDIR": childTemporary.path(percentEncoded: false)]) { _, new in new }
         let errors = Pipe()
         process.standardError = errors
         process.standardOutput = FileHandle.nullDevice
