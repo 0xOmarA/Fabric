@@ -124,6 +124,61 @@ struct MediaPreparerTests {
         #expect(!FileManager.default.fileExists(atPath: staging.path(percentEncoded: false)))
     }
 
+    /// A photo within the upload limit whose GPS-free rewrite (which adds an XMP packet) exceeds it is refused,
+    /// and the failed preparation leaves no ciphertext in `staging/` and no plaintext in the temporary area.
+    @Test func failedPreparationLeavesStagingEmpty() async throws {
+        // Arrange
+        let scratch = try Scratch()
+        let photo = scratch.url.appending(path: "photo.jpg")
+        try ImageFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12)).write(to: photo)
+        let limit = Int64(try Data(contentsOf: photo).count)
+        let staging = scratch.url.appending(path: "staging")
+        let area = TemporaryPlaintextArea(root: scratch.url.appending(path: "tmp"), processID: 3)
+        let preparer = MediaPreparer(staging: staging, temporary: area, mediaConfig: .known(MediaConfig(uploadSize: limit)))
+
+        // Act
+        let result = await Result { () async throws(MediaPreparationFailure) in try await preparer.prepare(photo, name: "photo.jpg") }
+
+        // Assert
+        #expect(throws: MediaPreparationFailure.tooLarge(limit: limit)) { try result.get() }
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: staging.path(percentEncoded: false))) ?? [] == [])
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? [] == [])
+    }
+
+    /// A duration AVFoundation could not load is no duration, never a measured zero declared as
+    /// `info.duration: 0`.
+    @Test func durationThatCannotBeLoadedIsNone() {
+        // Arrange
+        let loaded = Double?.none
+
+        // Act
+        let duration = AttachmentDuration(loadedSeconds: loaded)
+
+        // Assert
+        #expect(duration == .none)
+    }
+
+    /// A loaded duration is measured in whole milliseconds; an indefinite (NaN), infinite or negative one is
+    /// no duration.
+    @Test(arguments: [
+        LoadedDurationCase(seconds: 2.5, expected: 2_500),
+        LoadedDurationCase(seconds: 0, expected: 0),
+        LoadedDurationCase(seconds: .nan, expected: nil),
+        LoadedDurationCase(seconds: .infinity, expected: nil),
+        LoadedDurationCase(seconds: -1, expected: nil),
+    ])
+    func loadedDurationIsMeasuredInWholeMilliseconds(_ sample: LoadedDurationCase) throws {
+        // Arrange
+        let expected =
+            try sample.expected.map { try AttachmentDuration.measured(MediaDuration(milliseconds: $0)) } ?? AttachmentDuration.none
+
+        // Act
+        let duration = AttachmentDuration(loadedSeconds: sample.seconds)
+
+        // Assert
+        #expect(duration == expected)
+    }
+
     /// The plaintext of staged ciphertext.
     private func decrypt(_ staged: StagedCiphertext) throws -> Data {
         let verdict = try AttachmentCipher.decrypt(
@@ -133,6 +188,17 @@ struct MediaPreparerTests {
         }
         return Data(sink.bytes)
     }
+}
+
+/// A duration as AVFoundation reported it and the milliseconds it should be measured as (`nil`: none).
+struct LoadedDurationCase: Sendable, CustomTestStringConvertible {
+    /// The reported seconds.
+    let seconds: Double
+    /// The expected milliseconds.
+    let expected: Int64?
+
+    /// The seconds, as the test's name.
+    var testDescription: String { "\(seconds) s" }
 }
 
 /// Why staged ciphertext did not open.

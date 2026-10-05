@@ -46,10 +46,7 @@ enum MediaSniffer {
             return nil
         }
         let identifier = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)
-        let seconds = (try? await asset.load(.duration))?.seconds ?? 0
-        let duration = Int64(exactly: (seconds * 1_000).rounded())
-            .flatMap { try? MediaDuration(milliseconds: $0) }
-            .map(AttachmentDuration.measured) ?? .none
+        let duration = AttachmentDuration(loadedSeconds: (try? await asset.load(.duration)).map(\.seconds))
         let video = tracks.first { $0.mediaType == .video }
         guard let video else {
             guard tracks.contains(where: { $0.mediaType == .audio }) else {
@@ -57,11 +54,18 @@ enum MediaSniffer {
             }
             return .audio(SniffedAudioVisual(type: SniffedType(uniformType: identifier ?? .audio), geometry: .none, duration: duration))
         }
-        let natural = (try? await video.load(.naturalSize)) ?? .zero
-        let transform = (try? await video.load(.preferredTransform)) ?? .identity
-        let shown = natural.applying(transform)
-        let geometry = Self.geometry(width: abs(shown.width), height: abs(shown.height))
+        let geometry = await Self.displayedGeometry(of: video)
         return .video(SniffedAudioVisual(type: SniffedType(uniformType: identifier ?? .movie), geometry: geometry, duration: duration))
+    }
+
+    /// The size `track` is shown at (its natural size through its preferred transform), or `.none` when
+    /// either cannot be loaded: a guessed size or rotation would be declared in `info.w` and `info.h`.
+    private static func displayedGeometry(of track: AVAssetTrack) async -> AttachmentGeometry {
+        guard let natural = try? await track.load(.naturalSize), let transform = try? await track.load(.preferredTransform) else {
+            return .none
+        }
+        let shown = natural.applying(transform)
+        return geometry(width: abs(shown.width), height: abs(shown.height))
     }
 }
 

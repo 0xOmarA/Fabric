@@ -35,6 +35,8 @@ package struct MediaPreparer: Sendable {
     }
 
     /// The plan of sending the file at `source`, named `name` by the user's system (an untrusted leaf name).
+    /// The upload limit is checked against the bytes that will be staged before any is, and a preparation
+    /// that fails leaves nothing it staged behind in `staging/`.
     @concurrent
     package func prepare(_ source: URL, name: String) async throws(MediaPreparationFailure) -> MediaPlan {
         let originalSize = try Self.size(of: source)
@@ -46,29 +48,53 @@ package struct MediaPreparer: Sendable {
         case .image(let image):
             let plaintext = try plaintext(of: source, image: image, size: originalSize)
             defer { plaintext.close() }
-            let content = try StagingWriter.stage(plaintext.source, in: staging)
-            let size = try Self.byteCount(content.file.byteCount)
+            let size = try Self.byteCount(UInt64(clamping: plaintext.source.byteCount))
             try checkLimit(size.value)
-            let thumbnail = try stage(ImageRewriter.thumbnail(ofImage: plaintext.input, originalBytes: size.value))
-            return MediaPlan(
-                content: content, kind: .image, mimeType: mimeType, size: size, geometry: image.geometry, duration: .none,
-                thumbnail: thumbnail, name: fileName)
+            let rendered = ImageRewriter.thumbnail(ofImage: plaintext.input, originalBytes: size.value)
+            let content = try StagingWriter.stage(plaintext.source, in: staging)
+            return try Self.completing(content) { () throws(MediaPreparationFailure) in
+                MediaPlan(
+                    content: content, kind: .image, mimeType: mimeType, size: size, geometry: image.geometry, duration: .none,
+                    thumbnail: try stage(rendered), name: fileName)
+            }
         case .video(let video):
-            let content = try stageFile(source)
             let rendered = await ImageRewriter.thumbnail(ofVideo: source, originalBytes: originalSize)
-            return MediaPlan(
-                content: content, kind: .video, mimeType: mimeType, size: try Self.byteCount(content.file.byteCount),
-                geometry: video.geometry, duration: video.duration, thumbnail: try stage(rendered), name: fileName)
+            let content = try stageFile(source)
+            return try Self.completing(content) { () throws(MediaPreparationFailure) in
+                MediaPlan(
+                    content: content, kind: .video, mimeType: mimeType, size: try Self.byteCount(content.file.byteCount),
+                    geometry: video.geometry, duration: video.duration, thumbnail: try stage(rendered), name: fileName)
+            }
         case .audio(let audio):
             let content = try stageFile(source)
-            return MediaPlan(
-                content: content, kind: .audio, mimeType: mimeType, size: try Self.byteCount(content.file.byteCount),
-                geometry: .none, duration: audio.duration, thumbnail: .unavailable(.notApplicable), name: fileName)
+            return try Self.completing(content) { () throws(MediaPreparationFailure) in
+                MediaPlan(
+                    content: content, kind: .audio, mimeType: mimeType, size: try Self.byteCount(content.file.byteCount),
+                    geometry: .none, duration: audio.duration, thumbnail: .unavailable(.notApplicable), name: fileName)
+            }
         case .file:
             let content = try stageFile(source)
-            return MediaPlan(
-                content: content, kind: .file, mimeType: mimeType, size: try Self.byteCount(content.file.byteCount),
-                geometry: .none, duration: .none, thumbnail: .unavailable(.notApplicable), name: fileName)
+            return try Self.completing(content) { () throws(MediaPreparationFailure) in
+                MediaPlan(
+                    content: content, kind: .file, mimeType: mimeType, size: try Self.byteCount(content.file.byteCount),
+                    geometry: .none, duration: .none, thumbnail: .unavailable(.notApplicable), name: fileName)
+            }
+        }
+    }
+
+    /// Finishes a plan around the already staged `content`, deleting `content` when finishing throws (a
+    /// thumbnail that cannot be staged on a full disk, for one). No intent references the file yet and DC 22
+    /// deletes staged files only together with their intent, so without this a failed preparation would
+    /// leave its ciphertext in `staging/` for good. A thumbnail that fails to stage removes its own partial
+    /// file, and it is the last step, so `content` is the only file left to delete.
+    private static func completing(
+        _ content: StagedCiphertext, plan: () throws(MediaPreparationFailure) -> MediaPlan
+    ) throws(MediaPreparationFailure) -> MediaPlan {
+        do {
+            return try plan()
+        } catch {
+            try? FileManager.default.removeItem(at: content.file.url)
+            throw error
         }
     }
 

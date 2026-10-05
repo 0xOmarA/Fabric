@@ -84,6 +84,19 @@ package enum AttachmentDuration: Sendable, Hashable {
     case none
 }
 
+extension AttachmentDuration {
+    /// The duration of a track AVFoundation reported in seconds, or `.none` when it could not be loaded
+    /// (`nil`) or is not a whole number of milliseconds within `MediaDuration`'s range (an indefinite time is
+    /// NaN). A failed load is never a measured zero, which a send would declare as `info.duration: 0`.
+    package init(loadedSeconds: Double?) {
+        self =
+            loadedSeconds
+            .flatMap { Int64(exactly: ($0 * 1_000).rounded()) }
+            .flatMap { try? MediaDuration(milliseconds: $0) }
+            .map(Self.measured) ?? .none
+    }
+}
+
 /// A thumbnail outcome.
 package enum PreparedThumbnail: Sendable, Equatable {
     /// Staged JPEG ciphertext with its own key and IV, and its integer size.

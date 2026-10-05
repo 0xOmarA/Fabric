@@ -43,27 +43,35 @@ package enum ImageDecoder {
         return .animated(AnimatedFrames(input: input, first: first, frameCount: frames, target: target))
     }
 
-    /// The image source over `input`; a file below the threshold is read into memory first.
+    /// The image source over `input`. A file at most `fileThreshold` bytes long is read into memory first;
+    /// a larger one, or one whose size cannot be read, is read by ImageIO from disk, so an unknown size never
+    /// loads an arbitrarily large file whole. A file ImageIO cannot open is a storage failure, not a format.
     static func makeSource(_ input: ImageInput) throws(MediaFailure) -> CGImageSource {
-        let created: CGImageSource?
         switch input {
         case .data(let data):
-            created = CGImageSourceCreateWithData(data as CFData, nil)
+            return try source(over: data)
         case .file(let url):
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            if size > fileThreshold {
-                created = CGImageSourceCreateWithURL(url as CFURL, nil)
-            } else {
+            switch (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+            case .some(let size) where size <= fileThreshold:
                 guard let data = try? Data(contentsOf: url) else {
                     throw .storage(.io)
                 }
-                created = CGImageSourceCreateWithData(data as CFData, nil)
+                return try source(over: data)
+            case .some, .none:
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+                    throw .storage(.io)
+                }
+                return source
             }
         }
-        guard let created else {
+    }
+
+    /// The image source over bytes in memory.
+    private static func source(over data: Data) throws(MediaFailure) -> CGImageSource {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             throw .unsupportedFormat(.unrecognized)
         }
-        return created
+        return source
     }
 
     /// Frame `index` of `source` decoded at `target`, orientation applied, decoded now.

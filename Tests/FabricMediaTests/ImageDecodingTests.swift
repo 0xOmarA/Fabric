@@ -67,6 +67,19 @@ struct ImageDecodingTests {
         #expect(throws: MediaFailure.unsupportedFormat(.unrecognized)) { try result.get() }
     }
 
+    /// A cached file that is gone fails as storage, which is retried, rather than as an unsupported format.
+    @Test func missingFileFailsAsStorageRatherThanFormat() async throws {
+        // Arrange
+        let missing = FileManager.default.temporaryDirectory.appending(path: "fabric-missing-\(UUID().uuidString).jpg")
+        let target = try TargetPixels(400)
+
+        // Act
+        let result = await Result { () async throws(MediaFailure) in try await ImageDecoder.decode(.file(missing), target: target) }
+
+        // Assert
+        #expect(throws: MediaFailure.storage(.io)) { try result.get() }
+    }
+
     /// An animated GIF is decided after decoding: its first frame at display size, every frame on demand with
     /// at most three buffered, and its delays.
     @Test func animatedGIFDecodesFramesOnDemandWithThreeBuffered() async throws {
