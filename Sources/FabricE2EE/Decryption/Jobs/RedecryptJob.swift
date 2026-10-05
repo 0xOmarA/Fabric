@@ -26,8 +26,9 @@ package struct RedecryptJob: DeferredJob {
     package static let priority = JobPriority.high
     /// Waiting events decrypted per chunk.
     package static let eventsPerChunk = 100
-    /// Marked sessions read per chunk.
-    static let sessionsPerChunk = 32
+    /// Marked sessions read per chunk: as many as events, so sessions with one waiting event each still fill a
+    /// chunk.
+    static let sessionsPerChunk = 100
 
     /// The decryption service.
     private let decryption: DecryptionService

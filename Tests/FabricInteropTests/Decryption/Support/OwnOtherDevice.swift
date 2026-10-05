@@ -34,6 +34,7 @@ struct OwnOtherDevice: Sendable {
             "keys": [
                 JSONKey("curve25519:\(id)"): .string(vodozemac.curve25519.base64), JSONKey("ed25519:\(id)"): .string(vodozemac.ed25519.base64),
             ],
+            "signatures": .object(JSONObject()),
         ]
         let covered = try DeviceKeysObject(json: try JSONDocument.parse(unsigned.encoded()).root).signedBytes()
         var signatures = JSONObject(members: [
