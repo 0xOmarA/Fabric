@@ -104,8 +104,9 @@ struct RoomRepairTests {
     }
 
     /// DC 6.9 "no repair loop": an anomaly no snapshot cures (a redacted `m.room.encryption`) degrades the room
-    /// again after each repair; after the second consecutive unsuccessful repair the anomaly no longer queues an
-    /// automatic repair, while the user's "Repair room" still does.
+    /// again after each repair; the repair it queued repairs once more after its first unsuccessful verify and
+    /// ends after the second, after which the anomaly no longer queues an automatic repair, while the user's
+    /// "Repair room" still does.
     @Test func secondUnsuccessfulRepairStopsAutomaticRepair() async throws {
         // Arrange
         let room = try ServerRoom(tag: "sl", head: 11)
@@ -122,7 +123,7 @@ struct RoomRepairTests {
         // Act
         var outcomes: [AnomalyOutcome] = []
         var repairs: [Int64] = []
-        for _ in 0..<3 {
+        for _ in 0..<2 {
             let outcome = try await fixture.write { txn throws(StoreFailure) in
                 try anomalies.report(.encryptionDowngrade, room: roomID, trace: .random(), in: &txn)
             }
@@ -135,18 +136,77 @@ struct RoomRepairTests {
                 repairs.append(record.repairs)
             }
         }
+        let snapshotReads = await fixture.server.requests(.state).count
         let manual = try await fixture.write { txn throws(StoreFailure) in
             try anomalies.report(.userRequested, room: roomID, trace: .random(), in: &txn)
         }
 
         // Assert
-        #expect(repairs == [1, 2, 2])
-        #expect(outcomes.prefix(2).allSatisfy { if case .repairQueued = $0 { true } else { false } })
+        #expect(repairs == [2, 2])
+        #expect(snapshotReads == 2)
+        #expect(outcomes.first.map { if case .repairQueued = $0 { true } else { false } } == true)
         #expect(outcomes.last == .automaticRepairStopped)
         guard case .repairQueued = manual else {
             Issue.record("the user's repair was not queued: \(manual)")
             return
         }
+    }
+
+    /// DC 6.9: a room quarantined again between the repair's `fetchState` and its `verify` (the report finds the
+    /// repair running and queues nothing, and its residue faulted into `quarantine_item`) is repaired once more by
+    /// the same intent from `capture`, whose `replay` restores the new item; the room ends healthy with its
+    /// quarantine rows deleted.
+    @Test func quarantineDuringRepairIsRepairedAgainAndItsItemsReplayed() async throws {
+        // Arrange
+        let room = try ServerRoom(tag: "qa", head: 11)
+        let fixture = try await PaginationFixture.make(room)
+        try await fixture.createRoom()
+        try await fixture.applySync(try room.sync(since: nil, limit: 20, epoch: 1))
+        await fixture.server.setState(ScriptedState.room(room, members: 3, name: "Again"))
+        let quarantine = QuarantineWrite(account: PaginationFixture.me, anomalies: fixture.anomalies)
+        let delta = try QuarantineFixture.joinedDelta(room.room)
+        let roomID = room.room
+        let failure = StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "test hook"))
+        let note: JSONValue = ["type": "org.fabric.test.note", "content": ["kept": true]]
+        _ = try await fixture.write { txn throws(StoreFailure) in
+            try quarantine.write(
+                QuarantinedDelta(
+                    delta: delta, failure: failure, raw: .plain(Array("{}".utf8)),
+                    stream: QuarantineStreamEdges(since: try! SyncToken("t11"), nextBatch: try! SyncToken("t12"), epoch: 1),
+                    batch: .incremental(.unobserved)), trace: .random(), in: &txn)
+        }
+        var driver = RepairDriver(fixture, reason: .quarantined)
+
+        // Act
+        try await driver.advance()
+        try await driver.advance()
+        let during = try await fixture.write { txn throws(StoreFailure) in
+            let outcome = try quarantine.write(
+                QuarantinedDelta(
+                    delta: delta, failure: failure, raw: .plain(Array("{}".utf8)),
+                    stream: QuarantineStreamEdges(since: try! SyncToken("t12"), nextBatch: try! SyncToken("t13"), epoch: 1),
+                    batch: .incremental(.unobserved)), trace: .random(), in: &txn)
+            try txn.upsertQuarantineItem(.room(roomID), key: QuarantineItemKey("accountData:org.fabric.test.note"), raw: .plain(note.encoded()))
+            return outcome.repair
+        }
+        try await driver.finish()
+        let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
+        let quarantined = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.quarantine(of: .room(roomID)) }
+        let items = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(QuarantineItemCount.all, NoBindings()).first }
+        let replayed = try await fixture.read { snapshot throws(StoreFailure) in
+            try snapshot.query(RoomAccountDataQuery.content, "org.fabric.test.note")
+        }
+
+        // Assert
+        let pass: [RepairStep] = [.capture, .fetchState, .applyState, .replay, .rebuild, .verify]
+        #expect(during == .repairRunning)
+        #expect(driver.state == .succeeded)
+        #expect(driver.transactions.map(\.step) == pass + pass)
+        #expect(await fixture.server.requests(.state).count == 2)
+        #expect(replayed == [#"{"kept":true}"#])
+        #expect(health == .healthy)
+        #expect(quarantined == .clear)
+        #expect(items == 0)
     }
 }
 
@@ -305,4 +365,36 @@ enum DowngradedEncryption: StoreStatement {
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// Reads a room account-data document as text.
+enum RoomAccountDataQuery: StoreQuery {
+    /// By type.
+    case content
+
+    /// The type.
+    typealias Bindings = String
+    /// The content.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT CAST(content AS TEXT) FROM account_data WHERE scope = 2 AND type = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Counts `quarantine_item` rows.
+enum QuarantineItemCount: StoreQuery {
+    /// Every row.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT COUNT(*) FROM quarantine_item" }
+    /// `core`.
+    var module: SchemaModuleID { .core }
 }

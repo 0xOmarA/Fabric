@@ -14,7 +14,7 @@ package import FabricWork
 /// | `applyState` | local, repeated | One chunk of at most 2,000 keys or 2 MiB with the stream-wins rule; a stale epoch restarts at `capture`, a missing spill file refetches (`snapshotMissing`); the last chunk finishes the snapshot. |
 /// | `replay` | local | Deletes the spill file, then replays the room's `quarantine_item` rows through their normal paths. |
 /// | `rebuild` | local, repeated | One projection's `rebuild(.room(id))` per transaction, with the epoch check; then deletes `room_health`. |
-/// | `verify` | local | Re-runs the detectors: none fires, the room's quarantine rows go; one fires, the room is degraded again. |
+/// | `verify` | local | Re-runs the detectors: none fires, the room's quarantine rows go; one fires, the room is degraded again and, after a first unsuccessful repair, the same intent repairs once more from `capture`. |
 ///
 /// Lane `.independent`, so a stuck send never blocks repair; the idempotency key `repair:<room>` is held only
 /// by a live repair, so a repair that ends `failed` (its snapshot refused) stays visible in the room's health
@@ -177,8 +177,12 @@ package struct RepairRoomKind: IntentKind {
     }
 
     /// `verify`: with no anomaly the quarantine rows of deltas the capture covered are deleted (their values
-    /// were replayed); a room quarantined again during the repair keeps them, and is degraded again for its
-    /// next repair; any other anomaly degrades the room with one more unsuccessful repair counted.
+    /// were replayed). A room quarantined again during the repair keeps them, and any anomaly degrades the room
+    /// with one more unsuccessful repair counted. While fewer than `RoomAnomalies.repairsBeforeStopping`
+    /// consecutive repairs were unsuccessful, the same intent starts over at `capture`: a quarantine reported
+    /// while this repair ran queued nothing (this intent holds `repair:<room>`), and no later batch reports it
+    /// again, so only this continuation replays the new `quarantine_item` rows. The second unsuccessful repair
+    /// ends the intent with the room degraded, which stops automatic repair for that anomaly (no repair loop).
     private func verify(_ payload: RepairRoomPayload, capture: RepairCapture, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<RepairStep, RepairRoomPayload>
     {
@@ -192,7 +196,11 @@ package struct RepairRoomKind: IntentKind {
             try txn.clearQuarantine(.room(payload.room))
             return .succeeded
         }
-        try RoomHealthStore.markDegraded(payload.room, reason: anomaly, repairs: capture.priorRepairs + 1, in: &txn)
-        return .succeeded
+        let repairs = capture.priorRepairs + 1
+        try RoomHealthStore.markDegraded(payload.room, reason: anomaly, repairs: repairs, in: &txn)
+        guard repairs < RoomAnomalies.repairsBeforeStopping else {
+            return .succeeded
+        }
+        return .next(.capture, payload.at(.capturing))
     }
 }

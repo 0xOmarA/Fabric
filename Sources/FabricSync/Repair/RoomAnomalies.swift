@@ -67,15 +67,17 @@ package struct RoomAnomalies: Sendable {
         }
     }
 
-    /// Consecutive repairs ending with the same anomaly after which automatic repair stops.
-    private static let repairsBeforeStopping: Int64 = 2
+    /// Consecutive unsuccessful repairs after which automatic repair stops: `report` queues no repair for the
+    /// same anomaly, and a repair's `verify` ends instead of repairing the room once more.
+    static let repairsBeforeStopping: Int64 = 2
 }
 
 /// What reporting an anomaly did.
 package enum AnomalyOutcome: Sendable, Equatable {
     /// The room is degraded and this repair is queued (new, or the live one holding the room's key).
     case repairQueued(IntentID)
-    /// A repair is running; its `verify` judges the room again.
+    /// A repair is running; its `verify` judges the room again and repairs it once more when it is still
+    /// degraded after a first unsuccessful repair.
     case repairRunning
     /// Two consecutive repairs ended with this anomaly: the room stays degraded and waits for the user.
     case automaticRepairStopped
