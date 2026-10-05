@@ -361,6 +361,9 @@ enum DowngradedEncryption: StoreStatement {
         """
         INSERT INTO room_encryption (room_nid, state, confirmed_by, confirmed_commit, algorithm, settings_event_nid, downgrade)
         VALUES ((SELECT room_nid FROM room_ref WHERE room_id = ?1), 2, 5, 1, 'm.megolm.v1.aes-sha2', 1, 2)
+        ON CONFLICT (room_nid) DO UPDATE SET
+          state = excluded.state, confirmed_by = excluded.confirmed_by, confirmed_commit = excluded.confirmed_commit,
+          algorithm = excluded.algorithm, settings_event_nid = excluded.settings_event_nid, downgrade = excluded.downgrade
         """
     }
     /// `sync`.

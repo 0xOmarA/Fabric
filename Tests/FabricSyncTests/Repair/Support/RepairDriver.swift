@@ -6,8 +6,8 @@ import FabricWork
 import Foundation
 
 /// Runs one `sync.repairRoom` step at a time, the way the intent engine does (a local step in one fenced
-/// transaction, a remote step outside any transaction followed by its record), so a test can interleave other
-/// commits between the steps and time each transaction.
+/// transaction, a remote step outside any transaction followed by its record, the payload persisted as JSON
+/// between steps), so a test can interleave other commits between the steps and time each transaction.
 struct RepairDriver {
     /// The store and kinds.
     let fixture: PaginationFixture
@@ -51,7 +51,7 @@ struct RepairDriver {
         switch result {
         case .next(let next, let nextPayload):
             step = next
-            payload = nextPayload
+            payload = try RepairRoomPayload(json: try JSONDocument.parse(nextPayload.jsonValue().encoded()).root)
         case .succeeded:
             state = .succeeded
         case .failed(let reason):
