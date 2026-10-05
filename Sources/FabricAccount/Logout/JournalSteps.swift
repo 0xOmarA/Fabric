@@ -144,7 +144,11 @@ extension JournalParts {
             return
         }
         Log.identity.notice("logout: credentials changed after they were saved; the pending-logout item is rewritten")
-        try? await custodian.maintainer.savePendingLogout(record, for: row.key)
+        do throws(LogoutItemFailure) {
+            try await custodian.maintainer.savePendingLogout(record, for: row.key)
+        } catch {
+            Log.identity.error("logout: the newer credentials could not be saved: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// `serverLogout`: ends the session on the server from the pending-logout item under the `mustSucceed`

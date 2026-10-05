@@ -66,13 +66,17 @@ package actor PendingServerLogouts {
         }
     }
 
-    /// Counts one failed attempt with its failure class and returns the attempt number it was.
+    /// Counts one failed attempt with its failure class and returns the attempt number it was; a row another
+    /// process removed meanwhile (it completed the journal) is a constraint failure, and the next pass finds the
+    /// journal finished.
     package func recordFailure(_ account: AccountKey, _ failure: FailureClass) async throws(StoreFailure) -> RetryAttempt {
         try await database.write { txn throws(StoreFailure) in
             try txn.execute(PendingLogoutAttempt.failed, Parameters(failure.name.rawValue, account.rawValue))
-            let attempts = try txn.query(PendingLogoutQuery.byKey, account.rawValue).first?.logout.attempts ?? 1
+            guard let row = try txn.query(PendingLogoutQuery.byKey, account.rawValue).first else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "pending server logout row gone while it was attempted"))
+            }
             do {
-                return try RetryAttempt(Int(clamping: max(attempts, 1)))
+                return try RetryAttempt(Int(clamping: row.logout.attempts))
             } catch {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "pending logout attempts: \(error)"))
             }

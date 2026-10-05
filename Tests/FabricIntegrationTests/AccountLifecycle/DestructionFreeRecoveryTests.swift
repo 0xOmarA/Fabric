@@ -25,27 +25,39 @@ struct DestructionFreeRecoveryTests {
     /// is private to it.
     @Test(.timeLimit(.minutes(2)), arguments: RecoveryFault.allCases)
     func definitiveAuthAndStorageFaultsLeaveStoreAndKeyByteIdentical(fault: RecoveryFault) async throws {
-        switch fault {
-        case .invalidGrant, .softLogoutFalse:
-            try await Self.authenticationFault(fault)
-        case .newerSchema, .keychainUnavailable, .allServerErrors:
-            try await Self.storageFault(fault)
-        }
+        // Arrange
+        let observe: @Sendable (RecoveryFault) async throws -> RecoveryObservation =
+            switch fault {
+            case .invalidGrant, .softLogoutFalse: Self.authenticationFault
+            case .newerSchema, .keychainUnavailable, .allServerErrors: Self.storageFault
+            }
+
+        // Act
+        let observation = try await observe(fault)
+
+        // Assert
+        #expect(observation.evidence == fault.expectedEvidence)
+        #expect(observation.stageAtVerdict == observation.stageAfter)
+        #expect(fault.expectsRetirement ? observation.stageAfter.isDeviceRevoked : observation.stageAfter == .active)
+        #expect(observation.passResumed == 0)
+        #expect(observation.storeAfter == observation.storeBefore)
+        #expect(observation.itemAfter == observation.itemBefore)
+        #expect(observation.itemBefore != .absent)
+        #expect(observation.deviceAfter == observation.device)
     }
 
     /// An OAuth session whose server ends the device: its refresh token was revoked (the refresh after the 401
-    /// meets `invalid_grant`) or its access token was logged out (`soft_logout: false`).
-    private static func authenticationFault(_ fault: RecoveryFault) async throws {
+    /// meets `invalid_grant`) or its access token was logged out (`soft_logout: false`); then another request, the
+    /// custody check, the retirement of the verdict and a journal pass.
+    private static func authenticationFault(_ fault: RecoveryFault) async throws -> RecoveryObservation {
         let tokens = TokenPolicy.shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .hardLogout)
-        try await SessionFixture.with(tokens: tokens, suite: "w53-c30") { fixture in
-            // Arrange
+        return try await SessionFixture.with(tokens: tokens, suite: "w53-c30") { fixture in
             switch fault {
             case .invalidGrant:
                 guard case .oauth(let session) = fixture.session.credentials.api, let endpoint = session.revocationEndpoint,
                     case .issued(let refresh) = fixture.session.credentials.tokens.refresh
                 else {
-                    Issue.record("the OAuth session has no revocation endpoint or refresh token")
-                    return
+                    throw LogoutScenarioError.registry
                 }
                 _ = try await fixture.coordinator.send(
                     OAuthRevoke(endpoint: endpoint, request: OAuthRevocationRequest(clientId: session.clientId, token: .refresh(refresh))),
@@ -58,49 +70,36 @@ struct DestructionFreeRecoveryTests {
             _ = await fixture.whoami()
             let verdict = try await fixture.stage()
             let storeBefore = try StoreBytes.digest(fixture.store)
-            let itemBefore = try await ItemFields.read(fixture.custodian, fixture.account)
-
-            // Act
+            let itemBefore = await ItemImage.fields(fixture.custodian, fixture.account)
             let afterwards = await fixture.whoami()
             let root = FabricPaths(root: fixture.store.paths.directory.deletingLastPathComponent().deletingLastPathComponent())
-            let custody = await StoreCustody(
-                custodian: fixture.custodian, host: SessionHostDouble(), bindings: StoreBindingReader(profile: .host), root: root
-            ).check(fixture.account, deadline: .background)
+            let custody = StoreCustody(custodian: fixture.custodian, host: SessionHostDouble(), bindings: StoreBindingReader(profile: .host), root: root)
+            let verdictAgain = await custody.check(fixture.account, deadline: .background)
             let retirement = try await AccountRetirement(registry: fixture.registry).retire(fixture.account, reason: .deviceRevoked(.hardLogout))
             let pass = await RegistryJournalRunner(
                 parts: JournalParts(
                     registry: fixture.registry, logouts: try await PendingServerLogouts.open(root, profile: .host), custodian: fixture.custodian,
-                    planner: StoreServerLogoutPlanner(
-                        custody: StoreCustody(
-                            custodian: fixture.custodian, host: SessionHostDouble(), bindings: StoreBindingReader(profile: .host), root: root),
-                        custodian: fixture.custodian, paths: root, profile: .host),
+                    planner: StoreServerLogoutPlanner(custody: custody, custodian: fixture.custodian, paths: root, profile: .host),
                     leases: FileWipeLeases(paths: root), notifications: NotificationRemovals(), sender: fixture.coordinator,
                     signals: CountingSignals(), paths: root, time: .system, jitter: .none)
             ).pass()
-
-            // Assert
-            guard case .retired(let reason) = verdict, case .deviceRevoked = reason else {
-                Issue.record("\(fault): the session ended as \(verdict)")
-                return
-            }
-            #expect(afterwards.networkFailure == .authentication(.notSignedIn), "\(fault)")
-            guard case .usable = custody else {
-                Issue.record("\(fault): the custody check found \(custody)")
-                return
-            }
-            #expect(retirement == .alreadyRetired(reason), "\(fault)")
-            #expect(pass.isEmpty, "\(fault)")
-            #expect(try StoreBytes.digest(fixture.store) == storeBefore, "\(fault)")
-            #expect(try await ItemFields.read(fixture.custodian, fixture.account) == itemBefore, "\(fault)")
-            #expect(try await fixture.registry.account(fixture.account).deviceId == fixture.session.deviceId, "\(fault)")
-            #expect(try await fixture.stage() == verdict, "\(fault)")
+            let evidence: RecoveryEvidence =
+                switch (afterwards.networkFailure, verdictAgain, retirement) {
+                case (.authentication(.notSignedIn), .usable, .alreadyRetired): .refusedAfterRetirementWithStoreUsable
+                default: .unexpected("\(String(describing: afterwards.networkFailure)), \(verdictAgain), \(retirement)")
+                }
+            return RecoveryObservation(
+                evidence: evidence, stageAtVerdict: verdict, stageAfter: try await fixture.stage(), passResumed: pass.count,
+                storeBefore: storeBefore, storeAfter: try StoreBytes.digest(fixture.store), itemBefore: itemBefore,
+                itemAfter: await ItemImage.fields(fixture.custodian, fixture.account), device: fixture.session.deviceId,
+                deviceAfter: try await fixture.registry.account(fixture.account).deviceId)
         }
     }
 
-    /// A legacy session whose store a newer build migrated, whose keychain is locked, or whose server answers 500.
-    private static func storageFault(_ fault: RecoveryFault) async throws {
+    /// A legacy session whose store a newer build migrated, whose keychain is locked, or whose server answers 500;
+    /// then a request, the custody check, a journal pass and, for the newer schema, an ownership attempt.
+    private static func storageFault(_ fault: RecoveryFault) async throws -> RecoveryObservation {
         try await LogoutScenario.with { scenario in
-            // Arrange
             let device = try await scenario.signIn("c59-\(fault)")
             let item = scenario.namespace.sealingKeyItem(device.account)
             switch fault {
@@ -109,53 +108,40 @@ struct DestructionFreeRecoveryTests {
             case .keychainUnavailable:
                 scenario.keychain.set(.locked)
             case .allServerErrors:
-                _ = try await scenario.proxy.addRule(.any, .replace(ReplacementResponse(status: 500, body: .text("<html>500</html>"), contentType: "text/html"), forward: .never))
+                _ = try await scenario.proxy.addRule(
+                    .any, .replace(ReplacementResponse(status: 500, body: .text("<html>500</html>"), contentType: "text/html"), forward: .never))
             case .invalidGrant, .softLogoutFalse:
                 break
             }
+            let stageAtFault = try await scenario.registry.account(device.account).stage
             let storeBefore = try StoreBytes.digest(device.store)
-            let itemBefore = scenario.keychain.value(of: item)
-
-            // Act
+            let itemBefore = ItemImage.bytes(scenario.keychain.value(of: item))
             let request = await netOutcome { () throws(NetworkFailure) in
                 try await scenario.coordinator.read(
-                    GetTokenOwner(), scope: .provisional(ProvisionalCredential(homeserver: scenario.homeserver, token: AccessToken(device.user.accessToken))),
+                    GetTokenOwner(),
+                    scope: .provisional(ProvisionalCredential(homeserver: scenario.homeserver, token: AccessToken(device.user.accessToken))),
                     options: ReadOptions(base: SendOptions(trace: .random()))
                 ).value
             }
             let custody = await scenario.custody.check(device.account, deadline: .background)
             let pass = await scenario.journal().pass()
-            let ownership: OwnershipAttempt =
+            let evidence: RecoveryEvidence =
                 switch fault {
-                case .newerSchema: await Self.attemptOwnership(of: device.store)
-                case .keychainUnavailable, .allServerErrors, .invalidGrant, .softLogoutFalse: .notAttempted
+                case .newerSchema:
+                    await Self.attemptOwnership(of: device.store) == .refused(.schemaTooNew(try SchemaVersion(2)))
+                        ? .ownershipRefusedAsTooNew : .unexpected("ownership")
+                case .keychainUnavailable:
+                    custody == .waitingForKey(.interactionRequired) ? .custodyWaitsForKey : .unexpected("\(custody)")
+                case .allServerErrors:
+                    request.networkFailure == .serverUnavailable(status: 500) ? .serverAnswered500 : .unexpected("\(request)")
+                case .invalidGrant, .softLogoutFalse:
+                    .unexpected("not a storage fault")
                 }
-
-            // Assert
-            switch fault {
-            case .newerSchema:
-                #expect(ownership == .refused(.schemaTooNew(try SchemaVersion(2))))
-            case .keychainUnavailable:
-                #expect(custody == .waitingForKey(.interactionRequired))
-            case .allServerErrors:
-                #expect(request.networkFailure == .serverUnavailable(status: 500))
-                guard case .usable = custody else {
-                    Issue.record("the custody check found \(custody)")
-                    return
-                }
-            case .invalidGrant, .softLogoutFalse:
-                break
-            }
-            #expect(pass.isEmpty, "\(fault)")
-            #expect(try StoreBytes.digest(device.store) == storeBefore, "\(fault)")
-            #expect(itemBefore != nil, "\(fault)")
-            #expect(scenario.keychain.value(of: item) == itemBefore, "\(fault)")
-            guard case .found(let row) = try await scenario.registry.account(device.account) else {
-                Issue.record("\(fault): the registry lost the account")
-                return
-            }
-            #expect(row.stage == .active, "\(fault)")
-            #expect(row.deviceId == device.user.deviceID, "\(fault)")
+            return RecoveryObservation(
+                evidence: evidence, stageAtVerdict: stageAtFault, stageAfter: try await scenario.registry.account(device.account).stage,
+                passResumed: pass.count, storeBefore: storeBefore, storeAfter: try StoreBytes.digest(device.store), itemBefore: itemBefore,
+                itemAfter: .bytes(scenario.keychain.value(of: item)), device: device.user.deviceID,
+                deviceAfter: try await scenario.registry.account(device.account).deviceId)
         }
     }
 
@@ -189,6 +175,85 @@ enum RecoveryFault: String, Sendable, CaseIterable, CustomTestStringConvertible 
 
     /// The case name.
     var testDescription: String { rawValue }
+
+    /// What the fault's run must show besides the unchanged bytes.
+    var expectedEvidence: RecoveryEvidence {
+        switch self {
+        case .invalidGrant, .softLogoutFalse: .refusedAfterRetirementWithStoreUsable
+        case .newerSchema: .ownershipRefusedAsTooNew
+        case .keychainUnavailable: .custodyWaitsForKey
+        case .allServerErrors: .serverAnswered500
+        }
+    }
+
+    /// Whether the fault is a definitive answer that retires the store.
+    var expectsRetirement: Bool {
+        switch self {
+        case .invalidGrant, .softLogoutFalse: true
+        case .newerSchema, .keychainUnavailable, .allServerErrors: false
+        }
+    }
+}
+
+/// What a fault's run observed.
+struct RecoveryObservation: Sendable {
+    /// The fault's own evidence.
+    let evidence: RecoveryEvidence
+    /// The stage once the fault's verdict was recorded.
+    let stageAtVerdict: AccountStage
+    /// The stage after the processes reacted.
+    let stageAfter: AccountStage
+    /// How many journals a pass resumed.
+    let passResumed: Int
+    /// The store's digest at the verdict.
+    let storeBefore: String
+    /// The store's digest afterwards.
+    let storeAfter: String
+    /// The sealing-key item at the verdict.
+    let itemBefore: ItemImage
+    /// The item afterwards.
+    let itemAfter: ItemImage
+    /// The device the account was signed in on.
+    let device: DeviceId
+    /// The device the registry names afterwards.
+    let deviceAfter: DeviceId?
+}
+
+/// The fault-specific part of an observation.
+enum RecoveryEvidence: Sendable, Equatable {
+    /// After retirement requests fail as signed out and the custody check still finds the store usable.
+    case refusedAfterRetirementWithStoreUsable
+    /// Ownership was refused with `schemaTooNew`.
+    case ownershipRefusedAsTooNew
+    /// The custody check waits for the key.
+    case custodyWaitsForKey
+    /// The server answered 500.
+    case serverAnswered500
+    /// Something else happened.
+    case unexpected(String)
+}
+
+/// A sealing-key item as a test can see it.
+enum ItemImage: Sendable, Equatable {
+    /// The item's bytes, read from the test keychain.
+    case bytes([UInt8])
+    /// The item's store ID and watermark, read through the custodian.
+    case fields(ItemFields)
+    /// No item.
+    case absent
+
+    /// The image of `bytes`.
+    static func bytes(_ bytes: [UInt8]?) -> ItemImage {
+        bytes.map(ItemImage.bytes) ?? .absent
+    }
+
+    /// The fields of `account`'s item, read through `custodian`.
+    static func fields(_ custodian: KeyCustodian, _ account: AccountKey) async -> ItemImage {
+        guard case .present(let item) = await custodian.readSealingItem(account, deadline: .background) else {
+            return .absent
+        }
+        return .fields(ItemFields(storeID: item.storeID, watermark: item.watermark))
+    }
 }
 
 /// What an ownership attempt did.
@@ -217,14 +282,6 @@ struct ItemFields: Sendable, Equatable {
     let storeID: StoreID
     /// The watermark.
     let watermark: CustodyWatermark
-
-    /// The fields of `account`'s item, read through `custodian`.
-    static func read(_ custodian: KeyCustodian, _ account: AccountKey) async throws -> ItemFields {
-        guard case .present(let item) = await custodian.readSealingItem(account, deadline: .background) else {
-            throw LogoutScenarioError.custody
-        }
-        return ItemFields(storeID: item.storeID, watermark: item.watermark)
-    }
 }
 
 /// Plain SQL on an account store, outside Fabric's writer (a newer build's migration).
@@ -259,5 +316,26 @@ extension RegistryLookup {
         case .found(let row): row.deviceId
         case .confirmedAbsent: nil
         }
+    }
+
+    /// The stage of a found row; a missing row fails the test's run.
+    var stage: AccountStage {
+        get throws {
+            guard case .found(let row) = self else {
+                throw LogoutScenarioError.registry
+            }
+            return row.stage
+        }
+    }
+}
+
+/// Retirement stages.
+extension AccountStage {
+    /// Whether the stage is a retirement because the server destroyed the device.
+    var isDeviceRevoked: Bool {
+        if case .retired(.deviceRevoked) = self {
+            return true
+        }
+        return false
     }
 }

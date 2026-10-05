@@ -52,7 +52,8 @@ struct PendingLogoutItemTests {
         // Arrange
         let fixture = try await CustodyFixture.make()
         let item = KeychainNamespace.testRun("unit").pendingLogoutItem(fixture.account)
-        fixture.keychain.overwrite(item, with: Array(#"{"v":2,"homeserver":"https://example.org","api":"legacy","access":"t"}"#.utf8))
+        let newerLayout: JSONValue = ["v": 2, "homeserver": "https://example.org", "api": "legacy", "access": "t"]
+        fixture.keychain.overwrite(item, with: newerLayout.encoded())
         let other = try AccountKey("ffffffffffffffffffffffffffffffff")
 
         // Act
