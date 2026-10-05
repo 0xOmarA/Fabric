@@ -94,32 +94,80 @@ enum PendingLogoutItemCodec {
     }
 
     /// The record an item's bytes hold, or why they hold none.
+    ///
+    /// Every layout failure, whatever its cause, is `malformed`: the journal deletes such an item rather than send
+    /// anything built from it.
     static func decode(_ value: SecretBytes) -> PendingLogoutDecoding {
         value.withSecretBytes { bytes -> PendingLogoutDecoding in
-            do {
-                return .decoded(try record(of: try JSONDocument.parse(bytes).root))
+            do throws(PendingLogoutLayoutError) {
+                return .decoded(try record(of: try document(of: bytes).root))
             } catch {
                 return .malformed
             }
         }
     }
 
-    /// The record of a parsed value.
-    private static func record(of json: JSONView) throws -> PendingLogoutRecord {
-        guard try json.decode(Int64.self, at: "v") == version else {
-            throw PendingLogoutLayoutError.unknownVersion
+    /// The parsed document of an item's bytes.
+    private static func document(of bytes: [UInt8]) throws(PendingLogoutLayoutError) -> JSONDocument {
+        do {
+            return try JSONDocument.parse(bytes)
+        } catch {
+            throw .unparsable(error)
         }
-        let homeserver = try HomeserverURL(validating: try json.decode(String.self, at: "homeserver"))
-        let access = AccessToken(try json.decode(String.self, at: "access"))
-        switch try json.decode(String.self, at: "api") {
+    }
+
+    /// The record of a parsed value.
+    private static func record(of json: JSONView) throws(PendingLogoutLayoutError) -> PendingLogoutRecord {
+        guard try member(Int64.self, at: "v", of: json) == version else {
+            throw .unknownVersion
+        }
+        let homeserver = try homeserver(try member(String.self, at: "homeserver", of: json))
+        let access = AccessToken(try member(String.self, at: "access", of: json))
+        switch try member(String.self, at: "api", of: json) {
         case "legacy":
             return PendingLogoutRecord(homeserver: homeserver, session: .legacy(access))
         case "oauth":
-            let refresh = RefreshTokenGrant(try json.decodeOptional(String.self, at: "refresh").map(RefreshToken.init))
-            let ending = OAuthEnding(session: try json.decode(OAuthSession.self, at: "session"), access: access, refresh: refresh)
+            let refresh = RefreshTokenGrant(try optionalMember(String.self, at: "refresh", of: json).map(RefreshToken.init))
+            let session = try member(OAuthSession.self, at: "session", of: json)
+            let ending = OAuthEnding(session: session, access: access, refresh: refresh)
             return PendingLogoutRecord(homeserver: homeserver, session: .oauth(ending))
         default:
-            throw PendingLogoutLayoutError.unknownAPI
+            throw .unknownAPI
+        }
+    }
+
+    /// The homeserver the item names, validated as sign-in validated it.
+    private static func homeserver(_ text: String) throws(PendingLogoutLayoutError) -> HomeserverURL {
+        do {
+            return try HomeserverURL(validating: text)
+        } catch {
+            throw .invalidHomeserver(error)
+        }
+    }
+
+    /// The required member `key` of `json` as `T`.
+    private static func member<T: JSONDecodable>(
+        _ type: T.Type,
+        at key: JSONKey,
+        of json: JSONView
+    ) throws(PendingLogoutLayoutError) -> T {
+        do {
+            return try json.decode(type, at: key)
+        } catch {
+            throw .undecodable(error)
+        }
+    }
+
+    /// The optional member `key` of `json` as `T`; `nil` when it is absent or null.
+    private static func optionalMember<T: JSONDecodable>(
+        _ type: T.Type,
+        at key: JSONKey,
+        of json: JSONView
+    ) throws(PendingLogoutLayoutError) -> T? {
+        do {
+            return try json.decodeOptional(type, at: key)
+        } catch {
+            throw .undecodable(error)
         }
     }
 }
@@ -133,7 +181,16 @@ enum PendingLogoutDecoding: Sendable {
 }
 
 /// Why item bytes are not a record of this layout.
-private enum PendingLogoutLayoutError: Error {
+///
+/// The codec throws it so each failure keeps its cause; `decode(_:)` folds every case into `malformed`, because
+/// the journal's answer to an unreadable item is the same whatever made it unreadable.
+private enum PendingLogoutLayoutError: Error, Sendable, Equatable {
+    /// The bytes are not JSON.
+    case unparsable(JSONParseError)
+    /// A member is missing or of the wrong type.
+    case undecodable(JSONDecodingError)
+    /// The `homeserver` member is not a valid homeserver URL.
+    case invalidHomeserver(HomeserverURLError)
     /// The `v` member names another version.
     case unknownVersion
     /// The `api` member names an API this build does not know.
