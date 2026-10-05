@@ -1,0 +1,393 @@
+import CryptoKit
+import FabricCore
+import FabricJSON
+import FabricSearch
+import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricWork
+import Foundation
+import Synchronization
+
+/// An account store of DC's `datacore`, `work`, `sync` and `search` modules with `SearchIndex` registered, in a
+/// folder of the test's scratch scope (the suite carries `.scratchDirectory`).
+///
+/// Events are stored the way DC's timeline writers store them (the received bytes, `timeline` marked at the
+/// event), together with the effective content pointer the relations index would write in the same transaction
+/// (`event_effective`, `relations` marked at the event): FabricSearch reads that table, and the relations index
+/// lives in FabricSync, which this target does not link. Decrypted payloads come from `TestPlaintext`, and a
+/// decryption marks `decryption` at the event as EI's does.
+struct SearchStore {
+    /// The account's own user.
+    static let alice = TestIDs.user("@alice:fabric.test")
+    /// Another user.
+    static let bob = TestIDs.user("@bob:fabric.test")
+    /// The homeserver clock reading every test uses: 2025-01-01T00:00:00Z.
+    static let receiveLimit = ServerInstant(milliseconds: 1_735_689_600_000)
+
+    /// The store's folder.
+    let root: URL
+    /// The store.
+    let location: StoreLocation
+    /// The writer.
+    let writer: FencedWriter
+    /// The readers.
+    let readers: ReaderPool
+    /// The registry, for the audit.
+    let registry: ProjectionRegistry
+    /// Decrypted payloads.
+    let plaintext: TestPlaintext
+
+    /// The schema modules of the store.
+    static func modules() throws -> SchemaModuleSet {
+        try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, SyncModule.self, SearchModule.self])
+    }
+
+    /// A fresh store in a new scratch folder.
+    static func make(named name: String = "search") async throws -> SearchStore {
+        let root = try TestScratch.newFolder(named: name)
+        let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
+        _ = try AccountStoreFile.create(location, modules: try modules(), creator: .app)
+        return try await open(root: root)
+    }
+
+    /// The store in `root`, opened again with a new writer and readers (a relaunch).
+    static func open(root: URL, plaintext: TestPlaintext = TestPlaintext()) async throws -> SearchStore {
+        let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
+        let keys = FixedKeys()
+        let registry = try ProjectionRegistry([
+            SearchIndex(ownUser: alice, plaintext: plaintext, clock: FixedSearchReceiveClock(receiveLimit))
+        ])
+        let lease = try await FileLeaseAcquirer(modules: try modules(), build: BuildIdentity.buildNumber)
+            .acquire(location, as: .app, wait: .immediate)
+        let writer = try FencedWriter(store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed())
+        let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
+        return SearchStore(root: root, location: location, writer: writer, readers: readers, registry: registry, plaintext: plaintext)
+    }
+
+    /// The deferred jobs of FabricSearch.
+    func jobs(sampler: any VerificationSampler = SystemVerificationSampler()) throws -> DeferredJobRegistry {
+        var jobs = DeferredJobRegistry()
+        try jobs.register(SearchIndexJob(plaintext: plaintext, clock: FixedSearchReceiveClock(Self.receiveLimit)))
+        try jobs.register(SearchVerificationJob(sampler: sampler))
+        return jobs
+    }
+
+    /// Runs `body` in one fenced write.
+    @discardableResult
+    func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+        try await writer.write(.commandImport(TraceID.random()), context: Self.context, body).value
+    }
+
+    /// Runs `body` on one reader snapshot.
+    func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+        try await readers.read(body).value
+    }
+
+    /// Stores `events` in `room` in one transaction, each with its effective content pointer.
+    func store(_ events: [TestEvent], in room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            for event in events {
+                try Self.insert(event, room: room, roomNid: roomNid, in: &txn)
+            }
+        }
+    }
+
+    /// Stores each batch of `events` in its own transaction, `perTransaction` events at a time.
+    func store(_ events: [TestEvent], in room: RoomId, perTransaction: Int) async throws {
+        var start = 0
+        while start < events.count {
+            try await store(Array(events[start..<min(start + perTransaction, events.count)]), in: room)
+            start += perTransaction
+        }
+    }
+
+    /// Gives `event` (stored encrypted) the decrypted payload `type`/`content`, as a late key does: the payload
+    /// becomes readable, the content version changes, and `decryption` is marked at the event.
+    func decrypt(_ event: TestEvent, in room: RoomId, type: String = "m.room.message", content: JSONValue) async throws {
+        try await decrypt([event], in: room, type: type, contents: [content])
+    }
+
+    /// Decrypts several events in one transaction.
+    func decrypt(_ events: [TestEvent], in room: RoomId, type: String = "m.room.message", contents: [JSONValue]) async throws {
+        let plaintext = self.plaintext
+        try await write { txn throws(StoreFailure) in
+            for (event, content) in zip(events, contents) {
+                guard case .interned(let reference) = try txn.lookup(event.id) else {
+                    continue
+                }
+                plaintext.set(reference.nid, type: type, content: content)
+                let version = Self.version(event.raw, decryption: content.encoded())
+                try txn.execute(
+                    EffectiveVersionWrite.version, Parameters(reference.nid, version),
+                    effect: .changes([.decryption: [.event(room, event.id)], .relations: [.event(room, event.id)]]))
+            }
+        }
+    }
+
+    /// Stores `edit` and makes it `original`'s winning edit, as the relations index would.
+    func edit(_ original: TestEvent, with edit: TestEvent, in room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            try Self.insert(edit, room: room, roomNid: roomNid, in: &txn)
+            guard case .interned(let target) = try txn.lookup(original.id), case .interned(let editRef) = try txn.lookup(edit.id) else {
+                return
+            }
+            try txn.execute(
+                EffectiveEditWrite.edit, Parameters(target.nid, editRef.nid, Self.version(original.raw + edit.raw, decryption: [])),
+                effect: .changes([.relations: [.room(room), .event(room, original.id)]]))
+        }
+    }
+
+    /// Replaces `event`'s bytes with its redacted form, as `RedactionCascade` does.
+    func redact(_ event: TestEvent, in room: RoomId) async throws {
+        let redacted = TestEvent(id: event.id, type: event.type, sender: event.sender, timestamp: event.timestamp, content: [:])
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            let by = try txn.intern(TestIDs.event("redaction-\(event.id.rawValue.dropFirst())"), receivedIn: roomNid)
+            guard case .interned(let target) = try txn.lookup(event.id) else {
+                return
+            }
+            try txn.execute(
+                EventRedaction.apply, Parameters(target.nid, redacted.raw, Int64(redacted.raw.count), by.nid),
+                effect: .changes([.redactions: [.event(room, event.id)]]))
+            try txn.execute(
+                EffectiveVersionWrite.version, Parameters(target.nid, Self.version(redacted.raw, decryption: [])),
+                effect: .changes([.relations: [.event(room, event.id)]]))
+        }
+    }
+
+    /// Deletes `event`'s rows as eviction does, marking `timeline` at the event in the same transaction.
+    func evict(_ event: TestEvent, in room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            guard case .interned(let target) = try txn.lookup(event.id) else {
+                return
+            }
+            try txn.execute(EventEviction.event, target.nid, effect: .changes([.timeline: [.room(room), .event(room, event.id)]]))
+            try txn.execute(EventEviction.effective, target.nid, effect: .changes([.relations: [.event(room, event.id)]]))
+        }
+    }
+
+    /// Makes `top` the first item of `room`'s main sequence.
+    func setTop(_ top: TopItem, of room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            try txn.execute(TimelineWrite.clearItems, roomNid, effect: .changes([.timeline: [.room(room)]]))
+            try txn.execute(TimelineWrite.mainSequence, roomNid, effect: .changes([.timeline: [.room(room)]]))
+            switch top {
+            case .gap:
+                try txn.execute(TimelineWrite.gap, roomNid, effect: .changes([.timeline: [.room(room)]]))
+                try txn.execute(TimelineWrite.gapItem, roomNid, effect: .changes([.timeline: [.room(room)]]))
+            case .roomStart:
+                try txn.execute(BoundaryItemWrite.insert, Parameters(roomNid, Int64(1)), effect: .changes([.timeline: [.room(room)]]))
+            case .visibilityLimit:
+                try txn.execute(BoundaryItemWrite.insert, Parameters(roomNid, Int64(2)), effect: .changes([.timeline: [.room(room)]]))
+            }
+        }
+    }
+
+    /// Records the account's membership and the room's members, as the state writer does.
+    func setRoom(
+        _ room: RoomId, own: OwnMembership, name: String? = nil, topic: String? = nil, members: [TestMember] = []
+    ) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            try txn.execute(RoomMetaWrite.meta, Parameters(roomNid, own.rawValue), effect: .changes([.membership: [.room(room)]]))
+            var stateEvents: [(type: String, key: String, content: JSONValue)] = []
+            if let name {
+                stateEvents.append(("m.room.name", "", ["name": .string(name)]))
+            }
+            if let topic {
+                stateEvents.append(("m.room.topic", "", ["topic": .string(topic)]))
+            }
+            for member in members {
+                var content: JSONValue = ["membership": .string(member.membership)]
+                if let displayName = member.displayName {
+                    content = ["membership": .string(member.membership), "displayname": .string(displayName)]
+                }
+                stateEvents.append(("m.room.member", member.user.rawValue, content))
+                let userNid = try txn.intern(member.user)
+                try txn.execute(
+                    RoomMemberWrite.member, Parameters(roomNid, userNid, member.user.rawValue, member.code, member.displayName),
+                    effect: .changes([.membership: [.room(room)]]))
+            }
+            for (index, state) in stateEvents.enumerated() {
+                let id = TestIDs.event("state-\(room.rawValue.dropFirst().prefix(8))-\(state.type)-\(index)-\(state.key.count)")
+                let event = TestEvent(id: id, type: state.type, timestamp: 1, content: state.content)
+                let reference = try txn.intern(event.id, receivedIn: roomNid)
+                let sender = try txn.intern(event.sender)
+                try txn.execute(
+                    StateEventWrite.event,
+                    Parameters(reference.nid, roomNid, sender, event.type, state.key, event.raw, Int64(event.raw.count)),
+                    effect: .changes([.roomState: [.room(room)]]))
+                try txn.execute(
+                    CurrentStateWrite.current, Parameters(roomNid, event.type, state.key, reference.nid), effect: .changes([.roomState: [.room(room)]]))
+            }
+            try txn.execute(RoomCountWrite.count, roomNid, effect: .changes([.membership: [.room(room)]]))
+        }
+    }
+
+    /// The first page of `text` in `scope`.
+    func search(_ text: String, scope: SearchScope = .account, sequence: UInt64 = 1) async throws -> SearchPage {
+        let session = SearchSession(readers: readers, damage: RecordingDamage())
+        guard case .page(let page) = try await session.firstPage(SearchQuery(text: UserText(text), scope: scope, sequence: sequence)) else {
+            throw SearchStoreError.superseded
+        }
+        return page
+    }
+
+    /// Every hit of `text` in `scope`, page after page.
+    func searchAll(_ text: String, scope: SearchScope = .account) async throws -> [SearchHit] {
+        let session = SearchSession(readers: readers, damage: RecordingDamage())
+        let query = SearchQuery(text: UserText(text), scope: scope, sequence: 1)
+        guard case .page(var page) = try await session.firstPage(query) else {
+            throw SearchStoreError.superseded
+        }
+        var hits = page.hits
+        while case .more(let cursor) = page.continuation {
+            guard case .page(let next) = try await session.nextPage(query, after: cursor) else {
+                throw SearchStoreError.superseded
+            }
+            page = next
+            hits += next.hits
+        }
+        return hits
+    }
+
+    /// The coverage of `room` as a room-scoped query reports it.
+    func coverage(of room: RoomId) async throws -> SearchCoverage? {
+        try await search("zzzz-no-such-term", scope: .rooms(SearchRooms(single: room))).coverage[room]
+    }
+
+    /// Drains every FabricSearch job until nothing is left.
+    func drain() async throws -> DrainReport {
+        try await JobDrain(writer: writer, readers: readers, jobs: try jobs(), role: .app).drainAvailable()
+    }
+
+    /// The audit of `rooms`: stored rows against the digest of a rebuild.
+    func audit(_ rooms: [RoomId]) async throws -> ProjectionAuditReport {
+        try await ProjectionAudit(registry: registry, readers: readers).audit(rooms.map(DirtyScope.room))
+    }
+
+    /// Releases the writer.
+    func close() async {
+        await writer.release()
+    }
+
+    /// A commit context for tests.
+    static var context: CommitContext {
+        let now = ContinuousClock.now
+        return CommitContext(attention: .none, now: now, receivedAt: now)
+    }
+
+    /// A content version: SHA-256 of the stored bytes and the decryption bytes.
+    static func version(_ raw: [UInt8], decryption: [UInt8]) -> [UInt8] {
+        Array(SHA256.hash(data: Data(raw + [0] + decryption)))
+    }
+
+    /// Inserts one event and its effective content pointer.
+    private static func insert(_ event: TestEvent, room: RoomId, roomNid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let reference = try txn.intern(event.id, receivedIn: roomNid)
+        let sender = try txn.intern(event.sender)
+        try txn.execute(
+            EventInsert.ifAbsent,
+            Parameters(reference.nid, roomNid, sender, event.type, event.timestamp, event.malformed ? 3 : 1, event.raw, Int64(event.raw.count)),
+            effect: .changes([.timeline: [.room(room), .event(room, event.id)]]))
+        try txn.execute(
+            EffectiveVersionWrite.version, Parameters(reference.nid, version(event.raw, decryption: [])),
+            effect: .changes([.relations: [.event(room, event.id)]]))
+    }
+}
+
+/// The first item of a room's main sequence.
+enum TopItem: Sendable {
+    /// A gap: older history may exist.
+    case gap
+    /// The room-start boundary.
+    case roomStart
+    /// The visibility-limit boundary.
+    case visibilityLimit
+}
+
+/// One member a test records.
+struct TestMember: Sendable {
+    /// The user.
+    let user: UserId
+    /// `join`, `invite` or `leave`.
+    let membership: String
+    /// The display name, if any.
+    let displayName: String?
+
+    /// The `Membership` code.
+    var code: Int64 {
+        switch membership {
+        case "join": 1
+        case "invite": 2
+        default: 4
+        }
+    }
+}
+
+/// Why a fixture call failed.
+enum SearchStoreError: Error {
+    /// A query the fixture ran alone was superseded.
+    case superseded
+}
+
+/// Decrypted payloads a test sets, keyed by event.
+final class TestPlaintext: SearchPlaintextSource {
+    /// The payloads.
+    private let payloads = Mutex<[EventNid: SearchPlaintext]>([:])
+
+    /// No payloads.
+    init() {}
+
+    /// Sets the payload of `event`.
+    func set(_ event: EventNid, type: String, content: JSONValue) {
+        payloads.withLock { $0[event] = .decrypted(type: type, content: RawJSON(bytes: content.encoded())) }
+    }
+
+    /// The payload, or waiting.
+    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> SearchPlaintext {
+        payloads.withLock { $0[event] ?? .waiting }
+    }
+
+    /// The payload, or waiting.
+    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SearchPlaintext {
+        payloads.withLock { $0[event] ?? .waiting }
+    }
+}
+
+/// Records damage reports.
+final class RecordingDamage: SearchDamageSink {
+    /// How many reports arrived.
+    private let reports = Mutex(0)
+
+    /// No reports yet.
+    init() {}
+
+    /// The number of reports.
+    var count: Int { reports.withLock { $0 } }
+
+    /// Counts a report.
+    func indexDamaged() async {
+        reports.withLock { $0 += 1 }
+    }
+}
+
+/// A sealing key source holding one fixed key.
+final class FixedKeys: SealingKeyProvider {
+    /// The key.
+    private let key: SealingKey?
+
+    /// SHA-256 of a constant.
+    init() {
+        key = try? SealingKey(SecretBytes(Array(SHA256.hash(data: Data("fabric search tests".utf8)))))
+    }
+
+    /// The key.
+    func currentSealingKey() -> SealingKeyRead {
+        key.map(SealingKeyRead.available) ?? .unavailable(.locked)
+    }
+}

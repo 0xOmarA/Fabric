@@ -34,3 +34,5 @@ Sources/FabricNet/Transport/AuthorizationHeader.swift
 Sources/FabricSync/Summaries/PreviewSealing.swift
 # FabricTextLayout: the builder reveals UserText to lay it out and PreparedText reveals image alt text for copying.
 Sources/FabricTextLayout/
+# FabricSearch: the one file that reads user text out of its wrapper to tokenise, seal and post-filter it (W6.3, DC 14.3).
+Sources/FabricSearch/Tokens/SearchTextAccess.swift

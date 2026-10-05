@@ -1,0 +1,198 @@
+import FabricCore
+import FabricJSON
+import FabricSearch
+import FabricStore
+import FabricTestScratchTesting
+import FabricWork
+import Testing
+
+/// The `SearchIndex` projection (DC 14.4): inline indexing under the cap, deferral to the job, edits,
+/// redactions, eviction, coverage, and incremental results equal to a rebuild (BB-A9).
+@Suite(.serialized, .scratchDirectory)
+struct SearchIndexTests {
+    /// The room most tests use.
+    static let room = TestIDs.room("main")
+
+    /// A live batch indexes its messages in its own transaction (C95): right after the commit, a query finds each
+    /// of them, the room's coverage counts three indexed documents, and nothing waits for the job.
+    @Test func liveBatchIsSearchableInTheTransactionThatStoredIt() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let events = [
+            TestEvent.text("a", "the quick brown fox", at: 1_000), TestEvent.text("b", "jumps over the lazy dog", at: 2_000),
+            TestEvent.text("c", "pack my box with five dozen jugs", at: 3_000),
+        ]
+
+        // Act
+        try await store.store(events, in: Self.room)
+        let fox = try await store.search("brown fox")
+        let dozen = try await store.search("dozen")
+        let rows = try await IndexRows.read(store, room: Self.room)
+
+        // Assert
+        #expect(fox.hits.map(\.event) == [TestIDs.event("a")])
+        #expect(dozen.hits.map(\.event) == [TestIDs.event("c")])
+        #expect(rows.documents == 3)
+        #expect(rows.pending.isEmpty)
+        #expect(rows.coverage == CoverageRow(indexed: 3, pending: 0, undecryptable: 0, unindexable: 0, reach: 1))
+        await store.close()
+    }
+
+    /// A transaction indexes at most 64 documents inline (DC 14.4): a batch of 100 leaves 36 `overBudget` rows,
+    /// which the `searchIndex` job drains; afterwards all 100 are found and none is pending.
+    @Test func batchOverTheInlineCapIsFinishedByTheJob() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let events = (0..<100).map { TestEvent.text("m\($0)", "common word number\($0)", at: Int64(10_000 + $0)) }
+
+        // Act
+        try await store.store(events, in: Self.room)
+        let before = try await IndexRows.read(store, room: Self.room)
+        let report = try await store.drain()
+        let after = try await IndexRows.read(store, room: Self.room)
+        let hits = try await store.searchAll("common")
+
+        // Assert
+        #expect(before.pending == [1: 36])
+        #expect(before.coverage == CoverageRow(indexed: 64, pending: 36, undecryptable: 0, unindexable: 0, reach: 1))
+        #expect(report.chunks.contains(SearchIndexJob.name))
+        #expect(after.pending.isEmpty)
+        #expect(after.coverage == CoverageRow(indexed: 100, pending: 0, undecryptable: 0, unindexable: 0, reach: 1))
+        #expect(hits.count == 100)
+        #expect(hits.map(\.key) == hits.map(\.key).sorted(by: >))
+        await store.close()
+    }
+
+    /// An edit replaces the original's indexed text (DC 14.2, SEARCH-04): after the edit only the new words find
+    /// the original, under the original's event ID and document key, and the edit event itself is never a hit.
+    @Test func editReplacesTheOriginalsTextAndKeepsItsKey() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let original = TestEvent.text("orig", "alpha beta", at: 5_000)
+        try await store.store([original], in: Self.room)
+        let before = try await store.search("alpha")
+
+        // Act
+        try await store.edit(original, with: TestEvent.edit("fix", of: original, body: "gamma delta", at: 6_000), in: Self.room)
+        let old = try await store.search("alpha")
+        let new = try await store.search("gamma")
+
+        // Assert
+        #expect(old.hits.isEmpty)
+        #expect(new.hits.map(\.event) == [original.id])
+        #expect(new.hits.first?.key == before.hits.first?.key)
+        #expect(try await IndexRows.read(store, room: Self.room).documents == 1)
+        await store.close()
+    }
+
+    /// A redaction and an eviction delete the document inline (SEARCH-04): neither event is found afterwards and
+    /// the room counts no document.
+    @Test func redactionAndEvictionRemoveDocumentsInline() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let secret = TestEvent.text("secret", "launch codes", at: 1_000)
+        let old = TestEvent.text("old", "launch window", at: 2_000)
+        try await store.store([secret, old], in: Self.room)
+
+        // Act
+        try await store.redact(secret, in: Self.room)
+        try await store.evict(old, in: Self.room)
+        let hits = try await store.search("launch")
+        let rows = try await IndexRows.read(store, room: Self.room)
+
+        // Assert
+        #expect(hits.hits.isEmpty)
+        #expect(rows.documents == 0)
+        #expect(rows.coverage?.indexed == 0)
+        await store.close()
+    }
+
+    /// A malformed message and a message without text count as unindexable, never as searchable or lost (C96);
+    /// coverage reports them.
+    @Test func malformedAndTextlessMessagesCountAsUnindexable() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let events = [
+            TestEvent.malformed("bad", at: 1_000),
+            TestEvent(id: TestIDs.event("blank"), type: "m.room.message", timestamp: 2_000, content: ["msgtype": "m.text", "body": "   "]),
+            TestEvent.text("fine", "fine words", at: 3_000),
+        ]
+
+        // Act
+        try await store.store(events, in: Self.room)
+        let coverage = try await store.coverage(of: Self.room)
+        let rows = try await IndexRows.read(store, room: Self.room)
+
+        // Assert
+        #expect(coverage == SearchCoverage(history: .gapsRemain, waitingForKeys: 0, indexing: 0, unindexable: 2))
+        #expect(rows.coverage == CoverageRow(indexed: 1, pending: 0, undecryptable: 0, unindexable: 2, reach: 1))
+        await store.close()
+    }
+
+    /// Coverage follows the room's top item (DC 14.4): a gap is `gapsRemain`, the room-start boundary
+    /// `reachesRoomStart`, the visibility boundary `reachesVisibilityLimit`.
+    @Test func coverageReachFollowsTheTopItem() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        try await store.store([TestEvent.text("one", "hello", at: 1_000)], in: Self.room)
+
+        // Act
+        try await store.setTop(.gap, of: Self.room)
+        let gap = try await store.coverage(of: Self.room)?.history
+        try await store.setTop(.roomStart, of: Self.room)
+        let start = try await store.coverage(of: Self.room)?.history
+        try await store.setTop(.visibilityLimit, of: Self.room)
+        let limit = try await store.coverage(of: Self.room)?.history
+
+        // Assert
+        #expect(gap == .gapsRemain)
+        #expect(start == .reachesRoomStart)
+        #expect(limit == .reachesVisibilityLimit)
+        await store.close()
+    }
+
+    /// A forged future `origin_server_ts` is clamped to the receive limit (DC 14.3): the forged message sorts
+    /// with the newest real one instead of above everything sent later.
+    @Test func forgedFutureTimestampIsClampedToTheReceiveLimit() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let limit = SearchStore.receiveLimit.milliseconds
+        let forged = TestEvent.text("forged", "pin me", at: limit + 50 * 365 * 86_400_000)
+        let real = TestEvent.text("real", "pin me", at: limit - 1)
+
+        // Act
+        try await store.store([forged, real], in: Self.room)
+        let hits = try await store.search("pin me")
+
+        // Assert
+        #expect(hits.hits.map(\.key.milliseconds) == [limit, limit - 1])
+        await store.close()
+    }
+
+    /// After inline indexing, deferral, edits, redactions, decryptions and job drains, the stored rows equal what a
+    /// rebuild from primary data computes (BB-A9 for `SearchIndex`).
+    @Test func incrementalIndexEqualsRebuild() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let original = TestEvent.text("o", "first draft", at: 1_000)
+        let hidden = TestEvent.encrypted("e", at: 2_000)
+        let gone = TestEvent.text("g", "doomed", at: 3_000)
+        let bulk = (0..<70).map { TestEvent.text("b\($0)", "bulk \($0)", at: Int64(4_000 + $0)) }
+        try await store.store([original, hidden, gone, TestEvent.malformed("bad", at: 3_500)] + bulk, in: Self.room)
+        try await store.setTop(.gap, of: Self.room)
+
+        // Act
+        try await store.edit(original, with: TestEvent.edit("o2", of: original, body: "second draft", at: 5_000), in: Self.room)
+        try await store.redact(gone, in: Self.room)
+        let midway = try await store.audit([Self.room])
+        try await store.decrypt(hidden, in: Self.room, content: ["msgtype": "m.text", "body": "now readable"])
+        _ = try await store.drain()
+        let report = try await store.audit([Self.room])
+
+        // Assert
+        #expect(midway.mismatches.isEmpty)
+        #expect(report.mismatches.isEmpty)
+        #expect(try await store.search("readable").hits.map(\.event) == [hidden.id])
+        await store.close()
+    }
+}
