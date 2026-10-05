@@ -7,6 +7,7 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratch
 import FabricWork
 import Foundation
 
@@ -34,8 +35,7 @@ struct CoreDevice: Sendable {
     static func create(sender: any RequestSender, oneTimeKeys: Int64) async throws -> CoreDevice {
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEVICE"), account: account)
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-e2ee-core-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try TestScratch.newFolder(named: "e2ee-core")
         let location = StoreLocation(root: FabricPaths(root: folder), account: account)
         let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])
         _ = try AccountStoreFile.create(location, modules: modules, creator: .app)

@@ -2,13 +2,14 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// DC 6.9's count of unsuccessful repairs: only consecutive repairs that ended with the same anomaly stop
 /// automatic repair, the way `RoomAnomalies.report` restarts the count for a new reason. The scripted `/state`
 /// is a weaker oracle; `RepairIntegrationTests` checks the restored state against tuwunel.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct RepairPassTests {
     /// A first pass that ends `degraded(quarantined)` (the room was quarantined again while it ran) and a second
     /// pass that finds an encryption downgrade record the downgrade with one repair, not two: its next report

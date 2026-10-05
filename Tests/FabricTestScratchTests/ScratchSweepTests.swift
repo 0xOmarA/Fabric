@@ -1,0 +1,159 @@
+import Darwin
+import FabricTestScratch
+import FabricTestScratchTesting
+import Foundation
+import Synchronization
+import Testing
+
+/// `ScratchSweep` and `ProcessScratchFolder`: a sweep deletes what dead processes left and never what a live
+/// process holds. Every test sweeps a root of its own inside its scratch scope, so no other process's sweep of
+/// the real root can interfere.
+@Suite(.scratchDirectory)
+struct ScratchSweepTests {
+    /// A child process claims a folder through the facility, writes into it and dies of `SIGKILL` (no exit
+    /// handler runs); the next sweep deletes its folder and lock.
+    @Test func sweepRemovesTheFolderOfAProcessThatWasKilled() async throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "root")
+        let rootPath = root.path(percentEncoded: false)
+
+        // Act
+        await #expect(processExitsWith: .signal(SIGKILL)) { [rootPath = rootPath as String] in
+            let claimed = try ProcessScratchFolder.claim(in: URL(filePath: rootPath, directoryHint: .isDirectory))
+            try Data("left behind".utf8).write(to: claimed.folder.appending(path: "store.sqlite"))
+            kill(getpid(), SIGKILL)
+        }
+        let left = try Scratch.names(in: root)
+        let report = ScratchSweep.run(in: root)
+        let after = try Scratch.names(in: root)
+
+        // Assert
+        #expect(left.count == 2)
+        #expect(left.filter { $0.hasSuffix(".lock") }.map { String($0.dropLast(5)) } == report.removed)
+        #expect(report.removed.count == 1)
+        #expect(report.kept.isEmpty)
+        #expect(after.isEmpty)
+    }
+
+    /// While another live process holds a folder's lock the sweep keeps the folder untouched; once that process
+    /// exits, the next sweep deletes it.
+    @Test func sweepKeepsTheFolderOfALiveProcessAndRemovesItAfterTheProcessEnds() throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "root")
+        let name = "424242-0000beef"
+        try FileManager.default.createDirectory(at: root.appending(path: name), withIntermediateDirectories: false)
+        try Data("live".utf8).write(to: root.appending(path: "\(name)/data"))
+        try Data().write(to: root.appending(path: "\(name).lock"))
+        let holder = try LockHolder.start(holding: root.appending(path: "\(name).lock"))
+
+        // Act
+        let whileAlive = ScratchSweep.run(in: root)
+        let survivor = try Scratch.names(in: root.appending(path: name))
+        try holder.finish()
+        let afterExit = ScratchSweep.run(in: root)
+
+        // Assert
+        #expect(whileAlive.kept == [name])
+        #expect(whileAlive.removed.isEmpty)
+        #expect(survivor == ["data"])
+        #expect(afterExit.removed == [name])
+        #expect(try Scratch.names(in: root).isEmpty)
+    }
+
+    /// Leftovers of every kind go: a dead process's folder and lock, a lock whose folder is gone, a folder whose
+    /// lock is gone, and the staging lock of an interrupted claim; files that are no process entries stay.
+    @Test func sweepRemovesEveryLeftoverWithoutALiveHolder() throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "root")
+        let manager = FileManager.default
+        try manager.createDirectory(at: root.appending(path: "1-00000001"), withIntermediateDirectories: false)
+        try Data().write(to: root.appending(path: "1-00000001.lock"))
+        try Data().write(to: root.appending(path: "2-00000002.lock"))
+        try manager.createDirectory(at: root.appending(path: "3-00000003/deep"), withIntermediateDirectories: true)
+        try Data().write(to: root.appending(path: ".4-00000004.lock-new"))
+        try Data("not a process entry".utf8).write(to: root.appending(path: "notes.txt"))
+
+        // Act
+        let report = ScratchSweep.run(in: root)
+
+        // Assert
+        #expect(Set(report.removed) == ["1-00000001", "2-00000002", "3-00000003", "4-00000004"])
+        #expect(report.kept.isEmpty)
+        #expect(try Scratch.names(in: root) == ["notes.txt"])
+    }
+
+    /// A claimed folder survives sweeps for as long as its claim is held (even a sweep in the same process),
+    /// and releasing the claim deletes the folder and its lock.
+    @Test func claimedFolderSurvivesSweepsUntilItsReleaseDeletesIt() throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "root")
+        let claimed = try ProcessScratchFolder.claim(in: root)
+        try Data().write(to: claimed.folder.appending(path: "file"))
+
+        // Act
+        let report = ScratchSweep.run(in: root)
+        let whileClaimed = try Scratch.names(in: root)
+        claimed.release()
+        let afterRelease = try Scratch.names(in: root)
+
+        // Assert
+        #expect(report.kept == [claimed.name])
+        #expect(whileClaimed == [claimed.name, "\(claimed.name).lock"])
+        #expect(claimed.name.hasPrefix("\(getpid())-"))
+        #expect(afterRelease.isEmpty)
+    }
+}
+
+/// `.scratchDirectory`: each test case runs in a scope of its own, and errors pass through unchanged.
+struct ScratchDirectoryTraitTests {
+    /// The trait's scope gives the case a folder that exists while it runs and is deleted when it ends.
+    @Test func traitScopesATestCaseAndDeletesItsFolderAfterwards() async throws {
+        // Arrange
+        let trait = ScratchDirectoryTrait()
+        let test = try #require(Test.current)
+        let seen = Mutex<[URL]>([])
+
+        // Act
+        try await trait.provideScope(for: test, testCase: Test.Case.current) {
+            let folder = try TestScratch.folder()
+            try Data().write(to: folder.appending(path: "inside"))
+            seen.withLock { $0.append(folder) }
+        }
+        let folders = seen.withLock { $0 }
+
+        // Assert
+        #expect(folders.count == 1)
+        #expect(folders.allSatisfy { $0.lastPathComponent.hasPrefix("traitScopesATestCaseAndDeletesItsFolderA") })
+        #expect(folders.allSatisfy { !Scratch.exists($0) })
+    }
+
+    /// A case's own error leaves the scope as it was thrown, so Swift Testing reports the real failure.
+    @Test func traitRethrowsTheCaseErrorUnchanged() async throws {
+        // Arrange
+        let trait = ScratchDirectoryTrait()
+        let test = try #require(Test.current)
+
+        // Act
+        let failure = await #expect(throws: Marker.self) {
+            try await trait.provideScope(for: test, testCase: Test.Case.current) { throw Marker(code: 3) }
+        }
+
+        // Assert
+        #expect(failure == Marker(code: 3))
+    }
+
+    /// Only test cases get scopes: a suite or a test function as a whole gets none.
+    @Test func traitScopesTestCasesOnly() throws {
+        // Arrange
+        let trait = ScratchDirectoryTrait()
+        let test = try #require(Test.current)
+
+        // Act
+        let whole = trait.scopeProvider(for: test, testCase: nil)
+        let single = trait.scopeProvider(for: test, testCase: Test.Case.current)
+
+        // Assert
+        #expect(whole == nil)
+        #expect(single != nil)
+    }
+}

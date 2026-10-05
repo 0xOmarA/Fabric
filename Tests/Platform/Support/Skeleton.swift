@@ -25,7 +25,7 @@ enum Skeleton {
 
     /// Compiles one variant into a scratch folder and returns the executable.
     static func build(_ variant: Variant) throws(PlatformCheckError) -> URL {
-        let output = try Repository.scratchDirectory().appending(path: "skeleton-\(variant.rawValue.lowercased())")
+        let output = try Repository.scratchFolder(named: "skeleton").appending(path: "skeleton-\(variant.rawValue.lowercased())")
         let source = Repository.skeletonFixtures.appending(path: "\(variant.rawValue)/main.swift")
         let linking: [String] = switch variant {
         case .linked:
@@ -54,7 +54,7 @@ enum Skeleton {
         }
         defer { process.terminate() }
         try? await Task.sleep(for: .seconds(3))
-        let report = try Repository.scratchDirectory().appending(path: "footprint.json")
+        let report = try Repository.scratchFolder(named: "footprint-report").appending(path: "footprint.json")
         try Processes.tool(
             "/usr/bin/footprint", ["-j", report.path(), "-v", "-f", "bytes", String(process.processIdentifier)])
         return try SkeletonMeasurement(report: report)

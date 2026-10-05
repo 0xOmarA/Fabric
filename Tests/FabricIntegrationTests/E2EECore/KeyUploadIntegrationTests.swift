@@ -4,12 +4,14 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricTestHarness
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// One-time and fallback key publication against tuwunel (C36; EI 1.13, 4.2 "one-time and fallback keys"):
 /// tuwunel stores and hands out the keys (T1, T2), nio establishes sessions from them, and the fault proxy in
 /// front of Fabric strips what servers may omit.
+@Suite(.scratchDirectory)
 struct KeyUploadIntegrationTests {
     /// A process killed after tuwunel accepted the first key upload but before the response was recorded
     /// resumes with the same key IDs: the second owner sends byte-identical bytes, tuwunel skips the IDs it

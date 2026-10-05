@@ -5,6 +5,7 @@ import FabricStore
 import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratch
 import FabricWork
 import Foundation
 
@@ -47,8 +48,7 @@ struct DocumentFixture {
 
     /// Builds the store and the import over `net`.
     private static func make(net: NetFixture, nio: NioPeer) async throws -> DocumentFixture {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-documents-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try TestScratch.newFolder(named: "documents")
         let store = StoreLocation(root: FabricPaths(root: folder), account: net.account)
         let modules = try AccountSchema.dataCoreModuleSet()
         _ = try AccountStoreFile.create(store, modules: modules, creator: .app)

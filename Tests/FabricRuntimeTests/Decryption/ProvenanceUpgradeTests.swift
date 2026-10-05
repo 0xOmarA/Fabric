@@ -4,11 +4,13 @@ import FabricCrypto
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import Testing
 
 /// Provenance upgrades and what readers learn of them (EI 1.16 step 4, 1.21, 1.23): authenticity is computed at
 /// read time, so every upgrade must publish a `trust` change, and a pending evidence left by an authenticating
 /// copy must still be resolved when the device list arrives.
+@Suite(.scratchDirectory)
 struct ProvenanceUpgradeTests {
     /// EI 1.21, 1.23: a direct key that authenticates a session held from backup publishes `trust` for the
     /// session's owner in its commit, so a shield computed from the backup provenance is re-read.

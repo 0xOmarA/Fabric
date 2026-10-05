@@ -1,4 +1,5 @@
 package import FabricTestDoubles
+package import FabricTestScratch
 package import Foundation
 
 /// Why a scenario failed to prepare or run.
@@ -13,6 +14,8 @@ package enum BenchFailure: Error, Sendable, Equatable {
 package enum BenchFailureCause: Error, Sendable, Equatable {
     /// The scenario's scratch folder could not be created.
     case workspaceUnavailable(URL, SystemFailure)
+    /// The scratch facility gave the scenario no folder (or `freshFolder` ran before `create`).
+    case scratchUnavailable(ScratchFailure)
     /// Seeding a store failed.
     case seeding(SyntheticSeedingError)
     /// The synthetic sync body came out empty.

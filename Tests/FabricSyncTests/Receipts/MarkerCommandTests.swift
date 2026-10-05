@@ -2,12 +2,14 @@ import FabricAPI
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
 
 /// The own-marker commands from import to the server (DC 11.5): the local echo, the coalescing outbox and
 /// the requests `sync.publishMarker` sends.
+@Suite(.scratchDirectory)
 struct MarkerCommandTests {
     /// The room every test uses.
     static let room = try! RoomId("!markers:example.org")

@@ -1,10 +1,11 @@
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// Timeline windows (DC 7.8): gaps are rows in every window, identities survive insertions (C44).
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct TimelineWindowTests {
     /// C44: E0..E50 stored; the server gains E51..E150; a limited sync delivers E141..E150. After a cold restart
     /// (new readers) the latest window shows E0..E50, one gap row and E141..E150. Filling the gap page by page

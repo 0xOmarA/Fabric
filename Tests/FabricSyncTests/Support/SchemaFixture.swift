@@ -2,6 +2,7 @@ import CryptoKit
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratch
 import Foundation
 
 /// A temporary Fabric root with one account store of DC's modules (or a caller's module list), and the
@@ -29,7 +30,7 @@ struct SchemaFixture {
 
     /// A fresh fixture with DC's account-store modules.
     static func fresh() throws -> SchemaFixture {
-        try SchemaFixture(rootURL: TemporaryFolder.make(), modules: try AccountSchema.dataCoreModuleSet())
+        try SchemaFixture(rootURL: TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet())
     }
 
     /// Acquires the store as `role` and builds its writer.
@@ -95,16 +96,6 @@ struct LockedKeys: SealingKeyProvider {
     /// Always locked.
     func currentSealingKey() -> SealingKeyRead {
         .unavailable(.locked)
-    }
-}
-
-/// Temporary folders for tests.
-enum TemporaryFolder {
-    /// A new, empty folder.
-    static func make() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-sync-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
     }
 }
 

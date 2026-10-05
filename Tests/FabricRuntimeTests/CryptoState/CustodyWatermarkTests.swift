@@ -3,12 +3,14 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The custody watermark inside the crypto-state repositories (EI 1.7, C13): every transaction that
 /// advances outbound crypto state increments `identity_binding.watermark` exactly once, inbound writes never
 /// do, and a rolled-back transaction leaves it where it was.
+@Suite(.scratchDirectory)
 struct CustodyWatermarkTests {
     /// Property over random sequences of transactions, each a random mix of outbound writes (key-ID
     /// reservation and key generation, Megolm session creation and encryption, Olm outbound session creation

@@ -4,10 +4,12 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import Testing
 
 /// Applying `/keys/query` results (EI 1.14, C64): the dirty-generation guard against overlapping queries,
 /// refused key changes and deleted devices.
+@Suite(.scratchDirectory)
 struct DeviceQueryTests {
     /// The signed device keys of a new device `device` of `user`, decoded as a query response lists them.
     private static func listed(_ user: UserId, _ device: DeviceId) throws -> Decoded<DeviceKeysObject> {

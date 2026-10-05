@@ -2,6 +2,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// Edit selection and effective content (DC 8.2, 8.3, D20; spec event_replacements.md).
@@ -9,6 +10,7 @@ import Testing
 /// The oracle here is the spec's text (the greatest `origin_server_ts`, ties by the lexicographically
 /// greatest event ID, and the validity list); the third-party check against tuwunel's bundled replacement
 /// is `RelationsInteropTests.editSelectionMatchesTuwunelBundledReplacement`.
+@Suite(.scratchDirectory)
 struct EditSelectionTests {
     /// The winning edit is the valid replacement with the greatest timestamp, the lexicographically greater
     /// event ID breaking a tie, whatever the arrival order; replacements from another sender, without

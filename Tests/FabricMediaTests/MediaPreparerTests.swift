@@ -4,12 +4,14 @@ import FabricCore
 import FabricCrypto
 import FabricMedia
 import FabricProtocol
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Preparing a send (ES 1.5.7): ciphertext-only staging under random names (R2-NOTIFICATIONS-17), GPS-free
 /// images, byte-exact animations, thumbnails and the upload limit.
-struct MediaPreparerTests {
+@Suite(.scratchDirectory) struct MediaPreparerTests {
     /// Unit part of R2-NOTIFICATIONS-17: a file and an image carrying a marker are staged only as ciphertext.
     /// `staging/` then holds exactly the staged files, each named by 32 random hexadecimal digits that differ
     /// between two preparations of the same file and are not the content's hash; no staged byte sequence
@@ -17,14 +19,14 @@ struct MediaPreparerTests {
     /// exactly the plaintext (the GPS-free image keeps its comment).
     @Test func preparedMediaIsStagedAsCiphertextWithRandomName() async throws {
         // Arrange
-        let scratch = try Scratch()
+        let scratch = try TestScratch.newFolder(named: "media")
         let marker = "FABRIC-PLAINTEXT-MARKER-7f3a"
-        let document = scratch.url.appending(path: "notes.txt")
+        let document = scratch.appending(path: "notes.txt")
         try Data(String(repeating: marker + "\n", count: 500).utf8).write(to: document)
-        let photo = scratch.url.appending(path: "photo.jpg")
+        let photo = scratch.appending(path: "photo.jpg")
         try ImageFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12), comment: marker).write(to: photo)
-        let staging = scratch.url.appending(path: "accounts/k/staging")
-        let area = TemporaryPlaintextArea(root: scratch.url.appending(path: "tmp"), processID: 9)
+        let staging = scratch.appending(path: "accounts/k/staging")
+        let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 9)
         let preparer = MediaPreparer(staging: staging, temporary: area, mediaConfig: .unknown(.notYetLoaded))
 
         // Act
@@ -61,11 +63,11 @@ struct MediaPreparerTests {
     /// own key, and an exact plaintext size.
     @Test func stillPhotoGetsOrientedGeometryAndSeparatelyKeyedThumbnail() async throws {
         // Arrange
-        let scratch = try Scratch()
-        let photo = scratch.url.appending(path: "portrait.jpg")
+        let scratch = try TestScratch.newFolder(named: "media")
+        let photo = scratch.appending(path: "portrait.jpg")
         try ImageFixtures.jpeg(width: 2_000, height: 1_000, orientation: 6).write(to: photo)
         let preparer = MediaPreparer(
-            staging: scratch.url.appending(path: "staging"), temporary: TemporaryPlaintextArea(root: scratch.url, processID: 3),
+            staging: scratch.appending(path: "staging"), temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
             mediaConfig: .known(MediaConfig(uploadSize: 50 << 20)))
 
         // Act
@@ -88,12 +90,12 @@ struct MediaPreparerTests {
     /// An animated GIF is sent byte for byte (MEDIA-11).
     @Test func animatedImageIsStagedByteIdentical() async throws {
         // Arrange
-        let scratch = try Scratch()
+        let scratch = try TestScratch.newFolder(named: "media")
         let gif = ImageFixtures.gif(frames: 4, width: 50, height: 50)
-        let source = scratch.url.appending(path: "loop.gif")
+        let source = scratch.appending(path: "loop.gif")
         try gif.write(to: source)
         let preparer = MediaPreparer(
-            staging: scratch.url.appending(path: "staging"), temporary: TemporaryPlaintextArea(root: scratch.url, processID: 3),
+            staging: scratch.appending(path: "staging"), temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
             mediaConfig: .unknown(.notYetLoaded))
 
         // Act
@@ -108,12 +110,12 @@ struct MediaPreparerTests {
     /// A file above the server's upload limit is refused before anything is staged.
     @Test func fileAboveUploadLimitIsRefusedBeforeStaging() async throws {
         // Arrange
-        let scratch = try Scratch()
-        let source = scratch.url.appending(path: "big.bin")
+        let scratch = try TestScratch.newFolder(named: "media")
+        let source = scratch.appending(path: "big.bin")
         try Data(count: 2_048).write(to: source)
-        let staging = scratch.url.appending(path: "staging")
+        let staging = scratch.appending(path: "staging")
         let preparer = MediaPreparer(
-            staging: staging, temporary: TemporaryPlaintextArea(root: scratch.url, processID: 3),
+            staging: staging, temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
             mediaConfig: .known(MediaConfig(uploadSize: 1_024)))
 
         // Act
@@ -128,12 +130,12 @@ struct MediaPreparerTests {
     /// and the failed preparation leaves no ciphertext in `staging/` and no plaintext in the temporary area.
     @Test func failedPreparationLeavesStagingEmpty() async throws {
         // Arrange
-        let scratch = try Scratch()
-        let photo = scratch.url.appending(path: "photo.jpg")
+        let scratch = try TestScratch.newFolder(named: "media")
+        let photo = scratch.appending(path: "photo.jpg")
         try ImageFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12)).write(to: photo)
         let limit = Int64(try Data(contentsOf: photo).count)
-        let staging = scratch.url.appending(path: "staging")
-        let area = TemporaryPlaintextArea(root: scratch.url.appending(path: "tmp"), processID: 3)
+        let staging = scratch.appending(path: "staging")
+        let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 3)
         let preparer = MediaPreparer(staging: staging, temporary: area, mediaConfig: .known(MediaConfig(uploadSize: limit)))
 
         // Act

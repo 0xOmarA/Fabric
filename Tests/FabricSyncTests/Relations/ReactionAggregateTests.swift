@@ -3,12 +3,14 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// Reaction aggregates (DC 8.4, 8.9; spec event_annotations.md).
 ///
 /// Expected counts come from the spec's counting rules applied by hand to the scenario; the third-party
 /// variant with nio and tuwunel is `RelationsInteropTests.reactionCountsMatchTuwunelRelations`.
+@Suite(.scratchDirectory)
 struct ReactionAggregateTests {
     /// Keys with and without a variation selector group into one count, a sender's duplicates count once, a
     /// redaction applied in a later commit removes its reaction, and reactions whose redaction arrived first

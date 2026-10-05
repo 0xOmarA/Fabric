@@ -3,6 +3,7 @@ import FabricCore
 import FabricCrypto
 import FabricJSON
 import FabricMedia
+import FabricTestScratch
 import Foundation
 import Synchronization
 
@@ -33,32 +34,31 @@ struct RepositoryHarness: Sendable {
     static func with<Result: Sendable>(
         budgets: CacheBudgets = CacheBudgets(), _ body: @Sendable (RepositoryHarness) async throws -> Result
     ) async throws -> Result {
-        let root = FileManager.default.temporaryDirectory.appending(path: "fabric-media-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let clock = ManualClock()
-        let transfers = FakeTransfers()
-        let outgoing = FakeOutgoing()
-        let cache = DiskMediaCache(directory: root.appending(path: "cache/media", directoryHint: .isDirectory), budgets: budgets)
-        let decoded = DecodedImageCache(caps: DecodedCacheCaps(content: 64 << 20, avatars: 8 << 20))
-        let area = TemporaryPlaintextArea(root: root.appending(path: "tmp", directoryHint: .isDirectory), processID: 1)
-        let repository = MediaRepository(
-            MediaDependencies(
-                scope: .account(try AccountKey("00112233445566778899aabbccddeeff")), homeserver: try ServerName(server),
-                generation: .authenticated, transfers: transfers, cache: cache, decoded: decoded, gate: DecodeGate(),
-                outgoing: outgoing, temporary: area, time: clock.timeSource))
-        let harness = RepositoryHarness(
-            root: root, clock: clock, transfers: transfers, outgoing: outgoing, cache: cache, decoded: decoded, area: area,
-            repository: repository)
-        return try await withThrowingTaskGroup(of: Void.self) { group in
-            group.addTask { await repository.run(memoryPressure: AsyncStream { $0.finish() }) }
-            do {
-                let result = try await body(harness)
-                group.cancelAll()
-                return result
-            } catch {
-                group.cancelAll()
-                throw error
+        try await withScratchDirectory(named: "media-repository") { root in
+            let clock = ManualClock()
+            let transfers = FakeTransfers()
+            let outgoing = FakeOutgoing()
+            let cache = DiskMediaCache(directory: root.appending(path: "cache/media", directoryHint: .isDirectory), budgets: budgets)
+            let decoded = DecodedImageCache(caps: DecodedCacheCaps(content: 64 << 20, avatars: 8 << 20))
+            let area = TemporaryPlaintextArea(root: root.appending(path: "tmp", directoryHint: .isDirectory), processID: 1)
+            let repository = MediaRepository(
+                MediaDependencies(
+                    scope: .account(try AccountKey("00112233445566778899aabbccddeeff")), homeserver: try ServerName(server),
+                    generation: .authenticated, transfers: transfers, cache: cache, decoded: decoded, gate: DecodeGate(),
+                    outgoing: outgoing, temporary: area, time: clock.timeSource))
+            let harness = RepositoryHarness(
+                root: root, clock: clock, transfers: transfers, outgoing: outgoing, cache: cache, decoded: decoded, area: area,
+                repository: repository)
+            return try await withThrowingTaskGroup(of: Void.self) { group in
+                group.addTask { await repository.run(memoryPressure: AsyncStream { $0.finish() }) }
+                do {
+                    let result = try await body(harness)
+                    group.cancelAll()
+                    return result
+                } catch {
+                    group.cancelAll()
+                    throw error
+                }
             }
         }
     }

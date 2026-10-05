@@ -3,12 +3,14 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
 
 /// `sync.sharedDocumentEdit` from import to the server (DC 13.2): typed precondition failures, writes that
 /// land without a resend, and the pending echo the UI reads (C50).
+@Suite(.scratchDirectory)
 struct SharedDocumentEditTests {
     /// The room the topic tests edit.
     static let room = try! RoomId("!room:example.org")

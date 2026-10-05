@@ -82,7 +82,7 @@ struct CoreValueTests {
     /// here for an arbitrary root, along with the per-channel names.
     @Test func pathsFollowTheBackboneLayoutUnderAnyRoot() throws {
         // Arrange
-        let root = URL(filePath: "/tmp/fabric-root", directoryHint: .isDirectory)
+        let root = URL(filePath: "/fabric-root", directoryHint: .isDirectory)
         let key = try AccountKey("0123456789abcdef0123456789abcdef")
 
         // Act
@@ -90,11 +90,11 @@ struct CoreValueTests {
         let account = paths.account(key)
 
         // Assert
-        #expect(account.store.path(percentEncoded: false) == "/tmp/fabric-root/accounts/0123456789abcdef0123456789abcdef/store.sqlite")
+        #expect(account.store.path(percentEncoded: false) == "/fabric-root/accounts/0123456789abcdef0123456789abcdef/store.sqlite")
         #expect(account.ownerLock.lastPathComponent == "owner.lock")
         #expect(account.spillFile(.sync).path(percentEncoded: false).hasSuffix("/staging/spill/sync.json"))
         #expect(account.partialSpillFile(.intent(idBytes: [0xAB, 0x01])).lastPathComponent == "intent-ab01.json.partial")
-        #expect(account.mediaCache.path(percentEncoded: false) == "/tmp/fabric-root/Caches/0123456789abcdef0123456789abcdef/media/")
+        #expect(account.mediaCache.path(percentEncoded: false) == "/fabric-root/Caches/0123456789abcdef0123456789abcdef/media/")
         #expect(paths.appLock.lastPathComponent == "app.lock")
         #expect(Channel.allCases.map(\.dataRootName) == ["Fabric", "Fabric Dev"])
         #expect(Channel.development.agentLabel == "app.fabric.mac.dev.agent")

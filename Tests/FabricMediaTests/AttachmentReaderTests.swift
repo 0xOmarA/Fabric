@@ -1,20 +1,22 @@
 import FabricCore
 import FabricCrypto
 import FabricMedia
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Plaintext of cached attachments (ES 1.5.6, EI 1.29): exposed only after the hash matched.
-struct AttachmentReaderTests {
+@Suite(.scratchDirectory) struct AttachmentReaderTests {
     /// A small encrypted image is decrypted into memory for decoding, a file opened by another framework into
     /// a `0600` temporary file that closing deletes.
     @Test func encryptedAttachmentDecryptsToMemoryForDecodeAndToPrivateFileForOpening() async throws {
         // Arrange
-        let scratch = try Scratch()
+        let scratch = try TestScratch.newFolder(named: "media")
         let plaintext = Data((0..<3_000).map { UInt8(truncatingIfNeeded: $0 * 13) })
         let fixture = try encryptAttachment(plaintext)
         let media = try cached(fixture.ciphertext, encryption: fixture.encryption, in: scratch)
-        let area = TemporaryPlaintextArea(root: scratch.url.appending(path: "tmp"), processID: 7)
+        let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 7)
 
         // Act
         let forDecode = try await AttachmentReader.plaintext(of: media, use: .decodeImage, area: area)
@@ -38,12 +40,12 @@ struct AttachmentReaderTests {
     /// mismatch and no temporary file remains.
     @Test func alteredCiphertextNeverYieldsPlaintext() async throws {
         // Arrange
-        let scratch = try Scratch()
+        let scratch = try TestScratch.newFolder(named: "media")
         let fixture = try encryptAttachment(Data(repeating: 0x41, count: 4_096))
         var altered = fixture.ciphertext
         altered[altered.startIndex + 100] ^= 0x80
         let media = try cached(altered, encryption: fixture.encryption, in: scratch)
-        let area = TemporaryPlaintextArea(root: scratch.url.appending(path: "tmp"), processID: 7)
+        let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 7)
 
         // Act
         let decode = await Result { () async throws(MediaFailure) in try await AttachmentReader.plaintext(of: media, use: .decodeImage, area: area) }
@@ -61,8 +63,8 @@ struct AttachmentReaderTests {
     /// The launch sweep deletes the temporary folders of processes that no longer run and keeps this one's.
     @Test func launchSweepDeletesTemporaryFoldersOfEndedProcesses() throws {
         // Arrange
-        let scratch = try Scratch()
-        let root = scratch.url.appending(path: "tmp")
+        let scratch = try TestScratch.newFolder(named: "media")
+        let root = scratch.appending(path: "tmp")
         let mine = TemporaryPlaintextArea(root: root, processID: ProcessInfo.processInfo.processIdentifier)
         let ended = TemporaryPlaintextArea(root: root, processID: Int32.max - 1)
         let kept = try mine.create()
@@ -78,8 +80,8 @@ struct AttachmentReaderTests {
     }
 
     /// Writes `ciphertext` as a cached encrypted original.
-    private func cached(_ ciphertext: Data, encryption: AttachmentEncryption, in scratch: Scratch) throws -> CachedMedia {
-        let cache = DiskMediaCache(directory: scratch.url.appending(path: "media"))
+    private func cached(_ ciphertext: Data, encryption: AttachmentEncryption, in scratch: URL) throws -> CachedMedia {
+        let cache = DiskMediaCache(directory: scratch.appending(path: "media"))
         let key = try MediaResourceKey(
             source: .encrypted(EncryptedFileRef(uri: try RepositoryHarness.uri("reader"), encryption: encryption)), variant: .original)
         let url = cache.file(for: key.digest)

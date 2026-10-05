@@ -3,10 +3,12 @@ import FabricCore
 import FabricE2EE
 import FabricStore
 import FabricTestHarness
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Device-list tracking against tuwunel (EI 1.14, C75).
+@Suite(.scratchDirectory)
 struct DeviceTrackingIntegrationTests {
     /// A tracked user on a server tuwunel cannot reach is reported in `failures`: the user becomes `failing`
     /// after one `/keys/query`, five idle sync batches query nobody, and a change reported for the user

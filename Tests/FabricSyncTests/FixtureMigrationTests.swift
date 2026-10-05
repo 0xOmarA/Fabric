@@ -2,12 +2,14 @@ import FabricCore
 import FabricSQLite
 import FabricStore
 import FabricSync
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The checked-in fixtures of every released module version (`Tests/FabricStoreTests/Fixtures/`, DC 2.6;
 /// C7, C24) migrate to head within budget and read back their samples.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct FixtureMigrationTests {
     /// The environment value that makes `missingFixturesAreGeneratedOnRequest` write fixtures.
     static let generateVariable = "FABRIC_GENERATE_SCHEMA_FIXTURES"
@@ -100,7 +102,7 @@ struct FixtureMigrationTests {
     /// Copies one fixture into a fresh root, grows it to 100,000 events, migrates it and reads it back.
     private static func migrate(_ fixture: FixtureCase) async throws -> FixtureResult {
         let target = try SchemaFixture(
-            rootURL: try TemporaryFolder.make(), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
+            rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.spill, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: FixtureContent.url(fixture.module, fixture.version), to: target.store.paths.store)
         let recorded = try RawStore.integer(
@@ -126,7 +128,7 @@ struct FixtureMigrationTests {
     /// Opens the inbox fixture with this build's inbox modules and reads its rows.
     private static func openInboxFixture() async throws -> [String] {
         let target = try SchemaFixture(
-            rootURL: try TemporaryFolder.make(), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
+            rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.directory, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: FixtureContent.url(InboxModule.id, InboxModule.currentVersion), to: target.store.paths.inbox)
         let inbox = try await InboxWriter.open(target.store.paths, profile: .host, sealing: target.keys, modules: .inbox)
@@ -135,7 +137,7 @@ struct FixtureMigrationTests {
 
     /// Generates one module's fixture at this build's version.
     private static func generate(_ module: FixtureModule) async throws {
-        let source = try SchemaFixture(rootURL: try TemporaryFolder.make(), modules: try AccountSchema.dataCoreModuleSet())
+        let source = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet())
         switch module.file {
         case .accountStore:
             let writer = try await source.writer()

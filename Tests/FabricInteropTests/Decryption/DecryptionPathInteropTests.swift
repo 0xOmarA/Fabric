@@ -4,12 +4,13 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Every path into the decryption service decrypts the same way (EI 1.20; C74, UTD 12), with vodozemac 0.10
 /// encrypting the room events and sharing the keys over Olm (level L2).
-@Suite(.serialized) struct DecryptionPathInteropTests {
+@Suite(.serialized, .scratchDirectory) struct DecryptionPathInteropTests {
     /// C74 (count variant of the `coldStartZeroDecryptions` benchmark): 5,000 events decrypted once are read back
     /// after a relaunch with zero Megolm decryptions: the prepare stage skips them, re-applying the re-requested
     /// batch finds every result already stored, and the reader serves every payload from its sealed row.

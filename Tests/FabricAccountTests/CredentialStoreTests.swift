@@ -2,13 +2,14 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Synchronization
 import Testing
 
 /// `CredentialStore` as the transport's `CredentialSource` (EI 1.10, backbone 5.1): tokens by generation from
 /// the sealed `credentials` row, refreshes only by the owner, and the generation stream.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct CredentialStoreTests {
     /// A 401 for a generation that was already replaced is answered with the newer generation and no refresh;
     /// a 401 for the current generation goes to the owner's refresher in an owning process, and in a

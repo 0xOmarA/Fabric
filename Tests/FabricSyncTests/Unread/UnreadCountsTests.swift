@@ -2,10 +2,12 @@ import FabricCore
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// The unread counts projection on scripted histories (DC 11.2 to 11.4): what counts, how the read position
 /// moves, uncertainty, threads and the incremental path against a rebuild.
+@Suite(.scratchDirectory)
 struct UnreadCountsTests {
     /// The room every test uses.
     static let room = try! RoomId("!counts:example.org")

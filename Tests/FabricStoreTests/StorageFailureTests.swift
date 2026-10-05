@@ -1,11 +1,12 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// BB-A10, storage part (the full system run is W13.1's): storage failures never delete data (C15, C26, C79).
 /// The `corrupt` part is `CorruptionTests`, the `schemaTooNew` part `SchemaEvolutionTests`.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct StorageFailureTests {
     /// A 64 MB disk image filled during writes: the write fails with `diskFull`, every committed row and the
     /// database file's bytes are unchanged, and after space is freed the same write commits once.

@@ -31,7 +31,7 @@ struct TestDriver {
         {
             return running
         }
-        let channel = Repository.runDirectory.appending(path: "driver", directoryHint: .isDirectory)
+        let channel = try Repository.runDirectory.appending(path: "driver", directoryHint: .isDirectory)
         if let running = try? attach(channel) {
             return running
         }

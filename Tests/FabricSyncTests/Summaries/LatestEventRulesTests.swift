@@ -2,12 +2,14 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// DC 10.3's latest-event table (C87): every row drives the real projections through a fresh store and reads
 /// the summary the list shows. Weaker oracle: the expected previews come from the spec's rules as DC 10.3
 /// states them (the third-party preview check is the sync preview test of W6.1).
+@Suite(.scratchDirectory)
 struct LatestEventRulesTests {
     /// Each row of the table yields the latest item and preview DC 10.3 prescribes, recomputed in the
     /// transaction that changes the input (an edit, a redaction, a decryption, an outgoing item) without any

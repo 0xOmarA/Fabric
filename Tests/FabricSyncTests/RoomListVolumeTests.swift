@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -9,7 +10,7 @@ import Testing
 ///
 /// These assertions count rows and pages, so they hold on any machine under any load. The wall-clock budgets
 /// of the same scenario are in `RoomListBudgetTests`, which runs with the bench suite.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct RoomListVolumeTests {
     /// On a 2,000-room store the first page holds the 60 most recent rooms in order and reports more rows, and a
     /// batch with one new message writes at most 16 pages, no more than the same batch on a 200-room store plus
@@ -104,7 +105,7 @@ struct ColdStart: Sendable {
 /// Budgets are measured, not counted, so they run in the bench suite (`scripts/test.sh bench`), alone and without
 /// parallel tests, never in `unit`, where other suites share the machine. FabricBench takes them over once it can
 /// reach FabricSync (W9.1). DC 17's release budgets hold in this debug build only with a wide margin.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct RoomListBudgetTests {
     /// A cold start on a 2,000-room store reaches the first page within 350 ms and the first-page query's median
     /// stays under 5 ms.

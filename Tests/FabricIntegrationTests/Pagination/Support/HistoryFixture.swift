@@ -7,6 +7,7 @@ import FabricStore
 import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratch
 import FabricWork
 import Foundation
 import Synchronization
@@ -73,8 +74,7 @@ struct HistoryFixture: Sendable {
 
     /// Builds the store and the parts.
     private static func make(net: NetFixture, bob: NioPeer, elsewhere: NioPeer) async throws -> HistoryFixture {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-history-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try TestScratch.newFolder(named: "history")
         let store = StoreLocation(root: FabricPaths(root: folder), account: net.account)
         let modules = try AccountSchema.dataCoreModuleSet()
         _ = try AccountStoreFile.create(store, modules: modules, creator: .app)

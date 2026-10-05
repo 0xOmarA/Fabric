@@ -4,6 +4,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestDoubles
+import FabricTestScratch
 import Foundation
 
 /// An account store with `RelationsIndex` registered that ingests events exactly as tuwunel served them.
@@ -22,8 +23,7 @@ struct RelationsInteropStore {
 
     /// A fresh store whose own user is `ownUser`.
     static func make(ownUser: UserId) async throws -> RelationsInteropStore {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-relations-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try TestScratch.newFolder(named: "relations")
         let store = StoreLocation(root: FabricPaths(root: folder), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let modules = try AccountSchema.dataCoreModuleSet()
         _ = try AccountStoreFile.create(store, modules: modules, creator: .app)

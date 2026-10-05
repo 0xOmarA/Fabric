@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -9,14 +10,14 @@ import Testing
 /// Swift Testing runs this suite in parallel with the serialized `PlatformChecks`, so every check here talks to a
 /// private driver on its own channel folder, never to the run's shared one, and sends only commands that read: never
 /// `restoreAll`, which could put a setting back in the middle of PN-M6 or PN-M7.
-@Suite(.serialized) final class TestDriverChecks {
+@Suite(.serialized, .scratchDirectory) final class TestDriverChecks {
     /// This check's private driver.
     let driver: TestDriver
 
     /// Starts a private driver on a fresh channel folder in the run folder.
     init() throws {
         driver = try TestDriver.launch(
-            Repository.runDirectory.appending(path: "driver-checks-\(UUID().uuidString)", directoryHint: .isDirectory))
+            try Repository.runDirectory.appending(path: "driver-checks-\(UUID().uuidString)", directoryHint: .isDirectory))
     }
 
     /// Quits the private driver.
@@ -30,7 +31,7 @@ import Testing
     /// bundle is an LSUIElement application that is not Fabric.
     @Test func driverBundleIsSignedWithARequirementThatSurvivesRebuilds() throws {
         // Arrange
-        let output = try Repository.scratchDirectory()
+        let output = try Repository.scratchFolder(named: "driver-bundle")
         let scratch = Repository.root.appending(path: "build/platform-swiftpm").path(percentEncoded: false)
         let leaf = try BundleSigningTests.identityName()
 

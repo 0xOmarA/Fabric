@@ -1,9 +1,11 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The command inbox (backbone 3.8, 4.2; attacks R2-INTEGRITY-08, R1-IC-09).
+@Suite(.scratchDirectory)
 struct InboxTests {
     /// The inbox never refuses an older writer: a newer build has stepped the inbox to version 2 and written a
     /// command of payload version 3; an older build that knows only version 1 still appends its command of

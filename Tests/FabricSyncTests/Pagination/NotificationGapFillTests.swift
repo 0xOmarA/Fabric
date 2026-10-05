@@ -4,13 +4,14 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// `sync.notificationGapFill` run by the intent engine against a scripted homeserver, with PN's work rows
 /// faked by PN's rules (DC 7.4, PN 1.7.7). The scripted server is a weaker oracle; the integration suite runs
 /// the same fills against tuwunel.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct NotificationGapFillTests {
     /// R1-B1 (unit variant): a visible-gap demand fills and closes the gap first; the fill then finds no work
     /// row (PN deletes it with the gap) and succeeds without a request of its own.

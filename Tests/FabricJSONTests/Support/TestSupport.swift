@@ -1,9 +1,11 @@
 import FabricJSON
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The parent of every FabricJSON suite. Serialized, so the large corpora of one suite never overlap another.
-@Suite(.serialized) struct FabricJSONSuite {}
+@Suite(.serialized, .scratchDirectory) struct FabricJSONSuite {}
 
 /// What a finished child process produced.
 struct ProcessOutput: Sendable {
@@ -39,18 +41,9 @@ enum Support {
         return URL(filePath: path)
     }
 
-    /// A new empty scratch folder.
-    static func scratchDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appending(path: "fabric-json-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     /// Runs `script` with the counterpart Python and the given arguments.
     static func runPython(_ script: String, arguments: [String]) throws -> ProcessOutput {
-        let scratch = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        let scratch = try TestScratch.newFolder(named: "json")
         let scriptURL = scratch.appending(path: "oracle.py")
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
         return try run(try python(), arguments: [scriptURL.path(percentEncoded: false)] + arguments)
@@ -58,8 +51,7 @@ enum Support {
 
     /// Runs an executable to completion; output goes through files so a chatty child never blocks.
     static func run(_ executable: URL, arguments: [String]) throws -> ProcessOutput {
-        let scratch = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        let scratch = try TestScratch.newFolder(named: "json")
         let outputURL = scratch.appending(path: "stdout")
         let errorURL = scratch.appending(path: "stderr")
         guard FileManager.default.createFile(atPath: outputURL.path(percentEncoded: false), contents: nil),

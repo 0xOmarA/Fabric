@@ -6,12 +6,14 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricTestHarness
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
 
 /// The device bootstrap checklist against tuwunel (EI 1.12; auth report A7): setup interrupted after login
 /// resumes at the next launch. L1: tuwunel stores the device keys and lists them in `/keys/query`.
+@Suite(.scratchDirectory)
 struct DeviceBootstrapIntegrationTests {
     /// The first key upload of a new device meets a 500 and the process is killed before the retry; at the next
     /// launch the checklist, evaluated again, finds the same upload intent still driving `deviceKeysPublished`

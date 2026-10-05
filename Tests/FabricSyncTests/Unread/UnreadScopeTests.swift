@@ -2,10 +2,12 @@ import FabricCore
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// Uncertainty, threads, the cap, push-rule changes, the marked-unread flag, membership and the own-join term
 /// of the counts (DC 11.3, 11.4, 4.2; U3, U6, U7, U13).
+@Suite(.scratchDirectory)
 struct UnreadScopeTests {
     /// The room every test uses.
     static let room = try! RoomId("!scopes:example.org")

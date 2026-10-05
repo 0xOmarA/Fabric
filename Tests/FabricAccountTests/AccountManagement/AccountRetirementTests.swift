@@ -2,10 +2,12 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Retirement and the retired stores a new device salvages (EI 1.7, 1.11, 1.12; C30, C59).
+@Suite(.scratchDirectory)
 struct AccountRetirementTests {
     /// The agent retires an active account from its own custody verdict: the registry records the reason and
     /// the store's bytes and the sealing-key item stay exactly as they were; a second retirement is not written.

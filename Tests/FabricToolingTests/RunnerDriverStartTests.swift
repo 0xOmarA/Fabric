@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -7,6 +8,7 @@ import Testing
 /// but a complete `restored` report fails the run loudly), and a replacement driver a check started after the first
 /// one died. Everything runs against `RunnerStandIns`, with a scratch `HOME` and a fake driver, so nothing here starts
 /// the real driver or changes a setting.
+@Suite(.scratchDirectory)
 struct RunnerDriverStartTests {
     /// A lock whose runner is alive refuses the run before the driver is assembled (so a running driver's bundle is
     /// never replaced), names the holder, and stays in place.

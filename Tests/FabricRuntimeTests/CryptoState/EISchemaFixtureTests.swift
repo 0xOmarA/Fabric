@@ -3,13 +3,15 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The checked-in fixtures of the `account` and `e2ee` modules (C7, EI 2.2): every released version
 /// migrates to this build's version and its sealed state still decrypts, and a store whose module is newer
 /// than this build is refused for writing and left byte-identical.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct EISchemaFixtureTests {
     /// Each fixture of every version of `account` and `e2ee` migrates to the current version; afterwards the
     /// `e2ee` fixture's Olm session and inbound Megolm session decrypt the ciphertexts vodozemac encrypted for
@@ -446,7 +448,7 @@ enum FixtureReadError: Error {
 extension CryptoStore {
     /// A fresh root holding a copy of the fixture of `module` at `version`.
     static func copyOfFixture(_ module: SchemaModuleID, _ version: SchemaVersion) throws -> CryptoStore {
-        let store = try CryptoStore(rootURL: TemporaryFolder.make(), creation: .useExisting)
+        let store = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"), creation: .useExisting)
         try FileManager.default.createDirectory(at: store.store.paths.directory, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: SchemaFixtureFiles.store(module, version), to: store.store.paths.store)
         return store

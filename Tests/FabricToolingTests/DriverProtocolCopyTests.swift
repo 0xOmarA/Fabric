@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -5,6 +6,7 @@ import Testing
 /// `Sources/FabricTestDriver/Channel/DriverProtocol.swift` and in the platform suite's
 /// `Tests/Platform/Support/DriverProtocol.swift` (PN 4.2; ES 1.13.7). Both rely on synthesised `Codable`, so they agree
 /// on the wire exactly while their declarations are identical; only the header comments may differ.
+@Suite(.scratchDirectory)
 struct DriverProtocolCopyTests {
     /// The driver's own declarations.
     static let driverCopy = Tooling.repositoryRoot.appending(path: "Sources/FabricTestDriver/Channel/DriverProtocol.swift")

@@ -53,8 +53,9 @@ package struct UnreadApplyFortyRooms: BenchScenario {
     /// Seeds the store.
     package func prepare() async throws(BenchFailure) {
         try workspace.create()
+        let folder = try workspace.freshFolder()
         do {
-            state.set(try await UnreadBenchStore.seed(in: workspace.freshFolder()))
+            state.set(try await UnreadBenchStore.seed(in: folder))
         } catch {
             throw .preparation(.seeding(error))
         }

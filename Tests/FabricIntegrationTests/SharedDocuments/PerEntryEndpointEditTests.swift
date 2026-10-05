@@ -4,6 +4,7 @@ import FabricJSON
 import FabricProtocol
 import FabricSync
 import FabricTestHarness
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
@@ -11,6 +12,7 @@ import Testing
 /// Shared-document edits whose documents tuwunel writes through per-entry endpoints (DC 13.3): push rules
 /// through `/pushrules/global/{kind}/{ruleId}` with `before` and `after`, room tags through
 /// `/user/{u}/rooms/{r}/tags/{tag}`; the read-back reads the whole ruleset or tag set.
+@Suite(.scratchDirectory)
 struct PerEntryEndpointEditTests {
     /// A content rule added, a second one placed before it, the first disabled and the second deleted each
     /// land as tuwunel's ruleset shows them, and enabling a rule that does not exist fails with the typed

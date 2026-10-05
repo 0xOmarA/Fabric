@@ -22,7 +22,7 @@ internal import Foundation
 /// interop suite checks the cryptography against vodozemac.
 ///
 /// ```swift
-/// let store = try await DecryptionBenchStore.create(in: workspace.freshFolder())
+/// let store = try await DecryptionBenchStore.create(in: try workspace.freshFolder())
 /// let session = try BenchSession.encrypt(count: 10, label: "r0", from: store.sender, in: room)
 /// let refs = try await store.store([session], in: room)
 /// ```

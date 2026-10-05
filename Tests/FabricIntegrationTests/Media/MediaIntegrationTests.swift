@@ -5,11 +5,14 @@ import FabricNet
 import FabricProtocol
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The media repository against tuwunel with legacy media off (ES 1.13.1), through the fault proxy, with
 /// nio as the independent sender of encrypted attachments (ES 4.1).
+@Suite(.scratchDirectory)
 struct MediaIntegrationTests {
     /// C92: every media surface (avatar and timeline thumbnails, an original image, a sender thumbnail, a file,
     /// a nio-encrypted attachment, a URL preview and its image) is fetched only through the authenticated
@@ -127,13 +130,9 @@ struct MediaIntegrationTests {
     /// volume keeps every byte, and once space is freed the retry loads the file.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact() async throws {
-        let volumeRoot = FileManager.default.temporaryDirectory.appending(path: "fabric-disk-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: volumeRoot, withIntermediateDirectories: true)
+        let volumeRoot = try TestScratch.newFolder(named: "disk")
         let disk = try DiskImage.create(in: volumeRoot)
-        defer {
-            disk.detach()
-            try? FileManager.default.removeItem(at: volumeRoot)
-        }
+        defer { disk.detach() }
         try await MediaFixture.with(variant: InstanceVariant(suite: "media-full"), cacheFolder: disk.mountPoint) { media in
             // Arrange
             let store = disk.mountPoint.appending(path: "accounts/k/store.sqlite")

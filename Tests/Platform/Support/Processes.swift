@@ -1,3 +1,4 @@
+import FabricTestScratch
 import Foundation
 
 /// What a finished child process produced.
@@ -24,13 +25,22 @@ enum Processes {
     static func run(
         _ executable: URL, arguments: [String] = [], timeout: Duration? = nil
     ) throws(PlatformCheckError) -> ProcessOutcome {
-        let scratch = FileManager.default.temporaryDirectory
-            .appending(path: "fabric-platform-\(UUID().uuidString)", directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        do throws(ScratchScopeFailure<PlatformCheckError>) {
+            return try withScratchDirectory(named: "process-output") { (scratch: URL) throws(PlatformCheckError) in
+                try run(executable, arguments: arguments, timeout: timeout, outputIn: scratch)
+            }
+        } catch {
+            throw error.folded { .fileFailed("cannot create a scratch folder for \(executable.lastPathComponent): \($0)") }
+        }
+    }
+
+    /// Runs `executable` with its output files in `scratch`, a folder of the caller's scope.
+    private static func run(
+        _ executable: URL, arguments: [String], timeout: Duration?, outputIn scratch: URL
+    ) throws(PlatformCheckError) -> ProcessOutcome {
         let outputURL = scratch.appending(path: "stdout")
         let errorURL = scratch.appending(path: "stderr")
         do {
-            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
             try Data().write(to: outputURL)
             try Data().write(to: errorURL)
             let process = Process()

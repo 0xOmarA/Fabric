@@ -3,6 +3,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// What a room's stored state still means after its bytes change underneath it: a redaction of the settings
@@ -11,6 +12,7 @@ import Testing
 ///
 /// The expected rotation is the one the received `m.room.encryption` states; the expected failures are the
 /// store's typed corruption at `event.raw`, read back through the real readers and writers.
+@Suite(.scratchDirectory)
 struct StoredStateIntegrityTests {
     /// Redacting an `m.room.encryption` that declared `rotation_period_msgs: 50` through `RedactionCascade`
     /// keeps the declared limit and only records the downgrade, so a redaction cannot weaken Megolm rotation.

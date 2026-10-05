@@ -54,13 +54,6 @@ struct EIPeer: Sendable {
     func many(_ command: String, _ items: [JSONValue]) async throws -> [JSONView] {
         try await send("many", ["cmd": .string(command), "items": .array(items)], timeout: .seconds(300)).member("results").elements()
     }
-
-    /// A folder for files exchanged with the counterpart, removed by the caller.
-    static func scratchDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appending(path: "fabric-ei-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
 }
 
 extension JSONView {

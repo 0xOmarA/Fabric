@@ -2,11 +2,12 @@ import FabricAPI
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// The fetch-by-ID loader and focused views against a scripted homeserver (DC 7.5, 8.8). The scripted server is
 /// a weaker oracle; `FetchIntegrationTests` runs the same loads against tuwunel through the fault proxy.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct EventLoaderTests {
     /// Concurrent loads of one ID share one request; a found event is stored unplaced; a 404 is remembered, so
     /// later loads answer without a request; a stored event is served from the store.

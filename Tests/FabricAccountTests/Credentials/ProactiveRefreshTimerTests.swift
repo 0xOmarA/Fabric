@@ -2,11 +2,13 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Testing
 
 /// The lease-scoped proactive refresh (EI 1.10; attacks R1-B11, R1-P12, R2-PERFORMANCE-06): at half the token's
 /// lifetime on the homeserver-clock estimate, only at a quiet moment. Weaker oracle: the moments are fed by the
 /// test; the integration suite checks the schedule against tuwunel's token lifetimes.
+@Suite(.scratchDirectory)
 struct ProactiveRefreshTimerTests {
     /// Past the due instant the timer still waits for the lease's first sync segment, then for 5 s after a path
     /// change, and only then refreshes, once.

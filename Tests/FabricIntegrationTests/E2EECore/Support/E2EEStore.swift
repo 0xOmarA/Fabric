@@ -4,6 +4,7 @@ import FabricCore
 import FabricE2EE
 import FabricStore
 import FabricSync
+import FabricTestScratch
 import FabricWork
 import Foundation
 
@@ -24,8 +25,7 @@ struct E2EEStore: Sendable {
 
     /// A fresh store for `account`, acquired as the app, with its identity binding.
     static func create(account: AccountKey) async throws -> E2EEStore {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-e2ee-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try TestScratch.newFolder(named: "e2ee")
         let location = StoreLocation(root: FabricPaths(root: folder), account: account)
         let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])
         _ = try AccountStoreFile.create(location, modules: modules, creator: .app)

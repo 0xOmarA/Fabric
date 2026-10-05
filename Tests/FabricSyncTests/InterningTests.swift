@@ -1,10 +1,12 @@
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Interning of room, user and event IDs (backbone 8.5, DC 2.5, 3.1).
+@Suite(.scratchDirectory)
 struct InterningTests {
     /// A room interned twice keeps its first integer, and the integer resolves back to the same ID in a later
     /// snapshot.

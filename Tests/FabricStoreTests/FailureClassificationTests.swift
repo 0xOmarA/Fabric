@@ -1,9 +1,11 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// One classification and one policy per storage failure (backbone 5.2, 2.7; C15, C26).
+@Suite(.scratchDirectory)
 struct FailureClassificationTests {
     /// Each `StoreFailure` case has the class of the backbone 5.2 table, and only `corrupt` depends on the file's
     /// corruption policy: fatal under `salvageReadOnly`, transient under `recreate` (backbone 2.4).

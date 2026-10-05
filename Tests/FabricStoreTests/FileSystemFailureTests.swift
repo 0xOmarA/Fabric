@@ -1,10 +1,13 @@
 import FabricCore
 @testable import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// File-system failures outside SQLite reach `StoreFailure` with the policy of backbone 5.2: `ENOSPC` is
 /// `diskFull`, and any other error is `io` with a genuine SQLite extended code, never a raw `errno`.
+@Suite(.scratchDirectory)
 struct FileSystemFailureTests {
     /// Foundation reports a full disk as a Cocoa error wrapping the POSIX `ENOSPC`; the wrapped error is read,
     /// so creating the account folder, the spill folder or a lock file on a full disk pauses on free space
@@ -78,7 +81,7 @@ struct FileSystemFailureTests {
     /// operation's code, through the public opening path.
     @Test func databaseWhoseFolderCannotBeCreatedFailsWithTheDirectoryCode() async throws {
         // Arrange
-        let root = try TemporaryFolder.make()
+        let root = try TestScratch.newFolder(named: "store")
         let blocker = root.appending(path: "blocker")
         try Data("a file, not a folder".utf8).write(to: blocker)
         let url = blocker.appending(path: "nested").appending(path: "agent.sqlite")

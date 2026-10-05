@@ -1,7 +1,9 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// `scripts/check-unloggable.sh` against a compiled fixture module with one safe and one leaky wrapper.
+@Suite(.scratchDirectory)
 struct UnloggableScriptTests {
     /// A scratch folder with the compiled `Wrap` module.
     private struct WrapperModule {

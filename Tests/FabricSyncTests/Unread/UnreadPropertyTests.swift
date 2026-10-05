@@ -1,10 +1,12 @@
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// Random histories against the ground truth (DC 20.4): the incremental counts equal the counts the spec's
 /// rules give for the history, and the ledger's withdrawals follow the same read position (C42, R1-B12).
+@Suite(.scratchDirectory)
 struct UnreadPropertyTests {
     /// Seeds of the random histories.
     static let seeds: [UInt64] = Array(1...16)

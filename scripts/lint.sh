@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fabric lint rules L1 to L15 (BB 1.7). Any finding fails the run.
+# Fabric lint rules L1 to L16 (BB 1.7). Any finding fails the run.
 #
 # Usage: scripts/lint.sh [--root DIR] [--rules L1,L5,...]
 #
@@ -22,7 +22,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || exit 70
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)" || exit 70
-RULES="L1,L2,L3,L4,L5,L6,L7,L8,L9,L10,L11,L12,L13,L14,L15"
+RULES="L1,L2,L3,L4,L5,L6,L7,L8,L9,L10,L11,L12,L13,L14,L15,L16"
 SWIFTPM_CACHE="${FABRIC_SWIFTPM_CACHE:-$SCRIPT_DIR/../.tools/swiftpm-cache}"
 # Build folder for the rules that run SwiftPM (L6 builds symbol graphs); FABRIC_SCRATCH_PATH keeps parallel
 # checkouts and verifiers from colliding on `.build`. It belongs to this repository only: a --root elsewhere
@@ -244,6 +244,7 @@ frameworks_of() {
         FabricCrypto) echo "$common CryptoKit CommonCrypto" ;;
         FabricStore) echo "$common CryptoKit" ;;
         FabricTestHarness) echo "$common Network" ;;
+        FabricTestScratchTesting) echo "$common Testing" ;;
         FabricNet) echo "$common Network CryptoKit" ;;
         FabricAccount) echo "$common Security" ;;
         FabricMedia) echo "$common ImageIO AVFoundation UniformTypeIdentifiers CoreGraphics CoreVideo CryptoKit" ;;
@@ -288,7 +289,7 @@ rule_L1() {
                     *) finding L1 "$file" "$lineno" "$target imports $module, which is neither a direct dependency nor an allowed framework" ;;
                 esac
                 case "$target:$module" in
-                    FabricTestHarness:Testing | FabricTestDoubles:Testing)
+                    FabricTestHarness:Testing | FabricTestDoubles:Testing | FabricTestScratch:Testing)
                         finding L1 "$file" "$lineno" "test-support target $target imports Testing" ;;
                 esac
             done < "$WORK/modules"
@@ -680,6 +681,30 @@ rule_L15() {
     fi
 }
 
+# Source targets that hold test code besides Tests/ (test support, harness, bench, host, test driver, probe): the
+# scratch facility, not the per-user temporary folder, provides their folders (L16).
+TEST_CODE_TARGETS="FabricTestScratch FabricTestScratchTesting FabricTestHarness FabricTestDoubles FabricBench FabricHost FabricTestDriver FabricPlatformProbe"
+
+# l16_scan FILE: the L16 findings of one file. API names are matched outside string literals, `/tmp` paths inside them.
+l16_scan() {
+    local message="system temporary folder in test code; take folders from FabricTestScratch (withScratchDirectory, .scratchDirectory) (BB 1.7)"
+    nostr_of "$1" || return 0
+    grep_hits "$WORK/hits.l16.api" '(^|[^A-Za-z0-9_])(temporaryDirectory|NSTemporaryDirectory|mkdtemp|itemReplacementDirectory)([^A-Za-z0-9_]|$)' "$NOSTR" \
+        && report_hits L16 "$1" "$WORK/hits.l16.api" "$message"
+    grep_hits "$WORK/hits.l16.tmp" '"(/private)?/tmp(/|")' "$CODE" \
+        && report_hits L16 "$1" "$WORK/hits.l16.tmp" "$message"
+}
+
+rule_L16() {
+    local file target
+    swift_list Tests || return 0
+    while IFS= read -r file; do l16_scan "$file"; done < "$LIST"
+    for target in $TEST_CODE_TARGETS; do
+        swift_list "Sources/$target" || continue
+        while IFS= read -r file; do l16_scan "$file"; done < "$LIST"
+    done
+}
+
 DESCRIPTOR_LIMIT="$(ulimit -n)" || internal_error "cannot read the descriptor limit"
 case "$DESCRIPTOR_LIMIT" in
     unlimited) ;;
@@ -688,7 +713,7 @@ case "$DESCRIPTOR_LIMIT" in
 esac
 
 if [[ $ERRORS -eq 0 ]]; then
-    for rule in L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 L15; do
+    for rule in L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 L15 L16; do
         wants "$rule" && "rule_$rule"
     done
 fi

@@ -4,12 +4,14 @@ import FabricJSON
 import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
 
 /// `sync.sharedDocumentEdit` against tuwunel, with a nio-driven second device of the same user editing the
 /// same documents and the fault proxy dropping or holding Fabric's responses (DC 13.2, C22, BB-A27).
+@Suite(.scratchDirectory)
 struct SharedDocumentIntegrationTests {
     /// BB-A27 (attack R1-IC-07): the proxy drops the response of Fabric's write, the owner is killed before it
     /// retries, nio edits the document on top of what landed, and the next owner resumes from the store: it

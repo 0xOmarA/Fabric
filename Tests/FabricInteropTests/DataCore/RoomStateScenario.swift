@@ -1,4 +1,5 @@
 import CryptoKit
+import FabricTestScratch
 import Foundation
 
 import FabricCore
@@ -129,7 +130,7 @@ struct SyncReading {
     }
 }
 
-/// An account store of DC's modules in a temporary folder, with its writer and readers.
+/// An account store of DC's modules in a folder of the test's scratch scope, with its writer and readers.
 struct InteropAccountStore {
     /// The writer.
     let writer: FencedWriter
@@ -138,8 +139,7 @@ struct InteropAccountStore {
 
     /// A new store.
     static func make() async throws -> InteropAccountStore {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-roomstate-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try TestScratch.newFolder(named: "roomstate")
         let store = StoreLocation(root: FabricPaths(root: folder), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let modules = try AccountSchema.dataCoreModuleSet()
         let keys = InteropKeys()

@@ -3,11 +3,12 @@ import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The to-device outbox against vodozemac 0.10 as the receiving device (C37; EI 1.15, level L2).
-@Suite(.serialized) struct ToDeviceOutboxInteropTests {
+@Suite(.serialized, .scratchDirectory) struct ToDeviceOutboxInteropTests {
     /// The process that froze an Olm-encrypted `m.room_key` (its session successor committed with the
     /// request) is killed after the server stored the `PUT` but before the answer was recorded. The next
     /// owner sends byte-identical bytes under the same transaction ID instead of encrypting again; vodozemac

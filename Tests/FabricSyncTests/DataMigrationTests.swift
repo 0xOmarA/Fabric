@@ -1,12 +1,14 @@
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratch
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
 
 /// Data migration bookkeeping: job start, stale chunks, readiness reported to repositories (DC 2.6).
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct DataMigrationTests {
     /// The step that names the job starts it in its own transaction with the migration's estimate, and a
     /// repository of an area the job makes wait reports its progress while other areas report `complete`.
@@ -121,7 +123,7 @@ struct DataMigrationTests {
 
     /// A store of DC's modules with the digest module at version 2 pending, holding `events` events.
     private static func digestStore(events: Int) async throws -> SchemaFixture {
-        let older = try SchemaFixture(rootURL: try TemporaryFolder.make(), modules: try MigrationScenarioModules.digestV1())
+        let older = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "sync"), modules: try MigrationScenarioModules.digestV1())
         let writer = try await older.writer()
         try await EventSeeder.seed(writer, count: events, rooms: 3)
         await writer.release()

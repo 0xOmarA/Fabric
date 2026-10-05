@@ -4,6 +4,7 @@ import FabricCore
 import FabricNet
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -11,7 +12,7 @@ import Testing
 /// server logout last, and every step resumable. L1: tuwunel decides whether the device's token still works.
 ///
 /// Serialized: the kill test arms process-wide crash points.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct LogoutJournalIntegrationTests {
     /// With the network path down, the journal wipes everything local (store directory, caches, sealing key,
     /// notifications) and waits at `serverLogout` with the pending-logout item; nothing reaches the server and

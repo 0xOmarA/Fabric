@@ -5,6 +5,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricTestHarness
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
@@ -12,6 +13,7 @@ import Testing
 /// Account operations against tuwunel (EI 1.34, ES 1.4.5; A10, C67): UIA-guarded requests park with their
 /// challenge persisted, resume at the same session after a kill, re-prompt on a wrong password, and token-only
 /// edits apply in order. L1: tuwunel runs the UIA sessions and holds the resulting state.
+@Suite(.scratchDirectory)
 struct AccountOperationIntegrationTests {
     /// The UIA part of a cross-signing reset: replacing existing cross-signing keys answers 401 with a password
     /// flow; the intent parks with the challenge in its payload, the process is killed, and in the next process

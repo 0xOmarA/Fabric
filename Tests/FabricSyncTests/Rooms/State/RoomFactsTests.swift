@@ -3,9 +3,11 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// `RoomFacts`, DC's implementation of `RoomFactsSource` (backbone 5.5, 10.2; DC 9.3; EI 1.17).
+@Suite(.scratchDirectory)
 struct RoomFactsTests {
     /// Recipients are the joined members plus the invited ones, except when history visibility is `joined`
     /// (EI 1.17; `history_visibility.md`).

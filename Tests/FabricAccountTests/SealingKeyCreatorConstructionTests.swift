@@ -1,7 +1,10 @@
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Who can create a sealing key (EI 1.6, C6, attack R1-B8; the lint L5 allowlist rule for the creator).
+@Suite(.scratchDirectory)
 struct SealingKeyCreatorConstructionTests {
     /// `SealingKeyCreator` is constructed only in its own file and in the app's login flow (`Login/`): its
     /// initialiser is internal to FabricAccount, so no other target compiles a construction, and the source scan
@@ -10,7 +13,7 @@ struct SealingKeyCreatorConstructionTests {
     @Test func agentCannotConstructSealingKeyCreator() throws {
         // Arrange
         let root = RepositorySources.root
-        let planted = try TemporaryFolder.make()
+        let planted = try TestScratch.newFolder(named: "account")
         let plantedFile = planted.appending(path: "Sources/FabricAgentRole/Planted.swift")
         try FileManager.default.createDirectory(at: plantedFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "let creator = SealingKeyCreator(custodian: custodian)\n".write(to: plantedFile, atomically: true, encoding: .utf8)

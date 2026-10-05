@@ -1,8 +1,11 @@
 import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The probe behind `StatementPlanTests` (DC 2.2, lint L11).
+@Suite(.scratchDirectory)
 struct StatementPlanProbeTests {
     /// Full scans written through aliases, with and without `AS` and in a comma join, are attributed to their
     /// tables, while an indexed lookup scans nothing.
@@ -42,8 +45,7 @@ struct StatementPlanProbeTests {
 
     /// A probe over two small tables.
     private static func probe() throws -> StatementPlanProbe {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-probe-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try TestScratch.newFolder(named: "probe")
         return try StatementPlanProbe(
             at: folder.appending(path: "probe.sqlite"),
             creating: [

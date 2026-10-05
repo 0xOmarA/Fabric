@@ -6,6 +6,7 @@ import FabricNet
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestScratch
 import Foundation
 import Synchronization
 
@@ -189,8 +190,7 @@ final class LogoutScenario: Sendable {
     private static func make(
         instance: TuwunelInstance, proxy: FaultProxy, network: AsyncStream<NetworkObservation>.Continuation
     ) async throws -> LogoutScenario {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-w53-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try TestScratch.newFolder(named: "logout")
         let paths = FabricPaths(root: folder)
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let keychain = MemoryKeychain()

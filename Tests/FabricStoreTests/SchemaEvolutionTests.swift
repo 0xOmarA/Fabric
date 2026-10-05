@@ -1,9 +1,12 @@
 import FabricCore
 import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Schema modules under ownership and across builds (backbone 3.8; DC 2.6; attacks R1-IC-09, C7, C12).
+@Suite(.scratchDirectory)
 struct SchemaEvolutionTests {
     /// The successor of the largest representable schema version is a typed refusal, never a trap, while an
     /// ordinary version steps to the next number.
@@ -26,7 +29,7 @@ struct SchemaEvolutionTests {
     /// keeps its bytes.
     @Test func olderWriterRefusesAdditiveDatabase() async throws {
         // Arrange
-        let root = try TemporaryFolder.make()
+        let root = try TestScratch.newFolder(named: "store")
         let url = root.appending(path: "registry.sqlite")
         try await Self.seedRegistry(url)
         let before = try FileBytes.databaseDigests(url)
@@ -51,7 +54,7 @@ struct SchemaEvolutionTests {
     /// writable by an older build, and the newer build reads both builds' rows (backbone 3.8).
     @Test func olderBuildKeepsWritingAnAdditiveDatabaseWhoseFloorIsNotRaised() async throws {
         // Arrange
-        let root = try TemporaryFolder.make()
+        let root = try TestScratch.newFolder(named: "store")
         let url = root.appending(path: "agent.sqlite")
         let newer = try await SharedDatabase.open(
             url, kind: .agentStatus, modules: try SchemaModuleSet([NoteModuleAddedColumn.self]), profile: .agent,
@@ -75,7 +78,7 @@ struct SchemaEvolutionTests {
     /// build with nothing written.
     @Test func storeOfANewerSchemaIsRefusedAndLeftByteIdentical() async throws {
         // Arrange
-        let root = try TemporaryFolder.make()
+        let root = try TestScratch.newFolder(named: "store")
         let newer = try StoreFixture(rootURL: root, modules: [ProbeModuleV2.self])
         let before = try FileBytes.databaseDigests(newer.store.paths.store)
         let older = try StoreFixture(rootURL: root, creation: .useExisting, modules: [ProbeModule.self])
@@ -94,7 +97,7 @@ struct SchemaEvolutionTests {
     /// `upToDate`, and the column the step added can be queried (backbone 3.8).
     @Test func ownerRunsEachPendingStepOnceAndAgainChangesNothing() async throws {
         // Arrange
-        let root = try TemporaryFolder.make()
+        let root = try TestScratch.newFolder(named: "store")
         _ = try StoreFixture(rootURL: root, modules: [ProbeModule.self])
         let upgraded = try StoreFixture(rootURL: root, creation: .useExisting, modules: [ProbeModuleV2.self])
         let writer = try await upgraded.writer()
@@ -116,7 +119,7 @@ struct SchemaEvolutionTests {
     /// take writes.
     @Test func ownerCreatesAModuleTheStoreDoesNotHaveYet() async throws {
         // Arrange
-        let root = try TemporaryFolder.make()
+        let root = try TestScratch.newFolder(named: "store")
         _ = try StoreFixture(rootURL: root, modules: [])
         let extended = try StoreFixture(rootURL: root, creation: .useExisting, modules: [ProbeModule.self])
         let writer = try await extended.writer()

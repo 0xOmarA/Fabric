@@ -4,6 +4,8 @@ import FabricJSON
 import FabricNet
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -11,6 +13,7 @@ import Testing
 /// R3-PERFORMANCE-01): the real coordinator talks to tuwunel through the fault proxy, which withholds,
 /// black-holes and throttles answers; the test plays the sync engine, reissuing at once whenever the
 /// coordinator reports `networkChanged`.
+@Suite(.scratchDirectory)
 struct EpochIntegrationTests {
     /// A long poll stuck on a stale connection (black-holed, never reset) is cancelled by a wake and its
     /// reissue reaches the server within one second.
@@ -162,7 +165,7 @@ struct EpochIntegrationTests {
             let uri = try await fixture.upload(media)
             try await fixture.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v1/media/download/"), .throttle(bytesPerSecond: 100_000), times: 1)
             try await fixture.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/capabilities$"), .blackHole)
-            let destination = FileManager.default.temporaryDirectory.appending(path: "fabric-vpn-\(UUID().uuidString).bin")
+            let destination = try TestScratch.newFolder(named: "vpn").appending(path: "download.bin", directoryHint: .notDirectory)
             try await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
 
             let syncOptions = fixture.options()

@@ -1,6 +1,8 @@
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratch
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
@@ -9,7 +11,7 @@ import Testing
 ///
 /// Each kill is a real `SIGKILL` of a second OS process at a crash point inside a fenced transaction, so the
 /// rollback is SQLite's own recovery of an interrupted write, not a simulated throw.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct MigrationResumeTests {
     /// A newer build is killed inside its second schema step of three: the first step stays committed, the
     /// second leaves nothing behind, and the next owner runs exactly the two remaining steps; a third run finds
@@ -17,7 +19,7 @@ struct MigrationResumeTests {
     @Test(.enabled(if: SyncChildScenario.current == nil))
     func killMidMigrationResumes() async throws {
         // Arrange
-        let root = try TemporaryFolder.make()
+        let root = try TestScratch.newFolder(named: "sync")
         let older = try SchemaFixture(rootURL: root, modules: try MigrationScenarioModules.ledgerV1())
         let olderWriter = try await older.writer()
         for amount in [Int64(5), 7, 11] {
@@ -97,7 +99,7 @@ struct MigrationResumeTests {
 
     /// A store of DC's modules and the digest module at version 1, with 12,000 events in 40 rooms.
     private static func seededDigestStore() async throws -> SchemaFixture {
-        let fixture = try SchemaFixture(rootURL: try TemporaryFolder.make(), modules: try MigrationScenarioModules.digestV1())
+        let fixture = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "sync"), modules: try MigrationScenarioModules.digestV1())
         let writer = try await fixture.writer()
         try await EventSeeder.seed(writer, count: 12_000, rooms: 40)
         await writer.release()

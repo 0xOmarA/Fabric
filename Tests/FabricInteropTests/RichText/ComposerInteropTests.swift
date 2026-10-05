@@ -3,6 +3,8 @@ import FabricJSON
 import FabricProtocol
 import FabricRichText
 import FabricTestHarness
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -13,7 +15,7 @@ import Testing
 /// is sent to tuwunel with the sender's token over raw HTTP (Fabric's send pipeline is a later package), and
 /// a nio user in the room reads the events back from tuwunel. nio's own event parser supplies `body`, and the
 /// spec's `m.room.message$m.text` schema (Python `jsonschema`) checks every event as received.
-struct ComposerInteropTests {
+@Suite(.scratchDirectory) struct ComposerInteropTests {
     /// The C98 corpus and a few formatted drafts, sent by Fabric and read by nio: nio receives exactly the
     /// visible text as `body`, plain drafts carry no `format`, formatted drafts carry `matrix.to` links for
     /// pills and the pill's user in `m.mentions`, and every event validates against the spec schema.
@@ -119,8 +121,7 @@ enum ComposerTraffic {
     /// The schema errors of each event against `m.room.message$m.text.yaml`, empty when it validates.
     static func schemaVerdicts(_ events: [JSONValue]) throws -> [[String]] {
         let environment = HarnessEnvironment.current
-        let input = FileManager.default.temporaryDirectory.appending(path: "composer-events-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: input) }
+        let input = try TestScratch.newFolder(named: "composer-events").appending(path: "events.json")
         try Data(JSONValue.array(events).encoded()).write(to: input)
         let process = Process()
         process.executableURL = environment.python

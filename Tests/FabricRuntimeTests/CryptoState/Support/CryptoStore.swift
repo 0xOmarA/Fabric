@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricSQLite
 import FabricStore
 import FabricSync
+import FabricTestScratch
 import Foundation
 
 /// A temporary account store holding every module `AccountRuntime` registers so far (DC's, FabricAccount's
@@ -35,7 +36,7 @@ struct CryptoStore {
 
     /// A fresh store.
     static func fresh() throws -> CryptoStore {
-        try CryptoStore(rootURL: TemporaryFolder.make())
+        try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"))
     }
 
     /// A fresh store with its identity binding written at watermark 0, as login leaves it.
@@ -149,16 +150,6 @@ enum RawBinding: StoreStatement {
     /// Inserts the row.
     static func insert(in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(RawBinding.insert, NoBindings(), effect: .bookkeeping)
-    }
-}
-
-/// Temporary folders for tests.
-enum TemporaryFolder {
-    /// A new, empty folder.
-    static func make() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-crypto-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
     }
 }
 

@@ -1,9 +1,11 @@
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// Thread assignment, thread summaries and the per-thread order (DC 8.5, C89).
+@Suite(.scratchDirectory)
 struct ThreadTests {
     /// A reaction, an edit and a reaction to that edit of a thread reply all belong to the reply's thread,
     /// while the root stays in the main timeline (relations mode 6).

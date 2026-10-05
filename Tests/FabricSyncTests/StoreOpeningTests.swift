@@ -2,11 +2,14 @@ import FabricCore
 import FabricSQLite
 import FabricStore
 import FabricSync
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// DC 2.7 step 1: what opening an account store's readers finds, and that a store this build may not write
 /// stays untouched (C24, backbone 3.8).
+@Suite(.scratchDirectory)
 struct StoreOpeningTests {
     /// A store whose `sync` module a newer build moved to version 2 opens read-only: its rows are readable,
     /// ownership is refused with `schemaTooNew(2)` before anything is written, and the file's SHA-256 is the
@@ -55,7 +58,7 @@ struct StoreOpeningTests {
     /// readers already serve it; a current store reports `current`.
     @Test func olderStoreIsReadableAndReportsItsPendingSchemaWork() throws {
         // Arrange
-        let older = try SchemaFixture(rootURL: try TemporaryFolder.make(), modules: try MigrationScenarioModules.ledgerV1())
+        let older = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "sync"), modules: try MigrationScenarioModules.ledgerV1())
         let current = try SchemaFixture.fresh()
 
         // Act
@@ -75,7 +78,7 @@ struct StoreOpeningTests {
     @Test func missingStoreAndLockedKeyAreTypedOutcomes() throws {
         // Arrange
         let empty = try SchemaFixture(
-            rootURL: try TemporaryFolder.make(), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
+            rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         let locked = try SchemaFixture.fresh()
 
         // Act
@@ -119,7 +122,7 @@ struct StoreOpeningTests {
     @Test func storeWithoutAnIdentityRowIsReadableWithIdentityNotWritten() throws {
         // Arrange
         let unbound = try SchemaFixture.fresh()
-        let older = try SchemaFixture(rootURL: try TemporaryFolder.make(), modules: try MigrationScenarioModules.ledgerV1())
+        let older = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "sync"), modules: try MigrationScenarioModules.ledgerV1())
 
         // Act
         let unboundOutcome = try StoreOpening.openReaders(

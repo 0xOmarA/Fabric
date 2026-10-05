@@ -5,6 +5,7 @@ import FabricStore
 import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratch
 import Foundation
 
 /// `SpaceHierarchyCache` wired to the real coordinator of a `NetFixture` (URLSession through the fault proxy to
@@ -131,10 +132,9 @@ private struct HierarchyStore {
     /// The readers.
     let readers: ReaderPool
 
-    /// Creates the store in a temporary folder and acquires it as the app.
+    /// Creates the store in a folder of the test's scratch scope and acquires it as the app.
     static func make() async throws -> HierarchyStore {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-hierarchy-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try TestScratch.newFolder(named: "hierarchy")
         let store = StoreLocation(root: FabricPaths(root: folder), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let modules = try AccountSchema.dataCoreModuleSet()
         _ = try AccountStoreFile.create(store, modules: modules, creator: .app)

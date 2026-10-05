@@ -54,7 +54,7 @@ struct ScratchBundle {
 
     /// Assembles a fresh bundle in this run's folder and clears earlier records.
     static func assemble(_ identity: ScratchIdentity = .standard) throws(PlatformCheckError) -> ScratchBundle {
-        let folder = Repository.runDirectory.appending(path: "platform", directoryHint: .isDirectory)
+        let folder = try Repository.runDirectory.appending(path: "platform", directoryHint: .isDirectory)
         let bundle = ScratchBundle(
             identity: identity,
             app: folder.appending(path: "\(identity.bundleName).app", directoryHint: .isDirectory),
@@ -338,7 +338,7 @@ struct ScratchIdentity: Equatable {
         let root: [String: Any] = Dictionary(uniqueKeysWithValues: shared).merging(["Bundles": ["platform": platform]]) {
             current, _ in current
         }
-        let url = try Repository.scratchDirectory().appending(path: "Identity.plist")
+        let url = try Repository.scratchFolder(named: "identity-plist").appending(path: "Identity.plist")
         do {
             try PropertyListSerialization.data(fromPropertyList: root, format: .xml, options: 0).write(to: url)
         } catch {

@@ -1,11 +1,12 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// Freezing just in time and edits around frozen bytes (backbone 4.4; DC 12.7; attack R2-INTEGRITY-09; BB-A31
 /// engine part, unit variant with the fake server; the integration test BB-A31 is W7.1's).
-struct FreezeAndEditTests {
+@Suite(.scratchDirectory) struct FreezeAndEditTests {
     /// A `.freezesRequest` step waits while its request cannot go out: offline, the head's freeze has not run
     /// (no bytes frozen, the item stays editable) and the item behind it has not even composed; once the path is
     /// satisfied both freeze and go out in lane order.

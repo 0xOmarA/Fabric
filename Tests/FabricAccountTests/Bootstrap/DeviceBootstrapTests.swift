@@ -2,6 +2,8 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Synchronization
@@ -9,6 +11,7 @@ import Testing
 
 /// The device bootstrap checklist (EI 1.12): what an evaluation does with each item's stored state, its
 /// driver's condition and the intent it recorded.
+@Suite(.scratchDirectory)
 struct DeviceBootstrapTests {
     /// A fresh checklist starts the driven item's work and records its intent; a second evaluation keeps the same
     /// live intent instead of starting another; once the condition holds the item is done and stays done; items
@@ -105,7 +108,7 @@ struct BootstrapFixture {
 
     /// A fresh store, acquired.
     static func make() async throws -> BootstrapFixture {
-        let paths = FabricPaths(root: try TemporaryFolder.make())
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = StoreLocation(root: paths, account: account)
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, AccountModule.self])

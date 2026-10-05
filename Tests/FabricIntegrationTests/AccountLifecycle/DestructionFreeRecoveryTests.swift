@@ -7,12 +7,14 @@ import FabricNet
 import FabricSQLite
 import FabricStore
 import FabricTestHarness
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Recovery never destroys (EI 1.7, 1.11, E5; C30, C59): definitive authentication answers retire the store in
 /// the registry and nothing else, and storage faults change nothing at all. L1: tuwunel produces the
 /// authentication answers.
+@Suite(.scratchDirectory)
 struct DestructionFreeRecoveryTests {
     /// For each fault, what the processes do afterwards (another request, the custody check, the retirement of the
     /// verdict, a journal pass, an ownership attempt) leaves the store's files and the sealing-key item exactly as

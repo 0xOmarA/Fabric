@@ -3,9 +3,11 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// The own-membership machine, its epochs, seals and coverage resets (DC 6.7, 9.1, 9.2; D24).
+@Suite(.scratchDirectory)
 struct OwnMembershipTests {
     /// A join whose state block carries `m.room.create` is a complete snapshot: full state, a complete member
     /// list and no refresh, so a large join is downloaded once (D24, attack R2-PERFORMANCE-01).

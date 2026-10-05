@@ -5,6 +5,8 @@ import FabricMedia
 import FabricNet
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -18,6 +20,7 @@ import Testing
 /// the same ciphertext from FixtureHTTP at the authenticated download path: a weaker oracle for that half
 /// (an HTTP server, not a Matrix server; ES 4.2), still independent of Fabric. Every copy is deleted as soon
 /// as the next stage holds the bytes, so the disk peak is about 8 GB.
+@Suite(.scratchDirectory)
 struct MediaTransferLongTests {
     /// The size of the transferred file.
     static let transferBytes = 4_000_000_000
@@ -33,9 +36,7 @@ struct MediaTransferLongTests {
     func encryptedFourGigabyteFileRoundTripsWithinFootprintLong() async throws {
         let instance = try await TuwunelInstance.start(
             InstanceVariant(suite: "media-4g", media: .uploadLimit(bytes: Self.transferBytes + (64 << 20))))
-        let scratch = FileManager.default.temporaryDirectory.appending(path: "fabric-4g-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        let scratch = try TestScratch.newFolder(named: "4g")
         let site = scratch.appending(path: "site", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
         let server = try await FixtureHTTP.serve(site)
@@ -214,7 +215,7 @@ struct FootprintSampler: Sendable {
 
     /// The current physical footprint of this process in bytes.
     func physicalFootprint() throws -> UInt64 {
-        let report = FileManager.default.temporaryDirectory.appending(path: "fabric-footprint-\(UUID().uuidString).json")
+        let report = try TestScratch.folder().appending(path: "footprint-\(UUID().uuidString).json", directoryHint: .notDirectory)
         defer { try? FileManager.default.removeItem(at: report) }
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/footprint")

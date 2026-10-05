@@ -2,13 +2,14 @@ import FabricCore
 import FabricRichText
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// The wall-clock budget of R1-P6 (DC 6.9, 17): a repair of a 20,000-member room is many transactions of under
 /// 50 ms, never one. Measured, not counted, so it runs in the bench suite (`scripts/test.sh bench`), alone; the
 /// store has DC's projections registered, so every chunk pays for the member index, summaries, counts and the
 /// room list as in the app. The scripted `/state` is a weaker oracle for the server; the bound is Fabric's.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct RepairBudgetTests {
     /// Every transaction of the repair stays under 50 ms; the snapshot of 20,002 keys is applied in at least ten
     /// chunks, and the room's state holds every key afterwards.

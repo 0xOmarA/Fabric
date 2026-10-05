@@ -114,7 +114,7 @@ struct DeadlineTests {
     @Test func uploadSendingBytesIsNotCutBeforeItsAnswer() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        let file = StagedFile(url: URL(filePath: "/tmp/fabric-upload-test.bin"), byteCount: 10_000_000)
+        let file = StagedFile(url: URL(filePath: "/staged/fabric-upload-test.bin"), byteCount: 10_000_000)
         let endpoint = UploadContentToMXC(serverName: try ServerName("fabric.test"), mediaId: "abc", file: file)
         let transfer = TransferID(owner: "intent-1", part: .original)
         async let upload = outcome { () throws(NetworkFailure) in

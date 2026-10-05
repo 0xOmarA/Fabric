@@ -1,3 +1,5 @@
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -5,7 +7,9 @@ import Testing
 /// bundle launched through LaunchServices, never by this shell-launched test process. Runs only under
 /// `scripts/test.sh keychain --opt-in` with the owner present; every item lives under `app.fabric.test.<run>`
 /// and is deleted at the end.
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["FABRIC_OPT_IN_SUITE"] == "keychain"))
+@Suite(
+    .serialized, .enabled(if: ProcessInfo.processInfo.environment["FABRIC_OPT_IN_SUITE"] == "keychain"),
+    .scratchDirectory)
 struct KeychainSuiteTests {
     /// An item the signed bundle created is read silently after a rebuild and re-sign with the same Apple
     /// Development identity: the read answers `present` within the background deadline, so no access dialog
@@ -60,7 +64,7 @@ enum SignedBundle {
     /// Assembles and signs the keychain-suite bundle with the owner's Apple Development identity
     /// (`scripts/bundle.sh assemble --suite keychain`) and returns its location.
     static func assemble() throws -> URL {
-        let output = try TemporaryFolder.make()
+        let output = try TestScratch.newFolder(named: "account")
         try launch(
             root.appending(path: "scripts/bundle.sh"),
             ["assemble", "--suite", "keychain", "--configuration", "debug", "--output", output.path(percentEncoded: false)])
@@ -70,7 +74,7 @@ enum SignedBundle {
     /// Launches the bundle through LaunchServices with `--self-test keychain <case> <run> <result>` and returns
     /// the result lines as a dictionary.
     static func selfTest(_ bundle: URL, case name: String, run: String) throws -> [String: String] {
-        let result = try TemporaryFolder.make().appending(path: "result.txt")
+        let result = try TestScratch.newFolder(named: "account").appending(path: "result.txt")
         try launch(
             URL(filePath: "/usr/bin/open"),
             ["-n", "-W", bundle.path(percentEncoded: false), "--args", "--self-test", "keychain", name, run,
@@ -87,7 +91,8 @@ enum SignedBundle {
 
     /// Writes a measurement into the run directory of `scripts/test.sh`.
     static func record(_ values: [String: String], as name: String) throws {
-        let folder = try ProcessInfo.processInfo.environment["FABRIC_RUN_DIR"].map { URL(filePath: $0) } ?? TemporaryFolder.make()
+        let folder = try ProcessInfo.processInfo.environment["FABRIC_RUN_DIR"].map { URL(filePath: $0) }
+            ?? TestScratch.newFolder(named: "account")
         let lines = values.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
         try lines.joined(separator: "\n").write(to: folder.appending(path: name + ".txt"), atomically: true, encoding: .utf8)
     }

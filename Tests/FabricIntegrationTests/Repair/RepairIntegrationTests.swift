@@ -5,6 +5,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestHarness
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
@@ -12,7 +13,7 @@ import Testing
 /// Quarantine, gap fill and per-room repair against tuwunel through the fault proxy (DC 6.9, 7.4, backbone
 /// 2.7), with Bob's history written by nio and Alice's second device, also nio, reading it. tuwunel is the
 /// oracle of the room's order (`/messages`), state (`/state`) and counts (`unread_notifications`).
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct RepairIntegrationTests {
     /// BB-A14: a test hook throws in one room's ingest of a batch carrying Bob's mention, sent after Alice's
     /// second device read up to the previous event. Other rooms commit; the room's live end is sealed behind a

@@ -61,7 +61,7 @@ struct MediaLocatorTests {
     @Test func uploadsCarryTheStagedFileToTheCreatedId() throws {
         // Arrange
         let locator = MediaLocator(generation: .authenticated)
-        let file = StagedFile(url: URL(filePath: "/tmp/staged-1"), byteCount: 4096, contentType: "image/png")
+        let file = StagedFile(url: URL(filePath: "/staged/staged-1"), byteCount: 4096, contentType: "image/png")
         let created = try MxcUri("mxc://example.org/created1")
 
         // Act

@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Testing
 
 /// The wave-0 platform checks of PN 0.3 (W0-1 to W0-12), PN-P1 to PN-P6, the former manual checks PN-M1 to PN-M4 and
@@ -12,5 +13,5 @@ import Testing
 /// ends with a changed setting without failing.
 @Suite(
     .serialized, .enabled(if: PlatformSuite.isOptedIn, "opt-in: scripts/test.sh platform --opt-in"),
-    .restoresSettingsAroundEachCheck)
+    .restoresSettingsAroundEachCheck, .scratchDirectory)
 struct PlatformChecks {}

@@ -1,11 +1,12 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// Application of the central retry policy, dependencies and cancellation (backbone 4.4, 4.6; DC 5.1 to 5.3;
 /// attack R1-P11).
-struct RetryTests {
+@Suite(.scratchDirectory) struct RetryTests {
     /// Path recovery resets an intent's attempts at most once per 60 s: a flap right after acquisition (which
     /// already reset them) changes nothing, a flap 60 s later resets them and retries at once, and a second flap
     /// at the same instant changes nothing, so a flapping path cannot hold backoff at its first step.

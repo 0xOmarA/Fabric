@@ -2,11 +2,13 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// The body `e2ee.sendToDevice` freezes for plaintext messages (EI 1.15): `{"messages": {user: {device:
 /// content}}}` with users in the order they first appear and each user's devices in the order given.
+@Suite(.scratchDirectory)
 struct PlaintextToDeviceTests {
     /// Messages for two users, interleaved, freeze into one entry per user in first-seen order, each holding
     /// its devices in the order given, and a repeated device keeps its place with the later content.

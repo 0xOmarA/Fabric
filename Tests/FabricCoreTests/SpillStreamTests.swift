@@ -1,11 +1,13 @@
 import FabricCore
 import FabricJSON
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The stream reader over real spill files through `FileByteSource` (backbone 2.1, 2.2; DC 6.4; attack
 /// R2-PERFORMANCE-10). Serialized, so the footprint probes of the two large tests never overlap.
-@Suite(.serialized) struct SpillStreamTests {
+@Suite(.serialized, .scratchDirectory) struct SpillStreamTests {
     /// Writes a large file in buffered appends without holding it in memory.
     private struct StreamingFileWriter: ~Copyable {
         /// The open file.
@@ -34,13 +36,6 @@ import Testing
             try handle.write(contentsOf: buffer)
             try handle.close()
         }
-    }
-
-    /// A scratch folder removed by the caller.
-    private func scratchDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appending(path: "fabric-spill-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
     }
 
     /// Writes a 50 MB body in tuwunel's order: 5,000 rooms of 10 events of about 1 KB, then the head sections.
@@ -81,8 +76,7 @@ import Testing
     /// far below the body itself (weaker oracle: the system `footprint` tool sampling this process).
     @Test func streamReaderYieldsRoomsWithinFixedMemory() throws {
         // Arrange
-        let scratch = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        let scratch = try TestScratch.newFolder(named: "spill")
         let spill = scratch.appending(path: "sync.json")
         try writeLargeRoomsBody(to: spill)
         let source = try FileByteSource(url: spill)
@@ -122,8 +116,7 @@ import Testing
     /// this process).
     @Test func stateArrayStreamsInPartsWithinFixedMemory() throws {
         // Arrange
-        let scratch = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        let scratch = try TestScratch.newFolder(named: "spill")
         let spill = scratch.appending(path: "sync.json")
         try writeLargeStateBody(to: spill, members: 40_000)
         let probe = FootprintProbe()
@@ -163,8 +156,7 @@ import Testing
     /// at the failing offset, never read as an empty or truncated body (backbone 2.1).
     @Test func missingOrShortenedSpillFileIsUnreadableNotEmpty() throws {
         // Arrange
-        let scratch = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        let scratch = try TestScratch.newFolder(named: "spill")
         let spill = scratch.appending(path: "sync.json")
         try Data(#"{"next_batch":"s1","to_device":{"events":[]}}"#.utf8).write(to: spill)
         let source = try FileByteSource(url: spill)

@@ -4,6 +4,7 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
@@ -11,7 +12,7 @@ import Testing
 /// Forwarded room keys and late keys (EI 1.16, 1.20, 1.22; C60; attack R2-PERFORMANCE-11) with vodozemac 0.10 as
 /// every other device: its `GroupSession` builds the sessions and room events, `export_at` the forwarded keys,
 /// and its Olm `Session` encrypts the to-device events (level L2).
-@Suite(.serialized) struct ForwardedKeyInteropTests {
+@Suite(.serialized, .scratchDirectory) struct ForwardedKeyInteropTests {
     /// C60 (vodozemac driver as another user): a forward from another user is ignored even though Fabric asked
     /// for that session, and a forward from this account's cross-signed device for a session nobody asked for is
     /// ignored too; only the forward that answers an outstanding request from an own cross-signed device is

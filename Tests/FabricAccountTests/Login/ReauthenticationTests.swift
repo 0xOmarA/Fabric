@@ -4,10 +4,12 @@ import FabricCore
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import Testing
 
 /// Same-device re-authentication of a soft-logged-out account and its continuity check (EI 1.11, A5). Weaker
 /// oracle: the server answers are scripted; the integration suite re-authenticates against tuwunel.
+@Suite(.scratchDirectory)
 struct ReauthenticationTests {
     /// A re-login naming the account's device whose `/keys/query` lists the same identity keys stores the new
     /// pair as the next generation and makes the account `active` again.

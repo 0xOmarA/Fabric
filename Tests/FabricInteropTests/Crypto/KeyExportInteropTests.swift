@@ -2,11 +2,13 @@ import CryptoKit
 import FabricCore
 import FabricCrypto
 import FabricJSON
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// Key export files between Fabric and matrix-nio's exporter and importer (EI 4.1 level L1).
-@Suite(.serialized) struct KeyExportInteropTests {
+@Suite(.serialized, .scratchDirectory) struct KeyExportInteropTests {
     /// 100,000 sessions each way. nio imports Fabric's streamed export (500,000 PBKDF2 rounds, wrapped and
     /// padded Base64) and holds exactly Fabric's sessions; Fabric's two-pass streaming import of nio's export
     /// (one unwrapped line, unpadded) yields exactly nio's sessions, each a valid Megolm export whose session
@@ -14,8 +16,7 @@ import Testing
     @Test func export100kSessionsImportIntoFabricAndNio() async throws {
         // Arrange
         var generator = SeededGenerator(seed: 0xE4B_0001)
-        let scratch = try EIPeer.scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        let scratch = try TestScratch.newFolder(named: "ei")
         let sessionCount = 100_000
         let senderKey = try Curve25519PrivateKey.generate(using: &generator).publicKey.base64
         let claimedKey = try Ed25519PrivateKey.generate(using: &generator).publicKey.base64

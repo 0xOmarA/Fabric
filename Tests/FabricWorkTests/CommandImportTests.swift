@@ -1,11 +1,12 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// Command submission and import (backbone 4.2, 4.3; DC 5.6; attacks R1-IC-10, R2-INTEGRITY-11,
 /// R2-NOTIFICATIONS-18).
-struct CommandImportTests {
+@Suite(.scratchDirectory) struct CommandImportTests {
     /// The origin a producer puts into a command's sealed envelope reaches the intent unchanged through the
     /// inbox and the import transaction, for every origin (R2-NOTIFICATIONS-18).
     @Test(arguments: OriginCase.allCases)

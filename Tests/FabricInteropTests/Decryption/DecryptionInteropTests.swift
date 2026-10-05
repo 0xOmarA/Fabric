@@ -4,6 +4,7 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -11,7 +12,7 @@ import Testing
 /// and session key is an independent implementation's bytes). DC's sync engine and pagination arrive in later
 /// waves, so the batch's step 5 and the other paths are driven as DC drives them: one transaction per path with
 /// the container room passed beside each event.
-@Suite(.serialized) struct DecryptionInteropTests {
+@Suite(.serialized, .scratchDirectory) struct DecryptionInteropTests {
     /// Attack R1-B15: a session committed by another transaction (here a backup fetch's delivery) between a
     /// segment's prepare snapshot and its transaction is looked up again inside the transaction, so the event
     /// decrypts in that batch instead of being recorded as undecryptable.

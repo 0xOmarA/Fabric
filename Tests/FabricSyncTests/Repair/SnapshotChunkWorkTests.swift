@@ -4,6 +4,7 @@ import FabricProtocol
 import FabricRichText
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// Law 11 for a repair's `applyState` (DC 6.9, 17; attack R1-P6): the projection pass of one snapshot chunk
@@ -11,7 +12,7 @@ import Testing
 /// steps (`WriteTransaction.projectionSteps`), not timed, so the check is exact in every build: a projection
 /// that reads the whole room (a full recompute of member names, a scan for the commit's member rows, a count
 /// of every member) visits more rows in the larger room and fails it.
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct SnapshotChunkWorkTests {
     /// The same chunk (new members, renames, a name collision and a departure) applied to rooms of 1,000 and
     /// 20,000 members runs exactly as many projection steps in both, and both rooms' summaries and member

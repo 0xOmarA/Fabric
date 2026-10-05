@@ -18,7 +18,9 @@ enum PlatformSuite {
 
     /// The folder every check's facts are written to.
     static var factsFolder: URL {
-        Repository.runDirectory.appending(path: "platform-facts", directoryHint: .isDirectory)
+        get throws(PlatformCheckError) {
+            try Repository.runDirectory.appending(path: "platform-facts", directoryHint: .isDirectory)
+        }
     }
 
     /// Restores every setting the driver journaled, from a suite's `deinit` before its teardown unregisters the job (a
@@ -120,7 +122,7 @@ final class FactRecord {
 
     /// Starts the record of `check` and writes it at once, empty and incomplete.
     init(_ check: String, mirroredTo mirror: URL? = nil) throws(PlatformCheckError) {
-        file = PlatformSuite.factsFolder.appending(path: "\(check).json")
+        file = try PlatformSuite.factsFolder.appending(path: "\(check).json")
         self.mirror = mirror
         try write()
     }

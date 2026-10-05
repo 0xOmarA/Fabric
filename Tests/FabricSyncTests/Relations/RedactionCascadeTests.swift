@@ -3,12 +3,14 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import Testing
 
 /// The primary writes of a redaction through the real event writers (DC 8.7 steps 2 and 4).
 ///
 /// The expected redacted bytes come from `RoomVersionRules.redact` on the received event, and the expected
 /// encryption values from DC 9.4's table; the store values are read back from the committed rows.
+@Suite(.scratchDirectory)
 struct RedactionCascadeTests {
     /// A target that `TimelineMerge.apply` stores in a later commit than its redaction (here as the
     /// `/context` island of a permalink) is committed in its redacted form with `redacted_by` naming the

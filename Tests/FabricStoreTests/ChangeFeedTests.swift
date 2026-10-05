@@ -1,9 +1,11 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The change feed and the cross-process watcher (backbone 2.5, 3.5; C14).
+@Suite(.scratchDirectory)
 struct ChangeFeedTests {
     /// A burst of 300 commits wakes a subscriber, and one drain returns every record in commit order and leaves nothing
     /// for the next, so a slow consumer catches up in one pass instead of once per commit (backbone 2.5).

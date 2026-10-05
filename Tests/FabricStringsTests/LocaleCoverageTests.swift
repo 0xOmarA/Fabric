@@ -1,10 +1,13 @@
 import FabricCore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 import FabricStrings
 
 /// Every shipped language formats every key (ES 1.8.13, C104, I18N-10).
+@Suite(.scratchDirectory)
 struct LocaleCoverageTests {
     /// A language under test: its code and the text of each key it translates.
     struct TestLocale: Sendable {
@@ -107,8 +110,7 @@ struct LocaleCoverageTests {
     /// text, with no rejected translation anywhere.
     @Test func everyLocaleFormatsEveryKeyWithMatchingPlaceholders() throws {
         // Arrange
-        let directory = try StringsFixtures.scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try TestScratch.newFolder(named: "strings")
         let pseudo = Self.pseudoLocale()
         let bundle = try StringsFixtures.bundle(
             in: directory, tables: [pseudo.code: StringsFixtures.stringsFileText(pseudo.table)])
