@@ -35,7 +35,7 @@ package struct RoomSummary: Projection {
     package static let stage = ProjectionStage.perRoom
     /// The inputs of DC 4.2.
     package static let inputs: Set<InputKind> = [
-        .roomState, .membership, .timeline, .decryption, .relations, .redactions, .outgoing, .accountData,
+        .roomState, .membership, .timeline, .decryption, .relations, .redactions, .outgoing, .accountData, .health,
     ]
     /// Room summaries.
     package static let output = InputKind.summary

@@ -952,7 +952,7 @@ registry.run(stages: [.crossRoom, .deferredMarks])  // ledger (PN), list order, 
 | Projection | Stage | Inputs (backbone `InputKind`) | Output kind | Writes | Formula |
 |------------|-------|-------------------------------|-------------|--------|---------|
 | `RelationsIndex` | perEvent | timeline, decryption, redactions, outgoing | relations | `event_relation`, `event_thread`, `event_effective`, `reaction_aggregate`, `thread_summary` | Section 8. |
-| `RoomSummary` | perRoom | roomState, membership, timeline, decryption, relations, redactions, outgoing, accountData | summary | `room_summary`, `member_display` | Section 10. |
+| `RoomSummary` | perRoom | roomState, membership, timeline, decryption, relations, redactions, outgoing, accountData, health | summary | `room_summary`, `member_display` | Section 10. |
 | `UnreadCounts` | perRoom | timeline, decryption, receipts, pushRules, membership, redactions, relations | unreadCounts | `room_unread` | Section 11 (needs `relations`, section 22, row 22.2). |
 | `RoomListOrder` | crossRoom | summary, unreadCounts, membership | roomListOrder | `room_list_entry` | Section 10.5. |
 | `SpaceGraph` | crossRoom | roomState, accountData, summary | spaceGraph | `space_edge`, `space_closure` | Section 9.6. |
