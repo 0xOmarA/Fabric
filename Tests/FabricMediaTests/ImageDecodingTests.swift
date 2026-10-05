@@ -2,6 +2,8 @@ import CoreGraphics
 import FabricAPI
 import FabricMedia
 import FabricProtocol
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -68,9 +70,9 @@ struct ImageDecodingTests {
     }
 
     /// A cached file that is gone fails as storage, which is retried, rather than as an unsupported format.
-    @Test func missingFileFailsAsStorageRatherThanFormat() async throws {
+    @Test(.scratchDirectory) func missingFileFailsAsStorageRatherThanFormat() async throws {
         // Arrange
-        let missing = FileManager.default.temporaryDirectory.appending(path: "fabric-missing-\(UUID().uuidString).jpg")
+        let missing = try TestScratch.newFolder(named: "missing").appending(path: "absent.jpg")
         let target = try TargetPixels(400)
 
         // Act

@@ -1,12 +1,13 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Synchronization
 import Testing
 
 /// Observation, its deadline and handles (backbone 4.3 `Verification.observation`, 4.4; DC 5.4; C50 engine
 /// part).
-struct ObservationTests {
+@Suite(.scratchDirectory) struct ObservationTests {
     /// A join whose effect never appears in the store is decided by the read-back at its deadline: until then it
     /// awaits observation; at 30 s one read-back reports the user joined, and the intent succeeds.
     @Test func observationDeadlineFallsBackToReadBack() async throws {

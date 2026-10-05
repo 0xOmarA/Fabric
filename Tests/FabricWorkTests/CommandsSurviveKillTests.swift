@@ -1,12 +1,13 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
 
 /// Commands survive the death of the process that submitted them (BB-A11 unit variant with two OS processes
 /// on one root and the fake server; the full variant with FabricHost processes, tuwunel and nio is W10.3's).
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct CommandsSurviveKillTests {
     /// The app process submits three sends while the agent process owns the account with no importer running,
     /// and is killed with SIGKILL before any import; the agent then imports them and every one is delivered

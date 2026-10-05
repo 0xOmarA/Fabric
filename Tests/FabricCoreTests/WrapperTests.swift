@@ -1,4 +1,6 @@
 import FabricCore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -83,7 +85,7 @@ struct WrapperTests {
 
     /// Part of BB-A17: runs `scripts/check-unloggable.sh` over the FabricCore wrappers against the modules of
     /// this test build, so no second SwiftPM build is started while the test runs.
-    @Test func everyCoreWrapperFailsToCompileInALogger() throws {
+    @Test(.scratchDirectory) func everyCoreWrapperFailsToCompileInALogger() throws {
         // Arrange
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let arguments = ProcessInfo.processInfo.arguments
@@ -92,9 +94,7 @@ struct WrapperTests {
             sequence(first: binary) { $0.deletingLastPathComponent() }.prefix(6).first { $0.pathExtension == "xctest" }
         }
         let modules = bundle?.deletingLastPathComponent() ?? root.appending(path: ".build/debug", directoryHint: .isDirectory)
-        let scratch = FileManager.default.temporaryDirectory.appending(path: "fabric-unloggable-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        let scratch = try TestScratch.newFolder(named: "unloggable")
         let table = scratch.appending(path: "table.txt")
         try "FabricCore AccessToken RefreshToken OAuthClientSecret SecretBytes Passphrase RecoveryKeyText UserText\n"
             .write(to: table, atomically: true, encoding: .utf8)

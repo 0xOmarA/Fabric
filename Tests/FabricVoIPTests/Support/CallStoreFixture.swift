@@ -2,6 +2,7 @@ import CryptoKit
 import FabricCore
 import FabricJSON
 import FabricStore
+import FabricTestScratch
 import FabricVoIP
 import Foundation
 import Synchronization
@@ -29,10 +30,10 @@ struct CallStoreFixture {
     /// What the probe saw, one entry per transaction that changed records.
     let probe: ChangeProbe
 
-    /// A fresh store whose call state belongs to `alice`.
+    /// A fresh store whose call state belongs to `alice`, in a folder of the test's scratch scope (the suite
+    /// carries `.scratchDirectory`).
     static func make() async throws -> CallStoreFixture {
-        let root = FileManager.default.temporaryDirectory.appending(path: "fabric-voip-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let root = try TestScratch.newFolder(named: "voip")
         let store = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, SyncModule.self, VoIPModule.self])
         _ = try AccountStoreFile.create(store, modules: modules, creator: .app)

@@ -1,10 +1,11 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// Deferred jobs: drain policies, priorities and stale chunks (backbone 4.1, 6.3, 10.3; DC 5.5).
-struct JobDrainTests {
+@Suite(.scratchDirectory) struct JobDrainTests {
     /// The more urgent job drains completely before the less urgent one starts, two marks per chunk, until no
     /// marks remain.
     @Test func jobsDrainInPriorityOrderUntilNoMarksRemain() async throws {

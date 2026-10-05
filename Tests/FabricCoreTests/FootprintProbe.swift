@@ -1,3 +1,4 @@
+import FabricTestScratch
 import Foundation
 
 /// Reads this test process's physical footprint (the figure Activity Monitor and `footprint` report) by
@@ -14,9 +15,20 @@ struct FootprintProbe {
     private let pid = ProcessInfo.processInfo.processIdentifier
 
     /// The current physical footprint in bytes.
+    ///
+    /// The tool's report lives in a scratch scope of its own, so the file is gone when the measurement ends.
     func physicalFootprint() throws(FootprintProbeError) -> UInt64 {
-        let report = FileManager.default.temporaryDirectory.appending(path: "fabric-footprint-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: report) }
+        do {
+            return try withScratchDirectory(named: "footprint") { (folder: URL) throws(FootprintProbeError) -> UInt64 in
+                try measure(reportAt: folder.appending(path: "footprint.json"))
+            }
+        } catch {
+            throw error.folded { .scratchUnavailable($0) }
+        }
+    }
+
+    /// Runs the tool on this process, writing its JSON report to `report`, and reads the footprint from it.
+    private func measure(reportAt report: URL) throws(FootprintProbeError) -> UInt64 {
         let process = Process()
         process.executableURL = tool
         process.arguments = ["--pid", String(pid), "--noCategories", "--json", report.path(percentEncoded: false)]
@@ -74,7 +86,7 @@ private struct FootprintAuxiliary: Decodable {
 }
 
 /// Why the footprint could not be measured.
-enum FootprintProbeError: Error, Equatable {
+enum FootprintProbeError: Error {
     /// `/usr/bin/footprint` could not be started.
     case launchFailed(String)
     /// The tool exited unsuccessfully or was killed.
@@ -85,4 +97,6 @@ enum FootprintProbeError: Error, Equatable {
     case processMissing(pid: Int32)
     /// The report gave a zero footprint, which no running process has.
     case implausibleFootprint
+    /// The scratch facility could not provide a folder for the report.
+    case scratchUnavailable(ScratchFailure)
 }

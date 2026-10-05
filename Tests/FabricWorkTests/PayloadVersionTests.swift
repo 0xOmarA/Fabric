@@ -1,10 +1,11 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// Intent rows written by a newer build (backbone 4.2, attack R3-INTEGRITY-10; BB-A30 intent variant, unit).
-struct PayloadVersionTests {
+@Suite(.scratchDirectory) struct PayloadVersionTests {
     /// An older owner neither runs nor writes an intent whose payload version it does not know: its attempt
     /// count, step and version stay as the newer build wrote them, the room's lane waits behind it, an intent
     /// depending on it waits, other lanes proceed, and a cancel is refused. The newer owner then sends it once,

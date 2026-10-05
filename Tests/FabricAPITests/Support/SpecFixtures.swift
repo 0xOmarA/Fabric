@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricJSON
+import FabricTestScratch
 import Foundation
 
 /// Why a fixture or a counterpart could not be used.
@@ -149,42 +150,42 @@ enum SpecFixtures {
     }
 
     /// Runs an executable to completion; output goes through files so a chatty child never blocks.
+    /// The files live in a scratch scope that is deleted when the child's output has been read.
     static func run(_ executable: URL, arguments: [String], input: Data? = nil) throws -> ProcessOutput {
-        let scratch = FileManager.default.temporaryDirectory
-            .appending(path: "fabric-api-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: scratch) }
-        let outputURL = scratch.appending(path: "stdout")
-        let errorURL = scratch.appending(path: "stderr")
-        FileManager.default.createFile(atPath: outputURL.path(percentEncoded: false), contents: nil)
-        FileManager.default.createFile(atPath: errorURL.path(percentEncoded: false), contents: nil)
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        let output = try FileHandle(forWritingTo: outputURL)
-        let error = try FileHandle(forWritingTo: errorURL)
-        process.standardOutput = output
-        process.standardError = error
-        let inputURL = scratch.appending(path: "stdin")
-        FileManager.default.createFile(atPath: inputURL.path(percentEncoded: false), contents: input ?? Data())
-        process.standardInput = try FileHandle(forReadingFrom: inputURL)
-        try process.run()
-        process.waitUntilExit()
-        try output.close()
-        try error.close()
-        return ProcessOutput(
-            status: process.terminationStatus, standardOutput: try Data(contentsOf: outputURL),
-            standardError: try String(contentsOf: errorURL, encoding: .utf8))
+        try withScratchDirectory(named: "api-run") { scratch in
+            let outputURL = scratch.appending(path: "stdout")
+            let errorURL = scratch.appending(path: "stderr")
+            FileManager.default.createFile(atPath: outputURL.path(percentEncoded: false), contents: nil)
+            FileManager.default.createFile(atPath: errorURL.path(percentEncoded: false), contents: nil)
+            let process = Process()
+            process.executableURL = executable
+            process.arguments = arguments
+            let output = try FileHandle(forWritingTo: outputURL)
+            let error = try FileHandle(forWritingTo: errorURL)
+            process.standardOutput = output
+            process.standardError = error
+            let inputURL = scratch.appending(path: "stdin")
+            FileManager.default.createFile(atPath: inputURL.path(percentEncoded: false), contents: input ?? Data())
+            process.standardInput = try FileHandle(forReadingFrom: inputURL)
+            try process.run()
+            process.waitUntilExit()
+            try output.close()
+            try error.close()
+            return ProcessOutput(
+                status: process.terminationStatus, standardOutput: try Data(contentsOf: outputURL),
+                standardError: try String(contentsOf: errorURL, encoding: .utf8))
+        }
     }
 
     /// Runs `script` with the counterpart Python and the given arguments.
     /// Standard input carries `input` as UTF-8 bytes; arguments would be normalised by the operating system.
     static func runPython(_ script: String, arguments: [String], input: Data? = nil) throws -> ProcessOutput {
-        let scratch = FileManager.default.temporaryDirectory
-            .appending(path: "fabric-api-\(UUID().uuidString).py")
-        try script.write(to: scratch, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: scratch) }
-        return try run(try python(), arguments: [scratch.path(percentEncoded: false)] + arguments, input: input)
+        let interpreter = try python()
+        return try withScratchDirectory(named: "api-python") { scratch in
+            let file = scratch.appending(path: "script.py")
+            try script.write(to: file, atomically: true, encoding: .utf8)
+            return try run(interpreter, arguments: [file.path(percentEncoded: false)] + arguments, input: input)
+        }
     }
 }
 

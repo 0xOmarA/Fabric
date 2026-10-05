@@ -1,11 +1,12 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// Where interrupted remote steps resume (backbone 4.3 `Resumption`, 4.4; attacks R1-IC-07, R2-INTEGRITY-10;
 /// C32 engine part).
-struct ResumptionTests {
+@Suite(.scratchDirectory) struct ResumptionTests {
     /// A shared-document PUT whose response was lost is never resent after a restart: the next owner rebases
     /// from `fetchLatest`, finds its patch already in the latest copy (which another device has edited since)
     /// and succeeds without a second PUT, so the other device's entry survives.

@@ -1,11 +1,12 @@
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// Lanes, the L13 registration check and the live idempotency key (backbone 4.2, 4.3; C54; attacks R1-IC-02,
 /// R3-INTEGRITY-06).
-struct LaneTests {
+@Suite(.scratchDirectory) struct LaneTests {
     /// A kind that may park on the user cannot be registered with an automatic lane (the identity gate), so
     /// nothing every outbound operation waits for can sit behind a dismissed prompt (R1-IC-02 part, lint L13).
     @Test func mayParkKindOnAutomaticLaneFailsRegistration() throws {

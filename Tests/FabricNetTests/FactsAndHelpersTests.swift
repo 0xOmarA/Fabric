@@ -83,7 +83,7 @@ struct FactsAndHelpersTests {
     /// the server decide (C91).
     @Test func uploadPreflightRefusesFilesAboveTheKnownLimit() {
         // Arrange
-        let file = StagedFile(url: URL(filePath: "/tmp/big.bin"), byteCount: 20_000_000)
+        let file = StagedFile(url: URL(filePath: "/staged/big.bin"), byteCount: 20_000_000)
 
         // Act
         let known = UploadPreflight.check(file, against: .known(MediaConfig(uploadSize: 10_000_000)))

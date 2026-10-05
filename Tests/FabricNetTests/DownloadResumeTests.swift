@@ -1,4 +1,6 @@
 import FabricAPI
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -7,7 +9,7 @@ import Testing
 /// The resume decisions of downloads (ES 1.3.8, Law 13) that need no wire: parsing `Content-Range`, choosing
 /// the validator, and what an interrupted exchange leaves for the next call. The wire behaviour is checked
 /// against the fault proxy's range serving in `DownloadResumeIntegrationTests`.
-struct DownloadResumeTests {
+@Suite(.scratchDirectory) struct DownloadResumeTests {
     /// Only one satisfied byte range parses; an unsatisfied range, another unit and inverted or overlong bounds
     /// are refused, and a body continues the file only from its exact end to the representation's end.
     @Test func contentRangeParsesOnlySatisfiedByteRanges() {
@@ -46,8 +48,7 @@ struct DownloadResumeTests {
     /// deleted, so the next call asks for the whole body.
     @Test func interruptedBodyIsKeptOnlyWhenTheAnswerOfferedRanges() throws {
         // Arrange
-        let directory = try Self.scratch()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try TestScratch.newFolder(named: "resume-unit")
         let offering = PartialDownload(destination: directory.appending(path: "a.bin"), resource: "/media/a")
         let silent = PartialDownload(destination: directory.appending(path: "b.bin"), resource: "/media/b")
         try Data(repeating: 7, count: 600).write(to: offering.file)
@@ -70,8 +71,7 @@ struct DownloadResumeTests {
     /// record; a continuation that failed before any answer keeps both.
     @Test func recordOfAnotherResourceOrRefusalIsNeverContinued() throws {
         // Arrange
-        let directory = try Self.scratch()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try TestScratch.newFolder(named: "resume-unit")
         let destination = directory.appending(path: "c.bin")
         let original = PartialDownload(destination: destination, resource: "/media/c")
         try Data(repeating: 1, count: 100).write(to: original.file)
@@ -96,12 +96,5 @@ struct DownloadResumeTests {
     /// Headers from a dictionary.
     private static func headers(_ values: [String: String]) -> ResponseHeaders {
         ResponseHeaders(fields: values.sorted { $0.key < $1.key }.map { ResponseHeaders.Field(name: $0.key, value: $0.value) })
-    }
-
-    /// A fresh folder.
-    private static func scratch() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appending(path: "fabric-resume-unit-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
     }
 }

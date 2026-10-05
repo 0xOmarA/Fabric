@@ -1,18 +1,20 @@
 import FabricAPI
 import FabricCore
 import FabricMedia
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// The disk cache with its SQLite index and the decoded-image cache (ES 1.5.3).
-struct MediaCacheTests {
+@Suite(.scratchDirectory) struct MediaCacheTests {
     /// A pool over budget evicts least recently used files down to 80% of its budget, keeps the file just
     /// committed and the file read most recently (its batched access is written before eviction), and
     /// leaves other pools alone.
     @Test func poolOverBudgetEvictsLeastRecentlyUsedToEightyPercent() async throws {
         // Arrange
-        let scratch = try Scratch()
-        let cache = DiskMediaCache(directory: scratch.url.appending(path: "media"), budgets: CacheBudgets([.thumbnails: 1_000]))
+        let scratch = try TestScratch.newFolder(named: "media")
+        let cache = DiskMediaCache(directory: scratch.appending(path: "media"), budgets: CacheBudgets([.thumbnails: 1_000]))
         let keys = try (0..<5).map { try MediaResourceKey(source: .plain(try RepositoryHarness.uri("t\($0)")), variant: .senderThumbnail) }
         let avatar = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("a")), variant: .serverThumbnail(.crop32, .still))
         try await cache.prepareDirectory()
@@ -42,8 +44,8 @@ struct MediaCacheTests {
     /// indexing, or a file deleted behind the cache's back, leaves a consistent cache.
     @Test func launchSweepRemovesOrphanFilesAndRows() async throws {
         // Arrange
-        let scratch = try Scratch()
-        let cache = DiskMediaCache(directory: scratch.url.appending(path: "media"))
+        let scratch = try TestScratch.newFolder(named: "media")
+        let cache = DiskMediaCache(directory: scratch.appending(path: "media"))
         let indexed = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("indexed")), variant: .original)
         let unindexed = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("unindexed")), variant: .original)
         let vanished = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("vanished")), variant: .original)
@@ -68,8 +70,8 @@ struct MediaCacheTests {
     /// Clearing the cache with the user's consent deletes every file and row.
     @Test func clearingWithConsentDeletesEverything() async throws {
         // Arrange
-        let scratch = try Scratch()
-        let cache = DiskMediaCache(directory: scratch.url.appending(path: "media"))
+        let scratch = try TestScratch.newFolder(named: "media")
+        let cache = DiskMediaCache(directory: scratch.appending(path: "media"))
         let key = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("c")), variant: .original)
         try await cache.prepareDirectory()
         try Data("x".utf8).write(to: cache.file(for: key.digest))
@@ -117,22 +119,5 @@ struct MediaCacheTests {
         #expect(afterWarning == cost)
         #expect(kept == .still(images[4]))
         #expect(await cache.cost(of: .content) == 0)
-    }
-}
-
-/// A scratch folder deleted when the value is released.
-final class Scratch {
-    /// The folder.
-    let url: URL
-
-    /// A fresh folder.
-    init() throws {
-        url = FileManager.default.temporaryDirectory.appending(path: "fabric-media-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-
-    /// Deletes the folder.
-    deinit {
-        try? FileManager.default.removeItem(at: url)
     }
 }

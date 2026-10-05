@@ -2,13 +2,14 @@ import FabricCore
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratchTesting
 import FabricVoIP
 import Testing
 
 /// `CallStateProjection` and `CallStateReader` over a real account store (ES 1.6.3, V2, V3, V11): records
 /// are reduced from whatever reached the store, in event order, and PN's reader sees each change once in the
 /// transaction that made it.
-@Suite struct CallStateProjectionTests {
+@Suite(.scratchDirectory) struct CallStateProjectionTests {
     /// The room every test uses.
     private let room = TestIDs.room("calls")
 

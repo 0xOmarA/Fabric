@@ -1,6 +1,7 @@
 import CryptoKit
 import FabricCore
 import FabricStore
+import FabricTestScratch
 import FabricWork
 import Foundation
 import Synchronization
@@ -34,9 +35,9 @@ struct WorkFixture {
         }
     }
 
-    /// A fixture in a fresh temporary folder.
+    /// A fixture in a fresh folder of the test's scratch scope (the suite carries `.scratchDirectory`).
     static func fresh() throws -> WorkFixture {
-        try WorkFixture(rootURL: TemporaryFolder.make())
+        try WorkFixture(rootURL: TestScratch.newFolder(named: "work"))
     }
 
     /// Acquires the store as `role` and builds its writer, publishing to `feed`.
@@ -238,15 +239,5 @@ final class FixedKeys: SealingKeyProvider {
     /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
-    }
-}
-
-/// Temporary folders for tests.
-enum TemporaryFolder {
-    /// A new, empty folder.
-    static func make() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "fabric-work-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
     }
 }
