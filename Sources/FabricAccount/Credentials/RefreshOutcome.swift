@@ -69,14 +69,6 @@ package enum InFlightFinish: Sendable, Equatable {
     case abandoned
 }
 
-/// Why a refresher could not start.
-package enum RefresherStartFailure: Error, Sendable, Equatable {
-    /// The store could not be read.
-    case store(StoreFailure)
-    /// The store holds no credentials (its creation has not finished).
-    case noCredentials
-}
-
 /// A session the server ended definitively (EI 1.10 step 5, 1.11). Neither case deletes anything.
 package enum SessionEnd: Sendable, Equatable {
     /// Re-authenticate as the same user and device; the store, the Olm account and the sync position stay.
@@ -91,4 +83,12 @@ package enum SessionEnd: Sendable, Equatable {
         case .deviceRevoked(let evidence): .retired(.deviceRevoked(evidence))
         }
     }
+}
+
+/// Why a refresher could not start.
+package enum RefresherStartFailure: Error, Sendable, Equatable {
+    /// The store could not be read.
+    case store(StoreFailure)
+    /// The store holds no credentials (its creation has not finished).
+    case noCredentials
 }

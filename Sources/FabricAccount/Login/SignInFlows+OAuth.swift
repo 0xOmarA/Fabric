@@ -130,7 +130,7 @@ extension SignInFlows {
         do throws(IdentifierError) {
             return try DeviceId(text)
         } catch {
-            throw .attempt(.unbuildableURL)
+            throw .unbuildableDeviceId(error)
         }
     }
 

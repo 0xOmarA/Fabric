@@ -102,4 +102,7 @@ package enum OAuthFailure: Error, Sendable, Equatable {
     case deviceAuthorization(NetworkFailure)
     /// The device code expired before the user approved it.
     case deviceGrantExpired
+    /// The device ID Fabric generated for the new device failed `DeviceId` validation: a local fault, never
+    /// the server's, reported apart from the authorisation request so diagnostics point at the generator.
+    case unbuildableDeviceId(IdentifierError)
 }
