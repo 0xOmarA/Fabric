@@ -71,7 +71,7 @@ struct StateSnapshotSpill: Sendable {
                 throw SpillFailure.malformed
             }
             try handle.seek(toOffset: cursor.offset)
-            var records: [[UInt8]] = []
+            var records: [SpillRecord] = []
             var used = 0
             var offset = cursor.offset
             while offset < size, records.count < limits.events, records.isEmpty || used < limits.bytes {
@@ -87,12 +87,11 @@ struct StateSnapshotSpill: Sendable {
                 guard body.count == length else {
                     throw SpillFailure.malformed
                 }
-                records.append(body)
                 used += length
                 offset += UInt64(4 + length)
+                records.append(SpillRecord(bytes: body, end: SpillCursor(offset: offset)))
             }
-            let next = SpillCursor(offset: offset)
-            return .chunk(SpillChunk(records: records, next: next, position: offset >= size ? .last : .more))
+            return .chunk(SpillChunk(records: records, fileSize: size))
         } catch let failure as SpillFailure {
             throw failure
         } catch {
@@ -129,15 +128,24 @@ struct SpillCursor: Sendable, Hashable {
     static let start = SpillCursor(offset: 0)
 }
 
-/// The bounds of one `applyState` transaction (DC 6.9: at most 2,000 state keys or 2 MiB).
+/// The bounds of one `applyState` transaction (DC 6.9: at most 2,000 state keys or 2 MiB; DC 17: under 50 ms).
+///
+/// The key and byte bounds decide what a chunk reads; the time bound stops applying a chunk early, after
+/// whole batches of `batch` events, once `time` has passed, so a slow disk, a loaded machine or a debug build
+/// never stretches one transaction past the budget (attack R1-P6). The cursor then points at the first event
+/// not applied, and the next transaction continues there.
 struct SnapshotChunkLimits: Sendable, Hashable {
     /// The most events per chunk.
     let events: Int
     /// The most event bytes per chunk, unless one event alone is larger.
     let bytes: Int
+    /// The events applied between two looks at the clock.
+    let batch: Int
+    /// The time after which a chunk applies no further batch.
+    let time: Duration
 
-    /// 2,000 keys or 2 MiB.
-    static let standard = SnapshotChunkLimits(events: 2_000, bytes: 2 * 1_024 * 1_024)
+    /// 2,000 keys or 2 MiB, batches of 100, 25 ms.
+    static let standard = SnapshotChunkLimits(events: 2_000, bytes: 2 * 1_024 * 1_024, batch: 100, time: .milliseconds(25))
 }
 
 /// What a chunk read found.
@@ -150,12 +158,23 @@ enum SpillRead: Sendable, Equatable {
 
 /// One chunk of records.
 struct SpillChunk: Sendable, Equatable {
-    /// The events' bytes, in snapshot order.
-    let records: [[UInt8]]
-    /// Where the next chunk starts.
-    let next: SpillCursor
-    /// Whether records remain after this chunk.
-    let position: SpillChunkPosition
+    /// The records, in snapshot order.
+    let records: [SpillRecord]
+    /// The size of the file, which the last record of the snapshot ends at.
+    let fileSize: UInt64
+
+    /// Whether records remain in the file after the record ending at `cursor`.
+    func position(after cursor: SpillCursor) -> SpillChunkPosition {
+        cursor.offset >= fileSize ? .last : .more
+    }
+}
+
+/// One record of a spill file.
+struct SpillRecord: Sendable, Equatable {
+    /// The event's bytes.
+    let bytes: [UInt8]
+    /// The cursor right after the record.
+    let end: SpillCursor
 }
 
 /// Whether a chunk is the snapshot's last.

@@ -63,6 +63,11 @@ package actor EventLoader {
         return result
     }
 
+    /// How many loads of `event` wait for the request in flight (diagnostics and tests).
+    package func waitingLoads(of event: EventId, in room: RoomId) -> Int {
+        flights.waiters(of: LoadKey(room: room, event: event))
+    }
+
     /// The store's answer, or a request when the store has none.
     private func resolve(_ key: LoadKey, trace: TraceID) async -> EventLoad {
         let known: KnownFetch

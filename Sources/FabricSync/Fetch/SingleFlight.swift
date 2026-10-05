@@ -47,4 +47,9 @@ struct SingleFlight<Key: Hashable & Sendable, Value: Sendable> {
     func isInFlight(_ key: Key) -> Bool {
         waiting[key] != nil
     }
+
+    /// The callers waiting for the flight of `key`.
+    func waiters(of key: Key) -> Int {
+        waiting[key]?.count ?? 0
+    }
 }

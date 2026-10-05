@@ -86,6 +86,11 @@ package actor PaginationController {
         states[PaginationKey(room: room, direction: direction)] ?? .idle
     }
 
+    /// How many demands of `room` in `direction` wait for the load in flight (diagnostics and tests).
+    package func waitingDemands(of room: RoomId, _ direction: PaginationDirection) -> Int {
+        flights.waiters(of: PaginationKey(room: room, direction: direction))
+    }
+
     /// The user's retry of a gap shown as "history unavailable here": the gap is `idle` with no attempts again
     /// (DC 7.4), and its retry instant is forgotten.
     package func resetUnavailable(_ gap: GapID) async throws(StoreFailure) {

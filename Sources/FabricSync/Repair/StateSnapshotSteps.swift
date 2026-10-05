@@ -104,24 +104,44 @@ package struct StateSnapshotSteps: Sendable {
         guard case .chunk(let chunk) = read else {
             return .missing
         }
-        let events = chunk.records.compactMap { record -> Decoded<TimelineEvent>? in
-            guard let document = try? JSONDocument.parse(record) else {
-                return nil
+        let clock = ContinuousClock()
+        let started = clock.now
+        var application = application
+        var first: CommitSeq?
+        var position: SnapshotChunkPosition = application.nextChunk
+        for start in stride(from: 0, to: chunk.records.count, by: max(limits.batch, 1)) {
+            let batch = chunk.records[start..<min(start + max(limits.batch, 1), chunk.records.count)]
+            let events = batch.compactMap { record -> Decoded<TimelineEvent>? in
+                guard let document = try? JSONDocument.parse(record.bytes) else {
+                    return nil
+                }
+                return TimelineEvent.decode(document.root, room: .container(room))
             }
-            return TimelineEvent.decode(document.root, room: .container(room))
+            let outcome = try ingest.applySnapshotChunk(events, room: room, issuedAt: application.issuedAt, position: position, in: &txn)
+            position = .subsequent
+            let firstChunk: CommitSeq =
+                switch application.phase {
+                case .notStarted: outcome.commit
+                case .started(let commit, _): commit
+                }
+            first = firstChunk
+            let end = batch.last?.end ?? application.cursor
+            application = SnapshotApplication(issuedAt: application.issuedAt, phase: .started(firstChunk: firstChunk, offset: end.offset))
+            if started.duration(to: clock.now) >= limits.time {
+                break
+            }
         }
-        let outcome = try ingest.applySnapshotChunk(
-            events, room: room, issuedAt: application.issuedAt, position: application.nextChunk, in: &txn)
-        let first: CommitSeq =
-            switch application.phase {
-            case .notStarted: outcome.commit
-            case .started(let commit, _): commit
-            }
-        switch chunk.position {
+        let firstChunk: CommitSeq
+        if let first {
+            firstChunk = first
+        } else {
+            firstChunk = try ingest.applySnapshotChunk([], room: room, issuedAt: application.issuedAt, position: position, in: &txn).commit
+        }
+        switch chunk.position(after: application.cursor) {
         case .more:
-            return .applied(SnapshotApplication(issuedAt: application.issuedAt, phase: .started(firstChunk: first, offset: chunk.next.offset)))
+            return .applied(application)
         case .last:
-            return .finished(try ingest.finishSnapshot(room: room, firstChunkCommit: first, issuedAt: application.issuedAt, in: &txn))
+            return .finished(try ingest.finishSnapshot(room: room, firstChunkCommit: firstChunk, issuedAt: application.issuedAt, in: &txn))
         }
     }
 
