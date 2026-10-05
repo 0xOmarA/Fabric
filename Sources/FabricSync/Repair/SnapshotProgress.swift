@@ -80,6 +80,33 @@ package struct SnapshotApplication: Sendable, Hashable, JSONCodable {
         case .started: .subsequent
         }
     }
+
+    /// The application after a batch that ended at `end` was written in a transaction whose commit is `commit`: that
+    /// commit is the first chunk's when no chunk had committed before.
+    func applied(through end: SpillCursor, committing commit: CommitSeq) -> StartedApplication {
+        let firstChunk: CommitSeq =
+            switch phase {
+            case .notStarted: commit
+            case .started(let first, _): first
+            }
+        return StartedApplication(issuedAt: issuedAt, firstChunk: firstChunk, cursor: end)
+    }
+}
+
+/// A snapshot application with at least one batch written, so its first chunk's commit is known (the finish deletes
+/// keys written before it).
+struct StartedApplication: Sendable, Hashable {
+    /// The commit at which `GET /state` was issued.
+    let issuedAt: CommitSeq
+    /// The commit of the snapshot's first chunk.
+    let firstChunk: CommitSeq
+    /// The start of the next record to apply.
+    let cursor: SpillCursor
+
+    /// The persisted form.
+    var application: SnapshotApplication {
+        SnapshotApplication(issuedAt: issuedAt, phase: .started(firstChunk: firstChunk, offset: cursor.offset))
+    }
 }
 
 /// Whether a snapshot's first chunk has committed.

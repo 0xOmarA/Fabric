@@ -67,8 +67,8 @@ package struct RoomAnomalies: Sendable {
         }
     }
 
-    /// Consecutive unsuccessful repairs after which automatic repair stops: `report` queues no repair for the
-    /// same anomaly, and a repair's `verify` ends instead of repairing the room once more.
+    /// Consecutive repairs that ended with the same anomaly after which automatic repair stops: `report` queues no
+    /// repair for that anomaly, and a repair's `verify` ends the intent instead of running its second pass.
     static let repairsBeforeStopping: Int64 = 2
 }
 
@@ -76,8 +76,10 @@ package struct RoomAnomalies: Sendable {
 package enum AnomalyOutcome: Sendable, Equatable {
     /// The room is degraded and this repair is queued (new, or the live one holding the room's key).
     case repairQueued(IntentID)
-    /// A repair is running; its `verify` judges the room again and repairs it once more when it is still
-    /// degraded after a first unsuccessful repair.
+    /// A repair is running; its `verify` judges the room again (`RepairRoomKind`): when an anomaly remains after the
+    /// intent's first pass and the count of consecutive repairs that ended with that anomaly, this one included, is
+    /// still below `RoomAnomalies.repairsBeforeStopping`, a second pass from `capture` follows, which replays a
+    /// quarantine reported while the repair ran; the second pass ends the intent whatever it finds.
     case repairRunning
     /// Two consecutive repairs ended with this anomaly: the room stays degraded and waits for the user.
     case automaticRepairStopped

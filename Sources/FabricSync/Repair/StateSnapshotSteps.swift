@@ -8,14 +8,15 @@ internal import FabricWork
 /// The `fetchState` and `applyState` steps that `sync.repairRoom` and `sync.refreshRoomState` share (DC 6.9,
 /// 9.1).
 ///
-/// `fetchState` is one idempotent read, `GET /rooms/{roomId}/state`, issued at a known commit (the stream-wins
-/// rule keeps keys the stream wrote after it), whose events are written to the intent's spill file. Each
-/// `applyState` is one transaction: it checks the room's `room_epoch` (stale work restarts at `capture`), reads
-/// the next chunk of at most 2,000 events or 2 MiB from the spill file, and upserts it through the state
-/// writer's snapshot path; the last chunk also deletes the non-member keys the snapshot did not write and sets
-/// both coverages complete. A missing spill file (always after an ownership change, whose acquisition empties
-/// `staging/spill/`) is `missing`: the caller fetches the snapshot again, so nothing reads a file another
-/// process wrote. A 20,000-member room is ten transactions, never one (attack R1-P6).
+/// `fetchState` is one idempotent read, `GET /rooms/{roomId}/state`, issued at a known commit (the stream-wins rule
+/// keeps keys the stream wrote after it), whose events are written to the intent's spill file. Each `applyState` is one
+/// transaction: it checks the room's `room_epoch` (stale work restarts at `capture`), then reads the next records from
+/// the spill file in small batches and upserts each batch through the state writer's snapshot path, until the chunk
+/// holds 2,000 events or 2 MiB or its time bound has passed (`SnapshotChunkLimits`); the last chunk also deletes the
+/// non-member keys the snapshot did not write and sets both coverages complete. A missing spill file (always after an
+/// ownership change, whose acquisition empties `staging/spill/`) is `missing`: the caller fetches the snapshot again,
+/// so nothing reads a file another process wrote. A 20,000-member room is at least ten transactions, never one (attack
+/// R1-P6).
 ///
 /// ```swift
 /// let steps = StateSnapshotSteps(sender: coordinator, account: key, readers: readers, paths: store.paths, ingest: ingest)
@@ -85,63 +86,75 @@ package struct StateSnapshotSteps: Sendable {
     }
 
     /// `applyState`: applies the next chunk of the spilled snapshot, finishing the snapshot with its last chunk.
+    ///
+    /// The chunk is read and written one small batch at a time until a bound of `limits` is reached, the first batch
+    /// always, so every transaction makes progress. A spill file that turns out malformed after some batches were
+    /// written ends the chunk there; the next transaction then finds it at its first batch and reports `missing`
+    /// without writing anything.
     func applyChunk(
         _ room: RoomId, intent: IntentID, capture: SnapshotCapture, application: SnapshotApplication, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> SnapshotChunkResult {
+        let deadline = ContinuousClock.now.advanced(by: limits.time)
         guard try Self.isCurrent(room, capture: capture, in: txn) else {
             return .stale
         }
-        let read: SpillRead
+        let reader: SpillReader
+        let first: [SpillRecord]
         do {
-            read = try StateSnapshotSpill(paths: paths, intent: intent).chunk(from: application.cursor, limits: limits)
+            switch try StateSnapshotSpill(paths: paths, intent: intent).open(from: application.cursor, limits: limits) {
+            case .missing: return .missing
+            case .opened(let opened): reader = opened
+            }
+            first = try reader.nextBatch()
         } catch {
-            switch error {
-            case .malformed: return .missing
-            case .diskFull: throw .diskFull
-            case .io(let code): throw .io(code: Int32(truncatingIfNeeded: code))
-            }
+            return try Self.unreadable(error)
         }
-        guard case .chunk(let chunk) = read else {
-            return .missing
-        }
-        let clock = ContinuousClock()
-        let started = clock.now
-        var application = application
-        var first: CommitSeq?
-        var position: SnapshotChunkPosition = application.nextChunk
-        for start in stride(from: 0, to: chunk.records.count, by: max(limits.batch, 1)) {
-            let batch = chunk.records[start..<min(start + max(limits.batch, 1), chunk.records.count)]
-            let events = batch.compactMap { record -> Decoded<TimelineEvent>? in
-                guard let document = try? JSONDocument.parse(record.bytes) else {
-                    return nil
+        var applied = try apply(first, to: application, room: room, in: &txn)
+        while ContinuousClock.now < deadline {
+            let batch: [SpillRecord]
+            do {
+                batch = try reader.nextBatch()
+            } catch {
+                switch error {
+                case .malformed: return .applied(applied.application)
+                case .diskFull, .io: return try Self.unreadable(error)
                 }
-                return TimelineEvent.decode(document.root, room: .container(room))
             }
-            let outcome = try ingest.applySnapshotChunk(events, room: room, issuedAt: application.issuedAt, position: position, in: &txn)
-            position = .subsequent
-            let firstChunk: CommitSeq =
-                switch application.phase {
-                case .notStarted: outcome.commit
-                case .started(let commit, _): commit
-                }
-            first = firstChunk
-            let end = batch.last?.end ?? application.cursor
-            application = SnapshotApplication(issuedAt: application.issuedAt, phase: .started(firstChunk: firstChunk, offset: end.offset))
-            if started.duration(to: clock.now) >= limits.time {
+            guard !batch.isEmpty else {
                 break
             }
+            applied = try apply(batch, to: applied.application, room: room, in: &txn)
         }
-        let firstChunk: CommitSeq
-        if let first {
-            firstChunk = first
-        } else {
-            firstChunk = try ingest.applySnapshotChunk([], room: room, issuedAt: application.issuedAt, position: position, in: &txn).commit
-        }
-        switch chunk.position(after: application.cursor) {
+        switch reader.position {
         case .more:
-            return .applied(application)
+            return .applied(applied.application)
         case .last:
-            return .finished(try ingest.finishSnapshot(room: room, firstChunkCommit: firstChunk, issuedAt: application.issuedAt, in: &txn))
+            return .finished(try ingest.finishSnapshot(room: room, firstChunkCommit: applied.firstChunk, issuedAt: applied.issuedAt, in: &txn))
+        }
+    }
+
+    /// Writes one batch of records through the state writer's snapshot path; a record that is not an event is skipped
+    /// (it has no key to write).
+    private func apply(_ records: [SpillRecord], to application: SnapshotApplication, room: RoomId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StartedApplication
+    {
+        let events = records.compactMap { record -> Decoded<TimelineEvent>? in
+            guard let document = try? JSONDocument.parse(record.bytes) else {
+                return nil
+            }
+            return TimelineEvent.decode(document.root, room: .container(room))
+        }
+        let outcome = try ingest.applySnapshotChunk(events, room: room, issuedAt: application.issuedAt, position: application.nextChunk, in: &txn)
+        return application.applied(through: records.last?.end ?? application.cursor, committing: outcome.commit)
+    }
+
+    /// What a spill failure means: a malformed file is `missing` (the snapshot is fetched again), and a full disk or
+    /// another file-system fault fails the transaction, rolling back its writes, for the engine's retry.
+    private static func unreadable(_ failure: SpillFailure) throws(StoreFailure) -> SnapshotChunkResult {
+        switch failure {
+        case .malformed: return .missing
+        case .diskFull: throw .diskFull
+        case .io(let code): throw .io(code: Int32(truncatingIfNeeded: code))
         }
     }
 
