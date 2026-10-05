@@ -126,7 +126,7 @@ extension CryptoIngest {
             case .merged(.rejected), .refused: summary.discarded += 1
             }
         case "m.room_key.withheld":
-            summary.count(try WithheldNotices.apply(payload.content, in: &txn))
+            summary.count(try WithheldNotices.apply(payload.content, from: sender, in: &txn))
         case RepairChannelKind.dummyType:
             break
         default:
@@ -182,7 +182,7 @@ extension CryptoIngest {
                 summary.discarded += 1
                 return
             }
-            summary.count(try WithheldNotices.apply(content, in: &txn))
+            summary.count(try WithheldNotices.apply(content, from: event.sender, in: &txn))
         case "m.room_key", "m.forwarded_room_key", "m.secret.send", "m.room_key_bundle", RepairChannelKind.dummyType:
             Log.crypto.notice("to-device \(event.type.rawValue, privacy: .public) arrived unencrypted; ignored")
             summary.discarded += 1

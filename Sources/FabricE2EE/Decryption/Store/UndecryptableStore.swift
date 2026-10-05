@@ -52,9 +52,9 @@ package enum UndecryptableStore {
     /// The events of `session` still waiting for its key (any reason that waits), for re-classification by a
     /// withheld notice.
     static func awaitingKey<Source: CryptoStateSource & ~Copyable>(
-        for session: FabricCore.MegolmSessionId, in source: borrowing Source
+        for session: FabricCore.MegolmSessionId, sentBy sender: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> [WaitingEvent] {
-        try source.query(AwaitingKeyQuery.bySession, session.rawValue)
+        try source.query(AwaitingKeyQuery.bySessionAndSender, Parameters(session.rawValue, sender))
     }
 
     /// Replaces the reason of `event`, keeping its session, priority and first commit (a withheld notice
@@ -243,13 +243,13 @@ private enum WaitingQuery: StoreQuery {
     var module: SchemaModuleID { .e2ee }
 }
 
-/// The events of one session waiting for its key.
+/// The events of one session from one sender waiting for its key.
 private enum AwaitingKeyQuery: StoreQuery {
-    /// By session.
-    case bySession
+    /// By session and sender.
+    case bySessionAndSender
 
-    /// The session.
-    typealias Bindings = String
+    /// The session and the sender's integer.
+    typealias Bindings = Parameters<String, UserNid>
     /// The events.
     typealias Row = WaitingEvent
 
@@ -257,7 +257,7 @@ private enum AwaitingKeyQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT event_nid, room_nid, priority, first_seq FROM undecryptable
-        WHERE session_id = ? AND reason IN (1, 2, 3, 4, 5, 6, 8, 12)
+        WHERE session_id = ?1 AND sender_nid = ?2 AND reason IN (1, 2, 3, 4, 5, 6, 8, 12)
         ORDER BY priority, first_seq, event_nid
         """
     }

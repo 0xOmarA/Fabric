@@ -97,6 +97,29 @@ struct DecryptionServiceTests {
         #expect(unit.decryption.meter.megolmDecryptions == decryptions)
     }
 
+    /// EI 1.20: an unencrypted withheld notice from another user than the events' sender is recorded but
+    /// re-classifies none of the waiting events, so nobody can relabel someone else's messages as withheld.
+    @Test func withheldNoticeFromAnotherUserLeavesWaitingEventsAlone() async throws {
+        // Arrange
+        let unit = try await DecryptionUnit.make()
+        let bob = try UserId("@bob:fabric.test")
+        let mallory = try UserId("@mallory:fabric.test")
+        let missing = try Megolm.newOutbound()
+        var session = missing
+        let waiting = try await unit.events(["$w:fabric.test"], from: bob, session: &session)
+        _ = try await unit.decrypt(waiting)
+        _ = try await unit.write { txn throws(StoreFailure) in try txn.intern(mallory) }
+        let notice = Self.withheld(
+            session: try MegolmSessionIdText.of(missing), room: unit.room, sender: try UnitCreator.of(bob), from: mallory)
+
+        // Act
+        let summary = try await Self.applyToDevice([notice], in: unit)
+
+        // Assert
+        #expect(summary.withheldNotices == 1)
+        #expect(try await unit.reason(of: waiting[0]) == .keyNotYetReceived)
+    }
+
     /// C90, C41: redacting an event deletes its plaintext and keeps its index use, so another event replaying
     /// that index is still `duplicateIndex`.
     @Test func redactionDeletesPlaintextAndKeepsTheReplayGuard() async throws {

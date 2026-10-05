@@ -59,10 +59,13 @@ struct DecryptionUnit {
         try await unit.read(body)
     }
 
-    /// Stores events encrypted by `session` with the given IDs, sender and bodies, in this room.
+    /// Stores events encrypted by `session` with the given IDs, sender and bodies, in `container` (this room
+    /// unless given), each payload naming `payloadRoom` (the container unless given).
     func events(
-        _ ids: [String], from sender: UserId, session: inout MegolmOutboundState, room payloadRoom: RoomId? = nil
+        _ ids: [String], from sender: UserId, session: inout MegolmOutboundState, room payloadRoom: RoomId? = nil,
+        in container: RoomId? = nil
     ) async throws -> [EncryptedEventRef] {
+        let room = container ?? self.room
         var built: [(EventId, EncryptedEventContent)] = []
         for id in ids {
             let payload: JSONValue = [
@@ -80,7 +83,6 @@ struct DecryptionUnit {
                     )
                 ))
         }
-        let room = self.room
         let encrypted = built
         let refs = try await write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
@@ -101,14 +103,15 @@ struct DecryptionUnit {
         return try await write { txn throws(StoreFailure) in try ingest.decryptRoomEvents(refs, room: room, prepared: .none, in: &txn) }
     }
 
-    /// Delivers Fabric's own inbound copy of `session` with `provenance`, created by `creator`.
+    /// Delivers Fabric's own inbound copy of `session` of `container` (this room unless given) with `provenance`,
+    /// created by `creator`.
     func deliver(
         _ session: MegolmOutboundState, at index: UInt32 = 0, creator: UnitCreator, provenance: SessionProvenance,
-        shared: SharedHistory = .notShared
+        shared: SharedHistory = .notShared, in container: RoomId? = nil
     ) async throws -> DeliverySummary {
         let state = try Megolm.inbound(importing: try Megolm.export(Megolm.inbound(fromOutbound: session), at: MessageIndex(index)))
         let decryption = self.decryption
-        let room = self.room
+        let room = container ?? self.room
         return try await write { txn throws(StoreFailure) in
             let sender = InboundSender(curve: creator.curve, user: try txn.intern(creator.user), claimedEd25519: creator.ed25519)
             return try decryption.deliver(

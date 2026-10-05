@@ -9,26 +9,35 @@ internal import os
 /// session's waiting events without decrypting.
 ///
 /// The notice is kept per (session, sending device), a keyed upsert so a re-delivered notice changes nothing.
-/// Events of the session still waiting for its key become `withheld(code)`; events whose held copy starts too
-/// late keep `ratchetedPastIndex`, which the classifier ranks first. A notice that names no session (`m.no_olm`
-/// about the Olm channel) changes no event.
+/// Events of the session from the notice's sender still waiting for its key become `withheld(code)`; events whose
+/// held copy starts too late keep `ratchetedPastIndex`, which the classifier ranks first. Notices usually arrive
+/// unencrypted, so a notice from another user than the events' sender re-classifies none of them: nobody can
+/// relabel someone else's waiting messages as withheld. A notice that names no session (`m.no_olm` about the Olm
+/// channel) changes no event.
 ///
 /// ```swift
-/// let outcome = try WithheldNotices.apply(content, in: &txn)
+/// let outcome = try WithheldNotices.apply(content, from: event.sender, in: &txn)
 /// ```
 enum WithheldNotices {
-    /// Records the notice in `content` and re-classifies its session's waiting events.
-    static func apply(_ content: JSONValue, in txn: inout WriteTransaction) throws(StoreFailure) -> WithheldOutcome {
+    /// Records the notice in `content`, sent by `sender`, and re-classifies the session's waiting events from
+    /// `sender`.
+    static func apply(_ content: JSONValue, from sender: UserId, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> WithheldOutcome
+    {
         guard let document = try? JSONDocument.parse(content.encoded()), let notice = try? RoomKeyWithheldContent(json: document.root),
-            let sender = try? Curve25519PublicKey(base64: notice.senderKey)
+            let senderKey = try? Curve25519PublicKey(base64: notice.senderKey)
         else {
             return .malformed
         }
         guard let session = notice.sessionId else {
             return .noSession
         }
-        try WithheldNoticeStore.record(notice.code, session: session, sender: sender, in: &txn)
-        let waiting = try UndecryptableStore.awaitingKey(for: session, in: txn)
+        try WithheldNoticeStore.record(notice.code, session: session, sender: senderKey, in: &txn)
+        let waiting: [WaitingEvent] =
+            switch try txn.lookup(sender) {
+            case .interned(let user): try UndecryptableStore.awaitingKey(for: session, sentBy: user, in: txn)
+            case .notInterned: []
+            }
         for row in waiting {
             guard case .interned(let room) = try txn.identifier(of: row.room), case .interned(let event) = try txn.identifier(of: row.event)
             else {
