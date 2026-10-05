@@ -1,3 +1,4 @@
+import FabricTestScratch
 import Foundation
 
 /// What a finished child process produced.
@@ -81,12 +82,10 @@ enum Tooling {
             standardError: try String(contentsOf: errorURL, encoding: .utf8))
     }
 
-    /// Creates an empty folder under the system temporary directory.
+    /// Creates an empty folder in the test's scratch scope (FabricTestScratch, inside the repository), deleted
+    /// with the scope: every suite of this target carries the `.scratchDirectory` trait.
     static func makeScratchDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appending(path: "fabric-tooling-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
+        try TestScratch.newFolder(named: "tooling")
     }
 
     /// Copies a fixture root into a fresh scratch folder so a tool's build products never land in the

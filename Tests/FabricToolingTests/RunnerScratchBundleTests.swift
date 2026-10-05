@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -5,6 +6,7 @@ import Testing
 /// copy earlier runs left and deletes those in run folders, refusing the run while one stays registered, and the end of
 /// a run unregisters and deletes whatever of its own a check's teardown left. Everything runs against `RunnerStandIns`,
 /// whose `lsregister` stands in for LaunchServices, so the real database is never touched.
+@Suite(.scratchDirectory)
 struct RunnerScratchBundleTests {
     /// Copies of a scratch bundle that earlier runs left registered are unregistered before anything is built, the one
     /// in a run folder is deleted, a copy elsewhere (another clone) is only unregistered, and a bundle under another

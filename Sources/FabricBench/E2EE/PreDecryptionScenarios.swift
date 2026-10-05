@@ -266,8 +266,9 @@ private struct ColdStartCounts {
 enum PreparedStore {
     /// A fresh decryption store in a new folder of `workspace`.
     static func create(in workspace: BenchWorkspace) async throws(BenchFailure) -> DecryptionBenchStore {
+        let folder = try workspace.freshFolder()
         do {
-            return try await DecryptionBenchStore.create(in: workspace.freshFolder())
+            return try await DecryptionBenchStore.create(in: folder)
         } catch {
             throw .preparation(.seeding(error))
         }

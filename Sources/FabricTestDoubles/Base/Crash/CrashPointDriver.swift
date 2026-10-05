@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricTestScratch
 package import Foundation
 
 /// Starts a child process with crash-point rules armed and reports how it ended (backbone 11, DC 20.3).
@@ -21,12 +22,27 @@ package enum CrashPointDriver {
     }
 
     /// Runs the child until it ends and classifies how.
+    ///
+    /// The child's output goes to a file in a scratch scope of its own (FabricTestScratch), deleted when the run
+    /// ends however it ends.
     package static func run(_ launch: CrashLaunch) async throws(CrashDriverError) -> CrashRunResult {
-        let output = FileManager.default.temporaryDirectory.appending(path: "fabric-crash-\(UUID().uuidString).out")
+        do {
+            return try await withScratchDirectory(named: "crash") { folder async throws(CrashDriverError) in
+                try await run(launch, outputIn: folder)
+            }
+        } catch {
+            throw error.folded { .scratchUnavailable($0) }
+        }
+    }
+
+    /// Runs the child with its standard output in a file of `folder`.
+    private static func run(_ launch: CrashLaunch, outputIn folder: URL) async throws(CrashDriverError)
+        -> CrashRunResult
+    {
+        let output = folder.appending(path: "fabric-crash-child.out")
         guard FileManager.default.createFile(atPath: output.path(percentEncoded: false), contents: nil) else {
             throw .outputUnavailable(output)
         }
-        defer { try? FileManager.default.removeItem(at: output) }
         let ending = try await spawn(launch, standardOutput: output)
         do {
             let text = try String(contentsOf: output, encoding: .utf8)
@@ -173,6 +189,8 @@ extension CrashPointRule {
 
 /// Why the driver could not run the child.
 package enum CrashDriverError: Error, Sendable, Equatable {
+    /// The scratch folder for the child's output could not be created.
+    case scratchUnavailable(ScratchFailure)
     /// The file the child's output goes to could not be created.
     case outputUnavailable(URL)
     /// The child ended but what it wrote could not be read back as UTF-8 text, so the output is lost rather

@@ -1,8 +1,10 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// `scripts/test.sh` run against a build folder of its own, so parallel verifiers and worktrees never collide on
 /// `.build`, and the test selection each suite hands to `swift test`.
+@Suite(.scratchDirectory)
 struct RunnerScratchPathTests {
     /// The option reaches the build, the bin-path query and the test run alike, and the lint script it runs first.
     @Test func runnerPassesTheScratchPathOptionToEverySwiftCallAndToLint() throws {
@@ -64,7 +66,7 @@ struct RunnerScratchPathTests {
     /// A copy after `--` would reach `swift test` only and split one run across two build folders.
     @Test func runnerRejectsAScratchPathPlacedAfterTheSeparator() throws {
         // Arrange
-        let arguments = ["unit", "--", "--scratch-path", "/tmp/elsewhere"]
+        let arguments = ["unit", "--", "--scratch-path", ".build/elsewhere"]
 
         // Act
         let result = try Tooling.run(Tooling.script("test.sh"), arguments: arguments)

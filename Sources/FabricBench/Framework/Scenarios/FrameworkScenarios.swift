@@ -82,7 +82,7 @@ package struct TimelineSeeding: BenchScenario {
 
     /// Creates and seeds one store in a folder of its own.
     private func seedOnce() async throws(BenchFailure) -> SeedingReport {
-        let folder = workspace.freshFolder()
+        let folder = try workspace.freshFolder()
         do {
             return try await SyntheticTimelineSeeder(timeline).seedFreshRoot(at: folder, account: account).report
         } catch {

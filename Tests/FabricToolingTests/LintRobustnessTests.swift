@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -24,6 +25,7 @@ struct BrokenTool: Sendable, CustomTestStringConvertible {
 
 /// `scripts/lint.sh` must never turn trouble in its own tooling into a clean result, and must not leak
 /// descriptors however many files it scans.
+@Suite(.scratchDirectory)
 struct LintRobustnessTests {
     /// Runs the lint script under a descriptor limit; the limit applies to the script and all its children.
     private func runLimited(limit: Int, root: URL, rules: String) throws -> ProcessResult {

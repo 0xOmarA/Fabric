@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -14,7 +15,7 @@ struct LintFixture: Sendable, CustomTestStringConvertible {
     var testDescription: String { "\(rule)/\(name)" }
 
     /// Every rule id of BB 1.7.
-    static let rules: [String] = (1...15).map { "L\($0)" }
+    static let rules: [String] = (1...16).map { "L\($0)" }
 
     /// Fixtures whose folder name starts with `prefix`, in a stable order.
     static func discover(prefix: String) -> [LintFixture] {
@@ -36,6 +37,7 @@ struct LintFixture: Sendable, CustomTestStringConvertible {
 }
 
 /// The fixtures of `scripts/lint.sh`: one violating and one conforming root per rule.
+@Suite(.scratchDirectory)
 struct LintFixtureTests {
     /// Every `bad*` fixture must make its own rule fail with exit 1 and a finding that carries the rule id.
     @Test(arguments: LintFixture.violating)

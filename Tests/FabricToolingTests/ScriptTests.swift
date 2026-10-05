@@ -1,7 +1,9 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// `scripts/test.sh`: preflight failures name the missing tool and nothing runs afterwards.
+@Suite(.scratchDirectory)
 struct TestRunnerScriptTests {
     /// A missing tuwunel binary stops the runner in preflight, before lint or any build starts, and names the
     /// path.
@@ -118,6 +120,7 @@ struct TestRunnerScriptTests {
 }
 
 /// `scripts/fetch-webrtc.sh`: the archive is installed only when its SHA-256 matches.
+@Suite(.scratchDirectory)
 struct FetchWebRTCScriptTests {
     /// A scratch folder holding a one-file archive that stands in for the XCFramework zip.
     private struct FakeArchive {

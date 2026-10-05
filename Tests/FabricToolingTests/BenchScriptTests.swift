@@ -1,7 +1,9 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 /// `scripts/bench.sh`: the 10% regression gate over FabricBench reports (BB 9.1 Law 22, ES 1.10).
+@Suite(.scratchDirectory)
 struct BenchScriptTests {
     /// A median 12% above the baseline fails the gate with status 1 and names the scenario as a regression,
     /// where a median 8% above passes.

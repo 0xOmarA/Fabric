@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -50,6 +51,7 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
 
 /// BB-A20: the manifest refuses layering, agent-closure and dispatch violations, and lint L15 refuses a
 /// changed dispatch file.
+@Suite(.scratchDirectory)
 struct ManifestGraphTests {
     /// Evaluates a manifest copy placed alone in a scratch package folder.
     private func evaluate(manifest: String) throws -> ProcessResult {

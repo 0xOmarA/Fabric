@@ -41,6 +41,9 @@
 #
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_MAX_SERVERS, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests).
+# Exported to every tool the run starts: TMPDIR and FABRIC_TEST_SCRATCH_ROOT, both inside .build/test-tmp/run-<pid>,
+# which is deleted when the run ends (lint, swift build, swift test and bench never write the per-user temporary
+# folder).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -106,6 +109,24 @@ case "$SUITE" in
     platform)
         [[ $OPT_IN -eq 1 ]] || fail "the platform suite is opt-in: it changes settings of this Mac and restores them; pass --opt-in" ;;
 esac
+
+# 0. Temporary files of the run stay in the repository. SwiftPM creates TemporaryDirectory.* folders in $TMPDIR on
+# every call (even a `swift test` that matches nothing), and the per-user temporary folder is never emptied, so
+# TMPDIR points into a folder of this run under .build/test-tmp, and the scratch facility of the tests
+# (FabricTestScratch, lint L16) roots its process folders there too. The folder goes when the run ends, and a run
+# folder whose runner is gone (a run that was killed) is deleted when the next run starts.
+TEST_TMP_ROOT="$REPO_ROOT/.build/test-tmp"
+RUN_TMP="$TEST_TMP_ROOT/run-$$"
+for stale in "$TEST_TMP_ROOT"/run-*; do
+    [[ -d "$stale" ]] || continue
+    owner="${stale##*/run-}"
+    if [[ "$owner" == "$$" ]] || ! { [[ "$owner" =~ ^[0-9]+$ ]] && kill -0 "$owner" 2>/dev/null; }; then
+        rm -rf "$stale"
+    fi
+done
+mkdir -p "$RUN_TMP/tmp" "$RUN_TMP/test-scratch" || fail "cannot create the run's temporary folder $RUN_TMP"
+export TMPDIR="$RUN_TMP/tmp" FABRIC_TEST_SCRATCH_ROOT="$RUN_TMP/test-scratch"
+trap 'rm -rf "$RUN_TMP"' EXIT
 
 # 1. Preflight: a missing tool fails the run with its name, never a silent skip.
 FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}"
@@ -464,12 +485,12 @@ platform_summary() {
 }
 
 # 5. Afterwards (runs on every exit): restore and quit the driver (a setting that stays changed fails the run), kill
-# what still holds this run directory, unregister and delete the platform run's scratch bundles, prune old run
-# directories.
+# what still holds this run directory or its temporary folder, unregister and delete the platform run's scratch
+# bundles, delete the run's temporary folder, prune old run directories.
 cleanup() {
     local status=$? pids pid
     driver_stop || status=1
-    pids="$(lsof -t +D "$FABRIC_RUN_DIR" 2>/dev/null | sort -u | grep -vx "$$" || true)"
+    pids="$({ lsof -t +D "$FABRIC_RUN_DIR"; lsof -t +D "$RUN_TMP"; } 2>/dev/null | sort -u | grep -vx "$$" || true)"
     for pid in $pids; do kill -TERM "$pid" 2>/dev/null || true; done
     if [[ -n "$pids" ]]; then
         sleep 2
@@ -478,6 +499,7 @@ cleanup() {
     if [[ "$SUITE" == platform ]]; then
         scratch_sweep_run || status=1
     fi
+    rm -rf "$RUN_TMP"
     if [[ "${FABRIC_KEEP_RUN_DIRS:-0}" != "1" ]]; then
         find "$RUN_ROOT" -mindepth 1 -maxdepth 1 -type d -mtime +0 ! -path "$FABRIC_RUN_DIR" -exec rm -rf {} + 2>/dev/null || true
     fi

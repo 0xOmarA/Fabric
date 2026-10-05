@@ -1,0 +1,165 @@
+package import Foundation
+
+/// Scratch folders for tests, inside the repository and deleted when their scope ends.
+///
+/// Every test process owns one folder under the scratch root (`ScratchRoot`, by default
+/// `<repository>/.build/test-scratch/`), claimed on first use and guarded by a lock the process holds until it
+/// exits (`ProcessScratchFolder`). The first use also sweeps the folders of processes that are gone
+/// (`ScratchSweep`). A normal exit deletes the process's folder; a crash or kill leaves it to the next sweep.
+///
+/// Tests get folders through scopes, never through the per-user temporary folder (lint L16):
+///
+/// ```swift
+/// // a folder for one block, deleted when the block returns, throws or is cancelled
+/// try await withScratchDirectory(named: "store") { folder in ... }
+///
+/// // a folder for the whole test: the `.scratchDirectory` trait (FabricTestScratchTesting) opens the scope,
+/// // and helpers deep inside the test take folders from it
+/// @Test(.scratchDirectory) func storeReopens() throws {
+///     let folder = try TestScratch.newFolder(named: "store")
+/// }
+/// ```
+package enum TestScratch {
+    /// The innermost scope folder of the current task, inherited by child tasks and `Task {}`, not by
+    /// `Task.detached`.
+    @TaskLocal static var enclosing: ScratchNesting = .outside
+
+    /// The innermost enclosing scope's folder (from `withScratchDirectory` or the `.scratchDirectory` trait).
+    ///
+    /// Servers, peers and stores that outlive one call take their folders from here (or from `newFolder`), so
+    /// the scope of the test that started them still deletes them.
+    package static func folder() throws(ScratchFailure) -> URL {
+        switch enclosing {
+        case .outside: throw .outsideScope
+        case .inside(let folder): return folder
+        }
+    }
+
+    /// Creates a new, uniquely named folder inside the innermost enclosing scope's folder; it is deleted with
+    /// that scope.
+    package static func newFolder(named label: String) throws(ScratchFailure) -> URL {
+        try process().makeFolder(labelled: label, in: folder())
+    }
+
+    /// This process's own folder under the root, claimed (and the root swept) on first use.
+    ///
+    /// Files belong in scope folders; this exists for the facility's own checks and for diagnostics.
+    package static func processFolder() throws(ScratchFailure) -> URL {
+        try process().folder
+    }
+
+    /// The claimed folder of this process, or why it could not be claimed.
+    static func process() throws(ScratchFailure) -> ProcessScratchFolder {
+        try ProcessScratch.claimed.get()
+    }
+}
+
+/// Whether a task runs inside a scratch scope.
+enum ScratchNesting: Sendable {
+    /// No scope encloses the task.
+    case outside
+    /// The innermost scope's folder.
+    case inside(URL)
+}
+
+/// The process's folder, claimed once on first use.
+enum ProcessScratch {
+    /// The claim made on first use; Swift runs a static initialiser exactly once, whichever thread gets there
+    /// first.
+    static let claimed: Result<ProcessScratchFolder, ScratchFailure> = claimForThisProcess()
+}
+
+/// Claims this process's folder in its root, registers its deletion at exit and sweeps the root.
+private func claimForThisProcess() -> Result<ProcessScratchFolder, ScratchFailure> {
+    do throws(ScratchFailure) {
+        let root = try ScratchRoot.resolve(environment: ProcessInfo.processInfo.environment)
+        let folder = try ProcessScratchFolder.claim(in: root)
+        atexit(releaseProcessFolderAtExit)
+        _ = ScratchSweep.run(in: root)
+        return .success(folder)
+    } catch {
+        return .failure(error)
+    }
+}
+
+/// Deletes the process's folder when the process exits normally (`exit`, the end of `main`, the end of an
+/// exit test); a process that dies of a signal leaves it to the next sweep.
+private func releaseProcessFolderAtExit() {
+    if case .success(let folder) = ProcessScratch.claimed {
+        folder.release()
+    }
+}
+
+/// Runs `body` with a new folder under this process's scratch folder and deletes the folder when `body`
+/// returns or throws.
+///
+/// ```swift
+/// try withScratchDirectory(named: "fixture") { folder in
+///     try data.write(to: folder.appending(path: "input.json"))
+/// }
+/// ```
+///
+/// `TestScratch.folder()` and `TestScratch.newFolder(named:)` inside `body` refer to this folder.
+package func withScratchDirectory<Value, Failure: Error>(
+    named label: String, _ body: (URL) throws(Failure) -> Value
+) throws(ScratchScopeFailure<Failure>) -> Value {
+    let folder: URL
+    do {
+        folder = try openScope(labelled: label)
+    } catch {
+        throw .scratch(error)
+    }
+    defer { ScratchLog.remove(folder, what: "scratch scope folder") }
+    let outcome = TestScratch.$enclosing.withValue(.inside(folder)) { () -> Result<Value, Failure> in
+        do throws(Failure) {
+            return .success(try body(folder))
+        } catch {
+            return .failure(error)
+        }
+    }
+    switch outcome {
+    case .success(let value): return value
+    case .failure(let failure): throw .body(failure)
+    }
+}
+
+/// Runs `body` with a new folder under this process's scratch folder and deletes the folder when `body`
+/// returns, throws or ends because its task was cancelled.
+///
+/// ```swift
+/// try await withScratchDirectory(named: "store") { folder in
+///     let store = try await Store.open(at: folder)
+///     ...
+/// }
+/// ```
+///
+/// `TestScratch.folder()` and `TestScratch.newFolder(named:)` inside `body`, and in the tasks it starts with
+/// `async let`, task groups or `Task {}`, refer to this folder.
+package func withScratchDirectory<Value, Failure: Error>(
+    named label: String, _ body: (URL) async throws(Failure) -> Value
+) async throws(ScratchScopeFailure<Failure>) -> Value {
+    let folder: URL
+    do {
+        folder = try openScope(labelled: label)
+    } catch {
+        throw .scratch(error)
+    }
+    defer { ScratchLog.remove(folder, what: "scratch scope folder") }
+    let outcome = await TestScratch.$enclosing.withValue(.inside(folder)) { () async -> Result<Value, Failure> in
+        do throws(Failure) {
+            return .success(try await body(folder))
+        } catch {
+            return .failure(error)
+        }
+    }
+    switch outcome {
+    case .success(let value): return value
+    case .failure(let failure): throw .body(failure)
+    }
+}
+
+/// Creates the folder of a new scope directly under the process's folder.
+private func openScope(labelled label: String) throws(ScratchFailure) -> URL {
+    let process = try TestScratch.process()
+    return try process.makeFolder(labelled: label, in: process.folder)
+}

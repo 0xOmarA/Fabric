@@ -4,9 +4,10 @@ import Foundation
 /// own logic is tested without building, linting or touching the Mac.
 ///
 /// `swift` records every invocation in `swiftLog`, `scripts/lint.sh` records the build folder it was given in
-/// `lintLog`, and the fetch, tuwunel and Python stand-ins succeed. For the platform suite,
-/// `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and `open` starts
-/// `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written before it
+/// `lintLog`, both record the temporary folders they were given in `environmentLog` (`<tool><TAB><TMPDIR><TAB>
+/// <FABRIC_TEST_SCRATCH_ROOT><TAB><whether both folders existed>`), and the fetch, tuwunel and Python stand-ins
+/// succeed. For the platform suite, `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a
+/// bundle path, and `open` starts `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written before it
 /// started and writes a `hello` status from `FAKE_DRIVER_ACCESSIBILITY`, `FAKE_DRIVER_JOURNAL` (the `JournalContents`
 /// JSON) and `FAKE_DRIVER_JOURNAL_PATH` (default: the machine-wide journal under the run's `HOME`). It answers the n-th
 /// `restoreAll` with the n-th result of the JSON array `FAKE_DRIVER_RESTORES` (default, and past its end: a `restored`
@@ -29,6 +30,8 @@ struct RunnerStandIns {
     let swiftLog: URL
     /// One line per lint run, holding the build folder the lint script was given.
     let lintLog: URL
+    /// One line per `swift` or lint call, holding the temporary folders it was given and whether they existed.
+    let environmentLog: URL
     /// One line per call of the stand-in driver assembly script.
     let bundleLog: URL
     /// One line per replacement driver the stand-in `swift test` started, holding its pid.
@@ -77,12 +80,14 @@ struct RunnerStandIns {
         try FileManager.default.copyItem(at: Tooling.script("test.sh"), to: scripts.appending(path: "test.sh"))
         let swiftLog = scratch.appending(path: "swift.log")
         let lintLog = scratch.appending(path: "lint.log")
+        let environmentLog = scratch.appending(path: "environment.log")
         let bundleLog = scratch.appending(path: "bundle.log")
         let driverLog = scratch.appending(path: "driver.log")
         let lsregisterLog = scratch.appending(path: "lsregister.log")
         let launchServicesDatabase = scratch.appending(path: "launch-services.tsv")
         try writeExecutable(
-            "#!/bin/sh\necho \"${FABRIC_SCRATCH_PATH-unset}\" >> \"$LINT_LOG\"\n", to: scripts.appending(path: "lint.sh"))
+            "#!/bin/sh\necho \"${FABRIC_SCRATCH_PATH-unset}\" >> \"$LINT_LOG\"\n\(recordEnvironment("lint"))",
+            to: scripts.appending(path: "lint.sh"))
         try writeExecutable("#!/bin/sh\nexit 0\n", to: scripts.appending(path: "fetch-webrtc.sh"))
         try writeExecutable(
             "#!/bin/sh\necho \"$*\" >> \"$BUNDLE_LOG\"\necho \"/stand-in/Fabric Test Driver.app\"\n",
@@ -93,6 +98,7 @@ struct RunnerStandIns {
             """
             #!/bin/bash
             echo "$*" >> "$SWIFT_LOG"
+            \(recordEnvironment("swift"))
             case "$*" in *--show-bin-path*) echo /nonexistent/bin ;; esac
             latest() {
                 jq -r 'select(.id == "hello") | .result.status.report.pid' \\
@@ -184,10 +190,11 @@ struct RunnerStandIns {
         let path = "\(bin.path()):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
         return RunnerStandIns(
             scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog, lintLog: lintLog,
-            bundleLog: bundleLog, driverLog: driverLog, lsregisterLog: lsregisterLog,
+            environmentLog: environmentLog, bundleLog: bundleLog, driverLog: driverLog, lsregisterLog: lsregisterLog,
             launchServicesDatabase: launchServicesDatabase, home: home,
             environment: [
-                "PATH": path, "SWIFT_LOG": swiftLog.path(), "LINT_LOG": lintLog.path(), "BUNDLE_LOG": bundleLog.path(),
+                "PATH": path, "SWIFT_LOG": swiftLog.path(), "LINT_LOG": lintLog.path(),
+                "ENVIRONMENT_LOG": environmentLog.path(percentEncoded: false), "BUNDLE_LOG": bundleLog.path(),
                 "DRIVER_LOG": driverLog.path(), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
                 "LAUNCH_SERVICES_DATABASE": launchServicesDatabase.path(percentEncoded: false),
                 "FABRIC_LSREGISTER": bin.appending(path: "lsregister").path(percentEncoded: false),
@@ -202,6 +209,15 @@ struct RunnerStandIns {
             return []
         }
         return try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map(String.init)
+    }
+
+    /// The shell line a stand-in uses to record the temporary folders it was given in `environmentLog`.
+    private static func recordEnvironment(_ tool: String) -> String {
+        """
+        if [ -d "$TMPDIR" ] && [ -d "$FABRIC_TEST_SCRATCH_ROOT" ]; then present=present; else present=missing; fi; \
+        printf '\(tool)\t%s\t%s\t%s\n' "$TMPDIR" "$FABRIC_TEST_SCRATCH_ROOT" "$present" >> "$ENVIRONMENT_LOG"
+
+        """
     }
 
     /// Writes an executable script.
