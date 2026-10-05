@@ -32,6 +32,9 @@ package actor SharedDatabase {
     private let connection: SQLiteConnection
     /// The sealing key source, for databases with sealed columns.
     private let sealing: DatabaseSealing
+    /// Checkpoints the log between the writer's transactions (DC 2.1); none for a database this build may not
+    /// write.
+    private let checkpointer: BackgroundCheckpointer?
 
     /// Opens (creating if missing) the database at `url` with this build's modules, on a dedicated thread.
     package static func open(
@@ -59,6 +62,7 @@ package actor SharedDatabase {
         self.sealing = sealing
         access = prepared.access
         connection = prepared.connection
+        checkpointer = prepared.checkpointer
         recovery = prepared.recovery
         queue = StoreQueue(label: "app.fabric.store.shared")
     }
@@ -126,15 +130,16 @@ package actor SharedDatabase {
             throw .schemaTooNew(version)
         case .readOnly:
             let connection = try opener.open(url, as: .inspection, mode: .existingOnly)
-            return PreparedDatabase(access: verdict.access, connection: connection, recovery: recovery)
+            return PreparedDatabase(access: verdict.access, connection: connection, checkpointer: nil, recovery: recovery)
         case .writable:
             try createParent(of: url)
             let connection = try opener.open(url, as: .writer, mode: .createIfMissing)
             if !exists {
                 try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL", on: connection)
             }
+            let checkpointer = try BackgroundCheckpointer.attached(to: connection, file: url, kind: kind, profile: profile, policy: .standard)
             try applyPending(verdict.pending, on: connection)
-            return PreparedDatabase(access: .writable, connection: connection, recovery: recovery)
+            return PreparedDatabase(access: .writable, connection: connection, checkpointer: checkpointer, recovery: recovery)
         }
     }
 
@@ -240,6 +245,8 @@ private struct PreparedDatabase {
     let access: SchemaAccess
     /// The connection to use.
     let connection: SQLiteConnection
+    /// The writer's checkpointer, when the database is writable.
+    let checkpointer: BackgroundCheckpointer?
     /// Whether a damaged file was renamed aside.
     let recovery: RecoveryPerformed
 }

@@ -177,7 +177,7 @@ changed afterwards, and checked by a store probe test.
 |---------|-------------------|--------------------|-----|
 | `journal_mode` | `WAL` | `WAL` | Readers in any process see a consistent snapshot while the owner writes (backbone F5). |
 | `synchronous`, `fullfsync`, `checkpoint_fullfsync` | by the file's `StoreDurability` (backbone 2.4): account store, inbox, registry `FULL`, `1`, `1`; `agent.sqlite`, `ui.sqlite` `NORMAL`, `0`, `1` | n/a | Power-safe where a power cut could lose crypto state, acknowledged data or commands; crash-safe elsewhere (F3, F4, attack R1-P7). `checkpoint_fullfsync` stays `1` everywhere: on macOS a checkpoint flushed with plain `fsync()` can be overtaken by the WAL restart and tear the b-tree on power loss, so a crash-safe file may lose its last commits but is never corrupted; the cost is one full flush per checkpoint, not per commit (attack R2-INTEGRITY-05). A file that is corrupt anyway follows its `CorruptionPolicy` (backbone 2.4, 5.2). |
-| `busy_timeout` | 5,000 ms (writer); 0 ms on the compaction job's separate checkpoint connection | 1,000 ms | A fenced writer never meets another writer; `busy` on its `BEGIN IMMEDIATE` is a fault signal; a busy checkpoint is `checkpointDeferred` (backbone 5.2). |
+| `busy_timeout` | 5,000 ms (writer); 0 ms on checkpoint connections (the background checkpointer's and the compaction job's) | 1,000 ms | A fenced writer never meets another writer; `busy` on its `BEGIN IMMEDIATE` is a fault signal; a busy checkpoint is `checkpointDeferred` (backbone 5.2). |
 | `foreign_keys` | `OFF` | `OFF` | Referential integrity is a property of the write API and the projection audit (BB-A9); per-row FK checks cost 10 to 30% on ingest and turn server duplicates into aborts. |
 | `query_only` | `0` | `1` | Readers cannot write (F5). |
 | `SQLITE_DBCONFIG_DQS_DML`, `_DQS_DDL` | `0` | `0` | Double-quoted literals are errors (C7, F7). |
@@ -186,9 +186,9 @@ changed afterwards, and checked by a store probe test.
 | `cache_size` | app 32 MB, agent 4 MB, host 8 MB | app 16 MB each, agent 2 MB | Agent footprint under 40 MB (backbone 9.1). |
 | `mmap_size` | app 256 MB, agent 0 | app 256 MB, agent 0 | mmap pages count against the agent's footprint. |
 | `temp_store` | `MEMORY` | `MEMORY` | No temp files in the account directory. |
-| `journal_size_limit` | 64 MB | n/a | WAL truncated after checkpoints (16). |
+| `journal_size_limit` | 64 MB | n/a | The writer truncates a log file larger than this when it restarts the log after a complete checkpoint, so the file stays bounded (16). |
 | `auto_vacuum` | `INCREMENTAL`, set at creation before the first table (D18) | n/a | Free pages returned in maintenance chunks (16). |
-| `wal_autocheckpoint` | 4,000 pages | n/a | Passive checkpoints only on the writer; `TRUNCATE` runs on a separate connection with `busy_timeout = 0` in compaction and is deferred when any reader (in any process) holds the WAL (16, attack R1-IC-13). |
+| `wal_autocheckpoint` | 0 | n/a | A commit never checkpoints, so no transaction pays for one (17, Law 11). The writer's WAL hook reports the log's frames after each commit to the file's `BackgroundCheckpointer`, which runs one `PRAGMA wal_checkpoint(PASSIVE)` on its own connection (`busy_timeout = 0`, its own queue) between transactions once the log holds 4,000 frames (16 MiB of 4 KiB pages: one `F_FULLFSYNC` per 16 MiB written, a quarter of `journal_size_limit`, headroom for the frames committed while a pass runs or a short reader pins the log). `PASSIVE` never waits for or blocks the writer or a reader; the writer restarts the log at its next transaction once a pass copied every frame. `TRUNCATE` runs on a separate connection with `busy_timeout = 0` in compaction and is deferred when any reader (in any process) holds the WAL (16, attack R1-IC-13). |
 | `recursive_triggers` | no triggers exist | | Every derived value is a Swift projection (backbone 2.3); a lint rule rejects `CREATE TRIGGER` in schema modules. |
 
 ### 2.2 Statements
@@ -417,6 +417,7 @@ CREATE TABLE room_state (
   written_commit  INTEGER NOT NULL,
   PRIMARY KEY (room_nid, type, state_key)
 ) STRICT, WITHOUT ROWID;
+CREATE INDEX room_state_by_commit ON room_state (room_nid, written_commit, type);  -- the keys one commit wrote (10.1)
 
 CREATE TABLE room_member (               -- decoded index of m.room.member rows of room_state (written with them)
   room_nid        INTEGER NOT NULL,
@@ -429,6 +430,7 @@ CREATE TABLE room_member (               -- decoded index of m.room.member rows 
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX room_member_by_user ON room_member (user_nid, membership);
 CREATE INDEX room_member_by_membership ON room_member (room_nid, membership);
+CREATE INDEX room_member_by_name ON room_member (room_nid, display_name, membership);  -- members sharing a name (10.1)
 
 CREATE TABLE member_profile_seen (       -- member content seen outside current state: display only (D7, 9.3)
   room_nid    INTEGER NOT NULL,
@@ -1574,7 +1576,7 @@ latest events.
 | `fetchState` | remote, `readBack` n/a, idempotent read | `GET /rooms/{roomId}/state`, the body spilled to `staging/spill/intent-<intent id>.json` when large (one fixed name per intent, overwritten by a retry, backbone 2.1); the issuing commit is kept in the payload for the stream-wins rule. |
 | `applyState` (repeated) | local, chunks | Check `room_epoch` unchanged (else `discardedStale` and restart at `capture`). If the spill file is missing (always after an ownership change, whose acquisition empties `staging/spill/`, backbone 2.1), the step returns the typed outcome `snapshotMissing`: `.next(.fetchState)` with the cursor cleared, so the snapshot is fetched again and nothing reads a file another process wrote (attacks R3-INTEGRITY-06, R3-PERFORMANCE-03). Otherwise upsert at most 2,000 state keys or 2 MiB per transaction from the snapshot with the stream-wins rule, a cursor and the commit of this snapshot's first chunk in the payload; people-index rows become `SearchIndex` marks, not inline work; the last chunk deletes the non-member keys that are absent from the snapshot (those written before this snapshot's first chunk and not protected by the stream-wins rule, so keys an abandoned earlier snapshot wrote are judged against the new one), sets member coverage complete and state coverage full, and the spill file is deleted after that commit. A 20,000-member room is ten transactions of under 50 ms, never one (attack R1-P6). |
 | `replay` | local | Replay the room's `quarantine_item` rows, if any, through the normal paths (own receipts by the rule of 11.1, room account data, stripped state). Quarantined timeline events are not re-ingested from raw bytes: they come back through the quarantine gap's fill in server order (above). |
-| `rebuild` (repeated) | local, chunks | `projection.rebuild(.room(id))` for every DC projection and PN's ledger derived layer, chunked under 50 ms with the epoch check; delete the `room_health` row. |
+| `rebuild` (repeated) | local, chunks | `projection.rebuild(.room(id))` for every DC projection and PN's ledger derived layer, chunked under 50 ms with the epoch check; delete the `room_health` row. A projection whose whole-room rebuild grows with the room conforms to `ChunkedRoomRebuild`: `RoomSummary` (member names in batches of 250 members, then the row) and `RelationsIndex` (relation rows and assignments, then effective content, in batches of 200 events in `(type, event_nid)` order through `event_room_type`, then aggregates and thread summaries from the rewritten relation rows). |
 | `verify` | local | Re-run detectors; when none fires, delete the room's `quarantine` and `quarantine_item` rows (their values were replayed by `replay`). A second consecutive repair with the same anomaly keeps `degraded` visible and stops automatic repair for that room (no repair loop), offering the manual action; its quarantine rows stay (bounded by keys) until a repair verifies; PN's `quarantinedActivity` alert carries a generation: after the user dismisses it, a later quarantine of that room presents a new generation once the homeserver clock is an hour past the previous one's `shown_at` (immediately after a withdrawal), so the room is never silently mute (PN 1.7.3). A room quarantined again after a successful repair starts a new quarantine row and enqueues a new repair. |
 
 Repair never deletes events, receipts, outgoing rows or crypto state; it
@@ -2316,6 +2318,20 @@ affected `member_display` rows whenever any input of that room changes. One
 row per known room; a room whose summary computation throws gets a row with
 `health = degraded` and fallback values (C88, R5).
 
+Its cost follows the change, never the room (Law 11, attack R1-P6). Member
+names are maintained set-based: one read of the commit's member keys through
+`room_state_by_commit` with their stored names, one read of every member
+sharing an affected name (a changed member's old or new display name, compared
+byte for byte) through `room_member_by_name`, and a write per name that
+differs; a member whose row is gone loses its name in the same pass. The
+member facts of the display name (counts and heroes) are read only when no
+name, alias or invitation names the room. A repair rebuilds the room in chunks
+(`ChunkedRoomRebuild`, 6.9): names a batch of members at a time in user order,
+each counted against its exact display name through `room_member_by_name`,
+then the row. `WriteTransaction.projectionSteps` counts the SQLite steps of a
+transaction's projection pass; `snapshotChunkProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers`
+asserts that the same snapshot chunk costs the same in both rooms.
+
 ### 10.2 Display name
 
 `RoomNaming.displayName(room)` (one function, used by list, header,
@@ -2995,7 +3011,7 @@ EI owns binding, rollback and copy detection (backbone 10.1). DC provides:
 | `event_fetch` | Negative rows older than 100,000 commits deleted. |
 | `space_hierarchy_cache` | Pages of spaces no longer joined deleted. |
 | Staging files | Staged media is ciphertext under random names (12.5); no plaintext staged file exists to delete (`decryptForUpload`'s temporary plaintext lives outside `staging/` and ends with its step). A cancelled or failed send's files are deleted with its intent. A succeeded send's staged ciphertext stays until the app's media repository has imported it into its cache (`OutgoingMediaReader.markImported`, ES 1.5.7) or 10,000 commits have passed, whichever comes first. Spilled bodies live under `staging/spill/` with one fixed name per concurrent reader (`sync.json`, `bootstrap.json`, `intent-<intent id>.json`), overwritten by a retry, so a crash loop on a large catch-up keeps one file, not one per attempt (attack R2-INTEGRITY-15). They are process scratch that no committed row depends on: every reader refetches when its file is missing (6.3, 6.5, 6.9), so `LeaseAcquirer` empties the directory at every acquisition, and each file is also deleted after the commit that consumed it (the final segment, the chunk's last part, the intent's last `applyState` chunk or its terminal transaction), so an owner that runs for weeks keeps no file of a finished repair (backbone 2.1; attacks R3-INTEGRITY-06, R3-PERFORMANCE-03, R3-PERFORMANCE-07). |
-| WAL | `journal_size_limit` 64 MB; `PASSIVE` auto-checkpoints on the writer only; the compaction job runs `wal_checkpoint(TRUNCATE)` on a separate connection with `busy_timeout = 0` and records `checkpointDeferred` when any reader in any process holds the WAL, retried at its next run; never on a timer (attack R1-IC-13, backbone 9.1 agent idle rule). |
+| WAL | `journal_size_limit` 64 MB; commits never checkpoint (`wal_autocheckpoint = 0`); each writer's `BackgroundCheckpointer` runs a `PASSIVE` pass on its own connection between transactions once the log holds 4,000 frames (2.1); the compaction job runs `wal_checkpoint(TRUNCATE)` on a separate connection with `busy_timeout = 0` and records `checkpointDeferred` when any reader in any process holds the WAL, retried at its next run; never on a timer (attack R1-IC-13, backbone 9.1 agent idle rule). |
 | Free pages | `PRAGMA incremental_vacuum(2000)` per compaction chunk when the freelist exceeds 10% of pages. |
 | FTS segments | `'merge'` chunks when idle (14.4). |
 | Forgotten rooms | "Forget" (user action with `DestructiveConsent`, backbone 5.4) deletes the room's events, timeline, search and relation rows in compaction chunks. |
@@ -3154,8 +3170,8 @@ mechanism is backbone-wide and DC's part is named.
 | Work: terminal intents block successors | backbone 4.2 `intent_live_key`. | `failedIntentDoesNotBlockSuccessorWithSameKey` (engine level, FabricWork), `failedRepairDoesNotBlockNextRepairOfTheRoom` [T], `failedMarkerIntentDoesNotBlockNextReceipt` |
 | Work: payload versions across builds | 5.6, backbone 4.2. | `unknownIntentPayloadVersionIsNeitherRunNorWritten`, `IntentFixtureTests`, BB-A30 |
 | Storage: data jobs and the agent | 2.6, 5.5. | `notificationPathCorrectAtEveryMigrationChunk`, `agentRunsDataJobWithinFootprint` |
-| Storage: checkpoints stall the writer | 2.1, 16. | `truncateCheckpointDefersWhileOtherProcessReads` [two processes] |
-| Storage: whole-room rebuilds | 4.1, 6.9. | `repairOfTwentyThousandMemberRoomStaysUnder50msPerTransaction` (bench), `auditMismatchRepairsInChunks` |
+| Storage: checkpoints stall the writer | 2.1, 16. | `truncateCheckpointDefersWhileOtherProcessReads` [two processes], `aCommitNeverCheckpointsTheLog`, `backgroundPassesKeepTheLogBoundedUnderSustainedWrites`, `durabilityPragmasMatchFileKind` (`wal_autocheckpoint=0` on every writer) |
+| Storage: whole-room rebuilds | 4.1, 6.9, 10.1. | `repairOfTwentyThousandMemberRoomStaysUnder50msPerTransaction` (bench), `auditMismatchRepairsInChunks`, `snapshotChunkProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers` [projection steps counted, not timed], `chunkedRelationsRebuildFromNothingEqualsWholeRoomRebuild`, `chunkedRelationsRebuildOfLargeRoomResumesInsidePhasesAndEqualsWholeRoomRebuild`, `chunkedSummaryRebuildOfDamagedNamesEqualsWholeRoomRebuild`, `memberNameReadsSeekTheirIndexes` |
 | Receipts: counts and notifications disagree | 11.3. | `countsAndLedgerShareReadPosition` (property) |
 | Storage: derived indexes not rebuildable | 4.1, 14.8. | `truncatedFtsAndDeletedSummariesRebuildInBackground` |
 | Storage: in-process divergence | One writer actor; immutable pages. | `concurrentReadersAndWritersEqualSerialReplay` (TSan) |

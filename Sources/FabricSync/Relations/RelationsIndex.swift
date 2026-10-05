@@ -10,7 +10,9 @@ package import FabricStore
 /// it recomputes only the keys reachable from the changed events (their relation rows, the rows naming
 /// them, the events whose thread assignment inherits from them, and the touched targets and roots), each
 /// with the same per-key formula `rebuild` uses, so incremental results equal a rebuild by construction
-/// (`incrementalRelationsEqualRebuild`, C89).
+/// (`incrementalRelationsEqualRebuild`, C89). A repair rebuilds a room in bounded chunks
+/// (`ChunkedRoomRebuild`, `RelationsRebuildRun`), so a room of 20,000 stored events is never rewritten in one
+/// transaction.
 ///
 /// Input contract with the writers of primary data (DC 4.3):
 /// - storing, placing or evicting an event marks `timeline` at `.event(room, event)`; a `.room` scope alone
@@ -103,5 +105,22 @@ package struct RelationsIndex: Projection {
         case .interned(let nid): nid
         case .notInterned: nil
         }
+    }
+}
+
+extension RelationsIndex: ChunkedRoomRebuild {
+    /// Where the room's rebuild stands between two chunks.
+    package typealias RebuildCursor = RelationsRebuildCursor
+
+    /// Rewrites the next part of the room's rows from primary data until `budget` is spent.
+    package func rebuildChunk(
+        of roomId: RoomId, from position: RoomRebuildPosition<RelationsRebuildCursor>, within budget: RoomRebuildBudget,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> RoomRebuildChunk<RelationsRebuildCursor> {
+        guard case .interned(let room) = try txn.lookup(roomId) else {
+            return .finished
+        }
+        let run = RelationsRebuildRun(room: room, roomId: roomId, ownUser: try ownNid(in: txn), plaintext: plaintext)
+        return try run.chunk(from: RelationsRebuildPhase(position), within: budget, in: &txn)
     }
 }

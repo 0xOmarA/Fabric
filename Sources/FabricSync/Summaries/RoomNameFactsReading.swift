@@ -8,18 +8,24 @@ internal import FabricStore
 ///
 /// Heroes are the server's `m.heroes` hint when present, else up to five joined or invited members other than
 /// the user ordered by user ID; the count of others is local when the member list is complete and the
-/// server's counts otherwise (Law 17: hints only where local knowledge is partial).
+/// server's counts otherwise (Law 17: hints only where local knowledge is partial). The members are read only
+/// when they can name the room (no name, no alias, no invitation), so a named room of 20,000 members never
+/// counts them on a state change (Law 11).
 extension RoomNameFacts {
     /// The facts of `room`, naming members through `names`.
     static func read<Store: SummaryReading & ~Copyable>(
         room: SummaryRoom, source: RoomStateSource, invite: InviteRecord?, names: MemberNameSource, in store: borrowing Store
     ) throws(StoreFailure) -> RoomNameFacts {
         let name = source.content("m.room.name").flatMap { try? RoomNameContent(json: $0) }.map { trimmed($0.name) }
-        return RoomNameFacts(
-            room: room.id, name: name.flatMap { $0.isEmpty ? nil : $0 },
-            alias: source.content("m.room.canonical_alias").flatMap { try? CanonicalAliasContent(json: $0) }?.alias,
-            invitation: try invitation(room: room, source: source, invite: invite, in: store),
-            members: try members(room: room, names: names, in: store))
+            .flatMap { $0.isEmpty ? nil : $0 }
+        let alias = source.content("m.room.canonical_alias").flatMap { try? CanonicalAliasContent(json: $0) }?.alias
+        let invitation = try invitation(room: room, source: source, invite: invite, in: store)
+        let members: NamingMembers =
+            switch (name, alias, invitation) {
+            case (.none, .none, .notInvited): try members(room: room, names: names, in: store)
+            case (.some, _, _), (_, .some, _), (_, _, .invited): .notConsulted
+            }
+        return RoomNameFacts(room: room.id, name: name, alias: alias, invitation: invitation, members: members)
     }
 
     /// The inviter of an invite: the stripped member event's display name, else the inviter's ID, else the

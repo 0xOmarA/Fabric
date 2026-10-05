@@ -3,11 +3,11 @@ internal import FabricSQLite
 
 /// The checkpoint policy of an account store (backbone 5.2, DC 2.1, 16; attack R1-IC-13).
 ///
-/// The writer connection never checkpoints explicitly: it relies on `PASSIVE` auto-checkpoints every 4,000
-/// WAL pages. `TRUNCATE` runs only from the compaction job, through this type, on a separate connection with
-/// `busy_timeout = 0`: readers in other processes are invisible to the owner, so the checkpoint must never
-/// wait for them, and a reader holding the WAL turns it into `deferred`, retried at the next compaction and
-/// never a fault.
+/// The writer connection never checkpoints, not even inside a commit (`wal_autocheckpoint = 0`): its
+/// `BackgroundCheckpointer` runs `PASSIVE` passes on a connection of its own between transactions. `TRUNCATE`
+/// runs only from the compaction job, through this type, on a separate connection with `busy_timeout = 0`:
+/// readers in other processes are invisible to the owner, so the checkpoint must never wait for them, and a
+/// reader holding the WAL turns it into `deferred`, retried at the next compaction and never a fault.
 package struct WALCheckpointer: Sendable {
     /// The store.
     private let store: StoreLocation

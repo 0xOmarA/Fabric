@@ -103,6 +103,15 @@ internal import SQLite3
         }
     }
 
+    /// The virtual-machine steps the statement ran since the last call (`SQLITE_STMTSTATUS_VM_STEP`, reset on
+    /// read): a deterministic measure of the rows SQLite visited, including rows a scan reads and discards.
+    package func takeVirtualMachineSteps() -> Int64 {
+        guard case .live = finalized else {
+            return 0
+        }
+        return Int64(unsafe sqlite3_stmt_status(handle, SQLITE_STMTSTATUS_VM_STEP, 1))
+    }
+
     /// Releases the statement. Idempotent; called by the connection on close and by `deinit`.
     func finalize() {
         guard case .live = finalized else {

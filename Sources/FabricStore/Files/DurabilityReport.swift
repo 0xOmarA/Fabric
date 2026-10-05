@@ -13,24 +13,32 @@ package struct DurabilityReport: Sendable, Equatable {
     package let fullfsync: PragmaFlag
     /// `PRAGMA checkpoint_fullfsync`.
     package let checkpointFullfsync: PragmaFlag
+    /// `PRAGMA wal_autocheckpoint`: whether a commit may checkpoint the log itself.
+    package let autoCheckpoint: AutoCheckpoint
 
-    /// The report a connection of `durability` must give (backbone 2.4).
+    /// The report a writer connection of `durability` must give (backbone 2.4): no file's commits checkpoint,
+    /// its `BackgroundCheckpointer` does (DC 2.1).
     package static func expected(for durability: StoreDurability) -> DurabilityReport {
         switch durability {
         case .powerSafe:
-            DurabilityReport(journalMode: .wal, synchronous: .full, fullfsync: .enabled, checkpointFullfsync: .enabled)
+            DurabilityReport(
+                journalMode: .wal, synchronous: .full, fullfsync: .enabled, checkpointFullfsync: .enabled, autoCheckpoint: .off)
         case .crashSafe:
-            DurabilityReport(journalMode: .wal, synchronous: .normal, fullfsync: .disabled, checkpointFullfsync: .enabled)
+            DurabilityReport(
+                journalMode: .wal, synchronous: .normal, fullfsync: .disabled, checkpointFullfsync: .enabled, autoCheckpoint: .off)
         }
     }
 
     /// A report from its parts.
-    package init(journalMode: JournalMode, synchronous: SynchronousLevel, fullfsync: PragmaFlag, checkpointFullfsync: PragmaFlag)
-    {
+    package init(
+        journalMode: JournalMode, synchronous: SynchronousLevel, fullfsync: PragmaFlag, checkpointFullfsync: PragmaFlag,
+        autoCheckpoint: AutoCheckpoint
+    ) {
         self.journalMode = journalMode
         self.synchronous = synchronous
         self.fullfsync = fullfsync
         self.checkpointFullfsync = checkpointFullfsync
+        self.autoCheckpoint = autoCheckpoint
     }
 
     /// Reads the pragmas of `connection`.
@@ -39,7 +47,27 @@ package struct DurabilityReport: Sendable, Equatable {
             journalMode: JournalMode(try StatementRunner.scalar("PRAGMA journal_mode", on: connection)),
             synchronous: SynchronousLevel(try StatementRunner.scalar("PRAGMA synchronous", on: connection)),
             fullfsync: PragmaFlag(try StatementRunner.scalar("PRAGMA fullfsync", on: connection)),
-            checkpointFullfsync: PragmaFlag(try StatementRunner.scalar("PRAGMA checkpoint_fullfsync", on: connection)))
+            checkpointFullfsync: PragmaFlag(try StatementRunner.scalar("PRAGMA checkpoint_fullfsync", on: connection)),
+            autoCheckpoint: AutoCheckpoint(try StatementRunner.scalar("PRAGMA wal_autocheckpoint", on: connection)))
+    }
+}
+
+/// `PRAGMA wal_autocheckpoint`: whether SQLite checkpoints inside a commit.
+package enum AutoCheckpoint: Sendable, Hashable {
+    /// 0, or a WAL hook of Fabric's own in place of SQLite's: commits never checkpoint.
+    case off
+    /// A commit that leaves at least this many frames in the log checkpoints it.
+    case everyFrames(Int64)
+    /// The pragma did not return an integer.
+    case unreadable
+
+    /// Decodes the pragma's integer.
+    init(_ value: SQLiteValue) {
+        switch value {
+        case .integer(let frames) where frames <= 0: self = .off
+        case .integer(let frames): self = .everyFrames(frames)
+        case .real, .text, .blob, .null: self = .unreadable
+        }
     }
 }
 

@@ -17,6 +17,10 @@ internal import SQLite3
     private var lifecycle: ConnectionLifecycle
     /// Statements prepared on this connection, by SQL text.
     private var cache: [String: SQLiteStatement] = [:]
+    /// The virtual-machine steps of every statement counted with `countSteps(of:)` since the connection opened.
+    package private(set) var virtualMachineSteps: Int64 = 0
+    /// The observer `sqlite3_wal_hook` calls, kept alive for as long as SQLite may call it.
+    private var walObserver: WALCommitObserver?
 
     /// Opens the database file at `path`.
     package init(path: String, mode: SQLiteOpenMode) throws(SQLiteFailure) {
@@ -67,6 +71,26 @@ internal import SQLite3
                 extendedCode: SQLITE_MISUSE, systemError: .none, message: "the SQL text holds no statement")
         }
         return unsafe SQLiteStatement(handle: statement, connection: handle)
+    }
+
+    /// Calls `observer` after every commit that wrote frames to the write-ahead log, on the committing thread,
+    /// with the number of frames the log holds now (`sqlite3_wal_hook`).
+    ///
+    /// The hook replaces SQLite's automatic checkpoint (`wal_autocheckpoint` reads 0 afterwards), so the commit
+    /// itself never checkpoints; the observer must return at once (it runs before `COMMIT` returns to the
+    /// caller) and hands any checkpoint to another connection. Set it after the connection's pragmas, because
+    /// `PRAGMA wal_autocheckpoint` replaces the hook.
+    package func observeWALCommits(_ observer: @escaping @Sendable (WALFrameCount) -> Void) throws(SQLiteFailure) {
+        let handle = try unsafe openHandle()
+        let box = WALCommitObserver(observer)
+        walObserver = box
+        _ = unsafe sqlite3_wal_hook(handle, walCommitCallback, unsafe Unmanaged.passUnretained(box).toOpaque())
+    }
+
+    /// Adds the steps `statement` ran since its last count to `virtualMachineSteps`, so a caller can measure
+    /// the work of a span of statements by the difference of two readings.
+    package func countSteps(of statement: SQLiteStatement) {
+        virtualMachineSteps &+= statement.takeVirtualMachineSteps()
     }
 
     /// Sets a per-connection option of `sqlite3_db_config` and returns the state SQLite reports afterwards.
@@ -128,6 +152,7 @@ internal import SQLite3
         cache.values.forEach { $0.finalize() }
         cache.removeAll()
         unsafe sqlite3_close_v2(handle)
+        walObserver = nil
     }
 
     /// Closes the handle if `close()` did not run.
@@ -185,6 +210,48 @@ internal import SQLite3
         let message = unsafe sqlite3_errmsg(handle).map { unsafe String(cString: $0) } ?? "no message"
         return SQLiteFailure(extendedCode: code, systemError: errno == 0 ? .none : .errno(errno), message: message)
     }
+}
+
+/// The number of frames a write-ahead log holds, as `sqlite3_wal_hook` reports it after a commit.
+package struct WALFrameCount: Sendable, Hashable, Comparable {
+    /// The frames.
+    package let frames: Int64
+
+    /// A count of `frames`.
+    package init(frames: Int64) {
+        self.frames = frames
+    }
+
+    /// Orders by frames.
+    package static func < (lhs: WALFrameCount, rhs: WALFrameCount) -> Bool { lhs.frames < rhs.frames }
+}
+
+/// The closure a connection's WAL hook calls, boxed so SQLite can hold it as its context pointer.
+private final class WALCommitObserver: Sendable {
+    /// The observer.
+    private let observer: @Sendable (WALFrameCount) -> Void
+
+    /// Boxes `observer`.
+    init(_ observer: @escaping @Sendable (WALFrameCount) -> Void) {
+        self.observer = observer
+    }
+
+    /// Reports `frames`.
+    func committed(_ frames: Int32) {
+        observer(WALFrameCount(frames: Int64(frames)))
+    }
+}
+
+/// The C function `sqlite3_wal_hook` calls after a commit: forwards the frame count to the connection's
+/// observer and reports success, which SQLite requires of the hook.
+private func walCommitCallback(
+    _ context: UnsafeMutableRawPointer?, _ connection: OpaquePointer?, _ database: UnsafePointer<CChar>?, _ frames: Int32
+) -> Int32 {
+    guard let context = unsafe context else {
+        return SQLITE_OK
+    }
+    unsafe Unmanaged<WALCommitObserver>.fromOpaque(context).takeUnretainedValue().committed(frames)
+    return SQLITE_OK
 }
 
 /// How a connection opens its file.

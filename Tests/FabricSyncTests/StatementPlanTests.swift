@@ -70,6 +70,31 @@ struct StatementPlanTests {
         #expect(aliasedScan.scannedTables == ["event"])
     }
 
+    /// Law 11 for member names (DC 10.1): the read of a commit's member keys (`ChangedMemberQuery`) seeks
+    /// `room_state_by_commit` and the read of the members sharing a name (`MemberNameInputQuery`) seeks
+    /// `room_member_by_name` once per name, with the names as the outer loop, so neither walks the room.
+    @Test func memberNameReadsSeekTheirIndexes() throws {
+        // Arrange
+        let sources = try SourceStatements.scan(root: Repository.root)
+        let probe = try StatementPlanProbe(
+            at: try TemporaryFolder.make().appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let names = sources.statements.filter { $0.file.hasSuffix("Summaries/MemberDisplayStatements.swift") }
+        let changed = names.filter { $0.sql.contains("FROM room_state") }
+        let sharing = names.filter { $0.sql.contains("json_each") }
+
+        // Act
+        let changedPlans = try changed.map { try probe.plan($0.sql).details }
+        let sharingPlans = try sharing.map { try probe.plan($0.sql).details }
+
+        // Assert
+        #expect(changedPlans.count == 1)
+        #expect(changedPlans.first?.first?.hasPrefix("SEARCH s USING COVERING INDEX room_state_by_commit") == true, "\(changedPlans)")
+        #expect(sharingPlans.count == 1)
+        #expect(sharingPlans.first?.first?.hasPrefix("SCAN n VIRTUAL TABLE") == true, "\(sharingPlans)")
+        #expect(sharingPlans.first?.dropFirst().first?.hasPrefix("SEARCH m USING COVERING INDEX room_member_by_name") == true, "\(sharingPlans)")
+    }
+
     /// FabricSearch's statements over `sync` tables were reviewed against the current `sync` version (DC 1.3);
     /// a `sync` migration that does not bump `SearchModule.syncVersion` fails here.
     @Test func searchModuleRecordsTheCurrentSyncVersion() {

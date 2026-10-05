@@ -24,6 +24,8 @@ package actor FencedWriter {
     nonisolated let queue: StoreQueue
     /// The writer connection.
     private let connection: SQLiteConnection
+    /// Checkpoints the writer's log between its transactions, never inside a commit (DC 2.1).
+    package nonisolated let checkpointer: BackgroundCheckpointer
     /// The lease, held until the writer is released or deinitialised.
     private let lease: OwnershipLease
     /// The store's projections.
@@ -35,10 +37,11 @@ package actor FencedWriter {
     /// Whether the writer may still write.
     private var state: WriterState = .active
 
-    /// Created only by consuming a lease (backbone 3.2).
+    /// Created only by consuming a lease (backbone 3.2); `checkpoints` decides when the background checkpointer
+    /// runs (tests pass `.manual` to show that commits never checkpoint).
     package init(
         store: StoreLocation, lease: consuming OwnershipLease, registry: ProjectionRegistry,
-        sealing: any SealingKeyProvider, feed: ChangeFeed
+        sealing: any SealingKeyProvider, feed: ChangeFeed, checkpoints: CheckpointPolicy = .standard
     ) throws(StoreFailure) {
         guard lease.store == store else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the lease covers another store"))
@@ -47,6 +50,8 @@ package actor FencedWriter {
         generation = lease.generation
         connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(lease.role))
             .open(store.paths.store, as: .writer, mode: .existingOnly)
+        checkpointer = try BackgroundCheckpointer.attached(
+            to: connection, file: store.paths.store, kind: .accountStore, profile: ConnectionProfile(lease.role), policy: checkpoints)
         self.lease = lease
         self.registry = registry
         self.sealing = sealing
@@ -147,6 +152,7 @@ package actor FencedWriter {
         }
         state = .revoked(found: generation)
         connection.close()
+        checkpointer.stop()
         lease.lock.release()
         Log.ownership.notice("released store ownership: generation \(self.generation.value, privacy: .public)")
     }

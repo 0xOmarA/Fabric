@@ -273,7 +273,7 @@ private enum RoomStoredAggregatesQuery: StoreQuery {
 }
 
 /// Every outgoing reaction and edit whose target is a stored event (ordinary: rebuild and audit only).
-private enum AllOutgoingRelationsQuery: StoreQuery {
+enum AllOutgoingRelationsQuery: StoreQuery {
     /// The items, in queue order.
     case all
 
@@ -296,7 +296,7 @@ private enum AllOutgoingRelationsQuery: StoreQuery {
 
 /// The home room of an interned event: the room it is stored in, else the room it was first named from
 /// (ordinary).
-private enum EventHomeQuery: StoreQuery {
+enum EventHomeQuery: StoreQuery {
     /// The home.
     case of
 
@@ -318,7 +318,7 @@ private enum EventHomeQuery: StoreQuery {
 }
 
 /// The stored summaries of one room's threads (ordinary).
-private enum RoomStoredSummariesQuery: StoreQuery {
+enum RoomStoredSummariesQuery: StoreQuery {
     /// The rows, by root.
     case ofRoom
 

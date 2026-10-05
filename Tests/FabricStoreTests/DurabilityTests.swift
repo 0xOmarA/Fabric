@@ -6,8 +6,9 @@ import Testing
 /// Durability per file kind (backbone 2.4, F3, F4; DC 2.1).
 struct DurabilityTests {
     /// Store probe, a weaker oracle: it reads back what each writer connection is configured to do, which no
-    /// counterpart can observe on a commit. `checkpoint_fullfsync=1` on every kind; `FULL`/`1` on the
-    /// power-safe ones and `NORMAL`/`0` on the crash-safe ones.
+    /// counterpart can observe on a commit. `checkpoint_fullfsync=1` and `wal_autocheckpoint=0` (commits never
+    /// checkpoint, DC 2.1) on every kind; `FULL`/`1` on the power-safe ones and `NORMAL`/`0` on the crash-safe
+    /// ones.
     @Test func durabilityPragmasMatchFileKind() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
@@ -31,6 +32,7 @@ struct DurabilityTests {
         for kind in StoreFileKind.allCases {
             #expect(reports[kind] == DurabilityReport.expected(for: kind.durability))
             #expect(reports[kind]?.checkpointFullfsync == .enabled)
+            #expect(reports[kind]?.autoCheckpoint == .off)
             #expect(reports[kind]?.journalMode == .wal)
         }
         #expect([StoreFileKind.accountStore, .inbox, .registry].map { reports[$0]?.synchronous } == [.full, .full, .full])

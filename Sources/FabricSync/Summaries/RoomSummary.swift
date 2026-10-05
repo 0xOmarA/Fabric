@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricJSON
 package import FabricRichText
 package import FabricStore
 internal import os
@@ -16,6 +17,10 @@ internal import os
 ///
 /// A room whose computation meets damaged rows (`corruptRow`) gets a row with `health = degraded` and fallback
 /// values instead of failing the batch, so one bad room never empties the list (C88).
+///
+/// A repair rebuilds a room in chunks (`ChunkedRoomRebuild`, DC 6.9): the member names a batch of members at a
+/// time in user order, then the summary row with the last chunk, so a room of 20,000 members is never
+/// recomputed in one transaction.
 ///
 /// Input contract with the writers of primary data (DC 4.3, 4.2): a changed event marks its input at
 /// `.event(room, event)` (placement, decryption, relations, redactions), which is what moves the latest item;
@@ -171,5 +176,62 @@ package struct RoomSummary: Projection {
         } catch .corruptRow {
             return nil
         }
+    }
+}
+
+extension RoomSummary: ChunkedRoomRebuild {
+    /// The last member whose name a chunk wrote.
+    package typealias RebuildCursor = SummaryRebuildCursor
+
+    /// Rewrites the names of the members after `position` until `budget` is spent; the chunk that writes the
+    /// last name also writes the summary row, keeping the activity key as `rebuild` does.
+    package func rebuildChunk(
+        of roomId: RoomId, from position: RoomRebuildPosition<SummaryRebuildCursor>, within budget: RoomRebuildBudget,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> RoomRebuildChunk<SummaryRebuildCursor> {
+        guard let room = try summaryRoom(roomId, in: txn) else {
+            return .finished
+        }
+        let scopes: Set<DirtyScope> = [.room(roomId)]
+        let after: UserNid? =
+            switch position {
+            case .start: nil
+            case .resume(let cursor): cursor.lastMember
+            }
+        switch try MemberDisplay.rebuildChunk(room: room.nid, after: after, within: budget, scopes: scopes, in: &txn) {
+        case .more(let last):
+            return .more(SummaryRebuildCursor(lastMember: last))
+        case .finished:
+            let old = try Self.stored(room.nid, in: txn)
+            let value = try computedValue(room, names: .stored, activity: old?.activity ?? .neverBumped, in: txn)
+            try RoomSummaryWrite.put(value, scopes: scopes, in: &txn)
+            return .finished
+        }
+    }
+}
+
+/// Where a chunked rebuild of a room's summary stands: the last member whose name is written, persisted in
+/// the repair's payload as the member's integer.
+package struct SummaryRebuildCursor: Sendable, Hashable, JSONCodable {
+    /// The member.
+    let lastMember: UserNid
+
+    /// A cursor after `lastMember`.
+    init(lastMember: UserNid) {
+        self.lastMember = lastMember
+    }
+
+    /// Decodes the integer; one that is not a valid user integer is a violation.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        do {
+            lastMember = try UserNid(try json.int64())
+        } catch {
+            throw TaggedJSON.violation("summaryRebuildCursor")
+        }
+    }
+
+    /// Encodes the integer.
+    package func jsonValue() -> JSONValue {
+        lastMember.value.jsonValue()
     }
 }

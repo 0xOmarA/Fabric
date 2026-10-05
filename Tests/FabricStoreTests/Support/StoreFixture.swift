@@ -41,12 +41,13 @@ struct StoreFixture {
         FileLeaseAcquirer(modules: modules, build: build)
     }
 
-    /// Acquires the store and builds its writer.
+    /// Acquires the store and builds its writer, whose background checkpointer follows `checkpoints`.
     func writer(
-        role: ProcessRole = .app, registry: ProjectionRegistry = .empty, feed: ChangeFeed = ChangeFeed()
+        role: ProcessRole = .app, registry: ProjectionRegistry = .empty, feed: ChangeFeed = ChangeFeed(),
+        checkpoints: CheckpointPolicy = .standard
     ) async throws -> FencedWriter {
         let lease = try await acquirer().acquire(store, as: role, wait: .immediate)
-        return try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: feed)
+        return try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: feed, checkpoints: checkpoints)
     }
 
     /// A reader pool on the store.

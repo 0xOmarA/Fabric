@@ -48,13 +48,18 @@ enum ConnectionPurpose: Sendable, Hashable {
     case writer
     /// A `query_only` snapshot reader.
     case reader
-    /// The compaction job's separate checkpoint connection, `busy_timeout = 0` (attack R1-IC-13).
+    /// A connection that only checkpoints, `busy_timeout = 0`: the background checkpointer's `PASSIVE` passes
+    /// and the compaction job's `TRUNCATE` (attack R1-IC-13).
     case checkpoint
     /// A short-lived read of a file that must not be written at all (schema checks, corruption checks).
     case inspection
 }
 
 /// Opens connections with the settings of DC 2.1 applied before any statement and never changed afterwards.
+///
+/// A writer never checkpoints inside a commit (`wal_autocheckpoint = 0`): its owner hands the log's size to a
+/// `BackgroundCheckpointer`, which checkpoints on a connection of its own between transactions, and
+/// `journal_size_limit` caps the log file each time the log restarts.
 struct ConnectionOpener: Sendable {
     /// The kind of file, which fixes its durability.
     let kind: StoreFileKind
@@ -89,7 +94,7 @@ struct ConnectionOpener: Sendable {
             try StatementRunner.script(
                 """
                 PRAGMA journal_size_limit = 67108864;
-                PRAGMA wal_autocheckpoint = 4000;
+                PRAGMA wal_autocheckpoint = 0;
                 PRAGMA query_only = 0;
                 """, on: connection)
         case .checkpoint:
@@ -129,7 +134,7 @@ extension ConnectionPurpose {
         }
     }
 
-    /// `busy_timeout` (DC 2.1): 5 s for the writer, 1 s for readers, 0 for the checkpoint connection.
+    /// `busy_timeout` (DC 2.1): 5 s for the writer, 1 s for readers, 0 for checkpoint connections.
     fileprivate var busyTimeoutMilliseconds: Int32 {
         switch self {
         case .writer: 5000

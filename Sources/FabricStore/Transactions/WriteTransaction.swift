@@ -27,6 +27,10 @@ package struct WriteTransaction: ~Copyable {
     private var phase: TransactionPhase = .body
     /// The marks each projection has already consumed in this transaction.
     private var projected: [ProjectionName: DirtySet] = [:]
+    /// The SQLite virtual-machine steps the projections' statements ran in this transaction: the work of the
+    /// projection pass, which Law 11 bounds by the change rather than by the room (DC 4.1). Tests compare it
+    /// across room sizes; a whole-room read shows up as steps that grow with the room.
+    package private(set) var projectionSteps: Int64 = 0
 
     /// A transaction on `connection`, which the writer has just begun and fence-checked.
     init(
@@ -95,6 +99,8 @@ package struct WriteTransaction: ~Copyable {
                     continue
                 }
                 phase = .projection(entry.name, entry.stage)
+                let stepsBefore = connection.virtualMachineSteps
+                defer { projectionSteps &+= connection.virtualMachineSteps &- stepsBefore }
                 do {
                     try entry.projection.apply(pending, in: &self)
                 } catch {

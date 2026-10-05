@@ -40,7 +40,7 @@ package enum RoomNaming {
             return .heroes(heroes, others: max(0, members.othersPresent - heroes.count))
         case .known(let members) where members.othersPresent == 0:
             return .empty(formerMembers: Array(members.formerMembers.prefix(heroLimit)))
-        case .known, .unknown:
+        case .known, .unknown, .notConsulted:
             return .roomId(facts.room)
         }
     }
@@ -81,6 +81,8 @@ package enum NamingInvitation: Sendable, Hashable {
 package enum NamingMembers: Sendable, Hashable {
     /// Nothing: no member list, no server hint.
     case unknown
+    /// Not read: the room's name, alias or invitation names it before its members could.
+    case notConsulted
     /// The heroes and counts.
     case known(NamingMemberFacts)
 }

@@ -56,6 +56,7 @@ extension SyncTables {
           PRIMARY KEY (room_nid, type, state_key)
         ) STRICT, WITHOUT ROWID
         """,
+        "CREATE INDEX room_state_by_commit ON room_state (room_nid, written_commit, type)",
         """
         CREATE TABLE room_member (
           room_nid        INTEGER NOT NULL,
@@ -69,6 +70,7 @@ extension SyncTables {
         """,
         "CREATE INDEX room_member_by_user ON room_member (user_nid, membership)",
         "CREATE INDEX room_member_by_membership ON room_member (room_nid, membership)",
+        "CREATE INDEX room_member_by_name ON room_member (room_nid, display_name, membership)",
         """
         CREATE TABLE member_profile_seen (
           room_nid    INTEGER NOT NULL,
