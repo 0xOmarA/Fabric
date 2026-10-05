@@ -28,19 +28,30 @@ enum Repository {
         Bundle(for: ProductsMarker.self).bundleURL.deletingLastPathComponent()
     }
 
-    /// The folder of this run's artefacts: `FABRIC_RUN_DIR` from `scripts/test.sh`, else this test process's own
-    /// scratch folder, which the facility deletes at exit.
-    static var runDirectory: URL {
+    /// The run folder `scripts/test.sh` made (`FABRIC_RUN_DIR`), or `nil` when the checks run on their own.
+    private static var runnerDirectoryIfSet: URL? {
+        ProcessInfo.processInfo.environment["FABRIC_RUN_DIR"].map { URL(filePath: $0, directoryHint: .isDirectory) }
+    }
+
+    /// The run folder `scripts/test.sh` made, for the opted-in checks that record it; they run only under the runner,
+    /// so a missing `FABRIC_RUN_DIR` is a failure and never a fallback location.
+    static var runnerDirectory: URL {
         get throws(PlatformCheckError) {
-            if let run = ProcessInfo.processInfo.environment["FABRIC_RUN_DIR"] {
-                return URL(filePath: run, directoryHint: .isDirectory)
+            guard let run = runnerDirectoryIfSet else {
+                throw .fileFailed("FABRIC_RUN_DIR is not set; the platform checks run under scripts/test.sh")
             }
-            do {
-                return try TestScratch.processFolder()
-            } catch {
-                throw .fileFailed("no run folder: \(error)")
-            }
+            return run
         }
+    }
+
+    /// The folder `label` of an artefact the runner collects (`<run>/<label>`, read by `scripts/test.sh`) when it
+    /// started this process (`runner`, which defaults to `FABRIC_RUN_DIR`), else a new folder in the running test's
+    /// scratch scope, so it is deleted when the test ends and never outlives it.
+    static func runFolder(named label: String, runner: URL? = runnerDirectoryIfSet) throws(PlatformCheckError) -> URL {
+        if let run = runner {
+            return run.appending(path: label, directoryHint: .isDirectory)
+        }
+        return try scratchFolder(named: label)
     }
 
     /// A fresh empty folder in the scratch scope of the running test (`.scratchDirectory`), deleted when the test

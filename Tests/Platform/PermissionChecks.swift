@@ -43,7 +43,7 @@ extension PlatformChecks {
             let before = try await bundle.perform("authorization", on: .agent).value("authorization")
             let facts = try FactRecord("PN-M8", mirroredTo: PermissionCheckRecord.file)
             try facts.note("bundleIdentifier", bundle.identity.bundleIdentifier)
-            try facts.note("run", Repository.runDirectory.path(percentEncoded: false))
+            try facts.note("run", Repository.runnerDirectory.path(percentEncoded: false))
             try facts.note("before", before)
 
             // Act

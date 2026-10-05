@@ -14,10 +14,9 @@ import Testing
     /// This check's private driver.
     let driver: TestDriver
 
-    /// Starts a private driver on a fresh channel folder in the run folder.
+    /// Starts a private driver on a fresh channel folder in this check's scratch scope, deleted when the check ends.
     init() throws {
-        driver = try TestDriver.launch(
-            try Repository.runDirectory.appending(path: "driver-checks-\(UUID().uuidString)", directoryHint: .isDirectory))
+        driver = try TestDriver.launch(try Repository.scratchFolder(named: "driver-checks"))
     }
 
     /// Quits the private driver.

@@ -19,7 +19,7 @@ enum PlatformSuite {
     /// The folder every check's facts are written to.
     static var factsFolder: URL {
         get throws(PlatformCheckError) {
-            try Repository.runDirectory.appending(path: "platform-facts", directoryHint: .isDirectory)
+            try Repository.runFolder(named: "platform-facts")
         }
     }
 
