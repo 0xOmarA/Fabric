@@ -3031,7 +3031,9 @@ package actor TuwunelInstance {
 }
 ```
 
-Base configuration (`.tools/run/<run-id>/<suite>/<n>/tuwunel.toml`):
+Base configuration (`<run folder>/<suite>/<n>/tuwunel.toml`; the run folder is `FABRIC_RUN_DIR`, under
+`scripts/test.sh` `.tools/run/<run-id>`, and otherwise `harness/` in the test process's scratch folder, BB
+CR-W0-11):
 
 ```toml
 [global]
