@@ -81,8 +81,55 @@ if [[ "$MODE" == compare && ! -f "$BASELINE" ]]; then
     exit 1
 fi
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/fabric-bench.XXXXXX")" || internal_error "cannot create a work folder"
+# The run's files stay in the repository this script belongs to, never in the per-user temporary folder (which
+# nothing empties): $WORK is a folder run-XXXXXXXX of .build/bench-tmp, deleted when the run ends, and TMPDIR points
+# into it for every tool the run starts, so the TemporaryDirectory.* folders and lock files of `swift build` go with
+# it. A run killed with SIGKILL leaves its folder behind; the next run deletes it. Whether a folder is in use is
+# decided by a lock, never by a pid: the run opens run.lock in its folder on descriptor 5 and flocks it, every tool
+# it starts inherits that descriptor, and a folder goes only when its run.lock can be taken. Sweeping and creating
+# happen under .build/bench-tmp/.runs.lock (descriptor 4, released once this run's folder is locked), so a sweep
+# never sees a folder whose run.lock is not locked yet. Descriptors 6 to 9 are left alone: scripts/lint.sh and
+# scripts/test.sh hold their locks there, and a bench run started by the runner inherits them.
+BENCH_TMP_ROOT="$REPO_ROOT/.build/bench-tmp"
+command -v perl >/dev/null 2>&1 || internal_error "required tool perl is missing from PATH (it takes the run folder's locks)"
+
+# bench_lock_descriptor FD wait|now: an exclusive flock on the open file of descriptor FD, which this shell and
+# every process it starts share; `wait` blocks until it is free, `now` fails at once when another file holds it.
+bench_lock_descriptor() {
+    perl -MFcntl=:flock -e '
+        open(my $fh, ">>&=", $ARGV[0]) or exit 2;
+        flock($fh, $ARGV[1] eq "wait" ? LOCK_EX : LOCK_EX | LOCK_NB) or exit 1;
+        exit 0' "$1" "$2"
+}
+
+# bench_sweep_run_folders ROOT: deletes every run-* folder of ROOT whose run.lock can be taken; a folder without
+# run.lock is half made by a run that was killed, and no run can be making one during the sweep.
+bench_sweep_run_folders() {
+    perl -MFcntl=:flock -e '
+        my $root = $ARGV[0];
+        opendir(my $listing, $root) or exit 0;
+        my @runs = grep { /^run-/ && -d "$root/$_" } readdir($listing);
+        closedir($listing);
+        for my $run (@runs) {
+            my $folder = "$root/$run";
+            if (open(my $fh, "<", "$folder/run.lock")) {
+                next unless flock($fh, LOCK_EX | LOCK_NB);
+            }
+            system("rm", "-rf", $folder) == 0 or print STDERR "bench.sh: cannot delete the abandoned run folder $folder\n";
+        }' "$1"
+}
+
+mkdir -p "$BENCH_TMP_ROOT" || internal_error "cannot create $BENCH_TMP_ROOT"
+exec 4>>"$BENCH_TMP_ROOT/.runs.lock" || internal_error "cannot open $BENCH_TMP_ROOT/.runs.lock"
+bench_lock_descriptor 4 wait || internal_error "cannot lock $BENCH_TMP_ROOT/.runs.lock"
+bench_sweep_run_folders "$BENCH_TMP_ROOT"
+WORK="$(mktemp -d "$BENCH_TMP_ROOT/run-XXXXXXXX")" || internal_error "cannot create a work folder in $BENCH_TMP_ROOT"
 trap 'rm -rf "$WORK"' EXIT
+exec 5>"$WORK/run.lock" || internal_error "cannot open $WORK/run.lock"
+bench_lock_descriptor 5 now || internal_error "cannot lock $WORK/run.lock"
+exec 4>&-
+mkdir "$WORK/tmp" || internal_error "cannot create $WORK/tmp"
+export TMPDIR="$WORK/tmp"
 
 # Build FabricBench in release mode and print the path of its binary.
 build_bench() {
