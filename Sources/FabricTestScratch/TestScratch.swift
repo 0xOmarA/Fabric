@@ -43,7 +43,9 @@ package enum TestScratch {
 
     /// This process's own folder under the root, claimed (and the root swept) on first use.
     ///
-    /// Files belong in scope folders; this exists for the facility's own checks and for diagnostics.
+    /// Files of one test belong in scope folders. This folder is for what lives as long as the process: the
+    /// harness's run folder when no runner names one (servers and peers shared by the process's tests), the
+    /// facility's own checks and diagnostics. It is deleted at a normal exit and by the next sweep after a crash.
     package static func processFolder() throws(ScratchFailure) -> URL {
         try process().folder
     }

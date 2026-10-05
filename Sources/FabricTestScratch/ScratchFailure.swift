@@ -1,4 +1,5 @@
 package import Foundation
+internal import System
 
 /// Why the scratch facility could not provide a folder.
 ///
@@ -27,8 +28,12 @@ package enum ScratchSystemError: Error, Sendable, Equatable {
     /// A Foundation call failed with this error domain and code.
     case foundation(domain: String, code: Int)
 
-    /// The comparable form of an error thrown by Foundation.
+    /// The comparable form of an error thrown by Foundation or System.
     init(_ error: any Error) {
+        if let posix = error as? Errno {
+            self = .posix(posix.rawValue)
+            return
+        }
         let bridged = error as NSError
         self = .foundation(domain: bridged.domain, code: bridged.code)
     }

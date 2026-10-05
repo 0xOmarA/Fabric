@@ -49,7 +49,7 @@ enum LeftoverProcesses {
 
     /// A fresh folder named after `name` below the run folder of this process.
     static func freshFolder(_ name: String) throws -> URL {
-        let folder = HarnessEnvironment.current.runDirectory.appending(
+        let folder = try HarnessEnvironment.current.runDirectory().appending(
             path: "\(name)-\(UUID().uuidString.prefix(8).lowercased())", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder

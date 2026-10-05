@@ -82,6 +82,34 @@ struct ScratchSweepTests {
         #expect(try Scratch.names(in: root) == ["notes.txt"])
     }
 
+    /// A root can be a folder other tools share (`FABRIC_TEST_SCRATCH_ROOT=<repository>/.build`), so a sweep
+    /// deletes only entries named like the facility's own: build folders, other tools' lock files (even a
+    /// `debug.lock` beside `debug/`), hidden files and names that merely look similar all stay.
+    @Test func sweepLeavesEveryEntryItDidNotNameAlone() throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "root")
+        let manager = FileManager.default
+        let foreignFolders = ["debug", "checkouts", "artifacts", "12-abc", "12-0000ABCD", "12-0000abcd-x", "x12-0000abcd", "-0000abcd"]
+        for folder in foreignFolders {
+            try manager.createDirectory(at: root.appending(path: "\(folder)/inside"), withIntermediateDirectories: true)
+        }
+        let foreignFiles = ["debug.lock", "build.lock", ".debug.lock-new", ".12-abc.lock-new", "12-0000ABCD.lock"]
+        for file in foreignFiles {
+            try Data().write(to: root.appending(path: file))
+        }
+        try manager.createDirectory(at: root.appending(path: "7-0000abcd"), withIntermediateDirectories: false)
+        try Data().write(to: root.appending(path: "7-0000abcd.lock"))
+
+        // Act
+        let report = ScratchSweep.run(in: root)
+
+        // Assert
+        #expect(report.removed == ["7-0000abcd"])
+        #expect(report.entries.map(\.name) == ["7-0000abcd"])
+        #expect(try Scratch.names(in: root) == (foreignFolders + foreignFiles).sorted())
+        #expect(try foreignFolders.allSatisfy { try Scratch.names(in: root.appending(path: $0)) == ["inside"] })
+    }
+
     /// A claimed folder survives sweeps for as long as its claim is held (even a sweep in the same process),
     /// and releasing the claim deletes the folder and its lock.
     @Test func claimedFolderSurvivesSweepsUntilItsReleaseDeletesIt() throws {

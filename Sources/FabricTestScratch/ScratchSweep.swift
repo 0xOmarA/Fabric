@@ -7,10 +7,12 @@ internal import os
 /// killed, crashed or exited without cleaning up leaves nothing that outlives the next test process. A sweep
 /// deletes only entries whose lock it can take, which no live process allows, so parallel `swift test`
 /// processes, exit-test children and several checkouts' runs sharing one root never delete each other's live
-/// folders.
+/// folders. It looks only at entries named the way the facility names them (`ProcessEntryName`), so a root that
+/// other tools share keeps everything else.
 package enum ScratchSweep {
-    /// Sweeps `root`: every lock file it can lock is abandoned, and its folder and the lock file are deleted;
-    /// staging lock files of interrupted claims and folders whose lock file is gone are deleted too.
+    /// Sweeps `root`: every process lock file it can lock is abandoned, and its folder and the lock file are
+    /// deleted; staging lock files of interrupted claims and process folders whose lock file is gone are deleted
+    /// too. Entries with any other name are never touched.
     package static func run(in root: URL) -> SweepReport {
         let names: [String]
         do {
@@ -22,23 +24,18 @@ package enum ScratchSweep {
             return SweepReport(entries: [])
         }
         let entries = names.sorted().compactMap { name -> SweepEntry? in
-            if !name.hasPrefix("."), name.hasSuffix(lockSuffix) {
-                let owner = String(name.dropLast(lockSuffix.count))
-                return SweepEntry(name: owner, outcome: reclaim(lock: name, owner: owner, in: root))
+            switch ProcessEntry(fileName: name) {
+            case .lock(let owner), .staging(let owner):
+                SweepEntry(name: owner, outcome: reclaim(lock: name, owner: owner, in: root))
+            case .folder:
+                orphan(name, in: root).map { SweepEntry(name: name, outcome: $0) }
+            case .foreign:
+                nil
             }
-            if name.hasPrefix("."), name.hasSuffix(stagingSuffix) {
-                let owner = String(name.dropFirst().dropLast(stagingSuffix.count))
-                return SweepEntry(name: owner, outcome: reclaim(lock: name, owner: owner, in: root))
-            }
-            return orphan(name, in: root).map { SweepEntry(name: name, outcome: $0) }
         }
         return SweepReport(entries: entries)
     }
 
-    /// The suffix of a process folder's lock file.
-    private static let lockSuffix = ".lock"
-    /// The suffix of a lock file that is still being claimed (hidden, `.<name>.lock-new`).
-    private static let stagingSuffix = ".lock-new"
 
     /// Deletes the folder `owner` and the lock file `lock` when the lock can be taken.
     private static func reclaim(lock: String, owner: String, in root: URL) -> SweepOutcome {
@@ -76,7 +73,7 @@ package enum ScratchSweep {
     /// being listed is never taken for an orphan.
     private static func orphan(_ name: String, in root: URL) -> SweepOutcome? {
         let entry = root.appending(path: name, directoryHint: .isDirectory)
-        let lock = root.appending(path: "\(name)\(lockSuffix)", directoryHint: .notDirectory)
+        let lock = root.appending(path: "\(name)\(ProcessEntry.lockSuffix)", directoryHint: .notDirectory)
         guard (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true,
             !FileManager.default.fileExists(atPath: lock.path(percentEncoded: false))
         else {
@@ -97,6 +94,36 @@ package enum ScratchSweep {
                 "could not delete the abandoned scratch entry \(url.path(percentEncoded: false), privacy: .public): \(error.localizedDescription, privacy: .public)"
             )
             return ScratchSystemError(error)
+        }
+    }
+}
+
+/// What an entry of a scratch root is, judged by its name alone.
+enum ProcessEntry: Equatable {
+    /// `<name>.lock`, the lock file of process entry `<name>`.
+    case lock(owner: String)
+    /// `.<name>.lock-new`, the lock file of a claim of `<name>` that is not finished yet.
+    case staging(owner: String)
+    /// `<name>`, possibly a process folder.
+    case folder
+    /// Anything else: not the facility's.
+    case foreign
+
+    /// The suffix of a process folder's lock file.
+    static let lockSuffix = ".lock"
+    /// The suffix of a lock file that is still being claimed (hidden, `.<name>.lock-new`).
+    static let stagingSuffix = ".lock-new"
+
+    /// Classifies the root entry `fileName`; the part before the suffix must be a `ProcessEntryName`.
+    init(fileName: String) {
+        if fileName.hasPrefix("."), fileName.hasSuffix(Self.stagingSuffix) {
+            let owner = String(fileName.dropFirst().dropLast(Self.stagingSuffix.count))
+            self = ProcessEntryName.matches(owner) ? .staging(owner: owner) : .foreign
+        } else if fileName.hasSuffix(Self.lockSuffix) {
+            let owner = String(fileName.dropLast(Self.lockSuffix.count))
+            self = ProcessEntryName.matches(owner) ? .lock(owner: owner) : .foreign
+        } else {
+            self = ProcessEntryName.matches(fileName) ? .folder : .foreign
         }
     }
 }

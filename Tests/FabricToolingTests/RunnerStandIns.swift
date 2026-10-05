@@ -5,7 +5,7 @@ import Foundation
 ///
 /// `swift` records every invocation in `swiftLog`, `scripts/lint.sh` records the build folder it was given in
 /// `lintLog`, both record the temporary folders they were given in `environmentLog` (`<tool><TAB><TMPDIR><TAB>
-/// <FABRIC_TEST_SCRATCH_ROOT><TAB><whether both folders existed>`), and the fetch, tuwunel and Python stand-ins
+/// <FABRIC_TEST_SCRATCH_ROOT><TAB><whether both folders existed><TAB><whether descriptor 9 is the run lock>`), and the fetch, tuwunel and Python stand-ins
 /// succeed. For the platform suite, `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a
 /// bundle path, and `open` starts `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written before it
 /// started and writes a `hello` status from `FAKE_DRIVER_ACCESSIBILITY`, `FAKE_DRIVER_JOURNAL` (the `JournalContents`
@@ -211,11 +211,15 @@ struct RunnerStandIns {
         return try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map(String.init)
     }
 
-    /// The shell line a stand-in uses to record the temporary folders it was given in `environmentLog`.
+    /// The shell lines a stand-in uses to record the temporary folders it was given in `environmentLog`, and
+    /// whether its descriptor 9 is the run folder's `run.lock` (inherited from the runner, which holds its lock).
     private static func recordEnvironment(_ tool: String) -> String {
         """
         if [ -d "$TMPDIR" ] && [ -d "$FABRIC_TEST_SCRATCH_ROOT" ]; then present=present; else present=missing; fi; \
-        printf '\(tool)\t%s\t%s\t%s\n' "$TMPDIR" "$FABRIC_TEST_SCRATCH_ROOT" "$present" >> "$ENVIRONMENT_LOG"
+        if perl -e 'open(my $fh, ">>&=", 9) or exit 1; my @own = stat($fh); my @lock = stat($ARGV[0]) or exit 1; \
+            exit(($own[0] == $lock[0] && $own[1] == $lock[1]) ? 0 : 1)' "$(dirname "$TMPDIR")/run.lock"; \
+        then lock=inherited; else lock=missing; fi; \
+        printf '\(tool)\t%s\t%s\t%s\t%s\n' "$TMPDIR" "$FABRIC_TEST_SCRATCH_ROOT" "$present" "$lock" >> "$ENVIRONMENT_LOG"
 
         """
     }

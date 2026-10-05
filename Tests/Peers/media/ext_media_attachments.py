@@ -6,7 +6,7 @@ Fabric opens was produced by an implementation Fabric did not write. ``flip_byte
 ciphertext after nio computed its hash, which is what a corrupted or substituted file looks like to a
 recipient (C61): the event's ``hashes.sha256`` no longer matches what the server serves.
 
-    -> {"id": 3, "cmd": "ext_media_upload", "args": {"path": "/tmp/a.png", "encrypt": true, "flip_byte": 40}}
+    -> {"id": 3, "cmd": "ext_media_upload", "args": {"path": "<run folder>/a.png", "encrypt": true, "flip_byte": 40}}
     <- {"id": 3, "ok": true, "result": {"content_uri": "mxc://...", "file": {"url": ..., "key": ..., ...}}}
 
 Commands: ext_media_upload.

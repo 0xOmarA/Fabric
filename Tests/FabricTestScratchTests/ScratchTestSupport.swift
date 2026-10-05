@@ -13,6 +13,24 @@ enum Scratch {
         try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).sorted()
     }
 
+    /// The inode number of the file at `url`.
+    static func inode(of url: URL) throws -> UInt64 {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
+        return (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
+    }
+
+    /// The inode number of the file open on `descriptor` in this process, or `nil` when the descriptor closed in
+    /// the meantime or is no file (`/dev/fd/<n>` reports the open file's own inode).
+    static func inode(ofDescriptor descriptor: Int32) -> UInt64? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: "/dev/fd/\(descriptor)")
+        return (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
+    }
+
+    /// The descriptors open in this process.
+    static func openDescriptors() -> [Int32] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd")) ?? []).compactMap { Int32($0) }
+    }
+
     /// Suspends until the current task is cancelled, then throws `CancellationError`.
     ///
     /// An `AsyncStream` that never yields ends its iteration when the iterating task is cancelled, so no timer

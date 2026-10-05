@@ -62,19 +62,12 @@ package final class ProcessScratchFolder: Sendable {
     /// One claim under `name`: stage, lock, rename into place, create the folder.
     private static func attemptClaim(in root: URL, name: String) throws(ScratchFailure) -> ClaimAttempt {
         let staging = root.appending(path: ".\(name).lock-new", directoryHint: .notDirectory)
-        do {
-            try Data().write(to: staging, options: .withoutOverwriting)
-        } catch CocoaError.fileWriteFileExists {
-            return .lostRace
-        } catch {
-            throw .lockUnavailable(staging, ScratchSystemError(error))
-        }
         let handle: FileHandle
-        do throws(ScratchLock.OpenFailure) {
-            handle = try ScratchLock.open(staging)
+        do throws(ScratchLock.CreateFailure) {
+            handle = try ScratchLock.create(staging)
         } catch {
             switch error {
-            case .vanished: return .lostRace
+            case .exists: return .lostRace
             case .failed(let cause): throw .lockUnavailable(staging, cause)
             }
         }
@@ -110,8 +103,8 @@ package final class ProcessScratchFolder: Sendable {
     /// A name no other process of this machine uses: the pid, which no live process shares, and a random part,
     /// so a folder a dead process with a recycled pid left behind never collides.
     private static func freshName() -> String {
-        let random = String(UInt32.random(in: 0...UInt32.max), radix: 16)
-        return "\(ProcessInfo.processInfo.processIdentifier)-\(String(repeating: "0", count: 8 - random.count))\(random)"
+        ProcessEntryName.make(
+            process: ProcessInfo.processInfo.processIdentifier, random: UInt32.random(in: 0...UInt32.max))
     }
 
     /// Creates a new folder inside `parent` named after `label` and a number unique in this process.
@@ -156,6 +149,35 @@ package final class ProcessScratchFolder: Sendable {
         case claimed(ProcessScratchFolder)
         /// A sweep or a name collision got in the way; try again under a new name.
         case lostRace
+    }
+}
+
+/// The names of the entries the facility itself creates in a root, `<pid>-<8 lowercase hex digits>`.
+///
+/// A sweep deletes only entries named this way (the folder, `<name>.lock` and `.<name>.lock-new`). The root can be
+/// any folder `FABRIC_TEST_SCRATCH_ROOT` names, also one shared with other tools (`.build` itself, a home folder),
+/// so everything else in it, `debug/`, `checkouts/` or a `build.lock` of another tool, is never the facility's to
+/// delete, whether or not a lock file of the same name exists.
+enum ProcessEntryName {
+    /// The number of hexadecimal digits of the random part.
+    static let randomDigits = 8
+
+    /// The entry name of process `process` with random part `random`.
+    static func make(process: Int32, random: UInt32) -> String {
+        let digits = String(random, radix: 16)
+        return "\(process)-\(String(repeating: "0", count: randomDigits - digits.count))\(digits)"
+    }
+
+    /// Whether `name` is an entry name the facility creates: decimal digits, `-`, eight lowercase hex digits.
+    static func matches(_ name: some StringProtocol) -> Bool {
+        let parts = name.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 2 else {
+            return false
+        }
+        let process = parts[0].unicodeScalars
+        let random = parts[1].unicodeScalars
+        return !process.isEmpty && process.allSatisfy { ("0"..."9").contains($0) }
+            && random.count == randomDigits && random.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
     }
 }
 

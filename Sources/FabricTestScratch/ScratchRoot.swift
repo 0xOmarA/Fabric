@@ -6,7 +6,8 @@ package import Foundation
 /// temporary folder (`FileManager.temporaryDirectory`), which nothing ever empties. The repository is found from
 /// this file's own path at compile time, so every git worktree and clone uses its own `.build`, whatever the
 /// working folder of the test process or the `--scratch-path` of its build. `scripts/test.sh` points
-/// `FABRIC_TEST_SCRATCH_ROOT` at a folder of its run, which it deletes when the run ends.
+/// `FABRIC_TEST_SCRATCH_ROOT` at a folder of its run, which it deletes when the run ends. The override may name a
+/// folder other tools use too: sweeps delete only the entries the facility names itself (`ProcessEntryName`).
 package enum ScratchRoot {
     /// The environment value that replaces the default root; it must hold an absolute path.
     package static let environmentVariable = "FABRIC_TEST_SCRATCH_ROOT"
