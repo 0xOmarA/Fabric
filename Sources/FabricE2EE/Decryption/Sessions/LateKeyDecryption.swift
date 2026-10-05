@@ -36,11 +36,13 @@ extension DecryptionService {
     {
         var candidates: [WaitingCandidate] = []
         var beyond: [FabricCore.MegolmSessionId: RedecryptPriority] = [:]
+        var held: [FabricCore.MegolmSessionId: StoredInboundSession] = [:]
         for session in sessions {
             guard let id = CryptoSessionID(session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: txn)
             else {
                 continue
             }
+            held[session] = stored
             let rows = try UndecryptableStore.waiting(
                 for: session, heldFrom: stored.state.firstKnownIndex, limit: budget + 1, in: txn)
             candidates += rows.prefix(budget).map { WaitingCandidate(session: session, row: $0) }
@@ -61,7 +63,8 @@ extension DecryptionService {
                 continue
             }
             summary.attempted += 1
-            if case .decrypted = try decrypt(event.event, in: event.room, prepared: nil, txn: &txn) {
+            let source = held[candidate.session].map { SessionSource.held($0, named: candidate.session) } ?? .lookUp
+            if case .decrypted = try decrypt(event.event, in: event.room, prepared: nil, source: source, txn: &txn) {
                 summary.decrypted += 1
             }
         }

@@ -54,7 +54,7 @@ extension DecryptionService {
         }
         switch (copy.provenance, outcome) {
         case (.direct(.pendingDevice), .stored), (.direct(.pendingDevice), .improved), (.direct(.pendingDevice), .authenticated):
-            try PendingEvidence.note(text, in: &txn)
+            try PendingEvidence.note(text, owner: copy.sender.user, in: &txn)
         case (_, .stored), (_, .improved), (_, .authenticated), (_, .unchanged), (_, .rejected):
             break
         }

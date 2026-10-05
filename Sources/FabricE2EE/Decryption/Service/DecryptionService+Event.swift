@@ -9,10 +9,12 @@ internal import os
 extension DecryptionService {
     /// Decrypts `event` of `room` and records the outcome: a decrypted row, or an undecryptable row with its
     /// reason (and a key request where one helps). An event already decrypted is left as it is: a re-delivered
-    /// or re-paginated event is never decrypted twice (C74).
-    func decrypt(_ event: EncryptedEventRef, in room: RoomId, prepared: PreDecryption?, txn: inout WriteTransaction)
-        throws(StoreFailure) -> EventDecryptionOutcome
-    {
+    /// or re-paginated event is never decrypted twice (C74). `source` says where the event's session comes from:
+    /// looked up here unless the caller already read it in this transaction.
+    func decrypt(
+        _ event: EncryptedEventRef, in room: RoomId, prepared: PreDecryption?, source: SessionSource = .lookUp,
+        txn: inout WriteTransaction
+    ) throws(StoreFailure) -> EventDecryptionOutcome {
         guard case .absent = try DecryptedEventStore.presence(of: event.nid, in: txn) else {
             return .alreadyDecrypted
         }
@@ -27,8 +29,7 @@ extension DecryptionService {
             guard let message = try? MegolmMessage(base64: ciphertext.ciphertext) else {
                 return try record(.invalid(.malformedCiphertext), session: session, for: target, in: &txn)
             }
-            guard let id = CryptoSessionID(session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: txn)
-            else {
+            guard let stored = try source.session(named: session, in: txn) else {
                 return try undecryptable(session: session, ciphertext: ciphertext, held: .absent, for: target, in: &txn)
             }
             let outcome: PreDecryptedOutcome =
@@ -85,7 +86,7 @@ extension DecryptionService {
             scope: target.scope, in: &txn)
         try UndecryptableStore.delete(target.event.nid, effect: .changes([.decryption: [target.scope]]), in: &txn)
         if case .pendingDevice = sender.evidence {
-            try PendingEvidence.note(session, in: &txn)
+            try PendingEvidence.note(session, owner: stored.sender.user, in: &txn)
         }
         Log.crypto.debug("event decrypted with session \(session.rawValue, privacy: .private(mask: .hash))")
         return .decrypted
@@ -146,6 +147,34 @@ enum EventDecryptionOutcome: Sendable, Equatable {
     case alreadyDecrypted
     /// Recorded as undecryptable for this reason.
     case undecryptable(UndecryptableReason)
+}
+
+/// Where `decrypt` finds the session an event names.
+///
+/// The late-key paths decrypt many waiting events of the sessions they have just read in the same transaction;
+/// looking each session up again per event decodes its row and validates its keys every time, which was a
+/// quarter of the inline budget's time (FabricBench `e2ee.redecrypt200OnLateKey`). Inbound session rows change
+/// only through merges, and none runs while waiting events are decrypted, so the copy read before stays current.
+enum SessionSource {
+    /// Look the session up in the transaction.
+    case lookUp
+    /// The caller read this copy of the session `named` in this transaction, with no merge since.
+    case held(StoredInboundSession, named: FabricCore.MegolmSessionId)
+
+    /// The held copy of `session`, from the caller when it holds that session, otherwise from the store.
+    func session(named session: FabricCore.MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> StoredInboundSession?
+    {
+        switch self {
+        case .held(let stored, let name) where name == session:
+            return stored
+        case .held, .lookUp:
+            guard let id = CryptoSessionID(session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: txn) else {
+                return nil
+            }
+            return stored
+        }
+    }
 }
 
 /// One event being decrypted, with its interned room and sender.

@@ -38,6 +38,17 @@ package struct PreparedDecryptions: Sendable {
 
     /// How many results were prepared.
     package var count: Int { results.count }
+
+    /// How many prepared results decrypted against the snapshot; FabricBench's `megolmDecrypt500Events` checks
+    /// every timed run against it, so a run that decrypted nothing cannot pass as fast.
+    package var decrypted: Int {
+        results.values.count { result in
+            guard case .decrypted = result.outcome else {
+                return false
+            }
+            return true
+        }
+    }
 }
 
 /// One event's pre-decryption: what the snapshot showed of its session and what decrypting with it gave.
