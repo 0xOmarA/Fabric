@@ -52,10 +52,13 @@ struct EngineFixture: Sendable {
     }
 
     /// Acquires ownership as the app and builds the owner's parts; the first acquisition also writes the identity
-    /// binding and Alice's Olm account.
-    func acquire() async throws -> EngineOwner {
+    /// binding and Alice's Olm account. Every waiting encrypted event counts as a notification candidate and Alice's
+    /// membership at every event is unknown unless the test passes its own `relevance` and `membership`.
+    func acquire(
+        relevance: any NotificationRelevance = NotifyingRelevance(), membership: any EventMembershipSource = UnknownMembershipAtEvent()
+    ) async throws -> EngineOwner {
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
-        let owner = try EngineOwner.make(fixture: self, lease: lease)
+        let owner = try EngineOwner.make(fixture: self, lease: lease, relevance: relevance, membership: membership)
         try await owner.prepareIdentity()
         return owner
     }

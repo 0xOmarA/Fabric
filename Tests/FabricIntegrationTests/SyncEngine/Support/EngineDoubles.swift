@@ -131,10 +131,41 @@ struct UnknownMembershipAtEvent: EventMembershipSource {
     }
 }
 
+/// Membership at an event for tests whose events all come after Alice's join: visible, so an undecryptable event
+/// whose key has not arrived is `keyNotYetReceived` and EI asks the own devices for it (EI 1.20, 1.22). DC's
+/// `membershipAt` is not wired into the engine tests, so this stands in for it.
+struct VisibleMembershipAtEvent: EventMembershipSource {
+    /// Visible.
+    func membership(at event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<MembershipAtEvent> {
+        .known(.visible)
+    }
+}
+
 /// Every encrypted event would notify, so late keys decrypt it inline first (EI 1.20).
 struct NotifyingRelevance: NotificationRelevance {
     /// Would notify.
     func relevance(of event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<EventRelevance> {
         .known(.candidate)
+    }
+}
+
+/// Notification relevance a test chooses: the marked events would notify, every other event would not, so late
+/// keys decrypt the marked ones inline first (EI 1.20).
+final class MarkedRelevance: NotificationRelevance {
+    /// The events that would notify.
+    private let marked = Mutex<Set<EventId>>([])
+
+    /// No event marked.
+    init() {}
+
+    /// Marks `events` as notification candidates.
+    func mark(_ events: [EventId]) {
+        marked.withLock { $0.formUnion(events) }
+    }
+
+    /// A candidate when marked, else not.
+    func relevance(of event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<EventRelevance> {
+        let candidate = marked.withLock { $0.contains(event.id) }
+        return .known(candidate ? .candidate : .muted)
     }
 }

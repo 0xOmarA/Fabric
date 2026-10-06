@@ -33,8 +33,11 @@ struct EngineOwner: Sendable {
     /// DC's projections as registered.
     let projections: [any Projection]
 
-    /// Builds the owner's parts over `lease`.
-    static func make(fixture: EngineFixture, lease: consuming OwnershipLease) throws -> EngineOwner {
+    /// Builds the owner's parts over `lease`, with EI asking `relevance` which waiting events would notify and
+    /// `membership` whether Alice could see an event when it was sent.
+    static func make(
+        fixture: EngineFixture, lease: consuming OwnershipLease, relevance: any NotificationRelevance, membership: any EventMembershipSource
+    ) throws -> EngineOwner {
         let net = fixture.net
         let me = net.alice.userID
         let own = OwnDevice(user: me, device: net.alice.deviceID, account: net.account)
@@ -62,7 +65,7 @@ struct EngineOwner: Sendable {
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
         let sources = DecryptionSources(
-            events: StoredEncryptedEvents(), membership: UnknownMembershipAtEvent(), relevance: NotifyingRelevance(), backup: NoKeyBackup())
+            events: StoredEncryptedEvents(), membership: membership, relevance: relevance, backup: NoKeyBackup())
         return EngineOwner(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
             crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), own: own, projections: projections)
@@ -78,6 +81,15 @@ struct EngineOwner: Sendable {
             }
             try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping)
             _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
+        }
+    }
+
+    /// Records that this device has received since the epoch (`identity_binding.device_since`, which nothing in the
+    /// engine tests' wiring writes), so every event of a test is newer than the device and an undecryptable one can
+    /// be `keyNotYetReceived` (EI 1.20).
+    func recordDeviceSinceEpoch() async throws {
+        try await write { txn throws(StoreFailure) in
+            try txn.execute(DeviceSince.epoch, NoBindings(), effect: .bookkeeping)
         }
     }
 
@@ -189,4 +201,18 @@ enum LiveIntentsOfKind: StoreQuery {
     var sql: StaticString { "SELECT kind FROM intent WHERE kind LIKE ?1 AND state IN (1, 2)" }
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
+}
+
+/// Sets `identity_binding.device_since`.
+private enum DeviceSince: StoreStatement {
+    /// To the epoch.
+    case epoch
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE identity_binding SET device_since = 0 WHERE id = 1" }
+    /// `account`.
+    var module: SchemaModuleID { .account }
 }

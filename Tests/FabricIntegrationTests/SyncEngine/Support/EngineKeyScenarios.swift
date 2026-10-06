@@ -1,0 +1,99 @@
+import FabricAPI
+import FabricCore
+import FabricE2EE
+import FabricJSON
+import FabricStore
+import FabricSync
+import FabricTestHarness
+import FabricWork
+import Foundation
+
+/// The steps of the forwarded-key test that drive several parts at once.
+enum ForwardedKeyScenario {
+    /// The messages Bob sends per round, half the live filter's timeline limit, so no response is limited and every
+    /// event is placed (a limited response would leave older events behind a gap, never stored or waiting).
+    static let round = 10
+
+    /// Has `bob` send `count` withheld messages into `room`, a round at a time while Alice's engine is stopped; every
+    /// fourth message (indexes 3, 7, ...) is marked in `relevance` as a notification candidate before Alice's engine
+    /// syncs the round, so EI records its priority when it first stores it undecryptable. Returns the messages in
+    /// order.
+    static func sendWithheld(
+        _ count: Int, from bob: NioPeer, to room: RoomId, owner: EngineOwner, relevance: MarkedRelevance, withholdingFrom device: DeviceId,
+        of user: UserId
+    ) async throws -> [WithheldMessage] {
+        var sent: [WithheldMessage] = []
+        while sent.count < count {
+            let indexes = sent.count..<min(sent.count + round, count)
+            let batch = try await bob.sendWithheld(indexes.map { "forwarded \($0)" }, to: room, withholdingFrom: device, of: user)
+            relevance.mark(zip(indexes, batch).filter { isCandidate($0.0) }.map(\.1.event))
+            sent += batch
+            guard let last = batch.last?.event else {
+                break
+            }
+            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
+        }
+        return sent
+    }
+
+    /// Whether the message at `index` is a notification candidate.
+    static func isCandidate(_ index: Int) -> Bool {
+        index % 4 == 3
+    }
+
+    /// Runs `e2ee.redecrypt` chunk by chunk until it reports no work; returns the events each chunk processed.
+    static func drainRedecryption(_ owner: EngineOwner) async throws -> [Int] {
+        let job = RedecryptJob(decryption: owner.crypto.decryption)
+        var processed: [Int] = []
+        while case .chunk(let plan) = try await owner.read({ snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }) {
+            let output = try await job.compute(plan)
+            switch try await owner.write({ txn throws(StoreFailure) in try job.commit(output, in: &txn) }) {
+            case .progressed(let count): processed.append(count)
+            case .drained, .discardedStale: return processed
+            }
+        }
+        return processed
+    }
+}
+
+/// Alice's push rules on the server.
+extension EngineFixture {
+    /// Mutes `room` for Alice: a `room` push rule with no actions, so its messages never notify.
+    func muteRoom(_ room: RoomId) async throws {
+        _ = try await net.instance.request(
+            RawAdminRequest(method: .put, path: "/_matrix/client/v3/pushrules/global/room/\(room.rawValue)", body: ["actions": .array([])]), as: net.alice
+        ).requiring(status: 200..<300, path: "pushrules")
+    }
+}
+
+/// tuwunel's own `/sync` body with its top-level members reordered so `rooms` comes first (attack R2-PERFORMANCE-10:
+/// the head sections arrive after the rooms).
+struct HeadFirstBody: Sendable {
+    /// The reordered body.
+    let text: String
+    /// Its top-level keys in order.
+    let order: [String]
+    /// Its `next_batch`.
+    let nextBatch: SyncToken
+    /// Whether its `account_data` carries `m.push_rules`.
+    let carriesPushRules: Bool
+    /// The number of its to-device events.
+    let toDeviceEvents: Int
+
+    /// Reorders `server`'s body.
+    init(server: JSONDocument) throws {
+        let root = server.root
+        let members = try root.members()
+        let reordered = members.filter { $0.key.rawValue == "rooms" } + members.filter { $0.key.rawValue != "rooms" }
+        var object: [JSONObject.Member] = []
+        for member in reordered {
+            object.append(JSONObject.Member(key: member.key, value: try member.value.value()))
+        }
+        text = String(decoding: JSONValue.object(JSONObject(members: object)).encoded(), as: UTF8.self)
+        order = reordered.map(\.key.rawValue)
+        nextBatch = try SyncToken(try root.decode(String.self, at: "next_batch"))
+        let accountData = try root.member("account_data").member("events").elements()
+        carriesPushRules = try accountData.contains { try $0.decode(String.self, at: "type") == "m.push_rules" }
+        toDeviceEvents = try root.member("to_device").member("events").elements().count
+    }
+}
