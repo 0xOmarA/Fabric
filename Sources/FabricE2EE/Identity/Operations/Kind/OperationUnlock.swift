@@ -96,7 +96,7 @@ struct OperationUnlock {
 
     /// Stores the backup key under `target` when it derives `version`'s public key; returns the version adopted.
     private func adoptBackupKey(
-        _ results: [CheckResult], under target: SecretStorageKeyId, key: SecretStorageKey, matching version: KnownBackupVersion,
+        _ results: [CheckResult], under target: SecretStorageKeyId, key: SecretStorageKey, matching version: HeldBackupVersion,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> String? {
         guard let entry = entry(results, secret: .megolmBackupV1, under: target),

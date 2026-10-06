@@ -20,7 +20,7 @@ package import FabricStore
 /// ```
 package enum BackupVersionReading {
     /// The version `backup_state` records.
-    package static func current<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BackupVersionRead {
+    package static func current<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> HeldBackupVersionRead {
         guard let row = try source.query(BackupStateRead.current, NoBindings()).first else {
             return .notRead
         }
@@ -35,7 +35,7 @@ package enum BackupVersionReading {
             else {
                 throw .corruptRow(RowLocation(module: .e2ee, column: "backup_state.auth_data", defect: .outOfRange))
             }
-            return .known(KnownBackupVersion(version: version, authData: authData, generation: row.generation))
+            return .known(HeldBackupVersion(version: version, authData: authData, generation: row.generation))
         default:
             throw .corruptRow(RowLocation(module: .e2ee, column: "backup_state.read_state", defect: .outOfRange))
         }
@@ -43,17 +43,17 @@ package enum BackupVersionReading {
 }
 
 /// What `backup_state` says about the server's backup.
-package enum BackupVersionRead: Sendable, Equatable {
+package enum HeldBackupVersionRead: Sendable, Equatable {
     /// Never read yet.
     case notRead
     /// The server has no backup.
     case absent
     /// The current version.
-    case known(KnownBackupVersion)
+    case known(HeldBackupVersion)
 }
 
 /// A backup version as last read.
-package struct KnownBackupVersion: Sendable, Equatable {
+package struct HeldBackupVersion: Sendable, Equatable {
     /// The version.
     package let version: BackupVersionID
     /// Its auth data as received.

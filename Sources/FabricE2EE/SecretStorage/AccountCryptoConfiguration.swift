@@ -103,5 +103,5 @@ package enum BackupConfiguration: Sendable, Equatable {
     /// The server has no backup.
     case absent
     /// The current version and how far Fabric may trust it.
-    case version(KnownBackupVersion, BackupVersionStanding)
+    case version(HeldBackupVersion, BackupVersionStanding)
 }

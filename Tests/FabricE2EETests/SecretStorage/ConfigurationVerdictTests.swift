@@ -124,7 +124,7 @@ private struct VerdictFixture {
             .master: Array(repeating: 1, count: 32), .selfSigning: Array(repeating: 2, count: 32), .userSigning: Array(repeating: 3, count: 32),
             .backupDecryption: backupKey,
         ]
-        let version = KnownBackupVersion(
+        let version = HeldBackupVersion(
             version: try BackupVersionID("1"), authData: BackupAuthData(publicKey: Base64.encode(backupKey)), generation: 1)
         consistent = AccountCryptoConfiguration(
             load: .loaded, secretStorage: Self.storage(default: .key(current), entries: [:], current: current), published: published, held: held,
