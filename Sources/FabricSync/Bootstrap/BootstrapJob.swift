@@ -124,9 +124,13 @@ package actor BootstrapJob {
                 BootstrapSyncRequest(rooms: planned.chunk.rooms, attempt: attempt), scope: .account(parts.store.account),
                 options: SendOptions(priority: .maintenance, trace: trace))
         } catch {
-            await returnToPending(planned)
             if case .cancelled = error, case .stopping = stop.current {
+                await returnToPending(planned)
                 return .stopped
+            }
+            switch BootstrapAttemptCharge(error) {
+            case .spent: await returnFailed(planned)
+            case .spared: await returnToPending(planned)
             }
             if case .connectivity(.lostAfterSend) = error {
                 attempt = min(attempt + 1, 16)
@@ -200,15 +204,16 @@ package actor BootstrapJob {
         return .applied(planned.chunk.rooms.count)
     }
 
-    /// Returns an interrupted chunk's rows to pending, or a failed one's whose cause lies outside its response (the
-    /// network, storage, a vanished spill file), spending no attempt (best effort: the next job start does it anyway).
+    /// Returns an interrupted chunk's rows to pending, or a failed one's whose cause lies outside the chunk (the
+    /// network, the server's availability, the session, storage, a vanished spill file), spending no attempt (best effort: the next job start does it anyway).
     private func returnToPending(_ planned: PlannedChunk) async {
         _ = try? await write(JobName("bootstrap"), TraceID.random()) { txn throws(StoreFailure) in try BootstrapPlanStore.resetInFlight(in: &txn) }
     }
 
-    /// Returns the rows of a chunk whose response could not be read to pending, each spending an attempt, so a
-    /// response that never parses leaves its rooms to the stream and repair after `BootstrapPlanStore.attemptLimit`
-    /// tries instead of holding the job in a loop (best effort: an uncounted reset at the next job start is safe).
+    /// Returns the rows of a chunk the server answered with a failure (`BootstrapAttemptCharge.spent`) or whose
+    /// response could not be read to pending, each spending an attempt, so a chunk that never succeeds leaves its
+    /// rooms to the stream and repair after `BootstrapPlanStore.attemptLimit` tries instead of holding the job in a
+    /// loop (best effort: an uncounted reset at the next job start is safe).
     private func returnFailed(_ planned: PlannedChunk) async {
         _ = try? await write(JobName("bootstrap"), TraceID.random()) { txn throws(StoreFailure) in
             for room in planned.chunk.rooms {
