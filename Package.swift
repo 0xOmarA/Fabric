@@ -92,7 +92,7 @@ let nodes: [Node] = [
     Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime"]),
     Node(name: "FabricHost", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricPlatform", "FabricTestDoubles"]),
     Node(name: "FabricBench", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricTestDoubles", "FabricTextLayout", "FabricMedia", "FabricRichText", "FabricNet", "FabricAPI", "FabricSync", "FabricStore", "FabricProtocol", "FabricE2EE", "FabricCrypto", "FabricAccount", "FabricWork", "FabricTestScratch"]),
-    Node(name: "FabricPlatformProbe", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricPlatform", "FabricAccount"]),
+    Node(name: "FabricPlatformProbe", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricPlatform", "FabricAccount", "FabricRuntime", "FabricNotify", "FabricStore"]),
     Node(name: "FabricTestDriver", level: 10, kind: .executable(.mainActor, linker: [], implicitImports: []), deps: []),
     Node(name: "Fabric", level: 11, kind: .executable(.none, linker: webRTCRpaths, implicitImports: ["FabricCore"]), deps: ["FabricAppRole", "FabricAgentRole"]),
 ]

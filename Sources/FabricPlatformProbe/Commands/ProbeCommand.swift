@@ -1,4 +1,5 @@
-/// What the suite asks a running probe role to do, over the command channel.
+/// What the suite asks a running probe role to do, over the command channel; the role's `ProbeOperations` perform
+/// the platform calls.
 enum ProbeCommand: Equatable {
     /// Record the launch facts again; also proves that a distributed notification reached the process (PN-P4).
     case ping
@@ -17,16 +18,19 @@ enum ProbeCommand: Equatable {
     case requestAuthorization
     /// Run one Keychain operation on the custody item (PN-P5, EI K12, K13).
     case keychain(KeychainOperation)
-    /// `SMAppService.agent(plistName:).register()` from this process (PN-P1, PN-P2).
+    /// Register the agent job from this process (PN-P1, PN-P2).
     case register
-    /// `SMAppService.agent(plistName:).unregister()` from this process; from the headless role this is W0-9.
+    /// Unregister the agent job from this process; from the headless role this is W0-9.
     case unregister
-    /// Record `SMAppService.agent(plistName:).status`.
+    /// Record the agent job's status.
     case registrationStatus
-    /// Record what `NSRunningApplication(processIdentifier:)` reports for this pid (W0-12, BB F24).
+    /// Record what the backend learns about this pid: `NSRunningApplication(processIdentifier:)` (W0-12, BB F24) or
+    /// `RunningProcessProbe`'s classification.
     case resolveApplication(pid: Int32)
     /// Launch a fresh UI-role instance of this bundle with `--activation <sequence>` (PN 1.8.7, PN-P3).
     case openFreshInstance(sequence: Int)
+    /// Post the process signal the headless role records when it arrives (PN-P4).
+    case postSignal
     /// Record the result and terminate the process.
     case quit
 }
@@ -83,6 +87,7 @@ extension ProbeRequest {
         case "post": return .post(identifier: try text(argument))
         case "remove": return .remove(identifier: try text(argument))
         case "removeAllDelivered": return .removeAllDelivered
+        case "postSignal": return .postSignal
         case "keychain":
             guard let operation = KeychainOperation(rawValue: try text(argument)) else {
                 throw .badArgument(name)

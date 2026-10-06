@@ -13,16 +13,18 @@ struct InterfaceProbeRole {
     let recorder: ProbeRecorder
     /// The bundle identifier of the scratch bundle.
     let bundleIdentifier: String
+    /// The backend that performs the platform calls, the activator's yield included.
+    let operations: any ProbeOperations
     /// The relayed activation this launch carries, if any.
     let activation: ActivationRequest
 
     /// Runs the role; returns only by exiting.
-    func run() -> Never {
+    func run() async -> Never {
         let application = NSApplication.shared
         application.setActivationPolicy(.accessory)
         switch InterfaceLock.acquire(in: recorder.folder) {
         case .held(let lock):
-            runAsInterface(application, holding: lock)
+            await runAsInterface(application, holding: lock)
         case .heldByAnother:
             yieldToRunningInterface(application)
         case .unavailable(let reason):
@@ -31,12 +33,14 @@ struct InterfaceProbeRole {
         }
     }
 
-    /// The first instance: becomes a regular application, shows its window and answers commands.
-    private func runAsInterface(_ application: NSApplication, holding lock: InterfaceLock) -> Never {
-        NotificationProbe.registerCategories()
+    /// The first instance: becomes a regular application, shows its window and answers commands; it records its
+    /// launch once its categories are registered, from a job of the run loop.
+    private func runAsInterface(_ application: NSApplication, holding lock: InterfaceLock) async -> Never {
         let responder = NotificationResponder(recorder: recorder, relay: .activateSelf)
         UNUserNotificationCenter.current().delegate = responder
-        let executor = CommandExecutor(recorder: recorder, bundleIdentifier: bundleIdentifier)
+        let jobs = ProbeJobs()
+        let executor = CommandExecutor(
+            recorder: recorder, bundleIdentifier: bundleIdentifier, operations: operations, jobs: jobs)
         let recorder = self.recorder
         let commands = DistributedListener(name: ProbeChannel.commands(of: bundleIdentifier)) { userInfo in
             executor.handle(userInfo)
@@ -49,41 +53,28 @@ struct InterfaceProbeRole {
         let window = ProbeWindow.make(pid: ProcessInfo.processInfo.processIdentifier)
         window.makeKeyAndOrderFront(nil)
         application.activate()
-        recorder.record(.launched, values: LaunchFacts.current().merging(activationValues) { current, _ in current })
-        withExtendedLifetime(lock) {
-            withExtendedLifetime(responder) {
-                withExtendedLifetime(commands) {
-                    withExtendedLifetime(activations) {
-                        withExtendedLifetime(window) {
-                            application.run()
-                        }
-                    }
-                }
-            }
+        let operations = self.operations
+        let launchValues = activationValues
+        jobs.submit {
+            await operations.registerCategories()
+            recorder.record(
+                .launched,
+                values: LaunchFacts.current(backend: operations.backend).merging(launchValues) { current, _ in current })
         }
-        exit(EXIT_SUCCESS)
+        await ProbeRunLoop.run(
+            application, performing: jobs, keepingAlive: [lock.handle, responder, commands, activations, window])
     }
 
-    /// An activator: yields activation to the running UI role, relays the activation and exits, never becoming a
-    /// regular application.
+    /// An activator: yields activation to the running UI role through its backend, relays the activation and exits,
+    /// never becoming a regular application.
     private func yieldToRunningInterface(_ application: NSApplication) -> Never {
-        let own = ProcessInfo.processInfo.processIdentifier
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first {
-            $0.processIdentifier != own && $0.activationPolicy == .regular
-        }
-        if let running {
-            application.yieldActivation(to: running)
-        }
+        let yield = operations.yieldToRunningInterface()
         DistributedNotificationCenter.default().postNotificationName(
             ProbeChannel.activation(of: bundleIdentifier), object: nil, userInfo: activationValues,
             deliverImmediately: true)
-        let values: [String: String?] = [
-            "target": running.map { String($0.processIdentifier) },
-            "policy": ActivationPolicyName.of(application.activationPolicy()),
-        ]
-        recorder.record(
-            .activatorYielded,
-            values: values.compactMapValues { $0 }.merging(activationValues) { current, _ in current })
+        let context = ["policy": ActivationPolicyName.of(application.activationPolicy()), "backend": operations.backend.rawValue]
+        let values = yield.merging(context) { current, _ in current }
+        recorder.record(.activatorYielded, values: values.merging(activationValues) { current, _ in current })
         exit(EXIT_SUCCESS)
     }
 

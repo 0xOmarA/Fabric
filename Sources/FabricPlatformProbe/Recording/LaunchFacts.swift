@@ -3,12 +3,14 @@ internal import Foundation
 
 /// The facts a probe process records about itself: what launched it, under which identity, and how AppKit sees
 /// it. PN-P1 reads `ppid` (1 for launchd), `policy` (`prohibited` for the headless role) and `bundleIdentifier`;
-/// PN-P2 and PN-P5 read `buildID` to tell builds apart.
+/// PN-P2 and PN-P5 read `buildID` to tell builds apart; every check reads `backend` to know which code performed the
+/// platform calls it observed.
 @MainActor
 enum LaunchFacts {
-    /// The record values describing the current process, with the activation policy it holds right now. A
-    /// value the process does not have (no bundle identifier outside a bundle) is left out, never replaced.
-    static func current() -> [String: String] {
+    /// The record values describing the current process running `backend`, with the activation policy it holds
+    /// right now. A value the process does not have (no bundle identifier outside a bundle) is left out, never
+    /// replaced.
+    static func current(backend: ProbeBackend) -> [String: String] {
         let bundle = Bundle.main
         let values: [String: String?] = [
             "ppid": String(getppid()),
@@ -17,6 +19,7 @@ enum LaunchFacts {
             "buildID": bundle.object(forInfoDictionaryKey: "FabricBuildID") as? String,
             "policy": ActivationPolicyName.of(NSApplication.shared.activationPolicy()),
             "arguments": CommandLine.arguments.dropFirst().joined(separator: " "),
+            "backend": backend.rawValue,
         ]
         return values.compactMapValues { $0 }
     }

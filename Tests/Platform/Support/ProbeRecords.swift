@@ -41,6 +41,8 @@ enum ProbeRecordKind: String, Decodable, Equatable, Sendable {
     case oneShotResult
     /// The headless role received a reopen or open request from LaunchServices (W0-8).
     case reopened
+    /// A process signal another process posted reached this one (PN-P4).
+    case signalReceived
 }
 
 /// The role of a probe process (mirrors the probe).

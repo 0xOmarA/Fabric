@@ -21,6 +21,8 @@ struct ScratchBundle {
 
     /// The identity the bundle was assembled under.
     let identity: ScratchIdentity
+    /// The code that performs the probe roles' platform calls.
+    let backend: ProbeBackend
     /// The bundle folder.
     let app: URL
     /// The folder the probes record into (beside the bundle, see the probe's `ProbeRecorder`).
@@ -42,9 +44,10 @@ struct ScratchBundle {
     }
 
     /// The notification identifier `name` made unique to this assembly, so neither a banner nor a delivered entry of an
-    /// earlier run carries it.
+    /// earlier run carries it. It is in Fabric's `fab1.` format, because the production presenter lists only Fabric's
+    /// notifications; the direct calls take any identifier, so both backends post the same ones.
     func notification(_ name: String) -> String {
-        "\(name)-\(runTag)"
+        "fab1.probe.\(name)-\(runTag)"
     }
 
     /// The text that finds a probe notification with this identifier on screen.
@@ -52,17 +55,30 @@ struct ScratchBundle {
         NotificationMatch(appName: identity.displayName, text: notification)
     }
 
-    /// Assembles a fresh bundle in this run's folder and clears earlier records.
-    static func assemble(_ identity: ScratchIdentity = .standard) throws(PlatformCheckError) -> ScratchBundle {
+    /// Assembles a fresh bundle in this run's folder, clears earlier records and names `backend` for its roles.
+    static func assemble(
+        _ identity: ScratchIdentity = .standard, backend: ProbeBackend = .platformCalls
+    ) throws(PlatformCheckError) -> ScratchBundle {
         let folder = try Repository.runFolder(named: "platform")
         let bundle = ScratchBundle(
-            identity: identity,
+            identity: identity, backend: backend,
             app: folder.appending(path: "\(identity.bundleName).app", directoryHint: .isDirectory),
             results: folder.appending(path: "\(identity.bundleName).results", directoryHint: .isDirectory),
             runTag: String(UUID().uuidString.prefix(8)).lowercased())
         try? FileManager.default.removeItem(at: bundle.results)
+        try bundle.nameBackend()
         try bundle.rebuild()
         return bundle
+    }
+
+    /// Writes `backend` to the results folder, where every role reads it at launch (the probe's `ProbeBackend.read`).
+    private func nameBackend() throws(PlatformCheckError) {
+        do {
+            try FileManager.default.createDirectory(at: results, withIntermediateDirectories: true)
+            try Data(backend.rawValue.utf8).write(to: results.appending(path: ProbeBackend.fileName), options: .atomic)
+        } catch {
+            throw .fileFailed("cannot name the probe backend: \(error)")
+        }
     }
 
     /// Assembles the bundle again in place: a new `FabricBuildID`, a new signature, the same path (an in-place

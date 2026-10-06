@@ -143,7 +143,7 @@ enum FinderOpen: String, Encodable {
         self = switch reaction?.kind {
         case .reopened: .reopenedHeadless
         case .launched: .startedInterface
-        case nil, .commandResult, .commandRefused, .notificationResponse, .activatorYielded, .activated, .oneShotResult:
+        case nil, .commandResult, .commandRefused, .notificationResponse, .activatorYielded, .activated, .oneShotResult, .signalReceived:
             .nothingReached
         }
     }

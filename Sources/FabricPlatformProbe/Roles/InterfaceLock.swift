@@ -3,8 +3,9 @@ internal import Foundation
 /// The probe's stand-in for `app.lock` (backbone 3.3, PN 1.13): the first UI-role instance holds an exclusive
 /// `flock` on `ui.lock` in the results folder; a later instance that cannot take it is an activator.
 struct InterfaceLock {
-    /// The open lock file; the kernel releases the lock when the process ends, however it ends.
-    private let handle: FileHandle
+    /// The open lock file; the kernel releases the lock when the process ends, however it ends, and the role keeps
+    /// it alive for as long as it runs.
+    let handle: FileHandle
 
     /// Tries to take the lock without waiting.
     static func acquire(in folder: URL) -> InterfaceLockOutcome {

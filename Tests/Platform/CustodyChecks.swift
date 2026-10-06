@@ -2,8 +2,8 @@ import Foundation
 import Testing
 
 extension PlatformChecks {
-    /// One code identity for both roles across rebuilds: notification permission and the login-keychain item the
-    /// UI role created (PN-P5; EI K12, K13).
+    /// One code identity for both roles across rebuilds: the login-keychain item the UI role created (EI K12, K13);
+    /// PN-P5, which also reads the notification permission, runs once per backend in `SharedIdentity`.
     ///
     /// Weaker oracle for every Keychain read: the probe may not hold an out-pointer (backbone 1.6), so a read is a
     /// data-requesting `SecItemCopyMatching` whose result is discarded and only its status is observed, and
@@ -27,30 +27,6 @@ extension PlatformChecks {
         /// Unregisters and cleans up whatever the check left behind.
         deinit {
             bundle.tearDown()
-        }
-
-        /// PN-P5 (F-PN12, F-PN13): the launchd-spawned headless role reads `.authorized`, posts, and reads the item
-        /// the UI role created through LaunchServices, before and after a rebuild and re-sign.
-        @Test func headlessRoleSharesPermissionAndKeychainAcrossRebuilds() async throws {
-            // Arrange
-            let facts = try FactRecord("PN-P5")
-            let earlier = try facts.note("dialogsAlreadyShown", driver.systemDialogs())
-            let roles = try await bundle.startBothRoles()
-            let created = try await bundle.perform("keychain", on: .app, argument: "create")
-
-            // Act
-            let before = try await facts.note("before", Self.headlessObservations(bundle, posting: bundle.notification("pn-p5-before")))
-            let restarted = try await bundle.rebuildAndRestart(after: roles)
-            let after = try await facts.note("rebuilt", Self.headlessObservations(bundle, posting: bundle.notification("pn-p5-after")))
-            let dialogs = try facts.note("dialogs", driver.systemDialogs().appeared(since: earlier))
-            try facts.finish()
-
-            // Assert
-            #expect(try created.value("status") == "0")
-            #expect(try roles.agent.value("buildID") != restarted.agent.value("buildID"))
-            #expect(before == ["authorization": "authorized", "post": "posted", "keychainRead": "0"])
-            #expect(after == ["authorization": "authorized", "post": "posted", "keychainRead": "0"])
-            #expect(dialogs.isEmpty)
         }
 
         /// EI K12: the launchd-spawned headless role updates the item the UI role created (`SecItemUpdate` status
@@ -184,20 +160,6 @@ extension PlatformChecks {
                 dialogs = try driver.systemDialogs().appeared(since: earlier)
             }
             return dialogs
-        }
-
-        /// The headless role's permission, a post and a custody read, by observation name; the post is removed again.
-        private static func headlessObservations(
-            _ bundle: ScratchBundle, posting identifier: String
-        ) async throws(PlatformCheckError) -> [String: String] {
-            let authorization = try await bundle.perform("authorization", on: .agent)
-            let post = try await bundle.perform("post", on: .agent, argument: identifier)
-            let read = try await bundle.perform("keychain", on: .agent, argument: "read")
-            _ = try await bundle.perform("remove", on: .app, argument: identifier)
-            return [
-                "authorization": try authorization.value("authorization"), "post": try post.value("outcome"),
-                "keychainRead": try read.value("status"),
-            ]
         }
 
         /// The one-shot record of `probe` whose parent pid is `parent`.

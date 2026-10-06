@@ -12,6 +12,11 @@ enum ProbeChannel {
         Notification.Name("\(bundleIdentifier).probe.command")
     }
 
+    /// The process signal of the direct calls (`PlatformCallOperations`), posted by one role to the other (PN-P4).
+    static func signal(of bundleIdentifier: String) -> Notification.Name {
+        Notification.Name("\(bundleIdentifier).probe.signal")
+    }
+
     /// A relayed activation, posted by an activator instance to the running UI role (`sequence`).
     static func activation(of bundleIdentifier: String) -> Notification.Name {
         Notification.Name("\(bundleIdentifier).probe.activation")

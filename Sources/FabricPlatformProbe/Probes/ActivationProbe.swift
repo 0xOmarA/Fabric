@@ -7,8 +7,8 @@ enum ActivationProbe {
     /// The sequence a relay of a notification response passes; commands from the suite pass their own.
     static let responseSequence = 1
 
-    /// Opens a fresh instance of the running bundle with `--activation <sequence>` and reports the launched pid
-    /// or the error. Once it is launched, this process hands it the activation (`ActivationHandOver`): macOS activates
+    /// Opens a fresh instance of the running bundle with `--activation <sequence>` and reports `launched` with the
+    /// launched pid, or `failed` with the error. Once it is launched, this process hands it the activation (`ActivationHandOver`): macOS activates
     /// the headless role that received a notification click (PN-M2), so without the hand-over the launched UI role is
     /// put behind it.
     static func openFreshInstance(sequence: Int, then report: @escaping @Sendable ([String: String]) -> Void) {
@@ -23,6 +23,7 @@ enum ActivationProbe {
                 }
             }
             let values: [String: String?] = [
+                "outcome": application == nil ? "failed" : "launched",
                 "sequence": String(sequence),
                 "launchedPid": application.map { String($0.processIdentifier) },
                 "error": error.map { String(describing: $0) },
