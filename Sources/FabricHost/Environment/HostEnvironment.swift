@@ -66,8 +66,8 @@ struct HostEnvironment: Sendable {
         paths.root.appending(path: "host-keychain.json", directoryHint: .notDirectory)
     }
 
-    /// Builds the environment of `options`.
-    static func build(_ options: HostOptions) async throws(HostStartFailure) -> HostEnvironment {
+    /// Builds the environment of `options`, reporting presenter calls to `output`.
+    static func build(_ options: HostOptions, output: HostOutput) async throws(HostStartFailure) -> HostEnvironment {
         let paths = options.paths
         do {
             try FileManager.default.createDirectory(at: paths.root, withIntermediateDirectories: true)
@@ -108,6 +108,7 @@ struct HostEnvironment: Sendable {
         let events = HostSystemEvents()
         let center = SharedNotificationCenter(file: options.notificationCenter)
         let presenter = RecordingPresenter(center: center, build: options.build, label: options.role.name, listing: options.deliveredList)
+        let reported = HostPresenter(base: presenter, output: output, role: options.role)
         if case .set(let value) = options.authorization {
             do throws(CenterJournalError) {
                 try center.setAuthorization(value)
@@ -120,8 +121,8 @@ struct HostEnvironment: Sendable {
         let runtime = RuntimeEnvironment(
             role: .host(options.role.behaviour), paths: paths, network: RuntimeNetwork(coordinator: coordinator), registry: registry,
             credentials: credentials, custodian: custodian, host: HostMachine(system: HostIdentity(), boot: options.bootSession),
-            bindings: StoreBindingReader(profile: profile), signals: signals, systemEvents: events, presenter: presenter,
-            authorization: AuthorizationMonitor(presenter: presenter, role: options.role.authorizationRole, presence: idle, time: time.source, sink: board),
+            bindings: StoreBindingReader(profile: profile), signals: signals, systemEvents: events, presenter: reported,
+            authorization: AuthorizationMonitor(presenter: reported, role: options.role.authorizationRole, presence: idle, time: time.source, sink: board),
             board: board, attention: attention, time: time.source, build: options.build,
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item"),

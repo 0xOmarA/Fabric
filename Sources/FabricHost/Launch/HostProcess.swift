@@ -20,7 +20,7 @@ enum HostProcess {
         let roleLock: HeldRoleLock
         let runtime: ProcessRuntime
         do throws(HostStartFailure) {
-            environment = try await HostEnvironment.build(options)
+            environment = try await HostEnvironment.build(options, output: output)
             roleLock = try await takeRoleLock(options.role, paths: options.paths)
             do {
                 runtime = try ProcessRuntime(environment: environment.runtime, agentStatus: environment.agentStatus, logouts: environment.logouts)

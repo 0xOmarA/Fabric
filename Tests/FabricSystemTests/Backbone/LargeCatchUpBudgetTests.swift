@@ -109,21 +109,19 @@ struct LargeCatchUpBudgetTests {
 
 /// The rooms and traffic of BB-A22.
 private enum CatchUpRooms {
-    /// How many requests run at once while the rooms are built.
-    static let width = 16
-
-    /// `count` rooms `creator` creates with `user` invited and joined, created in parallel.
+    /// `count` rooms `creator` creates with `user` invited and joined, one at a time (tuwunel refuses some room
+    /// creations of one user made in parallel).
     static func create(_ count: Int, scenario: SystemScenario, creator: TestAccount, user: TestAccount) async throws -> [RoomId] {
-        try await parallel(count) { index in
+        try await parallel(count, width: 1) { index in
             let room = try await scenario.createRoom(named: "catch-up \(index)", by: creator, inviting: user)
             try await scenario.join(room, user: user)
             return room
         }
     }
 
-    /// `creator` sends `count` messages `room <i> message <k>` to each of `rooms`, the rooms in parallel.
+    /// `creator` sends `count` messages `room <i> message <k>` to each of `rooms`, eight rooms at a time.
     static func send(_ count: Int, to rooms: [RoomId], scenario: SystemScenario, creator: TestAccount) async throws {
-        _ = try await parallel(rooms.count) { index in
+        _ = try await parallel(rooms.count, width: 8) { index in
             for message in 0..<count {
                 _ = try await scenario.instance.request(
                     RawAdminRequest(
@@ -137,7 +135,7 @@ private enum CatchUpRooms {
     }
 
     /// Runs `body` for `0..<count` with `width` at a time; returns the results in index order.
-    private static func parallel<Value: Sendable>(_ count: Int, _ body: @escaping @Sendable (Int) async throws -> Value) async throws -> [Value] {
+    private static func parallel<Value: Sendable>(_ count: Int, width: Int, _ body: @escaping @Sendable (Int) async throws -> Value) async throws -> [Value] {
         var results: [Int: Value] = [:]
         try await withThrowingTaskGroup(of: Indexed<Value>.self) { group in
             var next = 0

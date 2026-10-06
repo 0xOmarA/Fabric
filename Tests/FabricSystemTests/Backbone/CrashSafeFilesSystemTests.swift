@@ -59,6 +59,7 @@ struct CrashSafeFilesSystemTests {
             #expect(recovered.filter { $0.hasPrefix("ui.sqlite") && !damaged.contains($0) }.count >= 1)
             #expect(try journal.alertingAdds(mentioning: "first alert").count == 1)
             #expect(try journal.alertingAdds(mentioning: "second alert").count == 1)
+            #expect(second.channel.events(named: "presenter").contains { (try? $0.data.decode(String.self, at: "call")) == "add" })
         }
     }
 
