@@ -1,0 +1,359 @@
+internal import FabricCore
+internal import FabricJSON
+internal import FabricPush
+internal import FabricStore
+internal import FabricSync
+
+/// Re-evaluation of open candidates (PN 1.7.6), the reductions and the withdrawal and update rules (PN 1.7.8).
+extension LedgerPass {
+    /// Re-evaluates the room's open candidates whose events decrypted, and those waiting for context when the
+    /// room's state changed.
+    mutating func reevaluate(room: RoomNid, roomId: RoomId, decrypted: Set<EventId>, context: Bool, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        var subjects = Set<Int64>()
+        for event in decrypted {
+            if case .interned(let reference) = try txn.lookup(event) {
+                subjects.insert(reference.nid.value)
+            }
+        }
+        let open = try txn.query(OpenCandidatesQuery.ofRoom, room)
+        for row in open where row.source == .timeline && row.arrivalCommit != commit {
+            let afterDecryption = subjects.contains(row.subject)
+            let waitsForContext = context && row.state == .awaitingContext
+            guard afterDecryption || waitsForContext else {
+                continue
+            }
+            try reevaluate(row, roomId: roomId, in: &txn)
+        }
+    }
+
+    /// Re-evaluates one candidate after its event decrypted or its context arrived.
+    private mutating func reevaluate(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard let event = row.event, let stored = try EventReads.event(event, in: txn), case .interned(let sender) = try txn.identifier(of: stored.sender)
+        else {
+            return
+        }
+        let facts = try facts(of: row.room, in: txn)
+        guard
+            let evaluation = try LedgerEvaluation.evaluate(
+                stored, roomId: roomId, sender: sender, account: account, roomFacts: facts, plaintext: configuration.plaintext,
+                ownUser: configuration.account, in: txn)
+        else {
+            return
+        }
+        switch row.state {
+        case .awaitingDecryption, .awaitingContext:
+            guard evaluation.form != .undecryptable || row.state == .awaitingContext else {
+                return
+            }
+            if evaluation.form != .undecryptable, evaluation.provisionalPresentation == nil, evaluation.role != .verificationRequestToUser,
+                !evaluation.isUndetermined
+            {
+                try settle(row.with(state: .suppressed(.silentAfterDecryption)), roomId: roomId, in: &txn)
+                return
+            }
+            let state = try decideLate(row, event: stored, sender: sender, evaluation: evaluation, roomId: roomId, facts: facts, in: &txn)
+            try settle(row.with(state: state), roomId: roomId, in: &txn)
+        case .placeholderShown:
+            guard evaluation.form != .undecryptable else {
+                return
+            }
+            let identifier = builder.identifier(.event(room: row.room, event: event))
+            if evaluation.role == .callInvite {
+                try decisions.withdraw(identifier, in: &txn)
+                let state = try callInvite(row, event: stored, sender: sender, evaluation: evaluation, roomId: roomId, in: &txn)
+                try settle(row.with(state: state ?? .withdrawn(.silentAfterDecryption)), roomId: roomId, in: &txn)
+                return
+            }
+            guard let presentation = evaluation.provisionalPresentation else {
+                try decisions.withdraw(identifier, in: &txn)
+                try settle(row.with(state: .withdrawn(.silentAfterDecryption)), roomId: roomId, in: &txn)
+                return
+            }
+            if let request = try messageRequest(row, event: stored, sender: sender, evaluation: evaluation, highlight: presentation.highlight, facts: facts, in: txn) {
+                try decisions.update(request, in: &txn)
+            }
+            try settle(row.with(state: .shown(.individual)), roomId: roomId, in: &txn)
+        case .summarised:
+            guard evaluation.form != .undecryptable, evaluation.provisionalPresentation == nil, let summary = row.summary else {
+                return
+            }
+            try settle(row.with(state: .withdrawn(.silentAfterDecryption)), roomId: roomId, in: &txn)
+            summaries.recount(room: row.room, roomId: roomId, generation: summary.generation)
+        case .pendingCatchUp, .shown, .withdrawn, .suppressed:
+            return
+        }
+    }
+
+    /// A late decision (PN 1.7.6): a live candidate is presented individually, sounding only while its owner
+    /// remembers an arrival less than 30 minutes ago; a catch-up candidate joins its room's summary, or the
+    /// pending ranking while its response is still applying.
+    private mutating func decideLate(
+        _ row: CandidateRow, event: StoredEvent, sender: UserId, evaluation: LedgerEvaluation, roomId: RoomId, facts: RoomPushFacts,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> CandidateState {
+        if row.arrival == .catchUp, evaluation.role == .message || evaluation.role == .unsupportedCall, evaluation.provisionalPresentation != nil {
+            if let episodeId = row.episode, episodeId == episode?.id, !origin.isFinalSegment, episode?.response == .applying {
+                return .pendingCatchUp
+            }
+            guard state.delivery == .on, !configuration.policy.isTooOld(row.age) else {
+                return state.delivery == .on ? .suppressed(.tooOld) : .suppressed(.deviceDeliveryOff)
+            }
+            summaries.join(row, roomId: roomId, highlight: evaluation.provisionalPresentation?.highlight ?? .plain)
+            return row.state
+        }
+        let decided = try decide(row, event: event, sender: sender, evaluation: evaluation, roomId: roomId, facts: facts, in: &txn)
+        guard case .shown(.individual) = decided, let index = drafts.indices.last,
+            case .live(let highlight, let sound) = drafts[index].claim
+        else {
+            return decided
+        }
+        let remembered = memory.arrival(of: CandidateKey(room: row.room, subject: row.subject))
+        let recent = remembered.map { now - $0 < Self.lateSoundWindow } ?? false
+        drafts[index] = PresentDraft(request: drafts[index].request, lane: drafts[index].lane, claim: recent ? .live(highlight, sound) : .silent)
+        return decided
+    }
+
+    /// Applies the reductions to the room's open candidates (PN 1.7.4 step 5, 1.7.8): membership ended, redaction,
+    /// an ignored sender, and coverage by a read position or the read marker.
+    mutating func reduce(room: RoomNid, roomId: RoomId, reduction: inout RoomReduction, in txn: inout WriteTransaction) throws(StoreFailure) {
+        for row in try txn.query(OpenCandidatesQuery.ofRoom, room) where row.arrivalCommit != commit || row.state == .pendingCatchUp {
+            if case .shown(.ring) = row.state {
+                continue
+            }
+            if row.source == .invite {
+                if reduction.membership != .invited {
+                    try end(row, roomId: roomId, withdrawal: .membershipEnded, suppression: .notApplicable, in: &txn)
+                }
+                continue
+            }
+            guard let event = row.event, let stored = try EventReads.event(event, in: txn) else {
+                continue
+            }
+            if reduction.membership != .joined {
+                try end(row, roomId: roomId, withdrawal: .membershipEnded, suppression: .notApplicable, in: &txn)
+            } else if stored.redaction == .redacted {
+                try end(row, roomId: roomId, withdrawal: .redacted, suppression: .redactedBeforeShown, in: &txn)
+            } else if account.ignoredNids.contains(stored.sender) {
+                try end(row, roomId: roomId, withdrawal: .senderIgnored, suppression: .notApplicable, in: &txn)
+            } else if let coverage = try reduction.coverage(order: row.order, thread: row.threadRoot, in: txn) {
+                try end(row, roomId: roomId, withdrawal: coverage.withdrawal, suppression: .readBeforeShown, in: &txn)
+            }
+        }
+    }
+
+    /// Ends an open candidate: a shown one is withdrawn (its notification, or its place in the summary), one not
+    /// shown yet is suppressed.
+    mutating func end(_ row: CandidateRow, roomId: RoomId, withdrawal: WithdrawalReason, suppression: SuppressionReason, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        switch row.state {
+        case .placeholderShown, .shown(.individual), .shown(.placeholder):
+            let subject: NotificationSubject =
+                row.source == .invite
+                ? .invite(room: row.room, membershipEpoch: row.subject) : .event(room: row.room, event: try eventNid(row))
+            try decisions.withdraw(builder.identifier(subject), in: &txn)
+            try settle(row.with(state: .withdrawn(withdrawal)), roomId: roomId, in: &txn)
+        case .summarised:
+            try settle(row.with(state: .withdrawn(withdrawal)), roomId: roomId, in: &txn)
+            if let summary = row.summary {
+                summaries.recount(room: row.room, roomId: roomId, generation: summary.generation)
+            }
+        case .shown(.ring), .shown(.summarised):
+            try settle(row.with(state: .withdrawn(withdrawal)), roomId: roomId, in: &txn)
+        case .awaitingDecryption, .awaitingContext, .pendingCatchUp:
+            try settle(row.with(state: .suppressed(suppression)), roomId: roomId, in: &txn)
+        case .withdrawn, .suppressed:
+            return
+        }
+    }
+
+    /// Writes a candidate's new state and forgets its arrival once it left the waiting states.
+    mutating func settle(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try CandidateStore.update(row, roomId: roomId, in: &txn)
+        switch row.state {
+        case .awaitingDecryption, .awaitingContext: break
+        case .pendingCatchUp, .placeholderShown, .shown, .summarised, .withdrawn, .suppressed: memory.forget(CandidateKey(room: row.room, subject: row.subject))
+        }
+    }
+
+    /// Updates the notifications of edited events (PN 1.7.8): a valid `m.replace` placed in this transaction updates
+    /// its target's notification in place, silently and only while its presented row is `pending` or `delivered`;
+    /// a dismissed, withdrawn or pruned row is never brought back by an edit.
+    mutating func updateEdits(placed: [PlacedEvent], room: RoomNid, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        for edit in placed {
+            guard let target = try EventReads.replacedEvent(by: edit.event.nid, in: txn),
+                let row = try txn.query(CandidateQuery.bySubject, Parameters(room.value, target.value)).first, row.state == .shown(.individual)
+            else {
+                continue
+            }
+            try refresh(row, roomId: roomId, in: &txn)
+        }
+    }
+
+    /// Rebuilds the requests of the room's shown candidates after its membership changed and issues a silent update
+    /// where the text changed: a pending sender lookup resolved (PN 1.7.10; PN-T21). With privacy `hidden` no
+    /// sender appears, so nothing changes.
+    mutating func updateSenderLabels(room: RoomNid, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard state.privacy != .hidden else {
+            return
+        }
+        for row in try txn.query(OpenCandidatesQuery.ofRoom, room) where row.source == .timeline && row.arrivalCommit != commit {
+            switch row.state {
+            case .shown(.individual), .placeholderShown: try refresh(row, roomId: roomId, in: &txn)
+            case .awaitingDecryption, .awaitingContext, .pendingCatchUp, .shown, .summarised, .withdrawn, .suppressed: continue
+            }
+        }
+    }
+
+    /// Updates a shown candidate's live notification when its rebuilt request's text differs.
+    private mutating func refresh(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let identifier = builder.identifier(.event(room: row.room, event: try eventNid(row)))
+        guard let presented = try txn.query(PresentedQuery.byIdentifier, identifier.rawValue).first,
+            presented.state == .pending || presented.state == .delivered, let current = try PresentedPayload.request(of: presented, in: txn),
+            let event = row.event, let stored = try EventReads.event(event, in: txn), case .interned(let sender) = try txn.identifier(of: stored.sender)
+        else {
+            return
+        }
+        let facts = try facts(of: row.room, in: txn)
+        guard
+            let evaluation = try LedgerEvaluation.evaluate(
+                stored, roomId: roomId, sender: sender, account: account, roomFacts: facts, plaintext: configuration.plaintext,
+                ownUser: configuration.account, in: txn),
+            let rebuilt = try messageRequest(
+                row, event: stored, sender: sender, evaluation: evaluation, highlight: evaluation.provisionalPresentation?.highlight ?? .plain,
+                facts: facts, in: txn), rebuilt.text != current.text
+        else {
+            return
+        }
+        try decisions.update(rebuilt, in: &txn)
+    }
+
+    /// The effective content of an event: the latest valid edit's `m.new_content`, else its own content.
+    func effectiveContent(of event: EventNid, evaluation: LedgerEvaluation, in txn: borrowing WriteTransaction) throws(StoreFailure) -> JSONDocument? {
+        guard let edit = try EventReads.latestEdit(of: event, in: txn), let stored = try EventReads.event(edit, in: txn) else {
+            return evaluation.content
+        }
+        let content: JSONView?
+        if stored.type == "m.room.encrypted" {
+            switch try configuration.plaintext.plaintext(of: edit, in: txn) {
+            case .decrypted(let payload): content = try? payload.content.document().root
+            case .notDecrypted: content = nil
+            }
+        } else {
+            content = stored.envelope?.root["content"]
+        }
+        guard let replacement = content?["m.new_content"], replacement.kind == .object else {
+            return evaluation.content
+        }
+        return (try? JSONDocument.parse(replacement.raw.bytes)) ?? evaluation.content
+    }
+
+    /// Withdraws the open candidates of senders the user now ignores, in every room (PN 1.7.8).
+    mutating func withdrawIgnoredSenders(in txn: inout WriteTransaction) throws(StoreFailure) {
+        for sender in account.ignoredNids.sorted() {
+            for found in try txn.query(OpenCandidatesBySenderQuery.ofSender, sender) {
+                guard let row = try txn.query(CandidateQuery.bySubject, Parameters(found.room.value, found.subject)).first,
+                    case .interned(let roomId) = try txn.identifier(of: found.room)
+                else {
+                    continue
+                }
+                try end(row, roomId: roomId, withdrawal: .senderIgnored, suppression: .notApplicable, in: &txn)
+            }
+        }
+    }
+
+    /// The candidate of the user's own transition into `invite` (PN 1.7.3 "Other sources"): committed by a sync
+    /// segment, inviter not ignored, evaluated from stripped state (`.m.rule.invite_for_me`) with no server fetch the
+    /// invitee cannot make (N10); always individual and never against a cap. The subject is the room's membership
+    /// epoch, which every transition into `invite` moves.
+    mutating func inviteCandidate(room: RoomNid, roomId: RoomId, meta: LedgerRoomMeta, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .stream = origin, meta.membership == .invited,
+            try txn.query(CandidateQuery.bySubject, Parameters(room.value, meta.membershipEpoch)).isEmpty,
+            let invite = try txn.query(InviteRowQuery.ofRoom, room).first
+        else {
+            return
+        }
+        let stripped = InviteStripped(bytes: invite.stripped, ownUser: configuration.account)
+        let row = CandidateRow(
+            room: room, subject: meta.membershipEpoch, source: .invite, placement: origin.placement, threadRoot: nil, order: [], arrivalCommit: commit,
+            arrival: .live, episode: nil, ageMilliseconds: nil, state: .suppressed(.notApplicable), summary: nil)
+        let state = try inviteState(stripped, inviterNid: invite.inviter, room: room, roomId: roomId, epoch: meta.membershipEpoch, in: txn)
+        try CandidateStore.insert(row.with(state: state), roomId: roomId, in: &txn)
+    }
+
+    /// The state of an invite candidate, with its present drafted when it notifies.
+    private mutating func inviteState(
+        _ stripped: InviteStripped, inviterNid: UserNid?, room: RoomNid, roomId: RoomId, epoch: Int64, in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> CandidateState {
+        if let inviterNid, account.ignoredNids.contains(inviterNid) {
+            return .suppressed(.notApplicable)
+        }
+        guard let own = stripped.ownMember, let pushable = try? PushableEvent(clear: own.root, room: roomId) else {
+            return .suppressed(.silentByRules)
+        }
+        let decision = PushEvaluator().evaluate(pushable, rules: account.rules, context: stripped.context(account: configuration.account))
+        let presentation: NotifyPresentation
+        switch decision {
+        case .notify(let notified), .undetermined(_, .notify(let notified)): presentation = notified
+        case .silent, .undetermined(_, .silent): return .suppressed(.silentByRules)
+        }
+        guard state.delivery == .on else {
+            return .suppressed(.deviceDeliveryOff)
+        }
+        let inviter = stripped.inviter
+        let inviterLabel: SenderLabel = stripped.inviterName.map(SenderLabel.name) ?? inviter.map(SenderLabel.userId) ?? .userId(configuration.account)
+        let roomLabel = RoomLabel(stripped.roomName.map(RoomDisplayName.named) ?? .invitedBy(stripped.inviterName ?? UserText(inviter?.rawValue ?? roomId.rawValue)))
+        draft(
+            builder.invite(room: roomLabel, roomNid: room, membershipEpoch: epoch, inviter: inviterLabel), lane: .messages,
+            claim: .live(presentation.highlight, presentation.sound))
+        return .shown(.individual)
+    }
+
+    /// The event nid of a timeline candidate.
+    func eventNid(_ row: CandidateRow) throws(StoreFailure) -> EventNid {
+        guard let event = row.event else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "an invite candidate where an event was expected"))
+        }
+        return event
+    }
+
+    /// How long after arrival a late-decrypted live candidate may still sound (PN 1.7.6).
+    static let lateSoundWindow: Duration = .seconds(30 * 60)
+}
+
+/// One open candidate of a sender.
+struct SenderCandidate: Sendable, SQLRowDecodable {
+    /// The room.
+    let room: RoomNid
+    /// The subject.
+    let subject: Int64
+
+    /// Decodes `room_nid, subject_nid`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        room = try row.roomNid(0)
+        subject = try row.int64(1)
+    }
+}
+
+/// Reads the open timeline candidates of one sender.
+enum OpenCandidatesBySenderQuery: StoreQuery {
+    /// By sender.
+    case ofSender
+
+    /// The sender.
+    typealias Bindings = UserNid
+    /// One candidate.
+    typealias Row = SenderCandidate
+
+    /// The SQL; walks the open candidates (`notify_candidate_open`) and each one's event by primary key.
+    var sql: StaticString {
+        """
+        SELECT c.room_nid, c.subject_nid FROM notify_candidate AS c JOIN event AS e ON e.event_nid = c.subject_nid
+        WHERE c.state IN (1, 2, 3, 4, 5, 6) AND c.source = 1 AND e.sender_nid = ?1
+        """
+    }
+    /// `notify`, reading DC's `event`.
+    var module: SchemaModuleID { .notify }
+}

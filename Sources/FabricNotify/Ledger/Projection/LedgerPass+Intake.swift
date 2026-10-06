@@ -1,0 +1,250 @@
+internal import FabricCore
+internal import FabricJSON
+internal import FabricPush
+internal import FabricStore
+internal import FabricSync
+internal import os
+
+/// Steps 2 to 8 of PN 1.7.4 for new placements, and the re-evaluations of open candidates whose event decrypted or
+/// whose missing context arrived (PN 1.7.6).
+extension LedgerPass {
+    /// Records the candidate of one event first placed in main at or above the horizon, and decides it.
+    mutating func intake(_ placed: PlacedEvent, room: RoomNid, roomId: RoomId, reduction: inout RoomReduction, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        let subject = placed.event.nid.value
+        guard try txn.query(CandidateQuery.bySubject, Parameters(room.value, subject)).isEmpty,
+            case .interned(let sender) = try txn.identifier(of: placed.event.sender)
+        else {
+            return
+        }
+        let evidence = evidence(for: placed.event)
+        let thread = try EventReads.threadRoot(of: placed.event.nid, in: txn)
+        let episodeId: Int64? = evidence.arrival == .catchUp ? catchUpEpisode(room: room, in: txn) : nil
+        let row = CandidateRow(
+            room: room, subject: subject, source: .timeline, placement: origin.placement, threadRoot: thread, order: placed.placement.key,
+            arrivalCommit: commit, arrival: evidence.arrival, episode: episodeId, ageMilliseconds: StoredAge.milliseconds(evidence.age),
+            state: .suppressed(.notApplicable), summary: nil)
+        let state = try newState(row, event: placed.event, sender: sender, roomId: roomId, reduction: &reduction, in: &txn)
+        let decided = row.with(state: state)
+        try CandidateStore.insert(decided, roomId: roomId, in: &txn)
+        if case .pendingCatchUp = state {
+            try collectFetched(decided, roomId: roomId, in: &txn)
+        }
+    }
+
+    /// The state of a new candidate, with its present drafted when it is shown.
+    private mutating func newState(
+        _ row: CandidateRow, event: StoredEvent, sender: UserId, roomId: RoomId, reduction: inout RoomReduction, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> CandidateState {
+        if event.redaction == .redacted {
+            return .suppressed(.redactedBeforeShown)
+        }
+        if account.ignoredNids.contains(event.sender) || reduction.membership != .joined {
+            return .suppressed(.notApplicable)
+        }
+        if try reduction.coverage(order: row.order, thread: row.threadRoot, in: txn) != nil {
+            return .suppressed(.readBeforeShown)
+        }
+        if case .visibleGap(let shownRoom) = origin, shownRoom == roomId, isShowing(roomId) {
+            return .suppressed(.viewedInTimeline)
+        }
+        let facts = try facts(of: row.room, in: txn)
+        guard
+            let evaluation = try LedgerEvaluation.evaluate(
+                event, roomId: roomId, sender: sender, account: account, roomFacts: facts, plaintext: configuration.plaintext,
+                ownUser: configuration.account, in: txn)
+        else {
+            Log.notifications.error("a placed event's stored bytes did not parse; it is not evaluated")
+            return .suppressed(.silentByRules)
+        }
+        return try decide(row, event: event, sender: sender, evaluation: evaluation, roomId: roomId, facts: facts, in: &txn)
+    }
+
+    /// Decides a candidate from its evaluation (new placements and re-evaluations share it).
+    mutating func decide(
+        _ row: CandidateRow, event: StoredEvent, sender: UserId, evaluation: LedgerEvaluation, roomId: RoomId, facts: RoomPushFacts,
+        provisional: ProvisionalUse = .afterGraceOnly, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> CandidateState {
+        switch evaluation.role {
+        case .verificationRequestToUser:
+            return .suppressed(.representedByAlert)
+        case .callInvite where evaluation.form != .undecryptable:
+            if let state = try callInvite(row, event: event, sender: sender, evaluation: evaluation, roomId: roomId, in: &txn) {
+                return state
+            }
+        case .callInvite, .message, .unsupportedCall:
+            break
+        }
+        if evaluation.form == .undecryptable, row.arrival == .live {
+            try holdForDecryption(row, roomId: roomId, in: &txn)
+            return .awaitingDecryption
+        }
+        if case .undetermined(let missing, _) = evaluation.push, provisional == .afterGraceOnly, row.arrival == .live || !isDecidingCatchUpNow {
+            try requestContext(row, missing: missing, in: &txn)
+            return row.arrival == .live ? .awaitingContext : .pendingCatchUp
+        }
+        guard let presentation = evaluation.provisionalPresentation else {
+            return evaluation.form == .undecryptable ? .awaitingDecryption : .suppressed(.silentByRules)
+        }
+        if state.delivery == .off {
+            return .suppressed(.deviceDeliveryOff)
+        }
+        guard row.arrival == .live else {
+            return configuration.policy.isTooOld(row.age) ? .suppressed(.tooOld) : .pendingCatchUp
+        }
+        if case .app = attention, attention.isFocused(account: configuration.accountKey, room: roomId, thread: try threadSelection(row, in: txn), at: now) {
+            return .suppressed(.focused)
+        }
+        try draftPresent(row, event: event, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, claim: .live(presentation.highlight, presentation.sound), in: &txn)
+        return evaluation.form == .undecryptable ? .placeholderShown : .shown(.individual)
+    }
+
+    /// Drafts the present of a shown candidate: its own notification, a placeholder for an undecryptable event, or
+    /// an `unsupportedCall` notification for a MatrixRTC event.
+    mutating func draftPresent(
+        _ row: CandidateRow, event: StoredEvent, sender: UserId, evaluation: LedgerEvaluation, presentation: NotifyPresentation,
+        facts: RoomPushFacts, claim: SoundClaim, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        guard let request = try messageRequest(row, event: event, sender: sender, evaluation: evaluation, highlight: presentation.highlight, facts: facts, in: txn) else {
+            return
+        }
+        draft(request, lane: .messages, claim: claim)
+        memory.forget(CandidateKey(room: row.room, subject: row.subject))
+    }
+
+    /// The request of a message-like candidate as its content stands now (the effective content after edits).
+    func messageRequest(
+        _ row: CandidateRow, event: StoredEvent, sender: UserId, evaluation: LedgerEvaluation, highlight: HighlightTweak, facts: RoomPushFacts,
+        in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> PresentationRequest? {
+        guard case .interned(let roomId) = try txn.identifier(of: row.room), let eventNid = row.event else {
+            return nil
+        }
+        let subject = MessageSubject(
+            room: try EventReads.roomLabel(room: row.room, roomId: roomId, in: txn), roomNid: row.room, event: eventNid, threadRoot: row.threadRoot,
+            sender: sender, highlight: highlight, roomSize: facts.roomSize)
+        let label = try EventReads.senderLabel(room: row.room, sender: event.sender, senderId: sender, in: txn)
+        switch (evaluation.form, evaluation.role) {
+        case (.undecryptable, _):
+            return builder.placeholder(subject, sender: label)
+        case (_, .unsupportedCall):
+            return builder.unsupportedCall(subject, sender: label)
+        case (.clear, _), (.decrypted, _):
+            let effective = try effectiveContent(of: eventNid, evaluation: evaluation, in: txn)
+            return builder.message(subject, sender: label, type: evaluation.type, content: effective?.root)
+        }
+    }
+
+    /// The thread selection of a candidate for the focus predicate.
+    func threadSelection(_ row: CandidateRow, in txn: borrowing WriteTransaction) throws(StoreFailure) -> ThreadSelection {
+        guard let root = row.threadRoot, case .interned(let rootId) = try txn.identifier(of: root) else {
+            return .main
+        }
+        return .thread(root: rootId)
+    }
+
+    /// Whether the app shows `roomId` (any account's view of it counts only when it is this account's).
+    func isShowing(_ roomId: RoomId) -> Bool {
+        guard case .app(let app) = attention, case .showing(let timeline) = app.timeline else {
+            return false
+        }
+        return timeline.account == configuration.accountKey && timeline.room == roomId
+    }
+
+    /// Whether this transaction decides catch-up candidates itself (a final segment or a fetched page), rather
+    /// than leaving them pending for a later final segment.
+    var isDecidingCatchUpNow: Bool {
+        switch origin {
+        case .stream(_, .final, _, _), .gapFillPage, .visibleGap, .otherPagination, .job, .other: true
+        case .stream(_, .partial, _, _), .initialSkeleton: false
+        }
+    }
+
+    /// The episode a catch-up candidate of this transaction belongs to: the response's episode, or for a gap-fill
+    /// page the episode its work row carries.
+    func catchUpEpisode(room: RoomNid, in txn: borrowing WriteTransaction) -> Int64? {
+        switch origin {
+        case .stream: episode?.id
+        case .gapFillPage: pageEpisodes[room]
+        case .visibleGap, .otherPagination, .job, .other, .initialSkeleton: nil
+        }
+    }
+
+    /// Queues a fetched placement's catch-up candidate for the page rules, or leaves a stream candidate pending for
+    /// the final segment's ranking.
+    private mutating func collectFetched(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        if case .stream = origin {
+            return
+        }
+        guard case .interned(let sender) = try txn.identifier(of: try senderNid(of: row, in: txn)),
+            let candidate = try rankingView(row, sender: sender, roomId: roomId, in: &txn)
+        else {
+            return
+        }
+        fetchedCatchUp.append(FetchedCatchUp(row: row, roomId: roomId, candidate: candidate))
+    }
+
+    /// The sender integer of a timeline candidate's event.
+    func senderNid(of row: CandidateRow, in txn: borrowing WriteTransaction) throws(StoreFailure) -> UserNid {
+        guard let event = row.event, let stored = try EventReads.event(event, in: txn) else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a candidate's event is not stored"))
+        }
+        return stored.sender
+    }
+
+    /// The ranking view of a catch-up candidate, from a fresh evaluation; `nil` when it no longer notifies.
+    mutating func rankingView(_ row: CandidateRow, sender: UserId, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> CatchUpCandidate?
+    {
+        guard let event = row.event, let stored = try EventReads.event(event, in: txn) else {
+            return nil
+        }
+        let facts = try facts(of: row.room, in: txn)
+        guard
+            let evaluation = try LedgerEvaluation.evaluate(
+                stored, roomId: roomId, sender: sender, account: account, roomFacts: facts, plaintext: configuration.plaintext,
+                ownUser: configuration.account, in: txn), let presentation = evaluation.provisionalPresentation
+        else {
+            return nil
+        }
+        return CatchUpCandidate(
+            room: row.room, subject: row.subject, order: row.order, highlight: presentation.highlight, sound: presentation.sound,
+            roomSize: facts.roomSize, age: row.age)
+    }
+
+    /// Starts an undecryptable live candidate's grace: the owner remembers its arrival, and at most 50 per room
+    /// wait; older ones become `expiredUndecrypted` (they still count as unread, PN 1.7.6).
+    private mutating func holdForDecryption(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        memory.arrived(CandidateKey(room: row.room, subject: row.subject), at: receivedAt)
+        let waiting = try txn.query(AwaitingDecryptionQuery.liveOfRoom, row.room)
+        for subject in waiting.dropFirst(Self.decryptionWaitCap - 1) {
+            guard let waitingRow = try txn.query(CandidateQuery.bySubject, Parameters(row.room.value, subject)).first else {
+                continue
+            }
+            try CandidateStore.update(waitingRow.with(state: .suppressed(.expiredUndecrypted)), roomId: roomId, in: &txn)
+            memory.forget(CandidateKey(room: row.room, subject: subject))
+        }
+    }
+
+    /// Queues DC's state fetch for an undetermined evaluation (PN 1.7.6) through `NotifyWorkJob`, and remembers a
+    /// live candidate's arrival for its context grace.
+    private mutating func requestContext(_ row: CandidateRow, missing: Set<ContextNeed>, in txn: inout WriteTransaction) throws(StoreFailure) {
+        if row.arrival == .live {
+            memory.arrived(CandidateKey(room: row.room, subject: row.subject), at: receivedAt)
+        }
+        try NotifyWorkJob.markStateFetch(room: row.room, in: &txn)
+        Log.notifications.notice("push context missing for \(missing.count, privacy: .public) conditions; state fetch queued")
+    }
+
+    /// The most live candidates that wait for decryption per room.
+    static let decryptionWaitCap = 50
+}
+
+/// When an undetermined evaluation may use its provisional decision (PN 1.7.6).
+enum ProvisionalUse: Sendable, Equatable {
+    /// Only after the context grace, or at a final segment's ranking.
+    case afterGraceOnly
+    /// Now: the grace expired.
+    case whenUndetermined
+}

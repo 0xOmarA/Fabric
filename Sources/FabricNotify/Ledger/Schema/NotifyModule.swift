@@ -1,0 +1,191 @@
+package import FabricStore
+
+/// PN's account-store schema module `notify` (PN 1.7.1): the notification ledger's decision journal, its
+/// recurring-subject counters, catch-up episodes, gap work, rings, alerts and the presented rows the owner's
+/// reconciler makes the operating system match.
+///
+/// The tables are PN 1.7.1's with three implementation changes (change record CR-W7-1, backbone 10.6):
+///
+/// - `notify_horizon.horizon_key` is compared inclusively: an event whose main-sequence key is greater than
+///   or equal to it is eligible. A horizon "after X" stores X's key followed by one zero byte, which sorts
+///   strictly between X and every key above X (stored keys never end in a zero byte, DC 7.1); a horizon
+///   "just below E" stores E's key itself. Both rules of PN 1.7.3 are then exact, with no key invented
+///   inside a dense order.
+/// - `notify_horizon.membership_epoch` keeps the room's `room_meta.membership_epoch` when the horizon was set,
+///   so an own transition into `joined` (which moves the epoch, DC 9.1) is recognised by comparison and a
+///   rejoin after leaving sets a fresh join horizon.
+/// - `notify_gap_work.gap_key` keeps the gap's main-sequence key. A gap in main never moves, so when DC
+///   deletes a gap by coalescing (the older adjacent gap survives under its own ID, DC 7.3) the survivor is
+///   the gap item directly before that key; the ledger re-points the work row there (PN 1.7.7 rule 5).
+///
+/// Every `NULL` is tied to an enum case by a `CHECK`, and every integer code decodes through its Swift enum,
+/// an unknown code reading as `corruptRow` (backbone 5.2). `AccountRuntime` (PN) registers the module after
+/// DC's, EI's and ES's modules (backbone 10.3).
+package enum NotifyModule: SchemaModule {
+    /// `notify`.
+    package static let id = SchemaModuleID.notify
+    /// Version 1.
+    package static let currentVersion = SchemaVersion.first
+    /// Every build reads version 1.
+    package static let minReaderBuild = BuildFloor.anyBuild
+    /// Every build writes version 1.
+    package static let minWriterBuild = BuildFloor.anyBuild
+    /// The tables of PN 1.7.1 with the changes above, and the indexes the ledger's reads seek.
+    package static let creation: [StaticString] = [
+        """
+        CREATE TABLE notify_state (
+          id                 INTEGER PRIMARY KEY CHECK (id = 1),
+          next_decision_seq  INTEGER NOT NULL,
+          store_tag          TEXT    NOT NULL
+        ) STRICT
+        """,
+        """
+        CREATE TABLE notify_prefs (
+          id                  INTEGER PRIMARY KEY CHECK (id = 1),
+          device_delivery     INTEGER NOT NULL,
+          privacy             INTEGER NOT NULL,
+          receipt_visibility  INTEGER NOT NULL
+        ) STRICT
+        """,
+        """
+        CREATE TABLE notify_horizon (
+          room_nid          INTEGER PRIMARY KEY,
+          horizon_key       BLOB    NOT NULL,
+          cause             INTEGER NOT NULL,
+          set_commit        INTEGER NOT NULL,
+          membership_epoch  INTEGER NOT NULL
+        ) STRICT
+        """,
+        """
+        CREATE TABLE notify_candidate (
+          room_nid         INTEGER NOT NULL,
+          subject_nid      INTEGER NOT NULL,
+          source           INTEGER NOT NULL,
+          placement        INTEGER NOT NULL,
+          thread_kind      INTEGER NOT NULL,
+          thread_root_nid  INTEGER,
+          stream_order     BLOB    NOT NULL,
+          arrival_commit   INTEGER NOT NULL,
+          arrival          INTEGER NOT NULL,
+          episode          INTEGER,
+          age_known        INTEGER NOT NULL,
+          age_ms           INTEGER,
+          state            INTEGER NOT NULL,
+          presentation     INTEGER,
+          summary_gen      INTEGER,
+          summary_rev      INTEGER,
+          reason           INTEGER,
+          CHECK ((thread_kind = 2) = (thread_root_nid IS NOT NULL)),
+          CHECK ((age_known = 1) = (age_ms IS NOT NULL)),
+          CHECK (episode IS NULL OR arrival = 2),
+          CHECK ((state IN (4, 5, 6)) = (presentation IS NOT NULL)),
+          CHECK ((state = 6) = (summary_gen IS NOT NULL)),
+          CHECK ((summary_gen IS NULL) = (summary_rev IS NULL)),
+          CHECK ((state IN (7, 8)) = (reason IS NOT NULL)),
+          PRIMARY KEY (room_nid, subject_nid)
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE INDEX notify_candidate_open
+          ON notify_candidate (room_nid, thread_kind, thread_root_nid, stream_order)
+          WHERE state IN (1, 2, 3, 4, 5, 6)
+        """,
+        """
+        CREATE INDEX notify_candidate_episode
+          ON notify_candidate (episode, room_nid, state)
+          WHERE episode IS NOT NULL
+        """,
+        """
+        CREATE INDEX notify_candidate_terminal
+          ON notify_candidate (arrival_commit)
+          WHERE state IN (7, 8)
+        """,
+        """
+        CREATE TABLE notify_alert (
+          alert_key   BLOB    PRIMARY KEY,
+          kind        INTEGER NOT NULL,
+          room_nid    INTEGER,
+          generation  INTEGER NOT NULL,
+          state       INTEGER NOT NULL,
+          shown_at    INTEGER NOT NULL,
+          expires_at  INTEGER,
+          CHECK ((kind IN (2, 3)) = (room_nid IS NOT NULL)),
+          CHECK ((kind = 1) = (expires_at IS NOT NULL))
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE notify_summary (
+          room_nid    INTEGER PRIMARY KEY,
+          generation  INTEGER NOT NULL,
+          counted     INTEGER NOT NULL,
+          highlights  INTEGER NOT NULL,
+          more        INTEGER NOT NULL,
+          state       INTEGER NOT NULL
+        ) STRICT
+        """,
+        """
+        CREATE TABLE notify_episode (
+          episode_id       INTEGER PRIMARY KEY,
+          since_digest     BLOB    NOT NULL UNIQUE,
+          response         INTEGER NOT NULL,
+          individual_used  INTEGER NOT NULL,
+          sound            INTEGER NOT NULL
+        ) STRICT
+        """,
+        """
+        CREATE TABLE notify_gap_work (
+          intent_id        BLOB    PRIMARY KEY,
+          room_nid         INTEGER NOT NULL,
+          gap_id           INTEGER NOT NULL,
+          gap_key          BLOB    NOT NULL,
+          priority         INTEGER NOT NULL,
+          origin_commit    INTEGER NOT NULL,
+          pages_done       INTEGER NOT NULL,
+          episode          INTEGER,
+          UNIQUE (room_nid, gap_id)
+        ) STRICT, WITHOUT ROWID
+        """,
+        "CREATE INDEX notify_gap_work_episode ON notify_gap_work (episode) WHERE episode IS NOT NULL",
+        """
+        CREATE TABLE notify_ring (
+          room_nid     INTEGER NOT NULL,
+          call_id      TEXT    NOT NULL,
+          invite_nid   INTEGER NOT NULL,
+          lifetime_ms  INTEGER NOT NULL,
+          end_basis    INTEGER NOT NULL,
+          ends_at      INTEGER,
+          state        INTEGER NOT NULL,
+          outcome      INTEGER,
+          CHECK ((end_basis = 1) = (ends_at IS NOT NULL)),
+          CHECK ((state = 3) = (outcome IS NOT NULL)),
+          PRIMARY KEY (room_nid, call_id)
+        ) STRICT, WITHOUT ROWID
+        """,
+        "CREATE INDEX notify_ring_open ON notify_ring (state) WHERE state IN (1, 2)",
+        """
+        CREATE TABLE notify_presented (
+          identifier      TEXT    PRIMARY KEY,
+          lane            INTEGER NOT NULL,
+          state           INTEGER NOT NULL,
+          decision_seq    INTEGER NOT NULL,
+          revision        INTEGER NOT NULL,
+          added_revision  INTEGER,
+          added_build     BLOB,
+          payload         BLOB,
+          reason          INTEGER,
+          CHECK ((state IN (1, 2)) = (payload IS NOT NULL)),
+          CHECK ((added_revision IS NULL) = (added_build IS NULL)),
+          CHECK ((state = 5) = (reason IS NOT NULL))
+        ) STRICT, WITHOUT ROWID
+        """,
+        "CREATE INDEX notify_presented_pending ON notify_presented (lane, decision_seq) WHERE state = 1",
+        "CREATE INDEX notify_presented_terminal ON notify_presented (decision_seq) WHERE state IN (3, 4, 5)",
+    ]
+    /// No steps yet.
+    package static let steps: [MigrationStep] = []
+}
+
+extension SchemaModuleID {
+    /// PN's notification ledger (PN 1.7.1).
+    package static let notify = SchemaModuleID("notify")
+}
