@@ -85,7 +85,7 @@ struct JoinHorizonTests {
     /// gets work, and the gap fill's random pages place post-join events as candidates until the page with the join
     /// raises the horizon and ends the work; pre-join events of that page and later pages never become candidates.
     @Test(arguments: [UInt64(11), 12, 13, 14])
-    func joinBehindAGapIsCoveredByTheGapFill(seed: UInt64) async throws {
+    func joinHorizonCoversPostJoinEventsBehindAGap(seed: UInt64) async throws {
         // Arrange
         var generator = SeededGenerator(seed: seed)
         let timeline = Timeline(seed: seed, pre: Int.random(in: 1...8, using: &generator), post: Int.random(in: 3...12, using: &generator))

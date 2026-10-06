@@ -46,7 +46,7 @@ struct GenerationTests {
     /// A summary dismissed in the OS is never updated; the next summarised candidate starts generation + 1 with its
     /// own count; a shown summary is updated in place, never presented again; a withdrawn one (every candidate read)
     /// starts a new generation too.
-    @Test func recurringSummariesStartANewGenerationAfterDismissalOrWithdrawal() async throws {
+    @Test func recurringSubjectsStartANewGenerationAfterDismissal() async throws {
         // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.alice, try UserId("@bob:example.org")])

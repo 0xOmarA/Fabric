@@ -23,7 +23,7 @@ struct GapCoalescingTests {
     /// The deleted gap's work row is re-pointed to the surviving gap and keeps its own `intent_id`, so the intent's
     /// assignment names the survivor on its next page; a page that was in flight against the deleted gap finds its
     /// site gone, and the next page into the survivor places events that become candidates.
-    @Test func deletedGapsWorkFollowsTheSurvivorWhileQueuedOrInFlight() async throws {
+    @Test func gapWorkFollowsItsIntentThroughCoalescing() async throws {
         // Arrange
         let fixture = try await LedgerFixture.make()
         let survivor = try await Self.roomWithWork(fixture)
