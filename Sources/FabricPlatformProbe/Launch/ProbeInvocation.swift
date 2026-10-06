@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricPlatform
 
 /// What one launch of the probe does, decided from its arguments before any AppKit object exists.
 ///
@@ -36,8 +37,9 @@ extension ProbeInvocation {
     /// The prefix of the probe's own option; the remainder names a `OneShotProbe`.
     static let probeOptionPrefix = "--platform-probe="
 
-    /// The activation argument of a relayed launch, followed by its sequence as the next element.
-    static let activationOption = "--activation"
+    /// The activation argument of a relayed launch, followed by its sequence as the next element: the option
+    /// FabricPlatform's `ApplicationLauncher` writes, so both backends' launches parse alike.
+    static let activationOption = ActivationArgument.option
 
     /// Combines the role chosen by `LaunchRole.select` with the probe's own arguments. Ignores `arguments[0]`.
     ///

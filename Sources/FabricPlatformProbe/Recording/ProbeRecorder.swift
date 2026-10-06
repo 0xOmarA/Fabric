@@ -75,6 +75,8 @@ enum ProbeRecordKind: String, Codable, Equatable {
     /// The headless role received a reopen or open request from LaunchServices (`event`: `reopen` or `open`),
     /// which is how a Finder or Dock open would reach it instead of starting the UI role (W0-8, PN-M3).
     case reopened
+    /// A process signal posted by another process reached this one (`signal` names it, PN-P4).
+    case signalReceived
 }
 
 /// The role a probe process plays.

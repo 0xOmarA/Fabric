@@ -2,28 +2,19 @@ import Foundation
 import Testing
 
 extension PlatformChecks {
-    /// One delivered-notification list for both roles of the one bundle identifier (PN-P6, W0-6).
-    @Suite final class DeliveredList {
-        /// The scratch bundle of this check.
-        let bundle: ScratchBundle
-
-        /// Assembles a fresh scratch bundle.
-        init() throws {
-            bundle = try ScratchBundle.assemble()
-        }
-
-        /// Unregisters and cleans up whatever the check left behind; `SettingsGuard` restores the "Allow notifications"
-        /// switch `startBothRoles` may have turned on.
-        deinit {
-            bundle.tearDown()
-        }
-
+    /// One delivered-notification list for both roles of the one bundle identifier (PN-P6, W0-6), once through the
+    /// direct calls of the wave-0 checks and once through FabricPlatform's `UserNotificationPresenter` (W10.1), which
+    /// must reproduce what the direct calls recorded.
+    @Suite struct DeliveredList {
         /// PN-P6: a notification posted by either role is listed and removable by the other (W0-6 a, which must
         /// hold, PN 0.3); whether the rebuilt bundle lists the previous build's notification is recorded (W0-6 b,
         /// either branch is designed, PN 1.8.5).
-        @Test func deliveredListIsSharedByBothRolesAndSurvivesRebuild() async throws {
+        @Test(arguments: ProbeBackend.allCases)
+        func deliveredListIsSharedByBothRolesAndSurvivesRebuild(backend: ProbeBackend) async throws {
             // Arrange
-            let facts = try FactRecord("W0-6")
+            let bundle = try ScratchBundle.assemble(backend: backend)
+            defer { bundle.tearDown() }
+            let facts = try FactRecord(backend.factName("W0-6"))
             let roles = try await bundle.startBothRoles()
             let fromAgent = bundle.notification("pn-p6-agent")
             let fromApp = bundle.notification("pn-p6-app")
@@ -49,6 +40,8 @@ extension PlatformChecks {
             try facts.finish()
 
             // Assert
+            #expect(try roles.agent.value("backend") == backend.rawValue)
+            #expect(try roles.interface.value("backend") == backend.rawValue)
             #expect(try agentPost.value("outcome") == "posted")
             #expect(try appPost.value("outcome") == "posted")
             #expect(listedByApp.isSuperset(of: [fromAgent, fromApp]))

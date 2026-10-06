@@ -7,8 +7,9 @@ internal import os
 enum ProbeProcess {
     /// Selects the role with `LaunchRole.select` (which itself exits with `EX_USAGE` on a malformed role
     /// argument), then the probe invocation, and runs it. The probe only works from inside a bundle, because every
-    /// platform behaviour it checks belongs to the bundle identity; started bare it exits with `EX_CONFIG`.
-    static func run(_ arguments: [String]) -> Never {
+    /// platform behaviour it checks belongs to the bundle identity; started bare it exits with `EX_CONFIG`, and so does
+    /// a role whose results folder names no backend (`ProbeBackend.read`).
+    static func run(_ arguments: [String]) async -> Never {
         let role = LaunchRole.select(arguments)
         let invocation = invocation(arguments, role: role)
         let bundle = Bundle.main
@@ -18,13 +19,16 @@ enum ProbeProcess {
         }
         switch invocation {
         case .headless:
-            HeadlessProbeRole(
-                recorder: ProbeRecorder(bundleURL: bundle.bundleURL, role: .agent), bundleIdentifier: bundleIdentifier
+            let recorder = ProbeRecorder(bundleURL: bundle.bundleURL, role: .agent)
+            await HeadlessProbeRole(
+                recorder: recorder, bundleIdentifier: bundleIdentifier,
+                operations: operations(in: recorder.folder, bundleIdentifier: bundleIdentifier)
             ).run()
         case .interface(let activation):
-            InterfaceProbeRole(
-                recorder: ProbeRecorder(bundleURL: bundle.bundleURL, role: .app), bundleIdentifier: bundleIdentifier,
-                activation: activation
+            let recorder = ProbeRecorder(bundleURL: bundle.bundleURL, role: .app)
+            await InterfaceProbeRole(
+                recorder: recorder, bundleIdentifier: bundleIdentifier,
+                operations: operations(in: recorder.folder, bundleIdentifier: bundleIdentifier), activation: activation
             ).run()
         case .oneShot(let probe):
             OneShotRunner(
@@ -41,6 +45,23 @@ enum ProbeProcess {
         } catch {
             Log.platform.fault("platform probe refused its arguments: \(String(describing: error), privacy: .public)")
             exit(EX_USAGE)
+        }
+    }
+
+    /// The operations of the backend the results folder names; a missing or unknown backend, or adapters that cannot
+    /// be created, is logged as a `fault` and exits with `EX_CONFIG`, so the suite times out naming the missing launch
+    /// instead of observing the wrong backend.
+    private static func operations(in folder: URL, bundleIdentifier: String) -> any ProbeOperations {
+        do {
+            switch try ProbeBackend.read(in: folder) {
+            case .platformCalls:
+                return PlatformCallOperations(bundleIdentifier: bundleIdentifier)
+            case .productionAdapters:
+                return try AdapterOperations(bundleIdentifier: bundleIdentifier)
+            }
+        } catch {
+            Log.platform.fault("platform probe has no backend: \(String(describing: error), privacy: .public)")
+            exit(EX_CONFIG)
         }
     }
 }
