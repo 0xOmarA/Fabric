@@ -1,0 +1,322 @@
+internal import FabricCore
+package import FabricCrypto
+package import FabricStore
+package import FabricWork
+internal import Synchronization
+internal import os
+
+/// `e2ee.importKeys` (EI 1.31): imports a key export file the user chose (spec "Key exports").
+///
+/// The first chunk streams the whole file once through `KeyExportVerifier`, so the HMAC is checked before any
+/// plaintext is trusted (a wrong passphrase or an altered file ends the import with nothing merged). Every
+/// further chunk reads the file forward in 256 KiB pieces through `KeyExportDecryptor` until it holds 500
+/// sessions, decodes each independently with its own outcome, and merges them in one transaction with
+/// provenance `imported(.keyExport)` (EI 1.21), so their waiting events decrypt within the budget and the
+/// sessions become eligible for backup upload. Memory stays bounded by one piece and one batch whatever the
+/// file's size (EI 1.33: a 300 MB import stays under 150 MB above baseline). A batch whose transaction failed is
+/// offered again by the next chunk. The second pass checks that the file still has the verified bytes; a file
+/// changed between the passes ends the import with `fileChanged` and the counts merged so far.
+///
+/// ```swift
+/// let ticket = imports.submit(KeyImportRequest(source: url, passphrase: passphrase))
+/// try jobs.register(ImportKeysJob(imports: imports, decryption: ingest.decryption))
+/// ```
+package struct ImportKeysJob: DeferredJob {
+    /// `e2ee.importKeys`.
+    package static let name = JobName("e2ee.importKeys")
+    /// The app only.
+    package static let drainPolicy = DrainPolicy.appOnly
+    /// Level 3: the user is waiting for the import.
+    package static let priority = JobPriority.elevated
+    /// Sessions merged per transaction.
+    package static let sessionsPerChunk = 500
+
+    /// The user's import requests.
+    private let imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>
+    /// The inbound merge and late keys.
+    private let decryption: DecryptionService
+    /// The import being read.
+    private let work = ImportWork()
+
+    /// A job working through `imports`, merging through `decryption`.
+    package init(imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>, decryption: DecryptionService) {
+        self.imports = imports
+        self.decryption = decryption
+    }
+
+    /// The oldest waiting import, if any.
+    package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<KeyImportPlan> {
+        guard let entry = imports.current() else {
+            return .drained
+        }
+        return .chunk(KeyImportPlan(entry: entry))
+    }
+
+    /// Verifies the file on the first chunk, then decrypts and decodes the next batch.
+    package func compute(_ plan: KeyImportPlan) async throws(JobFailure) -> KeyImportBatch {
+        do {
+            return try work.nextBatch(for: plan.entry, limit: Self.sessionsPerChunk)
+        } catch {
+            let totals = work.reset()
+            imports.finish(plan.entry.ticket, with: .failed(error, mergedBefore: totals))
+            Log.backup.error("key import failed: \(String(describing: error), privacy: .public)")
+            return KeyImportBatch(ticket: plan.entry.ticket, copies: [], undecodable: 0, finished: false, abandoned: true)
+        }
+    }
+
+    /// Merges the batch.
+    package func commit(_ batch: KeyImportBatch, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
+        guard !batch.abandoned else {
+            return .progressed(processed: 0)
+        }
+        var counts = KeyImportCounts(undecodable: batch.undecodable)
+        var waiting = WaitingSessions()
+        var attribution = SessionAttribution()
+        for decoded in batch.copies {
+            guard
+                let copy = try attribution.inboundCopy(
+                    decoded.copy, room: try txn.intern(decoded.room), provenance: .imported(.keyExport), in: txn)
+            else {
+                counts.unattributable += 1
+                continue
+            }
+            switch try decryption.merge(copy, waiting: &waiting, in: &txn) {
+            case .stored, .improved, .authenticated: counts.imported += 1
+            case .unchanged: counts.skipped += 1
+            case .rejected: counts.rejected += 1
+            }
+        }
+        _ = try decryption.decryptWaiting(waiting, in: &txn)
+        let totals = work.applied(batch, counts: counts)
+        if batch.finished {
+            work.close()
+            imports.finish(batch.ticket, with: .imported(totals))
+            Log.backup.info(
+                "key import finished: \(totals.imported, privacy: .public) imported, \(totals.skipped, privacy: .public) already held, \(totals.rejected + totals.undecodable, privacy: .public) refused, \(totals.unattributable, privacy: .public) without a known sender"
+            )
+        }
+        return .progressed(processed: batch.copies.count)
+    }
+}
+
+/// The import one chunk works on.
+package struct KeyImportPlan: Sendable {
+    /// The request.
+    let entry: KeyTransferEntry<KeyImportRequest>
+}
+
+/// The sessions one import chunk decoded. Unloggable: it holds ratchets.
+package struct KeyImportBatch: Sendable, CustomReflectable {
+    /// The request.
+    let ticket: KeyTransferTicket
+    /// The decoded copies with their rooms.
+    let copies: [RoomSessionKeyCopy]
+    /// Elements that did not decode as a session.
+    let undecodable: Int
+    /// Whether these are the file's last sessions.
+    let finished: Bool
+    /// Whether the import ended with a failure in this chunk.
+    let abandoned: Bool
+
+    /// An empty mirror: reflection shows only the type name (backbone 7.3).
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// How a key import ended.
+package enum KeyImportOutcome: Sendable, Equatable {
+    /// Every session of the file was handled, with these counts.
+    case imported(KeyImportCounts)
+    /// The import stopped; the counts are what was merged before it did.
+    case failed(KeyImportFailure, mergedBefore: KeyImportCounts)
+}
+
+/// Why a key import stopped.
+package enum KeyImportFailure: Error, Sendable, Equatable {
+    /// The file could not be read.
+    case file(KeyFileError)
+    /// The passphrase is wrong, or the file is not an intact key export.
+    case notAnIntactExport(KeyExportError)
+    /// The file changed between the verifying pass and the importing pass.
+    case fileChanged
+}
+
+/// The per-session outcomes of an import.
+package struct KeyImportCounts: Sendable, Equatable {
+    /// Sessions stored, or improving or authenticating the held copy.
+    package var imported = 0
+    /// Sessions no better than the held copy.
+    package var skipped = 0
+    /// Sessions contradicting the held session.
+    package var rejected = 0
+    /// Elements that did not decode as a session.
+    package var undecodable = 0
+    /// Sessions whose sender the store cannot name.
+    package var unattributable = 0
+
+    /// Counts starting with `undecodable` elements.
+    init(undecodable: Int = 0) {
+        self.undecodable = undecodable
+    }
+
+    /// The sum of two counts.
+    static func + (lhs: Self, rhs: Self) -> Self {
+        var sum = lhs
+        sum.imported += rhs.imported
+        sum.skipped += rhs.skipped
+        sum.rejected += rhs.rejected
+        sum.undecodable += rhs.undecodable
+        sum.unattributable += rhs.unattributable
+        return sum
+    }
+}
+
+/// The import being read: its file, its pass, the batch waiting for its transaction and the counts so far.
+private final class ImportWork: Sendable {
+    /// The active import.
+    private let active = Mutex<ActiveImport?>(nil)
+
+    /// The next batch of `entry`'s import: the batch whose transaction failed, or a newly decoded one.
+    func nextBatch(for entry: KeyTransferEntry<KeyImportRequest>, limit: Int) throws(KeyImportFailure) -> KeyImportBatch {
+        var current = try take(for: entry)
+        if let pending = current.pending {
+            return pending
+        }
+        if case .verifying = current.pass {
+            current.pass = .decrypting(try Self.verify(current.reader, passphrase: entry.request.passphrase))
+        }
+        guard case .decrypting(var decryptor) = current.pass else {
+            throw .fileChanged
+        }
+        var elements: [KeyExportElement] = []
+        var finished = false
+        while elements.count < limit {
+            let piece = try Self.read(current.reader)
+            do {
+                if piece.isEmpty {
+                    elements += try decryptor.finish()
+                    finished = true
+                    break
+                }
+                elements += try decryptor.decrypt(piece)
+            } catch {
+                throw error == .changedSinceVerification ? .fileChanged : .notAnIntactExport(error)
+            }
+        }
+        current.pass = .decrypting(decryptor)
+        let batch = Self.decode(elements, ticket: entry.ticket, finished: finished)
+        current.pending = batch
+        active.withLock { [current] held in held = current }
+        return batch
+    }
+
+    /// Records that `batch` was merged with `counts`; returns the totals so far.
+    func applied(_ batch: KeyImportBatch, counts: KeyImportCounts) -> KeyImportCounts {
+        active.withLock { held in
+            guard var current = held, current.ticket == batch.ticket else {
+                return counts
+            }
+            current.pending = nil
+            current.totals = current.totals + counts
+            held = current
+            return current.totals
+        }
+    }
+
+    /// Closes the file of the finished import.
+    func close() {
+        active.withLock { held in
+            held?.reader.close()
+            held = nil
+        }
+    }
+
+    /// Forgets the active import; returns what it had merged.
+    func reset() -> KeyImportCounts {
+        active.withLock { held in
+            let totals = held?.totals ?? KeyImportCounts()
+            held?.reader.close()
+            held = nil
+            return totals
+        }
+    }
+
+    /// The active import of `entry`, opened when this is its first chunk.
+    private func take(for entry: KeyTransferEntry<KeyImportRequest>) throws(KeyImportFailure) -> ActiveImport {
+        if let held = active.withLock({ held -> ActiveImport? in held?.ticket == entry.ticket ? held : nil }) {
+            return held
+        }
+        do {
+            return ActiveImport(ticket: entry.ticket, reader: try KeyFileReader(opening: entry.request.source))
+        } catch {
+            throw .file(error)
+        }
+    }
+
+    /// The first pass: the HMAC over the whole file, then back to its start.
+    private static func verify(_ reader: KeyFileReader, passphrase: Passphrase) throws(KeyImportFailure) -> KeyExportDecryptor {
+        var verifier = KeyExportVerifier(passphrase: passphrase)
+        do {
+            while case let piece = try read(reader), !piece.isEmpty {
+                try verifier.consume(piece)
+            }
+            let verified = try verifier.finish()
+            do {
+                try reader.rewind()
+            } catch {
+                throw KeyImportFailure.file(error)
+            }
+            return KeyExportDecryptor(verified: verified)
+        } catch let failure as KeyImportFailure {
+            throw failure
+        } catch let failure as KeyExportError {
+            throw .notAnIntactExport(failure)
+        } catch {
+            throw .notAnIntactExport(.truncated)
+        }
+    }
+
+    /// The next piece of the file.
+    private static func read(_ reader: KeyFileReader) throws(KeyImportFailure) -> [UInt8] {
+        do {
+            return try reader.next()
+        } catch {
+            throw .file(error)
+        }
+    }
+
+    /// Decodes each element independently.
+    private static func decode(_ elements: [KeyExportElement], ticket: KeyTransferTicket, finished: Bool) -> KeyImportBatch {
+        var copies: [RoomSessionKeyCopy] = []
+        var undecodable = 0
+        for element in elements {
+            guard case .session(let bytes) = element, case .success(let copy) = SessionKeyCoding.exportCopy(bytes) else {
+                undecodable += 1
+                continue
+            }
+            copies.append(copy)
+        }
+        return KeyImportBatch(ticket: ticket, copies: copies, undecodable: undecodable, finished: finished, abandoned: false)
+    }
+}
+
+/// The state of the import being read.
+private struct ActiveImport: Sendable {
+    /// Its request.
+    let ticket: KeyTransferTicket
+    /// The file.
+    let reader: KeyFileReader
+    /// Which pass it is in.
+    var pass = ImportPass.verifying
+    /// The decoded batch not merged yet.
+    var pending: KeyImportBatch?
+    /// What was merged so far.
+    var totals = KeyImportCounts()
+}
+
+/// The pass of an import.
+private enum ImportPass: Sendable {
+    /// Checking the HMAC.
+    case verifying
+    /// Reading the verified file again.
+    case decrypting(KeyExportDecryptor)
+}

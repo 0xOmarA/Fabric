@@ -1,0 +1,177 @@
+package import FabricAPI
+package import FabricCore
+package import FabricStore
+package import FabricWork
+internal import os
+
+/// `e2ee.backupFetch` (EI 1.27, 1.34): fetches one session from the backup on demand, for an undecryptable
+/// event in the focused room or a notify candidate, so even the agent can show a notification's content.
+///
+/// Steps: `fetch` (remote) issues `GET /room_keys/keys/{roomId}/{sessionId}?version=v` and stores the answer
+/// in the payload; `settle` (local) decrypts and merges the copy (`BackupImport`) or, when the backup holds
+/// none, classifies the events waiting for the session again, which then get a key request (EI 1.22). Splitting
+/// the two lets `KeyBackupStatus` report the session as awaiting the backup exactly while the fetch is
+/// outstanding. It runs on its own lane, so it preempts the full restore, also when the held copy is ratcheted
+/// past the needed index (matrix-rust-sdk#3446). Profile `userVisible`, either owner.
+///
+/// ```swift
+/// try kinds.register(BackupFetchKind(device: own, sender: coordinator, decryption: ingest.decryption))
+/// try BackupFetches(creator: creator).ensure(session, room: room, in: &txn)
+/// ```
+package struct BackupFetchKind: IntentKind {
+    /// `e2ee.backupFetch`.
+    package static let id = IntentKindID("e2ee.backupFetch")
+    /// The user is looking at the event, or about to be notified of it.
+    package static let profile = RetryProfile.userVisible
+    /// The first step.
+    package static let initialStep = BackupFetchStep.fetch
+    /// It never waits for the user.
+    package static let userParking = UserParking.never
+    /// Independent (EI 1.34).
+    package static let permittedLanes: Set<LaneKind> = [.independent]
+    /// One payload encoding so far.
+    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+
+    /// This device.
+    private let device: OwnDevice
+    /// The request coordinator.
+    private let sender: any RequestSender
+    /// The inbound merge and late keys.
+    private let decryption: DecryptionService
+
+    /// A kind fetching for `device` through `sender`, merging through `decryption`.
+    package init(device: OwnDevice, sender: any RequestSender, decryption: DecryptionService) {
+        self.device = device
+        self.sender = sender
+        self.decryption = decryption
+    }
+
+    /// `fetch` is a read proven by its response; `settle` is local.
+    package func placement(of step: BackupFetchStep) -> StepPlacement {
+        switch step {
+        case .fetch: .remote(.idempotent, .response)
+        case .settle: .local(.ordinary)
+        }
+    }
+
+    /// Independent of every other intent.
+    package func lane(for payload: BackupFetchPayload) -> Lane {
+        .independent
+    }
+
+    /// Merges the fetched copy, or classifies the waiting events again when the backup holds none.
+    package func runLocal(_ step: BackupFetchStep, _ payload: BackupFetchPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<BackupFetchStep, BackupFetchPayload>
+    {
+        guard case .settle = step, case .answered(let answer) = payload.stage else {
+            return .failed(.localFault)
+        }
+        let state = try BackupStateStore.current(in: txn)
+        guard let version = state.known, version.version == payload.version, let key = try BackupKeys.openingKey(for: version, in: txn) else {
+            try BackupReclassification.backupSettled(session: payload.session, decryption: decryption, in: &txn)
+            return .succeeded
+        }
+        switch answer {
+        case .notInBackup:
+            try BackupReclassification.backupSettled(session: payload.session, decryption: decryption, in: &txn)
+            Log.backup.info("backup fetch: the backup does not hold the session")
+        case .copy(let data):
+            let restored = RestoredSession(session: payload.session, outcome: BackupSessionDecryption.decrypt(data, filedAs: payload.session, with: key))
+            let counts = try BackupImport(decryption: decryption).apply(
+                [restored], room: try txn.intern(payload.room), version: version.version, generation: state.generation, in: &txn)
+            if counts.imported == 0 {
+                try BackupReclassification.backupSettled(session: payload.session, decryption: decryption, in: &txn)
+            }
+            Log.backup.info("backup fetch: \(counts.imported, privacy: .public) imported, \(counts.rejected, privacy: .public) refused")
+        }
+        return .succeeded
+    }
+
+    /// `GET /room_keys/keys/{roomId}/{sessionId}`; `M_NOT_FOUND` means the backup does not hold the session.
+    package func runRemote(_ step: BackupFetchStep, _ payload: BackupFetchPayload, trace: TraceID) async throws(RemoteFailure)
+        -> BackupFetchAnswer
+    {
+        guard case .fetch = step, let version = try? BackupVersionID(payload.version.rawValue) else {
+            throw .classified(.localFault)
+        }
+        do {
+            let received = try await sender.send(
+                GetRoomKeyBySessionId(roomId: payload.room, sessionId: payload.session.rawValue, version: version), scope: device.scope,
+                options: SendOptions(priority: .userInitiated, trace: trace))
+            return .copy(received.value)
+        } catch {
+            switch error {
+            case .rejected(.notFound, _), .rejected(.wrongRoomKeysVersion, _): return .notInBackup
+            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired, .rejected,
+                .protocolViolation, .cancelled, .localFault:
+                throw RemoteFailure(e2ee: error)
+            }
+        }
+    }
+
+    /// Keeps the answer for `settle`.
+    package func record(_ step: BackupFetchStep, _ response: BackupFetchAnswer, _ payload: BackupFetchPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<BackupFetchStep, BackupFetchPayload>
+    {
+        .next(.settle, payload.at(.answered(response)))
+    }
+
+    /// A definitive refusal ends the fetch; the waiting events keep their reason until the next trigger.
+    package func interpret(_ rejection: ErrorCode, at step: BackupFetchStep) -> RejectionMeaning {
+        Log.backup.notice("backup fetch rejected: \(rejection.rawValue, privacy: .public)")
+        return .failure
+    }
+
+    /// A read has no effect to look for: it is simply issued again.
+    package func verify(_ step: BackupFetchStep, _ payload: BackupFetchPayload, trace: TraceID) async -> VerificationOutcome<BackupFetchAnswer> {
+        .absent
+    }
+
+    /// The kind never awaits an observation.
+    package func isObserved(_ step: BackupFetchStep, _ payload: BackupFetchPayload, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> ObservationState
+    {
+        .notYet
+    }
+
+    /// The read is repeated as it is.
+    package func resumption(of step: BackupFetchStep) -> Resumption<BackupFetchStep> {
+        .resendCommittedBytes
+    }
+}
+
+/// Creates on-demand fetches (EI 1.27): the focused room's undecryptable events and the notify candidates.
+///
+/// ```swift
+/// try BackupFetches(creator: creator).ensure(session, room: room, in: &txn)
+/// ```
+package struct BackupFetches: Sendable {
+    /// Creates the intents.
+    private let creator: IntentCreator
+
+    /// Fetches created through `creator`, whose registry holds `BackupFetchKind`.
+    package init(creator: IntentCreator) {
+        self.creator = creator
+    }
+
+    /// Fetches `session` of `room` from the current backup unless no usable backup exists or a fetch of it is
+    /// already live; returns whether a fetch is now outstanding.
+    @discardableResult
+    package func ensure(_ session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        let state = try BackupStateStore.current(in: txn)
+        guard let version = state.known, state.preference != .disabled, try BackupKeys.openingKey(for: version, in: txn) != nil else {
+            return false
+        }
+        _ = try creator.insert(
+            NewIntent<BackupFetchKind>(
+                id: IntentID.random(), payload: BackupFetchPayload(session: session, room: room, version: version.version, stage: .planned),
+                key: Self.key(for: session), source: .internalWork, dependencies: [], trace: TraceID.random()),
+            in: &txn)
+        return true
+    }
+
+    /// The idempotency key of the fetch of `session`: one live fetch per session.
+    package static func key(for session: MegolmSessionId) -> IdempotencyKey {
+        IdempotencyKey(kind: BackupFetchKind.id, naturalText: session.rawValue)
+    }
+}
