@@ -138,9 +138,7 @@ struct AlertFixture: Sendable {
 
     /// Writes a verification flow as EI does (marking `trust` at the own user).
     func flow(_ flow: TestFlow) async throws {
-        let stored = StoredFlow(
-            identity: FlowIdentity(id: try FlowID(flow.id), transport: flow.transport, role: flow.role, peerUser: flow.peer, peerDevice: flow.device, pinned: nil),
-            state: VerificationFlowState(phase: flow.phase, seen: []), expiresAt: flow.expiresAt, secrets: try FlowSecrets.generate())
+        let stored = try flow.stored()
         try await write { txn throws(StoreFailure) in try VerificationFlowStore.save(stored, own: Self.me, in: &txn) }
     }
 

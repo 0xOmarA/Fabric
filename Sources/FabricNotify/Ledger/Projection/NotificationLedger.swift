@@ -130,10 +130,14 @@ package struct UnknownHomeserverClock: HomeserverClock {
 
 /// What one owner remembers between transactions and loses with its lease (PN 1.3.5): the arrival instant of each
 /// live candidate still waiting for decryption or context, so a late key presents with its sound only while the
-/// arrival is recent (PN 1.7.6). Candidates inherited from a previous owner have no instant.
+/// arrival is recent (PN 1.7.6). Candidates inherited from a previous owner have no instant. It also carries the
+/// sounding live present of the latest ledger pass from one pass to the next pass of the same transaction (the
+/// ledger's, then the alert sources'), so the transaction's live presents share one sound (PN 1.7.4 step 9).
 package final class LedgerMemory: Sendable {
     /// Arrival instants by room and subject.
     private let arrivals = Mutex<[CandidateKey: ContinuousClock.Instant]>([:])
+    /// The sounding live present the latest pass decided; every pass replaces it when it flushes its presents.
+    private let liveSound = Mutex<LiveSoundRecord?>(nil)
 
     /// Empty memory.
     package init() {}
@@ -152,6 +156,30 @@ package final class LedgerMemory: Sendable {
     func forget(_ key: CandidateKey) {
         _ = arrivals.withLock { $0.removeValue(forKey: key) }
     }
+
+    /// Replaces the record of the latest pass's sounding live present (absent when the pass sounded none and found
+    /// none of its transaction).
+    func recordLiveSound(_ record: LiveSoundRecord?) {
+        liveSound.withLock { $0 = record }
+    }
+
+    /// The sounding live present recorded for `commit`, if the latest pass recorded one. The record is a claim the
+    /// caller checks against its transaction's rows: a transaction that rolled back leaves a record whose row does
+    /// not exist in the next transaction of the same commit number.
+    func liveSound(in commit: Int64) -> LiveSoundRecord? {
+        liveSound.withLock { record in record.flatMap { $0.commit == commit ? $0 : nil } }
+    }
+}
+
+/// The sounding live present of a ledger pass: the commit it belongs to, and the identifier and decision number of
+/// its presented row, which only that present writes.
+struct LiveSoundRecord: Sendable, Equatable {
+    /// The commit being built when it was presented.
+    let commit: Int64
+    /// Its identifier.
+    let identifier: NotificationIdentifier
+    /// The `decision_seq` its present took.
+    let decisionSeq: Int64
 }
 
 /// A candidate's key.
