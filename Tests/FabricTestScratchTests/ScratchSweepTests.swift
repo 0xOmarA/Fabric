@@ -21,7 +21,7 @@ struct ScratchSweepTests {
         await #expect(processExitsWith: .signal(SIGKILL)) { [rootPath = rootPath as String] in
             let claimed = try ProcessScratchFolder.claim(in: URL(filePath: rootPath, directoryHint: .isDirectory))
             try Data("left behind".utf8).write(to: claimed.folder.appending(path: "store.sqlite"))
-            kill(getpid(), SIGKILL)
+            Scratch.killItselfNow()
         }
         let left = try Scratch.names(in: root)
         let report = ScratchSweep.run(in: root)
@@ -129,6 +129,27 @@ struct ScratchSweepTests {
         #expect(whileClaimed == [claimed.name, "\(claimed.name).lock"])
         #expect(claimed.name.hasPrefix("\(getpid())-"))
         #expect(afterRelease.isEmpty)
+    }
+}
+
+/// `Scratch.killItselfNow()`: an exit-test body that kills its own process must not return before the signal lands.
+struct SelfKillTests {
+    /// A `SIGKILL` that another thread of the child delivers ends the child, because the body waits in
+    /// `awaitTermination()`; a body that returned instead would usually let Swift Testing exit with `EXIT_SUCCESS`
+    /// first, the race behind the killed-process sweep test's flaky failures.
+    @Test func childKilledFromAnotherThreadDiesOfTheSignalInsteadOfExitingNormally() async {
+        // Arrange
+        let expected = ExitTest.Condition.signal(SIGKILL)
+
+        // Act
+        let result = await #expect(processExitsWith: expected) {
+            let killer = Thread { kill(getpid(), SIGKILL) }
+            killer.start()
+            Scratch.awaitTermination()
+        }
+
+        // Assert
+        #expect(result?.exitStatus == .signal(SIGKILL))
     }
 }
 

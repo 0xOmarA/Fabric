@@ -31,6 +31,27 @@ enum Scratch {
         ((try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd")) ?? []).compactMap { Int32($0) }
     }
 
+    /// Kills this process with `SIGKILL` and never returns.
+    ///
+    /// `kill` can return before a signal sent to the own process takes it down: on Darwin another thread may
+    /// receive it while the caller runs on. An exit-test body that then returned would make Swift Testing end the
+    /// child with `EXIT_SUCCESS`, which on a loaded machine sometimes beats the signal, so the caller waits for
+    /// the signal in `awaitTermination()` instead; the `Never` result makes falling off the end a compile error.
+    static func killItselfNow() -> Never {
+        kill(getpid(), SIGKILL)
+        awaitTermination()
+    }
+
+    /// Blocks the calling thread until a signal ends the process.
+    ///
+    /// `pause` returns only after a handled signal ran its handler, which does not end the process, so the loop
+    /// waits again; a signal whose default action terminates never lets it return at all.
+    static func awaitTermination() -> Never {
+        while true {
+            pause()
+        }
+    }
+
     /// Suspends until the current task is cancelled, then throws `CancellationError`.
     ///
     /// An `AsyncStream` that never yields ends its iteration when the iterating task is cancelled, so no timer
