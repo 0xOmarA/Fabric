@@ -82,8 +82,10 @@ struct QueryPlanner: Sendable {
         var hashes: [BlindToken] = []
         var seen = Set<BlindToken>()
         for term in terms {
-            for token in blind.hash(Self.tokens(of: term)) where seen.insert(token).inserted {
-                hashes.append(token)
+            for token in blind.hash(Self.tokens(of: term)) {
+                if seen.insert(token).inserted {
+                    hashes.append(token)
+                }
             }
         }
         guard !hashes.isEmpty else {
@@ -110,16 +112,22 @@ struct QueryPlanner: Sendable {
 
     /// At most `trigramLimit` distinct trigrams, the first and last always included, the rest evenly spaced.
     private static func spread(_ trigrams: [[UInt8]]) -> [[UInt8]] {
-        var distinct: [[UInt8]] = []
         var seen = Set<[UInt8]>()
-        for trigram in trigrams where seen.insert(trigram).inserted {
-            distinct.append(trigram)
+        var distinct: [[UInt8]] = []
+        for trigram in trigrams {
+            if seen.insert(trigram).inserted {
+                distinct.append(trigram)
+            }
         }
         guard distinct.count > trigramLimit else {
             return distinct
         }
+        var spread: [[UInt8]] = []
         let last = distinct.count - 1
-        return (0..<trigramLimit).map { step in distinct[step * last / (trigramLimit - 1)] }
+        for step in 0..<trigramLimit {
+            spread.append(distinct[step * last / (trigramLimit - 1)])
+        }
+        return spread
     }
 }
 
@@ -138,6 +146,7 @@ enum PostFilter {
     }
 }
 
+/// Query planning reads the user's text through `SearchTextAccess`, the one file allowed to open it.
 extension UserText {
     /// The text's characters for planning a query (`SearchTextAccess`).
     var searchCharacters: String { SearchTextAccess.characters(of: self) }

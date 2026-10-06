@@ -98,8 +98,8 @@ struct SearchIndexRun {
             }
             return room
         })
-        for case .room(let roomId) in scopes where !roomsWithEvents.contains(roomId) {
-            guard case .interned(let room) = try txn.lookup(roomId) else {
+        for case .room(let roomId) in scopes {
+            guard !roomsWithEvents.contains(roomId), case .interned(let room) = try txn.lookup(roomId) else {
                 continue
             }
             try SearchIndexJob.markReconcile(room, in: &txn)

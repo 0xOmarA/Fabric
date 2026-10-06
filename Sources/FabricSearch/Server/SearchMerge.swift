@@ -32,7 +32,10 @@ package enum SearchMerge {
     /// The merged results.
     package static func merge(local: [SearchHit], server: [ServerSearchResult], receiveLimit: ServerInstant) -> [MergedSearchHit] {
         var merged: [EventId: MergedEntry] = [:]
-        for hit in local where merged[hit.event] == nil {
+        for hit in local {
+            guard merged[hit.event] == nil else {
+                continue
+            }
             merged[hit.event] = MergedEntry(
                 hit: MergedSearchHit(event: hit.event, room: hit.room, source: .local, milliseconds: hit.key.milliseconds),
                 tie: hit.key.rawValue)
