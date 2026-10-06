@@ -80,10 +80,15 @@ package enum OutgoingRows {
     }
 
     /// Points every item that relates to the pending item `target` at the event it became, so their echoes
-    /// count as provisional contributions to that event (DC 8.1, 12.2).
+    /// count as provisional contributions to that event (DC 8.1, 12.2); each item's relation names the event from
+    /// then on, so the relations index reads a complete relation (a reaction's annotation needs its `event_id`).
     static func resolvePendingTargets(of target: TransactionId, to event: EventId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let nid = try txn.intern(room)
         let eventNid = try txn.intern(event, receivedIn: nid).nid
+        for row in try txn.query(OutgoingDependentsQuery.ofPending, target.rawValue) {
+            let record = try row.record(in: txn)
+            try rewriteContent(RelationFill.apply(try content(of: record, in: txn), target: .event(event)), of: record, in: &txn)
+        }
         try txn.execute(
             OutgoingTargetResolve.pending, Parameters(eventNid, target.rawValue),
             effect: .changes([.outgoing: [.room(room), .event(room, event)]]))

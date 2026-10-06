@@ -20,13 +20,18 @@ final class ScriptedSendServer: RequestSender, TransferSender {
 
     /// Holds every room-event `PUT` until `release()`.
     func hold() {
-        state.withLock { $0.holding = true }
+        state.withLock { $0.holding = .every }
+    }
+
+    /// Holds the room-event `PUT` of `transaction` only, until `release()`.
+    func hold(_ transaction: TransactionId) {
+        state.withLock { $0.holding = .only(transaction) }
     }
 
     /// Lets held `PUT`s go on, and later ones pass.
     func release() {
         let parked = state.withLock { state -> [CheckedContinuation<Void, Never>] in
-            state.holding = false
+            state.holding = .none
             defer { state.parked = [] }
             return state.parked
         }
@@ -65,7 +70,7 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let resumeNow = state.withLock { state -> Bool in
-                guard state.holding else {
+                guard state.holding.holds(put.txnId) else {
                     return true
                 }
                 state.parked.append(continuation)
@@ -113,14 +118,33 @@ final class ScriptedSendServer: RequestSender, TransferSender {
 
 /// The scripted server's state.
 private struct SendServerState: Sendable {
-    /// Whether `PUT`s are held.
-    var holding = false
+    /// Which `PUT`s are held.
+    var holding = PutHold.none
     /// Held `PUT`s.
     var parked: [CheckedContinuation<Void, Never>] = []
     /// Refusals for the next `PUT`s.
     var refusals: [SendRefusal] = []
     /// The `PUT`s received.
     var puts: [ServedPut] = []
+}
+
+/// Which room-event `PUT`s the server holds.
+private enum PutHold: Sendable {
+    /// None.
+    case none
+    /// Every one.
+    case every
+    /// The one of this transaction.
+    case only(TransactionId)
+
+    /// Whether the `PUT` of `transaction` is held.
+    func holds(_ transaction: TransactionId) -> Bool {
+        switch self {
+        case .none: false
+        case .every: true
+        case .only(let held): held == transaction
+        }
+    }
 }
 
 /// One scripted refusal.

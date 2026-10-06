@@ -99,6 +99,28 @@ enum OutgoingAllQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
 }
 
+/// Reads the rows that relate to one pending item; the small table of unreconciled items is scanned.
+enum OutgoingDependentsQuery: StoreQuery {
+    /// By the pending item's transaction ID.
+    case ofPending
+
+    /// The pending transaction ID.
+    typealias Bindings = String
+    /// One row.
+    typealias Row = OutgoingRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
+               content, phase, progress, failure, event_nid, created_commit
+        FROM outgoing WHERE target_kind = 3 AND target_txn = ?1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
 /// Writes a row's phase columns.
 enum OutgoingPhaseUpdate: StoreStatement {
     /// By transaction ID.

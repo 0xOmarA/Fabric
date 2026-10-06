@@ -94,7 +94,9 @@ package struct SetStateKind: IntentKind {
         } catch {
             return .indeterminate(error.failureClass ?? .outcomeUnknown)
         }
-        guard received.value == .object(command.content), case .event(let event) = payload.sent else {
+        guard let served = try? CanonicalJSON.encode(received.value), let written = try? CanonicalJSON.encode(.object(command.content)),
+            served == written, case .event(let event) = payload.sent
+        else {
             return .absent
         }
         return .present(event)
