@@ -196,8 +196,10 @@ package struct SyncWatch: SyncObserver {
     package func freshness(_ freshness: StreamFreshness) {}
 }
 
-/// The sync engine's sender as the watchdog sees it: every request's timeout profile starts a new expectation
-/// (its first-byte deadline, then its idle deadline). Requests themselves are passed through unchanged.
+/// The sync engine's sender as the watchdog sees it: every `/sync` request's timeout profile starts a new expectation
+/// (its first-byte deadline, then its idle deadline). The engine's other reads through the same sender (the joined
+/// rooms reconciliation, bootstrap chunks) are not the watched request and leave the expectation alone. Requests
+/// themselves are passed through unchanged.
 package struct WatchedSender: RequestSender {
     /// The coordinator.
     private let base: any RequestSender
@@ -213,20 +215,27 @@ package struct WatchedSender: RequestSender {
         self.beforeRequest = beforeRequest
     }
 
-    /// Reports the start, then sends.
+    /// Reports the start of a `/sync` request, then sends.
     package func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         beforeRequest()
-        let profile = endpoint.timeout
-        watchdog.record { state, now in state.model.requestStarted(profile, at: now) }
+        started(endpoint)
         return try await base.send(endpoint, scope: scope, options: options)
     }
 
-    /// Reports the start, then reads.
+    /// Reports the start of a `/sync` request, then reads.
     package func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
         beforeRequest()
+        started(endpoint)
+        return try await base.read(endpoint, scope: scope, options: options)
+    }
+
+    /// Starts the watchdog's expectation for `endpoint` when it is the watched `/sync` request.
+    private func started<E: Endpoint>(_ endpoint: E) {
+        guard E.rateClass == .sync else {
+            return
+        }
         let profile = endpoint.timeout
         watchdog.record { state, now in state.model.requestStarted(profile, at: now) }
-        return try await base.read(endpoint, scope: scope, options: options)
     }
 }
 

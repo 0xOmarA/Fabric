@@ -1,0 +1,247 @@
+import CryptoKit
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricE2EE
+import FabricNet
+import FabricNotify
+import FabricRichText
+import FabricRuntime
+import FabricStore
+import FabricStrings
+import FabricSync
+import FabricTestDoubles
+import FabricTestHarness
+import FabricTestScratch
+import FabricWork
+import Foundation
+
+/// tuwunel behind the fault proxy, the real coordinator, and one app process's runtime environment over a scratch
+/// data root (backbone 3.3, 6.4; PN 1.3.2, 1.10.2): the starting point of the runtime's integration tests. Accounts
+/// are signed in as login leaves them (EI 1.9), and the runtime under test is the production `ProcessRuntime`.
+///
+/// The runtime's clocks are either the system's or a `TestTimeSource` the test advances (`awake`), so the watchdog's
+/// awake-time rules run without waiting; the coordinator's own deadlines stay on real time.
+final class RuntimeScenario: Sendable {
+    /// The server.
+    let instance: TuwunelInstance
+    /// The proxy Fabric's requests go through.
+    let proxy: FaultProxy
+    /// The coordinator.
+    let coordinator: RequestCoordinator
+    /// The homeserver as Fabric knows it: the proxy.
+    let homeserver: HomeserverURL
+    /// The data root.
+    let paths: FabricPaths
+    /// The Keychain double.
+    let keychain: MemoryKeychain
+    /// The Keychain namespace of the run.
+    let namespace: KeychainNamespace
+    /// The custodian.
+    let custodian: KeyCustodian
+    /// The registry.
+    let registry: AccountRegistry
+    /// The pending server logouts.
+    let logouts: PendingServerLogouts
+    /// The test clocks, when the scenario runs on them.
+    let awake: TestTimeSource?
+    /// The runtime's environment.
+    let environment: RuntimeEnvironment
+
+    /// Runs `body` against a fresh server, proxy and environment on `time`, and tears everything down.
+    static func with<Result: Sendable>(time: ScenarioTime, _ body: @Sendable (RuntimeScenario) async throws -> Result) async throws -> Result {
+        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "runtime"))
+        let proxy: FaultProxy
+        do {
+            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+        } catch {
+            await instance.stop(retaining: .keep)
+            throw error
+        }
+        let result: Swift.Result<Result, any Error>
+        do {
+            let scenario = try await RuntimeScenario.make(instance: instance, proxy: proxy, time: time)
+            result = .success(try await body(scenario))
+        } catch {
+            result = .failure(error)
+        }
+        await proxy.stop()
+        switch result {
+        case .success: await instance.stop()
+        case .failure: await instance.stop(retaining: .keep)
+        }
+        return try result.get()
+    }
+
+    /// A new user signed in on a new Fabric device, as login leaves it: store, binding, Olm account, sealed token,
+    /// `active` row.
+    func signIn(_ prefix: String) async throws -> RuntimeDevice {
+        let user = try await instance.registerUser(prefix: prefix)
+        let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+        let store = StoreLocation(root: paths, account: account)
+        let modules = try AccountComposition.accountModules()
+        let storeID = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        let key = (0..<32).map { _ in UInt8.random(in: 0...255) }
+        keychain.place(namespace.sealingKeyItem(account), bytes: [1] + storeID.bytes + key + Array(repeating: 0, count: 8))
+        let host = LogoutHost()
+        let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
+        let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: custodian.sealingKey(for: account), feed: ChangeFeed())
+        let check = Array(HMAC<SHA256>.authenticationCode(for: Array("fabric.sealing.check".utf8) + storeID.bytes, using: SymmetricKey(data: key)))
+        let binding = NewIdentityBinding(
+            storeID: storeID, userId: user.userID, deviceId: user.deviceID, hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: check),
+            bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            try IdentityBindingRecord.create(binding, in: &txn)
+        }
+        let custody = StoreCustody(custodian: custodian, host: host, bindings: StoreBindingReader(profile: .host), root: paths)
+        guard case .usable = await custody.check(account, deadline: .launch) else {
+            await writer.release()
+            throw RuntimeScenarioError.custody
+        }
+        let own = OwnDevice(user: user.userID, device: user.deviceID, account: account)
+        let keys = KeyMaintenance(creator: IntentCreator(kinds: try GateOwner.creationKinds(own: own, sender: coordinator)))
+        let tokens = IssuedTokens(
+            access: AccessToken(user.accessToken), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            _ = try keys.createAccount(for: own, in: &txn)
+            try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
+        }
+        await writer.release()
+        let row = try await registry.create(NewRegistration(key: account, userId: user.userID, deviceId: user.deviceID, homeserver: homeserver))
+        guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
+            case .applied(let active) = try await registry.transition(account, from: creating.sequence, to: .active)
+        else {
+            throw RuntimeScenarioError.registry
+        }
+        return RuntimeDevice(user: user, account: active)
+    }
+
+    /// A process runtime over the environment.
+    func processRuntime() throws -> ProcessRuntime {
+        try ProcessRuntime(environment: environment, agentStatus: .none, logouts: logouts)
+    }
+
+    /// The runtime of `device` once `runtime` owns it.
+    func owner(of device: RuntimeDevice, in runtime: ProcessRuntime) async throws -> AccountRuntime {
+        try await eventuallyFinds("the runtime owns the account", timeout: .seconds(30)) {
+            await runtime.coordinator.runtime(of: device.account.key)
+        }
+    }
+
+    /// The proxy log position after the first finished `/sync` of `device` answered with 200.
+    func firstSync(of device: RuntimeDevice) async throws -> Int {
+        try await eventuallyFinds("the account's first sync is answered", timeout: .seconds(60)) {
+            try await proxy.log().first { $0.path == Self.syncPath && $0.status == 200 && $0.progress == .finished }.map { $0.index + 1 }
+        }
+    }
+
+    /// `account`'s delivery health.
+    func health(of device: RuntimeDevice) async -> DeliveryHealth {
+        await environment.board.health(of: device.account.key)
+    }
+
+    /// The path of `/sync`.
+    static let syncPath = "/_matrix/client/v3/sync"
+
+    /// The proxy match of a `/sync` continuation.
+    static let continuation = ProxyMatch(path: "^" + NSRegularExpression.escapedPattern(for: syncPath) + "$", since: .present)
+
+    /// The proxy match of a `/sync` long poll (the server asked to wait 30 s).
+    static let longPoll = ProxyMatch(path: "^" + NSRegularExpression.escapedPattern(for: syncPath) + "$", since: .present, query: ["timeout": "30000"])
+
+    /// The commit context of the scenario's writes.
+    static var context: CommitContext {
+        let now = ContinuousClock.now
+        return CommitContext(attention: .none, now: now, receivedAt: now)
+    }
+
+    /// Builds the scenario's parts.
+    private static func make(instance: TuwunelInstance, proxy: FaultProxy, time: ScenarioTime) async throws -> RuntimeScenario {
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "runtime"))
+        let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
+        let keychain = MemoryKeychain()
+        let namespace = KeychainNamespace.testRun("w91-\(UUID().uuidString.prefix(8))")
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        let signals = LoopbackSignals(platform: CountingSignals())
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
+        let credentials = CredentialStore(registry: registry)
+        let coordinator = RequestCoordinator(
+            configuration: CoordinatorConfiguration(
+                accounts: AnyAccountAt(homeserver: homeserver), credentials: credentials, transport: URLSessionTransport(appVersion: "test"),
+                time: .system, spill: .memoryOnly))
+        let awake: TestTimeSource? =
+            switch time {
+            case .system: nil
+            case .virtual: TestTimeSource()
+            }
+        let clocks = awake?.timeSource ?? .system
+        let presenter = RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 1]), label: "app")
+        let board = HealthBoard()
+        let environment = RuntimeEnvironment(
+            role: .app, paths: paths, network: RuntimeNetwork(coordinator: coordinator), registry: registry, credentials: credentials,
+            custodian: custodian, host: LogoutHost(), bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(),
+            presenter: presenter,
+            authorization: AuthorizationMonitor(presenter: presenter, role: .interface, presence: ScenarioInput(), time: clocks, sink: board),
+            board: board, attention: AttentionSource(idle: ScenarioInput()), time: clocks, build: BuildStamp(bytes: [9, 1]),
+            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
+            vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
+            temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
+            deliveredList: .shared, probe: NoHolderProbe())
+        return RuntimeScenario(
+            instance: instance, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
+            namespace: namespace, custodian: custodian, registry: registry, logouts: try await PendingServerLogouts.open(paths, profile: .host),
+            awake: awake, environment: environment)
+    }
+
+    /// A scenario of its parts.
+    private init(
+        instance: TuwunelInstance, proxy: FaultProxy, coordinator: RequestCoordinator, homeserver: HomeserverURL, paths: FabricPaths,
+        keychain: MemoryKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, registry: AccountRegistry, logouts: PendingServerLogouts,
+        awake: TestTimeSource?, environment: RuntimeEnvironment
+    ) {
+        self.instance = instance
+        self.proxy = proxy
+        self.coordinator = coordinator
+        self.homeserver = homeserver
+        self.paths = paths
+        self.keychain = keychain
+        self.namespace = namespace
+        self.custodian = custodian
+        self.registry = registry
+        self.logouts = logouts
+        self.awake = awake
+        self.environment = environment
+    }
+}
+
+/// Which clocks the runtime of a scenario reads.
+enum ScenarioTime {
+    /// The system's.
+    case system
+    /// A `TestTimeSource` the test advances.
+    case virtual
+}
+
+/// One signed-in device.
+struct RuntimeDevice: Sendable {
+    /// The user and its device on tuwunel.
+    let user: TestAccount
+    /// The registry row.
+    let account: RegisteredAccount
+}
+
+/// The user typed a second ago, always.
+struct ScenarioInput: InputIdleSource {
+    /// One second.
+    func idleNow() -> Duration {
+        .seconds(1)
+    }
+}
+
+/// Why a scenario could not be set up.
+enum RuntimeScenarioError: Error {
+    /// The new store's custody check did not find it usable.
+    case custody
+    /// A registry transition was refused.
+    case registry
+}
