@@ -25,6 +25,7 @@ struct SyncRoomSettlement {
         if let outcome {
             try ReceiptResolution.resolve(after: outcome, room: room, account: account, in: &txn)
         }
+        try OutgoingReconciliation.settle(timeline.envelopes, room: room, account: account, in: &txn)
         let roomNid = try txn.intern(room)
         let slots = TimelineSlots(room: room, roomNid: roomNid)
         var bundled: [EventId] = []

@@ -44,3 +44,7 @@ Sources/FabricCallMedia/Signalling/EngineSignalling.swift
 # one that puts a held private key into an m.secret.send answer (W7.3, EI 1.24).
 Sources/FabricE2EE/Verification/Store/FlowSealing.swift
 Sources/FabricE2EE/Verification/Secrets/SecretSendBuilder.swift
+
+# FabricSync: the one send-pipeline file that turns an attachment key into text, for the sealed payload form and the
+# EncryptedFile of encrypted-room events (W7.1).
+Sources/FabricSync/Send/Media/AttachmentKeyText.swift

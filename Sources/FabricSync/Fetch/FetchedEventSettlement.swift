@@ -52,6 +52,7 @@ package struct FetchedEventSettlement: Sendable {
 
     /// Bundles, member profiles and redactions of a response whose events are stored.
     private func settle(_ sorted: ReceivedRoomEvents, members: [ReceivedEvent], in txn: inout WriteTransaction) throws(StoreFailure) {
+        try OutgoingReconciliation.settle(sorted.envelopes, room: sorted.room, account: account, in: &txn)
         let bundled = sorted.envelopes.flatMap { BundledRelatingEvents.of($0).events }
         let relating = ReceivedRoomEvents(
             bundled.map(ReceivedEvent.init(event:)), room: sorted.room, wireOrder: .oldestFirst, arrival: sorted.arrival)

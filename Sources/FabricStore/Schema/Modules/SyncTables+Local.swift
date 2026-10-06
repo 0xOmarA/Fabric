@@ -65,7 +65,7 @@ extension SyncTables {
           content         BLOB    NOT NULL,
           phase           INTEGER NOT NULL,       -- OutgoingPhase (DC 12.3)
           progress        INTEGER,                -- present iff phase = uploading
-          failure         TEXT,                   -- present iff phase in (failed, blocked)
+          failure         TEXT,                   -- present iff phase in (waiting, uploading, blocked, failed): the phase detail as JSON (prerequisite, upload total, block or failure)
           event_nid       INTEGER,                -- present iff phase = sent
           created_commit  INTEGER NOT NULL,
           CHECK ((target_kind = 2) = (target_event_nid IS NOT NULL)),
