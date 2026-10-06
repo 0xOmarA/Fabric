@@ -53,7 +53,10 @@ struct SyncEngineYieldTests {
     /// The earlier engine's long poll reaching the proxy only after the engine under test was armed (the race that
     /// made `yieldBeforeFirstByteCancelsAtOnce` count two requests) neither takes the black hole nor counts as the
     /// engine's request: the late long poll is forwarded, the engine's own request is the one swallowed, the yield
-    /// cancels it, and the engine issued that one request only.
+    /// cancels it, and the engine issued that one request only. The synthetic late poll carries a marker that a
+    /// zero delay rule tags in the proxy's log, so the oracle reads only the tagged entry and the black-holed one:
+    /// the arrange's own engine may still send its real long poll at any moment, and that untagged entry is ignored.
+    /// An untagged long poll sent first stands for that real one, so every run holds an untagged entry after `mark`.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func yieldBeforeFirstByteIgnoresPreviousEngineLongPollArrivingLate() async throws {
         try await EngineFixture.with(suite: "w61-yield-late") { fixture in
@@ -64,9 +67,14 @@ struct SyncEngineYieldTests {
             let position = try #require(try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) })
             try await Self.blackHoleFreshEngineRequest(fixture)
             let mark = try await fixture.net.proxy.log().last.map { $0.index + 1 } ?? 0
-            let continuations = try await fixture.continuations()
-            let late = Self.lateLongPoll(fixture, from: position)
-            try await eventually("the late long poll reaches the proxy") { try await fixture.continuations() == continuations + 1 }
+            let untagged = try await Self.lateLongPoll(fixture, from: position, marking: .untagged)
+            try await eventually("an untagged long poll reaches the proxy") {
+                try await fixture.net.proxy.log(since: mark).contains { $0.path == "/_matrix/client/v3/sync" && $0.faults.isEmpty }
+            }
+            let late = try await Self.lateLongPoll(fixture, from: position, marking: .tagged)
+            try await eventually("the late long poll reaches the proxy") {
+                try await fixture.net.proxy.log(since: mark).contains { $0.faults.contains(Self.lateLongPollTag) }
+            }
             let recorder = SyncRecordingSender(fixture.net.coordinator)
             let stop = SyncStopSwitch()
             let task = owner.start(owner.parts(sender: recorder), stop: stop)
@@ -77,13 +85,16 @@ struct SyncEngineYieldTests {
             let reason = try await task.value
             let after = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) }
             let faults = try await fixture.net.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/sync" }.map(\.faults)
+                .filter { !$0.isEmpty }
             late.cancel()
+            untagged.cancel()
             _ = await late.result
+            _ = await untagged.result
 
             // Assert
             #expect(reason == .requested)
             #expect(after == position)
-            #expect(faults == [[], ["black_hole"]])
+            #expect(faults == [[Self.lateLongPollTag], ["black_hole"]])
             #expect(recorder.syncs == [Self.freshEngineRequest(from: position)])
             await owner.release()
         }
@@ -139,13 +150,42 @@ struct SyncEngineYieldTests {
         RecordedSync(since: position, serverTimeout: .zero, profile: .computed(attempt: 0))
     }
 
+    /// The fault kind the proxy logs for the synthetic late long poll: a zero delay before forwarding, which
+    /// changes nothing about the request and only names its log entry.
+    private static let lateLongPollTag = "delay"
+
+    /// The query parameter that marks the synthetic late long poll; the server ignores it, the tagging rule matches
+    /// it, and no request of an engine carries it.
+    private static let lateLongPollMarker = ["fabric_test_late_poll": "1"]
+
     /// Sends Alice's 30 s long poll from `position` through the proxy in a task the caller cancels, as the request
-    /// of an engine that was stopped before the proxy read it.
-    private static func lateLongPoll(_ fixture: EngineFixture, from position: SyncToken) -> Task<Void, any Error> {
+    /// of an engine that was stopped before the proxy read it. A tagged poll first gets a rule that tags exactly
+    /// it in the proxy's log (`lateLongPollTag`), so it is told apart from the real long poll an earlier engine may
+    /// send; an untagged one looks to the proxy just like that real long poll.
+    private static func lateLongPoll(
+        _ fixture: EngineFixture, from position: SyncToken, marking: LatePollMarking
+    ) async throws -> Task<Void, any Error> {
+        var query = ["since": position.rawValue, "timeout": "30000"]
+        switch marking {
+        case .tagged:
+            try await fixture.net.proxy.addRule(
+                ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present, query: lateLongPollMarker.merging(["timeout": "30000"]) { $1 }),
+                .delay(.zero, at: .request), times: 1)
+            query.merge(lateLongPollMarker) { $1 }
+        case .untagged:
+            break
+        }
         let client = HarnessHTTP(baseURL: fixture.net.proxy.url)
-        let request = RawAdminRequest(
-            method: .get, path: "/_matrix/client/v3/sync", query: ["since": position.rawValue, "timeout": "30000"])
+        let request = RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: query)
         let token = fixture.net.alice.accessToken
         return Task { _ = try await client.send(request, bearer: token) }
     }
+}
+
+/// Whether a synthetic late long poll is tagged in the proxy's log or looks like any engine's long poll.
+private enum LatePollMarking {
+    /// Carries the marker query parameter, so the proxy logs it with `lateLongPollTag`.
+    case tagged
+    /// Carries no marker: the proxy logs it with no fault, as it logs an earlier engine's real long poll.
+    case untagged
 }
