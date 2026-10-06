@@ -19,11 +19,10 @@ extension LedgerPass {
         let placed = try placedEvents(of: roomId, marks: marks, main: main, in: txn)
         let stored = try txn.query(HorizonQuery.ofRoom, room).first
         if case .initialSkeleton = origin {
-            if stored == nil {
-                let newest = try main.flatMap { sequence throws(StoreFailure) in try TimelineReads.newestEarlierItem(in: sequence, before: commit &+ 1, in: txn) }
-                try writeHorizon(
-                    HorizonRow(key: newest.map(OrderBytes.after) ?? OrderBytes.start, cause: .initialLogin, membershipEpoch: meta.membershipEpoch),
-                    room: room, roomId: roomId, in: &txn)
+            let newest = try main.flatMap { sequence throws(StoreFailure) in try TimelineReads.newestEarlierItem(in: sequence, before: commit &+ 1, in: txn) }
+            let horizon = HorizonRow(key: newest.map(OrderBytes.after) ?? OrderBytes.start, cause: .initialLogin, membershipEpoch: meta.membershipEpoch)
+            if horizon != stored {
+                try writeHorizon(horizon, room: room, roomId: roomId, in: &txn)
             }
             return
         }
