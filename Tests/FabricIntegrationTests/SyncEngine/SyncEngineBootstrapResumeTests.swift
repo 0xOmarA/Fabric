@@ -35,7 +35,7 @@ struct SyncEngineBootstrapResumeTests {
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .blackHole, times: interruptions)
             for interruption in 1...interruptions {
                 let job = BootstrapJob(parts: owner.parts(), stop: SyncStopSwitch())
-                let finished = JobCommits()
+                let finished = JobCompletion()
                 let task = Task {
                     let report = try await job.drain()
                     finished.markFinished()
@@ -90,7 +90,7 @@ struct SyncEngineBootstrapResumeTests {
             let limit = Int(BootstrapPlanStore.attemptLimit)
             let jobClocks = TestTimeSource()
             let job = BootstrapJob(parts: owner.parts(time: jobClocks.timeSource), stop: SyncStopSwitch())
-            let finished = JobCommits()
+            let finished = JobCompletion()
 
             // Act
             let task = Task {

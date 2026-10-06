@@ -6,7 +6,6 @@ import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import Foundation
-import Synchronization
 import Testing
 
 /// The bootstrap of a new stream and the on-demand resolution of senders (DC 6.5, 9.3; C19, C82; attack
@@ -54,9 +53,12 @@ struct SyncEngineBootstrapTests {
     }
 
     /// C82: the bootstrap of twelve rooms is interrupted at twenty points (four rounds of five: before the job's first
-    /// commit, while its chunk request is at the server, and after each of its first three commits; each a fresh job,
-    /// cancelled as a killed process stops), then completes; every room's state equals tuwunel's `GET /state` for its
-    /// non-member keys, every room has full state coverage, and every plan row is done.
+    /// commit, while its chunk request is at the server, and after each of the first three units of its chunk
+    /// committed; each a fresh job, cancelled as a killed process stops), then completes; every room's state equals
+    /// tuwunel's `GET /state` for its non-member keys, every room has full state coverage, and every plan row is done.
+    /// Each room carries 600 KB of state, so the chunk is applied one room per unit and spills to `bootstrap.json`;
+    /// every round after the first starts with a continuity loss whose skeleton plans every room again (DC 6.8), so
+    /// every point lands inside a chunk with units left, and the final job resumes what the last round left.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func bootstrapKilledAt20PointsResumesAndEqualsReference() async throws {
         try await EngineFixture.with(suite: "w61-bootstrap-kill") { fixture in
@@ -65,15 +67,26 @@ struct SyncEngineBootstrapTests {
             for index in 0..<12 {
                 let room = try await fixture.createRoom(name: "Kill \(index)")
                 try await fixture.sendState("m.room.topic", content: ["topic": .string("topic \(index)")], to: room)
+                for key in 0..<BootstrapBulk.eventsPerRoom {
+                    try await fixture.sendState(BootstrapBulk.type, key: "\(key)", content: BootstrapBulk.content(key), to: room)
+                }
                 try await fixture.send("message \(index)", to: room)
                 rooms.append(room)
             }
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
+            let crypto = owner.crypto
 
             // Act
-            for point in 0..<20 {
-                try await BootstrapInterruption.run(owner, at: BootstrapInterruption.Point.allCases[point % 5], fixture: fixture)
+            var interruptions: [Interruption] = []
+            for round in 0..<4 {
+                if round > 0 {
+                    try await owner.write { txn throws(StoreFailure) in _ = try ContinuityLoss(crypto: crypto).apply(.positionRejected, in: &txn) }
+                    try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
+                }
+                for point in BootstrapInterruption.Point.allCases {
+                    interruptions.append(try await BootstrapInterruption.run(owner, at: point, fixture: fixture))
+                }
             }
             let report = try await BootstrapJob(parts: owner.parts(), stop: SyncStopSwitch()).drain()
             let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
@@ -88,10 +101,12 @@ struct SyncEngineBootstrapTests {
             }
 
             // Assert
+            #expect(interruptions == Array(repeating: BootstrapInterruption.Point.allCases.map(\.expected), count: 4).flatMap { $0 })
+            #expect(report.rooms > 0)
+            #expect(report.failedChunks == 0)
             #expect(mismatches.isEmpty)
             #expect(plan.count >= 12)
             #expect(plan.allSatisfy { $0 == 3 })
-            #expect(report.failedChunks == 0)
             await owner.release()
         }
     }
@@ -178,84 +193,17 @@ struct SyncEngineBootstrapTests {
     }
 }
 
-/// Interrupting a bootstrap job at a chosen point, as a kill would.
-enum BootstrapInterruption {
-    /// Where the job is interrupted.
-    enum Point: CaseIterable {
-        /// Before its first commit.
-        case beforeAnyCommit
-        /// While a chunk request is at the server.
-        case requestInFlight
-        /// After its first commit.
-        case afterFirstCommit
-        /// After its second commit.
-        case afterSecondCommit
-        /// After its third commit.
-        case afterThirdCommit
-    }
+/// The bulk state that makes each room of the kill test larger than half a unit's 2 MiB budget, so its chunk is
+/// applied one room per unit (backbone 2.1) and its body spills to `bootstrap.json`.
+enum BootstrapBulk {
+    /// A custom state type outside the skeleton's summary types, so the skeleton stays small.
+    static let type = "org.fabric.test.bulk"
+    /// Bulk events per room: ten of 60 KB, which the snapshot carries twice (state and timeline).
+    static let eventsPerRoom = 10
 
-    /// Runs a fresh job and cancels it at `point` (or lets it finish when it ends first).
-    static func run(_ owner: EngineOwner, at point: Point, fixture: EngineFixture) async throws {
-        let subscription = owner.feed.subscribeToEveryCommit()
-        let requestsBefore = try await fixture.initialRequests()
-        let job = BootstrapJob(parts: owner.parts(), stop: SyncStopSwitch())
-        let finished = JobCommits()
-        let task = Task {
-            let report = try await job.drain()
-            finished.markFinished()
-            return report
-        }
-        let commits = JobCommits()
-        switch point {
-        case .beforeAnyCommit:
-            break
-        case .requestInFlight:
-            try? await eventually("the chunk request reaches the server", timeout: .seconds(10)) {
-                try await fixture.initialRequests() > requestsBefore || finished.isFinished
-            }
-        case .afterFirstCommit, .afterSecondCommit, .afterThirdCommit:
-            let wanted = point == .afterFirstCommit ? 1 : point == .afterSecondCommit ? 2 : 3
-            try? await eventually("the job commits \(wanted) times", timeout: .seconds(10)) {
-                commits.count(subscription.drain()) >= wanted || finished.isFinished
-            }
-        }
-        task.cancel()
-        _ = await task.result
-    }
-}
-
-/// Counts the bootstrap job's commits among drained records, and whether the job's drain returned.
-final class JobCommits: Sendable {
-    /// The count so far.
-    private let total = Mutex(0)
-    /// Whether the drain returned.
-    private let done = Mutex(false)
-
-    /// Records that the drain returned.
-    func markFinished() {
-        done.withLock { $0 = true }
-    }
-
-    /// Whether the drain returned.
-    var isFinished: Bool {
-        done.withLock { $0 }
-    }
-
-    /// An empty count.
-    init() {}
-
-    /// Adds the job's commits among `records`; returns the total.
-    func count(_ records: [CommitRecord]) -> Int {
-        let added = records.count { record in
-            guard case .job(let name, _) = record.origin else {
-                return false
-            }
-            return name.rawValue == "bootstrap"
-        }
-        return total.withLock { total in
-            total += added
-            return total
-        }
+    /// The content of bulk key `key`.
+    static func content(_ key: Int) -> JSONValue {
+        ["key": .number(JSONNumber(key)), "fill": .string(String(repeating: "f", count: 60_000))]
     }
 }
 
