@@ -85,7 +85,9 @@ package struct EncryptedContent: Sendable, Equatable {
 
 /// Why the encrypt step did not produce ciphertext.
 package enum EncryptFailure: Error, Sendable, Equatable {
-    /// The room's outbound session changed or is retiring since `prepareShares`; prepare again.
+    /// The room's outbound session changed or is retiring since `prepareShares` (marked by an earlier transaction or
+    /// by this one when it observed a trigger), or the homeserver's time is unknown so its period cannot be checked;
+    /// prepare again.
     case sessionReplaced
     /// Storage failed (backbone 5.2), or the store lacks what encryption needs (no Olm account), a local fault.
     case store(StoreFailure)

@@ -15,7 +15,10 @@ internal import os
 /// | the history visibility crossed the `shared_history` boundary | S5 |
 ///
 /// Every trigger marks the row `retiring` in the transaction that observes it, before the replacement, so the
-/// state `encrypt` checks is the same whatever the trigger was. Replacement discards the row with its shares and
+/// state `encrypt` checks is the same whatever the trigger was; the triggers no other transaction marks (the
+/// period, the `shared_history` boundary, a recipient that no longer qualifies) are also observed by `encrypt`
+/// itself through `PreparedSessionCheck`, so a send held between `prepareShares` and `encrypt` never uses a
+/// session one of them invalidated. Replacement discards the row with its shares and
 /// deferred recipients and creates a new session: the index-0 key is stored for late shares, the own inbound
 /// copy is inserted with provenance `ownOutbound` and the room's shared-history flag, and the custody watermark
 /// advances (EI 1.7).

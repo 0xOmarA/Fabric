@@ -15,12 +15,17 @@ internal import os
 /// room's message limit marks the session retiring in the same transaction, which is the transaction that
 /// observes that trigger (EI 1.19): later sends prepare a new session.
 ///
+/// Before encrypting, the step observes the triggers no other transaction marks (the period on the homeserver
+/// clock, the `shared_history` boundary, a device that may hold the key and no longer qualifies) through
+/// `PreparedSessionCheck`; one that holds marks the row retiring in this transaction and the send is refused
+/// with `sessionReplaced`, exactly as if an earlier transaction had marked it.
+///
 /// ```swift
-/// let encrypted = try MegolmEncryptStep(own: device).encrypt(room: room, purpose: .roomEvent, content: content, prepared: ref, in: &txn)
+/// let encrypted = try MegolmEncryptStep(context: context).encrypt(room: room, purpose: .roomEvent, content: content, prepared: ref, in: &txn)
 /// ```
 struct MegolmEncryptStep {
-    /// This device.
-    let own: OwnDevice
+    /// This device, the room facts, the policy and the homeserver clock the triggers read.
+    let context: EncryptionContext
 
     /// Encrypts `content` for `room` with the session `prepared` names.
     func encrypt(
@@ -32,6 +37,19 @@ struct MegolmEncryptStep {
             stored.retirement == .active
         else {
             Log.crypto.notice("encrypt found its prepared session replaced or retiring; the send prepares again")
+            throw .sessionReplaced
+        }
+        switch try store({ () throws(StoreFailure) in
+            try PreparedSessionCheck(context: context).standing(of: stored, room: room, purpose: purpose, in: txn)
+        }) {
+        case .usable:
+            break
+        case .retire(let trigger):
+            try store { () throws(StoreFailure) in try OutboundMegolmStore.markRetiring(room: nid, in: &txn) }
+            Log.crypto.notice("encrypt observed a rotation trigger, marked the session retiring: \(trigger.name, privacy: .public)")
+            throw .sessionReplaced
+        case .homeserverTimeUnknown:
+            Log.crypto.notice("encrypt cannot check the session's period without the homeserver's time; the send prepares again")
             throw .sessionReplaced
         }
         guard case .found(let account) = try store({ () throws(StoreFailure) in try OlmAccountStore.account(in: txn) }) else {
@@ -56,7 +74,7 @@ struct MegolmEncryptStep {
         var wire = JSONObject(members: [
             JSONObject.Member(key: "algorithm", value: .string(EncryptionAlgorithm.megolmV1.wireValue)),
             JSONObject.Member(key: "sender_key", value: .string(account.secrets.identityKey.publicKey.base64)),
-            JSONObject.Member(key: "device_id", value: own.device.jsonValue()),
+            JSONObject.Member(key: "device_id", value: context.device.device.jsonValue()),
             JSONObject.Member(key: "session_id", value: prepared.sessionId.jsonValue()),
             JSONObject.Member(key: "ciphertext", value: .string(encryption.message.base64)),
         ])
