@@ -31,8 +31,7 @@ extension VerificationMachine {
             guard let theirKey = try? Curve25519PublicKey(base64: key.key) else {
                 return cancelling(.invalidMessage, in: phase, context: context)
             }
-            guard case .equal = Sas.commitmentMatches(agreement.commitment, publicKey: theirKey, canonicalStartContent: agreement.canonicalStart)
-            else {
+            guard commitmentMatches(agreement.commitment, key: theirKey, canonicalStart: agreement.canonicalStart, mac: agreement.mac) else {
                 return cancelling(.mismatchedCommitment, in: phase, context: context)
             }
             return comparing(agreement: agreement, theirKey: theirKey, sending: [], in: phase, context: context)
@@ -88,7 +87,7 @@ extension VerificationMachine {
         guard !codes.isEmpty else {
             return cancelling(.unknownMethod, in: phase, context: context)
         }
-        let commitment = Sas.commitment(publicKey: context.secrets.ephemeral.publicKey, canonicalStartContent: canonicalContent)
+        let commitment = commitmentText(key: context.secrets.ephemeral.publicKey, canonicalStart: canonicalContent, mac: mac)
         let accept = SasAccept(
             keyAgreementProtocol: keyAgreement.wire, hash: .sha256, messageAuthenticationCode: mac.wire, shortAuthenticationStrings: codes,
             commitment: commitment)
@@ -157,6 +156,37 @@ extension VerificationMachine {
             return .ignoring(phase, .notApplicable)
         }
         return acceptStart(offer: offer, canonicalContent: message.canonicalContent, device: device, in: phase, context: context)
+    }
+
+    /// The accept commitment this device sends: the spec's unpadded Base64 of SHA-256 over our key and the start
+    /// content, or, to a peer that offered only the legacy MAC (nio 0.26, N1), the lowercase hex of the same
+    /// digest, which is the form nio computes and checks (its `hexdigest()`); the digest is the same, only its
+    /// spelling follows the one peer the legacy method exists for.
+    static func commitmentText(key: Curve25519PublicKey, canonicalStart: [UInt8], mac: SasMacChoice) -> String {
+        let base64 = Sas.commitment(publicKey: key, canonicalStartContent: canonicalStart)
+        switch mac {
+        case .v2: return base64
+        case .legacy: return (try? Base64.decode(base64)).map(hex) ?? base64
+        }
+    }
+
+    /// Whether a received commitment is the one `key` and the start produce: in the spec's Base64 always, and in
+    /// nio's lowercase hex too when the legacy MAC was agreed.
+    static func commitmentMatches(_ received: String, key: Curve25519PublicKey, canonicalStart: [UInt8], mac: SasMacChoice) -> Bool {
+        if case .equal = Sas.commitmentMatches(received, publicKey: key, canonicalStartContent: canonicalStart) {
+            return true
+        }
+        guard case .legacy = mac else {
+            return false
+        }
+        let expected = commitmentText(key: key, canonicalStart: canonicalStart, mac: .legacy)
+        return ConstantTime.equal(Array(received.utf8), Array(expected.utf8)) == .equal
+    }
+
+    /// Lowercase hex of `bytes`.
+    private static func hex(_ bytes: [UInt8]) -> String {
+        let digits = Array("0123456789abcdef".utf8)
+        return String(decoding: bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] }, as: UTF8.self)
     }
 
     /// Whether `text` sorts after `other` by code point (UTF-8 byte order), the spec's lexicographic order.

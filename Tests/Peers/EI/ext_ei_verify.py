@@ -13,6 +13,7 @@ ext_ei_verify_identity    {"password": pw?, "sign_self": bool?}  generate master
                                               upload them and (unless sign_self is false) sign this device; returns the
                                               public keys, this device's key and the seeds.
 ext_ei_verify_sign_device {"device_id": id}   sign one of this user's devices with the self-signing key.
+ext_ei_verify_device_key  {}                  this device's Ed25519 key.
 ext_ei_verify_send        {"type", "user", "device", "content"}  one plaintext to-device event.
 ext_ei_verify_await       {"type", "txn"?, "timeout_s"?}  the next captured to-device event of that type (and
                                               transaction), syncing until it arrives; {"content", "sender"}.
@@ -31,6 +32,17 @@ ext_ei_sas_check_mac      {"txn", "sender", "receiver", "mac", "expected": {id: 
 ext_ei_secret_request     {"name", "user", "device"}  a plaintext m.secret.request; {"request_id"}.
 ext_ei_secret_send        {"request_id", "name", "user", "device"}  an Olm-encrypted m.secret.send with the held seed.
 ext_ei_secret_received    {"request_id", "timeout_s"?}  {"received": bool, "secret": b64?}
+
+nio's own legacy to-device SAS (N1), each outgoing message optionally sent twice (`"duplicate": true`) so the peer
+sees every event duplicated:
+
+ext_ei_nio_track          {"user"}              query the user's devices into nio's store.
+ext_ei_nio_sas_start      {"user", "device", "duplicate"?}  nio starts a request-less SAS; {"txn"}.
+ext_ei_nio_sas_sync       {"duplicate"?, "timeout_s"?}  sync (nio reacts as it does) and send what nio queued.
+ext_ei_nio_sas_accept     {"txn", "duplicate"?}  nio accepts a received start.
+ext_ei_nio_sas_codes      {"txn"}               nio's emoji table indices and decimals.
+ext_ei_nio_sas_confirm    {"txn", "duplicate"?}  nio confirms the codes and sends its MAC.
+ext_ei_nio_sas_state      {"txn"}               {"known", "verified", "canceled", "device_verified"}.
 """
 
 import asyncio
@@ -145,6 +157,11 @@ async def sign_device(peer, device_id):
     status, answer = await request(peer, "POST", "/_matrix/client/v3/keys/signatures/upload", {user_id: {device_id: upload}})
     if status != 200 or answer.get("failures"):
         raise RuntimeError(f"signatures/upload answered {status}: {answer}")
+
+
+async def ext_ei_verify_device_key(peer, args):
+    state(peer)
+    return {"key": peer.client.olm.account.identity_keys["ed25519"]}
 
 
 async def ext_ei_verify_sign_device(peer, args):
@@ -307,7 +324,64 @@ async def ext_ei_secret_received(peer, args):
         await sync(peer, 1000)
 
 
+async def send_twice_or_once(peer, message, duplicate):
+    for _ in range(2 if duplicate else 1):
+        response = await peer.client.to_device(message, str(uuid.uuid4()))
+        if isinstance(response, nio.ErrorResponse):
+            raise RuntimeError(f"to-device send failed: {response}")
+
+
+async def ext_ei_nio_track(peer, args):
+    machine = peer.client.olm
+    machine.users_for_key_query.add(args["user"])
+    response = await peer.client.keys_query()
+    if isinstance(response, nio.ErrorResponse):
+        raise RuntimeError(f"keys/query failed: {response}")
+    return {"devices": sorted(machine.device_store[args["user"]].keys())}
+
+
+async def ext_ei_nio_sas_start(peer, args):
+    device = peer.client.olm.device_store[args["user"]][args["device"]]
+    message = peer.client.create_key_verification(device)
+    await send_twice_or_once(peer, message, args.get("duplicate", False))
+    return {"txn": message.content["transaction_id"]}
+
+
+async def ext_ei_nio_sas_sync(peer, args):
+    await sync(peer, int(float(args.get("timeout_s", 0)) * 1000))
+    outgoing, peer.client.olm.outgoing_to_device_messages = list(peer.client.olm.outgoing_to_device_messages), []
+    for message in outgoing:
+        await send_twice_or_once(peer, message, args.get("duplicate", False))
+    return {"sent": [message.type for message in outgoing], "flows": sorted(peer.client.key_verifications.keys())}
+
+
+async def ext_ei_nio_sas_accept(peer, args):
+    message = peer.client.key_verifications[args["txn"]].accept_verification()
+    await send_twice_or_once(peer, message, args.get("duplicate", False))
+    return {}
+
+
+async def ext_ei_nio_sas_codes(peer, args):
+    sas = peer.client.key_verifications[args["txn"]]
+    return {"emoji": [nio.crypto.Sas.emoji.index(entry) for entry in sas.get_emoji()], "decimals": list(sas.get_decimals())}
+
+
+async def ext_ei_nio_sas_confirm(peer, args):
+    message = peer.client.confirm_key_verification(args["txn"])
+    await send_twice_or_once(peer, message, args.get("duplicate", False))
+    return {}
+
+
+async def ext_ei_nio_sas_state(peer, args):
+    sas = peer.client.key_verifications.get(args["txn"])
+    if sas is None:
+        return {"known": False}
+    device = sas.other_olm_device
+    return {"known": True, "verified": bool(sas.verified), "canceled": bool(sas.canceled),
+            "device_verified": bool(peer.client.olm.is_device_verified(device))}
+
+
 def register(peer):
     for name, command in list(globals().items()):
-        if name.startswith("ext_ei_verify_") or name.startswith("ext_ei_sas_") or name.startswith("ext_ei_secret_"):
+        if name.startswith(("ext_ei_verify_", "ext_ei_sas_", "ext_ei_secret_", "ext_ei_nio_")):
             peer.commands[name] = command

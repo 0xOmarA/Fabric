@@ -32,6 +32,11 @@ struct VerifyDriver: Sendable {
             userSigningSeed: try seeds.decode(String.self, at: "m.cross_signing.user_signing"))
     }
 
+    /// The driver device's Ed25519 key.
+    func deviceKey() async throws -> String {
+        try await nio.peer.send("ext_ei_verify_device_key").decode(String.self, at: "key")
+    }
+
     /// Signs one of the user's devices with the held self-signing key.
     func signDevice(_ device: DeviceId) async throws {
         _ = try await nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(device.rawValue)])
