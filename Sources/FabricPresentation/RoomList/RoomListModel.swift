@@ -1,0 +1,157 @@
+package import FabricCore
+package import FabricStore
+package import FabricSync
+package import Foundation
+internal import Observation
+
+/// The room list of one account (ES 1.8.4): items in `RoomListOrder` order with their diff, the stream freshness,
+/// the filter and how far the list is loaded.
+///
+/// The first read is DC's first page of 60 rows (DC 2.7); `loadMore()` grows the page as the view scrolls toward
+/// the end, up to `PageLimit.maximum`. Every update arrives through the per-frame pipeline of `LiveQuery`, so a
+/// catch-up of hundreds of commits is one application per frame (BB-A8). The model holds one page of items (about
+/// a kilobyte per room, C77) and no per-room objects.
+///
+/// ```swift
+/// let list = RoomListModel(account: key, reader: pool, feed: feed, scheduler: scheduler, freshness: board)
+/// list.setFilter(.unread)
+/// table.apply(list.diff)
+/// ```
+package final class RoomListModel: Observable {
+    /// The rows a page grows by.
+    package static let pageRows = 60
+
+    /// The account.
+    package let account: AccountKey
+    /// The live query.
+    private let query: LiveQuery<RoomListDefinition>
+    /// The freshness reports.
+    private let board: FreshnessBoard
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// The freshness listener.
+    private let tasks = ModelTasks()
+    /// What is shown.
+    private var storedContent = RoomListContent.loading
+    /// The freshness shown beside the list.
+    private var storedFreshness: StreamFreshness
+
+    /// The list of `account`, read through `reader` and refreshed by `feed`'s commits at `scheduler`'s frames.
+    package init(
+        account: AccountKey, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, freshness board: FreshnessBoard,
+        locale: Locale = .autoupdatingCurrent
+    ) {
+        self.account = account
+        self.board = board
+        storedFreshness = board.freshness(of: account)
+        query = LiveQuery(
+            definition: RoomListDefinition(),
+            parameters: RoomListParameters(filter: .all, rows: .roomListFirstPage, locale: locale), reader: reader,
+            feed: feed, scheduler: scheduler)
+        query.start { [weak self] application in
+            self?.applied(application)
+        }
+        let changes = board.changes(of: account)
+        tasks.spawn { [weak self] in
+            for await _ in changes {
+                self?.refreshFreshness()
+            }
+        }
+    }
+
+    /// What the list shows.
+    package var content: RoomListContent {
+        registrar.access(self, keyPath: \.content)
+        return storedContent
+    }
+
+    /// The account's stream freshness, rendered with the list (STARTUP-06).
+    package var freshness: StreamFreshness {
+        registrar.access(self, keyPath: \.freshness)
+        return storedFreshness
+    }
+
+    /// The current filter.
+    package var filter: RoomListFilter {
+        query.parameters.filter
+    }
+
+    /// The query's counts (tests and diagnostics).
+    package var statistics: LiveQueryStatistics {
+        query.statistics
+    }
+
+    /// Shows `filter`, starting again from the first page.
+    package func setFilter(_ filter: RoomListFilter) {
+        let current = query.parameters
+        query.update(RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: current.locale))
+    }
+
+    /// Grows the page by `pageRows` when more rows exist.
+    package func loadMore() {
+        guard case .loaded(let loaded) = storedContent, case .available = loaded.output.more else {
+            return
+        }
+        let current = query.parameters
+        query.update(RoomListParameters(filter: current.filter, rows: current.rows.growing(by: Self.pageRows), locale: current.locale))
+    }
+
+    /// Reads again at the next frame (after a failure).
+    package func refresh() {
+        query.refresh()
+    }
+
+    /// Takes one application of the query.
+    private func applied(_ application: QueryApplication<RoomListOutput>) {
+        let next: RoomListContent =
+            switch (application, storedContent) {
+            case (.output(let output, let version), _): .loaded(LoadedRoomList(output: output, version: version))
+            case (.failure(let failure), .loaded(let loaded)): .failedKeeping(loaded, failure)
+            case (.failure(let failure), .failedKeeping(let loaded, _)): .failedKeeping(loaded, failure)
+            case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
+            }
+        registrar.withMutation(of: self, keyPath: \.content) {
+            storedContent = next
+        }
+        refreshFreshness()
+    }
+
+    /// Shows the board's freshness when it changed.
+    private func refreshFreshness() {
+        let current = board.freshness(of: account)
+        guard current != storedFreshness else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.freshness) {
+            storedFreshness = current
+        }
+    }
+}
+
+/// What the room list shows.
+package enum RoomListContent {
+    /// The first read has not finished.
+    case loading
+    /// A page.
+    case loaded(LoadedRoomList)
+    /// The last read failed; the page before it stays shown.
+    case failedKeeping(LoadedRoomList, StoreFailure)
+    /// The first read failed: a visible error state, never an empty list (C81).
+    case failed(StoreFailure)
+
+    /// The items shown, empty while loading or after a first failure.
+    package var items: [RoomListItem] {
+        switch self {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.items
+        case .loading, .failed: []
+        }
+    }
+}
+
+/// A page of the room list with the store version it reflects.
+package struct LoadedRoomList {
+    /// The items, their diff from the page before, and whether more follow.
+    package let output: RoomListOutput
+    /// The store version the page was read at.
+    package let version: StoreVersion
+}

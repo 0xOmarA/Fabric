@@ -1,0 +1,116 @@
+internal import FabricStore
+internal import FabricSync
+
+/// The room list's page reads with their filters (DC 10.6 "Filtered list": the first-page query with predicates).
+///
+/// DC's `RoomListPages` reads each page in a reader hop of its own; a view-model update must read its rows and the
+/// summaries beside them in one hop (PERF-07), so presentation runs the same statement shape inside its own
+/// snapshot. Rows decode through DC's `RoomListRow`, so the columns, codes and corruption rules are DC's. Every
+/// statement is prepared against a migrated store and plan-checked by `StatementPlanTests` (lint L11).
+nonisolated enum RoomListPageQuery: StoreQuery {
+    /// Every room, in list order.
+    case all
+    /// Rooms with unread messages, notifications, highlights or the marked-unread flag.
+    case unread
+    /// Direct chats.
+    case direct
+
+    /// The probe limit.
+    typealias Bindings = Int64
+    /// One row.
+    typealias Row = RoomListRow
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .all:
+            """
+            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+            FROM room_list_entry AS e
+            JOIN room_ref AS r ON r.room_nid = e.room_nid
+            JOIN room_summary AS s ON s.room_nid = e.room_nid
+            LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            ORDER BY e.sort_key
+            LIMIT ?1
+            """
+        case .unread:
+            """
+            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+            FROM room_list_entry AS e
+            JOIN room_ref AS r ON r.room_nid = e.room_nid
+            JOIN room_summary AS s ON s.room_nid = e.room_nid
+            JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            WHERE u.unread > 0 OR u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2
+            ORDER BY e.sort_key
+            LIMIT ?1
+            """
+        case .direct:
+            """
+            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+            FROM room_list_entry AS e
+            JOIN room_ref AS r ON r.room_nid = e.room_nid
+            JOIN room_summary AS s ON s.room_nid = e.room_nid
+            LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            WHERE s.directness = 2
+            ORDER BY e.sort_key
+            LIMIT ?1
+            """
+        }
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// The list waits for it at every frame that applies.
+    var heat: StatementHeat { .hot }
+}
+
+/// The room list restricted by a key: one section, or the rooms of a space and its subspaces (`space_closure`).
+nonisolated enum KeyedRoomListQuery: StoreQuery {
+    /// Rooms of one section (the `ListSection` code).
+    case section
+    /// Rooms inside a space (the space's room integer).
+    case space
+
+    /// The key, then the probe limit.
+    typealias Bindings = Parameters<Int64, Int64>
+    /// One row.
+    typealias Row = RoomListRow
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .section:
+            """
+            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+            FROM room_list_entry AS e
+            JOIN room_ref AS r ON r.room_nid = e.room_nid
+            JOIN room_summary AS s ON s.room_nid = e.room_nid
+            LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            WHERE e.section = ?1
+            ORDER BY e.sort_key
+            LIMIT ?2
+            """
+        case .space:
+            """
+            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+            FROM room_list_entry AS e
+            JOIN room_ref AS r ON r.room_nid = e.room_nid
+            JOIN room_summary AS s ON s.room_nid = e.room_nid
+            LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            WHERE e.room_nid IN (SELECT c.room_nid FROM space_closure AS c WHERE c.space_nid = ?1)
+            ORDER BY e.sort_key
+            LIMIT ?2
+            """
+        }
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// The list waits for it at every frame that applies.
+    var heat: StatementHeat { .hot }
+}

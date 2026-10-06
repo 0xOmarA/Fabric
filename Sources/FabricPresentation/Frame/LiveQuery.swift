@@ -1,0 +1,340 @@
+internal import FabricCore
+package import FabricStore
+internal import os
+
+/// The per-frame application pipeline of one view model (ES 1.8.3; backbone 2.5, 6.6, Law 19, Law 21).
+///
+/// A commit wakeup only asks for a frame. At a frame the query applies the result it has ready (at most one, so
+/// one application per model per frame), drains every pending commit record at once, and if any record concerns
+/// it, starts one off-main job: one reader hop for the whole page, then the pure builder and differ. The job's
+/// result is applied at a later frame. A catch-up of 300 commits therefore costs a handful of reads and one
+/// application per frame, never one per commit (BB-A8).
+///
+/// Results never go backwards (Law 19): changing the parameters starts a new generation and any result of an
+/// older one is discarded when it arrives, and a result read at an older store version than the one shown is
+/// discarded too (`staleQueryResultIsDiscarded`). A failed read is reported to the owner, which keeps showing what
+/// it had; the next concerning commit or `refresh()` reads again.
+///
+/// ```swift
+/// let query = LiveQuery(definition: RoomListDefinition(), parameters: all, reader: pool, feed: feed, scheduler: scheduler)
+/// query.start { [weak self] application in self?.applied(application) }
+/// query.update(unread)      // a new generation
+/// ```
+package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
+    /// What the query reads and builds.
+    private let definition: Definition
+    /// The reader hop.
+    private let reader: any SnapshotReading
+    /// Where frames come from.
+    private let scheduler: any FrameScheduling
+    /// The change-feed mailbox.
+    private let subscription: ChangeSubscription
+    /// The owner of the listener and job tasks.
+    private let tasks = ModelTasks()
+    /// Where applications go, once started.
+    private var delivery = Delivery<Definition.Output>.unconnected
+    /// The parameters of the current generation.
+    package private(set) var parameters: Definition.Parameters
+    /// The current generation, raised by every parameter change.
+    private var generation: UInt64 = 0
+    /// The number of the last job started.
+    private var lastJob: UInt64 = 0
+    /// Whether the shown output may be out of date.
+    private var demand = ReadDemand.needed
+    /// The job of the current generation that is running, if any.
+    private var running = JobSlot.idle
+    /// The finished result waiting for the next frame.
+    private var ready = ReadySlot<Definition.Output>.empty
+    /// What was applied last.
+    private var applied = AppliedMark.nothing
+    /// The output the view shows, which builders diff against.
+    private var shown = Prior<Definition.Output>.nothingShown
+    /// Whether a frame has been asked for and not run yet.
+    private var frameRequest = FrameRequest.idle
+    /// Counts for tests and diagnostics.
+    package private(set) var statistics = LiveQueryStatistics()
+
+    /// A query over `feed` that reads through `reader` and asks `scheduler` for frames. It subscribes at once, so
+    /// no commit between construction and `start` is missed, and reads nothing until `start`.
+    package init(
+        definition: Definition, parameters: Definition.Parameters, reader: any SnapshotReading, feed: ChangeFeed,
+        scheduler: any FrameScheduling
+    ) {
+        self.definition = definition
+        self.parameters = parameters
+        self.reader = reader
+        self.scheduler = scheduler
+        subscription = feed.subscribe(definition.interest)
+    }
+
+    /// Connects the owner and asks for the first frame, which starts the first read; every later application goes
+    /// to `deliver`. A second call changes nothing.
+    package func start(_ deliver: @escaping (QueryApplication<Definition.Output>) -> Void) {
+        guard case .unconnected = delivery else {
+            return
+        }
+        delivery = .connected(deliver)
+        let wakeups = subscription.wakeups
+        tasks.spawn { [weak self] in
+            for await _ in wakeups {
+                self?.requestFrame()
+            }
+        }
+        requestFrame()
+    }
+
+    /// Switches to `parameters`: a new generation whose first read starts at the next frame; results of older
+    /// generations still in flight are discarded when they arrive.
+    package func update(_ parameters: Definition.Parameters) {
+        guard parameters != self.parameters else {
+            return
+        }
+        self.parameters = parameters
+        generation &+= 1
+        demand = .needed
+        requestFrame()
+    }
+
+    /// Reads again at the next frame though no commit asked for it (after a failure, on activation).
+    package func refresh() {
+        demand = .needed
+        requestFrame()
+    }
+
+    /// The number of tasks the query still owns (its listener and running jobs; tests check it returns to zero).
+    package var runningTasks: Int {
+        tasks.count
+    }
+
+    /// One frame: apply the ready result, drain the mailbox, start a read when something concerns the query.
+    package func frame(_ tick: FrameTick) {
+        frameRequest = .idle
+        statistics.frames += 1
+        if case .result(let result) = ready {
+            ready = .empty
+            if accepts(result) {
+                apply(result, at: tick)
+            } else {
+                statistics.discardedResults += 1
+            }
+        }
+        let records = subscription.drain()
+        statistics.recordsDrained += records.count
+        if records.contains(where: { definition.touches($0.changes, parameters: parameters) }) {
+            demand = .needed
+        }
+        if case .needed = demand, mayStartJob {
+            startJob()
+        }
+    }
+
+    /// Whether a job of the current generation may start: none of it runs (an older generation's may).
+    private var mayStartJob: Bool {
+        switch running {
+        case .idle: true
+        case .running(let ticket): ticket.generation != generation
+        }
+    }
+
+    /// Whether `result` may replace what is shown: it belongs to the current generation and was not read at an
+    /// older store version than the output it replaces.
+    private func accepts(_ result: QueryResult<Definition.Output>) -> Bool {
+        guard result.ticket.generation == generation else {
+            return false
+        }
+        guard case .built(let built) = result.outcome, case .version(let appliedGeneration, let version) = applied,
+            appliedGeneration == generation
+        else {
+            return true
+        }
+        return built.version >= version
+    }
+
+    /// Hands `result` to the owner: one application of this frame.
+    private func apply(_ result: QueryResult<Definition.Output>, at tick: FrameTick) {
+        let interval = Signposts.begin(.uiApply)
+        defer { interval.end() }
+        statistics.applications += 1
+        statistics.lastApplication = .frame(tick)
+        switch result.outcome {
+        case .built(let built):
+            applied = .version(result.ticket.generation, built.version)
+            shown = .shown(built.value)
+            hand(.output(built.value, version: built.version))
+        case .failed(let failure):
+            statistics.failedReads += 1
+            Log.ui.error("a view-model read failed: \(String(describing: failure), privacy: .public)")
+            hand(.failure(failure))
+        }
+    }
+
+    /// Gives an application to the connected owner.
+    private func hand(_ application: QueryApplication<Definition.Output>) {
+        switch delivery {
+        case .connected(let deliver): deliver(application)
+        case .unconnected: break
+        }
+    }
+
+    /// Starts one off-main read and build of the current generation.
+    private func startJob() {
+        lastJob &+= 1
+        let ticket = JobTicket(generation: generation, number: lastJob)
+        running = .running(ticket)
+        demand = .satisfied
+        statistics.readsStarted += 1
+        let definition = definition
+        let parameters = parameters
+        let prior = shown
+        let reader = reader
+        tasks.spawn { [weak self] in
+            let outcome = await Self.execute(definition: definition, parameters: parameters, prior: prior, reader: reader)
+            self?.finish(ticket, outcome)
+        }
+    }
+
+    /// Takes a job's outcome: a result of the current generation waits for the next frame, an older one is
+    /// discarded at once. Either way a frame is asked for, so a read the finished job held back starts there.
+    private func finish(_ ticket: JobTicket, _ outcome: QueryOutcome<Definition.Output>) {
+        if case .running(let current) = running, current == ticket {
+            running = .idle
+        }
+        guard ticket.generation == generation else {
+            statistics.discardedResults += 1
+            requestFrame()
+            return
+        }
+        ready = .result(QueryResult(ticket: ticket, outcome: outcome))
+        requestFrame()
+    }
+
+    /// Asks the scheduler for one frame unless one is already asked for.
+    private func requestFrame() {
+        guard case .idle = frameRequest else {
+            return
+        }
+        frameRequest = .pending
+        scheduler.requestFrame(for: self)
+    }
+
+    /// One reader hop and the build, on the global concurrent executor, never on the main actor (backbone 6.2).
+    @concurrent private nonisolated static func execute(
+        definition: Definition, parameters: Definition.Parameters, prior: Prior<Definition.Output>, reader: any SnapshotReading
+    ) async -> QueryOutcome<Definition.Output> {
+        do throws(StoreFailure) {
+            let page = try await reader.read { snapshot throws(StoreFailure) in
+                try definition.read(parameters, in: snapshot)
+            }
+            let output = definition.build(page.value, parameters: parameters, prior: prior)
+            return .built(Versioned(value: output, version: page.version))
+        } catch {
+            return .failed(error)
+        }
+    }
+}
+
+/// What a live query hands its owner at a frame.
+nonisolated package enum QueryApplication<Output: Sendable>: Sendable {
+    /// A new output, read at `version`.
+    case output(Output, version: StoreVersion)
+    /// The read failed; the owner keeps showing what it had.
+    case failure(StoreFailure)
+}
+
+/// Counts of one live query, so tests check the per-frame rules with numbers (BB-A8, PERF-07, Law 19).
+nonisolated package struct LiveQueryStatistics: Sendable, Equatable {
+    /// Frames the query ran.
+    package var frames = 0
+    /// Results applied (at most one per frame by construction).
+    package var applications = 0
+    /// Applications that reported a failed read.
+    package var failedReads = 0
+    /// Reader hops started.
+    package var readsStarted = 0
+    /// Results dropped because a newer generation or store version was already current.
+    package var discardedResults = 0
+    /// Commit records drained from the mailbox.
+    package var recordsDrained = 0
+    /// The frame of the last application.
+    package var lastApplication = LastApplication.never
+}
+
+/// When a query last applied a result.
+nonisolated package enum LastApplication: Sendable, Equatable {
+    /// Never.
+    case never
+    /// At this frame.
+    case frame(FrameTick)
+}
+
+/// Whether an owner is connected.
+private enum Delivery<Output: Sendable> {
+    /// `start` has not been called; no frame has been asked for.
+    case unconnected
+    /// Applications go to this closure.
+    case connected((QueryApplication<Output>) -> Void)
+}
+
+/// Whether the shown output may be out of date.
+private enum ReadDemand {
+    /// Nothing happened since the last read started.
+    case satisfied
+    /// A commit, a parameter change or a refresh asks for a read.
+    case needed
+}
+
+/// The job of the current generation.
+private enum JobSlot {
+    /// None runs.
+    case idle
+    /// This one runs.
+    case running(JobTicket)
+}
+
+/// A result waiting for its frame.
+private enum ReadySlot<Output: Sendable> {
+    /// Nothing waits.
+    case empty
+    /// This result waits.
+    case result(QueryResult<Output>)
+}
+
+/// What was applied last.
+private enum AppliedMark {
+    /// Nothing yet.
+    case nothing
+    /// An output of this generation read at this version.
+    case version(UInt64, StoreVersion)
+}
+
+/// Whether a frame is asked for.
+private enum FrameRequest {
+    /// No frame is pending.
+    case idle
+    /// A frame was asked for and has not run.
+    case pending
+}
+
+/// Names one job: its generation and its number.
+nonisolated private struct JobTicket: Sendable, Equatable {
+    /// The parameter generation it read for.
+    let generation: UInt64
+    /// Its number among all jobs of the query.
+    let number: UInt64
+}
+
+/// A finished job.
+nonisolated private struct QueryResult<Output: Sendable>: Sendable {
+    /// Which job.
+    let ticket: JobTicket
+    /// What it produced.
+    let outcome: QueryOutcome<Output>
+}
+
+/// What one job produced.
+nonisolated private enum QueryOutcome<Output: Sendable>: Sendable {
+    /// An output read at a version.
+    case built(Versioned<Output>)
+    /// The read failed.
+    case failed(StoreFailure)
+}
