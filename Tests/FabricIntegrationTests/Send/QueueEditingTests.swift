@@ -15,10 +15,11 @@ import Testing
 /// process remembers.
 @Suite(.scratchDirectory)
 struct QueueEditingTests {
-    /// BB-A31: the proxy forwards a message and drops the response; ownership moves to a new owner; the user edits the
-    /// message, whose bytes count as possibly delivered: the server holds the original once and an `m.replace` with
-    /// the edit, which nio reads. A message edited while it waits offline is sent once with the edited text and no
-    /// `m.replace`.
+    /// BB-A31: the proxy forwards the message and drops every response, and no sync runs to bring its echo back, so
+    /// the original stays at `transmit`, its bytes frozen and its outcome unknown, through the move to a new owner;
+    /// the user edits it there, and the edit is imported before any retry or sync can learn the outcome. The server then holds the original once and an
+    /// `m.replace` with the edit, which nio reads as the original's new text. A message edited while it waits
+    /// offline is sent once with the edited text and no `m.replace`.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
     func editAfterFrozenBytesBecomesReplacement() async throws {
         try await EngineFixture.with(suite: "w71-a31") { fixture in
@@ -28,13 +29,13 @@ struct QueueEditingTests {
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
             let first = try await SendOwner.acquire(fixture, setup: setup)
             try await first.awaitJoin(room)
-            _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "/send/m\\.room\\.message/"), .dropAfterForward, times: 1)
+            let lostResponses = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "/send/m\\.room\\.message/"), .dropAfterForward)
             let frozen = try SendRoomEventCommand.text("original", in: room)
             let offline = try SendRoomEventCommand.text("typed offline", in: room)
             let lane = Lane.serial(.room(room))
 
             // Act
-            try await first.running { _ in
+            try await first.running(sync: .off) { _ in
                 try await first.submit(frozen)
                 try await eventually("the dropped PUT reached the server", timeout: .seconds(30)) {
                     try await fixture.sent("m.room.message", in: room).count == 1
@@ -43,8 +44,10 @@ struct QueueEditingTests {
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)
             let replacement = TransactionId.generate()
+            try await second.submit(EditOutgoingCommand(room: room, item: frozen.transaction, content: Self.text("edited after freeze"), replacement: replacement), lane: lane)
+            let originalAtEdit = try await Self.intentHeader(of: frozen.transaction, owner: second)
+            try await fixture.net.proxy.removeRule(lostResponses)
             try await second.running { _ in
-                try await second.submit(EditOutgoingCommand(room: room, item: frozen.transaction, content: Self.text("edited after freeze"), replacement: replacement), lane: lane)
                 try await second.waitForPhase(replacement, "the replacement is recorded") { isSent($0) || $0 == nil }
             }
             setup.conditions.set(.unsatisfied)
@@ -60,16 +63,41 @@ struct QueueEditingTests {
             await second.release()
             let history = try await fixture.sent("m.room.message", in: room)
             try await bob.syncOnce()
-            let seen = try await bob.messages(in: room).map(\.body)
+            let edits = try await Self.edits(seenBy: bob, in: room)
             await bob.stop()
 
             // Assert
+            #expect(originalAtEdit?.step == SendRoomEventStep.transmit.rawValue)
+            #expect(originalAtEdit?.state == .pending)
             #expect(history.map(\.body) == ["original", "* edited after freeze", "edited offline"])
             #expect(history.map(\.transaction) == [frozen.transaction.rawValue, replacement.rawValue, offline.transaction.rawValue])
+            try #require(history.count == 3)
             #expect(Self.relation(of: history[1]) == ["m.replace", history[0].id])
             #expect(Self.newBody(of: history[1]) == "edited after freeze")
             #expect(Self.relation(of: history[2]).isEmpty)
-            #expect(seen.contains("* edited after freeze"))
+            #expect(edits == [NioEdit(target: history[0].id, newBody: "edited after freeze")])
+        }
+    }
+
+    /// The intent row behind `transaction`'s outgoing item, as the store holds it now.
+    private static func intentHeader(of transaction: TransactionId, owner: SendOwner) async throws -> IntentHeader? {
+        guard case .found(let record) = try await owner.outgoing(transaction), case .found(let header) = try await owner.intent(record.intent) else {
+            return nil
+        }
+        return header
+    }
+
+    /// The replacements nio pages back in `room`, read as a client renders them: the event each one replaces and
+    /// the body of its `m.new_content`, never the `* ` fallback.
+    private static func edits(seenBy peer: NioPeer, in room: RoomId) async throws -> [NioEdit] {
+        let page = try await peer.peer.send("room_messages", ["room": .string(room.rawValue), "limit": 100])
+        return try page.member("events").elements().compactMap { event in
+            guard let content = event["source"]?["content"], let relation = content["m.relates_to"],
+                try relation.decodeIfPresent(String.self, at: "rel_type") == "m.replace"
+            else {
+                return nil
+            }
+            return NioEdit(target: try relation.decode(String.self, at: "event_id"), newBody: try content["m.new_content"]?.decodeIfPresent(String.self, at: "body"))
         }
     }
 
@@ -95,4 +123,12 @@ struct QueueEditingTests {
         }
         return body
     }
+}
+
+/// One replacement nio read: the event it replaces and its new body.
+private struct NioEdit: Equatable {
+    /// The replaced event's ID.
+    let target: String
+    /// The body of `m.new_content`, when it has one.
+    let newBody: String?
 }
