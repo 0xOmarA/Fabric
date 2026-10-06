@@ -155,7 +155,9 @@ extension VerificationMachine {
     }
 
     /// Signature uploads are visible: once none is pending the device lists are re-queried and the flow
-    /// finishes or asks for the secrets.
+    /// finishes or asks for the secrets. This device's own signature finishes self-verification only when every
+    /// requested secret has arrived too (C68); otherwise the flow keeps waiting for the rest, and the deadline
+    /// ends it `verifiedWithoutSecrets` naming them.
     static func signaturesConfirmed(_ targets: [SignatureTarget], in phase: VerificationPhase, context: VerificationContext)
         -> VerificationTransition
     {
@@ -174,13 +176,19 @@ extension VerificationMachine {
             case .requestSecrets: return requestingSecrets(pending.subjects, effects: effects, context: context)
             }
         case .awaitingSecrets(let pending) where pending.selfSignature == .uploading && targets.contains(.ownDevice):
-            return .moving(to: .done(.verified(pending.subjects)), [.refreshDeviceLists([context.own.user])])
+            let signed = PendingSecrets(subjects: pending.subjects, requested: pending.requested, received: pending.received, selfSignature: .confirmed)
+            let refresh: [VerificationEffect] = [.refreshDeviceLists([context.own.user])]
+            guard signed.missing.isEmpty else {
+                return .moving(to: .awaitingSecrets(signed), refresh)
+            }
+            return .moving(to: .done(.verified(pending.subjects)), refresh)
         case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .awaitingSecrets, .done:
             return .ignoring(phase, .notApplicable)
         }
     }
 
-    /// A requested secret was validated and stored; the self-signing key starts this device's self-signature.
+    /// A requested secret was validated and stored; the self-signing key starts this device's self-signature, and
+    /// the last missing secret after a confirmed self-signature finishes the flow verified (C68).
     static func secretStored(_ name: SecretName, in phase: VerificationPhase) -> VerificationTransition {
         guard case .awaitingSecrets(let pending) = phase, pending.requested.contains(name), !pending.received.contains(name) else {
             return .ignoring(phase, phase.isOpen ? .notApplicable : .flowClosed)
@@ -189,6 +197,9 @@ extension VerificationMachine {
         let next = PendingSecrets(
             subjects: pending.subjects, requested: pending.requested, received: pending.received + [name],
             selfSignature: startsSelfSignature ? .uploading : pending.selfSignature)
+        if case .confirmed = next.selfSignature, next.missing.isEmpty {
+            return .moving(to: .done(.verified(next.subjects)))
+        }
         return .moving(to: .awaitingSecrets(next), startsSelfSignature ? [.uploadSignatures([.ownDevice])] : [])
     }
 

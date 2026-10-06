@@ -13,7 +13,8 @@ internal import os
 ///
 /// Inputs come from the batch (to-device events through `VerificationToDeviceConsumer`, in-room events from
 /// DC), from commands (`VerificationCommandHandler`), from the signature upload kind and the secret receipt, and
-/// from deadlines (`expireDue`). Every flow write marks `trust` at the own user for PN's alert and ES's flow
+/// from deadlines (`expireDue`, which the owner's lease-scoped `VerificationDeadlines` calls when a deadline
+/// passes and the to-device consumer calls before each event). Every flow write marks `trust` at the own user for PN's alert and ES's flow
 /// views.
 ///
 /// ```swift

@@ -141,7 +141,7 @@ package struct SentStart: Sendable, Equatable {
 
 /// The SAS parameters both sides agreed on, with what each side still needs.
 package struct SasAgreement: Sendable, Equatable {
-    /// Which side this device is.
+    /// Which side this device is; the starter's side carries the accepter's commitment it still has to check.
     package let side: SasSide
     /// The key agreement protocol.
     package let keyAgreement: SasKeyAgreement
@@ -151,28 +151,27 @@ package struct SasAgreement: Sendable, Equatable {
     package let shortCodes: [SasShortAuthenticationString]
     /// The canonical start content the commitment covers.
     package let canonicalStart: [UInt8]
-    /// The accepter's commitment (held by the starter until the accepter's key arrives); empty for the
-    /// accepter, which computed and sent it.
-    package let commitment: String
 
     /// An agreement from its parts.
     package init(
-        side: SasSide, keyAgreement: SasKeyAgreement, mac: SasMacChoice, shortCodes: [SasShortAuthenticationString],
-        canonicalStart: [UInt8], commitment: String
+        side: SasSide, keyAgreement: SasKeyAgreement, mac: SasMacChoice, shortCodes: [SasShortAuthenticationString], canonicalStart: [UInt8]
     ) {
         self.side = side
         self.keyAgreement = keyAgreement
         self.mac = mac
         self.shortCodes = shortCodes
         self.canonicalStart = canonicalStart
-        self.commitment = commitment
     }
 }
 
 /// Which side of a SAS exchange this device is.
+///
+/// Only the starter holds a commitment: it receives the accepter's in the accept and checks it when the
+/// accepter's key arrives. The accepter computed and sent its own and holds nothing to check, so the case has no
+/// commitment at all rather than an empty one.
 package enum SasSide: Sendable, Equatable {
-    /// It sent `m.key.verification.start`.
-    case starter
+    /// It sent `m.key.verification.start`; `commitment` is the accepter's commitment from the accept, as received.
+    case starter(commitment: String)
     /// It sent `m.key.verification.accept`.
     case accepter
 }
@@ -330,9 +329,15 @@ package struct PendingSecrets: Sendable, Equatable {
 }
 
 /// This device's self-signature during self-verification.
+///
+/// Self-verification ends `verified` only when the signature is read back and every requested secret arrived
+/// (C68, EI 1.24 step 3), and the two finish in either order, so the signature keeps its confirmed state while
+/// the flow still waits for the other secrets.
 package enum SelfSignature: Sendable, Equatable {
     /// The self-signing key has not arrived.
     case waitingForKey
     /// The signature is being uploaded and read back.
     case uploading
+    /// The signature was read back; the flow waits only for the secrets still missing.
+    case confirmed
 }

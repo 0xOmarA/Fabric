@@ -5,13 +5,15 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestDoubles
 import FabricWork
 import Foundation
 import Synchronization
 
 /// One Fabric device with W7.3's trust and verification against a real homeserver: the E2EE core kinds plus
 /// `e2ee.uploadSignatures`, the verification service fed by `CryptoIngest`'s consumer, the secret-answering job,
-/// a homeserver clock that follows every response's `Date`, and a test-side `/sync` that applies the head
+/// a homeserver clock that follows every response's `Date` and measures the time since on a test clock (so a test
+/// moves the homeserver's time past a flow's deadline at once), and a test-side `/sync` that applies the head
 /// sections in one transaction, as DC's batch applier will (backbone 2.2 steps 2 and 3).
 final class VerificationDevice: Sendable {
     /// The device.
@@ -30,6 +32,8 @@ final class VerificationDevice: Sendable {
     let creator: IntentCreator
     /// The homeserver clock fed by every response.
     let clock: ObservedHomeserverClock
+    /// The continuous clock the homeserver clock measures elapsed time on, which the test moves.
+    let continuous: TestClock
     /// The request sender every kind and the test sync use.
     let sender: any RequestSender
     /// The last applied `next_batch`.
@@ -38,7 +42,7 @@ final class VerificationDevice: Sendable {
     /// A device from its parts.
     private init(
         own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, ingest: CryptoIngest, service: VerificationService,
-        answers: AnswerSecretRequestsJob, creator: IntentCreator, clock: ObservedHomeserverClock, sender: any RequestSender
+        answers: AnswerSecretRequestsJob, creator: IntentCreator, clock: ObservedHomeserverClock, continuous: TestClock, sender: any RequestSender
     ) {
         self.own = own
         self.store = store
@@ -48,6 +52,7 @@ final class VerificationDevice: Sendable {
         self.answers = answers
         self.creator = creator
         self.clock = clock
+        self.continuous = continuous
         self.sender = sender
     }
 
@@ -56,7 +61,8 @@ final class VerificationDevice: Sendable {
         let own = OwnDevice(user: user, device: device, account: account)
         let store = try await E2EEStore.create(account: account)
         let custody = ImmediateCustody()
-        let clock = ObservedHomeserverClock(continuous: ContinuousClock())
+        let continuous = TestClock()
+        let clock = ObservedHomeserverClock(continuous: continuous)
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(QueryKeysKind(device: own, sender: sender))
@@ -70,7 +76,7 @@ final class VerificationDevice: Sendable {
         let consumer = VerificationToDeviceConsumer(service: service, receipt: SecretReceipt(device: own, creator: creator))
         let created = VerificationDevice(
             own: own, store: store, kinds: kinds, ingest: CryptoIngest(device: own, creator: creator, sources: .detached, consumers: [consumer]),
-            service: service, answers: AnswerSecretRequestsJob(device: own, creator: creator), creator: creator, clock: clock, sender: sender)
+            service: service, answers: AnswerSecretRequestsJob(device: own, creator: creator), creator: creator, clock: clock, continuous: continuous, sender: sender)
         let keys = KeyMaintenance(creator: creator)
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
         try await created.settle()
@@ -172,6 +178,12 @@ final class VerificationDevice: Sendable {
     {
         let service = self.service
         return try await store.write { txn throws(StoreFailure) in try body(service, &txn) }
+    }
+
+    /// Runs `body` while the owner's deadline timer runs on this device, then stops the timer.
+    func withDeadlines<Value: Sendable>(_ body: @Sendable () async throws -> Value) async throws -> Value {
+        try await VerificationDeadlines(service: service, writer: store.writer, readers: store.readers, feed: store.feed, continuous: continuous)
+            .running(body)
     }
 
     /// Answers the open secret requests as the job drain would, chunk by chunk.

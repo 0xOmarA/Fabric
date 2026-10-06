@@ -31,7 +31,9 @@ extension VerificationMachine {
             guard let theirKey = try? Curve25519PublicKey(base64: key.key) else {
                 return cancelling(.invalidMessage, in: phase, context: context)
             }
-            guard commitmentMatches(agreement.commitment, key: theirKey, canonicalStart: agreement.canonicalStart, mac: agreement.mac) else {
+            guard case .starter(let commitment) = agreement.side,
+                commitmentMatches(commitment, key: theirKey, canonicalStart: agreement.canonicalStart, mac: agreement.mac)
+            else {
                 return cancelling(.mismatchedCommitment, in: phase, context: context)
             }
             return comparing(agreement: agreement, theirKey: theirKey, sending: [], in: phase, context: context)
@@ -91,8 +93,7 @@ extension VerificationMachine {
         let accept = SasAccept(
             keyAgreementProtocol: keyAgreement.wire, hash: .sha256, messageAuthenticationCode: mac.wire, shortAuthenticationStrings: codes,
             commitment: commitment)
-        let agreement = SasAgreement(
-            side: .accepter, keyAgreement: keyAgreement, mac: mac, shortCodes: codes, canonicalStart: canonicalContent, commitment: "")
+        let agreement = SasAgreement(side: .accepter, keyAgreement: keyAgreement, mac: mac, shortCodes: codes, canonicalStart: canonicalContent)
         return .moving(
             to: .sasNegotiating(.acceptSent(agreement)), [.send(.accept(accept), to: .peer)], fixing: FixedPeer(device: device, keys: pinned))
     }
@@ -132,8 +133,8 @@ extension VerificationMachine {
             return cancelling(.unknownMethod, in: phase, context: context)
         }
         let agreement = SasAgreement(
-            side: .starter, keyAgreement: keyAgreement, mac: mac, shortCodes: accept.shortAuthenticationStrings,
-            canonicalStart: sent.canonicalContent, commitment: accept.commitment)
+            side: .starter(commitment: accept.commitment), keyAgreement: keyAgreement, mac: mac, shortCodes: accept.shortAuthenticationStrings,
+            canonicalStart: sent.canonicalContent)
         let ours = VerificationBody.key(SasKey(key: context.secrets.ephemeral.publicKey.base64))
         return .moving(to: .sasNegotiating(.keySent(agreement)), [.send(ours, to: .peer)])
     }

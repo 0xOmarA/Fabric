@@ -27,8 +27,9 @@ struct VerificationFlowStoreTests {
         let secrets = try FlowSecrets.generate()
         let theirKey = try Curve25519PrivateKey.generate().publicKey
         let agreement = SasAgreement(
-            side: .starter, keyAgreement: .curve25519HkdfSha256, mac: .legacy, shortCodes: [.decimal, .emoji], canonicalStart: Array("{}".utf8),
-            commitment: "commitment")
+            side: .starter(commitment: "commitment"), keyAgreement: .curve25519HkdfSha256, mac: .legacy, shortCodes: [.decimal, .emoji],
+            canonicalStart: Array("{}".utf8))
+        let accepted = SasAgreement(side: .accepter, keyAgreement: .curve25519HkdfSha256, mac: .v2, shortCodes: [.emoji], canonicalStart: [9])
         let identity = FlowIdentity(id: try FlowID("flow-7"), transport: .toDevice, role: .initiator, peerUser: bob, peerDevice: bobDevice, pinned: pinned)
         let codes = try #require(
             VerificationMachine.codes(agreement: agreement, theirKey: theirKey, identity: identity, ownUser: own.user, ownDevice: own.device, secrets: secrets))
@@ -51,7 +52,7 @@ struct VerificationFlowStoreTests {
             .requested(RequestInfo(ourMethods: [], theirMethods: [], targets: [], origin: .awaitingOwnRequest, buffered: [])),
             .ready(ReadyInfo(ourMethods: VerificationMachine.supportedMethods, theirMethods: [.sasV1], shownCode: code)),
             .sasNegotiating(.startSent(SentStart(offer: VerificationMachine.offer, canonicalContent: [4, 5]))),
-            .sasNegotiating(.acceptSent(agreement)), .sasNegotiating(.keySent(agreement)),
+            .sasNegotiating(.acceptSent(accepted)), .sasNegotiating(.keySent(agreement)),
             .sasComparing(SasDisplay(agreement: agreement, theirKey: theirKey, codes: codes, earlyMac: mac)),
             .sasConfirmed(SasConfirmation(agreement: agreement, theirKey: theirKey)), .qrExchanging(QRExchange(shownCode: code)),
             .confirmingSignatures(PendingSignatures(subjects: subjects, pending: [.peerMaster, .peerDevice], next: .requestSecrets)),
