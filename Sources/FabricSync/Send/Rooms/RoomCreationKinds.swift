@@ -69,11 +69,16 @@ package struct CreateRoomKind: IntentKind {
         await steps.verify(payload, trace: trace)
     }
 
-    /// Not an observation kind.
+    /// See `RoomCreationSteps`.
     package func isObserved(_ step: RoomCreationStep, _ payload: RoomCreationPayload, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ObservationState
     {
-        .notYet
+        try steps.isObserved(payload, in: snapshot)
+    }
+
+    /// See `RoomCreationSteps`.
+    package func watchedChanges(for step: RoomCreationStep, _ payload: RoomCreationPayload) -> ObservationWatch {
+        steps.watchedChanges(payload)
     }
 
     /// The same request, after the read-back found no room.
@@ -148,11 +153,16 @@ package struct OpenDMKind: IntentKind {
         await steps.verify(payload, trace: trace)
     }
 
-    /// Not an observation kind.
+    /// See `RoomCreationSteps`.
     package func isObserved(_ step: RoomCreationStep, _ payload: RoomCreationPayload, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ObservationState
     {
-        .notYet
+        try steps.isObserved(payload, in: snapshot)
+    }
+
+    /// See `RoomCreationSteps`.
+    package func watchedChanges(for step: RoomCreationStep, _ payload: RoomCreationPayload) -> ObservationWatch {
+        steps.watchedChanges(payload)
     }
 
     /// The same request, after the read-back found no room.

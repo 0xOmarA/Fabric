@@ -130,6 +130,24 @@ extension SendOwner {
         try await eventually(what, timeout: timeout) { condition(try await phase(transaction)) }
     }
 
+    /// Waits until `intent` settled and returns how: the store is polled rather than the engine's handle, so a
+    /// test that times out stops its engines instead of waiting on a handle that resolves only when they stop.
+    func settled(_ intent: IntentID, _ what: String, timeout: Duration = .seconds(60)) async throws -> IntentSettlement {
+        try await eventuallyFinds(what, timeout: timeout) { () async throws -> IntentSettlement? in
+            switch try await self.intent(intent) {
+            case .noRow: return .gone
+            case .found(let header):
+                switch header.state {
+                case .succeeded: return .succeeded
+                case .failed: return .failed
+                case .parked: return .parked
+                case .cancelled: return .gone
+                case .pending, .awaitingObservation: return nil
+                }
+            }
+        }
+    }
+
     /// The decoded payload of the send whose row is `transaction`.
     func payload(of transaction: TransactionId) async throws -> SendRoomEventPayload? {
         guard case .found(let record) = try await outgoing(transaction), case .found(let payload) = try await sendPayload(record.intent) else {
@@ -137,6 +155,41 @@ extension SendOwner {
         }
         return payload
     }
+}
+
+/// What nio reads back from a room's history.
+extension NioPeer {
+    /// The latest messages of `room` as nio pages them back (`/messages`), decrypting what it holds keys for; a
+    /// room joined after an event was sent shows it here even when the join's sync timeline left it out.
+    func messages(in room: RoomId) async throws -> [NioMessage] {
+        let page = try await peer.send("room_messages", ["room": .string(room.rawValue), "limit": 100])
+        return try page.member("events").elements().compactMap { event in
+            guard let value = event["body"], !value.isNull, let body = try? value.string() else {
+                return nil
+            }
+            return NioMessage(body: body, decrypted: try event.decode(Bool.self, at: "decrypted"))
+        }
+    }
+}
+
+/// One message nio read back.
+struct NioMessage: Sendable, Equatable {
+    /// Its body.
+    let body: String
+    /// Whether nio decrypted it.
+    let decrypted: Bool
+}
+
+/// How an intent ended, as the store shows it.
+enum IntentSettlement: Sendable, Equatable {
+    /// Succeeded and kept for display.
+    case succeeded
+    /// Failed for good.
+    case failed
+    /// Parked for the user.
+    case parked
+    /// Its row is gone: succeeded and deleted, or cancelled.
+    case gone
 }
 
 /// Whether a phase is `sent`.

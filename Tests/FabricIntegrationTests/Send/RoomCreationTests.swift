@@ -27,9 +27,9 @@ struct RoomCreationTests {
             let before = Set(try await fixture.joinedRooms())
 
             // Act
-            let created = try await owner.running(sync: .off) { run in
+            let created = try await owner.running { run in
                 let intent = try await owner.submit(command, lane: .independent)
-                let outcome = try await Deadline.await(.seconds(60), "the creation settles") { await run.engine.handle(for: intent).outcome() }
+                let outcome = try await owner.settled(intent, "the creation settles")
                 let room = try await owner.read { snapshot throws(StoreFailure) in try RoomCreations.room(of: intent, in: snapshot) }
                 return CreatedRoom(outcome: outcome, room: room)
             }
@@ -48,8 +48,8 @@ struct RoomCreationTests {
 
 /// What a creation settled with.
 struct CreatedRoom: Sendable {
-    /// The intent's outcome.
-    let outcome: IntentOutcome
+    /// How the intent ended.
+    let outcome: IntentSettlement
     /// The room it reports.
     let room: Knowledge<RoomId>
 }

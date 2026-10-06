@@ -12,9 +12,13 @@ internal import os
 /// `create` posts the request, whose `creation_content` carries `app.fabric.idempotency_key` (16 random bytes,
 /// base64). `POST /createRoom` is not idempotent, so after an unknown outcome the engine reads back first: a
 /// joined room whose `m.room.create` carries the key is the room the lost response named, and no second room is
-/// created (BB-A19). `settle` applies the user's join at once (Law 16, DC 9.1) and, for a direct chat, queues
-/// the `m.direct` edit that lists it (DC 9.5, 13). The intent is kept for display after success, so the producer
-/// reads the created room from it (`RoomCreations.room(of:in:)`) after its handle resolved.
+/// created (BB-A19). `settle` queues, for a direct chat, the `m.direct` edit that lists it (DC 9.5, 13), then waits
+/// until sync placed the user's join in the store (DC 9.4: the creation's observation step). The join of a room
+/// Fabric created carries the room's `m.room.create`, so it is a complete snapshot (D24): once the handle resolves,
+/// the encryption set in `initial_state`, the full member list and the history visibility are all known, and a
+/// first message sent at once is encrypted for the invitee (C35). Nothing is assumed before sync shows it. The
+/// intent is kept for display after success, so the producer reads the created room from it
+/// (`RoomCreations.room(of:in:)`) after its handle resolved.
 struct RoomCreationSteps: Sendable {
     /// The device the requests are sent for.
     let device: OwnDevice
@@ -34,14 +38,13 @@ struct RoomCreationSteps: Sendable {
         }
     }
 
-    /// `settle`: the join and the `m.direct` edit.
+    /// `settle`: the `m.direct` edit, then the wait for the join in the store.
     func runLocal(_ step: RoomCreationStep, _ payload: RoomCreationPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<RoomCreationStep, RoomCreationPayload>
     {
         guard case .settle = step, case .created(let room) = payload.stage else {
             return .failed(.localFault)
         }
-        _ = try RoomStateIngest(account: device.user).applyOwnMembership(.joined, room: room, in: &txn)
         if case .direct(let user) = payload.purpose {
             let edit: KeyedDocumentEdit
             do {
@@ -51,7 +54,25 @@ struct RoomCreationSteps: Sendable {
             }
             _ = try documents.enqueue(edit, intent: NewEditIntent(id: IntentID.random(), source: .internalWork, trace: TraceID.random()), in: &txn)
         }
-        return .succeeded
+        return .awaitObservation(.settle, payload)
+    }
+
+    /// Observed once the store shows the user joined to the created room.
+    func isObserved(_ payload: RoomCreationPayload, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ObservationState {
+        guard case .created(let room) = payload.stage, case .interned(let nid) = try snapshot.lookup(room),
+            case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot), meta.ownMembership == .joined
+        else {
+            return .notYet
+        }
+        return .observed
+    }
+
+    /// Membership changes of the created room re-check the observation.
+    func watchedChanges(_ payload: RoomCreationPayload) -> ObservationWatch {
+        guard case .created(let room) = payload.stage else {
+            return .everyCommit
+        }
+        return .changes([WatchedChange(kind: .membership, scope: .room(room))])
     }
 
     /// `POST /createRoom`.
