@@ -43,34 +43,19 @@ package actor ProcessRuntime {
 
     /// A runtime over `environment`.
     package init(environment: RuntimeEnvironment, agentStatus: AgentStatusAccess, logouts: PendingServerLogouts) throws(CompositionFailure) {
+        self.init(
+            environment: environment, agentStatus: agentStatus,
+            parts: try ProcessParts.build(environment: environment, agentStatus: agentStatus, logouts: logouts))
+    }
+
+    /// A runtime over built parts.
+    private init(environment: RuntimeEnvironment, agentStatus: AgentStatusAccess, parts: ProcessParts) {
         self.environment = environment
         self.agentStatus = agentStatus
-        let conditions = ProcessConditions()
-        self.conditions = conditions
-        let crashLoop: CrashLoopTracking
-        let liveness: any YieldLivenessSource
-        switch agentStatus {
-        case .none:
-            crashLoop = .notTracked
-            liveness = NoYieldLiveness()
-        case .reading(let store):
-            crashLoop = .notTracked
-            liveness = store
-        case .writing(let store):
-            crashLoop = .agent(store: store, build: environment.build)
-            liveness = NoYieldLiveness()
-        }
-        let coordinator = try OwnershipCoordinator(environment: environment, conditions: conditions, crashLoop: crashLoop, liveness: liveness)
-        self.coordinator = coordinator
-        accounts = ProcessAccounts(environment: environment, coordinator: coordinator)
-        let custody = StoreCustody(custodian: environment.custodian, host: environment.host, bindings: environment.bindings, root: environment.paths)
-        journal = RegistryJournalRunner(
-            parts: JournalParts(
-                registry: environment.registry, logouts: logouts, custodian: environment.custodian,
-                planner: StoreServerLogoutPlanner(
-                    custody: custody, custodian: environment.custodian, paths: environment.paths, profile: ConnectionProfile(environment.role.processRole)),
-                leases: coordinator, notifications: NotificationWipeAdapter(wipe: NotificationWipe(presenter: environment.presenter)),
-                sender: environment.network.sender, signals: environment.signals, paths: environment.paths, time: environment.time, jitter: .random))
+        conditions = parts.conditions
+        coordinator = parts.coordinator
+        accounts = parts.accounts
+        journal = parts.journal
     }
 
     /// Runs until `quit` was called and every account's lease ended.

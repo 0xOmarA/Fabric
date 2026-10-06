@@ -319,6 +319,7 @@ private struct CallDecline: Sendable {
     }
 }
 
+/// The room of a notification's destination, as the router reads it.
 extension DestinationTarget {
     /// The room a target names, absent for verification and account targets.
     fileprivate var roomNid: RoomNid? {
