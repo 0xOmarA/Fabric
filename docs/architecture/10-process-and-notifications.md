@@ -488,7 +488,9 @@ still holds the lock (its teardown is finishing), the coordinator waits for
 the teardown and hands the held lock to the wipe instead of releasing it;
 otherwise it acquires `owner.lock` itself, first posting `yieldRequested` (a
 holder that has not yet read the `loggingOut` stage yields with
-`YieldReason.loggingOut`, backbone 3.3), and hands that lock over. The stage
+`YieldReason.loggingOut`, backbone 3.3), and hands that lock over. A caller
+that is cancelled while it waits for another holder gets
+`WipeLeaseFailure.cancelled` at once (CR-W9-4). The stage
 re-check above does not refuse this path, because the journal's stage is
 `loggingOut(.wipingLocal)` by construction. Holding the lock proves that no
 owner, and so no reconciler of the account, remains (round 2:
@@ -1897,6 +1899,8 @@ package enum NotificationResponse: Sendable, Equatable {
     case call(NotificationDestination, CallAnswer)
     /// Call back from a missed call.
     case callBack(NotificationDestination)
+    /// Dismiss a verification request notification (CR-W9-2).
+    case ignoreVerification(NotificationDestination)
 }
 
 /// What a response does; every command is in the inbox before the OS completion handler runs.
