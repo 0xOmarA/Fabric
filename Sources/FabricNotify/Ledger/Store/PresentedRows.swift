@@ -153,7 +153,7 @@ enum PresentedEnd: StoreStatement {
         case .withdraw:
             "UPDATE notify_presented SET state = 3, payload = NULL, decision_seq = ?2 WHERE identifier = ?1 AND state IN (1, 2)"
         case .dismiss:
-            "UPDATE notify_presented SET state = 4, payload = NULL, decision_seq = ?2 WHERE identifier = ?1 AND state = 2"
+            "UPDATE notify_presented SET state = 4, payload = NULL, decision_seq = ?2 WHERE identifier = ?1 AND (state = 2 OR (state = 1 AND added_revision IS NOT NULL))"
         }
     }
     /// `notify`.
@@ -253,9 +253,13 @@ struct PresentedDecisions {
         return true
     }
 
-    /// Records the dismissal of a delivered row; returns whether it was delivered.
+    /// Records the dismissal of a row the OS was given: a delivered row, or a pending update or re-alert of one
+    /// (PN 1.8.3: an update of an identifier the OS no longer lists is a dismissal, never re-added); returns whether
+    /// it applied.
     mutating func dismiss(_ identifier: NotificationIdentifier, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
-        guard let row = try txn.query(PresentedQuery.byIdentifier, identifier.rawValue).first, row.state == .delivered else {
+        guard let row = try txn.query(PresentedQuery.byIdentifier, identifier.rawValue).first,
+            row.state == .delivered || (row.state == .pending && row.added != nil)
+        else {
             return false
         }
         try txn.execute(PresentedEnd.dismiss, Parameters(identifier.rawValue, take()), effect: Self.effect)
