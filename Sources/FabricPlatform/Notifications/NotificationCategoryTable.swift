@@ -1,0 +1,144 @@
+package import FabricNotify
+package import FabricRuntime
+package import UserNotifications
+
+/// Fabric's notification categories and their actions (PN 1.8.6): one table for both roles, which register the same
+/// set at start because `setNotificationCategories` is per bundle, so the set is identical whichever role registered
+/// last. The action identifiers are the runtime's `NotificationAction` values, the same definition the response
+/// router decodes.
+///
+/// | Category | Actions | Placeholder when previews are hidden |
+/// |---|---|---|
+/// | `message` | Reply (text input), Mark as Read | "Message" |
+/// | `placeholder` | Mark as Read | "Message" |
+/// | `invite` | Accept, Decline (destructive) | "Invitation" |
+/// | `ring` | Answer (foreground), Decline (destructive) | "Call" |
+/// | `callWaiting` | Answer (foreground), Decline | "Call" |
+/// | `missedCall` | Call Back (foreground) | "Missed call" |
+/// | `summary` | Mark as Read | "Messages" |
+/// | `verificationRequest` | Verify (foreground), Ignore | "Verification request" |
+/// | `responseNotSent` | Open (foreground) | "Message not sent" |
+/// | `quarantinedActivity` | Open (foreground) | "New activity" |
+/// | `health` | Open (foreground) | none |
+/// | `unsupportedCall` | none | "Call" |
+///
+/// ```swift
+/// center.setNotificationCategories(NotificationCategoryTable.categories(vocabulary: .base))
+/// ```
+package enum NotificationCategoryTable {
+    /// The actions of `category`, in display order.
+    package static func actions(of category: NotificationCategory) -> [CategoryAction] {
+        switch category {
+        case .message: [.textInput(.reply), .button(.markRead, .plain)]
+        case .placeholder, .summary: [.button(.markRead, .plain)]
+        case .invite: [.button(.accept, .plain), .button(.decline, .destructive)]
+        case .ring: [.button(.answer, .foreground), .button(.decline, .destructive)]
+        case .callWaiting: [.button(.answer, .foreground), .button(.decline, .plain)]
+        case .missedCall: [.button(.callBack, .foreground)]
+        case .verificationRequest: [.button(.verify, .foreground), .button(.ignore, .plain)]
+        case .responseNotSent, .quarantinedActivity, .health: [.button(.open, .foreground)]
+        case .unsupportedCall: []
+        }
+    }
+
+    /// What `category` shows instead of the body when the user hides previews; health notices carry no private
+    /// content and show theirs.
+    package static func placeholder(of category: NotificationCategory) -> PreviewPlaceholder {
+        switch category {
+        case .message, .placeholder: .shown(.message)
+        case .invite: .shown(.invitation)
+        case .ring, .callWaiting, .unsupportedCall: .shown(.call)
+        case .missedCall: .shown(.missedCall)
+        case .summary: .shown(.messages)
+        case .verificationRequest: .shown(.verificationRequest)
+        case .responseNotSent: .shown(.messageNotSent)
+        case .quarantinedActivity: .shown(.newActivity)
+        case .health: .none
+        }
+    }
+
+    /// Every category, as UserNotifications takes them, titled with `vocabulary`.
+    package static func categories(vocabulary: CategoryVocabulary) -> Set<UNNotificationCategory> {
+        Set(NotificationCategory.allCases.map { category(of: $0, vocabulary: vocabulary) })
+    }
+
+    /// One category.
+    static func category(of category: NotificationCategory, vocabulary: CategoryVocabulary) -> UNNotificationCategory {
+        let actions = actions(of: category).map { action(of: $0, vocabulary: vocabulary) }
+        switch placeholder(of: category) {
+        case .shown(let text):
+            return UNNotificationCategory(
+                identifier: category.rawValue, actions: actions, intentIdentifiers: [],
+                hiddenPreviewsBodyPlaceholder: vocabulary.placeholder(text), options: [])
+        case .none:
+            return UNNotificationCategory(identifier: category.rawValue, actions: actions, intentIdentifiers: [], options: [])
+        }
+    }
+
+    /// One action.
+    static func action(of action: CategoryAction, vocabulary: CategoryVocabulary) -> UNNotificationAction {
+        switch action {
+        case .textInput(let identifier):
+            UNTextInputNotificationAction(
+                identifier: identifier.rawValue, title: vocabulary.title(identifier), options: [],
+                textInputButtonTitle: vocabulary.send, textInputPlaceholder: vocabulary.replyPlaceholder)
+        case .button(let identifier, let presentation):
+            UNNotificationAction(identifier: identifier.rawValue, title: vocabulary.title(identifier), options: presentation.options)
+        }
+    }
+}
+
+/// One action of a category.
+package enum CategoryAction: Sendable, Equatable {
+    /// A button.
+    case button(NotificationAction, ActionPresentation)
+    /// A text field with a send button (Reply).
+    case textInput(NotificationAction)
+}
+
+/// How a button behaves.
+package enum ActionPresentation: Sendable, Equatable {
+    /// Handled in the background, without opening Fabric.
+    case plain
+    /// Opens Fabric.
+    case foreground
+    /// Shown as destructive, handled in the background.
+    case destructive
+
+    /// The UserNotifications options.
+    var options: UNNotificationActionOptions {
+        switch self {
+        case .plain: []
+        case .foreground: [.foreground]
+        case .destructive: [.destructive]
+        }
+    }
+}
+
+/// Whether a category has a hidden-previews placeholder.
+package enum PreviewPlaceholder: Sendable, Equatable {
+    /// This text replaces the body.
+    case shown(PlaceholderText)
+    /// The category shows its own body.
+    case none
+}
+
+/// The hidden-previews placeholders.
+package enum PlaceholderText: Sendable, Equatable, CaseIterable {
+    /// "Message".
+    case message
+    /// "Invitation".
+    case invitation
+    /// "Call".
+    case call
+    /// "Missed call".
+    case missedCall
+    /// "Messages".
+    case messages
+    /// "Verification request".
+    case verificationRequest
+    /// "Message not sent".
+    case messageNotSent
+    /// "New activity".
+    case newActivity
+}
