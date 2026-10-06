@@ -1982,10 +1982,16 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
 - Screen share: `SCStream` sample buffers → `CMSampleBufferGetImageBuffer` →
   `RTCCVPixelBuffer` → the screen source; a second video track with
   `sdp_stream_metadata` purpose `m.screenshare`, added through
-  `m.call.negotiate`.
+  `m.call.negotiate` (not yet built: `CallUserAction` has no screen-share
+  action, so W8.4 supports screen share only as the session's video source at
+  prepare).
 - Power: `ProcessInfo.beginActivity` with `.userInitiated`,
   `.idleSystemSleepDisabled` (and `.idleDisplaySleepDisabled` for video) from
-  `connecting` until `ended` (V10); safe API, no IOKit.
+  ICE connected until `ended` (V10, 1.6.4); safe API, no IOKit.
+- Surface (CR-W8-1): `CallMediaConfiguration`, `CaptureAccessPolicy`,
+  `CaptureAccessProvider`, and the engine's `prewarm`, `registerScreenContent`,
+  `remoteVideoView`, `localPreview`, `setStatisticsSampling`, `statistics`,
+  `remoteVideoFrames` and `resources`.
 - Stats: `statistics()` every 2 s only while the call window is visible
   (quality indicator).
 
@@ -2804,7 +2810,7 @@ R3-PERFORMANCE-05).
 | ES-B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | `app.mediaScroll` |
 | ES-B15 | Upload and download of a 4 GB encrypted file | footprint delta under 64 MB; decrypted file equals the source | `media.transfer4G` (long suite) |
 | ES-B16 | Catch-up of 300 updated rooms | one UI application per frame; no main-thread interval over 50 ms | BB-A8 |
-| ES-B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | `call.setup` |
+| ES-B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | Budget suite in `FabricCallMediaTests` (CR-W8-1) |
 | ES-B18 (reporting) | First sign-in to a large account: seeded tuwunel (`seeded(.largeAccount)`, 1.13.1: 3,000 rooms, 200 encrypted rooms of 300 members), loopback | first 60 rooms rendered p95 under 10 s after the token arrives; store `initialized` under 120 s; no main-thread interval over 50 ms | `app.firstSyncLargeAccount` (gui) |
 | ES-B19 (reporting) | Wake to live on the same account after 48 h asleep (20,000 events in 1,500 rooms arrived meanwhile), agent role owning | a message nio sends 30 s after wake is notified p95 within 30 s of being sent; a call invite sent then rings with at least 20 s of its 60 s lifetime left | `system.wakeToLiveLargeAccount` (system) |
 
