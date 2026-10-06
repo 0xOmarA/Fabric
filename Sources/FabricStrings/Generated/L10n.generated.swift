@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "a153ee9f715a57c6a4e1ba8bc86ed861034ac6f20006e6a1ba48c9d8156ee963"
+    package static let baseDigest = "3996757367bb8137aa8ae31b67cdc8613f6e08ad945fa7ad70d0289f39120d2e"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -91,6 +91,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Body of the notification that tells the user new messages cannot be delivered while the background agent is paused.
     case healthNoticeAgentPaused
+
+    /// Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others.
+    case roomTitleNamesAndOthers
+
+    /// Title of a room that has no other members.
+    case roomTitleEmpty
+
+    /// Title of a room whose other members left: the joined names of the former members.
+    case roomTitleEmptyWas
+
+    /// Title of an invitation to a room that has no name: who invited the user.
+    case roomTitleInvitation
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -212,6 +224,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .healthNoticeAgentPaused:
             L10nTemplate(segments: [
                 .literal("Fabric can't deliver new messages while it's closed. Open Fabric to fix this."),
+            ])
+        case .roomTitleNamesAndOthers:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" others"),
+            ])
+        case .roomTitleEmpty:
+            L10nTemplate(segments: [
+                .literal("Empty room"),
+            ])
+        case .roomTitleEmptyWas:
+            L10nTemplate(segments: [
+                .literal("Empty room (was "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(")"),
+            ])
+        case .roomTitleInvitation:
+            L10nTemplate(segments: [
+                .literal("Invitation from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         }
     }
@@ -440,5 +474,41 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func healthNoticeAgentPaused(resolver: L10nResolver = .main) -> String {
         resolver.render(.healthNoticeAgentPaused, arguments: [])
+    }
+
+    /// Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others.
+    ///
+    /// - Parameters:
+    ///   - names: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - others: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomTitleNamesAndOthers(names: UserText, others: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomTitleNamesAndOthers, arguments: [.user(names), .integer(others)])
+    }
+
+    /// Title of a room that has no other members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomTitleEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomTitleEmpty, arguments: [])
+    }
+
+    /// Title of a room whose other members left: the joined names of the former members.
+    ///
+    /// - Parameters:
+    ///   - names: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomTitleEmptyWas(names: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomTitleEmptyWas, arguments: [.user(names)])
+    }
+
+    /// Title of an invitation to a room that has no name: who invited the user.
+    ///
+    /// - Parameters:
+    ///   - inviter: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomTitleInvitation(inviter: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomTitleInvitation, arguments: [.user(inviter)])
     }
 }

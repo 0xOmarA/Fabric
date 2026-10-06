@@ -5,3 +5,5 @@
 # FabricRuntime: abandonable work, the one root of the runtime: a lock wait or a startup step that ignores
 # cancellation is left to an unowned task so a quit or a startup bound returns at once (W9.1, BB 3.3, PN 1.13).
 Sources/FabricRuntime/Supervision/AbandonableWork.swift
+# FabricPresentation: the one task root of the view models; it owns every model's listener and off-main job tasks and cancels them when the model goes away (W10.2).
+Sources/FabricPresentation/Frame/ModelTasks.swift

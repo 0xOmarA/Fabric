@@ -203,7 +203,7 @@ let unitTests: [Target] = nodes.filter(hasUnitTests).map {
 let suiteTests: [Target] = [
     testTarget("FabricBenchTests", depending: ["FabricBench"]),
     testTarget("FabricTestDriverTests", depending: ["FabricTestDriver"]),
-    testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricMedia"]),
+    testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricMedia", "FabricPresentation"]),
     testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricCrypto", "FabricRichText", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricSystemTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),

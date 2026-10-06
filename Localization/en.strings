@@ -107,3 +107,18 @@
 
 /* Body of the notification that tells the user new messages cannot be delivered while the background agent is paused. */
 "healthNoticeAgentPaused" = "Fabric can't deliver new messages while it's closed. Open Fabric to fix this.";
+
+/* Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others. */
+/* @args names:user, others:int */
+"roomTitleNamesAndOthers" = "%1$@ and %2$d others";
+
+/* Title of a room that has no other members. */
+"roomTitleEmpty" = "Empty room";
+
+/* Title of a room whose other members left: the joined names of the former members. */
+/* @args names:user */
+"roomTitleEmptyWas" = "Empty room (was %1$@)";
+
+/* Title of an invitation to a room that has no name: who invited the user. */
+/* @args inviter:user */
+"roomTitleInvitation" = "Invitation from %1$@";

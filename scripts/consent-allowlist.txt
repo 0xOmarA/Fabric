@@ -4,3 +4,5 @@
 # owners with the files that hold them.
 # FabricAccount: the logout journal rebuilds the consent the confirmation dialog gave from the persisted loggingOut stage (EI 1.11).
 Sources/FabricAccount/Logout/RegistryJournalRunner.swift
+# FabricPresentation: confirmRemoval() is the one step that creates the consent for removing a retired session (W10.2).
+Sources/FabricPresentation/Session/RetiredSessionSheet.swift
