@@ -84,7 +84,7 @@ package struct BackupRestoreJob: DeferredJob {
             return .seed(version)
         case .room(let room):
             if let left = held.next(room.version, room.room.room, progress: room.room.counts, limit: Self.sessionsPerCommit) {
-                return .room(RestoreRoomBatch(plan: room, sessions: left.taken, finished: left.finished))
+                return .room(RestoreRoomBatch(plan: room, sessions: left.taken, position: left.position))
             }
             let fetched: [RestoredSession]
             switch try await fetch(room) {
@@ -93,7 +93,8 @@ package struct BackupRestoreJob: DeferredJob {
             case .wrongVersion: return .wrongVersion(room.version)
             }
             held.store(fetched, for: room.version, room.room.room)
-            return .room(RestoreRoomBatch(plan: room, sessions: Array(fetched.prefix(Self.sessionsPerCommit)), finished: fetched.count <= Self.sessionsPerCommit))
+            let position: BatchPosition = fetched.count <= Self.sessionsPerCommit ? .last : .more
+            return .room(RestoreRoomBatch(plan: room, sessions: Array(fetched.prefix(Self.sessionsPerCommit)), position: position))
         }
     }
 
@@ -127,8 +128,8 @@ package struct BackupRestoreJob: DeferredJob {
                 batch.sessions, room: batch.plan.room.room, version: batch.plan.version, generation: batch.plan.generation, in: &txn)
             try RestoreProgressStore.record(
                 batch.plan.room.room, version: batch.plan.version, imported: counts.imported, rejected: counts.rejected,
-                state: batch.finished ? .done : .pending, in: &txn)
-            if batch.finished {
+                state: batch.position == .last ? .done : .pending, in: &txn)
+            if case .last = batch.position {
                 try BackupReclassification.backupSettled(room: batch.plan.room.room, decryption: decryption, in: &txn)
             }
             if let leaving = try RestoreProgressStore.counts(of: batch.plan.room.room, version: batch.plan.version, in: txn) {
@@ -238,8 +239,8 @@ package struct RestoreRoomBatch: Sendable {
     package let plan: RestoreRoomPlan
     /// The sessions.
     package let sessions: [RestoredSession]
-    /// Whether these are the room's last sessions.
-    package let finished: Bool
+    /// Whether the room's sessions end with these.
+    package let position: BatchPosition
 }
 
 /// One backed-up session after decryption.
