@@ -1,0 +1,151 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricE2EE
+import FabricJSON
+import FabricNet
+import FabricProtocol
+import FabricStore
+import FabricSync
+import FabricTestDoubles
+import FabricTestHarness
+import FabricTestScratch
+import FabricWork
+import Foundation
+
+/// Alice's account store against tuwunel through the fault proxy, with everything the sync engine's owner wires:
+/// DC's modules, FabricAccount's `account` and FabricE2EE's `e2ee`, DC's projections over EI's decrypted payloads,
+/// the intent kinds the applier creates work through (repairs, refreshes, sender lookups, EI's queries and key
+/// requests), EI's ingest with DC's stored-event source, and an Olm account for Alice's device.
+///
+/// The engine runs on the real coordinator, which reaches tuwunel through the proxy on the fixture's test clocks,
+/// so tests withhold, black-hole, throttle and rewrite answers and move time as the network tests do.
+struct EngineFixture: Sendable {
+    /// The server, proxy and coordinator.
+    let net: NetFixture
+    /// Alice's store.
+    let store: StoreLocation
+    /// The store's modules.
+    let modules: SchemaModuleSet
+    /// The store's sealing key.
+    let keys: TestSealingKey
+
+    /// Runs `body` against a fresh server and store.
+    static func with(
+        suite: String, proxyClock: ProxyClock = .real, spill: SpillHandling = .memoryOnly, gate: GateMode = .shared,
+        body: @Sendable (EngineFixture) async throws -> Void
+    ) async throws {
+        try await EngineTestGate.shared.run(gate) {
+            try await NetFixture.with(variant: InstanceVariant(suite: suite), proxyClock: proxyClock, spill: try spill.location()) { net in
+                let fixture = try Self.make(net: net, root: try spill.root())
+                try await body(fixture)
+            }
+        }
+    }
+
+    /// Creates the store.
+    private static func make(net: NetFixture, root: URL) throws -> EngineFixture {
+        let store = StoreLocation(root: FabricPaths(root: root), account: net.account)
+        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])
+        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        return EngineFixture(net: net, store: store, modules: modules, keys: TestSealingKey())
+    }
+
+    /// Acquires ownership as the app and builds the owner's parts; the first acquisition also writes the identity
+    /// binding and Alice's Olm account.
+    func acquire() async throws -> EngineOwner {
+        let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
+        let owner = try EngineOwner.make(fixture: self, lease: lease)
+        try await owner.prepareIdentity()
+        return owner
+    }
+
+    /// Alice's user.
+    var alice: UserId { net.alice.userID }
+
+    /// Creates a room as Alice directly on the server.
+    func createRoom(name: String, encrypted: Bool = false, invite: [UserId] = []) async throws -> RoomId {
+        var body: JSONValue = ["name": .string(name), "invite": .array(invite.map { .string($0.rawValue) })]
+        if encrypted, case .object(var object) = body {
+            object = JSONObject(
+                members: object.members + [
+                    JSONObject.Member(
+                        key: "initial_state", value: [["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]]])
+                ])
+            body = .object(object)
+        }
+        let response = try await net.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: net.alice)
+            .requiring(status: 200..<300, path: "createRoom")
+        return try RoomId(try response.document().root.decode(String.self, at: "room_id"))
+    }
+
+    /// Sends a text as Alice directly on the server.
+    @discardableResult
+    func send(_ text: String, to room: RoomId) async throws -> EventId {
+        try EventId(try await net.sendText(text, to: room))
+    }
+
+    /// Sends a state event as Alice directly on the server.
+    @discardableResult
+    func sendState(_ type: String, key: String = "", content: JSONValue, to room: RoomId) async throws -> EventId {
+        let response = try await net.instance.request(
+            RawAdminRequest(method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/\(type)/\(key)", body: content), as: net.alice
+        ).requiring(status: 200..<300, path: "state")
+        return try EventId(try response.document().root.decode(String.self, at: "event_id"))
+    }
+
+    /// Registers another user and starts a nio peer for them.
+    func peer(_ prefix: String) async throws -> NioPeer {
+        try await NioPeer.start(account: try await net.instance.registerUser(prefix: prefix), homeserver: net.instance.baseURL)
+    }
+
+    /// The server's own order of `room`'s events, oldest first, paged with `/messages` as Alice.
+    func serverOrder(of room: RoomId) async throws -> [String] {
+        var collected: [String] = []
+        var from: String?
+        repeat {
+            var query = ["dir": "b", "limit": "100"]
+            if let from {
+                query["from"] = from
+            }
+            let response = try await net.instance.request(
+                RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: query), as: net.alice
+            ).requiring(status: 200..<300, path: "messages")
+            let root = try response.document().root
+            collected += try root.member("chunk").elements().map { try $0.decode(String.self, at: "event_id") }
+            from = try root.decodeIfPresent(String.self, at: "end")
+        } while from != nil
+        return collected.reversed()
+    }
+
+    /// The `/sync` requests carrying `since` the proxy saw for Alice.
+    func continuations() async throws -> Int {
+        try await net.proxy.counters().sync(token: net.alice.accessToken, since: .present)?.total ?? 0
+    }
+
+    /// The `/sync` requests without `since` the proxy saw for Alice.
+    func initialRequests() async throws -> Int {
+        try await net.proxy.counters().sync(token: net.alice.accessToken, since: .absent)?.total ?? 0
+    }
+}
+
+/// Whether the coordinator spills large `/sync` bodies, and where the store lives.
+enum SpillHandling: Sendable {
+    /// Every body in memory; the store in a scratch folder.
+    case memoryOnly
+    /// Bodies above 4 MiB spill to the account's `staging/spill/sync.json` under the store's root.
+    case accounts
+
+    /// The coordinator's spill location.
+    func location() throws -> SpillLocation {
+        switch self {
+        case .memoryOnly: .memoryOnly
+        case .accounts: .accounts(FabricPaths(root: try root()))
+        }
+    }
+
+    /// The store's root folder, one per test.
+    func root() throws -> URL {
+        try TestScratch.folder().appending(path: "fabric-root", directoryHint: .isDirectory)
+    }
+}
