@@ -127,12 +127,12 @@ extension LedgerPass {
         let label = try EventReads.senderLabel(room: row.room, sender: event.sender, senderId: sender, in: txn)
         switch (evaluation.form, evaluation.role) {
         case (.undecryptable, _):
-            return builder.placeholder(subject, sender: label)
+            return try builder.placeholder(subject, sender: label)
         case (_, .unsupportedCall):
-            return builder.unsupportedCall(subject, sender: label)
+            return try builder.unsupportedCall(subject, sender: label)
         case (.clear, _), (.decrypted, _):
             let effective = try effectiveContent(of: eventNid, evaluation: evaluation, in: txn)
-            return builder.message(subject, sender: label, type: evaluation.type, content: effective?.root)
+            return try builder.message(subject, sender: label, type: evaluation.type, content: effective?.root)
         }
     }
 

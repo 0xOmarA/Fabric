@@ -48,7 +48,7 @@ extension LedgerPass {
         case .known(let now): shownAt = now
         case .confirmedAbsent, .unknown, .unavailable: shownAt = stored?.shownAt ?? ServerInstant(milliseconds: 0)
         }
-        let request = builder.alert(key: key, generation: generation, roomNid: room, text: text)
+        let request = try builder.alert(key: key, generation: generation, roomNid: room, text: text)
         let claim: SoundClaim = key.kind == .verificationRequest ? .live(.plain, .standard) : .silent
         draft(request, lane: .messages, claim: claim)
         try RingAlertStore.write(AlertRow(key: key, room: room, generation: generation, state: .shown, shownAt: shownAt, expiresAt: expiresAt), in: &txn)
@@ -59,7 +59,7 @@ extension LedgerPass {
         guard let stored = try txn.query(AlertQuery.byKey, key.bytes).first, stored.state == .shown else {
             return
         }
-        try decisions.withdraw(builder.identifier(.alert(key.kind, digest: AlertKeyDigest(of: key), generation: stored.generation)), in: &txn)
+        try decisions.withdraw(try builder.identifier(.alert(key.kind, digest: AlertKeyDigest(of: key), generation: stored.generation)), in: &txn)
         try RingAlertStore.write(
             AlertRow(key: key, room: stored.room, generation: stored.generation, state: .withdrawn, shownAt: stored.shownAt, expiresAt: stored.expiresAt),
             in: &txn)

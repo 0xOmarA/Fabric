@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricStore
 package import FabricWork
 
@@ -62,7 +63,7 @@ package struct NotifyPruneJob: DeferredJob {
         for identifier in try txn.query(PrunePresentedQuery.terminal, Parameters(output.decisionBelow, chunkRows)) {
             try txn.execute(PrunePresentedDelete.row, identifier, effect: .bookkeeping)
             processed += 1
-            guard let parts = try? NotificationIdentifier(identifier).parts, case .alert(let kind, let digest, let generation) = parts.subject,
+            guard let parsed = try? NotificationIdentifier(identifier), let parts = try? parsed.parts, case .alert(let kind, let digest, let generation) = parts.subject,
                 kind != .quarantinedActivity
             else {
                 continue

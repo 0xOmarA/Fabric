@@ -1,10 +1,9 @@
 package import FabricCore
 internal import FabricCrypto
-package import FabricJSON
 package import FabricStore
 
-/// A stable, collision-free identifier of one notification subject, handed to UserNotifications as is
-/// (PN 1.7.10).
+/// PN's subject encoding of the backbone's `NotificationIdentifier` (PN 1.7.10; the type lives in FabricCore because
+/// `CommandOrigin.notificationResponse` carries it).
 ///
 /// Format `fab1.<AccountKey>.<store tag>.<kind>.<subject>`. Room events (individual notifications and their
 /// placeholders, which share an identifier so a late key updates in place), invites, rings and missed calls use
@@ -14,69 +13,40 @@ package import FabricStore
 /// store's reused nids from ever matching an old notification. Health notices use the separate prefix `fab1.h.`.
 ///
 /// ```swift
-/// let id = NotificationIdentifier(account: key, storeTag: tag, subject: .event(room: room, event: event))
-/// let prefix = NotificationIdentifier.accountPrefix(key)   // "fab1.<key>."
+/// let id = try NotificationIdentifier.ledger(account: key, storeTag: tag, subject: .event(room: room, event: event))
+/// let parts = try id.parts
 /// ```
-package struct NotificationIdentifier: Sendable, Hashable, JSONCodable {
-    /// The encoded identifier.
-    package let rawValue: String
-
+extension NotificationIdentifier {
     /// The identifier of `subject` in `account`'s store tagged `storeTag`.
-    package init(account: AccountKey, storeTag: StoreTag, subject: NotificationSubject) {
-        rawValue = "\(Self.accountPrefix(account))\(storeTag.rawValue).\(subject.encoded)"
-    }
-
-    /// Validates an encoded identifier.
-    package init(_ rawValue: String) throws(NotificationIdentifierError) {
-        _ = try Self.parse(rawValue)
-        self.rawValue = rawValue
-    }
-
-    /// Decodes an identifier from a JSON string.
-    package init(json: JSONView) throws(JSONDecodingError) {
-        let text = try json.string()
+    ///
+    /// The text always starts with `fab1.` and holds digits, hex digits and dots only, so the backbone's validation
+    /// cannot refuse it; a refusal would be a broken invariant of this encoder and fails the transaction.
+    package static func ledger(account: AccountKey, storeTag: StoreTag, subject: NotificationSubject) throws(StoreFailure) -> NotificationIdentifier {
         do {
-            try self.init(text)
+            return try NotificationIdentifier("\(accountPrefix(account))\(storeTag.rawValue).\(subject.encoded)")
         } catch {
-            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "notify.identifier")))
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a ledger notification identifier was refused"))
         }
     }
 
-    /// The account prefix `fab1.<AccountKey>.` that one account's reconciler owns.
-    package static func accountPrefix(_ account: AccountKey) -> String {
-        "fab1.\(account.rawValue)."
-    }
-
-    /// The prefix of health notices, which belong to no account (PN 1.10.3).
-    package static let healthPrefix = "fab1.h."
-
-    /// The account, store tag and subject the identifier names.
+    /// The account, store tag and subject the identifier names; health notices and identifiers of other formats
+    /// are `malformed`.
     package var parts: NotificationIdentifierParts {
         get throws(NotificationIdentifierError) {
-            try Self.parse(rawValue)
+            let fields = rawValue.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+            guard fields.count == 7, fields[0] == "fab1" else {
+                throw .malformed
+            }
+            let account: AccountKey
+            do {
+                account = try AccountKey(fields[1])
+            } catch {
+                throw .malformed
+            }
+            let tag = try StoreTag(fields[2])
+            let subject = try NotificationSubject(kind: fields[3], first: fields[4], second: fields[5], rest: fields[6])
+            return NotificationIdentifierParts(account: account, storeTag: tag, subject: subject)
         }
-    }
-
-    /// The JSON string.
-    package func jsonValue() -> JSONValue {
-        .string(rawValue)
-    }
-
-    /// Parses an encoded identifier into its parts.
-    private static func parse(_ text: String) throws(NotificationIdentifierError) -> NotificationIdentifierParts {
-        let fields = text.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
-        guard fields.count == 7, fields[0] == "fab1" else {
-            throw .malformed
-        }
-        let account: AccountKey
-        do {
-            account = try AccountKey(fields[1])
-        } catch {
-            throw .malformed
-        }
-        let tag = try StoreTag(fields[2])
-        let subject = try NotificationSubject(kind: fields[3], first: fields[4], second: fields[5], rest: fields[6])
-        return NotificationIdentifierParts(account: account, storeTag: tag, subject: subject)
     }
 }
 

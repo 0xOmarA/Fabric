@@ -59,7 +59,7 @@ struct SummaryBook {
             return
         }
         let members = try txn.query(CandidateQuery.ofSummaryGeneration, Parameters(room.value, stored.generation))
-        let identifier = pass.builder.identifier(.summary(room: room, generation: stored.generation))
+        let identifier = try pass.builder.identifier(.summary(room: room, generation: stored.generation))
         guard !members.isEmpty else {
             try pass.decisions.withdraw(identifier, in: &txn)
             try write(SummaryRow(room: room, generation: stored.generation, counted: 0, highlights: 0, more: moreState, state: .withdrawn), roomId: roomId, in: &txn)
@@ -67,7 +67,7 @@ struct SummaryBook {
         }
         let highlights = try highlightCount(members, roomId: roomId, pass: &pass, in: &txn)
         let count = SummaryCount(messages: members.count, mentions: highlights, more: moreState)
-        try pass.decisions.update(pass.builder.summary(room: label, roomNid: room, generation: stored.generation, count: count), in: &txn)
+        try pass.decisions.update(try pass.builder.summary(room: label, roomNid: room, generation: stored.generation, count: count), in: &txn)
         try write(
             SummaryRow(room: room, generation: stored.generation, counted: Int64(members.count), highlights: Int64(highlights), more: moreState, state: .shown),
             roomId: roomId, in: &txn)
@@ -86,7 +86,7 @@ struct SummaryBook {
             let members = try txn.query(CandidateQuery.ofSummaryGeneration, Parameters(room.value, stored.generation))
             let existing = try highlightCount(members, roomId: roomId, pass: &pass, in: &txn)
             let count = SummaryCount(messages: members.count + counted, mentions: existing + highlights, more: more)
-            revision = try pass.decisions.update(pass.builder.summary(room: label, roomNid: room, generation: stored.generation, count: count), in: &txn)
+            revision = try pass.decisions.update(try pass.builder.summary(room: label, roomNid: room, generation: stored.generation, count: count), in: &txn)
             if revision != nil {
                 generation = stored.generation
                 counted += members.count
@@ -95,7 +95,7 @@ struct SummaryBook {
         }
         if revision == nil {
             let count = SummaryCount(messages: counted, mentions: highlights, more: more)
-            revision = try pass.decisions.present(pass.builder.summary(room: label, roomNid: room, generation: generation, count: count), lane: .messages, in: &txn)
+            revision = try pass.decisions.present(try pass.builder.summary(room: label, roomNid: room, generation: generation, count: count), lane: .messages, in: &txn)
         }
         guard let revision else {
             return

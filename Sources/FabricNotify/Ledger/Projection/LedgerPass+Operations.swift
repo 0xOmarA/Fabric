@@ -13,7 +13,7 @@ extension LedgerPass {
             try graceExpired(room: room, event: event, in: &txn)
         case .ringReAlert(let room, let callId):
             guard let ring = try txn.query(RingQuery.byCall, Parameters(room, callId)).first, ring.state == .ringing,
-                let presented = try txn.query(PresentedQuery.byIdentifier, builder.identifier(.ring(room: room, invite: ring.invite)).rawValue).first,
+                let presented = try txn.query(PresentedQuery.byIdentifier, try builder.identifier(.ring(room: room, invite: ring.invite)).rawValue).first,
                 let request = try PresentedPayload.request(of: presented, in: txn)
             else {
                 return

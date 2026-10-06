@@ -59,7 +59,7 @@ extension LedgerPass {
             guard evaluation.form != .undecryptable else {
                 return
             }
-            let identifier = builder.identifier(.event(room: row.room, event: event))
+            let identifier = try builder.identifier(.event(room: row.room, event: event))
             if evaluation.role == .callInvite {
                 try decisions.withdraw(identifier, in: &txn)
                 let state = try callInvite(row, event: stored, sender: sender, evaluation: evaluation, roomId: roomId, in: &txn)
@@ -153,7 +153,7 @@ extension LedgerPass {
             let subject: NotificationSubject =
                 row.source == .invite
                 ? .invite(room: row.room, membershipEpoch: row.subject) : .event(room: row.room, event: try eventNid(row))
-            try decisions.withdraw(builder.identifier(subject), in: &txn)
+            try decisions.withdraw(try builder.identifier(subject), in: &txn)
             try settle(row.with(state: .withdrawn(withdrawal)), roomId: roomId, in: &txn)
         case .summarised:
             try settle(row.with(state: .withdrawn(withdrawal)), roomId: roomId, in: &txn)
@@ -209,7 +209,7 @@ extension LedgerPass {
 
     /// Updates a shown candidate's live notification when its rebuilt request's text differs.
     private mutating func refresh(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let identifier = builder.identifier(.event(room: row.room, event: try eventNid(row)))
+        let identifier = try builder.identifier(.event(room: row.room, event: try eventNid(row)))
         guard let presented = try txn.query(PresentedQuery.byIdentifier, identifier.rawValue).first,
             presented.state == .pending || presented.state == .delivered, let current = try PresentedPayload.request(of: presented, in: txn),
             let event = row.event, let stored = try EventReads.event(event, in: txn), case .interned(let sender) = try txn.identifier(of: stored.sender)
@@ -306,7 +306,7 @@ extension LedgerPass {
         let inviterLabel: SenderLabel = stripped.inviterName.map(SenderLabel.name) ?? inviter.map(SenderLabel.userId) ?? .userId(configuration.account)
         let roomLabel = RoomLabel(stripped.roomName.map(RoomDisplayName.named) ?? .invitedBy(stripped.inviterName ?? UserText(inviter?.rawValue ?? roomId.rawValue)))
         draft(
-            builder.invite(room: roomLabel, roomNid: room, membershipEpoch: epoch, inviter: inviterLabel), lane: .messages,
+            try builder.invite(room: roomLabel, roomNid: room, membershipEpoch: epoch, inviter: inviterLabel), lane: .messages,
             claim: .live(presentation.highlight, presentation.sound))
         return .shown(.individual)
     }

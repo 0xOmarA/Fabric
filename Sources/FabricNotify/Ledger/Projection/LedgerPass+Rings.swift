@@ -65,14 +65,14 @@ extension LedgerPass {
                     room: row.room, callId: record.call.call.rawValue, invite: event.nid, lifetimeMilliseconds: StoredAge.milliseconds(record.lifetime),
                     end: end, state: ringing, outcome: nil), roomId: roomId, in: &txn)
             draft(
-                builder.call(kind, room: room, roomNid: row.room, invite: event.nid, caller: caller, callerId: sender, media: record.media),
+                try builder.call(kind, room: room, roomNid: row.room, invite: event.nid, caller: caller, callerId: sender, media: record.media),
                 lane: .ringing, claim: claim)
             return .shown(.ring)
         case .noRing(.catchUpArrival), .noRing(.unknownAgeOutsideLive), .noRing(.expired):
             let within = RingDecider.catchUpStillWithinLifetime(lifetime: record.lifetime, age: row.age, sinceReceipt: now - arrival)
             let kind: CallNotificationKind = decision == .noRing(.expired) || !within ? .missed : .callFrom
             draft(
-                builder.call(kind, room: room, roomNid: row.room, invite: event.nid, caller: caller, callerId: sender, media: record.media),
+                try builder.call(kind, room: room, roomNid: row.room, invite: event.nid, caller: caller, callerId: sender, media: record.media),
                 lane: .messages, claim: .silent)
             return .shown(.individual)
         case .noRing(.silentByRules):
@@ -121,14 +121,14 @@ extension LedgerPass {
         try RingAlertStore.write(
             RingRow(room: ring.room, callId: ring.callId, invite: ring.invite, lifetimeMilliseconds: ring.lifetimeMilliseconds, end: ring.end, state: .ended, outcome: outcome),
             roomId: roomId, in: &txn)
-        try decisions.withdraw(builder.identifier(.ring(room: ring.room, invite: ring.invite)), in: &txn)
+        try decisions.withdraw(try builder.identifier(.ring(room: ring.room, invite: ring.invite)), in: &txn)
         guard outcome.leavesMissedCall, let record, case .interned(let callerNid) = try txn.lookup(record.caller.user) else {
             return
         }
         let room = try EventReads.roomLabel(room: ring.room, roomId: roomId, in: txn)
         let caller = try EventReads.senderLabel(room: ring.room, sender: callerNid, senderId: record.caller.user, in: txn)
         draft(
-            builder.call(.missed, room: room, roomNid: ring.room, invite: ring.invite, caller: caller, callerId: record.caller.user, media: record.media),
+            try builder.call(.missed, room: room, roomNid: ring.room, invite: ring.invite, caller: caller, callerId: record.caller.user, media: record.media),
             lane: .messages, claim: .silent)
     }
 

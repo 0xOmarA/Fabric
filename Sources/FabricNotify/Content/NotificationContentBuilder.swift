@@ -43,52 +43,52 @@ package struct NotificationContentBuilder: Sendable {
     }
 
     /// An individual message notification (or its update with the effective content).
-    package func message(_ subject: MessageSubject, sender: Knowledge<SenderLabel>, type: String, content: JSONView?) -> PresentationRequest {
+    package func message(_ subject: MessageSubject, sender: Knowledge<SenderLabel>, type: String, content: JSONView?) throws(StoreFailure) -> PresentationRequest {
         let text: NotificationText
         switch privacy {
         case .full: text = .message(room: subject.room, sender: resolved(sender, subject.sender), preview: preview(type: type, content: content))
         case .senderOnly: text = .message(room: subject.room, sender: resolved(sender, subject.sender), preview: .hidden)
         case .hidden: text = .activity(AccountLabel(user: user))
         }
-        return request(subject, kind: .message, text: text)
+        return try request(subject, kind: .message, text: text)
     }
 
     /// A placeholder for an undecryptable message: room, sender, "New message", never "unable to decrypt" (N7).
-    package func placeholder(_ subject: MessageSubject, sender: Knowledge<SenderLabel>) -> PresentationRequest {
+    package func placeholder(_ subject: MessageSubject, sender: Knowledge<SenderLabel>) throws(StoreFailure) -> PresentationRequest {
         let text: NotificationText =
             switch privacy {
             case .full, .senderOnly: .newMessage(room: subject.room, sender: resolved(sender, subject.sender))
             case .hidden: .activity(AccountLabel(user: user))
             }
-        return request(subject, kind: .placeholder, text: text)
+        return try request(subject, kind: .placeholder, text: text)
     }
 
     /// A MatrixRTC notification Fabric cannot answer.
-    package func unsupportedCall(_ subject: MessageSubject, sender: Knowledge<SenderLabel>) -> PresentationRequest {
+    package func unsupportedCall(_ subject: MessageSubject, sender: Knowledge<SenderLabel>) throws(StoreFailure) -> PresentationRequest {
         let text: NotificationText =
             switch privacy {
             case .full, .senderOnly: .unsupportedCall(room: subject.room, caller: resolved(sender, subject.sender))
             case .hidden: .activity(AccountLabel(user: user))
             }
-        return request(subject, kind: .unsupportedCall, text: text)
+        return try request(subject, kind: .unsupportedCall, text: text)
     }
 
     /// An invite built from stripped state.
-    package func invite(room: RoomLabel, roomNid: RoomNid, membershipEpoch: Int64, inviter: SenderLabel) -> PresentationRequest {
+    package func invite(room: RoomLabel, roomNid: RoomNid, membershipEpoch: Int64, inviter: SenderLabel) throws(StoreFailure) -> PresentationRequest {
         let text: NotificationText =
             switch privacy {
             case .full, .senderOnly: .invite(room: room, inviter: inviter)
             case .hidden: .activity(AccountLabel(user: user))
             }
         return PresentationRequest(
-            identifier: identifier(.invite(room: roomNid, membershipEpoch: membershipEpoch)),
+            identifier: try identifier(.invite(room: roomNid, membershipEpoch: membershipEpoch)),
             group: NotificationGroup(account: account, room: roomNid, threadRoot: nil), category: .invite, text: text, sound: .standard,
             interruption: .active, destination: NotificationDestination(account: account, target: .room(roomNid)), relevance: .other)
     }
 
     /// A ring, a call-waiting alert or a missed call of the call whose invite is `invite`.
     package func call(_ kind: CallNotificationKind, room: RoomLabel, roomNid: RoomNid, invite: EventNid, caller: Knowledge<SenderLabel>, callerId: UserId,
-                      media: CallMedia) -> PresentationRequest
+                      media: CallMedia) throws(StoreFailure) -> PresentationRequest
     {
         let label = resolved(caller, callerId)
         let text: NotificationText
@@ -128,25 +128,25 @@ package struct NotificationContentBuilder: Sendable {
             case .hidden: .activity(AccountLabel(user: user))
             }
         return PresentationRequest(
-            identifier: identifier(subject), group: NotificationGroup(account: account, room: roomNid, threadRoot: nil), category: category,
+            identifier: try identifier(subject), group: NotificationGroup(account: account, room: roomNid, threadRoot: nil), category: category,
             text: shown, sound: sound, interruption: .active, destination: NotificationDestination(account: account, target: target), relevance: .other)
     }
 
     /// A room's summary generation: silent and passive (PN 1.7.5).
-    package func summary(room: RoomLabel, roomNid: RoomNid, generation: Int64, count: SummaryCount) -> PresentationRequest {
+    package func summary(room: RoomLabel, roomNid: RoomNid, generation: Int64, count: SummaryCount) throws(StoreFailure) -> PresentationRequest {
         let text: NotificationText =
             switch privacy {
             case .full, .senderOnly: .summary(room: room, count: count)
             case .hidden: .activity(AccountLabel(user: user))
             }
         return PresentationRequest(
-            identifier: identifier(.summary(room: roomNid, generation: generation)),
+            identifier: try identifier(.summary(room: roomNid, generation: generation)),
             group: NotificationGroup(account: account, room: roomNid, threadRoot: nil), category: .summary, text: text, sound: .none,
             interruption: .passive, destination: NotificationDestination(account: account, target: .room(roomNid)), relevance: .summary)
     }
 
     /// An alert generation.
-    package func alert(key: AlertKey, generation: Int64, roomNid: RoomNid?, text: NotificationText) -> PresentationRequest {
+    package func alert(key: AlertKey, generation: Int64, roomNid: RoomNid?, text: NotificationText) throws(StoreFailure) -> PresentationRequest {
         let digest = AlertKeyDigest(of: key)
         let category: NotificationCategory
         let target: DestinationTarget
@@ -171,14 +171,14 @@ package struct NotificationContentBuilder: Sendable {
             case .hidden: .activity(AccountLabel(user: user))
             }
         return PresentationRequest(
-            identifier: identifier(.alert(key.kind, digest: digest, generation: generation)),
+            identifier: try identifier(.alert(key.kind, digest: digest, generation: generation)),
             group: NotificationGroup(account: account, room: roomNid, threadRoot: nil), category: category, text: shown, sound: sound,
             interruption: .active, destination: NotificationDestination(account: account, target: target), relevance: .other)
     }
 
     /// The identifier of `subject` in this account's store.
-    package func identifier(_ subject: NotificationSubject) -> NotificationIdentifier {
-        NotificationIdentifier(account: account, storeTag: storeTag, subject: subject)
+    package func identifier(_ subject: NotificationSubject) throws(StoreFailure) -> NotificationIdentifier {
+        try NotificationIdentifier.ledger(account: account, storeTag: storeTag, subject: subject)
     }
 
     /// The preview of an event's effective content (PN 1.7.10 `MessagePreview`).
@@ -218,7 +218,7 @@ package struct NotificationContentBuilder: Sendable {
     }
 
     /// The request of a message-like notification.
-    private func request(_ subject: MessageSubject, kind: NotificationCategory, text: NotificationText) -> PresentationRequest {
+    private func request(_ subject: MessageSubject, kind: NotificationCategory, text: NotificationText) throws(StoreFailure) -> PresentationRequest {
         let relevance: NotificationRelevanceScore =
             switch (subject.highlight, subject.roomSize) {
             case (.highlight, _): .highlight
@@ -226,7 +226,7 @@ package struct NotificationContentBuilder: Sendable {
             case (.plain, .other): .other
             }
         return PresentationRequest(
-            identifier: identifier(.event(room: subject.roomNid, event: subject.event)),
+            identifier: try identifier(.event(room: subject.roomNid, event: subject.event)),
             group: NotificationGroup(account: account, room: subject.roomNid, threadRoot: subject.threadRoot), category: kind, text: text,
             sound: .none, interruption: .active,
             destination: NotificationDestination(account: account, target: .event(room: subject.roomNid, event: subject.event, threadRoot: subject.threadRoot)),
