@@ -54,6 +54,6 @@ struct SavepointJournal {
 enum JournalEntry {
     /// A mark added to the transaction's dirty set.
     case dirty(DirtyMark)
-    /// Marks a projection consumed in one run, none of which it had consumed before.
-    case consumed(ProjectionName, DirtySet)
+    /// Marks a projection stage took from its backlog in one successful run; a rollback gives them back.
+    case taken(ProjectionStage, DirtySet)
 }
