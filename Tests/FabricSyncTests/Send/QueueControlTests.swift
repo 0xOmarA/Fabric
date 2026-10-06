@@ -76,6 +76,30 @@ struct QueueControlTests {
         #expect(harness.server.puts.isEmpty)
     }
 
+    /// A message the server refused for good can be dismissed although its bytes were frozen: the refusal delivered
+    /// nothing, so its intent and row go and the message behind it is sent.
+    @Test func cancelOfRefusedItemDismissesItAndUnblocksTheRoom() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        harness.server.refuse(1, with: .forbidden, status: 403)
+        let refused = try SendHarness.text("refused")
+        let behind = try SendHarness.text("behind")
+        try await harness.submit(refused)
+        try await harness.submit(behind)
+        try await harness.runEngine(until: "the head fails") {
+            try await harness.repository.failedItems().contains { $0.transaction == refused.transaction }
+        }
+
+        // Act
+        try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: refused.transaction))
+        let row = try await harness.outgoing(refused.transaction)
+        try await harness.runEngine(until: "the next message is sent") { harness.server.puts.count == 2 }
+
+        // Assert
+        #expect(row == .noRow)
+        #expect(harness.server.puts.map(\.transaction) == [refused.transaction, behind.transaction])
+    }
+
     /// Redacting an item that has no frozen bytes cancels it instead: no redaction intent is created and the item's
     /// row is gone.
     @Test func redactOfQueuedItemCancelsWithoutRedaction() async throws {

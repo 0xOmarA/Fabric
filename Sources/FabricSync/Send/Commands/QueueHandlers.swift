@@ -15,22 +15,31 @@ struct QueueEditing {
     /// Cancels and reopens intents.
     let control: IntentControl
 
-    /// Whether an item's request bytes are frozen.
+    /// Whether an item's request bytes are frozen: from a send's `transmit` or a redaction's `redact` step on, read
+    /// from the intent row inside this transaction.
     func frozenness(of record: OutgoingRecord, in txn: borrowing WriteTransaction) throws(StoreFailure) -> ItemFrozenness {
         guard case .found(let header) = try IntentRecords.header(of: record.intent, in: txn) else {
             return .settled
         }
-        guard header.kind == SendRoomEventKind.id || header.kind == RedactKind.id else {
+        switch header.state {
+        case .succeeded, .cancelled: return .settled
+        case .pending, .awaitingObservation, .parked, .failed: break
+        }
+        switch header.kind {
+        case SendRoomEventKind.id:
+            switch SendRoomEventStep(rawValue: header.step) {
+            case .transmit: return .frozen(header)
+            case .some: return .editable(header)
+            case .none: return .foreign
+            }
+        case RedactKind.id:
+            switch RedactStep(rawValue: header.step) {
+            case .redact: return .frozen(header)
+            case .prepare: return .editable(header)
+            case .none: return .foreign
+            }
+        default:
             return .foreign
-        }
-        if header.state == .succeeded || header.state == .cancelled {
-            return .settled
-        }
-        let step = SendRoomEventStep(rawValue: header.step)
-        switch step {
-        case .transmit: return .frozen(header)
-        case .some: return .editable(header)
-        case .none: return header.step == RedactStep.prepare.rawValue ? .editable(header) : .frozen(header)
         }
     }
 
@@ -56,12 +65,16 @@ struct QueueEditing {
         }
     }
 
-    /// Cancels `item` while it is editable; a frozen item is left for "delete" (a redaction).
+    /// Cancels `item` while it is editable, and dismisses it once it failed for good (a definitive rejection
+    /// delivered nothing); a frozen item that may have been delivered is left for "delete" (a redaction).
     func cancel(_ item: TransactionId, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .found(let record) = try OutgoingRows.record(of: item, in: txn) else {
             return
         }
         switch try frozenness(of: record, in: txn) {
+        case .frozen(let header) where header.state == .failed:
+            _ = try control.cancel(header.id, in: &txn)
+            try OutgoingRows.delete(record, in: &txn)
         case .editable(let header):
             switch try control.cancel(header.id, in: &txn) {
             case .cancelled, .noRow: try OutgoingRows.delete(record, in: &txn)
