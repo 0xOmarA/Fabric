@@ -1,0 +1,163 @@
+package import FabricAPI
+package import FabricCore
+package import FabricE2EE
+package import FabricStore
+package import FabricWork
+
+/// Everything a sync engine is built from (DC 6.3 `SyncEngine.init`): the account's writer, which proves ownership
+/// (backbone 3.4), its readers, the coordinator, EI's ingest, the intent kinds the applier creates work through, the
+/// role, the clocks and the observer of activity and liveness.
+///
+/// ```swift
+/// let parts = SyncEngineParts(store: location, writer: writer, readers: readers, sender: coordinator, bytes: board,
+///                             crypto: ingest, kinds: kinds, user: me, role: .app, time: .system, observer: watchdog)
+/// ```
+package struct SyncEngineParts: Sendable {
+    /// The store, for its spill file.
+    package let store: StoreLocation
+    /// The fenced writer.
+    package let writer: FencedWriter
+    /// Reader snapshots: every request reads the position from the store, never from memory (backbone 2.6).
+    package let readers: ReaderPool
+    /// The coordinator's sync lane.
+    package let sender: any RequestSender
+    /// The coordinator's received byte counts per request trace (backbone 6.4).
+    package let bytes: any ResponseByteSource
+    /// EI's ingest.
+    package let crypto: CryptoIngest
+    /// The intent kinds: repairs, refreshes, sender lookups and EI's kinds are created through them.
+    package let kinds: IntentKindRegistry
+    /// The account's user.
+    package let user: UserId
+    /// The role: its live filter and `set_presence`.
+    package let role: SyncRole
+    /// The clocks of backoff and request timing (backbone 3.7).
+    package let time: TimeSource
+    /// Where activity, progress, health and freshness go.
+    package let observer: any SyncObserver
+    /// The commit context of each unit's transaction (attention facts in the app, none in the agent).
+    package let contexts: CommitContextSource
+    /// Where typing and presence go: they are kept in memory, never written (DC 6.4 "Ephemeral").
+    package let ephemeral: EphemeralState
+    /// Backoff jitter (backbone 4.6).
+    package let jitter: SyncJitter
+
+    /// Parts from their values.
+    package init(
+        store: StoreLocation, writer: FencedWriter, readers: ReaderPool, sender: any RequestSender, bytes: any ResponseByteSource,
+        crypto: CryptoIngest, kinds: IntentKindRegistry, user: UserId, role: SyncRole, time: TimeSource, observer: any SyncObserver,
+        contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(), jitter: SyncJitter = .random
+    ) {
+        self.store = store
+        self.writer = writer
+        self.readers = readers
+        self.sender = sender
+        self.bytes = bytes
+        self.crypto = crypto
+        self.kinds = kinds
+        self.user = user
+        self.role = role
+        self.time = time
+        self.observer = observer
+        self.contexts = contexts
+        self.ephemeral = ephemeral
+        self.jitter = jitter
+    }
+}
+
+/// The coordinator's received byte counts by request trace (declared here so FabricSync needs nothing above FabricAPI;
+/// the runtime adapts FabricNet's `TransferProgressBoard`, backbone 6.4).
+package protocol ResponseByteSource: Sendable {
+    /// The running totals of response bytes received by requests carrying `trace`, newest only.
+    func receivedBytes(of trace: TraceID) -> AsyncStream<Int>
+}
+
+/// A byte source that never reports bytes: a request then counts as byte-less until it completes.
+package struct NoResponseBytes: ResponseByteSource {
+    /// The source.
+    package init() {}
+
+    /// A stream that finishes at once.
+    package func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
+        AsyncStream { $0.finish() }
+    }
+}
+
+/// The `CommitContext` of each unit's transaction, supplied by the runtime (backbone 2.3): the app's attention facts
+/// read at `BEGIN`, none in the agent.
+package struct CommitContextSource: Sendable {
+    /// Produces the context of one transaction from the response's receipt instant.
+    private let make: @Sendable (ContinuousClock.Instant) -> CommitContext
+
+    /// A source over the runtime's provider.
+    package init(_ make: @escaping @Sendable (ContinuousClock.Instant) -> CommitContext) {
+        self.make = make
+    }
+
+    /// No attention facts; `now` read at the call.
+    package static let withoutAttention = CommitContextSource { receivedAt in
+        CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: receivedAt)
+    }
+
+    /// The context of a transaction applying a response received at `receivedAt`.
+    func context(receivedAt: ContinuousClock.Instant) -> CommitContext {
+        make(receivedAt)
+    }
+}
+
+/// The source of backoff jitter (backbone 4.6); tests fix it so delays are exact.
+package struct SyncJitter: Sendable {
+    /// Draws one factor.
+    private let draw: @Sendable () -> Jitter
+
+    /// A source over a drawing function.
+    package init(_ draw: @escaping @Sendable () -> Jitter) {
+        self.draw = draw
+    }
+
+    /// Uniform in (0, 1], the production source.
+    package static let random = SyncJitter { Jitter.random() }
+
+    /// Always 1: the full backoff delay.
+    package static let none = SyncJitter { Jitter.none }
+
+    /// The next factor.
+    func next() -> Jitter {
+        draw()
+    }
+}
+
+/// Elapsed time and sleeps on an injected continuous clock (backbone 3.7): instants of an existential clock cannot
+/// be compared directly, so the engine measures every instant as the duration since its own start.
+struct SyncClock: Sendable {
+    /// The duration since this clock was made.
+    let elapsed: @Sendable () -> Duration
+    /// Sleeps for a duration; throws when the task is cancelled.
+    let sleep: @Sendable (Duration) async throws(CancellationError) -> Void
+
+    /// A clock over `clock`, starting now.
+    init(_ clock: any Clock<Duration>) {
+        self = Self.opened(clock)
+    }
+
+    /// Builds the closures over the concrete clock type; any error a clock's sleep throws ends the wait as a
+    /// cancellation, since every caller stops waiting either way.
+    private static func opened<Concrete: Clock<Duration>>(_ clock: Concrete) -> SyncClock {
+        let start = clock.now
+        return SyncClock(
+            elapsed: { start.duration(to: clock.now) },
+            sleep: { duration throws(CancellationError) in
+                do {
+                    try await clock.sleep(until: clock.now.advanced(by: duration), tolerance: nil)
+                } catch {
+                    throw CancellationError()
+                }
+            })
+    }
+
+    /// A clock from its closures.
+    private init(elapsed: @escaping @Sendable () -> Duration, sleep: @escaping @Sendable (Duration) async throws(CancellationError) -> Void) {
+        self.elapsed = elapsed
+        self.sleep = sleep
+    }
+}

@@ -1,0 +1,284 @@
+internal import FabricAPI
+internal import FabricCore
+internal import FabricJSON
+internal import FabricProtocol
+internal import FabricStore
+internal import Foundation
+internal import Synchronization
+internal import os
+
+/// Issuing a request and applying its response (DC 6.3 steps 3 to 7).
+extension SyncEngine {
+    /// Issues `plan` on the sync lane, forwarding received bytes as liveness, and honours a stop meanwhile: a yield
+    /// cancels the request only while it has received no byte; every other stop cancels it at once.
+    func issue(_ plan: RequestPlan) async -> IssueOutcome {
+        let trace = TraceID.random()
+        let started = clock.elapsed()
+        let watch = ByteWatch()
+        let sender = parts.sender
+        let scope = RequestScope.account(parts.store.account)
+        let bytes = parts.bytes
+        let observer = parts.observer
+        let stop = self.stop
+        let endpoint = plan.endpoint
+        let result = await withTaskGroup(of: IssueEvent.self) { group -> IssueResult in
+            group.addTask {
+                do throws(NetworkFailure) {
+                    return .answered(try await sender.send(endpoint, scope: scope, options: SendOptions(priority: .userInitiated, trace: trace)))
+                } catch {
+                    return .failed(error)
+                }
+            }
+            group.addTask {
+                for await total in bytes.receivedBytes(of: trace) {
+                    watch.record(total)
+                    observer.progressed(.responseBytes(total))
+                }
+                return .bytesEnded
+            }
+            group.addTask {
+                await stop.waitForStop()
+                return .stopRequested
+            }
+            while let event = await group.next() {
+                switch event {
+                case .answered(let received):
+                    group.cancelAll()
+                    return .received(received)
+                case .failed(let failure):
+                    group.cancelAll()
+                    return .failed(failure)
+                case .bytesEnded:
+                    continue
+                case .stopRequested:
+                    if case .stopping(let reason) = stop.current, !(reason.finishesFlowingResponse && watch.hasBytes) {
+                        group.cancelAll()
+                    }
+                }
+            }
+            return .failed(.cancelled)
+        }
+        let elapsed = clock.elapsed() - started
+        switch result {
+        case .received(let received):
+            return .received(received, elapsed: elapsed)
+        case .failed(let failure):
+            if case .cancelled = failure, case .stopping(let reason) = stop.current {
+                return .stopped(reason)
+            }
+            return .failed(failure, elapsed: elapsed, receivedBytes: watch.hasBytes)
+        }
+    }
+
+    /// Applies one response unit by unit (DC 6.4), the position only in the final unit; returns how it ended.
+    func apply(_ received: Received<RawResponseBody>, plan: RequestPlan, elapsed: Duration, commitAtIssue: CommitSeq) async -> ApplyResult {
+        parts.observer.activity(.applying)
+        let jitter = parts.jitter.next()
+        let reader: JSONStreamReader
+        do {
+            reader = try await Self.indexBody(received.value.body, layout: SegmentBudget.standard.streamLayout)
+        } catch {
+            return .failed(failures.unreadableResponse(jitter: jitter))
+        }
+        if case .fail = SyncCrashPoints.afterParse.reach() {
+            return .failed(failures.storage(SyncCrashPoints.injected(SyncCrashPoints.afterParse), jitter: jitter))
+        }
+        let window = observationWindow(for: plan, receivedAt: received.receivedAt)
+        let kind = plan.batchKind(window: window)
+        var cursor: SegmentCursor
+        let digest: SyncPositionDigest
+        do {
+            cursor = try SegmentCursor(reader: reader, frame: try frame(for: plan, serverDate: received.serverDate), head: .apply)
+            digest = try plan.planned.digest()
+        } catch let failure as NormalizeError {
+            return .failed(decision(for: failure, jitter: jitter))
+        } catch {
+            return .failed(failures.storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "sync request plan")), jitter: jitter))
+        }
+        let response = StreamResponse(
+            kind: kind, planned: plan.planned, nextBatch: cursor.head.nextBatch, filterDigest: liveDigest, issuedAtCommit: plan.issuedAt,
+            serverTime: received.serverDate, trace: TraceID.random())
+        if Self.isCatchUp(window) {
+            report(freshness: .catchingUp(since: commitAtIssue))
+        }
+        let outcome = await applyUnits(&cursor, response: response, digest: digest, receivedAt: received.receivedAt, jitter: jitter)
+        guard case .applied = outcome else {
+            return outcome
+        }
+        if case .fail = SyncCrashPoints.afterCommitBeforePublish.reach() {
+            return .failed(failures.storage(SyncCrashPoints.injected(SyncCrashPoints.afterCommitBeforePublish), jitter: jitter))
+        }
+        finishResponse(cursor: cursor, plan: plan, receivedAt: received.receivedAt, elapsed: elapsed)
+        if case .skeleton(.afterContinuityLoss) = plan.kind {
+            await JoinedRoomsReconciliation(parts: parts).reconcile(present: cursor.presentRooms)
+        }
+        return .applied
+    }
+
+    /// Commits the units of `cursor` in order, checking the stop between them.
+    private func applyUnits(
+        _ cursor: inout SegmentCursor, response: StreamResponse, digest: SyncPositionDigest, receivedAt: ContinuousClock.Instant, jitter: Jitter
+    ) async -> ApplyResult {
+        var ledger = ResponseLedger()
+        let applier = self.applier
+        while true {
+            let next: SyncUnit?
+            do {
+                next = try cursor.next()
+            } catch {
+                return .failed(decision(for: error, jitter: jitter))
+            }
+            guard let unit = next else {
+                return .applied
+            }
+            if case .stopping(let reason) = stop.current, !reason.finishesFlowingResponse {
+                return .stopped(reason)
+            }
+            let current = ledger
+            let delivery = ApplyDelivery.stream(response)
+            let began = ContinuousClock.now
+            do {
+                let committed = try await parts.writer.write(
+                    .syncBatch(response.trace, response.kind, unit.batchSegment, position: digest), context: parts.contexts.context(receivedAt: receivedAt)
+                ) { txn throws(StoreFailure) in
+                    try applier.apply(unit, delivery: delivery, ledger: current, prepared: .none, in: &txn)
+                }
+                ledger = committed.value.ledger
+            } catch {
+                return .failed(failures.storage(error, jitter: jitter))
+            }
+            parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: began.duration(to: ContinuousClock.now)))
+            let point: CrashPoint =
+                switch unit.content {
+                case .statePart: SyncCrashPoints.afterStatePart(unit.index)
+                case .head, .rooms: SyncCrashPoints.afterSegment(unit.index)
+                }
+            if case .fail = point.reach() {
+                return .failed(failures.storage(SyncCrashPoints.injected(point), jitter: jitter))
+            }
+        }
+    }
+
+    /// The bookkeeping after a response's final unit committed: the spill file goes, typing and presence are
+    /// published, the receipt is remembered for the next observation window, and the guard counts.
+    private func finishResponse(cursor: SegmentCursor, plan: RequestPlan, receivedAt: ContinuousClock.Instant, elapsed: Duration) {
+        Self.deleteSpill(parts.store.paths)
+        parts.ephemeral.record(typing: cursor.typing, presence: cursor.head.presence)
+        lastReceipt = ObservedReceipt(token: cursor.head.nextBatch, at: receivedAt)
+        let idle = plan.planned.since == cursor.head.nextBatch && cursor.isEmptyResponse && plan.isLongPoll && elapsed < .seconds(1)
+        nonAdvancing = idle ? nonAdvancing + 1 : 0
+        if plan.isLongPoll {
+            report(freshness: .live)
+        }
+    }
+
+    /// The observation window of a response to `plan` received at `receivedAt` (backbone 2.3): continuous when its
+    /// `since` came from a response this engine instance received.
+    private func observationWindow(for plan: RequestPlan, receivedAt: ContinuousClock.Instant) -> ObservationWindow {
+        guard let last = lastReceipt, plan.planned.since == last.token else {
+            return .unobserved
+        }
+        return .continuous(span: max(.zero, last.at.duration(to: receivedAt)))
+    }
+
+    /// The normaliser's frame of a response to `plan`.
+    private func frame(for plan: RequestPlan, serverDate: Knowledge<ServerInstant>) throws(TimelineLimitError) -> ResponseFrame {
+        switch plan.planned {
+        case .skeleton:
+            ResponseFrame(
+                continuity: .initial(previous: nil), scope: .complete(plan.filter.completeSelection), timelineLimit: try plan.filter.timelineLimit(),
+                account: parts.user, ordering: .activityRank(receivedAt: serverDate), budget: .standard)
+        case .incremental(let since, _):
+            ResponseFrame(
+                continuity: .incremental(since: since), scope: .delta, timelineLimit: try plan.filter.timelineLimit(), account: parts.user,
+                ordering: .received, budget: .standard)
+        }
+    }
+
+    /// What follows a normalisation failure: a body without `next_batch` is unreadable; a body whose bytes vanished
+    /// (the spill file was removed) is simply requested again.
+    private func decision(for failure: NormalizeError, jitter: Jitter) -> FailureDecision {
+        switch failure {
+        case .head(.missingNextBatch): failures.unreadableResponse(jitter: jitter)
+        case .head(.unreadable), .unreadable: .reread
+        }
+    }
+
+    /// Whether a response's window shows a catch-up rather than a live response.
+    private static func isCatchUp(_ window: ObservationWindow) -> Bool {
+        switch window {
+        case .continuous(let span): span > RequestTiming.pollTimeout * 2 + .seconds(15)
+        case .unobserved: true
+        }
+    }
+
+    /// Pass 1 of a response body, off the engine's executor (backbone 6.1).
+    @concurrent private static func indexBody(_ body: JSONBody, layout: JSONStreamLayout) async throws(JSONStreamError) -> JSONStreamReader {
+        try JSONStreamReader(body: body, layout: layout)
+    }
+
+    /// Deletes the stream's spill file after the final unit committed (backbone 2.1); a failure leaves scratch that
+    /// the next acquisition deletes, and a retry overwrites the same name.
+    private static func deleteSpill(_ paths: AccountPaths) {
+        try? FileManager.default.removeItem(at: paths.spillFile(.sync))
+    }
+}
+
+/// How a request ended.
+enum IssueOutcome: Sendable {
+    /// Answered.
+    case received(Received<RawResponseBody>, elapsed: Duration)
+    /// Failed with a classified failure.
+    case failed(NetworkFailure, elapsed: Duration, receivedBytes: Bool)
+    /// A stop cancelled it.
+    case stopped(SyncStopReason)
+}
+
+/// How applying a response ended.
+enum ApplyResult: Sendable {
+    /// Every unit committed.
+    case applied
+    /// A stop took effect between units.
+    case stopped(SyncStopReason)
+    /// It failed; the decision says what follows.
+    case failed(FailureDecision)
+}
+
+/// One event of the request's task group.
+private enum IssueEvent: Sendable {
+    /// The response arrived.
+    case answered(Received<RawResponseBody>)
+    /// The request failed.
+    case failed(NetworkFailure)
+    /// The byte stream ended.
+    case bytesEnded
+    /// A stop was requested.
+    case stopRequested
+}
+
+/// The request's result inside the group.
+private enum IssueResult: Sendable {
+    /// Answered.
+    case received(Received<RawResponseBody>)
+    /// Failed.
+    case failed(NetworkFailure)
+}
+
+/// Whether the running request has received response bytes (a reference shared with the byte watcher).
+final class ByteWatch: Sendable {
+    /// The latest total.
+    private let total = Mutex(0)
+
+    /// A watch with no bytes.
+    init() {}
+
+    /// Records a total.
+    func record(_ count: Int) {
+        total.withLock { $0 = max($0, count) }
+    }
+
+    /// Whether any byte arrived.
+    var hasBytes: Bool {
+        total.withLock { $0 > 0 }
+    }
+}

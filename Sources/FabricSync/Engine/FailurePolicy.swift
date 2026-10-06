@@ -1,0 +1,199 @@
+internal import FabricAPI
+internal import FabricCore
+package import FabricStore
+
+/// The sync-specific reading of failures on top of backbone 5.1 and 5.2 (DC 6.3 failure table; C16, C52).
+///
+/// Every outcome maps to a retry, a wait or a continuity loss; the only exits are the typed ones the supervisor
+/// handles (ownership lost, session ended, storage unusable), so the loop has no terminal state while the session is
+/// valid. Delays come from `RetryPolicy.decide`; this type only counts attempts per cause and picks the profile.
+struct FailurePolicy {
+    /// Consecutive failures that reached no answer (connectivity, outcome unknown, server errors, rate limits).
+    private var unreachable = 0
+    /// Consecutive unreadable responses.
+    private var unreadable = 0
+    /// Consecutive rejections of the stored position.
+    private var positionRejections = 0
+    /// Consecutive failures of other kinds, for their backoff.
+    private var other = 0
+    /// Consecutive connectivity failures that returned within a second, which would otherwise spin.
+    private var fastConnectivity = 0
+
+    /// The answer of a request, read: every counter resets.
+    mutating func succeeded() {
+        unreachable = 0
+        unreadable = 0
+        positionRejections = 0
+        other = 0
+        fastConnectivity = 0
+    }
+
+    /// The decision for a request that failed with `failure` after `elapsed`, having received bytes or not.
+    mutating func network(_ failure: NetworkFailure, plan: RequestPlan, elapsed: Duration, receivedBytes: Bool, jitter: Jitter) -> FailureDecision {
+        switch failure {
+        case .connectivity(.networkChanged):
+            return .retryNow(.connectivityRegained)
+        case .connectivity(.lostAfterSend) where !receivedBytes && elapsed >= plan.profile.firstByteDeadline:
+            return .retryNow(.firstByteTimedOut)
+        case .connectivity:
+            fastConnectivity = elapsed < .seconds(1) ? fastConnectivity + 1 : 0
+            guard fastConnectivity >= Self.spinLimit else {
+                return .retryNow(.connectivityRegained)
+            }
+            return backoff(.connectivity, profile: .userVisible, counter: .unreachable, jitter: jitter, blocker: .offline)
+        case .outcomeUnknown, .serverUnavailable, .rateLimited:
+            return backoff(failure.failureClass ?? .serverTransient, profile: .userVisible, counter: .unreachable, jitter: jitter, blocker: nil)
+        case .rejected(let kind, let status):
+            return rejected(kind, status: status, plan: plan, jitter: jitter)
+        case .protocolViolation:
+            return unreadableResponse(jitter: jitter)
+        case .authentication(let reason):
+            switch reason.failureClass {
+            case .sessionEnded: return .exit(.sessionEnded)
+            case .credentialsRejected:
+                return backoff(.credentialsRejected, profile: .mustSucceed, counter: .other, jitter: jitter, blocker: .credentials(.refreshing))
+            default:
+                return backoff(.needsUser, profile: .maintenance, counter: .other, jitter: jitter, blocker: .credentials(.userActionRequired))
+            }
+        case .interactiveAuthRequired:
+            return backoff(.needsUser, profile: .maintenance, counter: .other, jitter: jitter, blocker: .credentials(.userActionRequired))
+        case .cancelled:
+            return .retryNow(.cancelled)
+        case .localFault:
+            return backoff(.localFault, profile: .mustSucceed, counter: .other, jitter: jitter, blocker: nil)
+        }
+    }
+
+    /// The decision for a response whose document could not be read: retry with backoff, and after five identical
+    /// failures report `unreadableResponses` while retrying at the maintenance cap (backbone 2.7).
+    mutating func unreadableResponse(jitter: Jitter) -> FailureDecision {
+        unreadable += 1
+        let delay = RetryPolicy.backoff(profile: .maintenance, attempt: Self.attempt(unreadable), jitter: jitter)
+        return .backoff(delay, cause: .unreadable(consecutive: unreadable), blocker: nil, health: unreadable >= Self.unreadableLimit ? .unreadableResponses : nil)
+    }
+
+    /// The decision for a transaction that failed with `failure` outside every room savepoint.
+    mutating func storage(_ failure: StoreFailure, jitter: Jitter) -> FailureDecision {
+        switch failure {
+        case .positionMoved:
+            return .reread
+        case .fenced:
+            return .exit(.ownershipLost)
+        case .diskFull:
+            return backoff(.storageFull, profile: .mustSucceed, counter: .other, jitter: jitter, blocker: .storage(.full))
+        case .io, .busy, .sealingKeyUnavailable, .corruptProjection:
+            return backoff(.storageTransient, profile: .mustSucceed, counter: .other, jitter: jitter, blocker: .storage(.unavailable))
+        case .corrupt, .schemaTooNew:
+            return .exit(.storageUnavailable(failure))
+        case .constraint, .corruptRow, .projectionOrder:
+            return backoff(.localFault, profile: .mustSucceed, counter: .other, jitter: jitter, blocker: nil)
+        }
+    }
+
+    /// A definitive rejection: the stored position three times in a row is a continuity loss; a resource limit
+    /// blocks under the maintenance profile; anything else (a proxy's 404 or 405 without a Matrix body included) is
+    /// retried as an unreachable server, never terminal (C52, server report mode 5).
+    private mutating func rejected(_ kind: MatrixErrorKind, status: Int, plan: RequestPlan, jitter: Jitter) -> FailureDecision {
+        let positionRefused: Bool =
+            switch kind {
+            case .unknownPos: true
+            case .invalidParam, .unknown: plan.planned.since != nil
+            default: false
+            }
+        if positionRefused {
+            positionRejections += 1
+            guard positionRejections >= Self.positionRejectionLimit else {
+                return backoff(.permanent, profile: .userVisible, counter: .other, jitter: jitter, blocker: nil)
+            }
+            positionRejections = 0
+            return .continuityLoss
+        }
+        if case .resourceLimitExceeded = kind {
+            return backoff(.permanent, profile: .maintenance, counter: .other, jitter: jitter, blocker: .resourceLimit, health: .resourceLimited)
+        }
+        return backoff(.serverTransient, profile: .userVisible, counter: .unreachable, jitter: jitter, blocker: nil)
+    }
+
+    /// A backoff under `profile`, counting the attempt in `counter`; `unreachable` failures report
+    /// `serverUnreachable` from the third attempt.
+    private mutating func backoff(
+        _ failure: FailureClass, profile: RetryProfile, counter: FailureCounter, jitter: Jitter, blocker: SyncBlocker?, health: SyncHealth? = nil
+    ) -> FailureDecision {
+        let count: Int
+        switch counter {
+        case .unreachable:
+            unreachable += 1
+            count = unreachable
+        case .other:
+            other += 1
+            count = other
+        }
+        let attempt = Self.attempt(count)
+        let delay: Duration =
+            switch RetryPolicy.decide(failure, profile: profile, attempt: attempt, idempotency: .idempotent, jitter: jitter) {
+            case .retry(let after), .verifyThenRetry(let after): after
+            case .waitForConnectivity, .waitForCredentials, .park, .interpretRejection, .abandonOwnership, .failAsLocalFault, .giveUp:
+                RetryPolicy.backoff(profile: profile, attempt: attempt, jitter: jitter)
+            }
+        let reported = health ?? (unreachable >= Self.unreachableLimit ? .serverUnreachable : nil)
+        return .backoff(delay, cause: .failure(failure), blocker: blocker, health: reported)
+    }
+
+    /// The counted attempt of a counter (at least the first).
+    private static func attempt(_ count: Int) -> RetryAttempt {
+        (try? RetryAttempt(max(count, 1))) ?? .first
+    }
+
+    /// Attempts after which an unreachable server is reported.
+    static let unreachableLimit = 3
+    /// Identical unreadable responses after which they are reported.
+    static let unreadableLimit = 5
+    /// Consecutive rejections of the position that make a continuity loss.
+    static let positionRejectionLimit = 3
+    /// Consecutive sub-second connectivity failures after which retries back off.
+    static let spinLimit = 3
+}
+
+/// Which attempt counter a backoff counts in.
+private enum FailureCounter {
+    /// Failures that reached no answer.
+    case unreachable
+    /// Every other kind.
+    case other
+}
+
+/// What follows a failure.
+enum FailureDecision: Equatable {
+    /// Issue the next request at once, for this reason.
+    case retryNow(ImmediateRetry)
+    /// Wait, then request again; report the blocker and health meanwhile.
+    case backoff(Duration, cause: BackoffCause, blocker: SyncBlocker?, health: SyncHealth?)
+    /// Read the position again and request from it (a stale response was dropped).
+    case reread
+    /// Run the continuity-loss procedure (DC 6.8).
+    case continuityLoss
+    /// End the loop with a typed exit.
+    case exit(SyncEngineFailure)
+}
+
+/// Why a request is issued again at once.
+enum ImmediateRetry: Equatable {
+    /// A network epoch, a refused connection or the path's return: the next request does not wait.
+    case connectivityRegained
+    /// The first byte did not arrive within the deadline: the same class with a longer one.
+    case firstByteTimedOut
+    /// The request was cancelled by someone other than this engine's stop.
+    case cancelled
+}
+
+/// The typed exits of the sync engine; FabricRuntime maps them to the supervisor's `LoopExit` (backbone 6.4).
+package enum SyncEngineFailure: Error, Sendable, Equatable {
+    /// This process lost ownership; nothing more is written.
+    case ownershipLost
+    /// The session ended; work parks until sign-in on the same device.
+    case sessionEnded
+    /// Storage cannot be written by this build or at all.
+    case storageUnavailable(StoreFailure)
+    /// The engine's task was cancelled.
+    case cancelled
+}
