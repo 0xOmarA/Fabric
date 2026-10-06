@@ -20,7 +20,9 @@ enum Processes {
     }
 
     /// Runs `executable` to completion and returns its output; output goes through files so a chatty child can
-    /// never fill a pipe and block. With a `timeout`, a child still running at its end is terminated and the
+    /// never fill a pipe and block. The child's `TMPDIR` is a folder of the same scratch scope: the repository's
+    /// scripts and SwiftPM, which a child may start, put `mktemp` folders, lock files and `TemporaryDirectory.*`
+    /// folders there, and the test process's own `TMPDIR` would keep them for good. With a `timeout`, a child still running at its end is terminated and the
     /// call throws `timedOut`, so a child blocked on a dialog nobody answers cannot stall an unattended run.
     static func run(
         _ executable: URL, arguments: [String] = [], timeout: Duration? = nil
@@ -46,7 +48,10 @@ enum Processes {
             let process = Process()
             process.executableURL = executable
             process.arguments = arguments
+            let temporaryFolder = scratch.appending(path: "tmp", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: temporaryFolder, withIntermediateDirectories: true)
             process.environment = inheritedEnvironment
+                .merging(["TMPDIR": temporaryFolder.path(percentEncoded: false)]) { _, new in new }
             let output = try FileHandle(forWritingTo: outputURL)
             let error = try FileHandle(forWritingTo: errorURL)
             process.standardOutput = output

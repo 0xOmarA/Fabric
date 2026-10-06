@@ -1,0 +1,156 @@
+internal import FabricCore
+internal import FabricStore
+internal import FabricWork
+
+/// Brings a session's share rows in line with the current plan (EI 1.17 to 1.19).
+///
+/// First the rotation test: a device that may hold the key (pending, encrypted or sent) and no longer qualifies
+/// (it left, was deleted, had its keys changed, or the policy now excludes it) means the session must rotate,
+/// and so does a verification send on a session that withheld its key from a device verification must reach,
+/// because widening a session for one purpose would hand its later messages to that device. Otherwise the rows
+/// are completed: new devices get pending shares from the session's next index (or the recorded index of a
+/// deferred recipient whose list arrived), excluded devices get withheld shares, devices the policy now allows
+/// get pending shares from the next index, a share whose to-device intent failed or was cancelled is pending
+/// again, a device whose `m.no_olm` share now has a session is pending again, and users whose list never arrived
+/// become deferred recipients.
+///
+/// ```swift
+/// if case .rotate(let reason) = ShareReconciler.rotation(rows: rows, plan: plan, purpose: purpose) { ... }
+/// let added = try ShareReconciler.reconcile(context, plan: plan, rows: rows, deferred: deferred, in: &txn)
+/// ```
+enum ShareReconciler {
+    /// Whether `rows` force a rotation under `plan` for `purpose`.
+    static func rotation(rows: [KeyShareRow], plan: SharePlan, purpose: SendPurpose) -> RecipientRotation {
+        for row in rows where row.progress.mayHoldKey {
+            guard case .share = plan.device(row.device, of: row.user)?.verdict else {
+                return .rotate(.recipientNoLongerQualifies)
+            }
+        }
+        guard case .verification = purpose else {
+            return .keep
+        }
+        for row in rows {
+            if case .withheld = row.progress, case .share = plan.device(row.device, of: row.user)?.verdict {
+                return .rotate(.verificationNeedsAnotherSession)
+            }
+        }
+        return .keep
+    }
+
+    /// Completes the rows of `context`'s session; returns the users that just became deferred recipients.
+    static func reconcile(
+        _ context: ShareContext, plan: SharePlan, rows: [KeyShareRow], deferred: [DeferredRecipient],
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> [UserNamed] {
+        var entitlement: [UserNid: UInt32] = [:]
+        for recipient in deferred {
+            guard plan.users.contains(recipient.user) else {
+                try DeferredRecipientStore.delete(user: recipient.user, session: context.session, room: context.room, in: &txn)
+                continue
+            }
+            if plan.devices.contains(where: { $0.user.nid == recipient.user }) {
+                entitlement[recipient.user] = recipient.fromIndex
+                try DeferredRecipientStore.delete(user: recipient.user, session: context.session, room: context.room, in: &txn)
+            }
+        }
+        try completeExisting(context, plan: plan, rows: rows, in: &txn)
+        try addMissing(context, plan: plan, rows: rows, entitlement: entitlement, in: &txn)
+        let covered = Set(rows.map(\.user)).union(deferred.map(\.user))
+        var added: [UserNamed] = []
+        for user in plan.deferred where !covered.contains(user.nid) {
+            try DeferredRecipientStore.insert(
+                DeferredRecipient(user: user.nid, fromIndex: context.nextIndex), session: context.session, room: context.room, in: &txn)
+            added.append(user)
+        }
+        return added
+    }
+
+    /// Updates rows whose device's verdict, intent or Olm session changed.
+    private static func completeExisting(
+        _ context: ShareContext, plan: SharePlan, rows: [KeyShareRow], in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        for row in rows {
+            let planned = plan.device(row.device, of: row.user)
+            switch (row.progress, planned?.verdict) {
+            case (.withheld, .some(.share)):
+                try KeyShareStore.update(
+                    KeyShareRow(user: row.user, device: row.device, progress: .pending, fromIndex: context.nextIndex),
+                    session: context.session, room: context.room, in: &txn)
+            case (.withheldRetrying, .some(.withhold(let code))):
+                try KeyShareStore.update(row.with(.withheld(code, notice: .notQueued)), session: context.session, room: context.room, in: &txn)
+            case (.withheldRetrying, .none):
+                try KeyShareStore.delete(user: row.user, device: row.device, session: context.session, room: context.room, in: &txn)
+            case (.withheldRetrying, .some(.share)):
+                if let planned, try !OlmSessionStore.sessions(with: planned.device.curve25519, in: txn).isEmpty {
+                    try KeyShareStore.update(row.with(.pending), session: context.session, room: context.room, in: &txn)
+                }
+            case (.encrypted(let batch), _):
+                if try !delivering(batch, in: txn) {
+                    try KeyShareStore.update(row.with(.pending), session: context.session, room: context.room, in: &txn)
+                }
+            case (.pending, _), (.sent, _), (.withheld, _):
+                break
+            }
+        }
+    }
+
+    /// Inserts shares for planned devices that have none.
+    private static func addMissing(
+        _ context: ShareContext, plan: SharePlan, rows: [KeyShareRow], entitlement: [UserNid: UInt32],
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        let existing = Set(rows.map { DeviceKey(user: $0.user, device: $0.device) })
+        for planned in plan.devices where !existing.contains(DeviceKey(user: planned.user.nid, device: planned.device.id)) {
+            let progress: ShareProgress =
+                switch planned.verdict {
+                case .share: .pending
+                case .withhold(let code): .withheld(code, notice: .notQueued)
+                }
+            try KeyShareStore.insert(
+                KeyShareRow(
+                    user: planned.user.nid, device: planned.device.id, progress: progress,
+                    fromIndex: entitlement[planned.user.nid] ?? context.nextIndex),
+                session: context.session, room: context.room, in: &txn)
+        }
+    }
+
+    /// Whether the to-device intent `batch` may still deliver its shares: it exists and has not failed or been
+    /// cancelled. A missing intent was cancelled (a succeeded one marked its shares sent in its own transaction).
+    static func delivering(_ batch: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        switch try IntentRecords.header(of: batch, in: txn) {
+        case .noRow:
+            return false
+        case .found(let header):
+            switch header.state {
+            case .pending, .awaitingObservation, .parked, .succeeded: return true
+            case .failed, .cancelled: return false
+            }
+        }
+    }
+}
+
+/// The session a reconciliation works on.
+struct ShareContext: Sendable {
+    /// The room.
+    let room: RoomId
+    /// The session ID.
+    let session: MegolmSessionId
+    /// The index the next message will use: new devices are entitled from it.
+    let nextIndex: UInt32
+}
+
+/// Whether a session's recipients still allow it.
+enum RecipientRotation: Sendable, Equatable {
+    /// The session may be kept.
+    case keep
+    /// The session must be replaced.
+    case rotate(RotationTrigger)
+}
+
+/// One share's device as a set key.
+private struct DeviceKey: Hashable {
+    /// The owner.
+    let user: UserNid
+    /// The device.
+    let device: DeviceId
+}

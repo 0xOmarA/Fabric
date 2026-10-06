@@ -84,7 +84,9 @@ struct WrapperTests {
     }
 
     /// Part of BB-A17: runs `scripts/check-unloggable.sh` over the FabricCore wrappers against the modules of
-    /// this test build, so no second SwiftPM build is started while the test runs.
+    /// this test build, so no second SwiftPM build is started while the test runs. The script makes its work
+    /// folder under TMPDIR, so the child gets a TMPDIR inside the scope; a killed or timed-out run then leaves
+    /// nothing in the per-user temporary folder.
     @Test(.scratchDirectory) func everyCoreWrapperFailsToCompileInALogger() throws {
         // Arrange
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -104,6 +106,8 @@ struct WrapperTests {
             "--table", table.path(percentEncoded: false), "--modules-dir",
             modules.path(percentEncoded: false), "--package-name", swiftPMPackageName(ofCheckoutAt: root),
         ]
+        let childTemporary = try TestScratch.newFolder(named: "unloggable-tmp")
+        process.environment = ProcessInfo.processInfo.environment.merging(["TMPDIR": childTemporary.path(percentEncoded: false)]) { _, new in new }
         let errors = Pipe()
         process.standardError = errors
         process.standardOutput = FileHandle.nullDevice

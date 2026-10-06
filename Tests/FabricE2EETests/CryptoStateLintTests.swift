@@ -50,7 +50,8 @@ enum LintScratch {
         return (enumerator?.allObjects ?? []).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }.count
     }
 
-    /// Runs `scripts/lint.sh --root root --rules L3`.
+    /// Runs `scripts/lint.sh --root root --rules L3` with `TMPDIR` set to a folder of the calling test's scope, so nothing the script
+    /// or its tools create reaches the per-user temporary folder even when the run is killed.
     static func runL3(root: URL) throws -> LintRun {
         let output = try TestScratch.newFolder(named: "l3-out").appending(path: "findings.txt")
         guard FileManager.default.createFile(atPath: output.path(percentEncoded: false), contents: nil) else {
@@ -62,6 +63,9 @@ enum LintScratch {
             repositoryRoot.appending(path: "scripts/lint.sh").path(percentEncoded: false), "--root",
             root.path(percentEncoded: false), "--rules", "L3",
         ]
+        var environment = ProcessInfo.processInfo.environment
+        environment["TMPDIR"] = try TestScratch.newFolder(named: "l3-tmp").path(percentEncoded: false)
+        process.environment = environment
         let handle = try FileHandle(forWritingTo: output)
         process.standardOutput = handle
         process.standardError = FileHandle.nullDevice

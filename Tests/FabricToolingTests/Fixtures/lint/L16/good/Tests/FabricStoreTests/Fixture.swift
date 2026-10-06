@@ -25,3 +25,34 @@ enum Fixture {
         return environment
     }
 }
+
+/// Setting a child's TMPDIR to a scratch folder, in every spelling the tests use, and shell commands that keep
+/// their files in a folder they name.
+enum ChildTemporaryFolder {
+    /// Dictionary literals, merging and updateValue set TMPDIR; none of them reads it.
+    static func environment(scope: URL, inherited: [String: String]) -> [String: String] {
+        var environment = inherited.merging(["TMPDIR": scope.path(percentEncoded: false)]) { _, new in new }
+        environment.updateValue(folder(in: scope), forKey: "TMPDIR")
+        let peer = [
+            "PYTHONUNBUFFERED": "1",
+            "TMPDIR": scope.path(percentEncoded: false),
+        ]
+        return environment.merging(peer) { _, new in new }
+    }
+
+    /// A tmp folder inside a scratch scope is no system path, although its last part is `/tmp`.
+    static func folder(in scope: URL) -> String { "\(scope.path)/tmp" }
+
+    /// Shell assignments of TMPDIR set it for the commands they start.
+    static let assignment = ["-c", "TMPDIR=\"$WORK/tmp\" swift build && export TMPDIR=\"$WORK/tmp\""]
+
+    /// mktemp with a template of its own, in a quoted interpolation, after its options or as separate arguments.
+    static func templated(_ folder: URL) -> [String] { ["-c", "mktemp -d \"\(folder.path)/x.XXXXXX\""] }
+    static func direct(_ folder: URL) -> [String] { ["/usr/bin/mktemp", "-d", "\(folder.path)/x.XXXXXX"] }
+    static let bundleScript = """
+        WORK="$(mktemp -d "$ROOT/.build/bundle-tmp/run-XXXXXXXX")"
+        """
+
+    /// The word mktemp in a sentence is no command.
+    static let words = "mktemp failed for the template"
+}

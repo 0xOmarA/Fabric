@@ -97,12 +97,20 @@ enum SignedBundle {
         try lines.joined(separator: "\n").write(to: folder.appending(path: name + ".txt"), atomically: true, encoding: .utf8)
     }
 
-    /// Runs `executable` with `arguments` and throws unless it exits 0.
-    private static func launch(_ executable: URL, _ arguments: [String]) throws {
+    /// Runs `executable` with `arguments` and throws unless it exits 0. The child's `TMPDIR` is a new folder of
+    /// the calling test's scratch scope: `scripts/bundle.sh` makes its work folder with `mktemp` in `TMPDIR` and
+    /// runs `swift build`, which leaves `TemporaryDirectory.*` folders and lock files there, and the test process's
+    /// own `TMPDIR` is the per-user temporary folder outside `scripts/test.sh`, which would keep them for good
+    /// (and the work folder, too, when the test is killed). The scope deletes the folder, and the facility's next
+    /// sweep does so after a kill.
+    static func launch(_ executable: URL, _ arguments: [String]) throws {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = root
+        let temporaryFolder = try TestScratch.newFolder(named: "bundle-tmp")
+        process.environment = ProcessInfo.processInfo.environment
+            .merging(["TMPDIR": temporaryFolder.path(percentEncoded: false)]) { _, new in new }
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {

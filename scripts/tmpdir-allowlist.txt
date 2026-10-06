@@ -1,0 +1,15 @@
+# Files whose string literals may expand TMPDIR in shell ($TMPDIR, ${TMPDIR}) (BB 1.7, lint L16, CR-W0-11).
+# One repository-relative path per line; an entry ending in / allows a whole folder.
+# Only tests of the TMPDIR a tool hands its children belong here: their stand-ins and probes read TMPDIR because
+# that value is what the test checks, and the tool under test (or the test itself) sets it to a scratch folder.
+# Every other test gives its children a folder from FabricTestScratch and names that folder instead.
+# Tooling.run gives an unnamed child a TMPDIR inside the test's scratch scope; the probe prints it.
+Tests/FabricToolingTests/ToolingSupportTests.swift
+# The stand-ins of scripts/test.sh's tools record the TMPDIR of the run folder the runner gives them.
+Tests/FabricToolingTests/RunnerStandIns.swift
+# The swift stand-in of scripts/lint.sh records and writes into the TMPDIR of the lint run's folder.
+Tests/FabricToolingTests/LintTemporaryFolderTests.swift
+# The swift stand-in of scripts/bench.sh records and writes into the TMPDIR of the bench run's folder.
+Tests/FabricToolingTests/BenchTemporaryFolderTests.swift
+# The probe of SignedBundle.launch reports the TMPDIR it was given inside the test's scratch scope.
+Tests/FabricAccountTests/SignedBundleLaunchTests.swift

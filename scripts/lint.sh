@@ -41,8 +41,56 @@ done
 
 [[ -n "${FABRIC_SCRATCH_PATH:-}" && "$ROOT" == "$OWN_ROOT" ]] && SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/fabric-lint.XXXXXX")" || { echo "lint: internal error: cannot create a scratch folder" >&2; exit 70; }
+# Scratch files of the run stay in the repository this script belongs to, never in the per-user temporary folder
+# (which nothing empties): $WORK is a folder run-XXXXXXXX of .build/lint-tmp, deleted when the run ends, and TMPDIR
+# points into it for every tool the run starts, so the TemporaryDirectory.* folder and lock files that each
+# `swift package` call makes go with it. A run killed with SIGKILL leaves its folder behind; the next run deletes
+# it. Whether a folder is in use is decided by a lock, never by a pid: the run opens run.lock in its folder on
+# descriptor 7 and flocks it, every tool it starts inherits that descriptor, and a folder goes only when its
+# run.lock can be taken. Sweeping and creating happen under .build/lint-tmp/.runs.lock (descriptor 6, released
+# once this run's folder is locked), so a sweep never sees a folder whose run.lock is not locked yet.
+# Descriptors 8 and 9 are left alone: scripts/test.sh holds its own locks there and every lint run inherits them.
+LINT_TMP_ROOT="$OWN_ROOT/.build/lint-tmp"
+command -v perl >/dev/null 2>&1 || { echo "lint: internal error: required tool perl is missing from PATH (it takes the run folder's locks)" >&2; exit 70; }
+
+# lint_lock_descriptor FD wait|now: an exclusive flock on the open file of descriptor FD, which this shell and
+# every process it starts share; `wait` blocks until it is free, `now` fails at once when another file holds it.
+lint_lock_descriptor() {
+    perl -MFcntl=:flock -e '
+        open(my $fh, ">>&=", $ARGV[0]) or exit 2;
+        flock($fh, $ARGV[1] eq "wait" ? LOCK_EX : LOCK_EX | LOCK_NB) or exit 1;
+        exit 0' "$1" "$2"
+}
+
+# lint_sweep_run_folders ROOT: deletes every run-* folder of ROOT whose run.lock can be taken; a folder without
+# run.lock is half made by a run that was killed, and no run can be making one during the sweep.
+lint_sweep_run_folders() {
+    perl -MFcntl=:flock -e '
+        my $root = $ARGV[0];
+        opendir(my $listing, $root) or exit 0;
+        my @runs = grep { /^run-/ && -d "$root/$_" } readdir($listing);
+        closedir($listing);
+        for my $run (@runs) {
+            my $folder = "$root/$run";
+            if (open(my $fh, "<", "$folder/run.lock")) {
+                next unless flock($fh, LOCK_EX | LOCK_NB);
+            }
+            system("rm", "-rf", $folder) == 0 or print STDERR "lint: cannot delete the abandoned run folder $folder\n";
+        }' "$1"
+}
+
+lint_scratch_failure() { echo "lint: internal error: $*" >&2; exit 70; }
+mkdir -p "$LINT_TMP_ROOT" || lint_scratch_failure "cannot create $LINT_TMP_ROOT"
+exec 6>>"$LINT_TMP_ROOT/.runs.lock" || lint_scratch_failure "cannot open $LINT_TMP_ROOT/.runs.lock"
+lint_lock_descriptor 6 wait || lint_scratch_failure "cannot lock $LINT_TMP_ROOT/.runs.lock"
+lint_sweep_run_folders "$LINT_TMP_ROOT"
+WORK="$(mktemp -d "$LINT_TMP_ROOT/run-XXXXXXXX")" || lint_scratch_failure "cannot create a scratch folder in $LINT_TMP_ROOT"
 trap 'rm -rf "$WORK"' EXIT
+exec 7>"$WORK/run.lock" || lint_scratch_failure "cannot open $WORK/run.lock"
+lint_lock_descriptor 7 now || lint_scratch_failure "cannot lock $WORK/run.lock"
+exec 6>&-
+mkdir "$WORK/tmp" || lint_scratch_failure "cannot create $WORK/tmp"
+export TMPDIR="$WORK/tmp"
 FINDINGS=0
 ERRORS=0
 # Shell glob of file names that grep_sources skips; set around one call by rules with a file-level exception.
@@ -695,14 +743,32 @@ L16_API='(^|[^A-Za-z0-9_])(temporaryDirectory|NSTemporaryDirectory|itemReplaceme
 L16_PATH='(^|[^A-Za-z0-9_.~-])((/private)?(/var)?/tmp|(/private)?/var/folders)([^A-Za-z0-9_.-]|$)'
 # The name of the per-user temporary folder (getconf, confstr), in code or strings.
 L16_DARWIN='DARWIN_USER_TEMP_DIR'
-# Reading TMPDIR, which is the system temporary folder whenever tests run outside scripts/test.sh (setting it for a
-# child, `environment["TMPDIR"] = folder` or `"TMPDIR": folder`, is how peers are kept in their run folder).
-L16_TMPDIR='getenv\([[:space:]]*"TMPDIR"|\[[[:space:]]*"TMPDIR"[[:space:]]*\]([[:space:]]*$|[[:space:]]*([^=[:space:]]|==))'
+# Reading TMPDIR in Swift, which is the system temporary folder whenever tests run outside scripts/test.sh:
+# `getenv("TMPDIR")`, a subscript `["TMPDIR"]` that is not assigned to, one with a default
+# (`environment["TMPDIR", default: ...]`) and a key compared with "TMPDIR" (`.first { $0.key == "TMPDIR" }`,
+# `!=`, `~=`, `case "TMPDIR"`). Setting it for a child, `environment["TMPDIR"] = folder`, `"TMPDIR": folder`,
+# `.merging(["TMPDIR": folder])` or `updateValue(folder, forKey: "TMPDIR")`, is how children are kept in a
+# scratch folder and stays allowed.
+L16_TMPDIR='getenv\([[:space:]]*"TMPDIR"|\[[[:space:]]*"TMPDIR"[[:space:]]*\]([[:space:]]*$|[[:space:]]*([^=[:space:]]|==))|\[[[:space:]]*"TMPDIR"[[:space:]]*,[[:space:]]*default[[:space:]]*:|(==|!=|~=)[[:space:]]*"TMPDIR"|"TMPDIR"[[:space:]]*(==|!=|~=)|(^|[^A-Za-z0-9_])case[[:space:]]+"TMPDIR"'
+# A shell `mktemp` inside a string literal that puts its file in TMPDIR: no template after its options (up to the
+# end of the string or the command: `;`, `|`, `&`, `)`, a backtick, a redirection), or `-t` / `--tmpdir`, which
+# name a prefix inside TMPDIR. A template of its own (`mktemp -d "$WORK/x.XXXXXX"`, `mktemp -d \(folder)/x.XXXXXX`)
+# is fine. Strings on one line read as one command line, so `["/usr/bin/mktemp", "-d", path]` keeps its template.
+L16_MKTEMP_BARE='(^|[^A-Za-z0-9_.-])mktemp([[:space:]]+(-[A-Za-su-z]+|--[a-z-]+=[^[:space:]]*|--[a-su-z][a-z-]*))*[[:space:]]*($|[;|&)`<>]|[0-9]+[<>])'
+L16_MKTEMP_PREFIX='(^|[^A-Za-z0-9_.-])mktemp([[:space:]]+-[^[:space:]]*)*[[:space:]]+(-[A-Za-z]*t|--tmpdir([[:space:]]|$))'
+# A shell expansion of TMPDIR inside a string literal (`$TMPDIR`, `${TMPDIR}`, `${TMPDIR:-...}`), which a script
+# run by /bin/sh -c or written out as a stand-in uses as the folder for its files. A file whose stand-ins read
+# TMPDIR because the test checks the TMPDIR a tool hands its children is listed in scripts/tmpdir-allowlist.txt.
+L16_SHELL_TMPDIR='\$\{?TMPDIR([^A-Za-z0-9_]|$)'
+# The message of an L16 finding for a shell TMPDIR expansion, which the allowlist can lift.
+L16_SHELL_MESSAGE="TMPDIR expansion in a string of test code; give the child a folder from FabricTestScratch, or list a test of the TMPDIR a tool hands its children in scripts/tmpdir-allowlist.txt (BB 1.7)"
 
 # l16_split FILE: three views of a Swift file, line numbers preserved: $WORK/l16.code (comments removed, the
 # contents of string literals blanked), $WORK/l16.strings (only the contents of string literals) and
 # $WORK/l16.full (comments removed, strings kept). Unlike code_of it follows multi-line ("""), raw (#"..."#) and
 # interpolated strings, so a /tmp inside a multi-line script or an API call inside \( ) is seen for what it is.
+# Each interpolation reads as one `~` in the strings view: an unknown value, so `"\(scope.path)/tmp"` (a tmp
+# folder inside a scratch scope) is no system path, as `~/tmp` is none, while `"/tmp\(name)"` still is one.
 l16_split() {
     capture "$WORK/l16.code" 0 awk -v strings="$WORK/l16.strings" -v full="$WORK/l16.full" '
     function rep(text, count,    result) { result = ""; while (count-- > 0) result = result text; return result }
@@ -724,7 +790,7 @@ l16_split() {
                 if (top == "s" && substr(line, i, 1 + hl) == "\"" h) { sp--; code = code "\"" h; kept = kept "\"" h; i += 1 + hl; continue }
                 if (c == "\\" && substr(line, i + 1, hl) == h) {
                     e = substr(line, i + 1 + hl, 1)
-                    if (e == "(") { sp++; kind[sp] = "i"; parens[sp] = 1; code = code "\\" h "("; kept = kept "\\" h "("; i += 2 + hl; continue }
+                    if (e == "(") { sp++; kind[sp] = "i"; parens[sp] = 1; code = code "\\" h "("; kept = kept "\\" h "("; strs = strs "~"; i += 2 + hl; continue }
                     strs = strs c e; code = code "  "; kept = kept c h e; i += 2 + hl; continue
                 }
                 strs = strs c; code = code " "; kept = kept c; i++; continue
@@ -765,6 +831,11 @@ l16_scan() {
     l16_report "$L16_PATH|$L16_DARWIN" "$WORK/l16.strings" "$1"
     l16_report "$L16_DARWIN" "$WORK/l16.code" "$1"
     l16_report "$L16_TMPDIR" "$WORK/l16.full" "$1"
+    l16_report "$L16_MKTEMP_BARE|$L16_MKTEMP_PREFIX" "$WORK/l16.strings" "$1"
+    if ! in_allowlist "$1" tmpdir-allowlist.txt; then
+        grep_hits "$WORK/hits.l16" "$L16_SHELL_TMPDIR" "$WORK/l16.strings" \
+            && report_hits L16 "$1" "$WORK/hits.l16" "$L16_SHELL_MESSAGE"
+    fi
 }
 
 # l16_scan_python FILE: the L16 findings of one Python counterpart: system temporary paths outside comment lines.
