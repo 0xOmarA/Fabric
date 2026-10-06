@@ -125,11 +125,7 @@ struct RoomDescription: Sendable, Equatable {
     private static func sendQueue<Store: SummaryReading & ~Copyable>(room: SummaryRoom, in store: borrowing Store)
         throws(StoreFailure) -> SendQueueState
     {
-        let phases = try store.query(SendQueueQuery.phases, room.nid)
-        if phases.contains(OutgoingPhaseCode.blocked.rawValue) || phases.contains(OutgoingPhaseCode.failed.rawValue) {
-            return .failed
-        }
-        return phases.isEmpty ? .empty : .pending
+        try store.query(SendQueueQuery.state, SendQueueQuery.bindings(room.nid)).first?.state ?? .empty
     }
 }
 

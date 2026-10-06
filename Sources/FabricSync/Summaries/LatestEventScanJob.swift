@@ -74,9 +74,10 @@ package struct LatestEventScanJob: DeferredJob {
         }
         switch try pointer.boundedScan(main, below: mark.below, limit: LatestEventPointer.fullScanChunk, in: txn) {
         case .found(let found):
+            let shown = try pointer.shown(found, in: txn)
             let value = SummaryRowValue(
                 room: stored.room, name: stored.name, avatar: stored.avatar, kind: stored.kind, directness: stored.directness,
-                encryption: stored.encryption, latest: .event(found.event), preview: found.preview, activity: stored.activity,
+                encryption: stored.encryption, latest: shown.item, preview: shown.preview, activity: stored.activity,
                 sendQueue: stored.sendQueue, tags: stored.tags, predecessor: stored.predecessor, successor: stored.successor,
                 health: stored.health)
             try RoomSummaryWrite.put(value, scopes: [.room(roomId)], in: &txn)
