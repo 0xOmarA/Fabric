@@ -1,0 +1,83 @@
+import FabricAPI
+import FabricCore
+import FabricJSON
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricWork
+import Foundation
+import Testing
+
+/// The reads presentation and the ledger take of outgoing items (DC 12.3, 12.8; PN 1.7.3): the repository's merged
+/// items and failures, and the notification responses that did not go out.
+@Suite(.scratchDirectory)
+struct OutgoingReadTests {
+    /// Items render in one order: the store's rows by queue position, then inbox rows not yet imported; an item is
+    /// shown once whichever source holds it.
+    @Test func itemsMergeStoreRowsAndInboxRowsInDisplayOrder() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let imported = try SendHarness.text("imported")
+        let waiting = try SendHarness.text("still in the inbox")
+        try await harness.submit(imported)
+        _ = try await SendSubmitter(submitter: harness.submitter, submissions: harness.submissions).submit(waiting, origin: .ui)
+
+        // Act
+        let items = try await harness.repository.items(in: SendHarness.room)
+
+        // Assert
+        #expect(items.map(\.transaction) == [imported.transaction, waiting.transaction])
+        #expect(items.map(\.source) == [.store, .inbox])
+        #expect(items.map(\.phase) == [.queued, .queued])
+    }
+
+    /// A refused item is in the "not sent" list with its server reason; a sent one is not.
+    @Test func failedItemsListOnlyItemsThatNeedTheUser() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let other = try RoomId("!other:example.org")
+        try await harness.join(other)
+        harness.server.refuse(1, with: .forbidden, status: 403)
+        let refused = try SendHarness.text("refused")
+        let sent = SendRoomEventCommand(room: other, transaction: .generate(), eventType: try EventType("m.room.message"), content: SendHarness.content("fine"))
+        try await harness.submit(refused)
+        try await harness.runEngine(until: "the refused send fails") {
+            try await harness.repository.failedItems().contains { $0.transaction == refused.transaction }
+        }
+        try await harness.submit(sent)
+        try await harness.runEngine(until: "the other send is recorded") { harness.server.puts.count == 2 }
+
+        // Act
+        let failed = try await harness.repository.failedItems()
+
+        // Assert
+        #expect(failed.map(\.transaction) == [refused.transaction])
+        #expect(failed.map(\.queue) == [.failed(.rejected(try ErrorCode("M_FORBIDDEN")))])
+    }
+
+    /// A reply from a notification that the server refuses is a notification response that did not go out; a refused
+    /// send from the app's interface, in another room, is not.
+    @Test func refusedNotificationReplyIsListedAsUnsent() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let other = try RoomId("!typed:example.org")
+        try await harness.join(other)
+        let notification = try NotificationIdentifier("fab1.m.test")
+        harness.server.refuse(2, with: .forbidden, status: 403)
+        let reply = try SendHarness.text("from the banner")
+        let typed = SendRoomEventCommand(room: other, transaction: .generate(), eventType: try EventType("m.room.message"), content: SendHarness.content("typed"))
+        try await harness.submit(reply, origin: .notificationResponse(notification))
+        try await harness.submit(typed)
+        try await harness.runEngine(until: "both sends fail") {
+            try await harness.repository.failedItems().count == 2
+        }
+
+        // Act
+        let unsent = try await harness.read { snapshot throws(StoreFailure) in try UnsentResponses.read(in: snapshot) }
+
+        // Assert
+        #expect(unsent.map(\.notification) == [notification])
+        #expect(unsent.map(\.room) == [SendHarness.room])
+        #expect(unsent.map(\.reason) == [.failed(.rejected(try ErrorCode("M_FORBIDDEN")))])
+    }
+}
