@@ -106,9 +106,14 @@ extension LedgerFixture {
     /// Sets the user's membership and its epoch, sealing the live end when it enters or leaves `joined` (DC 9.1).
     func setMembership(_ room: RoomId, _ membership: OwnMembership, epoch: Int64, origin: CommitOrigin = .commandImport(.random())) async throws {
         try await write(origin) { txn throws(StoreFailure) in
-            let nid = try txn.intern(room)
-            try txn.execute(TestMembershipUpdate.set, Parameters(nid, membership.rawValue, epoch), effect: .changes([.membership: [.room(room)], .timeline: [.room(room)]]))
+            try Self.membershipWrite(room, membership, epoch: epoch, in: &txn)
         }
+    }
+
+    /// The membership write inside a transaction (a sync segment's own transition, or an intent's outcome).
+    static func membershipWrite(_ room: RoomId, _ membership: OwnMembership, epoch: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let nid = try txn.intern(room)
+        try txn.execute(TestMembershipUpdate.set, Parameters(nid, membership.rawValue, epoch), effect: .changes([.membership: [.room(room)], .timeline: [.room(room)]]))
     }
 
     /// Places `events` at the live end as a sync timeline (`limited` with a `prev_batch` records a gap before them).
@@ -215,6 +220,16 @@ extension LedgerFixture {
                 return nil
             }
             return reference.nid
+        }
+    }
+
+    /// The main-sequence key of a placed event.
+    func itemKey(_ event: EventId) async throws -> [UInt8]? {
+        try await read { snapshot throws(StoreFailure) -> [UInt8]? in
+            guard case .interned(let reference) = try snapshot.lookup(event) else {
+                return nil
+            }
+            return try snapshot.query(TestItemKeyQuery.ofEvent, reference.nid).first
         }
     }
 

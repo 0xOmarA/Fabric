@@ -104,11 +104,11 @@ extension LedgerPass {
         let dropped = keepOther ? row : other
         let newer = row.originCommit >= other.originCommit ? row : other
         let older = row.originCommit >= other.originCommit ? other : row
+        try txn.execute(GapWorkDelete.byIntent, dropped.intent.bytes, effect: CandidateStore.effect(roomId))
         try txn.execute(
             GapWorkWrite.update,
             Parameters(kept.intent.bytes, kept.room, survivor.gap, survivor.key, kept.priority, kept.originCommit, kept.pagesDone, newer.episode ?? older.episode),
             effect: CandidateStore.effect(roomId))
-        try txn.execute(GapWorkDelete.byIntent, dropped.intent.bytes, effect: CandidateStore.effect(roomId))
         try endEpisodeIfDone(dropped.episode, in: &txn)
     }
 
