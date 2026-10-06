@@ -18,6 +18,9 @@ internal import os
 /// - Resumable and bounded: a chunk is applied in the stream's units, each a transaction, a room's plan row `done`
 ///   in its final part; a body above 4 MiB spills to `bootstrap.json`. A kill, an acquisition or a missing file
 ///   re-runs the chunk from `pending`: rows in flight return to pending when a job starts (C82, STARTUP-01).
+/// - Cancelled as a kill: a cancelled job stops where a killed process would, writing nothing before its first
+///   commit and no unit after the one that committed, so its rooms resume from `pending` in the next job instead of
+///   the cancelled one applying the rest of its chunk unasked.
 ///
 /// A chunk spans several transactions over one in-memory cursor, which is why the job is a loop of its own (like the
 /// sync engine) rather than a `DeferredJob` whose chunk is one commit: it sees each unit's commit succeed or fail and
@@ -52,9 +55,13 @@ package actor BootstrapJob {
         clock = SyncClock(parts.time.continuous)
     }
 
-    /// Runs chunks until no pending room is left (or a stop or a typed exit), returning what it applied.
+    /// Runs chunks until no pending room is left (or a stop or a typed exit), returning what it applied. A task
+    /// cancelled before the drain begins throws `.cancelled` without a commit.
     package func drain() async throws(SyncEngineFailure) -> BootstrapReport {
         var report = BootstrapReport()
+        guard !Task.isCancelled else {
+            throw .cancelled
+        }
         if !resetDone {
             try await write(JobName("bootstrap"), TraceID.random()) { txn throws(StoreFailure) in try BootstrapPlanStore.resetInFlight(in: &txn) }
             resetDone = true
@@ -83,6 +90,8 @@ package actor BootstrapJob {
                 try await backoff(after: failure)
             case .stopped:
                 return report
+            case .cancelled:
+                throw .cancelled
             }
         }
     }
@@ -140,7 +149,9 @@ package actor BootstrapJob {
         return await apply(received, planned: planned, spill: spill, trace: trace)
     }
 
-    /// Applies a chunk's response unit by unit.
+    /// Applies a chunk's response unit by unit. A stop that does not finish a flowing response, or the task's
+    /// cancellation, ends it before the next unit, as a kill between units would: the units already committed stay
+    /// (their rooms are done), and the rest of the chunk returns to pending.
     private func apply(_ received: Received<RawResponseBody>, planned: PlannedChunk, spill: BootstrapSpill, trace: TraceID) async -> ChunkResult {
         let body: JSONBody
         do {
@@ -178,6 +189,10 @@ package actor BootstrapJob {
             if case .stopping(let reason) = stop.current, !reason.finishesFlowingResponse {
                 await returnToPending(planned)
                 return .stopped
+            }
+            guard !Task.isCancelled else {
+                await returnToPending(planned)
+                return .cancelled
             }
             let current = ledger
             let began = ContinuousClock.now
@@ -329,4 +344,6 @@ private enum ChunkResult {
     case failed(JobFailure)
     /// A stop took effect.
     case stopped
+    /// The job's task was cancelled: it ends as a killed process would, its chunk left to the next job.
+    case cancelled
 }
