@@ -166,11 +166,12 @@ extension LedgerPass {
         try endEpisodeIfDone(row.episode, in: &txn)
     }
 
-    /// Deletes an episode that is applied and holds no gap work any more (PN 1.7.5).
-    private func endEpisodeIfDone(_ episodeId: Int64?, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Notes an episode that may have lost its last gap work; it is deleted at the end of the transaction, after the
+    /// page's candidates were ranked under its budget, when it is applied and holds no gap work (PN 1.7.5).
+    private mutating func endEpisodeIfDone(_ episodeId: Int64?, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard let episodeId, episodeId != episode?.id else {
             return
         }
-        try txn.execute(EpisodeDelete.ifEnded, episodeId, effect: .changes([.notificationLedger: [.account]]))
+        episodesToEnd.insert(episodeId)
     }
 }

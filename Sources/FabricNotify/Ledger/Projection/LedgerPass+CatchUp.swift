@@ -8,11 +8,25 @@ extension LedgerPass {
     /// Ranks what this transaction decides: a final segment's pending candidates (its own episode's and any
     /// stranded episode's), and a fetched placement's catch-up candidates.
     mutating func finishCatchUp(in txn: inout WriteTransaction) throws(StoreFailure) {
+        if liveSoundIsDrafted {
+            episode?.spendSound()
+        }
         if origin.isFinalSegment {
             try rankFinalSegment(in: &txn)
         }
         if !fetchedCatchUp.isEmpty {
             try rankFetchedPlacements(in: &txn)
+        }
+    }
+
+    /// Whether a live present of this transaction will sound: it spends the episode's sound before the ranking, so
+    /// no catch-up present of the same response sounds beside it (PN 1.7.5 "Sound").
+    private var liveSoundIsDrafted: Bool {
+        drafts.contains { draft in
+            guard case .live(_, let sound) = draft.claim else {
+                return false
+            }
+            return sound != .none
         }
     }
 

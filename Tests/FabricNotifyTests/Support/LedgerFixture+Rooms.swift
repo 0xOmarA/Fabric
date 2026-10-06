@@ -128,6 +128,15 @@ extension LedgerFixture {
         }
     }
 
+    /// Places several rooms' timelines in one segment's transaction.
+    func syncMany(_ timelines: [RoomTimeline], origin: CommitOrigin, receivedAt: ContinuousClock.Instant? = nil) async throws {
+        try await write(origin, receivedAt: receivedAt) { txn throws(StoreFailure) in
+            for timeline in timelines {
+                _ = try Self.syncMerge(timeline.room, timeline.events, limited: timeline.limited, in: &txn)
+            }
+        }
+    }
+
     /// The merge of a sync timeline inside a transaction.
     static func syncMerge(_ room: RoomId, _ events: [TestEvent], limited: Bool, in txn: inout WriteTransaction) throws(StoreFailure) -> MergeReport {
         let edges = SyncTimelineEdges(
@@ -252,6 +261,16 @@ extension LedgerFixture {
             return try snapshot.query(TestGapsQuery.ofRoom, nid).map { try! GapID($0) }
         }
     }
+}
+
+/// One room's timeline of a sync segment.
+struct RoomTimeline: Sendable {
+    /// The room.
+    let room: RoomId
+    /// Its events, oldest first.
+    let events: [TestEvent]
+    /// Whether the timeline is limited (a gap before it).
+    let limited: Bool
 }
 
 /// One presented row with its decoded request.

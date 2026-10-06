@@ -4,7 +4,7 @@ package import FabricStore
 /// recurring-subject counters, catch-up episodes, gap work, rings, alerts and the presented rows the owner's
 /// reconciler makes the operating system match.
 ///
-/// The tables are PN 1.7.1's with three implementation changes (change record CR-W7-1, backbone 10.6):
+/// The tables are PN 1.7.1's with these implementation changes (change record CR-W7-1, backbone 10.6):
 ///
 /// - `notify_horizon.horizon_key` is compared inclusively: an event whose main-sequence key is greater than
 ///   or equal to it is eligible. A horizon "after X" stores X's key followed by one zero byte, which sorts
@@ -14,6 +14,9 @@ package import FabricStore
 /// - `notify_horizon.membership_epoch` keeps the room's `room_meta.membership_epoch` when the horizon was set,
 ///   so an own transition into `joined` (which moves the epoch, DC 9.1) is recognised by comparison and a
 ///   rejoin after leaving sets a fresh join horizon.
+/// - `notify_episode.episode_id` is `AUTOINCREMENT`, so a deleted episode's ID is never reused: candidates keep
+///   their episode after it ends, and a fresh episode (a later continuity loss) must never count their grants
+///   against its own per-room budget (R3-NOTIFICATIONS-07).
 /// - `notify_gap_work.gap_key` keeps the gap's main-sequence key. A gap in main never moves, so when DC
 ///   deletes a gap by coalescing (the older adjacent gap survives under its own ID, DC 7.3) the survivor is
 ///   the gap item directly before that key; the ledger re-points the work row there (PN 1.7.7 rule 5).
@@ -125,7 +128,7 @@ package enum NotifyModule: SchemaModule {
         """,
         """
         CREATE TABLE notify_episode (
-          episode_id       INTEGER PRIMARY KEY,
+          episode_id       INTEGER PRIMARY KEY AUTOINCREMENT,
           since_digest     BLOB    NOT NULL UNIQUE,
           response         INTEGER NOT NULL,
           individual_used  INTEGER NOT NULL,

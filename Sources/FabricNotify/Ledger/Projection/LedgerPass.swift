@@ -44,6 +44,8 @@ struct LedgerPass {
     var fetchedCatchUp: [FetchedCatchUp] = []
     /// For a gap-fill page, the episode of the work row each room's page drew on (PN 1.7.5 "Gap-fill pages").
     var pageEpisodes: [RoomNid: Int64] = [:]
+    /// Episodes that may have lost their last gap work in this transaction, deleted at its end once ended.
+    var episodesToEnd: Set<Int64> = []
     /// Summary changes, written at the end.
     var summaries = SummaryBook()
     /// Push context per room, read once per transaction.
@@ -108,6 +110,9 @@ struct LedgerPass {
         try book.flush(pass: &self, in: &txn)
         try flushDrafts(in: &txn)
         try episode?.store(in: &txn)
+        for ended in episodesToEnd.sorted() {
+            try txn.execute(EpisodeDelete.ifEnded, ended, effect: .changes([.notificationLedger: [.account]]))
+        }
         try decisions.finish(in: &txn)
     }
 
