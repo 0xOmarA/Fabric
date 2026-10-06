@@ -4,10 +4,11 @@ import Testing
 
 /// C81 (PN 1.13, DC 2.7): every app startup fault ends in the first interactive frame, the activator path or an
 /// actionable error within 5 s of awake time, the bounds measured on an injected clock; registration and ownership
-/// never hold the UI back.
+/// never hold the UI back, and a step that ignores cancellation never holds the milestone past its bound.
 struct StartupMachineTests {
     /// The fault matrix: each case's milestone, the virtual time it took and the background bounds it started.
-    @Test func startupFaultMatrixReachesUiOrErrorWithin5s() async {
+    @Test(.timeLimit(.minutes(1)))
+    func startupFaultMatrixReachesUiOrErrorWithin5s() async {
         // Arrange
         let cases: [StartupCase] = [
             StartupCase("healthy", lock: .answer(.acquired), readers: .answer(.ready)),
@@ -18,6 +19,8 @@ struct StartupMachineTests {
             StartupCase("registry unreadable", lock: .answer(.acquired), readers: .answer(.failed(.registryUnavailable(.diskFull)))),
             StartupCase("readers hang", lock: .answer(.acquired), readers: .hang),
             StartupCase("slow lock then readers hang", lock: .after(.milliseconds(499), .acquired), readers: .hang),
+            StartupCase("lock stuck on its thread", lock: .stuck, readers: .answer(.ready)),
+            StartupCase("readers stuck on a lock", lock: .answer(.acquired), readers: .stuck),
         ]
 
         // Act
@@ -37,6 +40,8 @@ struct StartupMachineTests {
                 "registry unreadable: error registry after 0 ms, bounds []",
                 "readers hang: error timedOut readers after 3000 ms, bounds []",
                 "slow lock then readers hang: error timedOut readers after 3499 ms, bounds []",
+                "lock stuck on its thread: error timedOut instanceLock after 500 ms, bounds []",
+                "readers stuck on a lock: error timedOut readers after 3000 ms, bounds []",
             ])
     }
 }
@@ -57,7 +62,8 @@ private struct StartupCase {
         self.readers = readers
     }
 
-    /// Runs the app machine, advancing the clock only while a step is slow or hangs, and describes the result.
+    /// Runs the app machine, advancing the clock only while a step is slow, hangs or is stuck, and describes the
+    /// result; a stuck step is released only after the milestone was reached, or when the time limit cancels the run.
     func run() async -> String {
         let clock = ManualClock()
         let steps = FaultyAppSteps(clock: clock, lock: lock, readers: readers)
@@ -68,18 +74,23 @@ private struct StartupCase {
             clock.advance(by: delay)
         }
         switch (lock, readers) {
-        case (.hang, _):
+        case (.hang, _), (.stuck, _):
             await steps.waitForHang()
             await clock.waitForSleepers(1)
             clock.advance(by: StartupMachine.instanceLockBound)
-        case (.answer(.acquired), .hang), (.after(_, .acquired), .hang):
+        case (.answer(.acquired), .hang), (.after(_, .acquired), .hang), (.answer(.acquired), .stuck):
             await steps.waitForHang()
             await clock.waitForSleepers(1)
             clock.advance(by: StartupMachine.readersBound)
         default:
             break
         }
-        let milestone = await running.value
+        let milestone = await withTaskCancellationHandler {
+            await running.value
+        } onCancel: {
+            steps.releaseStuck()
+        }
+        steps.releaseStuck()
         let bounds = steps.backgroundBounds.map { "\($0.components.seconds) s" }.joined(separator: ", ")
         let offset = clock.now.offset.components
         let elapsed = offset.seconds * 1_000 + offset.attoseconds / 1_000_000_000_000_000

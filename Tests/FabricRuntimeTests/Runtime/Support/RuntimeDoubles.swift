@@ -8,7 +8,7 @@ import Synchronization
 
 /// A Keychain in memory with the system's add, update, read and delete semantics, whose updates can be held: while
 /// held, an update waits on its calling thread (the custodian's item thread) until released, as a slow
-/// `SecItemUpdate` does.
+/// `SecItemUpdate` does. The writes of one item (adds and updates) can be held the same way.
 final class GatedKeychain: KeychainBackend {
     /// The items and the gate.
     private let state = Mutex(GatedKeychainState())
@@ -43,6 +43,19 @@ final class GatedKeychain: KeychainBackend {
         gateOpened.unlock()
     }
 
+    /// Holds every later add and update of `item` until `openWrites(to:)`.
+    func holdWrites(to item: KeychainItemName) {
+        state.withLock { _ = $0.heldItems.insert(item) }
+    }
+
+    /// Lets the held and later writes of `item` through.
+    func openWrites(to item: KeychainItemName) {
+        gateOpened.lock()
+        state.withLock { _ = $0.heldItems.remove(item) }
+        gateOpened.broadcast()
+        gateOpened.unlock()
+    }
+
     /// Returns once an update waits at the gate.
     func waitForHeldUpdate() async {
         while !isUpdateWaiting {
@@ -62,9 +75,10 @@ final class GatedKeychain: KeychainBackend {
         state.withLock { state in state.items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound) }
     }
 
-    /// Adds without replacing.
+    /// Adds without replacing, after waiting while the item's writes are held.
     func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        state.withLock { state in
+        waitWhileItemHeld(item)
+        return state.withLock { state in
             guard state.items[item] == nil else {
                 return .duplicateItem
             }
@@ -90,6 +104,7 @@ final class GatedKeychain: KeychainBackend {
             }
             gateOpened.unlock()
         }
+        waitWhileItemHeld(item)
         return state.withLock { state in
             guard state.items[item] != nil else {
                 return .itemNotFound
@@ -102,6 +117,15 @@ final class GatedKeychain: KeychainBackend {
     /// Deletes.
     func delete(_ item: KeychainItemName) -> KeychainStatus {
         state.withLock { state in state.items.removeValue(forKey: item) == nil ? .itemNotFound : .success }
+    }
+
+    /// Waits on the calling thread while `item`'s writes are held.
+    private func waitWhileItemHeld(_ item: KeychainItemName) {
+        gateOpened.lock()
+        while state.withLock({ $0.heldItems.contains(item) }) {
+            gateOpened.wait()
+        }
+        gateOpened.unlock()
     }
 
     /// Whether an update waits at the gate.
@@ -121,6 +145,8 @@ private struct GatedKeychainState {
     var items: [KeychainItemName: [UInt8]] = [:]
     /// Whether updates pass.
     var gate = KeychainGate.open
+    /// The items whose adds and updates wait.
+    var heldItems: Set<KeychainItemName> = []
 }
 
 /// Whether a `GatedKeychain` lets updates through.
@@ -142,38 +168,6 @@ struct FixedHost: HostIdentitySource {
     func bootSession() throws(HostIdentityError) -> BootSessionUUID {
         try BootSessionUUID(bytes: Array(repeating: 0x19, count: 16))
     }
-}
-
-/// A presenter with permission that delivers nothing and records how many requests were added.
-actor CountingPresenter: NotificationPresenter {
-    /// The number of adds.
-    private(set) var adds = 0
-
-    /// No adds yet.
-    init() {}
-
-    /// Authorized.
-    func authorization() async -> PresenterAuthorization {
-        .authorized
-    }
-
-    /// Already authorized.
-    func requestAuthorization() async -> AuthorizationRequestOutcome {
-        .granted
-    }
-
-    /// Nothing delivered.
-    func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
-        []
-    }
-
-    /// Counts the add.
-    func add(_ request: PresenterRequest) async throws(PresenterFailure) {
-        adds += 1
-    }
-
-    /// Nothing to remove.
-    func remove(_ identifiers: [NotificationIdentifier]) async {}
 }
 
 /// Input happened a second ago, always.

@@ -50,6 +50,9 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     let liveness: any YieldLivenessSource
     /// The accounts this coordinator runs.
     var slots: [AccountKey: AccountSlot] = [:]
+    /// Whether the process quits: once `yieldAll` ran, no loop acquires again, including the loop of an account whose
+    /// `run(_:)` had not reached the coordinator yet.
+    var phase = CoordinatorPhase.running
     /// Ownership changes.
     let changes = RuntimeBroadcast<OwnershipChange>()
 
@@ -106,8 +109,10 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         slots[account]?.runtime?.requestTeardown(TeardownRequest(reason: reason, lock: .release))
     }
 
-    /// Yields every owned account and keeps every loop from acquiring again (the app quits, the agent stops).
+    /// Yields every owned account and keeps every loop from acquiring again (the app quits, the agent stops); a
+    /// `run(_:)` that reaches the coordinator later returns without acquiring.
     package func yieldAll(_ reason: YieldReason) {
+        phase = .quitting
         for slot in slots.values {
             slot.quitting = true
             slot.runtime?.requestTeardown(TeardownRequest(reason: reason, lock: .release))
@@ -116,8 +121,13 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         }
     }
 
-    /// Runs the ownership of `registered` until the calling task is cancelled or the process quits.
+    /// Runs the ownership of `registered` until the calling task is cancelled or the process quits; returns at once
+    /// when the process quits before this account's loop started. The phase check and the slot's creation run in one
+    /// actor turn, so a `yieldAll` either finds the slot or comes before the check.
     package func run(_ registered: RegisteredAccount) async {
+        guard case .running = phase else {
+            return
+        }
         let key = registered.key
         let slot = AccountSlot()
         slots[key] = slot
@@ -142,39 +152,6 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         }
         set(.observing(.lowerPriority), for: key)
         slots[key] = nil
-    }
-
-    /// Hands the logout journal's wipe the account's lease (EI 1.11, PN 1.3.2): the own runtime's held lock when this
-    /// process owns the account, otherwise a lock taken after any other holder yielded.
-    package func acquireForWipe(_ account: AccountKey) async throws(WipeLeaseFailure) -> any WipeLease {
-        if let slot = slots[account], let runtime = slot.runtime {
-            let handed = await withCheckedContinuation { (continuation: CheckedContinuation<HandOver, Never>) in
-                slot.wipeWaiters.append(continuation)
-                runtime.requestTeardown(TeardownRequest(reason: .loggingOut, lock: .handOverForWipe))
-            }
-            if case .lock(let retained) = handed {
-                Log.ownership.notice("handed the account's own lock to the logout wipe")
-                return CoordinatorWipeLease(account: account, retained: retained)
-            }
-        }
-        environment.signals.post(.yieldRequested(account))
-        let store = StoreLocation(root: environment.paths, account: account)
-        let acquirer = FileLeaseAcquirer(modules: modules)
-        let role = environment.role.processRole
-        let holder: LeaseHolder
-        do {
-            holder = LeaseHolder(try await acquirer.acquire(store, as: role, wait: .untilReleased))
-        } catch {
-            switch error {
-            case .heldBy, .schemaTooNew, .storeNotInitialized: throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "wipe lease refused")))
-            case .store(let failure): throw .store(failure)
-            }
-        }
-        if Task.isCancelled {
-            holder.release()
-            throw .cancelled
-        }
-        return CoordinatorWipeLease(account: account, lease: holder)
     }
 
     /// One acquisition attempt and, when it succeeds, the lease's run.

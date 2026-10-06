@@ -135,6 +135,14 @@ final class AccountSlot {
     init() {}
 }
 
+/// Whether the coordinator's process still runs its accounts.
+enum CoordinatorPhase: Sendable, Equatable {
+    /// Loops acquire and own.
+    case running
+    /// `yieldAll` ran: no loop acquires again and new loops return at once.
+    case quitting
+}
+
 /// What a runtime handed to a waiting wipe.
 enum HandOver: Sendable {
     /// Its held lock.

@@ -110,13 +110,20 @@ package struct StartupMachine: Sendable {
         return .running
     }
 
-    /// Runs `work` against `bound`; a timeout cancels the work and is published.
+    /// Runs `work` against `bound`; a timeout is published and returns at the bound whether or not the work reacts
+    /// to cancellation (a step blocked on a thread or on a SQLite lock): the work runs abandonable, is cancelled, and
+    /// whatever it returns later is discarded.
     private func bounded<Value: Sendable>(
         _ phase: StartupPhase, _ bound: Duration, _ work: @escaping @Sendable () async -> Value
     ) async -> Bounded<Value> {
         let clock = clock
         let result = await withTaskGroup(of: Bounded<Value>.self) { group in
-            group.addTask { .finished(await work()) }
+            group.addTask {
+                switch await AbandonableWork.run(work, disposingLate: { _ in }) {
+                case .finished(let value): .finished(value)
+                case .abandoned: .timedOut
+                }
+            }
             group.addTask {
                 do {
                     try await clock.sleep(for: bound)
@@ -220,6 +227,10 @@ package enum AgentDormancy: Sendable, Equatable {
 }
 
 /// The app's startup work, supplied by its composition root (and by tests with injected faults).
+///
+/// A bounded step whose bound passes is cancelled and abandoned: the machine reaches its milestone at the bound
+/// without waiting for the step, and discards what the step returns later. A step that obtains a resource after
+/// its cancellation (the lock its thread finally got) releases it itself.
 package protocol AppStartupSteps: Sendable {
     /// Takes `app.lock`, retrying while the agent's shared probe holds it.
     func takeInstanceLock() async -> InstanceLockOutcome
@@ -230,7 +241,8 @@ package protocol AppStartupSteps: Sendable {
     func startBackgroundPhases(registration: Duration, ownership: Duration) async
 }
 
-/// The agent's startup work, supplied by the agent role.
+/// The agent's startup work, supplied by the agent role. `writeStatus`, the one bounded step, is abandoned at its
+/// bound like the app's steps.
 package protocol AgentStartupSteps: Sendable {
     /// Takes `agent.lock` without waiting.
     func takeAgentLock() async -> InstanceLockOutcome
