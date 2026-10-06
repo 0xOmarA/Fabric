@@ -38,11 +38,7 @@ struct RoomIngest {
         let room = delta.room
         let state = try RoomStateIngest(account: account).apply(delta, from: delivery.stateDelivery, in: &txn)
         try followUp(state, delta: delta, delivery: delivery, in: &txn)
-        if case .finalPart(let parts) = unit.shape, parts > 0, case .delta = delta.state.scope, case .unchanged = state.membership,
-            let before = ledger.coverageBeforeParts[room]
-        {
-            try restoreCoverage(before, room: room, in: &txn)
-        }
+        try restoreCoverageBeforeParts(state, delta: delta, delivery: delivery, in: &txn)
         let events = SyncTimelineEvents(delta.timeline.events, room: room)
         let arrival = delivery.arrival
         let merge = try mergeTimeline(events, delta: delta, delivery: delivery, arrival: arrival, in: &txn)
@@ -78,15 +74,15 @@ struct RoomIngest {
         return RoomIngestOutcome(planned: planned)
     }
 
-    /// Applies one state part of an oversized room; returns the member coverage it found before a delta's first
-    /// part, which the room's final part restores.
-    func apply(_ unit: StatePartUnit, delivery: ApplyDelivery, in txn: inout WriteTransaction) throws(StoreFailure) -> Completeness? {
+    /// Applies one state part of an oversized room. A stream delta's first part first keeps the room's member
+    /// coverage durably (`PartsCoverageStore`), which the room's final part restores: the part itself marks the list
+    /// partial, and the response may be requested again after a kill between its parts.
+    func apply(_ unit: StatePartUnit, delivery: ApplyDelivery, in txn: inout WriteTransaction) throws(StoreFailure) {
         let part = unit.part
-        var before: Completeness?
-        if part.index == 0, case .delta = unit.scope, case .interned(let nid) = try txn.lookup(part.room),
+        if part.index == 0, case .stream = delivery, case .delta = unit.scope, case .interned(let nid) = try txn.lookup(part.room),
             case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn)
         {
-            before = meta.memberCoverage
+            try PartsCoverageStore.keep(meta.memberCoverage, nid: nid, in: &txn)
         }
         let outcome = try RoomStateIngest(account: account).apply(part, scope: unit.scope, from: delivery.stateDelivery, in: &txn)
         try crypto.applyMembershipChanges(
@@ -94,7 +90,6 @@ struct RoomIngest {
             room: part.room, in: &txn)
         try ReceiptIngest(account: account).apply(part.othersReceipts.compactMap(\.validEntry), room: part.room, in: &txn)
         try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(part.room))
-        return before
     }
 
     /// The anomaly and the state refresh a stream application asks for (DC 6.9, 9.1).
@@ -110,11 +105,21 @@ struct RoomIngest {
         }
     }
 
-    /// The final part of a delta applied in parts proves nothing new about coverage: the coverage before its first
-    /// part comes back (DC 6.7).
-    private func restoreCoverage(_ coverage: Completeness, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let nid = try txn.intern(room)
-        try RoomMetaStore.updateMemberCoverage(coverage, commit: try PendingCommit.read(in: txn), room: room, nid: nid, in: &txn)
+    /// A stream delta applied in parts proves nothing new about coverage: the coverage kept before its first part
+    /// comes back (DC 6.7). The kept row is taken by the room's final part, or by the whole room when the response
+    /// requested again after a kill between parts carries the room whole; it is dropped unused when the delta
+    /// changed the own membership or carried a complete snapshot, which write coverage of their own.
+    private func restoreCoverageBeforeParts(_ state: RoomStateOutcome, delta: RoomDelta, delivery: ApplyDelivery, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        guard case .stream = delivery else {
+            return
+        }
+        let nid = try txn.intern(delta.room)
+        guard let before = try PartsCoverageStore.take(nid: nid, in: &txn), case .delta = delta.state.scope, case .unchanged = state.membership else {
+            return
+        }
+        try RoomMetaStore.updateMemberCoverage(before, commit: try PendingCommit.read(in: txn), room: delta.room, nid: nid, in: &txn)
     }
 
     /// Merges the room's timeline at the live end (DC 7.3): the stream with the evidence `limited` and the live end

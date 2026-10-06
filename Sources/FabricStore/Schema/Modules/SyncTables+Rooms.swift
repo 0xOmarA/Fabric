@@ -12,6 +12,12 @@ extension SyncTables {
     /// order with a bounded read, and `room_member_count` keeps the room's joined plus invited count, written by
     /// the state writer with each member row, so a room's name never counts its members (DC 10.2, Law 11).
     ///
+    /// `room_parts_coverage` (a W6.1 change record, backbone 10.6) keeps a room's member coverage from before the
+    /// first state part of a stream delta applied in parts (DC 6.4 step 5a), so the room's final part restores it
+    /// even when the response was requested again after a kill between parts, by which time `room_meta` holds the
+    /// first part's `partial`. A row exists only while a response from the stored position is being applied: every
+    /// write of `sync_position` empties the table.
+    ///
     /// Changing this DDL without a version bump is allowed only while `sync`'s version is unreleased, and then
     /// every account-store fixture is regenerated: `everyFixtureSchemaEqualsItsModulesDDL` fails on any
     /// fixture whose schema differs from what the modules create at its catalog's versions.
@@ -45,6 +51,15 @@ extension SyncTables {
           live_gap_seq           INTEGER NOT NULL,
           CHECK ((live_state = 2) = (live_epoch IS NOT NULL)),
           CHECK ((state_coverage = 3) = (state_stale_reason IS NOT NULL)),
+          CHECK ((member_coverage = 1) = (member_partial_reason IS NOT NULL))
+        ) STRICT
+        """,
+        """
+        CREATE TABLE room_parts_coverage (
+          room_nid               INTEGER PRIMARY KEY,
+          member_coverage        INTEGER NOT NULL,  -- MemberCoverage
+          member_coverage_commit INTEGER NOT NULL,
+          member_partial_reason  INTEGER,           -- UnknownReason code; present iff partial
           CHECK ((member_coverage = 1) = (member_partial_reason IS NOT NULL))
         ) STRICT
         """,

@@ -81,18 +81,21 @@ package enum StreamPositionStore {
     }
 
     /// The final unit's write: the stream now continues from `next` in the planned epoch, with the live filter's
-    /// digest recorded.
+    /// digest recorded. The coverage that state parts kept for the old position is dropped (`PartsCoverageStore`).
     package static func advance(_ planned: PlannedPosition, to next: SyncToken, filterDigest: [UInt8], in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
         try txn.execute(
             PositionAdvance.streaming, Parameters(StreamPhase.streaming, next.rawValue, planned.epoch.value, filterDigest), effect: .bookkeeping)
+        try PartsCoverageStore.clear(in: &txn)
     }
 
     /// Step 1 of a continuity loss (DC 6.8): the stream waits for a new skeleton in the next epoch; the token is
-    /// dropped. Returns the new epoch. A store without a row starts at the first epoch's successor so the new
-    /// skeleton's episode differs from any earlier one.
+    /// dropped, and with it the coverage that state parts kept for it (`PartsCoverageStore`). Returns the new epoch.
+    /// A store without a row starts at the first epoch's successor so the new skeleton's episode differs from any
+    /// earlier one.
     package static func resetStream(in txn: inout WriteTransaction) throws(StoreFailure) -> ContinuityEpoch {
+        try PartsCoverageStore.clear(in: &txn)
         switch try txn.streamPosition() {
         case .notStarted:
             let next = ContinuityEpoch(value: ContinuityEpoch.first.value + 1)

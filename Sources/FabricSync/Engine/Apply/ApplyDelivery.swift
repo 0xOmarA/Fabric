@@ -77,11 +77,10 @@ package struct BootstrapResponse: Sendable, Equatable {
 }
 
 /// What the units of one response have done so far, carried from unit to unit by the caller (the transaction body
-/// is synchronous and cannot keep state of its own).
+/// is synchronous and cannot keep state of its own). It lives in memory only, so it holds nothing a later unit
+/// needs after a kill between units: the member coverage a delta's state parts restore is kept in the store
+/// (`PartsCoverageStore`), because a response requested again after a kill runs its first part again.
 package struct ResponseLedger: Sendable, Equatable {
-    /// Member coverage of rooms before their first state part with delta scope, restored by their final part: a
-    /// delta's parts prove nothing new about coverage, they only hide a half-applied list meanwhile (DC 6.7).
-    package var coverageBeforeParts: [RoomId: Completeness] = [:]
     /// Rooms whose state part failed: later parts are skipped and the final part is quarantined (DC 6.9).
     package var failedRooms: [RoomId: StoreFailure] = [:]
     /// Rooms whose final part or whole delta was applied or quarantined, in order.
