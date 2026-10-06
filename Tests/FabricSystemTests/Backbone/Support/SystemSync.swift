@@ -22,20 +22,8 @@ extension SystemScenario {
     /// A room created by `creator` at the server, with `account` invited and `count` state events of `size` bytes each
     /// (about `count × size` bytes of state in the response that joins it); `account` is not joined.
     func heavyRoom(by creator: TestAccount, inviting account: SystemAccount, count: Int, size: Int) async throws -> RoomId {
-        let created = try await instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/createRoom", body: ["name": "heavy", "invite": [.string(account.user.userID.rawValue)]]),
-            as: creator
-        ).requiring(status: 200..<300, path: "createRoom")
-        let room = try created.document().root.decode(RoomId.self, at: "room_id")
-        let blob = String(repeating: "x", count: size)
-        for index in 0..<count {
-            _ = try await instance.request(
-                RawAdminRequest(
-                    method: .put, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state/org.fabric.test.heavy/\(index)", body: ["blob": .string(blob)]),
-                as: creator
-            ).requiring(status: 200..<300, path: "state")
-        }
+        let room = try await createRoom(named: "heavy", by: creator, inviting: account.user)
+        try await fillState(of: room, by: creator, count: count, size: size)
         return room
     }
 

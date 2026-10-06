@@ -1,4 +1,5 @@
 internal import FabricAPI
+internal import FabricAccount
 internal import FabricCore
 internal import FabricJSON
 internal import FabricNotify
@@ -33,6 +34,7 @@ extension HostController {
     func submit(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let account = try arguments.required(AccountKey.self, "account", of: "submit")
         let built = try SubmittedCommand(arguments: arguments)
+        await ensureSealingKey(of: account)
         guard case .submitter(let submitter) = await runtime.accounts.submitter(for: account) else {
             throw .hostFailure("the account's inbox could not be opened")
         }
@@ -60,6 +62,7 @@ extension HostController {
     func probe(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let account = try arguments.required(AccountKey.self, "account", of: "probe")
         let probe = try HostProbe(arguments: arguments)
+        await ensureSealingKey(of: account)
         guard case .readers(let readers) = await runtime.accounts.readers(for: account) else {
             throw .hostFailure("the account's store cannot be read")
         }
@@ -68,6 +71,18 @@ extension HostController {
         } catch {
             throw .hostFailure("the probe failed: \(error)")
         }
+    }
+
+    /// Runs EI's custody check of `account` when this process holds no sealing key for it yet, so a host that owns
+    /// nothing (its runtime held, or another process owning) reads and writes the account as the UI role's views do once
+    /// a custody check published the key (EI 1.7); the check only reads.
+    func ensureSealingKey(of account: AccountKey) async {
+        let runtime = environment.runtime
+        guard case .unavailable = runtime.custodian.sealingKey(for: account).currentSealingKey() else {
+            return
+        }
+        let custody = StoreCustody(custodian: runtime.custodian, host: runtime.host, bindings: runtime.bindings, root: runtime.paths)
+        _ = await custody.check(account, deadline: .background)
     }
 
     /// A notification response as the platform delivers it, handled by the role's router: `{"identifier", "category",
