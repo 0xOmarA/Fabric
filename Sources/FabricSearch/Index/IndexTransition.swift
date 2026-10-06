@@ -35,6 +35,20 @@ enum StoredStanding: Sendable {
     }
 }
 
+/// Whether FTS5 statements may run in this write.
+///
+/// A statement on `search_fts` failing with `SQLITE_CORRUPT_VTAB` (D15) must degrade search only (DC failure
+/// table), so the writer's projection and the `searchIndex` job retry their work with `damaged`, which never
+/// touches `search_fts`, and leave the rebuild request in the same transaction.
+enum FullTextCondition: Sendable {
+    /// FTS5 statements run.
+    case intact
+    /// FTS5 reported damage in this transaction: no statement touches `search_fts`; indexable events stay pending
+    /// and a removed document's FTS5 row is left behind for the rebuild's `delete-all` (the post-filter discards
+    /// such a row's candidates, because it verifies every candidate against its document's sealed text).
+    case damaged
+}
+
 /// How an indexable event is written.
 enum IndexingDecision: Sendable {
     /// Write the document now with this `tokens` column (inline within the budget, or tokens the job computed).
@@ -48,6 +62,9 @@ enum IndexingDecision: Sendable {
 /// Every counted event ends with exactly one row: a document (with an FTS5 row when it has text) or a pending
 /// row; an uncounted event ends with none. The coverage delta is the old standing's counter minus one and the
 /// new standing's plus one, so the counters stay equal to the rows by construction.
+///
+/// With `fullText` `damaged` no statement touches `search_fts`: an indexable event is postponed as
+/// `search_pending(retry)` whatever the decision, and a document's FTS5 row is not deleted.
 struct IndexTransition {
     /// The event.
     let event: EventNid
@@ -55,6 +72,8 @@ struct IndexTransition {
     let container: RoomNid
     /// The rows before.
     let old: StoredStanding
+    /// Whether FTS5 statements may run.
+    let fullText: FullTextCondition
 
     /// Writes `classification` with `decision` for an indexable event, adding the coverage change to `deltas`;
     /// returns the standing written (`pending` for an indexable event means it was deferred).
@@ -99,6 +118,9 @@ struct IndexTransition {
             case .deferred(let reason):
                 return try postpone(reason, in: &txn)
             case .tokens(let column):
+                guard case .intact = fullText else {
+                    return try postpone(.retry, in: &txn)
+                }
                 guard try putDocument(counted, text: text, tokens: column, receiveLimit: receiveLimit, in: &txn) else {
                     return try postpone(.retry, in: &txn)
                 }
@@ -125,7 +147,7 @@ struct IndexTransition {
         switch old {
         case .document(let document, let hasText):
             key = document.key
-            if hasText {
+            if hasText, case .intact = fullText {
                 try txn.execute(IndexRowDelete.byKey, key.rawValue, effect: .bookkeeping)
             }
             try txn.execute(
@@ -146,12 +168,13 @@ struct IndexTransition {
     }
 
     /// Deletes the event's document and its FTS5 row, if it has them (redaction, eviction, forget: always
-    /// inline, SEARCH-04).
+    /// inline, SEARCH-04); with FTS5 damaged only the document and its sealed text go, and the rebuild empties
+    /// `search_fts`.
     private func removeDocument(in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .document(let document, let hasText) = old else {
             return
         }
-        if hasText {
+        if hasText, case .intact = fullText {
             try txn.execute(IndexRowDelete.byKey, document.key.rawValue, effect: .bookkeeping)
         }
         try txn.execute(DocumentDelete.byKey, document.key.rawValue, effect: .bookkeeping)

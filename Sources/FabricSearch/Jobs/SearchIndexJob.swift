@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricStore
 package import FabricWork
+internal import os
 internal import Synchronization
 
 /// The `searchIndex` back-fill job (DC 14.4, 5.5: `appOnly`, priority 3): drains `search_pending` in chunks of
@@ -60,8 +61,12 @@ package struct SearchIndexJob: DeferredJob {
         try JobMarks.add(job: name, item: SearchWorkMark.roomPeople(room, after: nil).item, priority: MarkPriority(0), in: &txn)
     }
 
-    /// The next pending rows with their classification, else the next work marks.
+    /// The next pending rows with their classification, else the next work marks; nothing while a rebuild request
+    /// waits, so the verification job's rebuild runs before any further write into the damaged FTS5 table.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<SearchIndexPlan> {
+        guard try !SearchVerificationJob.rebuildRequested(in: snapshot) else {
+            return .drained
+        }
         let pending = try snapshot.query(DrainablePendingQuery.next, Int64(Self.documentsPerChunk))
         if !pending.isEmpty {
             let key = try snapshot.derivedKey(.searchIndex)
@@ -94,24 +99,42 @@ package struct SearchIndexJob: DeferredJob {
 
     /// Commits the rows still current, or works through the marks.
     ///
+    /// The chunk's rows are written inside a savepoint. When a statement on `search_fts` fails with
+    /// `SQLITE_CORRUPT_VTAB` (D15), the savepoint rolls back, the chunk's rows and marks stay as they were, and
+    /// the rebuild is requested in this transaction (DC 14.8); `prepareChunk` then yields to the rebuild, so the
+    /// job neither fails into a backoff nor retries the damaged table.
+    ///
     /// The `search.inIndexChunk(k)` crash point (DC 20.3) is reached after the chunk's writes and before its
     /// commit, so a kill there leaves an interrupted write for SQLite to roll back.
     package func commit(_ output: SearchIndexPlan, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         let outcome: JobOutcome
-        switch output.work {
+        do throws(StoreFailure) {
+            outcome = try txn.isolated(.account) { inner throws(StoreFailure) in
+                try commitWork(output.work, in: &inner)
+            }
+        } catch .corruptProjection(SearchIndex.name) {
+            Log.search.error("search index damaged while back-filling; rebuild requested")
+            try SearchVerificationJob.requestRebuild(in: &txn)
+            outcome = .progressed(processed: 0)
+        }
+        try SearchCrashSite.reach(CrashPoint("search.inIndexChunk", index: chunks.next()))
+        return outcome
+    }
+
+    /// Writes the chunk's documents, or works through its marks.
+    private func commitWork(_ work: PlannedWork, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
+        switch work {
         case .documents(_, let items):
-            outcome = try commitDocuments(items, in: &txn)
+            return try commitDocuments(items, in: &txn)
         case .marks(let items):
             for item in items {
                 try JobMarks.remove(job: Self.name, item: item, in: &txn)
                 if let mark = SearchWorkMark(item: item) {
-                    try work(mark, in: &txn)
+                    try self.work(mark, in: &txn)
                 }
             }
-            outcome = .progressed(processed: items.count)
+            return .progressed(processed: items.count)
         }
-        try SearchCrashSite.reach(CrashPoint("search.inIndexChunk", index: chunks.next()))
-        return outcome
     }
 
     /// The tokens of every indexable item, computed on the global concurrent executor.
@@ -155,7 +178,7 @@ package struct SearchIndexJob: DeferredJob {
                 applied += 1
                 continue
             }
-            let standing = try IndexTransition(event: item.event, container: container, old: old).apply(
+            let standing = try IndexTransition(event: item.event, container: container, old: old, fullText: .intact).apply(
                 item.classification, decision: decision, receiveLimit: limit, deltas: &deltas, in: &txn)
             if standing == .pending {
                 try txn.execute(PendingAttempt.byEvent, item.event, effect: .bookkeeping)

@@ -106,7 +106,7 @@ struct RoomReconcile {
             guard Self.differs(old, classification) else {
                 continue
             }
-            try IndexTransition(event: event, container: room, old: old).apply(
+            try IndexTransition(event: event, container: room, old: old, fullText: .intact).apply(
                 classification, decision: .deferred(.retry), receiveLimit: receiveLimit, deltas: &deltas, in: &txn)
         }
         try CoverageUpdate.apply(deltas.filter { !$0.value.isZero }, reachRooms: [], in: &txn)
