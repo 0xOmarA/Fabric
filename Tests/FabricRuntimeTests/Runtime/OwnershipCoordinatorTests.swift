@@ -72,23 +72,35 @@ struct OwnershipCoordinatorTests {
         #expect(freeAfterRelease)
     }
 
-    /// The process owns the account and its `/sync` request waits for a first byte that never comes. The account
-    /// enters `loggingOut`: the owner yields at once (its requests cancelled, no reconciler pass), and the logout
-    /// journal of the same process takes the lock and wipes the account locally.
+    /// The process owns the account, its `/sync` request waits for a first byte that never comes, and its reconciler's
+    /// pass waits in the delivered list. The account enters `loggingOut` while the journal is held at its pending-logout
+    /// item, so only the owner's own yield can act: it yields at once as a logout (its requests cancelled by the stop,
+    /// never by a requested yield's byte-less cancellation, and no reconciler last pass reads the delivered list again).
+    /// Then the journal of the same process takes the lock and wipes the account locally.
     @Test(.timeLimit(.minutes(1)))
     func ownerYieldsAtOnceWhenItsAccountEntersLoggingOut() async throws {
         // Arrange
         let unit = try await RuntimeUnit.make()
         let account = try await unit.signIn()
+        let pendingLogout = unit.namespace.pendingLogoutItem(account.key)
+        unit.keychain.holdWrites(to: pendingLogout)
+        unit.presenter.listings.hold(after: 1)
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
         let running = Task { await runtime.run() }
         await recorder.waitForOwning()
         await unit.server.waitForRequests(1)
+        await unit.presenter.listings.waitForReads(2)
+        let listingsBeforeLogout = unit.presenter.listings.count
 
         // Act
         try await unit.beginLogout(account.key)
         let history = await recorder.waitFor { $0 == .observing(.blocked(.stageNotOwnable)) }
+        let listingsAfterYield = unit.presenter.listings.count
+        let cancelledByYield = unit.server.cancelledByYield
+        let storeKeptByHeldJournal = unit.storeExists(account.key)
+        unit.presenter.listings.open()
+        unit.keychain.openWrites(to: pendingLogout)
         try await unit.waitForStage(account.key, .loggingOut(.serverLogout))
         await runtime.quit(.terminating)
         await running.value
@@ -96,6 +108,9 @@ struct OwnershipCoordinatorTests {
         // Assert
         #expect(history.filter(\.isOwning).count == 1)
         #expect(history.last == .observing(.blocked(.stageNotOwnable)))
+        #expect(listingsAfterYield == listingsBeforeLogout)
+        #expect(cancelledByYield == 0)
+        #expect(storeKeptByHeldJournal)
         #expect(!unit.storeExists(account.key))
         #expect(await unit.presenter.adds == 0)
     }

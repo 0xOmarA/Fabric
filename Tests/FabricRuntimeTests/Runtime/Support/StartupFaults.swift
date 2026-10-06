@@ -10,6 +10,9 @@ enum StepBehaviour<Outcome: Sendable>: Sendable {
     case after(Duration, Outcome)
     /// Never answers; ends only when cancelled.
     case hang
+    /// Ignores cancellation and answers only when the test releases it, as a step blocked on a thread or on a SQLite
+    /// lock does.
+    case stuck
 }
 
 /// App startup steps with injected faults, timed on a manual clock.
@@ -26,6 +29,8 @@ final class FaultyAppSteps: AppStartupSteps {
     private let hanging = Mutex(0)
     /// Woken when a step starts to hang.
     private let hung = WakeSignal()
+    /// The steps that ignore cancellation, parked until `releaseStuck()`.
+    private let stuck = Mutex(StuckSteps.holding([]))
 
     /// Steps behaving as given.
     init(clock: ManualClock, lock: StepBehaviour<InstanceLockOutcome>, readers: StepBehaviour<ReadersOutcome>) {
@@ -68,6 +73,18 @@ final class FaultyAppSteps: AppStartupSteps {
         }
     }
 
+    /// Lets every stuck step return, and every later one return at once, so no step outlives its test.
+    func releaseStuck() {
+        let parked = stuck.withLock { stuck -> [CheckedContinuation<Void, Never>] in
+            guard case .holding(let parked) = stuck else {
+                return []
+            }
+            stuck = .released
+            return parked
+        }
+        parked.forEach { $0.resume() }
+    }
+
     /// Plays `behaviour`; a cancelled wait answers `cancelled`, which the machine discards.
     private func perform<Outcome: Sendable>(_ behaviour: StepBehaviour<Outcome>, cancelled: Outcome) async -> Outcome {
         switch behaviour {
@@ -88,8 +105,34 @@ final class FaultyAppSteps: AppStartupSteps {
             continuation.finish()
             hanging.withLock { $0 -= 1 }
             return cancelled
+        case .stuck:
+            hanging.withLock { $0 += 1 }
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let parked = stuck.withLock { stuck -> Bool in
+                    guard case .holding(let parked) = stuck else {
+                        return false
+                    }
+                    stuck = .holding(parked + [continuation])
+                    return true
+                }
+                if parked {
+                    hung.notify()
+                } else {
+                    continuation.resume()
+                }
+            }
+            hanging.withLock { $0 -= 1 }
+            return cancelled
         }
     }
+}
+
+/// The stuck steps of a `FaultyAppSteps`.
+private enum StuckSteps {
+    /// These steps wait for the release.
+    case holding([CheckedContinuation<Void, Never>])
+    /// Released: every stuck step returns at once.
+    case released
 }
 
 /// The progress a startup published, in order.
