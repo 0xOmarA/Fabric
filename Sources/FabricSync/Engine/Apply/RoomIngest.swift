@@ -53,6 +53,7 @@ struct RoomIngest {
             return event.eventId
         }
         _ = try settlement.settle(merge, timeline: events, stateEvents: stateEvents, room: room, arrival: arrival, in: &txn)
+        try appendThreads(events, room: room, merge: merge, delivery: delivery, in: &txn)
         try ReceiptIngest(account: account).apply(delta.receipts.compactMap(\.validEntry), room: room, in: &txn)
         for decoded in delta.accountData {
             guard case .valid(let event, let raw) = decoded else {
@@ -143,6 +144,29 @@ struct RoomIngest {
             evidence = .none
         }
         return try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn)
+    }
+
+    /// Appends the batch's thread replies to the live ends of their threads (DC 7.3 step 5, 8.5 "Live appends"):
+    /// a thread contiguous with the room's live end continues, any other first gets a thread gap from this
+    /// response's `next_batch`. Only the stream appends; a bootstrap chunk's overlap merge places nothing new at a
+    /// thread's live end.
+    private func appendThreads(_ events: SyncTimelineEvents, room: RoomId, merge: MergeOutcome?, delivery: ApplyDelivery, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        guard case .stream(let response) = delivery, merge != nil else {
+            return
+        }
+        let replies = events.envelopes.compactMap { event -> ThreadLiveReply? in
+            guard case .present(let relation) = RelatesTo.read(from: event.content), case .thread(let root, _)? = relation.relation else {
+                return nil
+            }
+            return ThreadLiveReply(event: event.eventId, root: root)
+        }
+        guard !replies.isEmpty, let capture = try MemberCapture.read(try txn.intern(room), in: txn) else {
+            return
+        }
+        try ThreadOrder.appendLive(
+            replies, batch: ThreadLiveBatch(room: room, nextBatch: response.nextBatch, liveGapSequence: capture.liveGapSeq), in: &txn)
     }
 
     /// The skeleton plans each joined room it applies for the bootstrap job; a chunk marks its room done.

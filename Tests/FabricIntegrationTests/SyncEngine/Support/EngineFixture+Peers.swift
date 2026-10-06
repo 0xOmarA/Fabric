@@ -46,3 +46,42 @@ extension EngineOwner {
         try await settleIntents(prefix: "e2ee.uploadKeys")
     }
 }
+
+/// nio commands the engine tests use beyond the base wrapper.
+extension NioPeer {
+    /// Sends an event of `type` with `content` (encrypted when the room is) and returns its ID.
+    @discardableResult
+    func sendEvent(_ type: String, _ content: JSONValue, to room: RoomId) async throws -> EventId {
+        let result = try await peer.send("send_event", ["room": .string(room.rawValue), "type": .string(type), "content": content])
+        return try result.decode(EventId.self, at: "event_id")
+    }
+
+    /// Redacts `event` in `room`.
+    @discardableResult
+    func redact(_ event: EventId, in room: RoomId) async throws -> EventId {
+        let result = try await peer.send("redact", ["room": .string(room.rawValue), "event_id": .string(event.rawValue)])
+        return try result.decode(EventId.self, at: "event_id")
+    }
+
+    /// Sends a reply into the thread of `root`.
+    @discardableResult
+    func sendThreadReply(_ body: String, root: EventId, to room: RoomId) async throws -> EventId {
+        try await sendEvent(
+            "m.room.message",
+            [
+                "msgtype": "m.text", "body": .string(body),
+                "m.relates_to": ["rel_type": "m.thread", "event_id": .string(root.rawValue), "is_falling_back": true, "m.in_reply_to": ["event_id": .string(root.rawValue)]],
+            ], to: room)
+    }
+
+    /// Edits `event` with a replacement whose new body is `body`.
+    @discardableResult
+    func edit(_ event: EventId, to body: String, in room: RoomId) async throws -> EventId {
+        try await sendEvent(
+            "m.room.message",
+            [
+                "msgtype": "m.text", "body": .string("* " + body), "m.new_content": ["msgtype": "m.text", "body": .string(body)],
+                "m.relates_to": ["rel_type": "m.replace", "event_id": .string(event.rawValue)],
+            ], to: room)
+    }
+}
