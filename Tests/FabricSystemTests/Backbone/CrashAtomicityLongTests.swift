@@ -1,5 +1,6 @@
 import FabricCore
 import FabricJSON
+import FabricNotify
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -13,17 +14,19 @@ import Testing
 struct CrashAtomicityLongTests {
     /// BB-A4 (system variant): 200 rounds at each of `sync.afterParse`, `e2ee.afterToDevice(k)`, `sync.afterSegment(k)`,
     /// `sync.afterStatePart(k)`, `sync.beforeCommit` and `sync.afterCommitBeforePublish`. In each round, with no host
-    /// running, nio changes the room's topic and sends three messages, each in a new Megolm session; an app host armed
-    /// at the round's point applies the batch and dies there, and the next app host applies it again. Every message
-    /// decrypts and is placed exactly once, and each is shown once (the shared center holds one alerting add per
-    /// message). The stored position is the one the next host continues from, so a position ahead of its effects would
+    /// running, nio changes the room's topic and sends three messages, each in a new Megolm session (and, in the
+    /// state-part rounds, the account joins a new room whose state in the batch the proxy extends with 2,500 synthetic
+    /// members, so it is applied in state parts of at most 2,000 events); an app host armed at the round's point applies the batch and dies there,
+    /// and the next app host applies it again. Every message decrypts and is placed exactly once, and each is presented
+    /// exactly once (one add in the shared center; one added again after a kill is the stale-add rule's silent add,
+    /// PN 1.8.3, so no message alerts twice). The stored position is the one the next host continues from, so a position ahead of its effects would
     /// lose messages and one behind them would place them twice; both are what the counts catch.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(180)))
     func syncBatchIsAtomicAtEveryCrashPoint() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
             let fixture = try await CrashFixture.start(scenario, prefix: "atomic")
-            let points = ["sync.afterParse", "e2ee.afterToDevice(1)", "sync.afterSegment(0)", "sync.afterStatePart(0)", "sync.beforeCommit", "sync.afterCommitBeforePublish"]
+            let points = ["sync.afterParse", "e2ee.afterToDevice(1)", "sync.afterSegment", "sync.afterStatePart", "sync.beforeCommit", "sync.afterCommitBeforePublish"]
             var crashes: [String: Int] = [:]
             var sent: [EventId] = []
 
@@ -31,8 +34,12 @@ struct CrashAtomicityLongTests {
             for round in 0..<(200 * points.count) {
                 let point = points[round % points.count]
                 try await fixture.changeTopic(round)
+                if point == "sync.afterStatePart" {
+                    try await fixture.joinInflatedRoom(round, members: 2_500)
+                }
                 sent.append(contentsOf: try await fixture.sendRotated(3, label: "bb-a4 \(round)"))
-                if try await fixture.crash(at: point) {
+                let round3 = Array(sent.suffix(3))
+                if try await fixture.crash(at: point, done: { host in await fixture.holdsDecrypted(round3, through: host) }) {
                     crashes[point, default: 0] += 1
                 }
                 try await fixture.settle(sent.suffix(3))
@@ -40,10 +47,11 @@ struct CrashAtomicityLongTests {
             let outcome = try await fixture.outcome(of: sent)
 
             // Assert
-            #expect(points.allSatisfy { (crashes[$0] ?? 0) > 0 })
+            #expect(points.allSatisfy { (crashes[$0] ?? 0) > 0 }, "crashes per point: \(crashes)")
             #expect(outcome.missing.isEmpty)
             #expect(outcome.duplicatePlacements.isEmpty)
-            #expect(outcome.alertCounts.allSatisfy { $0 == 1 })
+            #expect(outcome.presentations.allSatisfy { $0 == 1 })
+            #expect(outcome.alertCounts.allSatisfy { $0 <= 1 })
         }
     }
 
@@ -78,7 +86,9 @@ struct CrashAtomicityLongTests {
                 let body = "c10 account \(round)"
                 try await fixture.writeToInbox(body)
                 written.append(body)
-                _ = try await fixture.crash(at: points[Int.random(in: 0..<points.count, using: &generator)])
+                _ = try await fixture.crash(at: points[Int.random(in: 0..<points.count, using: &generator)]) { _ in
+                    fixture.peerBodies(from: fixture.account.user.userID).contains(body)
+                }
                 try await fixture.settle(Array(sent.suffix(count)))
                 try await fixture.waitUntilPeerDecrypts(body)
             }
@@ -133,6 +143,28 @@ private struct CrashFixture {
         ).requiring(status: 200..<300, path: "topic")
     }
 
+    /// nio creates a room with the account invited and sends 25 messages, the account joins it (so the join's timeline
+    /// is limited to 20 events and the room's state comes in a `state` section, or `state_after` when the request asks
+    /// for it), and the proxy adds `members` synthetic member events to that section in the next `/sync` continuation.
+    func joinInflatedRoom(_ round: Int, members: Int) async throws {
+        let joined = try await bob.createRoom(name: "state parts \(round)", invite: [account.user.userID])
+        for index in 0..<25 {
+            try await bob.sendText("history \(round).\(index)", to: joined)
+        }
+        try await scenario.join(joined, as: account)
+        let values: [JSONValue] = (0..<members).map { index in
+            let user = JSONValue.string("@state-part-\(index):fabric.test")
+            return [
+                "type": "m.room.member", "state_key": user, "sender": user, "content": ["membership": "join"],
+                "event_id": .string("$state-part-\(round)-\(index)"), "origin_server_ts": 1_700_000_000_000,
+            ]
+        }
+        let rewrites: [JSONRewrite] = ["state", "state_after"].map { section in
+            .append(path: "rooms/join/\(joined.rawValue)/\(section)/events", values: values)
+        }
+        try await scenario.proxy.addRule(SystemSync.continuation, .rewrite(rewrites), times: 1)
+    }
+
     /// nio sends `count` messages, each in a new Megolm session.
     func sendRotated(_ count: Int, label: String) async throws -> [EventId] {
         var sent: [EventId] = []
@@ -155,11 +187,40 @@ private struct CrashFixture {
         try await reader.submitText(body, to: room, account: account.key)
     }
 
-    /// Starts an app host armed at `point`; true when it died there, false when it finished without reaching it.
-    func crash(at point: String) async throws -> Bool {
+    /// Starts an app host armed at `point`; true when it died there, false when it owned the account, applied what was
+    /// waiting, sent what the inbox held and `done` holds, without reaching the point (it is then quit).
+    func crash(at point: String, done: @escaping @Sendable (SystemHost) async -> Bool) async throws -> Bool {
         let rules = try CrashPoints.parse(point + "=terminate")
         let doomed = try await scenario.launch(.app, crashPoints: rules)
-        return try await doomed.waitForCrashPoint(timeout: .seconds(20))
+        let deadline = ContinuousClock.now + .seconds(60)
+        while ContinuousClock.now < deadline {
+            if doomed.hasExited {
+                return try await doomed.waitForCrashPoint(timeout: .seconds(5))
+            }
+            if try await isSettled(doomed), await done(doomed) {
+                try await doomed.quit()
+                return false
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return try await doomed.waitForCrashPoint(timeout: .seconds(1))
+    }
+
+    /// Whether `host` owns the account, its stream position is past what nio sent before it started (its health shows
+    /// a committed catch-up) and no send of the account is live.
+    private func isSettled(_ host: SystemHost) async throws -> Bool {
+        guard host.ownership(of: account.key).last?.state == "owning", host.channel.events(named: "health").contains(where: { event in
+            (try? event.data.decode(String.self, at: "health")) == "healthy"
+        }) else {
+            return false
+        }
+        let live = (try? await host.liveIntentKinds(of: account.key)) ?? ["unknown"]
+        return !live.contains("sync.sendRoomEvent") && !live.contains("unknown")
+    }
+
+    /// Whether the store, read through `host`, holds every one of `events` decrypted.
+    func holdsDecrypted(_ events: [EventId], through host: SystemHost) async -> Bool {
+        await scenario.holdsDecrypted(events, in: room, account: account, through: host)
     }
 
     /// Starts an app host, waits until `events` are decrypted and its pending sends are out, and quits it.
@@ -201,11 +262,15 @@ private struct CrashFixture {
         let missing = sent.filter { event in !timeline.contains { $0.event == event.rawValue && $0.body != nil } }
         let duplicates = sent.filter { event in timeline.filter { $0.event == event.rawValue }.count > 1 }
         var alerts: [Int] = []
+        var presentations: [Int] = []
+        let adds = try journal.adds()
         for entry in timeline where sent.contains(where: { $0.rawValue == entry.event }) {
-            alerts.append(try journal.alertingAdds(mentioning: entry.body ?? entry.event).count)
+            let body = entry.body ?? entry.event
+            alerts.append(try journal.alertingAdds(mentioning: body).count)
+            presentations.append(adds.filter { $0.content.body.contains(body) }.count)
         }
         return CrashOutcome(
-            missing: missing, duplicatePlacements: duplicates, alertCounts: alerts,
+            missing: missing, duplicatePlacements: duplicates, alertCounts: alerts, presentations: presentations,
             liveSends: try await reader.liveIntentKinds(of: account.key).filter { $0 == "sync.sendRoomEvent" })
     }
 }
@@ -218,6 +283,8 @@ private struct CrashOutcome {
     let duplicatePlacements: [EventId]
     /// The alerting adds per placed event.
     let alertCounts: [Int]
+    /// The adds of any kind per placed event.
+    let presentations: [Int]
     /// Send intents still live.
     let liveSends: [String]
 }

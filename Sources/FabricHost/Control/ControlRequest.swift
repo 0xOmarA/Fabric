@@ -47,6 +47,8 @@ struct ControlLineFailure: Error, Sendable {
     let failure: ControlFailure
 }
 
+/// Argument decoding of control lines: a missing or malformed member becomes a `bad_request` answer naming the command
+/// and the member, never a crash or a silent default.
 extension JSONView {
     /// The member `key` decoded as `T`, or a bad-request failure naming the command and the member.
     func required<T: JSONDecodable>(_ type: T.Type, _ key: JSONKey, of command: String) throws(ControlFailure) -> T {

@@ -11,7 +11,8 @@ internal import Foundation
 /// ends) on a `quit` line, on `SIGTERM` (the app's escalation and the lifeline's polite request) and at the end of its
 /// standard input, which is its lifeline: a test process that dies takes its hosts with it. The `ready` event names how
 /// the crash-safe files opened (`agent.sqlite`, and `ui.sqlite` in the app), and with `--runtime held` the runtime
-/// starts only at the `start` line.
+/// starts only at the `start` line; a quit releases the hold too, so a held host that is asked to quit (or loses its
+/// lifeline) runs its already-quitting runtime to its immediate end and exits.
 enum HostProcess {
     /// Runs the host of `options` until it quits; returns its exit status.
     static func run(_ options: HostOptions, output: HostOutput) async -> Int32 {
@@ -36,9 +37,12 @@ enum HostProcess {
             routing: routing(of: options, relay: relay, output: output), accounts: runtime.accounts, role: options.role, idle: environment.idle,
             output: output)
         let started = WakeSignal()
+        let quit: @Sendable () async -> Void = {
+            await runtime.quit(.terminating)
+            started.notify()
+        }
         let controller = HostController(
-            environment: environment, runtime: runtime, output: output, surface: surface, quit: { await runtime.quit(.terminating) },
-            start: { started.notify() })
+            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() })
         let reporter = HostReporter(coordinator: runtime.coordinator, board: environment.runtime.board, output: output)
         output.event(
             "ready",
@@ -62,12 +66,12 @@ enum HostProcess {
             }
             group.addTask {
                 await readControl(controller)
-                await runtime.quit(.terminating)
+                await quit()
                 return .helper
             }
             group.addTask {
                 await terminationRequested()
-                await runtime.quit(.terminating)
+                await quit()
                 return .helper
             }
             group.addTask {
