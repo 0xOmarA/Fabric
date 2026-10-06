@@ -1,0 +1,232 @@
+package import FabricCore
+
+/// Turns attention facts into receipt decisions; app only, main actor (PN 1.11.3, C5, attack R1-B2).
+///
+/// It re-evaluates on every published fact change and at the next instant at which a predicate can change without
+/// any new fact (`ReceiptGate`'s wake: a row finishing its 1 s dwell, `lastInput + 120 s`, and every 5 s while
+/// rows are unseen only because the user is idle), refreshing `lastInput` from the system-wide `InputIdleSource`
+/// before each evaluation. So a message that arrives in an open room is receipted 1 s after it became visible even
+/// if no further frame comes, an idle user stops producing receipts at `lastInput + 120 s` exactly, and the first
+/// input anywhere in the session receipts every row still visible within 5 s.
+///
+/// Per timeline it sends at most one receipt per second, never the same event twice and never an event displayed
+/// before the last one it receipted; the read marker (`m.fully_read`) moves only forward, to a target displayed
+/// after the marker it last set in the same contiguous view. The wait is a child of `run()`, which the app's
+/// composition root runs for the life of the UI and cancels when it ends.
+///
+/// ```swift
+/// let driver = ReceiptGateDriver(idle: SystemInputIdle(), clock: SystemInstantClock(), sink: receipts)
+/// group.addTask { await driver.run() }
+/// driver.factsChanged(facts)
+/// ```
+@MainActor
+package final class ReceiptGateDriver {
+    /// The shortest interval between two receipts of one timeline (PN 1.11.3 "Rate").
+    package static let receiptInterval: Duration = .seconds(1)
+
+    /// System-wide input idle time.
+    private let idle: any InputIdleSource
+    /// The clock facts' instants are on.
+    private let clock: any InstantClock
+    /// Where decisions go.
+    private let sink: any ReceiptSink
+    /// Woken by every published fact.
+    private let changed = WakeSignal()
+    /// The facts as last published.
+    private var facts = AttentionFacts.none
+    /// The last receipt per timeline.
+    private var receipts: [TimelineKey: Receipted] = [:]
+    /// The event the read marker was last moved to, per room.
+    private var markers: [RoomId: EventId] = [:]
+
+    /// A driver reading `idle`, timed by `clock`, deciding into `sink`.
+    package init(idle: any InputIdleSource, clock: any InstantClock, sink: any ReceiptSink) {
+        self.idle = idle
+        self.clock = clock
+        self.sink = sink
+    }
+
+    /// Records newly published facts and wakes the evaluation loop.
+    package func factsChanged(_ facts: AttentionFacts) {
+        self.facts = facts
+        changed.notify()
+    }
+
+    /// Evaluates now and at every wake until the calling task is cancelled.
+    package func run() async {
+        while !Task.isCancelled {
+            let generation = changed.generation
+            let wake = await evaluate()
+            await wait(since: generation, wake: wake)
+        }
+    }
+
+    /// One evaluation: decides, hands the decision to the sink, and returns when to evaluate again.
+    private func evaluate() async -> GateWake {
+        let now = clock.now()
+        let refreshed = facts.refreshingLastInput(idle: idle.idleNow(), at: now)
+        let evaluation = ReceiptGate.evaluate(refreshed, at: now)
+        var decision = GateDecision(receipts: [], readMarkers: [])
+        var wake = evaluation.wake
+        if case .event(let target) = evaluation.target, case .app(let app) = refreshed, case .showing(let timeline) = app.timeline {
+            switch admission(of: target, rows: timeline.rows, at: now) {
+            case .admitted:
+                receipts[TimelineKey(target)] = Receipted(event: target.event.event, at: now)
+                decision.receipts.append(target)
+                if let move = markerMove(for: target, rows: timeline.rows) {
+                    markers[target.event.room] = target.event.event
+                    decision.readMarkers.append(move)
+                }
+            case .deferred(let until):
+                wake = earlier(wake, .at(until))
+            case .alreadyReceipted, .behindLastReceipt:
+                break
+            }
+        }
+        await sink.gateDecided(decision)
+        return wake
+    }
+
+    /// Whether `target` may be receipted now: not the event last receipted in its timeline, not displayed before
+    /// it, and at least a second after the timeline's last receipt.
+    private func admission(of target: ReceiptTarget, rows: [VisibleRowFact], at now: ContinuousClock.Instant) -> Admission {
+        guard let last = receipts[TimelineKey(target)] else {
+            return .admitted
+        }
+        if last.event == target.event.event {
+            return .alreadyReceipted
+        }
+        if let lastIndex = rows.firstIndex(where: { $0.event.event == last.event }),
+            let targetIndex = rows.firstIndex(where: { $0.event == target.event }), lastIndex > targetIndex
+        {
+            return .behindLastReceipt
+        }
+        let allowed = last.at + Self.receiptInterval
+        return now >= allowed ? .admitted : .deferred(until: allowed)
+    }
+
+    /// The read-marker move to `target`, when it is forward: no marker set yet by this driver in the room, or the
+    /// last marker displayed before the target in the same view (so every row between was displayed contiguously).
+    private func markerMove(for target: ReceiptTarget, rows: [VisibleRowFact]) -> ReadMarkerMove? {
+        let move = ReadMarkerMove(account: target.account, event: target.event)
+        guard let marker = markers[target.event.room] else {
+            return move
+        }
+        guard marker != target.event.event, let markerIndex = rows.firstIndex(where: { $0.event.event == marker }),
+            let targetIndex = rows.firstIndex(where: { $0.event == target.event }), markerIndex < targetIndex
+        else {
+            return nil
+        }
+        return move
+    }
+
+    /// Waits for a fact published after `generation`, or `wake`, whichever comes first.
+    private func wait(since generation: Int, wake: GateWake) async {
+        let changed = changed
+        let clock = clock
+        switch wake {
+        case .onChange:
+            await changed.wait(since: generation)
+        case .at(let instant):
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await changed.wait(since: generation) }
+                group.addTask { try? await clock.sleep(until: instant) }
+                await group.next()
+                group.cancelAll()
+            }
+        }
+    }
+
+    /// The earlier of two wakes.
+    private func earlier(_ lhs: GateWake, _ rhs: GateWake) -> GateWake {
+        switch (lhs, rhs) {
+        case (.onChange, let other), (let other, .onChange): other
+        case (.at(let left), .at(let right)): .at(min(left, right))
+        }
+    }
+}
+
+/// What the driver decided in one evaluation; empty decisions are reported too, so the sink sees every
+/// evaluation (the app ignores them).
+package struct GateDecision: Sendable, Equatable {
+    /// Receipts to send, at most one per timeline.
+    package fileprivate(set) var receipts: [ReceiptTarget]
+    /// Read-marker moves.
+    package fileprivate(set) var readMarkers: [ReadMarkerMove]
+}
+
+/// One forward move of a room's `m.fully_read` marker.
+package struct ReadMarkerMove: Sendable, Equatable {
+    /// The account.
+    package let account: AccountKey
+    /// The room and the event the marker moves to.
+    package let event: EventKey
+}
+
+/// Where the driver's decisions go: the app submits DC's mark-read and read-marker commands, with the receipt
+/// visibility read at that moment (PN 1.11.3 "Type").
+package protocol ReceiptSink: Sendable {
+    /// One evaluation's decision.
+    func gateDecided(_ decision: GateDecision) async
+}
+
+/// The continuous clock the attention facts' instants are on, injected so tests drive dwell and idle times.
+package protocol InstantClock: Sendable {
+    /// The instant now.
+    func now() -> ContinuousClock.Instant
+    /// Sleeps until `deadline`; throws when the calling task is cancelled.
+    func sleep(until deadline: ContinuousClock.Instant) async throws
+}
+
+/// The system's continuous clock.
+package struct SystemInstantClock: InstantClock {
+    /// The clock.
+    package init() {}
+
+    /// `ContinuousClock.now`.
+    package func now() -> ContinuousClock.Instant {
+        ContinuousClock.now
+    }
+
+    /// Sleeps on `ContinuousClock`.
+    package func sleep(until deadline: ContinuousClock.Instant) async throws {
+        try await ContinuousClock().sleep(until: deadline, tolerance: nil)
+    }
+}
+
+/// A receipt the driver sent.
+private struct Receipted: Sendable, Equatable {
+    /// The event.
+    let event: EventId
+    /// When.
+    let at: ContinuousClock.Instant
+}
+
+/// One timeline of one account.
+private struct TimelineKey: Sendable, Hashable {
+    /// The account.
+    let account: AccountKey
+    /// The room.
+    let room: RoomId
+    /// Main or a thread.
+    let thread: ThreadSelection
+
+    /// The timeline of `target`.
+    init(_ target: ReceiptTarget) {
+        account = target.account
+        room = target.event.room
+        thread = target.thread
+    }
+}
+
+/// Whether a target may be receipted now.
+private enum Admission: Sendable, Equatable {
+    /// Yes.
+    case admitted
+    /// Already the timeline's last receipt.
+    case alreadyReceipted
+    /// Displayed before the timeline's last receipt: never backwards.
+    case behindLastReceipt
+    /// Within a second of the timeline's last receipt: at this instant.
+    case deferred(until: ContinuousClock.Instant)
+}
