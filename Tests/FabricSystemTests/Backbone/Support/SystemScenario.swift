@@ -112,7 +112,12 @@ final class SystemScenario: Sendable {
 
     /// Joins `room` as `account`'s user directly at the server.
     func join(_ room: RoomId, as account: SystemAccount) async throws {
-        _ = try await instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: account.user)
+        try await join(room, user: account.user)
+    }
+
+    /// Joins `room` as `user` directly at the server.
+    func join(_ room: RoomId, user: TestAccount) async throws {
+        _ = try await instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: user)
             .requiring(status: 200..<300, path: "join")
     }
 

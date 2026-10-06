@@ -16,6 +16,8 @@ internal import FabricSync
 /// | `outgoing` | `{"items": [{"transaction", "phase"}]}`: the room's send queue in lane order |
 /// | `imported` | `{"count"}`: the import tombstones |
 /// | `megolmSessions` | `{"sessions": [{"session", "firstIndex"}]}`: every inbound Megolm session EI stored |
+/// | `room` | `{"members", "joined", "coverage", "health"}`: the room's member rows, joined members, `member|state` coverage codes and `room_health` state (`null` when healthy) |
+/// | `bootstrapPlan` | `{"states": [code]}`: the bootstrap plan's rows by priority |
 enum HostProbes {
     /// The answer of probe `name` with `arguments`, read in `snapshot`.
     static func answer(_ probe: HostProbe, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
@@ -27,6 +29,8 @@ enum HostProbes {
         case .outgoing(let room): try outgoing(of: room, snapshot)
         case .imported: ["count": .number(JSONNumber(try snapshot.query(ImportedProbe.count, NoBindings()).first ?? 0))]
         case .megolmSessions: try megolmSessions(snapshot)
+        case .room(let room): try roomState(of: room, snapshot)
+        case .bootstrapPlan: ["states": .array(try snapshot.query(PlanProbe.all, NoBindings()).map { .number(JSONNumber($0)) })]
         }
     }
 
@@ -80,6 +84,15 @@ enum HostProbes {
         ]
     }
 
+    /// A room's members, coverage and health.
+    private static func roomState(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        let members = try snapshot.query(RoomCountProbe.members, room.rawValue).first ?? 0
+        let joined = try snapshot.query(RoomCountProbe.joined, room.rawValue).first ?? 0
+        let coverage: JSONValue = try snapshot.query(RoomTextProbe.coverage, room.rawValue).first.map { .string($0) } ?? .null
+        let health: JSONValue = try snapshot.query(RoomCountProbe.health, room.rawValue).first.map { .number(JSONNumber($0)) } ?? .null
+        return ["members": .number(JSONNumber(members)), "joined": .number(JSONNumber(joined)), "coverage": coverage, "health": health]
+    }
+
     /// Every inbound Megolm session.
     private static func megolmSessions(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         let rows = try snapshot.query(InboundSessionProbe.all, NoBindings())
@@ -109,6 +122,10 @@ enum HostProbe: Sendable {
     case imported
     /// The inbound Megolm sessions.
     case megolmSessions
+    /// A room's members, coverage and health.
+    case room(RoomId)
+    /// The bootstrap plan.
+    case bootstrapPlan
 
     /// The probe of a `probe` line's arguments: `{"probe": name, "room": id}`.
     init(arguments: JSONView) throws(ControlFailure) {
@@ -126,6 +143,8 @@ enum HostProbe: Sendable {
         case "outgoing": self = .outgoing(try Self.room(arguments))
         case "imported": self = .imported
         case "megolmSessions": self = .megolmSessions
+        case "room": self = .room(try Self.room(arguments))
+        case "bootstrapPlan": self = .bootstrapPlan
         default: throw .badRequest("unknown probe \(name)")
         }
     }
@@ -325,4 +344,65 @@ private enum InboundSessionProbe: StoreQuery {
     var sql: StaticString { "SELECT session_id, first_index FROM inbound_megolm ORDER BY session_nid" }
     /// `e2ee`.
     var module: SchemaModuleID { SchemaModuleID("e2ee") }
+}
+
+/// Counts and codes of one room.
+private enum RoomCountProbe: StoreQuery {
+    /// Every `room_member` row.
+    case members
+    /// The rows with membership `join`.
+    case joined
+    /// The `room_health` state.
+    case health
+
+    /// The room ID.
+    typealias Bindings = String
+    /// A count or a code.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .members: "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+        case .joined:
+            "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1 AND m.membership = 1"
+        case .health: "SELECT h.state FROM room_health AS h JOIN room_ref AS r ON r.room_nid = h.room_nid WHERE r.room_id = ?1"
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// A room's coverage codes.
+private enum RoomTextProbe: StoreQuery {
+    /// `member|state`.
+    case coverage
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The codes.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The bootstrap plan.
+private enum PlanProbe: StoreQuery {
+    /// Every row.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One state code.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT state FROM bootstrap_plan ORDER BY priority" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
