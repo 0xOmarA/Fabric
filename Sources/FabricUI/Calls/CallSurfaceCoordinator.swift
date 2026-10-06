@@ -1,0 +1,248 @@
+package import FabricCore
+internal import AppKit
+internal import FabricPresentation
+package import FabricVoIP
+
+/// What the coordinator builds its surfaces from.
+package struct CallSurfaceDependencies {
+    /// What a press asks for.
+    package let actions: any CallActions
+    /// The engine's pictures.
+    package let surfaces: any CallVideoSurfaces
+    /// The device menu.
+    package let deviceMenu: CallDeviceMenu
+    /// Where menus open.
+    package let menus: any MenuPresenting
+    /// The names of the other side.
+    package let labels: any CallLabels
+    /// Whether the app is frontmost.
+    package let activity: any AppActivitySource
+    /// Whether the surfaces are shown on screen.
+    package let display: SurfaceDisplay
+
+    /// Dependencies from their parts.
+    package init(
+        actions: any CallActions, surfaces: any CallVideoSurfaces, deviceMenu: CallDeviceMenu, menus: any MenuPresenting,
+        labels: any CallLabels, activity: any AppActivitySource, display: SurfaceDisplay = .onScreen
+    ) {
+        self.actions = actions
+        self.surfaces = surfaces
+        self.deviceMenu = deviceMenu
+        self.menus = menus
+        self.labels = labels
+        self.activity = activity
+        self.display = display
+    }
+}
+
+/// Whether the call surfaces are put on screen: always in the app, never in the tests that build them to read
+/// their controls.
+nonisolated package enum SurfaceDisplay: Sendable, Equatable {
+    /// Windows and panels are ordered to the front.
+    case onScreen
+    /// Windows and panels are built and kept off screen.
+    case held
+}
+
+/// Shows and updates the call window and the ring mirror from the registry's session snapshots (ES 1.6.7).
+///
+/// The coordinator keeps the latest `CallFacts` of every room, asks `CallSurfacePlan` which surfaces belong on
+/// screen, and applies that plan: it creates a call window for a call that holds the device's attention, updates
+/// open windows in place, mirrors a ring in a panel or as a call waiting entry, and takes surfaces away when the
+/// plan no longer has them. Windows and panels never own a session; the coordinator's own tasks end with it, and
+/// nothing it holds can keep a call alive (V4).
+///
+/// ```swift
+/// let coordinator = CallSurfaceCoordinator(dependencies)
+/// coordinator.follow(registry)
+/// ```
+package final class CallSurfaceCoordinator {
+    /// What the surfaces are built from.
+    private let dependencies: CallSurfaceDependencies
+    /// The latest facts of each room's session.
+    private var facts: [RoomId: CallFacts] = [:]
+    /// The rooms of ended calls whose window the user has not closed.
+    private var retained: Set<RoomId> = []
+    /// The rooms whose call window the user closed while the call goes on.
+    private var closed: Set<RoomId> = []
+    /// Whether the app is frontmost.
+    private var app: AppActivity
+    /// The open call windows.
+    private var windows: [RoomId: CallWindowController] = [:]
+    /// The rooms whose window the coordinator is closing itself.
+    private var closing: Set<RoomId> = []
+    /// The open ring panels.
+    private var rings: [RoomId: RingMirrorPanel] = [:]
+    /// The subscription to activity changes.
+    private var observation: ActivityObservation?
+    /// The registry follower and the other tasks of the coordinator.
+    private let tasks = ModelTasks()
+
+    /// A coordinator that reads the app's activity from `dependencies`.
+    package init(_ dependencies: CallSurfaceDependencies) {
+        self.dependencies = dependencies
+        app = dependencies.activity.current
+        observation = dependencies.activity.observe { [weak self] activity in
+            self?.activityChanged(activity)
+        }
+    }
+
+    /// The rooms that have a call window now, in room order.
+    package var windowRooms: [RoomId] {
+        windows.keys.sorted { $0.rawValue < $1.rawValue }
+    }
+
+    /// The rooms whose ring is mirrored in a panel now, in room order.
+    package var ringRooms: [RoomId] {
+        rings.keys.sorted { $0.rawValue < $1.rawValue }
+    }
+
+    /// The call window of `room`.
+    package func window(for room: RoomId) -> CallWindowController? {
+        windows[room]
+    }
+
+    /// The ring panel of `room`.
+    package func ringPanel(for room: RoomId) -> RingMirrorPanel? {
+        rings[room]
+    }
+
+    /// Follows `registry` for the coordinator's lifetime: the sessions that exist now, then every change.
+    package func follow(_ registry: CallSessionRegistry) {
+        tasks.spawn { [weak self] in
+            let updates = await registry.updates()
+            for snapshot in await registry.sessions() {
+                self?.apply(snapshot)
+            }
+            for await snapshot in updates {
+                self?.apply(snapshot)
+            }
+        }
+    }
+
+    /// Takes one session change.
+    package func apply(_ snapshot: CallSessionSnapshot) {
+        apply(CallFacts(snapshot, after: facts[snapshot.call.room]))
+    }
+
+    /// Takes the facts of a session change: remembers them and applies the surfaces the plan wants.
+    package func apply(_ next: CallFacts) {
+        let room = next.room
+        switch next.stage {
+        case .ended:
+            if windows[room] != nil {
+                retained.insert(room)
+                facts[room] = next
+            } else {
+                facts[room] = nil
+                retained.remove(room)
+            }
+        case .preparing, .calling, .incoming, .answering, .connecting, .connected, .reconnecting:
+            retained.remove(room)
+            facts[room] = next
+        }
+        reconcile()
+    }
+
+    /// Opens the call window of `room` again after the user closed it (the "Call Window" menu item, a
+    /// notification's open action).
+    package func reopen(_ room: RoomId) {
+        closed.remove(room)
+        reconcile()
+    }
+
+    /// The app became active or inactive: a ring is mirrored only while it is active.
+    private func activityChanged(_ activity: AppActivity) {
+        app = activity
+        reconcile()
+    }
+
+    /// Makes the surfaces on screen match the plan.
+    private func reconcile() {
+        let plan = CallSurfacePlan(sessions: Array(facts.values), retained: retained, hidden: closed, app: app)
+        let wanted = plan.windows
+        for room in windows.keys where !wanted.contains(room) {
+            closeWindow(of: room)
+        }
+        let waiting = plan.waiting.compactMap { facts[$0] }.map { RingMirrorContent($0, setting: .whileInCall) }
+        for room in wanted {
+            guard let current = facts[room] else {
+                continue
+            }
+            show(CallWindowContent(current), waiting: waiting)
+        }
+        for room in rings.keys where !plan.rings.contains(room) {
+            rings[room]?.dismiss()
+            rings[room] = nil
+        }
+        for room in plan.rings {
+            guard rings[room] == nil, let ringing = facts[room] else {
+                continue
+            }
+            ring(RingMirrorContent(ringing, setting: .alone))
+        }
+    }
+
+    /// Opens the window of a call or updates it in place.
+    private func show(_ content: CallWindowContent, waiting: [RingMirrorContent]) {
+        let room = content.facts.room
+        if let open = windows[room] {
+            open.callViewController.apply(content, waiting: waiting)
+            open.window?.title = open.callViewController.nameText
+            return
+        }
+        let controller = CallViewController(
+            content: content, actions: dependencies.actions, surfaces: dependencies.surfaces,
+            deviceMenu: dependencies.deviceMenu, menus: dependencies.menus, labels: dependencies.labels)
+        let window = CallWindowController(room: room, callViewController: controller) { [weak self] closedRoom in
+            self?.windowClosed(closedRoom)
+        }
+        windows[room] = window
+        controller.apply(content, waiting: waiting)
+        window.window?.title = controller.nameText
+        window.present(dependencies.display)
+    }
+
+    /// Opens the ring panel of a call.
+    private func ring(_ content: RingMirrorContent) {
+        let room = content.facts.room
+        let name = dependencies.labels.name(of: content.facts.counterpart, in: room)
+        let actions = dependencies.actions
+        let tasks = tasks
+        let panel = RingMirrorPanel(content: content, name: name) { control in
+            switch control {
+            case .answer: tasks.spawn { await actions.answer(in: room) }
+            case .decline: tasks.spawn { await actions.decline(in: room) }
+            case .microphone, .camera, .screenShare, .devices, .hangUp: return
+            }
+        }
+        rings[room] = panel
+        panel.present(dependencies.display)
+    }
+
+    /// Takes a window away when the plan no longer has it; its close is not the user's.
+    private func closeWindow(of room: RoomId) {
+        guard let window = windows.removeValue(forKey: room) else {
+            return
+        }
+        closing.insert(room)
+        window.close()
+        closing.remove(room)
+    }
+
+    /// The user closed a call window: an ended call is forgotten, a call in progress keeps going without a
+    /// window until `reopen`.
+    private func windowClosed(_ room: RoomId) {
+        guard !closing.contains(room) else {
+            return
+        }
+        windows[room] = nil
+        if retained.contains(room) {
+            retained.remove(room)
+            facts[room] = nil
+        } else {
+            closed.insert(room)
+        }
+        reconcile()
+    }
+}
