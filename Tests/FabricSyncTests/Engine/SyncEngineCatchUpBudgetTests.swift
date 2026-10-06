@@ -12,9 +12,9 @@ import Testing
 /// scripted server, a skeleton of 1,505 rooms, a catch-up of 1,500 rooms of 20 events each plus the join of a
 /// 40,000-member encrypted room, and a bootstrap of five 5,000-member encrypted rooms. Every transaction stays under
 /// the 200 ms segment target (a release budget: this suite runs with `scripts/test.sh bench`, alone), and a store whose
-/// catch-up was interrupted after unit 7 (the response dropped and requested again from the same `since`) ends equal
-/// to a store that applied it uninterrupted. The bodies are synthetic: a weaker oracle for server behaviour, exact for
-/// Fabric's bounds.
+/// catch-up was killed after unit 7 (the engine stopped at that unit boundary as a terminating process does, and a new
+/// engine requested the response again from the same `since`) ends equal to a store that applied it uninterrupted. The
+/// bodies are synthetic: a weaker oracle for server behaviour, exact for Fabric's bounds.
 @Suite(.scratchDirectory)
 struct SyncEngineCatchUpBudgetTests {
     /// Every unit of the skeleton, the catch-up and the bootstrap commits in under 200 ms, and the interrupted store
@@ -93,24 +93,18 @@ struct CatchUpScript {
         return token.rawValue
     }
 
-    /// Applies the catch-up with `sync.afterSegment(unit)` armed to fail once; returns whether it fired.
+    /// Applies the catch-up and kills it after unit `unit` committed: the observer requests `terminating` from inside
+    /// the engine's report of that unit, so the engine stops at the next unit boundary as a killed process would
+    /// (crash points act only in debug builds, and this suite runs in release). A new engine then resumes from the
+    /// stored position. Returns whether the kill landed inside the response, with the stored position still `s1`.
     static func interruptedCatchUp(_ local: LocalEngine, unit: Int) async throws -> Bool {
-        let observer = FailureWatch()
         let stop = SyncStopSwitch()
-        let engine = SyncEngine(parts: local.parts(observer: observer), stop: stop)
-        CrashPoints.arm(CrashPointRule(name: "sync.afterSegment", index: .exactly(unit), action: .fail))
-        let task = Task { () async throws -> SyncStopReason in try await engine.run() }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(600))
-        while !observer.failed, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        CrashPoints.disarm(name: "sync.afterSegment")
-        while try await local.read({ snapshot throws(StoreFailure) in try position(snapshot) }) != "s2", ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        stop.request(.terminating)
-        _ = try await task.value
-        return observer.failed
+        let killer = KillAfterUnit(unit: unit, stop: stop)
+        let engine = SyncEngine(parts: local.parts(observer: killer), stop: stop)
+        _ = try await engine.run()
+        let stopped = try await local.read { snapshot throws(StoreFailure) in try position(snapshot) }
+        try await local.sync { snapshot throws(StoreFailure) in try position(snapshot) == "s2" }
+        return killer.fired && stopped == "s1"
     }
 }
 
@@ -261,23 +255,32 @@ final class TransactionTimes: SyncObserver {
     }
 }
 
-/// Whether the engine backed off after an injected failure.
-final class FailureWatch: SyncObserver {
-    /// Whether a local-fault backoff was reported.
+/// Kills a catch-up after one unit: requests `terminating` when the unit's commit is reported.
+final class KillAfterUnit: SyncObserver {
+    /// The unit after which the engine stops.
+    private let unit: Int
+    /// The engine's stop.
+    private let stop: SyncStopSwitch
+    /// Whether the unit was reported.
     private let seen = Mutex(false)
 
-    /// An unset watch.
-    init() {}
-
-    /// Notes a local-fault backoff.
-    func activity(_ activity: SyncActivity) {
-        if activity == .backingOff(.failure(.localFault)) {
-            seen.withLock { $0 = true }
-        }
+    /// A killer of the response being applied after `unit`.
+    init(unit: Int, stop: SyncStopSwitch) {
+        self.unit = unit
+        self.stop = stop
     }
 
     /// Ignored.
-    func progressed(_ progress: SyncProgress) {}
+    func activity(_ activity: SyncActivity) {}
+
+    /// Requests the stop when `unit` of a response with more units than that committed.
+    func progressed(_ progress: SyncProgress) {
+        guard case .segmentCommitted(let index, _) = progress, index == unit else {
+            return
+        }
+        seen.withLock { $0 = true }
+        stop.request(.terminating)
+    }
 
     /// Ignored.
     func health(_ health: SyncHealth) {}
@@ -285,8 +288,8 @@ final class FailureWatch: SyncObserver {
     /// Ignored.
     func freshness(_ freshness: StreamFreshness) {}
 
-    /// Whether it fired.
-    var failed: Bool {
+    /// Whether the kill was requested.
+    var fired: Bool {
         seen.withLock { $0 }
     }
 }
