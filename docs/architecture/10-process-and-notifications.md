@@ -1011,7 +1011,9 @@ CREATE TABLE notify_prefs (
 
 CREATE TABLE notify_horizon (            -- one row per room the ledger has seen (1.7.3)
   room_nid     INTEGER PRIMARY KEY,
-  horizon_key  BLOB    NOT NULL,         -- DC OrderKey in the room's main sequence; events placed after it are eligible
+  horizon_key  BLOB    NOT NULL,         -- DC OrderKey in the room's main sequence, compared inclusively: events whose key is >= it are eligible
+                                         --   ("after X" stores X's key plus one 0x00 byte, "just below E" stores E's key; empty = room start; CR-W7-6)
+  membership_epoch INTEGER NOT NULL,     -- room_meta.membership_epoch when the horizon was set; an own transition into joined is an epoch change
   cause        INTEGER NOT NULL,         -- HorizonCause: 1 initialLogin, 2 firstSeenAfterContinuityLoss, 3 joined, 4 eviction
   set_commit   INTEGER NOT NULL
 ) STRICT;
@@ -1025,7 +1027,7 @@ CREATE TABLE notify_candidate (
                                        --   placement, is unused: repair never places events, DC 6.9)
   thread_kind      INTEGER NOT NULL,   -- 1 main, 2 thread
   thread_root_nid  INTEGER,
-  stream_order     INTEGER NOT NULL,   -- DC room-local order key at placement
+  stream_order     BLOB    NOT NULL,   -- DC main-sequence item key at placement, compared bytewise (DC 7.1)
   arrival_commit   INTEGER NOT NULL,
   arrival          INTEGER NOT NULL,   -- ArrivalClass: 1 live, 2 catchUp (1.3.4)
   episode          INTEGER,            -- notify_episode the catch-up candidate belongs to (1.7.5)
@@ -1054,6 +1056,10 @@ CREATE INDEX notify_candidate_episode
   ON notify_candidate (episode, room_nid, state)
   WHERE episode IS NOT NULL;
 
+-- Four more indexes (CR-W7-6): notify_candidate_terminal (arrival_commit WHERE state IN (7, 8)),
+-- notify_presented_terminal (decision_seq WHERE state IN (3, 4, 5)), notify_gap_work_episode (episode WHERE episode
+-- IS NOT NULL) and notify_ring_open (state WHERE state IN (1, 2)).
+
 CREATE TABLE notify_alert (              -- notifications that are not room events (1.7.3)
   alert_key   BLOB    PRIMARY KEY,       -- AlertKey encoding: verification flow ID, intent ID, or room nid
   kind        INTEGER NOT NULL,          -- AlertKind: 1 verificationRequest, 2 responseNotSent, 3 quarantinedActivity
@@ -1077,7 +1083,7 @@ CREATE TABLE notify_summary (            -- one row per room that has had a summ
 ) STRICT;
 
 CREATE TABLE notify_episode (            -- one catch-up episode (1.7.5)
-  episode_id       INTEGER PRIMARY KEY,
+  episode_id       INTEGER PRIMARY KEY AUTOINCREMENT,  -- never reused, so a fresh episode never counts an ended one's grants (R3-NOTIFICATIONS-07)
   since_digest     BLOB    NOT NULL UNIQUE,  -- the request's SyncPositionDigest (backbone 2.3): its since, or for a
                                              --   skeleton the continuity epoch it starts, so a re-request from the
                                              --   same position continues the episode and a later continuity
@@ -1093,6 +1099,7 @@ CREATE TABLE notify_gap_work (           -- one row per gap after the horizon th
                                          --   primary key is the unique index that backs GapFillWorkSource.assignment(for:)
   room_nid         INTEGER NOT NULL,
   gap_id           INTEGER NOT NULL,     -- DC gap row as it stands now; rewritten when DC coalesces gaps
+  gap_key          BLOB    NOT NULL,     -- the gap's main-sequence key; the surviving gap after coalescing is the gap item directly before it
   priority         INTEGER NOT NULL,     -- DC's GapPriority codes (declared in FabricSync, DC 7.4): 1 twoMemberRoom,
                                          --   2 highlightInBatch, 3 other, 4 deep
   origin_commit    INTEGER NOT NULL,
@@ -1214,6 +1221,9 @@ package enum SuppressionReason: Int, Sendable, Equatable {
     /// An in-room verification request addressed to the user: its `verificationRequest` alert is
     /// the one notification for it (1.7.3).
     case representedByAlert = 10
+    /// The push decision is silent. The candidate still gets a row so that every event placed in main after
+    /// the horizon has exactly one (1.7.11); CR-W7-6.
+    case silentByRules = 11
 }
 
 /// Why a shown candidate was withdrawn.
@@ -1299,7 +1309,7 @@ Other sources:
 | 8 Present | `live`: one individual notification each, in this transaction, whatever segment it is in. `catchUp`: in a sync segment that does not advance the sync position, a durable `pendingCatchUp` row; in the position-advancing segment (`BatchSegment.final`, which `LedgerReadModel` reports as advancing the position, 5.1), `CatchUpPolicy` over every `pendingCatchUp` candidate of the account, including rows left by an earlier owner's interrupted response from the same `since`, plus this segment's; in a gap-fill page or any other fetched placement, `CatchUpPolicy`'s page rules (1.7.5). Undecryptable `live`: grace (1.7.6); undecryptable `catchUp`: the envelope decision takes part in the policy as a placeholder or summary entry (1.7.6). `DeviceDelivery.off`: `suppressed(.deviceDeliveryOff)`. Alerts: present, withdraw or new generation. | |
 | 9 Sound | Rings always carry the ring sound and never consume another budget. Among this transaction's live presents at most one sounds (the highest of highlight with sound, other sound), whatever the episode's sound state, so a live present in a later segment is never silenced by catch-up presents of an earlier one; if the transaction belongs to an episode's response, a sounding live present marks the episode's sound used. Catch-up presents sound only through the episode's one sound (1.7.5). Updates, summaries, placeholders that replace nothing and alerts other than verification requests are silent. | N12, N13; a ring in a later segment rings at once (round 2: R2-INTEGRITY-07). |
 | 10 Emit | Upsert `notify_presented` rows: ring lane first (rings, ring withdrawals, missed calls); then the message lane: withdrawals, updates, presents in ascending stream order, each with the next `decision_seq`. Mark `notificationLedger` dirty, which wakes the owner's reconciler through the in-process change feed. | Rings never wait behind messages (C106). |
-| 11 Gaps | For each gap placed after the horizon in this transaction (any cause: limited sync, join behind a gap, continuity loss, a quarantined delta's gap (DC 6.9)) in a room whose `notifiability` is `.possible` (1.6.2): insert `notify_gap_work` with the transaction's episode, if any, and create DC's `sync.notificationGapFill` intent in the same transaction (1.7.7). In a gap-fill page: apply the continuation rule of 1.7.7 to its row. For each gap DC deleted by coalescing in this transaction (`LedgerReadModel` reports (surviving ID, deleted ID); the survivor is always a gap that already existed and keeps its ID, DC 7.3): re-point the deleted gap's row to the survivor, keeping its own `intent_id`, or apply the both-rows rule when the survivor has a row too (1.7.7 rule 5). | Same transaction, so durable; muted rooms are skipped (attack R1-P4). |
+| 11 Gaps | For each gap placed after the horizon in this transaction (any cause: limited sync, join behind a gap, continuity loss, a quarantined delta's gap (DC 6.9)) in a room whose `notifiability` is `.possible` (1.6.2): insert `notify_gap_work` with the transaction's episode, if any, and a `notify.work` job mark in the same transaction; `NotifyWorkJob` then creates DC's `sync.notificationGapFill` intent (with the row's `intent_id`) or `sync.refreshRoomState` in its own transaction, because creating an intent marks `outgoing`, an input of earlier stages that a projection may not mark (`StoreFailure.projectionOrder`; CR-W7-6, 1.7.7). In a gap-fill page: apply the continuation rule of 1.7.7 to its row. For each gap DC deleted by coalescing in this transaction (`LedgerReadModel` reports (surviving ID, deleted ID); the survivor is always a gap that already existed and keeps its ID, DC 7.3): re-point the deleted gap's row to the survivor, keeping its own `intent_id`, or apply the both-rows rule when the survivor has a row too (1.7.7 rule 5). | Same transaction, so durable; muted rooms are skipped (attack R1-P4). |
 
 Cost: O(new placements plus open candidates of dirty rooms), all lookups
 indexed; the position-advancing segment's ranking is O(pending catch-up
@@ -1427,11 +1437,12 @@ nothing did; either way they must be evaluated before the room's notification
 state is final (N13, U6).
 
 1. In the transaction that places such a gap (step 11 of 1.7.4), the ledger
-   inserts `notify_gap_work` and creates DC's intent `sync.notificationGapFill`
+   inserts `notify_gap_work` and a `notify.work` job mark; `NotifyWorkJob` creates
+   DC's intent `sync.notificationGapFill` at the next drain (CR-W7-6)
    (DC 7.4: `mustSucceed`, lane `.independent`, executed by whichever process
    owns the account, the agent included, ordered by `priority`, at most 2 in
    flight per account). Both commit with the gap, so a crash, handover or yield
-   cannot lose the work (critic gap of v1), and the agent executes it (attack
+   cannot lose the work (the row and the mark commit with the gap; critic gap of v1), and the agent executes it (attack
    R1-B1). The intent's payload holds only the room: before each page it asks
    `GapFillWorkSource.assignment(for: intentID)` (DC 7.4, implemented by
    FabricNotify over `notify_gap_work` by its `intent_id`), which answers the
@@ -2033,6 +2044,8 @@ package enum NoRingReason: Sendable, Equatable {
     case expired
     /// Server age unknown and the arrival is not live.
     case unknownAgeOutsideLive
+    /// A catch-up invite with a known age never rings; the ledger shows "Call from" or a missed call (CR-W7-6).
+    case catchUpArrival
 }
 
 /// How a ring ended (persisted in notify_ring.outcome).
