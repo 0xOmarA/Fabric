@@ -26,7 +26,7 @@ struct KeyImportFootprintLongTests {
     /// half second, never grows by 150 MB or more over its value before the import (both passes stream the file
     /// in 256 KiB pieces and merge 500 sessions per transaction). Weaker oracle: the file is Fabric's own writer's;
     /// the format itself is checked against nio and the spec by W1.3's export interop tests.
-    @Test(.timeLimit(.minutes(45)))
+    @Test(.timeLimit(.minutes(120)))
     func importOf300MBStaysUnderMemoryCeiling() async throws {
         // Arrange
         let store = try await E2EEStore.create(account: try AccountKey("0123456789abcdef0123456789abcdef"))

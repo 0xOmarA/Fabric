@@ -69,11 +69,21 @@ package final class KeyFileReader: Sendable {
     }
 
     /// The next piece, or an empty array at the end of the file.
+    ///
+    /// `FileHandle` hands each piece over as an autoreleased object; the read runs in its own autorelease pool,
+    /// so a pass that reads a whole file inside one job never keeps the pieces it already read (a 300 MB
+    /// import otherwise holds the whole file until the job ends).
     package func next() throws(KeyFileError) -> [UInt8] {
-        do {
-            return Array(try handle.read(upToCount: Self.pieceSize) ?? Data())
-        } catch {
-            throw .readFailed
+        let piece: KeyFilePiece = autoreleasepool {
+            do {
+                return .bytes(Array(try handle.read(upToCount: Self.pieceSize) ?? Data()))
+            } catch {
+                return .failed
+            }
+        }
+        switch piece {
+        case .bytes(let bytes): return bytes
+        case .failed: throw .readFailed
         }
     }
 
@@ -90,6 +100,14 @@ package final class KeyFileReader: Sendable {
     package func close() {
         try? handle.close()
     }
+}
+
+/// What one read of a piece produced.
+private enum KeyFilePiece {
+    /// The bytes read; empty at the end of the file.
+    case bytes([UInt8])
+    /// The read failed.
+    case failed
 }
 
 /// Why the chosen file could not be used.
