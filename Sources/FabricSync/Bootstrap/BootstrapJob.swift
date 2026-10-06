@@ -138,16 +138,23 @@ package actor BootstrapJob {
 
     /// Applies a chunk's response unit by unit.
     private func apply(_ received: Received<RawResponseBody>, planned: PlannedChunk, spill: BootstrapSpill, trace: TraceID) async -> ChunkResult {
+        let body: JSONBody
+        do {
+            body = try spill.body(for: received.value.body)
+        } catch {
+            await returnToPending(planned)
+            return .failed(.classified(.protocolViolation))
+        }
         var cursor: SegmentCursor
         do {
-            let reader = try JSONStreamReader(body: try spill.body(for: received.value.body), layout: SegmentBudget.standard.streamLayout)
+            let reader = try JSONStreamReader(body: body, layout: SegmentBudget.standard.streamLayout)
             let frame = ResponseFrame(
                 continuity: .initial(previous: nil), scope: .complete(SyncFilter.snapshot(planned.chunk.rooms).completeSelection),
                 timelineLimit: try SyncFilter.snapshot(planned.chunk.rooms).timelineLimit(), account: parts.user, ordering: .received,
                 budget: .standard)
             cursor = try SegmentCursor(reader: reader, frame: frame, head: .discard)
         } catch {
-            await returnToPending(planned)
+            await returnFailed(planned)
             return .failed(.classified(.protocolViolation))
         }
         let delivery = ApplyDelivery.bootstrap(BootstrapResponse(issuedAt: planned.issuedAt, epoch: planned.epoch, trace: trace))
@@ -193,9 +200,21 @@ package actor BootstrapJob {
         return .applied(planned.chunk.rooms.count)
     }
 
-    /// Returns a failed or interrupted chunk's rows to pending (best effort: the next job start does it anyway).
+    /// Returns an interrupted chunk's rows to pending, or a failed one's whose cause lies outside its response (the
+    /// network, storage, a vanished spill file), spending no attempt (best effort: the next job start does it anyway).
     private func returnToPending(_ planned: PlannedChunk) async {
         _ = try? await write(JobName("bootstrap"), TraceID.random()) { txn throws(StoreFailure) in try BootstrapPlanStore.resetInFlight(in: &txn) }
+    }
+
+    /// Returns the rows of a chunk whose response could not be read to pending, each spending an attempt, so a
+    /// response that never parses leaves its rooms to the stream and repair after `BootstrapPlanStore.attemptLimit`
+    /// tries instead of holding the job in a loop (best effort: an uncounted reset at the next job start is safe).
+    private func returnFailed(_ planned: PlannedChunk) async {
+        _ = try? await write(JobName("bootstrap"), TraceID.random()) { txn throws(StoreFailure) in
+            for room in planned.chunk.rooms {
+                try BootstrapPlanStore.markFailed(room, in: &txn)
+            }
+        }
     }
 
     /// Waits out the maintenance backoff after a failed chunk, or until a stop.

@@ -15,7 +15,9 @@ package import FabricStore
 /// ```
 package enum BootstrapPlanStore {
     /// Rooms whose chunk failed this many times are left to the stream and repair: a room that cannot be applied
-    /// must never hold the job in a loop.
+    /// must never hold the job in a loop. Only failures count (`markFailed`): a kill, a cancellation, a stop or an
+    /// acquisition while a chunk is in flight is a re-run from `pending` (DC 6.5), so it spends no attempt, or a
+    /// bootstrap interrupted more often than this limit would leave its rooms at `summaryTypes` coverage (C82).
     package static let attemptLimit: Int64 = 3
 
     /// Plans `room` at `priority` (lower first): a new row is pending; an existing row returns to pending (a
@@ -35,7 +37,8 @@ package enum BootstrapPlanStore {
         try txn.execute(RoomBootstrapWrite.set, Parameters(RoomBootstrap.done, nid), effect: .bookkeeping)
     }
 
-    /// Returns `room` to pending after its chunk failed, counting the attempt.
+    /// Returns `room` to pending after its chunk failed for a reason of its own (its section could not be
+    /// applied, or the chunk's response could not be read), counting the attempt.
     package static func markFailed(_ room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .interned(let nid) = try txn.lookup(room) else {
             return
@@ -43,7 +46,8 @@ package enum BootstrapPlanStore {
         try txn.execute(PlanStateWrite.failed, nid, effect: .bookkeeping)
     }
 
-    /// Marks the rooms of a chunk in flight, counting the attempt.
+    /// Marks the rooms of a chunk in flight. It counts no attempt: an interrupted chunk returns to pending through
+    /// `resetInFlight` uncounted, and a failed one counts through `markFailed`.
     package static func markInFlight(_ rooms: [RoomId], in txn: inout WriteTransaction) throws(StoreFailure) {
         for room in rooms {
             guard case .interned(let nid) = try txn.lookup(room) else {
@@ -137,7 +141,7 @@ private enum PlanStateWrite: StoreStatement {
         switch self {
         case .done: "UPDATE bootstrap_plan SET state = 3 WHERE room_nid = ?1"
         case .failed: "UPDATE bootstrap_plan SET state = 1, attempts = attempts + 1 WHERE room_nid = ?1"
-        case .inFlight: "UPDATE bootstrap_plan SET state = 2, attempts = attempts + 1 WHERE room_nid = ?1"
+        case .inFlight: "UPDATE bootstrap_plan SET state = 2 WHERE room_nid = ?1"
         }
     }
     /// `sync`.
