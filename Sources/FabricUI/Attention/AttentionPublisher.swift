@@ -1,0 +1,178 @@
+package import FabricCore
+package import FabricPresentation
+package import FabricRuntime
+
+/// The app's attention publisher (ES 1.8.12, backbone 2.3, PN 1.11.3): it keeps the raw `AttentionFacts` of the
+/// main window and hands them to the process's sinks (the runtime's `AttentionSource` and the receipt gate's driver)
+/// at most once per frame, and only when they changed.
+///
+/// It publishes facts with instants, never conclusions: `lastInput` is the instant of the last input event in
+/// Fabric's windows, read from the injected clock, and each visible row carries the instant it became at least half
+/// visible. Consumers judge recency against their own clock and refresh the input instant from the system-wide idle
+/// source, so a user who walks away stops being focused after 5 minutes and stops producing receipts after 120 s
+/// with no further event, frame or publication (attack R1-B2, C5).
+///
+/// A row that was in the viewport while the window was not attended or the session was inactive is reported as
+/// visible only from the instant attention returned, so a message scrolled past behind another window, or left on
+/// screen while the session was locked, never counts as seen without a full dwell in front of the user (C5).
+///
+/// ```swift
+/// let publisher = AttentionPublisher(scheduler: scheduler, clock: SystemInstantClock(), sink: AttentionFanOut([source, gate]))
+/// publisher.observe(systemEvents)
+/// publisher.windowChanged(tracker.current)
+/// publisher.timelineChanged(.showing(visible))
+/// ```
+package final class AttentionPublisher: FrameClient {
+    /// Where frames come from.
+    private let scheduler: any FrameScheduling
+    /// The continuous clock input instants are read from.
+    private let clock: any InstantClock
+    /// Where facts go.
+    private let sink: any AttentionSink
+    /// The session-event listener.
+    private let tasks = ModelTasks()
+    /// The window's state.
+    private var window = WindowAttention.notAttended
+    /// The login session and displays.
+    private var session = SessionAttentionState()
+    /// The last input in Fabric's windows.
+    private var lastInput = InputHistory.none
+    /// The visible timeline as the timeline controller reported it.
+    private var timeline = TimelineView.none
+    /// Since when the window has been attended with the session active.
+    private var attentive = Attentiveness.notAttentive
+    /// What was published last.
+    private var published = Publication.nothing
+    /// Whether a frame is asked for.
+    private var frameRequest = PublisherFrameRequest.idle
+    /// Publications handed to the sink (tests and diagnostics).
+    package private(set) var publications = 0
+
+    /// A publisher that publishes into `sink` at `scheduler`'s frames, reading input instants from `clock`. Nothing is
+    /// published until the first change.
+    package init(scheduler: any FrameScheduling, clock: any InstantClock, sink: any AttentionSink) {
+        self.scheduler = scheduler
+        self.clock = clock
+        self.sink = sink
+    }
+
+    /// The main window's state as last reported (the timeline announces new messages only while it is attended).
+    package var windowState: WindowAttention {
+        window
+    }
+
+    /// The facts as they stand now (what the next frame publishes when they differ from the last publication).
+    package var facts: AttentionFacts {
+        .app(AppAttention(window: window, session: session.attention, lastInput: lastInput, timeline: attendedTimeline))
+    }
+
+    /// The reported timeline with each row's instant moved to when attention last returned, if later.
+    private var attendedTimeline: TimelineView {
+        guard case .showing(let shown) = timeline, case .since(let returned) = attentive else {
+            return timeline
+        }
+        let rows = shown.rows.map { row in
+            VisibleRowFact(event: row.event, visibleSince: max(row.visibleSince, returned), authorship: row.authorship)
+        }
+        return .showing(VisibleTimeline(account: shown.account, room: shown.room, thread: shown.thread, liveEdge: shown.liveEdge, rows: rows))
+    }
+
+    /// Listens to `events` for session locks, user switches and display sleep for the publisher's lifetime.
+    package func observe(_ events: any SystemEvents) {
+        let stream = events.events()
+        tasks.spawn { [weak self] in
+            for await event in stream {
+                self?.apply(event)
+            }
+        }
+    }
+
+    /// Applies one operating-system event; only session and display events change the facts.
+    package func apply(_ event: SystemEvent) {
+        let before = session.attention
+        session.apply(event)
+        if session.attention != before {
+            attentionMayHaveReturned()
+            changed()
+        }
+    }
+
+    /// The main window's state changed (activation, key status, occlusion, miniaturisation).
+    package func windowChanged(_ attention: WindowAttention) {
+        guard attention != window else {
+            return
+        }
+        window = attention
+        attentionMayHaveReturned()
+        changed()
+    }
+
+    /// An input event reached one of Fabric's windows now.
+    package func recordInput() {
+        lastInput = .last(clock.now())
+        changed()
+    }
+
+    /// The visible timeline changed: another room, the live edge, or which rows are at least half visible.
+    package func timelineChanged(_ view: TimelineView) {
+        guard view != timeline else {
+            return
+        }
+        timeline = view
+        changed()
+    }
+
+    /// Publishes the facts when they differ from the last publication.
+    package func frame(_ tick: FrameTick) {
+        frameRequest = .idle
+        let current = facts
+        if case .facts(let last) = published, last == current {
+            return
+        }
+        published = .facts(current)
+        publications += 1
+        sink.publish(current)
+    }
+
+    /// Starts or ends the attentive period after a window or session change.
+    private func attentionMayHaveReturned() {
+        switch (window, session.attention, attentive) {
+        case (.keyAndVisible, .active, .notAttentive): attentive = .since(clock.now())
+        case (.keyAndVisible, .active, .since): return
+        case (.notAttended, _, _), (_, .inactive, _): attentive = .notAttentive
+        }
+    }
+
+    /// Asks for one frame unless one is asked for.
+    private func changed() {
+        guard case .idle = frameRequest else {
+            return
+        }
+        frameRequest = .pending
+        scheduler.requestFrame(for: self)
+    }
+}
+
+/// What a publisher handed its sink last.
+nonisolated private enum Publication {
+    /// Nothing yet.
+    case nothing
+    /// These facts.
+    case facts(AttentionFacts)
+}
+
+/// Whether the user can be attending to the window: it is key and visible and the session is active.
+nonisolated private enum Attentiveness {
+    /// The window is not attended or the session is inactive.
+    case notAttentive
+    /// Attended with the session active since this instant.
+    case since(ContinuousClock.Instant)
+}
+
+/// Whether the publisher asked for a frame that has not run.
+nonisolated private enum PublisherFrameRequest {
+    /// No frame is pending.
+    case idle
+    /// A frame was asked for.
+    case pending
+}

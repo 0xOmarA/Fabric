@@ -1,0 +1,109 @@
+package import AppKit
+internal import FabricAPI
+package import FabricMedia
+package import FabricPresentation
+internal import FabricProtocol
+
+/// The media repository as the timeline's interest source (ES 1.5.2, 1.8.5): one subscription per image row, decoded
+/// at the row's display size, released when the timeline lets go.
+///
+/// Plain images ask for the server thumbnail of the bucket that fits the reserved box; encrypted images ask for the
+/// original under the automatic-download limit (ES 1.5.6), so a large encrypted file waits for the user. The states
+/// are read in a task the source owns; releasing the token cancels it and releases the repository's subscription,
+/// which lets a running download linger for 2 s before it is cancelled.
+package final class RepositoryMediaInterest: MediaInterestSource {
+    /// The largest encrypted image fetched without the user asking.
+    package static let automaticEncryptedLimit: Int64 = 1_048_576
+
+    /// The repository.
+    private let repository: MediaRepository
+    /// The consumer subscriptions are counted for.
+    private let consumer = MediaConsumer()
+    /// The backing scale images are decoded for.
+    private let scale: CGFloat
+    /// The reading tasks.
+    private let tasks = ModelTasks()
+    /// The subscriptions per token.
+    private var subscriptions: [MediaInterestToken: SubscriptionSlot] = [:]
+    /// The number of the last token.
+    private var lastToken: UInt64 = 0
+
+    /// A source over `repository`, decoding for `scale` points per pixel.
+    package init(repository: MediaRepository, scale: CGFloat) {
+        self.repository = repository
+        self.scale = scale
+    }
+
+    /// Subscribes to `media`'s image and delivers each decoded still image.
+    package func subscribe(_ media: MediaItem, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+        lastToken &+= 1
+        let token = MediaInterestToken(value: lastToken)
+        guard let request = request(for: media) else {
+            return token
+        }
+        subscriptions[token] = .pending
+        let repository = repository
+        let consumer = consumer
+        tasks.spawn { [weak self] in
+            let subscription = await repository.subscribe(request, for: consumer)
+            guard let self, case .pending = self.subscriptions[token] else {
+                await repository.release(subscription)
+                return
+            }
+            self.subscriptions[token] = .active(subscription)
+            for await state in subscription.states {
+                if case .ready(.still(let decoded)) = state {
+                    deliver(decoded.image)
+                }
+                if case .ready(.animated(let animated)) = state {
+                    deliver(animated.first.image)
+                }
+            }
+        }
+        return token
+    }
+
+    /// Releases the subscription of `token`.
+    package func release(_ token: MediaInterestToken) {
+        guard let slot = subscriptions.removeValue(forKey: token), case .active(let subscription) = slot else {
+            return
+        }
+        let repository = repository
+        tasks.spawn {
+            await repository.release(subscription)
+        }
+    }
+
+    /// The request of an image row: the thumbnail bucket of its box for plain media, the original under the automatic
+    /// limit for encrypted media; nil when the event names no usable source.
+    private func request(for media: MediaItem) -> MediaRequest? {
+        let box = MediaReservation.box(for: media.media.info?.size ?? .absent)
+        guard let source = media.media.source, let target = try? TargetPixels(Int((CGFloat(max(box.width, box.height)) * scale).rounded())) else {
+            return nil
+        }
+        switch source {
+        case .plain(let uri):
+            let bucket = ThumbnailBucket.fitting(target, role: .content)
+            guard let key = try? MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(bucket, .still)) else {
+                return nil
+            }
+            return MediaRequest(key: key, role: .content, target: .image(target), priority: .visible, demand: .automatic)
+        case .encrypted(let file):
+            guard let reference = try? EncryptedFileRef(file), let key = try? MediaResourceKey(source: .encrypted(reference), variant: .original),
+                let limit = try? ByteCount(Self.automaticEncryptedLimit)
+            else {
+                return nil
+            }
+            let declared = media.media.info?.byteCount ?? .absent
+            return MediaRequest(key: key, role: .content, target: .image(target), priority: .visible, demand: .automaticUpTo(limit, declared: declared))
+        }
+    }
+}
+
+/// A subscription as the source holds it.
+nonisolated private enum SubscriptionSlot {
+    /// Asked for; the repository has not answered.
+    case pending
+    /// Active.
+    case active(MediaSubscription)
+}

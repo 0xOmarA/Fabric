@@ -1,0 +1,15 @@
+package import FabricPresentation
+package import FabricTextLayout
+
+/// Where the timeline sends what the user asks a row for (ES 1.8.5): reply, react, edit and the other row actions go
+/// to the composer, the reaction picker and sheets; links and pills open through navigation.
+///
+/// The timeline itself handles only loading a gap's history. The app's composition root implements this over the
+/// focus coordinator and the composer (W11.3); tests record the calls, which is how the audit checks that performing
+/// Reply through accessibility reaches the reply composer.
+package protocol TimelineActionHandling: AnyObject {
+    /// Performs `action` on `item` of `timeline`.
+    func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey)
+    /// Opens a link, pill or disclosure activated in `timeline`.
+    func open(_ target: RegionTarget, in timeline: TimelineKey)
+}

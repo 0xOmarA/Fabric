@@ -1,0 +1,499 @@
+package import AppKit
+internal import FabricCore
+package import FabricPresentation
+internal import FabricStrings
+internal import FabricSync
+package import FabricRuntime
+package import FabricTextLayout
+internal import Observation
+
+/// The timeline of one room or thread (ES 1.8.5): an `NSTableView` over a `TimelineModel`, updated at most once per
+/// frame with anchored updates, with heights measured off the main actor before rows are inserted.
+///
+/// At a frame the controller reads the model's rows; when they differ from what the table shows it first makes sure
+/// every text row has a cached height at the current width (measuring the missing ones off-main and coming back at a
+/// later frame), then applies the difference inside one `beginUpdates`/`endUpdates`: the first fully visible row keeps
+/// its offset, a view pinned to the live edge stays pinned, and a focused row whose view was replaced gets focus
+/// back on its new view with `focusedUIElementChanged` (C93, attack R1-P16). After each update and each scroll it
+/// reports the visible rows to the attention publisher, asks for history near the window's ends, prepares the lines
+/// of the rows about to be drawn and moves media interest with the viewport.
+///
+/// ```swift
+/// let timeline = TimelineViewController(environment: environment)
+/// timeline.show(TimelineModel(context: context, room: room, thread: .main))
+/// ```
+package final class TimelineViewController: NSViewController, FrameClient {
+    /// The fraction of a screen from the window's ends at which history is asked for.
+    package static let paginationDistance: CGFloat = 1.5
+    /// The distance from the bottom within which the view counts as pinned to the live edge.
+    package static let liveEdgeSlack: CGFloat = 2
+
+    /// The window-wide services.
+    let environment: TimelineEnvironment
+    /// The scroll view.
+    let scrollView = NSScrollView()
+    /// The table.
+    package let table = TimelineTableView()
+    /// The "new messages" pill.
+    let newMessagesPill = NSButton()
+    /// The tasks the controller owns: layout and preparation jobs, media states.
+    let tasks = ModelTasks()
+    /// The timeline shown.
+    package private(set) var model: TimelineModel?
+    /// The rows the table shows.
+    package internal(set) var displayed: [TimelineItem] = []
+    /// The height of each shown row.
+    var heights: [TimelineRowID: CGFloat] = [:]
+    /// The width heights were computed for.
+    var heightsWidth = MeasuredWidth.none
+    /// History state, freshness, names and locale of the rows shown.
+    var rowContext: TimelineRowContext
+    /// Whether a frame is asked for.
+    var frameRequest = ControllerFrameRequest.idle
+    /// The off-main measurement job.
+    var layoutJob = JobState.idle
+    /// The off-main preparation job.
+    var prepareJob = JobState.idle
+    /// Which row holds keyboard or accessibility focus.
+    var focus = TimelineFocus.none
+    /// The rows at least half visible, with their instants.
+    var visibility = TimelineVisibility()
+    /// The number of the update shown; history is asked for at most once per update.
+    var revision: UInt64 = 0
+    /// The update at which older history was last asked for.
+    var olderAsked = AskedAt.never
+    /// The update at which newer rows were last asked for.
+    var newerAsked = AskedAt.never
+    /// The custom rotors, retained for the table.
+    var rotorSet: TimelineRotors?
+    /// Counts for tests and diagnostics.
+    package internal(set) var statistics = TimelineViewStatistics()
+
+    /// A controller over the window's services.
+    package init(environment: TimelineEnvironment) {
+        self.environment = environment
+        rowContext = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: environment.textLayout.mentionNames, locale: environment.locale)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Builds the scroll view, the table and the pill.
+    package override func loadView() {
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = false
+        scrollView.documentView = table
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityLabel(L10n.timelineLabel())
+        let rotors = TimelineRotors(timeline: self)
+        rotorSet = rotors
+        table.setAccessibilityCustomRotors(rotors.rotors)
+        table.onTyping = { [weak self] event in
+            self?.environment.typing(event) ?? .notHandled
+        }
+        environment.media?.onImage = { [weak self] row, image in
+            self?.imageArrived(image, for: row)
+        }
+        newMessagesPill.title = L10n.timelineNewMessages()
+        newMessagesPill.bezelStyle = .push
+        newMessagesPill.target = self
+        newMessagesPill.action = #selector(jumpToLatest(_:))
+        newMessagesPill.isHidden = true
+        table.onKeyboardFocus = { [weak self] focus in
+            self?.keyboardFocusChanged(focus)
+        }
+        let container = TimelineContainerView()
+        container.onEndLiveResize = { [weak self] in
+            self?.requestFrame()
+        }
+        container.addSubview(scrollView)
+        container.addSubview(newMessagesPill)
+        view = container
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(scrolled(_:)), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+    }
+
+    /// Frames the scroll view and the pill, and re-measures when the width changed.
+    package override func viewDidLayout() {
+        super.viewDidLayout()
+        scrollView.frame = view.bounds
+        let size = newMessagesPill.fittingSize
+        newMessagesPill.frame = NSRect(x: (view.bounds.width - size.width) / 2, y: 12, width: size.width, height: size.height)
+        if displayed.isEmpty, model != nil {
+            requestFrame()
+        }
+        widthMayHaveChanged()
+    }
+
+    /// Shows `model`'s timeline, replacing the one shown; a warm room's rows show at the next frame.
+    package func show(_ model: TimelineModel) {
+        let replaced = self.model !== model
+        self.model = model
+        if replaced {
+            displayed = []
+            heights = [:]
+            visibility.reset()
+            focus = .none
+            olderAsked = .never
+            newerAsked = .never
+            table.reloadData()
+        }
+        requestFrame()
+    }
+
+    /// Stops showing a timeline and tells the attention publisher none is visible.
+    package func hide() {
+        model = nil
+        displayed = []
+        heights = [:]
+        visibility.reset()
+        table.reloadData()
+        environment.publisher.timelineChanged(.none)
+    }
+
+    /// The column width text is laid out at, once the scroll view has been given a size; nil before, so nothing is
+    /// measured at a width the user never sees.
+    /// The width is taken as if the vertical scroller were shown, so a scroller appearing when the rows outgrow the
+    /// viewport never changes it.
+    var layoutWidth: LayoutWidth? {
+        let available = NSScrollView.contentSize(
+            forFrameSize: scrollView.frame.size, horizontalScrollerClass: nil, verticalScrollerClass: NSScroller.self,
+            borderType: scrollView.borderType, controlSize: .regular, scrollerStyle: scrollView.scrollerStyle
+        ).width
+        guard available > 0 else {
+            return nil
+        }
+        return try? LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: available)))
+    }
+
+    /// One frame: re-reads the model and applies its rows, after measuring the ones without a height.
+    package func frame(_ tick: FrameTick) {
+        frameRequest = .idle
+        guard let model else {
+            return
+        }
+        let target = observedRows(of: model)
+        let context = TimelineRowContext(
+            backward: model.backward, freshness: model.freshness, names: environment.textLayout.mentionNames, locale: environment.locale)
+        guard let width = layoutWidth else {
+            return
+        }
+        let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
+        guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model) else {
+            startLayoutJob(target, width: width, model: model)
+            return
+        }
+        if target.map(\.id) == displayed.map(\.id), target == displayed {
+            refreshContext(context)
+            if heightsWidth != .width(width) {
+                refreshHeights(width: width, model: model)
+            }
+            return
+        }
+        apply(target, context: context, width: width, model: model)
+    }
+
+    /// Asks for one frame unless one is asked for.
+    func requestFrame() {
+        guard case .idle = frameRequest else {
+            return
+        }
+        frameRequest = .pending
+        environment.scheduler.requestFrame(for: self)
+    }
+
+    /// The model's rows, read under observation so the next change asks for a frame.
+    private func observedRows(of model: TimelineModel) -> [TimelineItem] {
+        withObservationTracking {
+            _ = model.backward
+            _ = model.freshness
+            return model.rows
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.requestFrame()
+            }
+        }
+    }
+
+    /// Whether the rows of the first screen have their lines when nothing is shown yet (a cold room shows after one
+    /// read and the off-main layout of its visible rows, ES 1.8.5); always true once rows are shown.
+    private func firstScreenIsPrepared(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel) -> Bool {
+        guard displayed.isEmpty else {
+            return true
+        }
+        return environment.textLayout.unprepared(firstScreen(of: target, width: width, model: model), in: model.key, width: width).isEmpty
+    }
+
+    /// The rows a first display shows: from the live end upwards until the viewport is filled.
+    private func firstScreen(of target: [TimelineItem], width: LayoutWidth, model: TimelineModel) -> [TimelineItem] {
+        var filled: CGFloat = 0
+        var rows: [TimelineItem] = []
+        let viewport = max(scrollView.contentSize.height, 1)
+        for item in target.reversed() {
+            guard filled < viewport else {
+                break
+            }
+            filled += height(of: item, width: width, key: model.key)
+            rows.append(item)
+        }
+        return rows
+    }
+
+    /// Measures the rows of `target` without a height, and the first screen's lines when nothing is shown, off the
+    /// main actor; the next frame applies.
+    private func startLayoutJob(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel) {
+        guard case .idle = layoutJob else {
+            return
+        }
+        layoutJob = .running
+        let layout = environment.textLayout
+        let key = model.key
+        let missing = layout.unmeasured(target, in: key, width: width)
+        statistics.layoutJobs += 1
+        tasks.spawn { [weak self] in
+            await layout.measure(missing, in: key)
+            guard let self else {
+                return
+            }
+            if self.displayed.isEmpty {
+                let first = self.firstScreen(of: target, width: width, model: model)
+                await layout.prepare(layout.unprepared(first, in: key, width: width), in: key)
+            }
+            self.layoutJob = .idle
+            self.requestFrame()
+        }
+    }
+
+    /// The height of `item`'s row at `width`.
+    func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey) -> CGFloat {
+        let text = environment.textLayout.textHeight(of: item, in: key, width: width) ?? 0
+        return TimelineRowMetrics.height(of: item, textHeight: text)
+    }
+
+    /// The configuration of the row at `index`.
+    func configuration(at index: Int) -> TimelineRowConfiguration? {
+        guard displayed.indices.contains(index), let model, let width = layoutWidth else {
+            return nil
+        }
+        let item = displayed[index]
+        return TimelineRowConfiguration(
+            item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
+            textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
+            image: environment.media?.image(for: item.id), context: rowContext, handler: self)
+    }
+
+    /// Shows the newest rows (the pill, Jump to Latest).
+    @objc package func jumpToLatest(_ sender: Any?) {
+        model?.jumpToLatest()
+        scrollToLiveEdge()
+        newMessagesPill.isHidden = true
+    }
+
+    /// The table gained or lost keyboard focus: the selected row holds focus while it has it.
+    private func keyboardFocusChanged(_ change: RowFocus) {
+        switch change {
+        case .focused:
+            let row = table.selectedRow
+            if displayed.indices.contains(row) {
+                focus = .keyboard(displayed[row].id)
+            }
+        case .unfocused:
+            if case .keyboard = focus {
+                focus = .none
+            }
+        }
+    }
+
+    /// Hands a decoded image to its row's view, when loaded.
+    private func imageArrived(_ image: CGImage, for row: TimelineRowID) {
+        guard let index = index(of: row), let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else {
+            return
+        }
+        view.showImage(image)
+    }
+
+    /// The clip view scrolled: visibility, history, preparation and media follow the viewport.
+    @objc private func scrolled(_ notification: Notification) {
+        if isPinnedToLiveEdge {
+            newMessagesPill.isHidden = true
+        }
+        viewportChanged()
+    }
+
+    /// Stops observing when the controller goes.
+    isolated deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+}
+
+/// The table's data and row views.
+extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
+    /// The rows shown.
+    package func numberOfRows(in tableView: NSTableView) -> Int {
+        displayed.count
+    }
+
+    /// A lookup: every row's height was computed before it was inserted.
+    package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        guard displayed.indices.contains(row), let height = heights[displayed[row].id] else {
+            return TimelineRowMetrics.compactHeight
+        }
+        return height
+    }
+
+    /// A reused row view of the row's kind, configured with precomputed values.
+    package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        guard let configuration = configuration(at: row) else {
+            return nil
+        }
+        let identifier = TimelineRowMetrics.kind(of: configuration.item).reuseIdentifier
+        let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
+        view.configure(configuration)
+        view.tableKeyboardFocus = table.keyboardFocus
+        statistics.rowConfigurations += 1
+        return view
+    }
+
+    /// Rows have no cell views; the row view draws everything.
+    package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        nil
+    }
+
+    /// Keyboard focus follows the selected row while the table is first responder.
+    package func tableViewSelectionDidChange(_ notification: Notification) {
+        let row = table.selectedRow
+        guard displayed.indices.contains(row), table.keyboardFocus == .focused else {
+            if case .keyboard = focus {
+                focus = .none
+            }
+            return
+        }
+        focus = .keyboard(displayed[row].id)
+    }
+}
+
+/// The window-wide services a timeline uses.
+package struct TimelineEnvironment {
+    /// Where frames come from.
+    package let scheduler: any FrameScheduling
+    /// Row text measurement and preparation.
+    package let textLayout: TimelineTextLayout
+    /// The attention publisher of the window.
+    package let publisher: AttentionPublisher
+    /// The continuous clock visibility instants are read from.
+    package let clock: any InstantClock
+    /// New-message announcements.
+    package let announcer: NewMessageAnnouncer
+    /// Accessibility notifications.
+    package let poster: any AccessibilityPosting
+    /// Where row actions and link activations go.
+    package let actions: any TimelineActionHandling
+    /// Media interest of the viewport, when media is shown.
+    package let media: TimelineMediaInterest?
+    /// The locale lists are formatted in.
+    package let locale: Locale
+    /// Where typing in the timeline goes (the focus coordinator's forwarding to the composer).
+    package let typing: (NSEvent) -> TypingDisposition
+
+    /// An environment from its parts.
+    package init(
+        scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
+        announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
+        locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition
+    ) {
+        self.scheduler = scheduler
+        self.textLayout = textLayout
+        self.publisher = publisher
+        self.clock = clock
+        self.announcer = announcer
+        self.poster = poster
+        self.actions = actions
+        self.media = media
+        self.locale = locale
+        self.typing = typing
+    }
+}
+
+/// The timeline's root view: it re-measures every row at the final width when a live resize ends (ES 1.8.5).
+final class TimelineContainerView: NSView {
+    /// Called when a live resize ends.
+    var onEndLiveResize: () -> Void = {}
+
+    /// Hands the end of a live resize to the controller.
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        onEndLiveResize()
+    }
+}
+
+/// Counts of one timeline view, so tests check the update rules with numbers.
+nonisolated package struct TimelineViewStatistics: Sendable, Equatable {
+    /// Updates applied to the table.
+    package var applications = 0
+    /// Rows inserted without a measured height (zero by construction).
+    package var unmeasuredInserts = 0
+    /// Off-main measurement jobs started.
+    package var layoutJobs = 0
+    /// Row views configured.
+    package var rowConfigurations = 0
+    /// Focus re-posts after a replaced row view.
+    package var focusReposts = 0
+    /// History requests made by scrolling.
+    package var olderRequests = 0
+}
+
+/// Whether the controller asked for a frame that has not run.
+nonisolated enum ControllerFrameRequest {
+    /// No frame is pending.
+    case idle
+    /// A frame was asked for.
+    case pending
+}
+
+/// Whether an off-main job runs.
+nonisolated enum JobState {
+    /// None runs.
+    case idle
+    /// One runs; the next frame looks again when it ends.
+    case running
+}
+
+/// The width heights were computed for.
+nonisolated enum MeasuredWidth: Equatable {
+    /// None yet.
+    case none
+    /// This width.
+    case width(LayoutWidth)
+}
+
+/// Which row holds focus, by identity.
+nonisolated enum TimelineFocus: Equatable {
+    /// No row.
+    case none
+    /// The table's selected row while the table is first responder.
+    case keyboard(TimelineRowID)
+    /// The row VoiceOver or another assistive application focused.
+    case accessibility(TimelineRowID)
+
+    /// The focused row, if any.
+    var row: TimelineRowID? {
+        switch self {
+        case .none: nil
+        case .keyboard(let row), .accessibility(let row): row
+        }
+    }
+}
+
+/// The update at which something was asked for.
+nonisolated enum AskedAt: Equatable {
+    /// Never.
+    case never
+    /// At this revision of the shown rows.
+    case revision(UInt64)
+}

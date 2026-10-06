@@ -1,0 +1,185 @@
+internal import AppKit
+internal import FabricCore
+package import FabricPresentation
+internal import FabricRuntime
+internal import FabricSync
+package import FabricTextLayout
+
+/// What follows the viewport (ES 1.8.5, 1.8.12): the visible rows reported to the attention publisher, history asked
+/// for near the window's ends, the lines of the rows about to be drawn, media interest, and announcements of new
+/// messages.
+extension TimelineViewController {
+    /// The viewport moved or the rows changed under it.
+    func viewportChanged() {
+        reportVisibility()
+        askForHistory()
+        prepareVisibleText()
+        environment.media?.viewportChanged(frames: rowFrames(in: mediaRange), viewport: scrollView.contentView.documentVisibleRect)
+    }
+
+    /// Reports the rows at least half visible, with the instants they became so, and whether the newest row is visible
+    /// (no extra layout pass: the row frames are the table's).
+    func reportVisibility() {
+        guard let model else {
+            return
+        }
+        let viewport = scrollView.contentView.documentVisibleRect
+        let visible = visibility.update(rowFrames(in: viewport), viewport: viewport, at: environment.clock.now())
+        let facts = visible.compactMap { TimelineRowHeader.visibleFact(of: $0.item, in: model.room, since: $0.since) }
+        let atLiveEnd: Bool =
+            switch model.content {
+            case .loaded(let loaded), .failedKeeping(let loaded, _):
+                switch loaded.output.liveEdge {
+                case .continuous, .gapAtEnd, .sealed: true
+                case .notAtLiveEnd: false
+                }
+            case .loading, .failed: false
+            }
+        let newestVisible = displayed.last.map { last in visible.contains { $0.item.id == last.id } } ?? false
+        let edge: LiveEdgeVisibility = atLiveEnd && newestVisible ? .visible : .scrolledAway
+        environment.publisher.timelineChanged(
+            .showing(VisibleTimeline(account: model.account, room: model.room, thread: model.thread, liveEdge: edge, rows: facts)))
+    }
+
+    /// Asks the model for older history when the viewport's top comes within 1.5 screens of the window's top, and for
+    /// newer rows near the bottom of a window that does not reach the live end; once per update each.
+    private func askForHistory() {
+        guard let model, !displayed.isEmpty else {
+            return
+        }
+        let viewport = scrollView.contentView.documentVisibleRect
+        let distance = viewport.height * Self.paginationDistance
+        if viewport.minY < distance, olderAsked != .revision(revision) {
+            olderAsked = .revision(revision)
+            statistics.olderRequests += 1
+            model.loadOlder()
+        }
+        if table.bounds.height - viewport.maxY < distance, newerAsked != .revision(revision) {
+            newerAsked = .revision(revision)
+            model.loadNewer()
+        }
+    }
+
+    /// Typesets the rows within a screen of the viewport whose lines are missing, off the main actor, and hands the
+    /// lines to their views when they arrive.
+    private func prepareVisibleText() {
+        guard let model, let width = layoutWidth else {
+            return
+        }
+        let viewport = scrollView.contentView.documentVisibleRect
+        let range = table.rows(in: viewport.insetBy(dx: 0, dy: -viewport.height))
+        let items = (range.lowerBound..<range.upperBound).compactMap { displayed.indices.contains($0) ? displayed[$0] : nil }
+        let missing = environment.textLayout.unprepared(items, in: model.key, width: width)
+        guard !missing.isEmpty, case .idle = prepareJob else {
+            return
+        }
+        prepareJob = .running
+        let layout = environment.textLayout
+        let key = model.key
+        tasks.spawn { [weak self] in
+            await layout.prepare(missing, in: key)
+            guard let self else {
+                return
+            }
+            self.prepareJob = .idle
+            self.showPreparedText()
+            self.prepareVisibleText()
+        }
+    }
+
+    /// Hands prepared lines to the loaded row views that lack them.
+    private func showPreparedText() {
+        guard let model, let width = layoutWidth else {
+            return
+        }
+        table.enumerateAvailableRowViews { view, index in
+            guard let row = view as? TimelineRowView, row.textView.text == nil, displayed.indices.contains(index) else {
+                return
+            }
+            row.showPrepared(environment.textLayout.preparedText(of: displayed[index], in: model.key, width: width))
+        }
+    }
+
+    /// Announces new messages from others in the focused room while the window is attended.
+    func announce(_ arrivals: [TimelineItem]) {
+        guard !arrivals.isEmpty, case .keyAndVisible = environment.publisher.windowState else {
+            return
+        }
+        let messages = arrivals.compactMap { item in TimelineRowHeader.header(of: item.content).map { NewMessage(sender: $0.senderLabel) } }
+        environment.announcer.messagesArrived(messages, from: table)
+    }
+
+    /// The range of rows media interest covers: the viewport and four screens either side.
+    private var mediaRange: NSRect {
+        let viewport = scrollView.contentView.documentVisibleRect
+        return viewport.insetBy(dx: 0, dy: -viewport.height * TimelineMediaInterest.releaseScreens)
+    }
+
+    /// The frames of the rows inside `rect`.
+    func rowFrames(in rect: NSRect) -> [RowFrame] {
+        let range = table.rows(in: rect)
+        return (range.lowerBound..<range.upperBound).compactMap { index in
+            displayed.indices.contains(index) ? RowFrame(item: displayed[index], rect: table.rect(ofRow: index)) : nil
+        }
+    }
+}
+
+/// Row actions, link activations and focus changes from the row views.
+extension TimelineViewController: TimelineRowHandling {
+    /// Loads a gap's history here; hands every other action to the app.
+    package func perform(_ action: TimelineRowAction, on item: TimelineItem) {
+        guard let model else {
+            return
+        }
+        switch action {
+        case .loadMissing:
+            model.loadOlder()
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .delete, .viewSource:
+            environment.actions.perform(action, on: item, in: model.key)
+        }
+    }
+
+    /// Opens a link or pill through the app.
+    package func open(_ target: RegionTarget) {
+        guard let model else {
+            return
+        }
+        environment.actions.open(target, in: model.key)
+    }
+
+    /// Records which row an assistive application focused.
+    package func accessibilityFocusChanged(_ row: TimelineRowID, focus change: RowFocus) {
+        switch change {
+        case .focused:
+            focus = .accessibility(row)
+        case .unfocused:
+            if focus == .accessibility(row) {
+                focus = .none
+            }
+        }
+    }
+
+    /// Reply to the selected row (Room menu, ⌘R).
+    @objc package func replyToMessage(_ sender: Any?) {
+        performOnSelection(.reply)
+    }
+
+    /// Reply in the selected row's thread (⇧⌘R).
+    @objc package func replyInThread(_ sender: Any?) {
+        performOnSelection(.replyInThread)
+    }
+
+    /// React to the selected row (⌥⌘R).
+    @objc package func reactToMessage(_ sender: Any?) {
+        performOnSelection(.react)
+    }
+
+    /// Performs `action` on the keyboard-selected row when it offers it.
+    private func performOnSelection(_ action: TimelineRowAction) {
+        let row = table.selectedRow
+        guard displayed.indices.contains(row), TimelineRowAction.available(for: displayed[row]).contains(action) else {
+            return
+        }
+        perform(action, on: displayed[row])
+    }
+}

@@ -1,0 +1,158 @@
+internal import FabricCore
+package import FabricPresentation
+package import FabricRichText
+internal import FabricStrings
+package import FabricSync
+package import Foundation
+
+/// What VoiceOver reads for one timeline row and which actions it offers (ES 1.8.9, C102).
+///
+/// One element per row: the label is "sender, time, text, edited, reactions, thread", with the text being the
+/// accessibility projection of the message (structure words, spoilers announced as hidden) or the row's one-line
+/// summary; the actions are the ones the context menu and the hover bar offer for the same row, so no action is
+/// hover-only. Labels are built only when an assistive application asks, so a timeline nobody listens to never
+/// projects text.
+///
+/// ```swift
+/// let description = TimelineRowDescription(item: item, context: context)
+/// row.setAccessibilityLabel(description.label)
+/// ```
+package struct TimelineRowDescription {
+    /// The label.
+    package let label: String
+    /// The actions, in menu order.
+    package let actions: [TimelineRowAction]
+
+    /// The description of `item` in `context`.
+    package init(item: TimelineItem, context: TimelineRowContext) {
+        label = Self.label(of: item, context: context)
+        actions = TimelineRowAction.available(for: item)
+    }
+
+    /// The words structure and spoilers are announced with.
+    package static var vocabulary: ProjectionVocabulary {
+        ProjectionVocabulary(
+            spoiler: L10n.a11ySpoiler(), hiddenSpoiler: L10n.a11yHiddenSpoiler(), quote: L10n.a11yQuote(), codeBlock: L10n.a11yCodeBlock(),
+            listItem: L10n.a11yListItem())
+    }
+
+    /// The label of `item`.
+    private static func label(of item: TimelineItem, context: TimelineRowContext) -> String {
+        guard let header = TimelineRowHeader.header(of: item.content) else {
+            return TimelineText.summary(of: item.content, backward: context.backward, freshness: context.freshness)
+        }
+        var parts = [SenderText.text(of: header.senderLabel).revealForDisplay(), header.time]
+        parts.append(text(of: item.content, context: context))
+        switch header.edit {
+        case .edited, .editNotDecrypted: parts.append(L10n.a11yEdited())
+        case .unedited: break
+        }
+        if !header.reactions.isEmpty {
+            let reactions = header.reactions.map { L10n.a11yReaction(key: $0.key, count: Int(clamping: $0.count)) }
+            parts.append(L10n.a11yReactions(list: reactions.formatted(.list(type: .and).locale(context.locale))))
+        }
+        if case .root(let replies, _) = header.thread {
+            parts.append(L10n.a11yThreadReplies(count: Int(clamping: replies.shownCount)))
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// The text part of a row with a header: a message's accessibility projection, otherwise its summary.
+    private static func text(of content: TimelineItemContent, context: TimelineRowContext) -> String {
+        guard case .message(let message) = content else {
+            return TimelineText.summary(of: content, backward: context.backward, freshness: context.freshness)
+        }
+        return PlainProjection.text(of: message.document, for: .accessibility(vocabulary), names: context.names).revealForDisplay()
+    }
+}
+
+extension ThreadReplyCount {
+    /// The number of replies a summary names: the exact count, or the lower bound of an approximate one.
+    fileprivate var shownCount: Int64 {
+        switch self {
+        case .exact(let count), .approximate(atLeast: let count): count
+        }
+    }
+}
+
+/// What a row's description depends on besides the item: history-request state, freshness, names and locale.
+nonisolated package struct TimelineRowContext {
+    /// The backward history request (gap rows).
+    package let backward: PaginationActivity
+    /// The account's stream freshness (gap rows offline).
+    package let freshness: StreamFreshness
+    /// The names pills read as.
+    package let names: any MentionNameLookup
+    /// The locale lists are joined in.
+    package let locale: Locale
+
+    /// A context from its parts.
+    package init(backward: PaginationActivity, freshness: StreamFreshness, names: any MentionNameLookup, locale: Locale) {
+        self.backward = backward
+        self.freshness = freshness
+        self.names = names
+        self.locale = locale
+    }
+}
+
+/// An action on a timeline row: in the context menu, the hover bar, the keyboard commands and the row's accessibility
+/// actions alike (ES 1.8.5, 1.8.9).
+nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
+    /// Reply to the message.
+    case reply
+    /// React to the message.
+    case react
+    /// Reply in the message's thread.
+    case replyInThread
+    /// Edit an own message.
+    case edit
+    /// Copy the message's text.
+    case copy
+    /// Copy a link to the event.
+    case copyLink
+    /// Delete (redact) an own event.
+    case delete
+    /// Show the event's source.
+    case viewSource
+    /// Load the history a gap row stands for.
+    case loadMissing
+
+    /// The action's name as menus and VoiceOver show it.
+    package var title: String {
+        switch self {
+        case .reply: L10n.actionReply()
+        case .react: L10n.actionReact()
+        case .replyInThread: L10n.actionReplyInThread()
+        case .edit: L10n.actionEdit()
+        case .copy: L10n.actionCopy()
+        case .copyLink: L10n.actionCopyLink()
+        case .delete: L10n.actionDelete()
+        case .viewSource: L10n.actionViewSource()
+        case .loadMissing: L10n.timelineGapLoad()
+        }
+    }
+
+    /// The actions a row offers: reply, react and threads on content one can answer; edit on own text messages;
+    /// copy on text; links, deletion of own events and the source on every stored event; loading on gaps.
+    package static func available(for item: TimelineItem) -> [TimelineRowAction] {
+        switch item.content {
+        case .message(let message):
+            let own: [TimelineRowAction] = message.header.authorship == .own ? [.edit] : []
+            let deletion: [TimelineRowAction] = message.header.authorship == .own ? [.delete] : []
+            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink] + deletion + [.viewSource]
+        case .media, .location, .poll:
+            let own = TimelineRowHeader.header(of: item.content)?.authorship == .own
+            return [.reply, .react, .replyInThread, .copyLink] + (own ? [.delete] : []) + [.viewSource]
+        case .call:
+            return [.copyLink, .viewSource]
+        case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .undecryptable, .unsupported:
+            return [.copyLink, .viewSource]
+        case .gap:
+            return [.loadMissing]
+        case .outgoing(let echo):
+            return echo.body == nil ? [] : [.copy]
+        case .collapsedRun, .boundary, .daySeparator, .readMarker:
+            return []
+        }
+    }
+}
