@@ -171,6 +171,28 @@ struct StatementPlanTests {
         #expect(countPlans.first?.contains { $0.hasPrefix("SCAN") } == false, "\(countPlans)")
     }
 
+    /// The summary's send-queue read (DC 12.3) runs for every summarised room, so it probes `outgoing_room` and
+    /// builds no temporary b-tree: a `DISTINCT` over the phases opened and freed one per room.
+    @Test func sendQueueReadProbesItsRoomIndexWithoutTemporaryTree() throws {
+        // Arrange
+        let sources = try SourceStatements.scan(root: Repository.root)
+        let probe = try StatementPlanProbe(
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let outgoing = sources.statements.filter { $0.file.hasSuffix("Summaries/SummaryOutgoingStatements.swift") }
+        let sendQueue = outgoing.filter { $0.sql.contains("phase IN") }
+
+        // Act
+        let plans = try sendQueue.map { try probe.plan($0.sql).details }
+
+        // Assert
+        #expect(plans.count == 1)
+        let details = plans.first ?? []
+        #expect(details.filter { $0.contains("SEARCH outgoing USING") && $0.contains("INDEX outgoing_room (room_nid=?)") }.count == 2, "\(details)")
+        #expect(!details.contains { $0.contains("TEMP B-TREE") }, "\(details)")
+        #expect(!details.contains { $0.hasPrefix("SCAN outgoing") }, "\(details)")
+    }
+
     /// FabricSearch's statements over `sync` tables were reviewed against the current `sync` version (DC 1.3);
     /// a `sync` migration that does not bump `SearchModule.syncVersion` fails here.
     @Test func searchModuleRecordsTheCurrentSyncVersion() {

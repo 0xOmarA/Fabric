@@ -23,65 +23,78 @@ struct LatestEventPointer {
     /// The candidacy and outgoing reads.
     let reading: LatestEventReading
 
-    /// The pointer after a commit that changed `changed` events of `room`, starting from the stored `old`.
+    /// The pointer after a commit that changed `changes` in `room`, starting from the stored `old`.
+    ///
+    /// Only the newest changed candidate can move the pointer, so it is found once and compared with what the
+    /// stored pointer leads to; when it is newer than the pointed event itself, the pointed event is not even
+    /// read, since everything the pointer could lead to lies at or below it. The preview is built only for the
+    /// candidate shown.
     func next<Store: SummaryReading & ~Copyable>(
-        old: LatestItem, room: RoomNid, changed: [EventNid], in store: borrowing Store
+        old: LatestItem, room: RoomNid, changes: inout ChangedCandidates, in store: borrowing Store
     ) throws(StoreFailure) -> LatestResolution {
         if let outgoing = try reading.newestOutgoing(in: room, in: store) {
             return LatestResolution(item: .outgoing(outgoing.transaction), preview: outgoing.preview, scan: .complete)
         }
-        guard let main = try store.query(MainSequenceQuery.ofRoom, room).first?.sequence else {
+        guard let main = changes.main else {
             return LatestResolution(item: .none, preview: .none, scan: .complete)
         }
-        switch try fromPointer(old, main: main, in: store) {
+        let changed = try changes.newest(in: store)
+        let pointed = try pointedSlot(old, main: main, in: store)
+        if let changed, let pointed, changed.order > pointed.order {
+            return try shown(changed, in: store)
+        }
+        switch try fromPointer(pointed, main: main, in: store) {
         case .found(let found):
-            let newest = try newestCandidate(among: changed, in: main, above: found.order, in: store) ?? found
-            return LatestResolution(item: .event(newest.event), preview: newest.preview, scan: .complete)
+            return try shown(changed.flatMap { $0.order > found.order ? $0 : nil } ?? found, in: store)
         case .reachedStart:
-            return try resolution(newest: newestCandidate(among: changed, in: main, above: nil, in: store), otherwise: .complete)
+            return try resolution(newest: changed, otherwise: .complete, in: store)
         case .stopped(let last):
             // Items below `last` were never read, so a changed candidate there may hide a newer unread one.
-            return try resolution(newest: newestCandidate(among: changed, in: main, above: last, in: store), otherwise: .continueBelow(last))
+            return try resolution(newest: changed.flatMap { $0.order > last ? $0 : nil }, otherwise: .continueBelow(last), in: store)
         }
     }
 
+    /// The pointer at `candidate`, with its preview.
+    func shown<Store: SummaryReading & ~Copyable>(_ candidate: QualifiedCandidate, in store: borrowing Store) throws(StoreFailure)
+        -> LatestResolution
+    {
+        let preview = try reading.preview(of: candidate.event, from: candidate.basis, in: store)
+        return LatestResolution(item: .event(candidate.event), preview: preview, scan: .complete)
+    }
+
     /// The pointer at `newest` when a changed event qualifies, else no latest item with `scan` left to do.
-    private func resolution(newest: FoundCandidate?, otherwise scan: ScanState) -> LatestResolution {
+    private func resolution<Store: SummaryReading & ~Copyable>(
+        newest: QualifiedCandidate?, otherwise scan: ScanState, in store: borrowing Store
+    ) throws(StoreFailure) -> LatestResolution {
         guard let newest else {
             return LatestResolution(item: .none, preview: .none, scan: scan)
         }
-        return LatestResolution(item: .event(newest.event), preview: newest.preview, scan: .complete)
+        return try shown(newest, in: store)
+    }
+
+    /// The slot of the stored pointer's event when it is placed in `main`.
+    private func pointedSlot<Store: SummaryReading & ~Copyable>(_ old: LatestItem, main: SequenceID, in store: borrowing Store)
+        throws(StoreFailure) -> PointedSlot?
+    {
+        guard case .event(let pointer) = old, let slot = try store.query(EventSlotQuery.ofEvent, pointer).first, slot.sequence == main
+        else {
+            return nil
+        }
+        return PointedSlot(event: pointer, order: slot.order)
     }
 
     /// The candidate the stored pointer leads to: the pointed event while it still qualifies, else the first
     /// candidate of a bounded scan below it (below the newest item when there is no placed pointer).
-    private func fromPointer<Store: SummaryReading & ~Copyable>(_ old: LatestItem, main: SequenceID, in store: borrowing Store)
+    private func fromPointer<Store: SummaryReading & ~Copyable>(_ pointed: PointedSlot?, main: SequenceID, in store: borrowing Store)
         throws(StoreFailure) -> BoundedScan
     {
-        guard case .event(let pointer) = old, let slot = try store.query(EventSlotQuery.ofEvent, pointer).first, slot.sequence == main
-        else {
+        guard let pointed else {
             return try boundedScan(main, below: nil, limit: Self.scanBound, in: store)
         }
-        guard case .candidate(let preview) = try reading.candidacy(of: pointer, in: store) else {
-            return try boundedScan(main, below: slot.order, limit: Self.scanBound, in: store)
+        guard case .candidate(let basis) = try reading.qualification(of: pointed.event, in: store) else {
+            return try boundedScan(main, below: pointed.order, limit: Self.scanBound, in: store)
         }
-        return .found(FoundCandidate(event: pointer, order: slot.order, preview: preview))
-    }
-
-    /// The newest candidate among `events` placed in `main` above `bound` (any placed candidate without one).
-    private func newestCandidate<Store: SummaryReading & ~Copyable>(
-        among events: [EventNid], in main: SequenceID, above bound: OrderKey?, in store: borrowing Store
-    ) throws(StoreFailure) -> FoundCandidate? {
-        var candidates: [FoundCandidate] = []
-        for event in events {
-            guard let slot = try store.query(EventSlotQuery.ofEvent, event).first, slot.sequence == main,
-                bound.map({ slot.order > $0 }) ?? true, case .candidate(let preview) = try reading.candidacy(of: event, in: store)
-            else {
-                continue
-            }
-            candidates.append(FoundCandidate(event: event, order: slot.order, preview: preview))
-        }
-        return candidates.max { $0.order < $1.order }
+        return .found(QualifiedCandidate(event: pointed.event, order: pointed.order, basis: basis))
     }
 
     /// The latest item of `room` computed from primary data alone (rebuild, digest).
@@ -96,7 +109,7 @@ struct LatestEventPointer {
         while true {
             switch try boundedScan(main, below: below, limit: Self.fullScanChunk, in: store) {
             case .found(let found):
-                return LatestResolution(item: .event(found.event), preview: found.preview, scan: .complete)
+                return try shown(found, in: store)
             case .reachedStart:
                 return LatestResolution(item: .none, preview: .none, scan: .complete)
             case .stopped(let last):
@@ -106,7 +119,7 @@ struct LatestEventPointer {
     }
 
     /// Reads at most `limit` items of `sequence` before `below` (from the newest item when nil), newest first,
-    /// and returns the first candidate.
+    /// and returns the first candidate, without its preview.
     func boundedScan<Store: SummaryReading & ~Copyable>(
         _ sequence: SequenceID, below: OrderKey?, limit: Int, in store: borrowing Store
     ) throws(StoreFailure) -> BoundedScan {
@@ -116,10 +129,10 @@ struct LatestEventPointer {
             case .none: try store.query(NewestItemsQuery.newestFirst, Parameters(sequence, Int64(limit)))
             }
         for item in items {
-            guard let event = item.event, case .candidate(let preview) = try reading.candidacy(of: event, in: store) else {
+            guard let event = item.event, case .candidate(let basis) = try reading.qualification(of: event, in: store) else {
                 continue
             }
-            return .found(FoundCandidate(event: event, order: item.order, preview: preview))
+            return .found(QualifiedCandidate(event: event, order: item.order, basis: basis))
         }
         guard items.count == limit, let last = items.last else {
             return .reachedStart
@@ -147,21 +160,19 @@ enum ScanState: Sendable, Equatable {
 }
 
 /// The outcome of one bounded scan.
-enum BoundedScan: Sendable, Equatable {
+enum BoundedScan {
     /// A candidate.
-    case found(FoundCandidate)
+    case found(QualifiedCandidate)
     /// No candidate, and nothing older remains.
     case reachedStart
     /// No candidate among the items read; older items remain below this key.
     case stopped(OrderKey)
 }
 
-/// A candidate found in the main sequence.
-struct FoundCandidate: Sendable, Equatable {
+/// The stored pointer's event and where it is placed.
+private struct PointedSlot {
     /// The event.
     let event: EventNid
     /// Its key.
     let order: OrderKey
-    /// Its preview.
-    let preview: SummaryPreview
 }

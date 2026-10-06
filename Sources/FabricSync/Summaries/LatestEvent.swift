@@ -14,7 +14,12 @@ internal import FabricStore
 /// The preview text is the rich-text pipeline's preview projection (reply fallbacks stripped, at most
 /// `PlainProjection.previewLimit` grapheme clusters).
 ///
-/// `candidacy(of:)` is the per-event formula both the incremental pointer and the rebuild call (DC 4.1).
+/// `candidacy(of:)` is the per-event formula both the incremental pointer and the rebuild call (DC 4.1). It is
+/// split in two steps so the pointer pays for a preview only once per room: `qualification(of:)` decides
+/// candidacy from the event's head (everything but its effective content) and returns what the preview is built
+/// from, and `LatestPreviewBasis.preview(effectiveContent:words:)` builds the preview of the one candidate that
+/// wins. The rich-text projection and the effective-content reads are the expensive parts, and a catch-up
+/// segment places many candidates per room of which only the newest is shown.
 ///
 /// ```swift
 /// switch LatestEvent.candidacy(of: input, words: vocabulary) {
@@ -25,56 +30,102 @@ internal import FabricStore
 package enum LatestEvent {
     /// Whether the event described by `input` can be a room's latest event, and its preview.
     package static func candidacy(of input: LatestEventInput, words: ProjectionVocabulary) -> LatestCandidacy {
-        guard case .none = input.redaction, input.timeline == .main else {
+        switch qualification(of: input.head) {
+        case .candidate(let basis): .candidate(basis.preview(effectiveContent: input.effectiveContent, words: words))
+        case .notCandidate: .notCandidate
+        }
+    }
+
+    /// Whether the event described by `head` can be a room's latest event, and what its preview is built from;
+    /// no preview text is produced here.
+    static func qualification(of head: LatestEventHead) -> LatestQualification {
+        guard case .none = head.redaction, head.timeline == .main else {
             return .notCandidate
         }
-        switch input.payload {
+        switch head.payload {
         case .undecryptable:
-            return .candidate(.undecryptable)
+            return .candidate(.fixed(.undecryptable))
         case .readable(let type, let content):
-            switch input.relation {
+            switch head.relation {
             case .replacement:
                 return .notCandidate
             case .notReplacement:
-                return candidacy(type: type, content: content, input: input, words: words)
+                return qualification(type: type, content: content, head: head)
             }
         }
     }
 
-    /// The candidacy of a readable event of `type`.
-    private static func candidacy(type: String, content: JSONView?, input: LatestEventInput, words: ProjectionVocabulary)
-        -> LatestCandidacy
-    {
-        switch (type, input.stateKey) {
+    /// The qualification of a readable event of `type`.
+    private static func qualification(type: String, content: JSONView?, head: LatestEventHead) -> LatestQualification {
+        switch (type, head.stateKey) {
         case ("m.room.message", .none):
-            let effective = input.effectiveContent ?? content
-            return .candidate(effective.flatMap { try? RoomMessageContent(json: $0) }.map { preview(of: $0, words: words) } ?? .none)
+            return .candidate(.message(content))
         case ("m.sticker", .none):
-            return .candidate(.media)
+            return .candidate(.fixed(.media))
         case ("m.poll.start", .none), ("org.matrix.msc3381.poll.start", .none):
-            let question = content.flatMap { try? PollStartContent(json: $0) }?.poll.question.plainText
-            return .candidate(question.map { text(RichContent.document(plainBody: $0), words: words) } ?? .none)
+            return .candidate(.poll(content))
         case ("m.call.invite", .none):
-            return .candidate(.none)
+            return .candidate(.fixed(.none))
         case ("m.room.member", .some(let stateKey)):
-            return memberCandidacy(stateKey: stateKey, content: content, input: input)
+            return memberQualification(stateKey: stateKey, content: content, head: head)
         default:
             return .notCandidate
         }
     }
 
     /// A member event is a candidate when it is the user's own membership change or an invite.
-    private static func memberCandidacy(stateKey: String, content: JSONView?, input: LatestEventInput) -> LatestCandidacy {
+    private static func memberQualification(stateKey: String, content: JSONView?, head: LatestEventHead) -> LatestQualification {
         guard let membership = content.flatMap({ try? MembershipState(json: $0.member("membership")) }) else {
             return .notCandidate
         }
         if membership == .invite {
-            return .candidate(.none)
+            return .candidate(.fixed(.none))
         }
-        guard stateKey == input.ownUser.rawValue, membership != input.previousMembership else {
+        guard stateKey == head.ownUser.rawValue, membership != head.previousMembership else {
             return .notCandidate
         }
-        return .candidate(.none)
+        return .candidate(.fixed(.none))
+    }
+}
+
+/// Whether an event qualifies as a room's latest event, before its preview is built.
+enum LatestQualification: Sendable {
+    /// A candidate whose preview is built from this basis.
+    case candidate(LatestPreviewBasis)
+    /// Not a candidate.
+    case notCandidate
+}
+
+/// What a candidate's preview is built from: kept unbuilt until the candidate is known to be the one shown.
+enum LatestPreviewBasis: Sendable {
+    /// An `m.room.message` with its own content; an effective (edited) content replaces it.
+    case message(JSONView?)
+    /// A poll start with its content.
+    case poll(JSONView?)
+    /// A preview that needs no text: media, the encrypted state, or nothing.
+    case fixed(SummaryPreview)
+
+    /// Whether the preview reads the event's effective content (only messages show their edits).
+    var readsEffectiveContent: Bool {
+        switch self {
+        case .message: true
+        case .poll, .fixed: false
+        }
+    }
+
+    /// The preview: the rich-text pipeline's preview projection of the text, the media state for media
+    /// without a caption, or the fixed state.
+    func preview(effectiveContent: JSONView?, words: ProjectionVocabulary) -> SummaryPreview {
+        switch self {
+        case .message(let content):
+            let effective = effectiveContent ?? content
+            return effective.flatMap { try? RoomMessageContent(json: $0) }.map { Self.preview(of: $0, words: words) } ?? .none
+        case .poll(let content):
+            let question = content.flatMap { try? PollStartContent(json: $0) }?.poll.question.plainText
+            return question.map { Self.text(RichContent.document(plainBody: $0), words: words) } ?? .none
+        case .fixed(let preview):
+            return preview
+        }
     }
 
     /// The preview of a message: its text, or the media state for media without a caption.
@@ -166,6 +217,32 @@ package struct LatestEventInput: Sendable {
         self.previousMembership = previousMembership
         self.ownUser = ownUser
     }
+
+    /// Everything but the effective content, which only the preview reads.
+    var head: LatestEventHead {
+        LatestEventHead(
+            redaction: redaction, timeline: timeline, stateKey: stateKey, payload: payload, relation: relation,
+            previousMembership: previousMembership, ownUser: ownUser)
+    }
+}
+
+/// One event as the latest-event rule reads it to decide candidacy: `LatestEventInput` without the effective
+/// content, which costs reads of the event's edits and matters only for the preview of the candidate shown.
+struct LatestEventHead: Sendable {
+    /// Whether the stored bytes are the redacted form.
+    let redaction: LatestRedaction
+    /// Which timeline the event belongs to.
+    let timeline: LatestTimeline
+    /// The state key, for state events.
+    let stateKey: String?
+    /// The event's type and content, decrypted when it was encrypted.
+    let payload: LatestPayload
+    /// Whether the cleartext `m.relates_to` makes the event an edit.
+    let relation: LatestRelation
+    /// The previous membership of a member event, when stated.
+    let previousMembership: MembershipState?
+    /// The account's user.
+    let ownUser: UserId
 }
 
 /// Whether an event is redacted.

@@ -5,22 +5,55 @@ internal import FabricStore
 // displayable item, the items a commit created and one item's sealed content, each through the
 // `outgoing_room` index or the primary key.
 
-/// The distinct phases of a room's outgoing items (hot, `outgoing_room`).
+/// A room's send-queue state (DC 12.3): whether any outgoing item is blocked or failed, and whether any item
+/// exists (hot, `outgoing_room`).
+///
+/// Two `EXISTS` probes on the room's index, so the read stops at the first matching row and needs no
+/// temporary b-tree; a `DISTINCT` over the phases opened and freed one for every summarised room, which made
+/// it the costliest read of a room's description during a catch-up.
 enum SendQueueQuery: StoreQuery {
     /// By room.
-    case phases
+    case state
 
-    /// The room.
-    typealias Bindings = RoomNid
-    /// One phase code.
-    typealias Row = Int64
+    /// The room and the two phases that make the state `failed`.
+    typealias Bindings = Parameters<RoomNid, OutgoingPhaseCode, OutgoingPhaseCode>
+    /// The state.
+    typealias Row = SendQueueRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT DISTINCT phase FROM outgoing WHERE room_nid = ?" }
+    var sql: StaticString {
+        """
+        SELECT EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND phase IN (?2, ?3)),
+               EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1)
+        """
+    }
     /// `sync`.
     var module: SchemaModuleID { .sync }
     /// Per summarised room.
     var heat: StatementHeat { .hot }
+
+    /// The bindings for `room`.
+    static func bindings(_ room: RoomNid) -> Bindings {
+        Parameters(room, OutgoingPhaseCode.blocked, OutgoingPhaseCode.failed)
+    }
+}
+
+/// A room's send-queue state as `SendQueueQuery` reads it.
+struct SendQueueRow: Sendable, SQLRowDecodable {
+    /// `failed` when an item is blocked or failed, `pending` when any other item exists, `empty` otherwise.
+    let state: SendQueueState
+
+    /// Decodes the two probes.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        state =
+            if try row.int64(0) != 0 {
+                .failed
+            } else if try row.int64(1) != 0 {
+                .pending
+            } else {
+                .empty
+            }
+    }
 }
 
 /// The newest displayable outgoing item of a room (hot, `outgoing_room`).

@@ -2,41 +2,64 @@ internal import FabricCore
 internal import FabricStore
 
 /// Which rooms and events a commit's dirty marks name for the summary (DC 4.1: only dirty scopes are read).
-enum SummaryScopes {
+///
+/// The marks are grouped by room in one pass over the dirty set when the summary's `apply` starts, so each
+/// room's lookups cost what that room changed: a catch-up segment marks thousands of events across a hundred
+/// rooms, and scanning every mark again for every room made the grouping quadratic.
+struct SummaryScopes {
     /// The inputs whose `.event` scopes name events that may move a room's latest item.
     static let eventInputs: [InputKind] = [.timeline, .decryption, .relations, .redactions]
 
     /// Every room named by a scope of the summary's inputs, in room-ID order.
-    static func rooms(in dirty: DirtySet) -> [RoomId] {
-        let rooms = RoomSummary.inputs.flatMap { dirty.scopes(of: $0) }.compactMap { scope -> RoomId? in
-            switch scope.room {
-            case .inside(let room): room
-            case .outsideRooms: nil
-            }
-        }
-        return Set(rooms).sorted()
-    }
+    let rooms: [RoomId]
+    /// The rooms whose state or membership the commit changed.
+    private let stateRooms: Set<RoomId>
+    /// The events named by `.event` scopes of the event inputs, by room.
+    private let events: [RoomId: Set<EventId>]
 
-    /// Whether the commit changed the room's state or membership, which can change member names.
-    static func touchesState(_ room: RoomId, in dirty: DirtySet) -> Bool {
-        [InputKind.roomState, .membership].contains { kind in
-            dirty.scopes(of: kind).contains { $0.room == .inside(room) }
-        }
-    }
-
-    /// The interned events of `room` named by `.event` scopes of the event inputs, in integer order.
-    static func changedEvents(of room: RoomId, in dirty: DirtySet, store txn: borrowing WriteTransaction) throws(StoreFailure)
-        -> [EventNid]
-    {
-        var events: Set<EventNid> = []
-        for kind in eventInputs {
-            for case .event(let scopeRoom, let id) in dirty.scopes(of: kind) where scopeRoom == room {
-                if case .interned(let reference) = try txn.lookup(id) {
-                    events.insert(reference.nid)
+    /// The grouping of `dirty`.
+    init(_ dirty: DirtySet) {
+        var rooms: Set<RoomId> = []
+        for kind in RoomSummary.inputs {
+            for scope in dirty.scopes(of: kind) {
+                if case .inside(let room) = scope.room {
+                    rooms.insert(room)
                 }
             }
         }
-        return events.sorted()
+        self.rooms = rooms.sorted()
+        var stateRooms: Set<RoomId> = []
+        for kind in [InputKind.roomState, .membership] {
+            for scope in dirty.scopes(of: kind) {
+                if case .inside(let room) = scope.room {
+                    stateRooms.insert(room)
+                }
+            }
+        }
+        self.stateRooms = stateRooms
+        var events: [RoomId: Set<EventId>] = [:]
+        for kind in Self.eventInputs {
+            for case .event(let room, let id) in dirty.scopes(of: kind) {
+                events[room, default: []].insert(id)
+            }
+        }
+        self.events = events
+    }
+
+    /// Whether the commit changed the room's state or membership, which can change member names.
+    func touchesState(_ room: RoomId) -> Bool {
+        stateRooms.contains(room)
+    }
+
+    /// The interned events of `room` named by `.event` scopes of the event inputs, in integer order.
+    func changedEvents(of room: RoomId, store txn: borrowing WriteTransaction) throws(StoreFailure) -> [EventNid] {
+        var nids: [EventNid] = []
+        for id in events[room] ?? [] {
+            if case .interned(let reference) = try txn.lookup(id) {
+                nids.append(reference.nid)
+            }
+        }
+        return nids.sorted()
     }
 }
 
@@ -50,11 +73,9 @@ enum SummaryScopes {
 enum ActivityBump {
     /// The room's activity key after this commit.
     static func next(
-        old: ActivityKey, room: SummaryRoom, changed: [EventNid], commit: CommitSeq, reading: LatestEventReading,
-        in txn: borrowing WriteTransaction
+        old: ActivityKey, room: SummaryRoom, changes: inout ChangedCandidates, commit: CommitSeq, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> ActivityKey {
-        let placedBySync = try syncPlacedCandidates(room: room, changed: changed, commit: commit, reading: reading, in: txn)
-        if let newest = placedBySync.max() {
+        if case .syncBatch = txn.origin, let newest = try changes.newestBump(placedBy: commit, in: txn) {
             return ActivityKey(commit: commit.value, timestamp: newest)
         }
         let createdOutgoing = (try txn.query(OutgoingCreatedQuery.inCommit, Parameters(room.nid, commit)).first ?? 0) > 0
@@ -64,26 +85,5 @@ enum ActivityBump {
             case .joined, .left, .banned: false
             }
         return createdOutgoing || deliveredInvite ? ActivityKey(commit: commit.value, timestamp: old.timestamp) : old
-    }
-
-    /// The `origin_server_ts` of every candidate this commit placed in the room's main sequence, when the
-    /// commit applies a sync segment.
-    private static func syncPlacedCandidates(
-        room: SummaryRoom, changed: [EventNid], commit: CommitSeq, reading: LatestEventReading, in txn: borrowing WriteTransaction
-    ) throws(StoreFailure) -> [Int64] {
-        guard case .syncBatch = txn.origin, let main = try txn.query(MainSequenceQuery.ofRoom, room.nid).first?.sequence else {
-            return []
-        }
-        var timestamps: [Int64] = []
-        for event in changed {
-            guard let slot = try txn.query(EventSlotQuery.ofEvent, event).first, slot.sequence == main,
-                slot.insertedCommit == commit.value, case .candidate = try reading.candidacy(of: event, in: txn),
-                let stored = try txn.query(RelationEventQuery.byNid, event).first
-            else {
-                continue
-            }
-            timestamps.append(stored.originTimestamp)
-        }
-        return timestamps
     }
 }

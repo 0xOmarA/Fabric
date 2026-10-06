@@ -37,6 +37,8 @@ struct SummaryFixture {
     let registry: ProjectionRegistry
     /// The decrypted payloads the plaintext source serves.
     let plaintexts: TestPlaintexts
+    /// The same payloads as the summary projection reads them, counting its reads.
+    let summaryReads: CountingPlaintexts
     /// The next order-key major per room.
     private let keys = OrderMajors()
 
@@ -44,14 +46,16 @@ struct SummaryFixture {
     static func make() async throws -> SummaryFixture {
         let schema = try SchemaFixture.fresh()
         let plaintexts = TestPlaintexts()
+        let summaryReads = CountingPlaintexts(forwardingTo: plaintexts)
         let registry = try ProjectionRegistry([
-            RelationsIndex(ownUser: me, plaintext: plaintexts), RoomSummary(ownUser: me, plaintext: plaintexts, previewWords: words),
+            RelationsIndex(ownUser: me, plaintext: plaintexts), RoomSummary(ownUser: me, plaintext: summaryReads, previewWords: words),
             RoomListOrder(), SpaceGraph(),
         ])
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber)
             .acquire(schema.store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: schema.store, lease: lease, registry: registry, sealing: schema.keys, feed: ChangeFeed())
-        return SummaryFixture(schema: schema, writer: writer, readers: try schema.readers(), registry: registry, plaintexts: plaintexts)
+        return SummaryFixture(
+            schema: schema, writer: writer, readers: try schema.readers(), registry: registry, plaintexts: plaintexts, summaryReads: summaryReads)
     }
 
     /// Joins `room` with `state` as a complete snapshot (a sync `rooms.join` section).
@@ -83,29 +87,56 @@ struct SummaryFixture {
     func deliver(
         _ events: [TestEvent], in room: RoomId, origin: SummaryDelivery = .sync, decrypting: [TestDecryption] = []
     ) async throws -> CommitRecord {
-        let majors = keys.reserve(events.count, in: room)
+        try await deliver(segment: [SegmentRoom(room: room, events: events)], origin: origin, commitRoom: room, decrypting: decrypting)
+    }
+
+    /// Stores and places the events of every room of `segment` at their live ends in one sync commit, as one
+    /// segment of a catch-up applies many rooms.
+    @discardableResult
+    func deliver(segment: [SegmentRoom]) async throws -> CommitRecord {
+        guard let first = segment.first?.room else {
+            throw Fixture.failure("an empty segment")
+        }
+        return try await deliver(segment: segment, origin: .sync, commitRoom: first, decrypting: [])
+    }
+
+    /// Stores and places `segment` in one commit of `origin` (named after `commitRoom`), recording the
+    /// `decrypting` payloads of earlier events in the same commit.
+    private func deliver(
+        segment: [SegmentRoom], origin: SummaryDelivery, commitRoom: RoomId, decrypting: [TestDecryption]
+    ) async throws -> CommitRecord {
+        let planned = segment.map { part in PlannedRoom(part: part, majors: keys.reserve(part.events.count, in: part.room)) }
         for decryption in decrypting {
             plaintexts.set(decryption.event, decryption.payload)
         }
-        return try await writer.write(origin.commitOrigin(room), context: SchemaFixture.context) { txn throws(StoreFailure) in
-            let roomNid = try txn.intern(room)
-            try txn.execute(SummaryTestSequence.main, roomNid, effect: .bookkeeping)
-            for (event, major) in zip(events, majors) {
-                let reference = try txn.intern(event.id, receivedIn: roomNid)
-                let sender = try txn.intern(event.sender)
-                let marks = StatementEffect.changes([.timeline: [.room(room), .event(room, event.id)]])
-                try txn.execute(
-                    SummaryTestEvent.insert,
-                    Parameters(reference.nid, roomNid, sender, event.type, event.stateKey, event.timestamp, event.raw, Int64(event.raw.count)),
-                    effect: marks)
-                try txn.execute(SummaryTestItem.event, Parameters(roomNid, TestOrderKey.bytes(major: major), reference.nid), effect: marks)
+        return try await writer.write(origin.commitOrigin(commitRoom), context: SchemaFixture.context) { txn throws(StoreFailure) in
+            for plan in planned {
+                try Self.place(plan, in: &txn)
             }
-            _ = try RedactionCascade(eraser: NoStoredPayloads()).settle(
-                stored: events.map(\.id), room: room, rules: KnownRoomVersion.v11.rules, in: &txn)
             for decryption in decrypting {
-                try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([.decryption: [.event(room, decryption.event)]]))
+                try txn.execute(
+                    SummaryTestTouch.meta, NoBindings(), effect: .changes([.decryption: [.event(commitRoom, decryption.event)]]))
             }
         }.record
+    }
+
+    /// Stores and places one room's events at its planned majors and settles their redactions.
+    private static func place(_ plan: PlannedRoom, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let room = plan.part.room
+        let roomNid = try txn.intern(room)
+        try txn.execute(SummaryTestSequence.main, roomNid, effect: .bookkeeping)
+        for (event, major) in zip(plan.part.events, plan.majors) {
+            let reference = try txn.intern(event.id, receivedIn: roomNid)
+            let sender = try txn.intern(event.sender)
+            let marks = StatementEffect.changes([.timeline: [.room(room), .event(room, event.id)]])
+            try txn.execute(
+                SummaryTestEvent.insert,
+                Parameters(reference.nid, roomNid, sender, event.type, event.stateKey, event.timestamp, event.raw, Int64(event.raw.count)),
+                effect: marks)
+            try txn.execute(SummaryTestItem.event, Parameters(roomNid, TestOrderKey.bytes(major: major), reference.nid), effect: marks)
+        }
+        _ = try RedactionCascade(eraser: NoStoredPayloads()).settle(
+            stored: plan.part.events.map(\.id), room: room, rules: KnownRoomVersion.v11.rules, in: &txn)
     }
 
     /// Merges `events` at `room`'s live end through the production timeline merge (`TimelineMerge`, whose
@@ -282,6 +313,22 @@ struct TestDecryption: Sendable {
     var payload: DecryptedRelationContent {
         DecryptedRelationContent(type: type, content: RawJSON(bytes: content.encoded()), version: [1])
     }
+}
+
+/// One room's events of a delivered segment.
+struct SegmentRoom: Sendable {
+    /// The room.
+    let room: RoomId
+    /// Its events, oldest first.
+    let events: [TestEvent]
+}
+
+/// A segment room with the order-key majors its events take.
+private struct PlannedRoom: Sendable {
+    /// The room and its events.
+    let part: SegmentRoom
+    /// One major per event.
+    let majors: [Int64]
 }
 
 /// How a test commit delivers events.

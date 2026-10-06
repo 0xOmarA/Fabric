@@ -13,7 +13,10 @@ internal import os
 /// PN's ledger and search read at later stages. For every room named by a dirty scope it recomputes the row:
 /// the state-derived parts in full (a handful of point reads), the latest item through the maintained pointer
 /// (`LatestEventPointer`), the activity key from what this commit placed (DC 10.4), and member names only for
-/// names a changed member touches (`MemberDisplay`). A row is written only when it differs.
+/// names a changed member touches (`MemberDisplay`). The pointer and the activity key read the commit's changed
+/// events through one `ChangedCandidates`, which decides each event's candidacy at most once and stops at the
+/// first candidate, so a room pays for one preview however many messages a catch-up segment placed in it. A row
+/// is written only when it differs.
 ///
 /// A room whose computation meets damaged rows (`corruptRow`) gets a row with `health = degraded` and fallback
 /// values instead of failing the batch, so one bad room never empties the list (C88).
@@ -60,8 +63,9 @@ package struct RoomSummary: Projection {
     /// Recomputes the rooms named by the dirty scopes (DC 4.1, O(changed rows)).
     package func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
         let commit = try PendingCommit.read(in: txn)
-        for room in SummaryScopes.rooms(in: dirty) {
-            try summarise(room, dirty: dirty, commit: commit, in: &txn)
+        let marks = SummaryScopes(dirty)
+        for room in marks.rooms {
+            try summarise(room, marks: marks, commit: commit, in: &txn)
         }
     }
 
@@ -99,13 +103,13 @@ package struct RoomSummary: Projection {
     }
 
     /// Recomputes one room's row incrementally and writes it when it changed.
-    private func summarise(_ roomId: RoomId, dirty: DirtySet, commit: CommitSeq, in txn: inout WriteTransaction) throws(StoreFailure) {
+    private func summarise(_ roomId: RoomId, marks: SummaryScopes, commit: CommitSeq, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard let room = try summaryRoom(roomId, in: txn) else {
             return
         }
         let scopes: Set<DirtyScope> = [.room(roomId)]
         let old = try Self.stored(room.nid, in: txn)
-        let value = try incrementalValue(room, old: old, dirty: dirty, commit: commit, scopes: scopes, in: &txn)
+        let value = try incrementalValue(room, old: old, marks: marks, commit: commit, scopes: scopes, in: &txn)
         guard value != old else {
             return
         }
@@ -115,17 +119,17 @@ package struct RoomSummary: Projection {
     /// The room's row after this commit, or its degraded row when its inputs are damaged (C88); brings its
     /// member names up to date and leaves a scan mark when the pointer's bounded scan ran out.
     private func incrementalValue(
-        _ room: SummaryRoom, old: SummaryRowValue?, dirty: DirtySet, commit: CommitSeq, scopes: Set<DirtyScope>,
+        _ room: SummaryRoom, old: SummaryRowValue?, marks: SummaryScopes, commit: CommitSeq, scopes: Set<DirtyScope>,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> SummaryRowValue {
         do {
-            if SummaryScopes.touchesState(room.id, in: dirty) {
+            if marks.touchesState(room.id) {
                 try MemberDisplay.update(room: room.nid, commit: commit, scopes: scopes, in: &txn)
             }
-            let changed = try SummaryScopes.changedEvents(of: room.id, in: dirty, store: txn)
-            let latest = try pointer.next(old: old?.latest ?? .none, room: room.nid, changed: changed, in: txn)
-            let activity = try ActivityBump.next(
-                old: old?.activity ?? .neverBumped, room: room, changed: changed, commit: commit, reading: pointer.reading, in: txn)
+            let changed = try marks.changedEvents(of: room.id, store: txn)
+            var changes = try ChangedCandidates.read(changed, of: room.nid, reading: pointer.reading, in: txn)
+            let latest = try pointer.next(old: old?.latest ?? .none, room: room.nid, changes: &changes, in: txn)
+            let activity = try ActivityBump.next(old: old?.activity ?? .neverBumped, room: room, changes: &changes, commit: commit, in: txn)
             if case .continueBelow(let key) = latest.scan {
                 try LatestEventScanJob.mark(room: room.nid, below: key, in: &txn)
             }

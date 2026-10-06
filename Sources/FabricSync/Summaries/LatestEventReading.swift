@@ -17,14 +17,34 @@ struct LatestEventReading {
     /// The words the preview projection inserts.
     let words: ProjectionVocabulary
 
-    /// The candidacy of a stored event; an event the store does not hold is not a candidate.
+    /// The candidacy of a stored event with its preview; an event the store does not hold is not a candidate.
     func candidacy<Store: SummaryReading & ~Copyable>(of event: EventNid, in store: borrowing Store) throws(StoreFailure)
         -> LatestCandidacy
     {
-        guard let input = try input(of: event, in: store) else {
+        switch try qualification(of: event, in: store) {
+        case .candidate(let basis): .candidate(try preview(of: event, from: basis, in: store))
+        case .notCandidate: .notCandidate
+        }
+    }
+
+    /// Whether a stored event qualifies, without building its preview or reading its effective content; an
+    /// event the store does not hold is not a candidate.
+    func qualification<Store: SummaryReading & ~Copyable>(of event: EventNid, in store: borrowing Store) throws(StoreFailure)
+        -> LatestQualification
+    {
+        guard let head = try head(of: event, in: store) else {
             return .notCandidate
         }
-        return LatestEvent.candidacy(of: input, words: words)
+        return LatestEvent.qualification(of: head)
+    }
+
+    /// The preview of the candidate `event` qualified with `basis`: reads its effective content only when the
+    /// basis shows edits.
+    func preview<Store: SummaryReading & ~Copyable>(of event: EventNid, from basis: LatestPreviewBasis, in store: borrowing Store)
+        throws(StoreFailure) -> SummaryPreview
+    {
+        let effective = basis.readsEffectiveContent ? try effectiveContent(of: event, in: store) : nil
+        return basis.preview(effectiveContent: effective, words: words)
     }
 
     /// The newest displayable outgoing item of `room` with its preview: messages, media, stickers, polls and
@@ -48,9 +68,9 @@ struct LatestEventReading {
         return LatestOutgoing(transaction: row.transaction, preview: preview)
     }
 
-    /// The input of one stored event.
-    private func input<Store: SummaryReading & ~Copyable>(of nid: EventNid, in store: borrowing Store) throws(StoreFailure)
-        -> LatestEventInput?
+    /// The head of one stored event: everything the candidacy decision reads.
+    private func head<Store: SummaryReading & ~Copyable>(of nid: EventNid, in store: borrowing Store) throws(StoreFailure)
+        -> LatestEventHead?
     {
         guard let event = try store.query(RelationEventQuery.byNid, nid).first else {
             return nil
@@ -60,19 +80,19 @@ struct LatestEventReading {
             case .main?, .none: .main
             case .thread?, .unresolved?: .thread
             }
-        let root = try? JSONDocument.parse(event.raw).root
         let relation: LatestRelation =
             switch event.link {
             case .relation(.replace): .replacement
             case .relation, .redacts, .none: .notReplacement
             }
-        return LatestEventInput(
-            redaction: event.redaction == .none ? .none : .redacted, timeline: timeline,
-            stateKey: try? root?.member("state_key").string(), payload: try payload(of: event, in: store),
-            relation: relation, effectiveContent: try effectiveContent(of: nid, in: store),
-            previousMembership: (try? root?.member("unsigned").member("prev_content").member("membership")).flatMap {
-                try? MembershipState(json: $0)
-            },
+        let envelope: StateEnvelope =
+            switch event.category {
+            case .message: .message
+            case .state: StateEnvelope(raw: event.raw)
+            }
+        return LatestEventHead(
+            redaction: event.redaction == .none ? .none : .redacted, timeline: timeline, stateKey: envelope.stateKey,
+            payload: try payload(of: event, in: store), relation: relation, previousMembership: envelope.previousMembership,
             ownUser: ownUser)
     }
 
@@ -127,6 +147,41 @@ struct LatestEventReading {
         return LatestEventInput(
             redaction: .none, timeline: .main, stateKey: nil, payload: .readable(type: type, content: content), relation: .notReplacement,
             effectiveContent: nil, previousMembership: nil, ownUser: ownUser)
+    }
+}
+
+/// The parts of a stored event's envelope only state events need: its state key and the previous membership
+/// a member event states. A message event has neither, so its stored bytes are not parsed a second time.
+private enum StateEnvelope {
+    /// A message event.
+    case message
+    /// A state event with its state key and `unsigned.prev_content.membership`, when readable.
+    case state(key: String?, previousMembership: MembershipState?)
+
+    /// The envelope read from a state event's stored bytes.
+    init(raw: [UInt8]) {
+        let root = try? JSONDocument.parse(raw).root
+        self = .state(
+            key: try? root?.member("state_key").string(),
+            previousMembership: (try? root?.member("unsigned").member("prev_content").member("membership")).flatMap {
+                try? MembershipState(json: $0)
+            })
+    }
+
+    /// The state key; nil for a message event.
+    var stateKey: String? {
+        switch self {
+        case .message: nil
+        case .state(let key, _): key
+        }
+    }
+
+    /// The previous membership; nil for a message event.
+    var previousMembership: MembershipState? {
+        switch self {
+        case .message: nil
+        case .state(_, let previous): previous
+        }
     }
 }
 
