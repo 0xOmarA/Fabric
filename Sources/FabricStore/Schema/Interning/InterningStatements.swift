@@ -31,8 +31,13 @@ enum InternLookupQuery: StoreQuery, CaseIterable {
     }
 }
 
-/// Inserts a room or user ID and returns its new rowid.
-enum InternInsertQuery: StoreQuery, CaseIterable {
+/// Inserts a room or user ID; the caller reads the new rowid from the connection.
+///
+/// No `RETURNING`: SQLite runs a `RETURNING` insert as a multi-row write with a statement journal, and inside a room
+/// savepoint every such statement copies the pages it touches into the in-memory sub-journal and, at its end, walks
+/// that journal from its start to truncate it, so a room's cost grew with the square of its size (a large join
+/// interns one user per member). A single-row insert without it needs no statement journal.
+enum InternInsertStatement: StoreStatement, CaseIterable {
     /// Into `room_ref`.
     case room
     /// Into `user_ref`.
@@ -40,14 +45,12 @@ enum InternInsertQuery: StoreQuery, CaseIterable {
 
     /// The identifier text.
     typealias Bindings = String
-    /// The new rowid.
-    typealias Row = Int64
 
     /// The SQL.
     var sql: StaticString {
         switch self {
-        case .room: "INSERT INTO room_ref (room_id) VALUES (?) RETURNING room_nid"
-        case .user: "INSERT INTO user_ref (user_id) VALUES (?) RETURNING user_nid"
+        case .room: "INSERT INTO room_ref (room_id) VALUES (?)"
+        case .user: "INSERT INTO user_ref (user_id) VALUES (?)"
         }
     }
 
@@ -75,18 +78,17 @@ enum InternEventLookupQuery: StoreQuery, CaseIterable {
     var heat: StatementHeat { .hot }
 }
 
-/// Inserts an event ID with its container room and returns its new rowid.
-enum InternEventInsertQuery: StoreQuery, CaseIterable {
+/// Inserts an event ID with its container room; the caller reads the new rowid from the connection, for the reason
+/// `InternInsertStatement` gives.
+enum InternEventInsertStatement: StoreStatement, CaseIterable {
     /// Into `event_ref`.
     case event
 
     /// The event ID text and the container room.
     typealias Bindings = Parameters<String, RoomNid>
-    /// The new rowid.
-    typealias Row = Int64
 
     /// The SQL.
-    var sql: StaticString { "INSERT INTO event_ref (event_id, room_nid) VALUES (?, ?) RETURNING event_nid" }
+    var sql: StaticString { "INSERT INTO event_ref (event_id, room_nid) VALUES (?, ?)" }
     /// `datacore`.
     var module: SchemaModuleID { .dataCore }
     /// Runs per event.

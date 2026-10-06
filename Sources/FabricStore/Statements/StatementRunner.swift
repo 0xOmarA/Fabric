@@ -13,6 +13,21 @@ enum StatementRunner {
         connection.countSteps(of: prepared)
     }
 
+    /// Runs a single-row insert and returns the rowid it assigned, read from the connection right after the step.
+    ///
+    /// The alternative, `RETURNING`, makes SQLite treat the insert as a multi-row write with a statement journal,
+    /// whose cost inside a savepoint grows with everything the savepoint has written (see `InternInsertStatement`).
+    static func insert<Statement: StoreStatement>(
+        _ statement: Statement, _ bindings: Statement.Bindings, on connection: SQLiteConnection
+    ) throws(StoreFailure) -> Int64 {
+        try run(statement, bindings, on: connection)
+        do {
+            return try connection.lastInsertedRowID()
+        } catch {
+            throw StoreFailure(error)
+        }
+    }
+
     /// Runs a query and decodes every row it returns.
     static func rows<Query: StoreQuery>(
         _ query: Query, _ bindings: Query.Bindings, on connection: SQLiteConnection

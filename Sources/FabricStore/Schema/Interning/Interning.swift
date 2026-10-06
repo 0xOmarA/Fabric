@@ -86,16 +86,19 @@ extension ReadTransaction {
 }
 
 /// The one implementation of interning over the `*_ref` tables, shared by write and read transactions.
+///
+/// An insert reads the new integer from the connection's last inserted rowid rather than with `RETURNING`, which
+/// would give every interning insert a statement journal (`InternInsertStatement`).
 private enum Interning {
     /// Looks the identifier up and inserts it only when absent, so a known identifier writes no page.
     static func intern<Kind: InternedKind>(
-        _ identifier: Kind.Identifier, lookup query: InternLookupQuery, insert: InternInsertQuery,
+        _ identifier: Kind.Identifier, lookup query: InternLookupQuery, insert: InternInsertStatement,
         on connection: SQLiteConnection
     ) throws(StoreFailure) -> InternedID<Kind> {
         if case .interned(let nid) = try lookup(identifier, query, as: Kind.self, on: connection) {
             return nid
         }
-        return try single(StatementRunner.rows(insert, identifier.rawValue, on: connection), insert.module)
+        return try decoded(StatementRunner.insert(insert, identifier.rawValue, on: connection), column: "\(Kind.label)_nid")
     }
 
     /// Looks the event up and inserts it with its container only when absent.
@@ -105,9 +108,9 @@ private enum Interning {
         if case .interned(let reference) = try lookup(event, on: connection) {
             return reference
         }
-        let nid: EventNid = try single(
-            StatementRunner.rows(InternEventInsertQuery.event, Parameters(event.rawValue, room), on: connection),
-            .dataCore)
+        let nid: EventNid = try decoded(
+            StatementRunner.insert(InternEventInsertStatement.event, Parameters(event.rawValue, room), on: connection),
+            column: "event_nid")
         return EventReference(nid: nid, container: room)
     }
 
@@ -144,16 +147,6 @@ private enum Interning {
         } catch {
             throw .corruptRow(RowLocation(module: .dataCore, column: query.column, defect: .outOfRange))
         }
-    }
-
-    /// The one row a `RETURNING` insert produces.
-    private static func single<Kind: InternedKind>(_ rows: [Int64], _ module: SchemaModuleID) throws(StoreFailure)
-        -> InternedID<Kind>
-    {
-        guard let raw = rows.first else {
-            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "\(module) interning returned no row"))
-        }
-        return try decoded(raw, column: "\(Kind.label)_nid")
     }
 
     /// Validates a stored rowid.

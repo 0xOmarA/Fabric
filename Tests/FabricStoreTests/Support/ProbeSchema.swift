@@ -66,6 +66,39 @@ enum ProbeInsert: StoreStatement {
     var module: SchemaModuleID { ProbeModule.id }
 }
 
+/// Inserts `count` filler items into one room in one statement, so a test can give the store many pages quickly.
+enum ProbeFill: StoreStatement {
+    /// The fill.
+    case items
+
+    /// The count and the room.
+    typealias Bindings = Parameters<Int64, String>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+        INSERT INTO probe_item (room, label, amount) SELECT ?2, printf('filler item number %08d', i), 1 FROM n
+        """
+    }
+    /// The probe module.
+    var module: SchemaModuleID { ProbeModule.id }
+}
+
+/// Rewrites every probe item, touching every page of the table.
+enum ProbeTouchAll: StoreStatement {
+    /// The rewrite.
+    case items
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE probe_item SET amount = amount + 1" }
+    /// The probe module.
+    var module: SchemaModuleID { ProbeModule.id }
+}
+
 /// Reads probe items.
 enum ProbeLabels: StoreQuery {
     /// Every label in insertion order.

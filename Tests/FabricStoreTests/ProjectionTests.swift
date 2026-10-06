@@ -108,6 +108,46 @@ struct ProjectionTests {
         #expect(try await fixture.labels() == ["good"])
     }
 
+    /// A savepoint rolled back inside another takes back only the marks it added: a mark the enclosing savepoint held
+    /// before stays, the projection output and consumption made inside are discarded, so the commit-time run applies
+    /// the kept room again and its total matches its committed rows (backbone 2.7).
+    @Test func rolledBackNestedSavepointKeepsTheMarksHeldBeforeIt() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let writer = try await fixture.writer(registry: try ProjectionRegistry([RoomTotals()]))
+        let kept = try RoomId("!kept:example.org")
+        let discarded = try RoomId("!discarded:example.org")
+
+        // Act
+        let committed = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
+            txn throws(StoreFailure) -> StoreFailure? in
+            try txn.isolated(.room(kept)) { outer throws(StoreFailure) -> StoreFailure? in
+                try outer.execute(ProbeInsert.item, Parameters(kept.rawValue, "kept", Int64(1)), effect: .changes([.timeline: [.room(kept)]]))
+                do throws(StoreFailure) {
+                    try outer.isolated(.room(discarded)) { inner throws(StoreFailure) in
+                        try inner.execute(
+                            ProbeInsert.item, Parameters(discarded.rawValue, "discarded", Int64(4)),
+                            effect: .changes([.timeline: [.room(kept), .room(discarded)]]))
+                        try inner.runProjections([.perRoom], restrictedTo: .everything)
+                        throw StoreFailure.constraint(ConstraintName(kind: .check, detail: "injected"))
+                    }
+                    return nil
+                } catch {
+                    return error
+                }
+            }
+        }
+        let totals = try await fixture.readers().read { snapshot throws(StoreFailure) in
+            try snapshot.query(ProbeTotals.stored, kept.rawValue) + snapshot.query(ProbeTotals.stored, discarded.rawValue)
+        }
+
+        // Assert
+        #expect(committed.value == .constraint(ConstraintName(kind: .check, detail: "injected")))
+        #expect(committed.record.changes == DirtySet([.timeline: [.room(kept)], .summary: [.room(kept)]]))
+        #expect(totals.value == [ProbeTotalRow(room: kept.rawValue, total: 1)])
+        #expect(try await fixture.labels() == ["kept"])
+    }
+
     /// Projections run inside a room's savepoint consume that room's marks, so the commit-time run does not apply them
     /// a second time.
     @Test func roomProjectionsRunInsideTheSavepointAreNotRunAgainAtCommit() async throws {
