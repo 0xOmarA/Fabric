@@ -1,0 +1,135 @@
+package import FabricAPI
+package import FabricJSON
+package import FabricStore
+
+/// What the identity operations need from the backup jobs (EI 1.27; W8.3's `e2ee.readBackupVersion`,
+/// `e2ee.backupUpload` and `e2ee.backupRestore`), declared here so the operations never call the jobs' code:
+/// they record a version and ask for a restore through this contract inside their own transactions, and they
+/// wait on the jobs' rows (`BackupProgressWaiting`).
+///
+/// FabricRuntime gives the conformance over W8.3's `backup_state` writer and restore starter; tests give a job
+/// double that writes the rows the real jobs would.
+///
+/// ```swift
+/// try backupJobs.adopt(created, in: &txn)           // backup_state: version, auth data, generation + 1
+/// try backupJobs.startRestore(of: old, in: &txn)    // restore_progress rows, e2ee.backupRestore marked
+/// ```
+package protocol BackupVersionRecording: Sendable {
+    /// Records `version` as the one uploads go to: `backup_state` holds its version and auth data and the
+    /// generation moves on by one, so every stored session becomes eligible for upload (EI 1.27, C72).
+    func adopt(_ version: AdoptedBackupVersion, in txn: inout WriteTransaction) throws(StoreFailure)
+    /// Starts the full restore of `version` (`e2ee.backupRestore`, which needs the app).
+    func startRestore(of version: BackupVersionID, in txn: inout WriteTransaction) throws(StoreFailure)
+}
+
+/// A backup version an operation adopts: the version and the auth data the server holds for it.
+package struct AdoptedBackupVersion: Sendable, Equatable {
+    /// The version.
+    package let version: BackupVersionID
+    /// Its auth data.
+    package let authData: JSONObject
+
+    /// A version from its parts.
+    package init(version: BackupVersionID, authData: JSONObject) {
+        self.version = version
+        self.authData = authData
+    }
+}
+
+/// Waits on the backup jobs' rows (EI 1.27 `resetBackup` steps 1 and 3): readiness waits of the operation's
+/// steps, which write nothing and are simply repeated by whichever owner resumes (backbone 4.4).
+///
+/// ```swift
+/// await progress.awaitRestore(of: old)      // every restore_progress row of the version is done or failed
+/// await progress.awaitUploadDrained()       // no stored session is waiting for upload
+/// ```
+package protocol BackupProgressWaiting: Sendable {
+    /// Returns once the full restore of `version` has no room left to fetch.
+    func awaitRestore(of version: BackupVersionID) async
+    /// Returns once no stored Megolm session is waiting for upload to the current version.
+    func awaitUploadDrained() async
+}
+
+/// The restore and upload state as the jobs' rows show it, read on one snapshot.
+package enum BackupProgressRows {
+    /// Whether the full restore of `version` has rows and none of them is still pending (`restore_progress.state`
+    /// 1 pending, 2 done, 3 failed; EI 1.5).
+    package static func restoreFinished<Source: CryptoStateSource & ~Copyable>(of version: BackupVersionID, in source: borrowing Source)
+        throws(StoreFailure) -> RestoreProgress
+    {
+        guard let counts = try source.query(RestoreCounts.ofVersion, version.rawValue).first, counts.total > 0 else {
+            return .notStarted
+        }
+        return counts.pending == 0 ? .finished : .running(pendingRooms: counts.pending)
+    }
+
+    /// How many stored sessions wait for upload: `backed_up_gen IS NULL OR backed_up_gen < generation` (EI 1.27
+    /// "What needs upload"); with no known version nothing waits.
+    package static func eligibleSessions<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
+        try source.query(EligibleCount.all, NoBindings()).first ?? 0
+    }
+}
+
+/// How far a version's full restore got.
+package enum RestoreProgress: Sendable, Equatable {
+    /// No row exists for the version.
+    case notStarted
+    /// Rooms are still pending.
+    case running(pendingRooms: Int64)
+    /// Every room is done or failed.
+    case finished
+}
+
+/// The total and pending rooms of one version's restore.
+private struct RestoreCountRow: SQLRowDecodable, Sendable {
+    /// Every room.
+    let total: Int64
+    /// Rooms still pending.
+    let pending: Int64
+
+    /// Decodes `total, pending`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        total = try row.int64(0)
+        pending = try row.int64(1)
+    }
+}
+
+/// Counts one version's restore rows.
+private enum RestoreCounts: StoreQuery {
+    /// By version.
+    case ofVersion
+
+    /// The version.
+    typealias Bindings = String
+    /// The counts.
+    typealias Row = RestoreCountRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT count(*), coalesce(sum(state = 1), 0) FROM restore_progress WHERE version = ?1"
+    }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Counts the sessions waiting for upload.
+private enum EligibleCount: StoreQuery {
+    /// Every eligible session.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT count(*) FROM inbound_megolm, backup_state
+        WHERE backup_state.id = 1 AND backup_state.read_state = 2
+          AND (inbound_megolm.backed_up_gen IS NULL OR inbound_megolm.backed_up_gen < backup_state.generation)
+        """
+    }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}

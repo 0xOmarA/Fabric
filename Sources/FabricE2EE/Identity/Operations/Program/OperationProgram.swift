@@ -1,0 +1,271 @@
+internal import FabricProtocol
+
+/// The journal of each identity operation as data (EI 1.28, C67: "the order here is data, not code paths"):
+/// an ordered list of phases, each with its journal step number, which `e2ee.identityOperation` walks one
+/// request at a time.
+///
+/// A phase is one of a few shapes the kind knows how to run: a check (one or more reads, then a decision), a
+/// group of secret-storage patches (each through DC's fetch, merge, put, verify), an identity upload, a device
+/// signature, a backup version read, create, sign or delete, a wait for the backup jobs, or the end. A patch
+/// group says where its writes resume after a failure, a restart or a handover: from the check before it
+/// (`resetIdentity` steps 6, 7 and 9, `resetBackup`'s key write) or by fetching the document again (every
+/// patch whose precondition lives in the patch itself).
+///
+/// ```swift
+/// let steps = OperationProgram.steps(for: .resetIdentity)
+/// steps[5]   // ProgramStep(number: 6, phase: .patches(.describeNewKey, resume: .check(at: 4), onPrecondition: .fault))
+/// ```
+enum OperationProgram {
+    /// The main sequence of `kind`.
+    static func steps(for kind: IdentityOperationKind) -> [ProgramStep] {
+        switch kind {
+        case .bootstrapCrossSigning: bootstrap
+        case .setupRecovery: setupRecovery
+        case .changeRecoveryKey(.newKey): changeToNewKey
+        case .changeRecoveryKey(.currentDefault): changeToCurrentDefault
+        case .adoptIdentity: adoptIdentity
+        case .enableBackup: enableBackup
+        case .resetBackup: resetBackup
+        case .resetIdentity: resetIdentity
+        case .removeOtherCopies: removeOtherCopies
+        }
+    }
+
+    /// EI 1.28 `bootstrapCrossSigning`: generate (sealed at start), publish, confirm, sign this device.
+    private static let bootstrap: [ProgramStep] = [
+        ProgramStep(1, .prepareIdentity),
+        ProgramStep(2, .publishIdentity),
+        ProgramStep(3, .check(.publication)),
+        ProgramStep(4, .signDevice),
+        ProgramStep(5, .finish),
+    ]
+
+    /// EI 1.28's thirteen `resetIdentity` steps.
+    private static let resetIdentity: [ProgramStep] = [
+        ProgramStep(1, .prepareIdentity),
+        ProgramStep(1, .check(.seenDefault)),
+        ProgramStep(2, .publishIdentity),
+        ProgramStep(3, .check(.publication)),
+        ProgramStep(4, .signDevice),
+        ProgramStep(5, .check(.masterStillOurs(.endWithoutCompensation))),
+        ProgramStep(6, .patches(.describeNewKey, resume: .check(at: 5), onPrecondition: .fault)),
+        ProgramStep(7, .patches(.addCrossSigning, resume: .check(at: 5), onPrecondition: .fault)),
+        ProgramStep(8, .check(.masterStillOurs(.compensate))),
+        ProgramStep(9, .patches(.switchDefault, resume: .check(at: 8), onPrecondition: .fault)),
+        ProgramStep(10, .check(.switchConfirmed(retryFrom: 8))),
+        ProgramStep(11, .patches(.removeStaleCrossSigning, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(12, .check(.carryDecision)),
+        ProgramStep(12, .patches(.carryBackupKey, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(12, .signBackup),
+        ProgramStep(13, .finish),
+    ]
+
+    /// EI 1.28 `setupRecovery`: describe N, store the held secrets under N, then the compare-and-set switch
+    /// from no default, which detects a recovery set up concurrently elsewhere.
+    private static let setupRecovery: [ProgramStep] = [
+        ProgramStep(1, .prepareSecretStorage),
+        ProgramStep(1, .check(.seenDefault)),
+        ProgramStep(2, .patches(.describeNewKey, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(3, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(4, .patches(.switchDefault, resume: .refetch, onPrecondition: .compensate(.recoveryCreatedElsewhere))),
+        ProgramStep(5, .finish),
+    ]
+
+    /// EI 1.28 `changeRecoveryKey` to a new key: add every held secret under N, switch from O to N by
+    /// compare-and-set, then remove the O entries it re-encrypted.
+    private static let changeToNewKey: [ProgramStep] = [
+        ProgramStep(1, .prepareSecretStorage),
+        ProgramStep(1, .check(.seenDefault)),
+        ProgramStep(2, .patches(.describeNewKey, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(3, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(4, .patches(.switchDefault, resume: .refetch, onPrecondition: .compensate(.concurrentRecoveryKeyChange))),
+        ProgramStep(5, .patches(.removeOldCopies, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(6, .finish),
+    ]
+
+    /// `changeRecoveryKey` to the current default: every held secret written under the default the user
+    /// entered (EI 1.26 repairs); the pointer stays.
+    private static let changeToCurrentDefault: [ProgramStep] = [
+        ProgramStep(1, .prepareSecretStorage),
+        ProgramStep(1, .check(.seenDefault)),
+        ProgramStep(2, .patches(.addHeldSecrets, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(3, .finish),
+    ]
+
+    /// `adoptIdentity`: open the secrets with the entered key, keep the ones that derive the published keys,
+    /// sign this device, and sign the backup version when its key matched (EI 1.24, 1.27 trust by key match).
+    private static let adoptIdentity: [ProgramStep] = [
+        ProgramStep(1, .check(.unlockSecrets)),
+        ProgramStep(2, .signDevice),
+        ProgramStep(3, .signBackup),
+        ProgramStep(4, .finish),
+    ]
+
+    /// `enableBackup` (EI 1.27 "Creating a version"): read, create, read again, yield to a concurrent winner,
+    /// store the key, enable the preference.
+    private static let enableBackup: [ProgramStep] = [
+        ProgramStep(1, .prepareBackup),
+        ProgramStep(1, .check(.seenDefault)),
+        ProgramStep(2, .check(.backupBefore)),
+        ProgramStep(3, .createBackup),
+        ProgramStep(4, .check(.backupAfterCreate)),
+        ProgramStep(5, .deleteBackup(.ourLosingVersion)),
+        ProgramStep(6, .check(.winnerKey)),
+        ProgramStep(7, .adoptBackup),
+        ProgramStep(8, .patches(.storeBackupKey, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(9, .patches(.enableBackupPreference, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(10, .finish),
+    ]
+
+    /// `resetBackup` (EI 1.27): restore or consent, create V' and adopt it, wait until every key is in V', then
+    /// replace the key in secret storage from its check step, then delete V.
+    private static let resetBackup: [ProgramStep] = [
+        ProgramStep(1, .prepareBackup),
+        ProgramStep(1, .check(.seenDefault)),
+        ProgramStep(2, .check(.backupBefore)),
+        ProgramStep(3, .awaitRestore),
+        ProgramStep(4, .createBackup),
+        ProgramStep(5, .check(.backupAfterCreate)),
+        ProgramStep(6, .deleteBackup(.ourLosingVersion)),
+        ProgramStep(7, .adoptBackup),
+        ProgramStep(8, .awaitUploads),
+        ProgramStep(9, .check(.backupKeyStaleSet)),
+        ProgramStep(10, .patches(.storeBackupKey, resume: .check(at: 9), onPrecondition: .fault)),
+        ProgramStep(11, .deleteBackup(.previousVersion)),
+        ProgramStep(12, .finish),
+    ]
+
+    /// `removeOtherCopies`: one patch, no key.
+    private static let removeOtherCopies: [ProgramStep] = [
+        ProgramStep(1, .patches(.removeOtherCopies, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(2, .finish),
+    ]
+}
+
+/// One phase of a journal with its step number.
+struct ProgramStep: Sendable, Equatable {
+    /// The journal step number (several phases may share one: EI 1.28 step 12 is a decision, a patch and a
+    /// signature).
+    let number: Int64
+    /// What the phase does.
+    let phase: Phase
+
+    /// A step from its parts.
+    init(_ number: Int64, _ phase: Phase) {
+        self.number = number
+        self.phase = phase
+    }
+}
+
+/// What one phase of a journal does.
+enum Phase: Sendable, Equatable {
+    /// Local: build the signed cross-signing upload from the sealed seeds, and the new key's description.
+    case prepareIdentity
+    /// Local: the new secret-storage key's ID and description, and the held-key precondition.
+    case prepareSecretStorage
+    /// Local: the backup key's public half and the signed auth data.
+    case prepareBackup
+    /// `POST /keys/device_signing/upload` with the frozen body (UIA parks here).
+    case publishIdentity
+    /// Reads, then a decision.
+    case check(CheckKind)
+    /// A group of secret-storage patches.
+    case patches(PatchGroup, resume: PatchResume, onPrecondition: PreconditionPolicy)
+    /// Sign this device with the self-signing key, then read it back.
+    case signDevice
+    /// Add this account's master signature to the backup version's `auth_data` (re-read, add, read back).
+    case signBackup
+    /// `POST /room_keys/version` with the frozen auth data.
+    case createBackup
+    /// `DELETE /room_keys/version/{v}`.
+    case deleteBackup(BackupDeletion)
+    /// Local: hold the new backup key and record the version uploads go to (W8.3's `backup_state`).
+    case adoptBackup
+    /// Wait until the restore of the old version finished (or the user consented to the loss).
+    case awaitRestore
+    /// Wait until no stored session is waiting for upload to the new version.
+    case awaitUploads
+    /// Local: drop the material and end.
+    case finish
+}
+
+/// The reads and decision of a check phase.
+enum CheckKind: Sendable, Equatable {
+    /// Record the default key the server names now (EI 1.28 step 1's O).
+    case seenDefault
+    /// The published master equals the generated one (EI 1.28 step 3); also stores the new keys locally.
+    case publication
+    /// The published master still equals the generated one (EI 1.28 steps 5 and 8).
+    case masterStillOurs(MasterCheckFailure)
+    /// Master still ours and the default is N; freeze the stale sets (EI 1.28 step 10).
+    case switchConfirmed(retryFrom: Int64)
+    /// Whether the backup is carried forward (EI 1.28 step 12 a, b, c).
+    case carryDecision
+    /// Open the secrets with the entered key and keep the valid ones (adoption).
+    case unlockSecrets
+    /// The backup version before creating one.
+    case backupBefore
+    /// The backup version after creating one: ours, or a concurrent winner.
+    case backupAfterCreate
+    /// A winner's key from secret storage.
+    case winnerKey
+    /// The key IDs other than the default in `m.megolm_backup.v1`, frozen as the stale set (EI 1.27 step 4).
+    case backupKeyStaleSet
+}
+
+/// What a failed master check does.
+enum MasterCheckFailure: Sendable, Equatable {
+    /// Nothing was written to secret storage yet: end `concurrentReset` (EI 1.28 step 5).
+    case endWithoutCompensation
+    /// Undo our secret-storage entries, then end `concurrentReset` (EI 1.28 step 8).
+    case compensate
+}
+
+/// The patches of one patch phase, planned when the phase is entered.
+enum PatchGroup: Sendable, Equatable {
+    /// `describeKey(N)`.
+    case describeNewKey
+    /// `addEncryption(N)` of each new cross-signing private key (reset).
+    case addCrossSigning
+    /// `addEncryption(target)` of each held private key (setup, change).
+    case addHeldSecrets
+    /// The default switch to N: unconditional for a reset, compare-and-set otherwise.
+    case switchDefault
+    /// `removeEncryption(stale set)` on each cross-signing secret (EI 1.28 step 11).
+    case removeStaleCrossSigning
+    /// `m.megolm_backup.v1`: `addEncryption(N)` and `removeEncryption(stale set)` (EI 1.28 step 12a).
+    case carryBackupKey
+    /// `removeEncryption(O)` on each secret re-encrypted under N (`changeRecoveryKey`).
+    case removeOldCopies
+    /// `removeEncryption(keyIds)` on one secret (the repair).
+    case removeOtherCopies
+    /// `m.megolm_backup.v1`: the backup key under the default, minus the frozen stale set (`enableBackup`,
+    /// `resetBackup` step 4).
+    case storeBackupKey
+    /// `m.key_backup` `enabled: true`.
+    case enableBackupPreference
+}
+
+/// Where a patch phase's writes resume after a failure, a restart or a handover.
+enum PatchResume: Sendable, Equatable {
+    /// Back to the check at this step number, never resending without it (attack R2-INTEGRITY-10).
+    case check(at: Int64)
+    /// Fetch the document again and merge (the precondition lives in the patch).
+    case refetch
+}
+
+/// What a patch whose precondition fails means in its phase.
+enum PreconditionPolicy: Sendable, Equatable {
+    /// Undo the operation's entries, then end this way.
+    case compensate(IdentityOperationEnd)
+    /// A Fabric bug: the phase's patches have no precondition that can fail.
+    case fault
+}
+
+/// Which backup version a delete removes.
+enum BackupDeletion: Sendable, Equatable {
+    /// The still-empty version this operation created when a concurrent one won.
+    case ourLosingVersion
+    /// The replaced version V, once V' holds every key (`resetBackup` step 5).
+    case previousVersion
+}

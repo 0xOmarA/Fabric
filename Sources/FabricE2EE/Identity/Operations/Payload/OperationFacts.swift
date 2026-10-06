@@ -1,0 +1,238 @@
+internal import FabricCore
+package import FabricAPI
+package import FabricJSON
+package import FabricProtocol
+
+/// What an operation's earlier phases decided and froze (EI 1.28): later phases and every retry build their
+/// requests from these, never from a fresh guess.
+///
+/// A member is `nil` until the phase that records it has run (its absence is certain: that phase has not
+/// committed); the program's order guarantees that a phase reading a fact runs after the phase writing it, and
+/// a missing fact is a Fabric bug the kind fails on (`localFault`).
+struct OperationFacts: Sendable, Equatable, JSONCodable {
+    /// The generated identity's public keys and its signed upload body (bootstrap, reset).
+    var identity: GeneratedIdentity?
+    /// The new secret-storage key's ID and description (reset, setup, change to a new key).
+    var newKey: NewKeyFacts?
+    /// The key every secret write of the operation goes under: N, or the current default the user entered.
+    var target: SecretStorageKeyId?
+    /// The default key the server named at step 1 (EI 1.28's O).
+    var seenDefault: DefaultKeyName?
+    /// Per secret, the key IDs other than N frozen at step 10 (or `resetBackup`'s check), never re-read.
+    var staleSets: [SecretName: [SecretStorageKeyId]] = [:]
+    /// The secret-storage patches whose effect was confirmed, in order: what compensation undoes.
+    var applied: [SecretStoragePatch] = []
+    /// Rounds of EI 1.28 step 10 that found a stale default written over ours (at most five).
+    var switchRounds: Int64 = 0
+    /// Writes of check-guarded patches that a read-back found overwritten, each sending the operation back to
+    /// its check (at most five, DC 13.2's bound).
+    var overwriteRounds: Int64 = 0
+    /// Backup facts.
+    var backup = BackupFacts()
+    /// The end compensation leads to.
+    var pendingEnd: IdentityOperationEnd?
+
+    /// No facts yet.
+    init() {}
+
+    /// Decodes the JSON form.
+    init(json: JSONView) throws(JSONDecodingError) {
+        identity = try OperationJSON.optional(GeneratedIdentity.self, json, "identity")
+        newKey = try OperationJSON.optional(NewKeyFacts.self, json, "newKey")
+        target = try OperationJSON.optional(SecretStorageKeyId.self, json, "target")
+        if let view = json["seenDefault"], !view.isNull {
+            seenDefault = try view.elements().first.map { element throws(JSONDecodingError) in try DefaultKeyName(json: element) }
+        }
+        var stale: [SecretName: [SecretStorageKeyId]] = [:]
+        for member in try json.member("staleSets").members() {
+            stale[SecretName(wireValue: member.key.rawValue)] = try [SecretStorageKeyId](json: member.value)
+        }
+        staleSets = stale
+        applied = try json.member("applied").elements().map { view throws(JSONDecodingError) in try SecretStoragePatch(json: view) }
+        switchRounds = try json.decode(Int64.self, at: "switchRounds")
+        overwriteRounds = try json.decode(Int64.self, at: "overwriteRounds")
+        backup = try json.decode(BackupFacts.self, at: "backup")
+        pendingEnd = try OperationJSON.optional(Int64.self, json, "pendingEnd").map { code throws(JSONDecodingError) in
+            guard let end = IdentityOperationEnd(rawValue: code) else {
+                throw OperationJSON.violation("pendingEnd")
+            }
+            return end
+        }
+    }
+
+    /// Encodes the JSON form; the seen default is wrapped in an array so "not seen" and "seen: none" differ.
+    func jsonValue() -> JSONValue {
+        let stale = JSONObject(
+            members: staleSets.sorted { $0.key.wireValue < $1.key.wireValue }.map {
+                JSONObject.Member(key: JSONKey($0.key.wireValue), value: .array($0.value.map { $0.jsonValue() }))
+            })
+        return [
+            "identity": identity?.jsonValue() ?? .null, "newKey": newKey?.jsonValue() ?? .null, "target": target?.jsonValue() ?? .null,
+            "seenDefault": seenDefault.map { .array([$0.jsonValue()]) } ?? .null, "staleSets": .object(stale),
+            "applied": .array(applied.map { $0.jsonValue() }), "switchRounds": .number(JSONNumber(switchRounds)),
+            "overwriteRounds": .number(JSONNumber(overwriteRounds)),
+            "backup": backup.jsonValue(), "pendingEnd": pendingEnd.map { .number(JSONNumber($0.rawValue)) } ?? .null,
+        ]
+    }
+}
+
+/// A generated identity's public halves and the upload that publishes them.
+struct GeneratedIdentity: Sendable, Equatable, JSONCodable {
+    /// The master key, unpadded Base64.
+    let master: String
+    /// The self-signing key, unpadded Base64.
+    let selfSigning: String
+    /// The user-signing key, unpadded Base64.
+    let userSigning: String
+    /// The `POST /keys/device_signing/upload` body without `auth`.
+    let upload: JSONObject
+
+    /// An identity from its parts.
+    init(master: String, selfSigning: String, userSigning: String, upload: JSONObject) {
+        self.master = master
+        self.selfSigning = selfSigning
+        self.userSigning = userSigning
+        self.upload = upload
+    }
+
+    /// Decodes `{master, self_signing, user_signing, upload}`.
+    init(json: JSONView) throws(JSONDecodingError) {
+        master = try json.decode(String.self, at: "master")
+        selfSigning = try json.decode(String.self, at: "self_signing")
+        userSigning = try json.decode(String.self, at: "user_signing")
+        upload = try json.decode(JSONObject.self, at: "upload")
+    }
+
+    /// Encodes `{master, self_signing, user_signing, upload}`.
+    func jsonValue() -> JSONValue {
+        ["master": .string(master), "self_signing": .string(selfSigning), "user_signing": .string(userSigning), "upload": .object(upload)]
+    }
+}
+
+/// A new secret-storage key's ID and the description written for it.
+struct NewKeyFacts: Sendable, Equatable, JSONCodable {
+    /// The key ID.
+    let id: SecretStorageKeyId
+    /// The `m.secret_storage.key.<id>` content.
+    let description: JSONObject
+
+    /// Facts from their parts.
+    init(id: SecretStorageKeyId, description: JSONObject) {
+        self.id = id
+        self.description = description
+    }
+
+    /// Decodes `{id, description}`.
+    init(json: JSONView) throws(JSONDecodingError) {
+        id = try json.decode(SecretStorageKeyId.self, at: "id")
+        description = try json.decode(JSONObject.self, at: "description")
+    }
+
+    /// Encodes `{id, description}`.
+    func jsonValue() -> JSONValue {
+        ["id": id.jsonValue(), "description": .object(description)]
+    }
+}
+
+/// What the backup phases recorded.
+struct BackupFacts: Sendable, Equatable, JSONCodable {
+    /// The new backup key's public key, unpadded Base64 (enable, reset backup).
+    var publicKey: String?
+    /// The signed `auth_data` of the version to create.
+    var authData: JSONObject?
+    /// The version the server had before the operation created one (or replaced it).
+    var before: VersionRead?
+    /// The version this operation created.
+    var created: BackupVersionID?
+    /// The version that won after the create: ours, or a concurrent one.
+    var winner: BackupWinner?
+    /// EI 1.28 step 12's decision.
+    var carry: CarryDecision?
+    /// The version whose `auth_data` the trust signature goes to.
+    var signTarget: BackupVersionID?
+
+    /// No backup facts yet.
+    init() {}
+
+    /// Decodes the JSON form.
+    init(json: JSONView) throws(JSONDecodingError) {
+        publicKey = try OperationJSON.optional(String.self, json, "publicKey")
+        authData = try OperationJSON.optional(JSONObject.self, json, "authData")
+        if let view = json["before"], !view.isNull {
+            before = try view.elements().first.map { element throws(JSONDecodingError) in try VersionRead(json: element) }
+        }
+        created = try OperationJSON.optional(BackupVersionID.self, json, "created")
+        winner = try OperationJSON.optional(BackupWinner.self, json, "winner")
+        carry = try OperationJSON.optional(CarryDecision.self, json, "carry")
+        signTarget = try OperationJSON.optional(BackupVersionID.self, json, "signTarget")
+    }
+
+    /// Encodes the JSON form; `before` is wrapped so "not read" and "read: none" differ.
+    func jsonValue() -> JSONValue {
+        [
+            "publicKey": publicKey.map { .string($0) } ?? .null, "authData": authData.map { .object($0) } ?? .null,
+            "before": before.map { .array([$0.jsonValue()]) } ?? .null, "created": created?.jsonValue() ?? .null,
+            "winner": winner?.jsonValue() ?? .null, "carry": carry?.jsonValue() ?? .null, "signTarget": signTarget?.jsonValue() ?? .null,
+        ]
+    }
+}
+
+/// Which version is current after a create.
+enum BackupWinner: Sendable, Equatable, JSONCodable {
+    /// The version this operation created.
+    case ours(BackupVersionID)
+    /// A version another device created; its key must come from secret storage.
+    case theirs(ServerBackupVersion)
+    /// A version that existed before the operation started (`enableBackup` adopts it).
+    case existing(ServerBackupVersion)
+
+    /// Decodes the tagged form.
+    init(json: JSONView) throws(JSONDecodingError) {
+        let parts = try json.elements()
+        switch (try parts.first?.string(), parts.count) {
+        case ("ours", 2): self = .ours(try BackupVersionID(json: parts[1]))
+        case ("theirs", 2): self = .theirs(try ServerBackupVersion(json: parts[1]))
+        case ("existing", 2): self = .existing(try ServerBackupVersion(json: parts[1]))
+        default: throw OperationJSON.violation("winner")
+        }
+    }
+
+    /// Encodes the tagged form.
+    func jsonValue() -> JSONValue {
+        switch self {
+        case .ours(let version): ["ours", version.jsonValue()]
+        case .theirs(let version): ["theirs", version.jsonValue()]
+        case .existing(let version): ["existing", version.jsonValue()]
+        }
+    }
+}
+
+/// EI 1.28 step 12: what happens to the backup in a reset.
+enum CarryDecision: Sendable, Equatable, JSONCodable {
+    /// (a) A version exists and the held backup key opens it: carry it forward under N and sign it.
+    case carry(BackupVersionID)
+    /// (b) No version exists: nothing.
+    case noVersion
+    /// (c) A version exists and no held key opens it: `m.megolm_backup.v1` stays as it is.
+    case keyNotHeld
+
+    /// Decodes the tagged form.
+    init(json: JSONView) throws(JSONDecodingError) {
+        let parts = try json.elements()
+        switch (try parts.first?.string(), parts.count) {
+        case ("carry", 2): self = .carry(try BackupVersionID(json: parts[1]))
+        case ("noVersion", 1): self = .noVersion
+        case ("keyNotHeld", 1): self = .keyNotHeld
+        default: throw OperationJSON.violation("carry")
+        }
+    }
+
+    /// Encodes the tagged form.
+    func jsonValue() -> JSONValue {
+        switch self {
+        case .carry(let version): ["carry", version.jsonValue()]
+        case .noVersion: ["noVersion"]
+        case .keyNotHeld: ["keyNotHeld"]
+        }
+    }
+}

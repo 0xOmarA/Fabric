@@ -1,0 +1,236 @@
+package import FabricAPI
+package import FabricCore
+package import FabricStore
+package import FabricWork
+
+/// `e2ee.identityOperation` (EI 1.28, 1.34; C67, C71, C73): the journaled identity operations of
+/// `IdentityOperationKind`, one intent each on `.serial(.accountSecurity)`, the one `userInteractive` lane that
+/// admits a kind parking for the user (UIA, a secret-storage entry Fabric cannot decode; lint L13).
+///
+/// The kind walks the operation's program (`OperationProgram`) one request at a time: a local `plan` step enters
+/// each phase (planning its patches and freezing its bytes from the payload's facts and the sealed material),
+/// remote steps issue exactly one request each, and `record` decides in the recording transaction. Secret
+/// storage is written only through `SecretStorageEditing` with the typed patches of EI 1.25: `fetch` reads the
+/// latest copy, `merge` freezes the content, `put` sends it once and `verify` reads it back.
+///
+/// Resumption is the heart of the design: a `put` (or a frozen `merge`) and a backup-version write never resend
+/// their bytes after a failure, a restart or a handover; they rebase to `resume`, which returns to the check the
+/// phase resumes from (`resetIdentity` steps 6, 7 and 9 return to steps 5 and 8, so a precondition is never
+/// skipped, attacks R1-B7, R2-INTEGRITY-10) or fetches the document again when the precondition lives in the
+/// patch. Reads and the identity upload (identical bytes, T4) are simply sent again.
+///
+/// Crash points (debug builds, EI 4.3): `e2ee.afterIdentityStep(k)` is reached after each `put` of journal step
+/// k (a write whose response is then lost) and before the first request after step k committed;
+/// `e2ee.afterCompensationStep(k)` likewise for compensation step k.
+///
+/// ```swift
+/// let context = IdentityOperationContext(device: own, sender: coordinator, editing: editor, backupJobs: jobs,
+///                                        progress: BackupRowWaiter(readers: readers, feed: feed), creator: creator)
+/// try kinds.register(IdentityOperationsKind(context: context))
+/// ```
+package struct IdentityOperationsKind: IntentKind {
+    /// `e2ee.identityOperation`.
+    package static let id = IntentKindID("e2ee.identityOperation")
+    /// The user started it and its steps must eventually finish or end typed.
+    package static let profile = RetryProfile.mustSucceed
+    /// Every operation starts by planning its first phase.
+    package static let initialStep = IdentityOperationStep.plan
+    /// UIA and undecodable secret-storage entries wait for the user.
+    package static let userParking = UserParking.mayPark
+    /// The account-security lane only.
+    package static let permittedLanes: Set<LaneKind> = [.accountSecurity]
+    /// One payload encoding so far.
+    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+
+    /// What the steps send through and record into.
+    let context: IdentityOperationContext
+
+    /// A kind running with `context`.
+    package init(context: IdentityOperationContext) {
+        self.context = context
+    }
+
+    /// Local steps plan, authenticate, merge, wait, resume and finish; `merge` and `drain` freeze the next
+    /// request's bytes or wait on the backup jobs, so they run only when that request can go at once. Remote
+    /// steps are single requests confirmed by their responses (the read-backs are steps of their own); a backup
+    /// version write is not idempotent, so a possibly sent one is never repeated blindly.
+    package func placement(of step: IdentityOperationStep) -> StepPlacement {
+        switch step {
+        case .plan, .authenticate, .resume, .finish: .local(.ordinary)
+        case .merge, .drain: .local(.freezesRequest)
+        case .publish, .query, .fetch, .put, .verify, .sign, .backupRead: .remote(.idempotent, .response)
+        case .backupWrite: .remote(.requiresVerification, .response)
+        }
+    }
+
+    /// `.serial(.accountSecurity)`.
+    package func lane(for payload: IdentityOperationPayload) -> Lane {
+        .serial(.accountSecurity)
+    }
+
+    /// Runs a local step (`OperationLocalSteps`).
+    package func runLocal(_ step: IdentityOperationStep, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        try OperationLocalSteps(context: context).run(step, payload, in: &txn)
+    }
+
+    /// Issues the one request of a remote step (`OperationRemoteSteps`).
+    package func runRemote(_ step: IdentityOperationStep, _ payload: IdentityOperationPayload, trace: TraceID) async throws(RemoteFailure)
+        -> IdentityOperationResponse
+    {
+        try await OperationRemoteSteps(context: context).run(step, payload, trace: trace)
+    }
+
+    /// Records a response (`OperationRecording`).
+    package func record(
+        _ step: IdentityOperationStep, _ response: IdentityOperationResponse, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload> {
+        try OperationRecording(context: context).record(step, response, payload, in: &txn)
+    }
+
+    /// Every definitive rejection the request layer did not turn into a response is a failure the user sees.
+    package func interpret(_ rejection: ErrorCode, at step: IdentityOperationStep) -> RejectionMeaning {
+        .failure
+    }
+
+    /// A possibly sent backup-version write is never confirmed by guessing: it rebases to `resume`, which reads
+    /// the version again (EI 1.27: a lost create response is found by its public key).
+    package func verify(_ step: IdentityOperationStep, _ payload: IdentityOperationPayload, trace: TraceID) async
+        -> VerificationOutcome<IdentityOperationResponse>
+    {
+        .absent
+    }
+
+    /// Not an observation kind.
+    package func isObserved(_ step: IdentityOperationStep, _ payload: IdentityOperationPayload, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> ObservationState
+    {
+        .notYet
+    }
+
+    /// Writes rebase to `resume`; reads, the identity upload and the signature upload resend their bytes.
+    package func resumption(of step: IdentityOperationStep) -> Resumption<IdentityOperationStep> {
+        switch step {
+        case .put, .merge, .backupWrite: .rebaseFrom(.resume)
+        case .plan, .authenticate, .publish, .query, .fetch, .verify, .sign, .backupRead, .drain, .resume, .finish: .resendCommittedBytes
+        }
+    }
+
+    /// `drain` waits on the backup jobs' rows (EI 1.27 `resetBackup` steps 1 and 3).
+    package func awaitReadiness(for step: IdentityOperationStep, _ payload: IdentityOperationPayload) async {
+        guard case .drain = step, case .main(let index) = payload.position else {
+            return
+        }
+        let program = OperationProgram.steps(for: payload.kind)
+        guard program.indices.contains(index) else {
+            return
+        }
+        switch program[index].phase {
+        case .awaitRestore:
+            if case .some(.version(let old)) = payload.facts.backup.before {
+                await context.progress.awaitRestore(of: old.version)
+            }
+        case .awaitUploads:
+            await context.progress.awaitUploadDrained()
+        case .prepareIdentity, .prepareSecretStorage, .prepareBackup, .publishIdentity, .check, .patches, .signDevice, .signBackup,
+            .createBackup, .deleteBackup, .adoptBackup, .finish:
+            return
+        }
+    }
+
+    /// Only the parked UIA prompt is editable in place: its reply rewrites the authentication, and its cancel
+    /// discards an operation that has changed nothing on the server (EI 1.28: after step 2 the operation only
+    /// rolls forward or compensates). Every other step may follow a write.
+    package func editability(at step: IdentityOperationStep) -> Editability {
+        switch step {
+        case .authenticate: .inPlace
+        case .plan, .publish, .query, .fetch, .merge, .put, .verify, .sign, .backupRead, .backupWrite, .drain, .resume, .finish: .bytesFrozen
+        }
+    }
+}
+
+/// What `e2ee.identityOperation`'s steps send through and record into.
+package struct IdentityOperationContext: Sendable {
+    /// This device.
+    package let device: OwnDevice
+    /// The request coordinator.
+    package let sender: any RequestSender
+    /// DC's shared-document sub-steps for secret storage.
+    package let editing: any SecretStorageEditing
+    /// W8.3's version record and restore starter.
+    package let backupJobs: any BackupVersionRecording
+    /// The waits on W8.3's rows.
+    package let progress: any BackupProgressWaiting
+    /// Creates the own device-list query after the identity changed (its registry holds `QueryKeysKind`).
+    package let creator: IntentCreator
+
+    /// A context from its parts.
+    package init(
+        device: OwnDevice, sender: any RequestSender, editing: any SecretStorageEditing, backupJobs: any BackupVersionRecording,
+        progress: any BackupProgressWaiting, creator: IntentCreator
+    ) {
+        self.device = device
+        self.sender = sender
+        self.editing = editing
+        self.backupJobs = backupJobs
+        self.progress = progress
+        self.creator = creator
+    }
+}
+
+/// The steps of `e2ee.identityOperation`.
+package enum IdentityOperationStep: String, IntentStep {
+    /// Local: enter the current phase.
+    case plan
+    /// Local: parked for the user's UIA answer.
+    case authenticate
+    /// Remote: `POST /keys/device_signing/upload`.
+    case publish
+    /// Remote: `POST /keys/query` for the own keys.
+    case query
+    /// Remote: `GET` a secret-storage document.
+    case fetch
+    /// Local: merge the current patch onto the fetched copy and freeze the content.
+    case merge
+    /// Remote: `PUT` the frozen content once.
+    case put
+    /// Remote: `GET` the document again and check the patch's effect.
+    case verify
+    /// Remote: `POST /keys/signatures/upload` with this device's signature.
+    case sign
+    /// Remote: `GET /room_keys/version`.
+    case backupRead
+    /// Remote: create, update or delete a backup version.
+    case backupWrite
+    /// Local: wait for the backup jobs, then continue.
+    case drain
+    /// Local: where a possibly sent write resumes.
+    case resume
+    /// Local: drop the material and end.
+    case finish
+}
+
+/// What a remote step of `e2ee.identityOperation` received.
+package enum IdentityOperationResponse: Sendable {
+    /// The identity upload was accepted.
+    case published
+    /// The identity upload was answered with a UIA challenge.
+    case challenged(UIAChallenge)
+    /// The own `/keys/query` answer.
+    case keys(DeviceKeysQueryResult)
+    /// A document's latest copy.
+    case document(DocumentCopy)
+    /// The frozen content was written.
+    case written
+    /// The signature upload's outcome.
+    case signature(SignatureUploadOutcome)
+    /// The current backup version.
+    case version(VersionRead)
+    /// A backup version was created.
+    case created(BackupVersionID)
+    /// A version's auth data was updated.
+    case versionUpdated
+    /// A version was deleted (or was already gone).
+    case deleted
+}
