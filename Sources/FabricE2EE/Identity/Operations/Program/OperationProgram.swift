@@ -13,7 +13,7 @@ internal import FabricProtocol
 ///
 /// ```swift
 /// let steps = OperationProgram.steps(for: .resetIdentity)
-/// steps[5]   // ProgramStep(number: 6, phase: .patches(.describeNewKey, resume: .check(at: 4), onPrecondition: .fault))
+/// steps[6]   // ProgramStep(number: 6, phase: .patches(.describeNewKey, resume: .check(at: 5), onPrecondition: .fault))
 /// ```
 enum OperationProgram {
     /// The main sequence of `kind`.
@@ -47,10 +47,10 @@ enum OperationProgram {
         ProgramStep(2, .publishIdentity),
         ProgramStep(3, .check(.publication)),
         ProgramStep(4, .signDevice),
-        ProgramStep(5, .check(.masterStillOurs(.endWithoutCompensation))),
+        ProgramStep(5, .check(.masterStillOurs)),
         ProgramStep(6, .patches(.describeNewKey, resume: .check(at: 5), onPrecondition: .fault)),
         ProgramStep(7, .patches(.addCrossSigning, resume: .check(at: 5), onPrecondition: .fault)),
-        ProgramStep(8, .check(.masterStillOurs(.compensate))),
+        ProgramStep(8, .check(.masterStillOurs)),
         ProgramStep(9, .patches(.switchDefault, resume: .check(at: 8), onPrecondition: .fault)),
         ProgramStep(10, .check(.switchConfirmed(retryFrom: 8))),
         ProgramStep(11, .patches(.removeStaleCrossSigning, resume: .refetch, onPrecondition: .fault)),
@@ -195,8 +195,11 @@ enum CheckKind: Sendable, Equatable {
     case seenDefault
     /// The published master equals the generated one (EI 1.28 step 3); also stores the new keys locally.
     case publication
-    /// The published master still equals the generated one (EI 1.28 steps 5 and 8).
-    case masterStillOurs(MasterCheckFailure)
+    /// The published master still equals the generated one (EI 1.28 steps 5 and 8); otherwise compensation, then
+    /// `concurrentReset`. Step 5 compensates too: steps 6 and 7 resume from it, so a write of theirs whose
+    /// response was lost may have landed before another identity was published; with nothing planned yet the
+    /// compensation ends at once.
+    case masterStillOurs
     /// Master still ours and the default is N; freeze the stale sets (EI 1.28 step 10).
     case switchConfirmed(retryFrom: Int64)
     /// Whether the backup is carried forward (EI 1.28 step 12 a, b, c).
@@ -211,14 +214,6 @@ enum CheckKind: Sendable, Equatable {
     case winnerKey
     /// The key IDs other than the default in `m.megolm_backup.v1`, frozen as the stale set (EI 1.27 step 4).
     case backupKeyStaleSet
-}
-
-/// What a failed master check does.
-enum MasterCheckFailure: Sendable, Equatable {
-    /// Nothing was written to secret storage yet: end `concurrentReset` (EI 1.28 step 5).
-    case endWithoutCompensation
-    /// Undo our secret-storage entries, then end `concurrentReset` (EI 1.28 step 8).
-    case compensate
 }
 
 /// The patches of one patch phase, planned when the phase is entered.

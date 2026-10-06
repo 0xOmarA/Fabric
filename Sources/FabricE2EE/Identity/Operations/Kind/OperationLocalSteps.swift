@@ -75,7 +75,10 @@ struct OperationLocalSteps {
                 case .patches(let patches) where patches.isEmpty:
                     return try flow.advance(payload, in: &txn)
                 case .patches(let patches):
-                    return .next(.fetch, payload.at(.patching(PatchProgress(patches: patches, index: 0, document: .unfetched, rounds: 0))))
+                    let recorded = payload.updatingFacts { facts in
+                        facts.planned += patches.filter { !facts.planned.contains($0) }
+                    }
+                    return .next(.fetch, recorded.at(.patching(PatchProgress(patches: patches, index: 0, document: .unfetched, rounds: 0))))
                 }
             case .signDevice:
                 return try signDevice(payload, in: &txn)

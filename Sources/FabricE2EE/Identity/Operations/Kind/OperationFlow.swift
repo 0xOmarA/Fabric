@@ -121,15 +121,17 @@ struct OperationFlow {
         }
     }
 
-    /// The compensation steps of `payload`: the inverses of the confirmed patches, newest first, grouped as
-    /// EI 1.28 orders them (the default back to O only while it is still N; our entries removed; our key
-    /// description cleared). A reset's unconditional switch is undone by the compare-and-set from N back to the
-    /// O it recorded.
+    /// The compensation steps of `payload`: the inverses of every patch a program phase planned (a write whose
+    /// response was lost may have landed unconfirmed), newest first, each once, grouped as EI 1.28 orders them
+    /// (the default back to O only while it is still N; our entries removed; our key description cleared). A
+    /// reset that entered step 9 therefore always runs the compare-and-set from N back to the O it recorded,
+    /// which is a no-op when the default is no longer N. Every inverse checks the latest copy, so undoing a
+    /// patch that never landed changes nothing.
     static func compensation(of payload: IdentityOperationPayload) -> [CompensationStep] {
         var defaults: [SecretStoragePatch] = []
         var entries: [SecretStoragePatch] = []
         var descriptions: [SecretStoragePatch] = []
-        for patch in payload.facts.applied.reversed() {
+        for patch in payload.facts.planned.reversed() {
             switch (patch, patch.inverse) {
             case (.defaultKey(.unconditional(let to)), .none):
                 if case .key(let previous) = payload.facts.seenDefault, previous != to {
@@ -146,9 +148,16 @@ struct OperationFlow {
             }
         }
         return [
-            CompensationStep(number: 1, patches: defaults), CompensationStep(number: 2, patches: entries),
-            CompensationStep(number: 3, patches: descriptions),
+            CompensationStep(number: 1, patches: distinct(defaults)), CompensationStep(number: 2, patches: distinct(entries)),
+            CompensationStep(number: 3, patches: distinct(descriptions)),
         ].filter { !$0.patches.isEmpty }
+    }
+
+    /// `patches` without repeats, first occurrence kept: a phase planned again after going back to its check
+    /// (fresh ciphertexts for the same secrets) has the same inverses, which run once.
+    private static func distinct(_ patches: [SecretStoragePatch]) -> [SecretStoragePatch] {
+        var seen: Set<SecretStoragePatch> = []
+        return patches.filter { seen.insert($0).inserted }
     }
 
     /// A program step number as a journal step number.
