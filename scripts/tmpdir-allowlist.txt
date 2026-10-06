@@ -12,4 +12,4 @@ Tests/FabricToolingTests/LintTemporaryFolderTests.swift
 # The swift stand-in of scripts/bench.sh records and writes into the TMPDIR of the bench run's folder.
 Tests/FabricToolingTests/BenchTemporaryFolderTests.swift
 # The probe of SignedBundle.launch reports the TMPDIR it was given inside the test's scratch scope.
-Tests/FabricAccountTests/KeychainSuiteTests.swift
+Tests/FabricAccountTests/SignedBundleLaunchTests.swift

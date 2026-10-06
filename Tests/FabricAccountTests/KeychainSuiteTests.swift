@@ -55,30 +55,6 @@ struct KeychainSuiteTests {
     }
 }
 
-/// The launches of the keychain suite outside the opt-in gate: what every child of `SignedBundle.launch` is
-/// given, so the opt-in runs, which build and sign through `scripts/bundle.sh`, leave nothing in the per-user
-/// temporary folder.
-@Suite(.scratchDirectory)
-struct SignedBundleLaunchTests {
-    /// A child of `launch` sees a `TMPDIR` that is an existing folder inside the calling test's scratch scope,
-    /// never the test process's own temporary folder.
-    @Test func launchedChildTemporaryFolderIsInsideTheTestScratchScope() throws {
-        // Arrange
-        let scope = try TestScratch.folder().path(percentEncoded: false)
-        let report = try TestScratch.newFolder(named: "report").appending(path: "tmpdir.txt")
-
-        // Act
-        try SignedBundle.launch(
-            URL(filePath: "/bin/sh"),
-            ["-c", "[ -d \"$TMPDIR\" ] && printf %s \"$TMPDIR\" > \"$0\"", report.path(percentEncoded: false)])
-        let folder = try String(contentsOf: report, encoding: .utf8)
-
-        // Assert
-        #expect(folder.hasPrefix(scope))
-        #expect(URL(filePath: folder).lastPathComponent.hasPrefix("bundle-tmp"))
-    }
-}
-
 /// The signed bundle of the keychain suite and its self-test launches.
 enum SignedBundle {
     /// The repository root.
