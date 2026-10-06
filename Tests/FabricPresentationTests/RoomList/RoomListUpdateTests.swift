@@ -75,7 +75,7 @@ struct RoomListUpdateTests {
         model.setFilter(.all)
         await frames.run { model.statistics.applications == 2 }
         reader.releaseHeld()
-        await frames.run { model.statistics.discardedResults == 1 }
+        await frames.run { model.statistics.applications + model.statistics.discardedResults == 3 }
         frames.tick()
 
         // Assert

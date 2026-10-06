@@ -47,19 +47,33 @@ final class TestFrames: FrameScheduling {
         return clients.count
     }
 
-    /// Suspends until some client asks for a frame (at once when one already has).
+    /// Suspends until some client asks for a frame (at once when one already has) or the test is cancelled (its
+    /// time limit ran out).
     func nextRequest() async {
-        guard pending.isEmpty else {
+        guard pending.isEmpty, !Task.isCancelled else {
             return
         }
-        await withCheckedContinuation { waiters.append($0) }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { waiters.append($0) }
+        } onCancel: {
+            Task { @MainActor in self.wakeAll() }
+        }
     }
 
-    /// Runs frames as clients ask for them until `done` holds after a frame.
+    /// Runs frames as clients ask for them until `done` holds after a frame, or the test is cancelled.
     func run(until done: () -> Bool) async {
-        while !done() {
+        while !done(), !Task.isCancelled {
             await nextRequest()
             tick()
+        }
+    }
+
+    /// Wakes every waiting test.
+    private func wakeAll() {
+        let waiting = waiters
+        waiters.removeAll()
+        for waiter in waiting {
+            waiter.resume()
         }
     }
 }
