@@ -4,7 +4,7 @@ internal import FabricSync
 
 /// The ledger's reads of DC's timeline tables inside the writer's transaction (the placements, gaps and room
 /// facts of DC 21.1's `LedgerReadModel`, read directly because DC exposes no such type yet; change record
-/// CR-W7-1).
+/// CR-W7-6).
 ///
 /// Every read is an indexed point or neighbour lookup: the item of an event through `timeline_item_event`, the
 /// neighbours of a key through the primary key, and a room's gaps, of which DC keeps a handful per room.

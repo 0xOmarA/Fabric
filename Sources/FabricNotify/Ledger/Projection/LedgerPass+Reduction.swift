@@ -87,20 +87,25 @@ extension LedgerPass {
     }
 
     /// A late decision (PN 1.7.6): a live candidate is presented individually, sounding only while its owner
-    /// remembers an arrival less than 30 minutes ago; a catch-up candidate joins its room's summary, or the
-    /// pending ranking while its response is still applying.
+    /// remembers an arrival less than 30 minutes ago; a catch-up candidate joins the pending ranking while its
+    /// response is still applying, else a highlight takes an individual slot while its episode is open and has
+    /// budget, and everything else joins its room's summary.
     private mutating func decideLate(
         _ row: CandidateRow, event: StoredEvent, sender: UserId, evaluation: LedgerEvaluation, roomId: RoomId, facts: RoomPushFacts,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> CandidateState {
-        if row.arrival == .catchUp, evaluation.role == .message || evaluation.role == .unsupportedCall, evaluation.provisionalPresentation != nil {
+        if row.arrival == .catchUp, evaluation.role == .message || evaluation.role == .unsupportedCall, let presentation = evaluation.provisionalPresentation {
             if let episodeId = row.episode, episodeId == episode?.id, !origin.isFinalSegment, episode?.response == .applying {
                 return .pendingCatchUp
             }
             guard state.delivery == .on, !configuration.policy.isTooOld(row.age) else {
                 return state.delivery == .on ? .suppressed(.tooOld) : .suppressed(.deviceDeliveryOff)
             }
-            summaries.join(row, roomId: roomId, highlight: evaluation.provisionalPresentation?.highlight ?? .plain)
+            let late = LateCatchUp(row: row, event: event, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts)
+            if presentation.highlight == .highlight, let granted = try lateHighlightSlot(late, in: &txn) {
+                return granted
+            }
+            summaries.join(row, roomId: roomId, highlight: presentation.highlight)
             return row.state
         }
         let decided = try decide(row, event: event, sender: sender, evaluation: evaluation, roomId: roomId, facts: facts, in: &txn)

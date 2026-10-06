@@ -78,7 +78,7 @@ package enum SuppressionReason: Int64, PersistedCode, CaseIterable, Sendable {
     case representedByAlert = 10
     /// The push decision is silent (no rule notifies, or a matching rule has no `notify`). PN 1.7.2 drops such
     /// events without a row; recording them makes PN 1.7.11's audit exact ("every event placed in main after
-    /// the horizon has exactly one candidate row", attack R1-IC-01), change record CR-W7-1.
+    /// the horizon has exactly one candidate row", attack R1-IC-01), change record CR-W7-6.
     case silentByRules = 11
 }
 

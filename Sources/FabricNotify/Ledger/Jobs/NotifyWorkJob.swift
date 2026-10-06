@@ -3,7 +3,7 @@ package import FabricStore
 internal import FabricSync
 package import FabricWork
 
-/// Creates the intents the ledger decided in its transaction (change record CR-W7-1): the `sync.notificationGapFill`
+/// Creates the intents the ledger decided in its transaction (change record CR-W7-6): the `sync.notificationGapFill`
 /// of a gap-work row, with the row's own `intent_id` as the intent's ID (PN 1.7.7 rule 1), and DC's
 /// `sync.refreshRoomState` for an undetermined push evaluation (PN 1.7.6).
 ///
