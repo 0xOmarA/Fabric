@@ -13,7 +13,8 @@ struct OwnershipSystemTests {
     /// for: the app never acquires and the store's commit counter does not move, also across a two-hour jump of the
     /// app's clocks (a backward jump is not representable: both clocks are monotonic, backbone 3.7). After `SIGCONT`
     /// the agent continues unfenced and yields as asked, so the app owns with the next generation; killing the app then
-    /// lets the agent, standing by on `app.lock`, acquire within a second with the generation after that.
+    /// lets the agent, standing by on `app.lock`, acquire with the generation after that (the one-second budget of that
+    /// takeover is `HandoverBudgetTests.killedOwnerIsReplacedWithinOneSecond`).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
     func stoppedOwnerKeepsOwnershipWhileOtherProcessWaits() async throws {
         try await SystemScenario.with { scenario in
@@ -37,9 +38,7 @@ struct OwnershipSystemTests {
             let second = try await app.waitForOwning(account.key, timeout: .seconds(90))
             let agentYields = try HostLog.messages(of: agent.pid, containing: "yielding(")
             try await app.kill()
-            let killed = ContinuousClock.now
             let third = try await agent.waitForOwning(account.key, after: first, timeout: .seconds(30))
-            let takeover = ContinuousClock.now - killed
 
             // Assert
             #expect(!appOwnedWhileStopped)
@@ -48,7 +47,6 @@ struct OwnershipSystemTests {
             #expect(agentYields.first?.contains("YieldReason.requested") == true)
             #expect(second == first + 1)
             #expect(third == second + 1)
-            #expect(takeover < .seconds(1))
         }
     }
 

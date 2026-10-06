@@ -98,6 +98,17 @@ final class SystemHost: Sendable {
         }
     }
 
+    /// Milliseconds on the host's own clock from its `ready` event (the runtime starts right after) to its first
+    /// owning of `account`: how long its acquisition took, yield included.
+    func acquisitionTime(of account: AccountKey) throws -> Duration {
+        guard let ready = channel.events(named: "ready").first.flatMap({ try? $0.data.decode(Int64.self, at: "at") }),
+            let owning = ownership(of: account).first(where: { $0.state == "owning" })
+        else {
+            throw HarnessFailure.malformed(what: "\(controller.process.name) events", reason: "no ready or owning event")
+        }
+        return .milliseconds(owning.at - ready)
+    }
+
     /// Asks the host to quit and waits until it exited.
     func quit(timeout: Duration = .seconds(60)) async throws {
         _ = try? await channel.send("quit", [:], timeout: .seconds(10))

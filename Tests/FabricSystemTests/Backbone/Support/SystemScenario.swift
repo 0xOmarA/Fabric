@@ -98,10 +98,12 @@ final class SystemScenario: Sendable {
         return try await host.provision(user, homeserver: homeserver)
     }
 
-    /// Registers a user and starts a nio peer logged in as it, against the server directly.
+    /// Registers a user and starts a nio peer logged in as it, against the server directly, with EI's peer extensions
+    /// (`ext_ei_rotate` and the others of `Tests/Peers/EI`).
     func peer(_ prefix: String) async throws -> NioPeer {
         let user = try await instance.registerUser(prefix: prefix)
-        let peer = try await NioPeer.start(account: user, homeserver: instance.baseURL)
+        let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
+        let peer = try await NioPeer.start(account: user, homeserver: instance.baseURL, extensions: [extensions])
         peers.withLock { $0.append(peer) }
         return peer
     }
