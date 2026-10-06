@@ -1580,7 +1580,9 @@ package struct EncryptionService: Sendable {
     /// Megolm-encrypts the committed plaintext with exactly the prepared session; the caller commits the result
     /// with its transaction ID (E2) and the transaction's custody watermark (1.7). Never rotates and never creates
     /// a session: if the room's row no longer holds `prepared.sessionId`, or holds it marked retiring (any 1.19
-    /// trigger, a boot-session change included), it throws `.sessionReplaced` and the send returns to
+    /// trigger, a boot-session change included), or a trigger no other transaction marks holds (period, shared-history
+    /// boundary, deleted or newly excluded device; it marks the row retiring first), or the homeserver time is
+    /// unknown, it throws `.sessionReplaced` and the send returns to
     /// `prepareShares` (attacks R1-IC-06, R1-B6, R2-INTEGRITY-12).
     package func encrypt(room: RoomId, purpose: SendPurpose, content: OutgoingContent, prepared: OutboundSessionRef,
                          in txn: inout WriteTransaction) throws(EncryptFailure) -> EncryptedContent
@@ -1710,9 +1712,17 @@ every device of both users (spec lines 606 to 612, element-web#13656).
 
 An active session is replaced at the next `prepareShares` when any holds.
 Every trigger marks the row `retiring` in the transaction that observes it,
-and `retiring` is the only state `encrypt` checks, so a send waiting between
-`prepareShares` and `encrypt` fails `sessionReplaced` and re-prepares whatever
-the trigger was; `encrypt` itself never replaces a session:
+and the `retiring` mark is the single state that makes a session unusable, so
+a send waiting between `prepareShares` and `encrypt` fails `sessionReplaced`
+and re-prepares whatever the trigger was; `encrypt` itself never replaces a
+session. Some triggers are marked eagerly by the transaction that applies them
+(the boot-session change, a leave or limited non-join, the message limit). The
+others no transaction marks (time passing, a deleted or newly excluded device,
+a history visibility change), so `encrypt` observes them in its own
+transaction (`PreparedSessionCheck`, with the tests `prepareShares` applies);
+when one holds it marks the row `retiring` there and throws `sessionReplaced`.
+When the homeserver time is unknown, `encrypt` throws `sessionReplaced`
+without marking, because the period cannot be checked:
 
 | Trigger | Source |
 |---------|--------|
