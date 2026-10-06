@@ -15,10 +15,10 @@ internal import os
 /// `GET /room_keys/keys/{roomId}`, decrypts and validates every session independently off the writer
 /// (`imported`, `skippedWorseCopy` or `failed(BackupImportFailure)`), and merges up to 250 copies per transaction
 /// through the inbound merge (EI 1.21), so their waiting events decrypt within the transaction's budget. A
-/// room's sessions beyond one transaction wait in memory for the next chunk; a killed restore fetches that room
-/// again and resumes at the first room not done. Counts are persisted per room; a refused copy shows on the
-/// events waiting for it as `backupCopyUnusable`, and when a room is done its events still awaiting the backup
-/// are classified again.
+/// room's sessions wait in memory until a transaction has merged them (one that fails leaves them for the next
+/// chunk); a killed restore fetches that room again and resumes at the first room not done. Counts are persisted
+/// per room; a refused copy shows on the events waiting for it as `backupCopyUnusable`, and when a room is done
+/// its events still awaiting the backup are classified again.
 ///
 /// It runs only in the app (`appOnly`). Copies it stores are marked as held by the version they came from, so
 /// the upload job never sends them back.
@@ -56,12 +56,15 @@ package struct BackupRestoreJob: DeferredJob {
         reads = BackupVersionReads(creator: creator)
     }
 
-    /// The next chunk: seeding the rooms, or the pending room with the newest activity.
+    /// The next chunk: seeding the rooms, or the pending room with the newest activity. Held copies of rooms
+    /// the snapshot no longer shows pending for the current version are dropped first.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<BackupRestorePlan> {
         let state = try BackupStateStore.current(in: snapshot)
         guard let version = state.known, state.trust != .notApplicable, let key = try BackupKeys.openingKey(for: version, in: snapshot) else {
+            held.retain([])
             return .drained
         }
+        try releaseSettledRooms(of: version.version, in: snapshot)
         guard try RestoreProgressStore.isSeeded(version.version, in: snapshot) else {
             return .chunk(.seed(version.version))
         }
@@ -71,13 +74,16 @@ package struct BackupRestoreJob: DeferredJob {
         return .chunk(.room(RestoreRoomPlan(version: version.version, generation: state.generation, room: room, key: key)))
     }
 
-    /// Fetches and decrypts the room, or takes the copies left from its last chunk.
+    /// Fetches and decrypts the room, or looks at the copies left from its last chunk. Every fetched copy is
+    /// held, the ones this chunk merges included: `commit` records them as merged, and the room's next chunk
+    /// drops them only when its snapshot shows that commit's counts, so a transaction that rolled back leaves
+    /// them for the next chunk.
     package func compute(_ plan: BackupRestorePlan) async throws(JobFailure) -> BackupRestoreOutput {
         switch plan {
         case .seed(let version):
             return .seed(version)
         case .room(let room):
-            if let left = held.take(room.version, room.room.room, limit: Self.sessionsPerCommit) {
+            if let left = held.next(room.version, room.room.room, progress: room.room.counts, limit: Self.sessionsPerCommit) {
                 return .room(RestoreRoomBatch(plan: room, sessions: left.taken, finished: left.finished))
             }
             let fetched: [RestoredSession]
@@ -86,7 +92,7 @@ package struct BackupRestoreJob: DeferredJob {
             case .refused: return .roomRefused(room)
             case .wrongVersion: return .wrongVersion(room.version)
             }
-            held.store(Array(fetched.dropFirst(Self.sessionsPerCommit)), for: room.version, room.room.room)
+            held.store(fetched, for: room.version, room.room.room)
             return .room(RestoreRoomBatch(plan: room, sessions: Array(fetched.prefix(Self.sessionsPerCommit)), finished: fetched.count <= Self.sessionsPerCommit))
         }
     }
@@ -125,11 +131,26 @@ package struct BackupRestoreJob: DeferredJob {
             if batch.finished {
                 try BackupReclassification.backupSettled(room: batch.plan.room.room, decryption: decryption, in: &txn)
             }
+            if let leaving = try RestoreProgressStore.counts(of: batch.plan.room.room, version: batch.plan.version, in: txn) {
+                held.merging(batch.sessions, of: batch.plan.version, batch.plan.room.room, leaving: leaving)
+            }
             Log.backup.info(
                 "backup restore chunk: \(counts.imported, privacy: .public) imported, \(counts.skipped, privacy: .public) worse copies skipped, \(counts.rejected, privacy: .public) refused, \(counts.unattributable, privacy: .public) without a known sender"
             )
             return .progressed(processed: batch.sessions.count)
         }
+    }
+
+    /// Drops the held copies of every room that is not pending for `version` on `snapshot`: done, failed, or of
+    /// another version. Their last chunk committed, so nothing held for them is still needed.
+    private func releaseSettledRooms(of version: BackupVersion, in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
+        var pending: Set<HeldRoomKey> = []
+        for room in held.heldRooms() where room.version == version {
+            if try RestoreProgressStore.state(of: room.room, version: version, in: snapshot) == .pending {
+                pending.insert(room)
+            }
+        }
+        held.retain(pending)
     }
 
     /// Whether the plan's version, generation and pending room are still current.
