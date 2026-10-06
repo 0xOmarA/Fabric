@@ -65,8 +65,8 @@ private struct BuiltCases: Sendable {
     let expected: [String: Bool]
 }
 
-/// The store side of the restore test.
-private enum RestoreFixture {
+/// The store side of the restore job tests of this target.
+enum RestoreFixture {
     /// Stores the device's own device row (the sender every case claims), interns the room, records the backup
     /// version and hands the device the key.
     static func prepare(_ core: CoreDevice, room: RoomId, version: BackupVersion, key: BackupPrivateKey) async throws {
@@ -97,7 +97,7 @@ private enum RestoreFixture {
     }
 
     /// The held copy of each case's session, by label; cases whose session is not held are left out.
-    static func held(_ cases: [BackupSessionCase], on core: CoreDevice) async throws -> [String: HeldCopy] {
+    fileprivate static func held(_ cases: [BackupSessionCase], on core: CoreDevice) async throws -> [String: HeldCopy] {
         try await core.read { txn throws(StoreFailure) in
             var held: [String: HeldCopy] = [:]
             for item in cases {
