@@ -61,8 +61,10 @@ struct AlertPlan {
     }
 }
 
-/// Applies an alert plan inside the ledger's pass, so the decisions share its counter and its end-of-transaction
-/// presents (a verification request takes part in the transaction's one live sound, PN 1.7.4 step 9).
+/// Applies an alert plan through a ledger pass, so the decisions take the ledger's decision counter, identifiers,
+/// generation rules and end-of-transaction presents. The pass is the alert sources' own, not the one the ledger ran
+/// for the transaction's placements, so a verification request's sound competes only with the other alert presents
+/// of the transaction (PN 1.7.4 step 9 within each pass).
 extension LedgerPass {
     /// Withdraws the plan's stale alerts, then raises its demands with their texts.
     mutating func apply(_ plan: AlertPlan, in txn: inout WriteTransaction) throws(StoreFailure) {
