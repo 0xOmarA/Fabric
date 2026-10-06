@@ -62,7 +62,7 @@ package struct SearchIndexJob: DeferredJob {
 
     /// The next pending rows with their classification, else the next work marks.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<SearchIndexPlan> {
-        let pending = try snapshot.query(PendingQuery.drainable, Int64(Self.documentsPerChunk))
+        let pending = try snapshot.query(DrainablePendingQuery.next, Int64(Self.documentsPerChunk))
         if !pending.isEmpty {
             let key = try snapshot.derivedKey(.searchIndex)
             var items: [PlannedDocument] = []

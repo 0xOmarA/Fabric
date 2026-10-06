@@ -85,36 +85,41 @@ struct StoredPending: SQLRowDecodable, Sendable {
     }
 }
 
-/// Reads pending rows.
+/// Reads the pending row of one event.
 enum PendingQuery: StoreQuery {
-    /// The row of one event.
+    /// By event.
     case byEvent
-    /// The rows the back-fill job drains (every reason but `awaitingPlaintext`, fewer than five failed attempts,
-    /// so one event that cannot be indexed never keeps the job busy), newest interned first, at most `?` rows.
-    case drainable
 
-    /// The event, or the limit.
-    typealias Bindings = Int64
+    /// The event.
+    typealias Bindings = EventNid
     /// The row.
     typealias Row = StoredPending
 
     /// The SQL.
+    var sql: StaticString { "SELECT event_nid, reason, attempts FROM search_pending WHERE event_nid = ?" }
+    /// `search`.
+    var module: SchemaModuleID { .search }
+    /// Once per dirty event.
+    var heat: StatementHeat { .hot }
+}
+
+/// Reads the rows the back-fill job drains: every reason but `awaitingPlaintext`, fewer than five failed attempts
+/// (so one event that cannot be indexed never keeps the job busy), newest interned first.
+enum DrainablePendingQuery: StoreQuery {
+    /// At most `?` rows.
+    case next
+
+    /// The limit.
+    typealias Bindings = Int64
+    /// The rows.
+    typealias Row = StoredPending
+
+    /// The SQL.
     var sql: StaticString {
-        switch self {
-        case .byEvent: "SELECT event_nid, reason, attempts FROM search_pending WHERE event_nid = ?"
-        case .drainable:
-            "SELECT event_nid, reason, attempts FROM search_pending WHERE reason <> 2 AND attempts < 5 ORDER BY event_nid DESC LIMIT ?"
-        }
+        "SELECT event_nid, reason, attempts FROM search_pending WHERE reason <> 2 AND attempts < 5 ORDER BY event_nid DESC LIMIT ?"
     }
     /// `search`.
     var module: SchemaModuleID { .search }
-    /// Per dirty event, and per job chunk.
-    var heat: StatementHeat {
-        switch self {
-        case .byEvent: .hot
-        case .drainable: .ordinary
-        }
-    }
 }
 
 /// Writes of `search_doc`.

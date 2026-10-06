@@ -28,7 +28,7 @@ enum StoredStanding: Sendable {
             let text = try store.unseal(document.text, column: SearchDocText.column, rowKey: SearchDocText.rowKey(event))
             return .document(document, hasText: !text.isEmpty)
         }
-        if let pending = try store.query(PendingQuery.byEvent, event.value).first {
+        if let pending = try store.query(PendingQuery.byEvent, event).first {
             return .pending(pending)
         }
         return .none
