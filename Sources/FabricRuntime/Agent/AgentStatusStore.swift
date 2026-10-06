@@ -142,7 +142,7 @@ package actor AgentStatusStore {
     }
 
     /// `account`'s yield liveness counter (0 before any bump).
-    package func yieldLiveness(of account: AccountKey) async throws(StoreFailure) -> Int64 {
+    package func yieldLivenessCounter(of account: AccountKey) async throws(StoreFailure) -> Int64 {
         let key = Array(account.rawValue.utf8)
         return try await database.read { txn throws(StoreFailure) in
             try txn.query(AgentLivenessQuery.byAccount, key).first ?? 0

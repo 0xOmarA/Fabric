@@ -140,8 +140,8 @@ package actor AccountRuntime {
 
     /// Hands a system event to the lease's components (PN 1.3.6): the watchdog's path, the reconciler's wake, the
     /// custody mirror's retry and the proactive refresh timer's moments.
-    package nonisolated func systemEvent(_ event: SystemEvent) {
-        owner.systemEvent(event)
+    package nonisolated func systemEvent(_ event: SystemEvent) async {
+        await owner.systemEvent(event)
     }
 
     /// The UI role was activated: the reconciler passes at once (PN 1.8.3).

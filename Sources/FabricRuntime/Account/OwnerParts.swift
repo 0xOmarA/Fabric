@@ -315,8 +315,14 @@ struct OwnerParts: Sendable {
         }
     }
 
-    /// Hands a system event to the lease's components (PN 1.3.6).
-    func systemEvent(_ event: SystemEvent) {
+    /// Hands a system event to the lease's components (PN 1.3.6); a wake or an unlock retries an unavailable custody
+    /// mirror (EI 1.7: there is no timer loop).
+    func systemEvent(_ event: SystemEvent) async {
+        switch event {
+        case .didWake: await mirror.retry(after: .wake)
+        case .sessionActive: await mirror.retry(after: .sessionUnlocked)
+        case .path, .willSleep, .sessionInactive, .displaysAsleep, .displaysAwake: break
+        }
         switch event {
         case .path(.satisfied):
             watchdog.pathChanged(.satisfied)
