@@ -103,6 +103,17 @@ struct SearchStore {
         }
     }
 
+    /// Stores `event` in `room`, runs the projections inside the transaction and returns the virtual-machine steps
+    /// they ran (Law 11: the work of the projection pass, bounded by the change, not by the room).
+    func projectionSteps(storing event: TestEvent, in room: RoomId) async throws -> Int64 {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            try Self.insert(event, room: room, roomNid: roomNid, in: &txn)
+            try txn.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
+            return txn.projectionSteps
+        }
+    }
+
     /// Gives `event` (stored encrypted) the decrypted payload `type`/`content`, as a late key does: the payload
     /// becomes readable, the content version changes, and `decryption` is marked at the event.
     func decrypt(_ event: TestEvent, in room: RoomId, type: String = "m.room.message", content: JSONValue) async throws {

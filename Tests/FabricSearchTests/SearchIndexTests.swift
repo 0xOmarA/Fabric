@@ -195,4 +195,66 @@ struct SearchIndexTests {
         #expect(try await store.search("readable").hits.map(\.event) == [hidden.id])
         await store.close()
     }
+
+    /// Law 11: storing one message in a room of 3,000 indexed messages costs the index exactly the work it costs in
+    /// a room of 30 (counted in SQLite virtual-machine steps, so the check is exact in every build).
+    @Test func oneNewMessageCostsTheSameIndexWorkInLargeAndSmallRooms() async throws {
+        // Arrange
+        let small = try await SearchStore.make(named: "small")
+        let large = try await SearchStore.make(named: "large")
+        let smallRoom = TestIDs.room("small")
+        let largeRoom = TestIDs.room("large")
+        try await small.store((0..<30).map { TestEvent.text("s\($0)", "steady words \($0)", at: Int64(1_000 + $0)) }, in: smallRoom, perTransaction: 60)
+        try await large.store(
+            (0..<3_000).map { TestEvent.text("l\($0)", "steady words \($0)", at: Int64(1_000 + $0)) }, in: largeRoom, perTransaction: 60)
+
+        // Act
+        let smallSteps = try await small.projectionSteps(storing: TestEvent.text("new", "fresh steady words", at: 9_000), in: smallRoom)
+        let largeSteps = try await large.projectionSteps(storing: TestEvent.text("new", "fresh steady words", at: 9_000), in: largeRoom)
+
+        // Assert
+        #expect(smallSteps > 0)
+        #expect(largeSteps == smallSteps)
+        await small.close()
+        await large.close()
+    }
+
+    /// DC 14.7: after a search, only the searched rooms whose stored history does not reach the start get a
+    /// `searchBackfill` mark naming the room, for FabricSync's `gapPrefetch` to page back.
+    @Test func searchedRoomsWithGapsLeaveBackfillMarks() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let gappy = TestIDs.room("gappy")
+        let complete = TestIDs.room("complete")
+        try await store.store([TestEvent.text("g", "search me", at: 1_000)], in: gappy)
+        try await store.store([TestEvent.text("c", "search me", at: 2_000)], in: complete)
+        try await store.setTop(.gap, of: gappy)
+        try await store.setTop(.roomStart, of: complete)
+        let page = try await store.search("search me")
+
+        // Act
+        let marked = try await store.write { txn throws(StoreFailure) in try SearchBackfill.markSearched(page.coverage, in: &txn) }
+        let marks = try await store.read { snapshot throws(StoreFailure) in try JobMarks.next(job: SearchBackfill.job, limit: 10, in: snapshot) }
+
+        // Assert
+        #expect(marked == [gappy])
+        #expect(marks.map(\.item) == [Array(gappy.rawValue.utf8)])
+        await store.close()
+    }
+
+    /// The idle FTS merge step (DC 14.4) leaves every document findable.
+    @Test func mergeStepKeepsEveryDocumentFindable() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        try await store.store((0..<200).map { TestEvent.text("m\($0)", "merge target \($0)", at: Int64(1_000 + $0)) }, in: Self.room, perTransaction: 20)
+        _ = try await store.drain()
+
+        // Act
+        try await store.write { txn throws(StoreFailure) in try SearchCompaction.mergeStep(in: &txn) }
+        let hits = try await store.searchAll("merge target")
+
+        // Assert
+        #expect(hits.count == 200)
+        await store.close()
+    }
 }
