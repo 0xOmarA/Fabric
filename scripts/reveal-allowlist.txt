@@ -48,3 +48,6 @@ Sources/FabricE2EE/Verification/Secrets/SecretSendBuilder.swift
 # FabricSync: the one send-pipeline file that turns an attachment key into text, for the sealed payload form and the
 # EncryptedFile of encrypted-room events (W7.1).
 Sources/FabricSync/Send/Media/AttachmentKeyText.swift
+
+# FabricNotify: the one file that encodes notification text into the sealed presentation payload (W7.2, PN 1.7.10).
+Sources/FabricNotify/Content/PresentationCoding.swift
