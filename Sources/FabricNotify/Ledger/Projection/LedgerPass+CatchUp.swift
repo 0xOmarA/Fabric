@@ -144,6 +144,46 @@ extension LedgerPass {
         return RankedRow(row: current, roomId: roomId, event: stored, sender: sender, evaluation: evaluation, presentation: presentation, view: view, facts: facts)
     }
 
+    /// The individual slot of a catch-up highlight that decrypted after its response's ranking (PN 1.7.6: "a
+    /// highlight takes an individual slot if its episode is still open and has budget"), or `nil` when its episode
+    /// ended or its budget (per room, per episode, the individual age) refuses one, so it joins the summary instead.
+    ///
+    /// The slot is granted by the gap-page rule, which grants individual slots only to highlights from the same
+    /// budget and gives the episode's unused sound only to a highlight; the grant is recorded in the episode (the
+    /// transaction's own episode in memory, any other in its row) so later rankings see it.
+    mutating func lateHighlightSlot(_ late: LateCatchUp, in txn: inout WriteTransaction) throws(StoreFailure) -> CandidateState? {
+        guard let episodeId = late.row.episode else {
+            return nil
+        }
+        let isCurrent = episodeId == episode?.id
+        let open: EpisodeContext
+        if isCurrent, let current = episode {
+            open = current
+        } else if let stored = try txn.query(EpisodeByIdQuery.byId, episodeId).first {
+            open = EpisodeContext(row: stored)
+        } else {
+            return nil
+        }
+        let view = CatchUpCandidate(
+            room: late.row.room, subject: late.row.subject, order: late.row.order, highlight: late.presentation.highlight,
+            sound: late.presentation.sound, roomSize: late.facts.roomSize, age: late.row.age)
+        let ranking = configuration.policy.rankGapPage([view], budget: try budget(of: open, rooms: [late.row.room], in: txn))
+        guard let grant = ranking.grants.first, grant.presentation == .individual else {
+            return nil
+        }
+        try draftPresent(
+            late.row, event: late.event, sender: late.sender, evaluation: late.evaluation, presentation: late.presentation, facts: late.facts,
+            claim: .catchUp(grant.sound, late.presentation.sound), in: &txn)
+        var granted = open
+        granted.record(ranking.budget)
+        if isCurrent {
+            episode = granted
+        } else {
+            try granted.store(in: &txn)
+        }
+        return .shown(.individual)
+    }
+
     /// The budget an episode has spent, with the per-room individual grants of `rooms`.
     private func budget(of episode: EpisodeContext, rooms: Set<RoomNid>, in txn: borrowing WriteTransaction) throws(StoreFailure) -> EpisodeBudget {
         var perRoom: [RoomNid: Int] = [:]
@@ -172,6 +212,22 @@ extension LedgerPass {
             }
         }
     }
+}
+
+/// A catch-up candidate whose clear event notifies after its response was ranked, with what its present needs.
+struct LateCatchUp {
+    /// The candidate.
+    let row: CandidateRow
+    /// Its event.
+    let event: StoredEvent
+    /// The sender.
+    let sender: UserId
+    /// The evaluation of the clear event.
+    let evaluation: LedgerEvaluation
+    /// The notifying decision.
+    let presentation: NotifyPresentation
+    /// The room's push facts.
+    let facts: RoomPushFacts
 }
 
 /// A pending candidate ready to rank, with what its present needs.

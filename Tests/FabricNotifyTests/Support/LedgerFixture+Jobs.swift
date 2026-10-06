@@ -37,7 +37,11 @@ extension LedgerFixture {
 
     /// Drains `notify.prune` with the given retention.
     func prune(retainedDecisions: Int64, retainedCommits: Int64) async throws {
-        let job = NotifyPruneJob(retainedDecisions: retainedDecisions, retainedCommits: retainedCommits)
+        try await prune(NotifyPruneJob(retainedDecisions: retainedDecisions, retainedCommits: retainedCommits))
+    }
+
+    /// Drains `job` chunk by chunk, each chunk planned on a fresh snapshot as the job runner does.
+    func prune(_ job: NotifyPruneJob) async throws {
         while true {
             let planning = try await read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
             guard case .chunk(let plan) = planning else {
@@ -50,4 +54,52 @@ extension LedgerFixture {
             }
         }
     }
+
+    /// Commits `count` transactions that change nothing, so the store's commit clock advances as other writers'
+    /// commits would advance it.
+    func idleCommits(_ count: Int) async throws {
+        for _ in 0..<count {
+            try await write(.commandImport(.random())) { _ throws(StoreFailure) in }
+        }
+    }
+
+    /// The retention clocks: the next `decision_seq` and the last committed `commit_seq`.
+    func clocks() async throws -> LedgerClocks {
+        try await read { snapshot throws(StoreFailure) in
+            LedgerClocks(
+                nextDecision: try snapshot.query(TestClockQuery.nextDecision, NoBindings()).first ?? 1,
+                commit: try snapshot.query(TestClockQuery.commit, NoBindings()).first ?? 0)
+        }
+    }
+}
+
+/// The two clocks `notify.prune` measures retention on (PN 1.7.1).
+struct LedgerClocks: Sendable {
+    /// The next `decision_seq` the ledger hands out.
+    let nextDecision: Int64
+    /// The store's last `commit_seq`.
+    let commit: Int64
+}
+
+/// Reads the retention clocks.
+enum TestClockQuery: StoreQuery {
+    /// `notify_state.next_decision_seq`.
+    case nextDecision
+    /// `store_meta.commit_seq`.
+    case commit
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The value.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .nextDecision: "SELECT next_decision_seq FROM notify_state WHERE id = 1"
+        case .commit: "SELECT commit_seq FROM store_meta WHERE id = 1"
+        }
+    }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
 }

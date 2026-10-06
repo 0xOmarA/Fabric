@@ -15,14 +15,14 @@ internal import Synchronization
 /// writer (PN 1.7.3); `PN 1.7.4`'s steps run per dirty room, then the account's catch-up ranking, summaries and
 /// the presents with their one sound.
 ///
-/// Inputs beyond backbone 2.3's list (change record CR-W7-1): `accountData` (an ignored sender withdraws),
+/// Inputs beyond backbone 2.3's list (change record CR-W7-6): `accountData` (an ignored sender withdraws),
 /// `roomState` (missing push context arrives), and `health` (a quarantined delta raises its alert).
 ///
 /// Work that is an intent (the notification gap fill of a placed gap, the state fetch of an undetermined
 /// evaluation) is not created here: creating an intent marks `outgoing`, an input of earlier stages, which a
 /// projection may not mark (backbone 2.3, `StoreFailure.projectionOrder`). The ledger writes the durable work
 /// row and a mark of `NotifyWorkJob` in the same transaction; the job creates the intent with the work row's own
-/// ID (change record CR-W7-1).
+/// ID (change record CR-W7-6).
 ///
 /// ```swift
 /// let ledger = NotificationLedger(configuration: LedgerConfiguration(account: me, accountKey: key, plaintext: payloads,

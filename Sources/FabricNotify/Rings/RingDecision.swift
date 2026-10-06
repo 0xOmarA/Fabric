@@ -30,7 +30,7 @@ package enum NoRingReason: Sendable, Equatable {
     case unknownAgeOutsideLive
     /// A catch-up arrival with a known age: catch-up invites never ring (PN 1.9 "`catchUp` invite"); the ledger
     /// shows a "Call from" or missed-call notification instead. Not in PN 1.9's list, which has no reason for this
-    /// row of its own table (change record CR-W7-1).
+    /// row of its own table (change record CR-W7-6).
     case catchUpArrival
 }
 
