@@ -1,0 +1,292 @@
+package import FabricAccount
+package import FabricCore
+internal import FabricNet
+internal import FabricNotify
+internal import FabricStore
+internal import os
+
+/// One process's runtime, the same code in both roles and in the test host (`ProcessRuntime(role:)`, backbone 1.1;
+/// PN 1.2.5): it runs the ownership of every account the registry lists, the logout journal, the cross-process
+/// signals, the operating-system events, the safety pass, the permission monitor, the launch-time prefix sweep, and
+/// in the agent the status rows of `agent.sqlite`.
+///
+/// The role decides only priority (the app owns every account while it runs, the agent only while no app holds
+/// `app.lock`), the attention source (the app's facts, none in the agent), presence (`online` or `offline` on
+/// `/sync`), the drain policy, and the response routing, which the role's composition root wires around the
+/// runtime with `accounts`.
+///
+/// ```swift
+/// let runtime = try ProcessRuntime(environment: environment, agentStatus: .reading(agentStore))
+/// group.addTask { await runtime.run() }
+/// await runtime.quit(.terminating)            // applicationShouldTerminate, SIGTERM
+/// ```
+package actor ProcessRuntime {
+    /// The 5-minute safety pass, in awake time (backbone 2.5, 4.2; PN 1.15).
+    package static let safetyInterval: Duration = .seconds(300)
+
+    /// The environment.
+    package nonisolated let environment: RuntimeEnvironment
+    /// The ownership coordinator.
+    package nonisolated let coordinator: OwnershipCoordinator
+    /// Each account's readers and inbox for the rest of the process.
+    package nonisolated let accounts: ProcessAccounts
+    /// The process's path and wakes.
+    package nonisolated let conditions: ProcessConditions
+    /// The logout journal.
+    package nonisolated let journal: RegistryJournalRunner
+    /// `agent.sqlite`, as this role uses it.
+    private let agentStatus: AgentStatusAccess
+    /// Woken when the account set may have changed or the process quits.
+    private let accountsChanged = WakeSignal()
+    /// Whether the process quits.
+    private var quitting = QuitState.running
+
+    /// A runtime over `environment`.
+    package init(environment: RuntimeEnvironment, agentStatus: AgentStatusAccess, logouts: PendingServerLogouts) throws(CompositionFailure) {
+        self.init(
+            environment: environment, agentStatus: agentStatus,
+            parts: try ProcessParts.build(environment: environment, agentStatus: agentStatus, logouts: logouts))
+    }
+
+    /// A runtime over built parts.
+    private init(environment: RuntimeEnvironment, agentStatus: AgentStatusAccess, parts: ProcessParts) {
+        self.environment = environment
+        self.agentStatus = agentStatus
+        conditions = parts.conditions
+        coordinator = parts.coordinator
+        accounts = parts.accounts
+        journal = parts.journal
+    }
+
+    /// Runs until `quit` was called and every account's lease ended.
+    package func run() async {
+        await prefixSweep()
+        _ = await environment.authorization.read(.processStart)
+        let helpers = helpers()
+        await withTaskGroup(of: ProcessChild.self) { group in
+            for helper in helpers {
+                group.addTask {
+                    await helper()
+                    return .helper
+                }
+            }
+            var running: Set<AccountKey> = []
+            while case .running = quitting {
+                let generation = accountsChanged.generation
+                for account in await ownableAccounts() where !running.contains(account.key) {
+                    running.insert(account.key)
+                    let coordinator = coordinator
+                    group.addTask {
+                        await coordinator.run(account)
+                        return .account(account.key)
+                    }
+                }
+                await accountsChanged.wait(since: generation)
+            }
+            while !running.isEmpty, let child = await group.next() {
+                if case .account(let key) = child {
+                    running.remove(key)
+                }
+            }
+            group.cancelAll()
+        }
+    }
+
+    /// Yields every account for `reason` and ends `run()` once every lease ended (the app quits, the agent stops).
+    package func quit(_ reason: YieldReason) async {
+        quitting = .quitting
+        await coordinator.yieldAll(reason)
+        accountsChanged.notify()
+    }
+
+    /// The process's helper loops.
+    private func helpers() -> [@Sendable () async -> Void] {
+        let environment = environment
+        var helpers: [@Sendable () async -> Void] = [
+            { await environment.authorization.run() },
+            { [journal] in await journal.run() },
+            { [self] in await self.handleSignals() },
+            { [self] in await self.handleSystemEvents() },
+            { [self] in await self.safetyPasses() },
+        ]
+        if let loopback = environment.signals as? LoopbackSignals {
+            helpers.append { await loopback.forwardPlatform() }
+        }
+        if case .writing(let store) = agentStatus {
+            helpers.append { [self] in await self.writeAgentAccounts(store) }
+        }
+        return helpers
+    }
+
+    /// Handles the cross-process signals (backbone 2.5, 3.3; PN 1.3.2).
+    private func handleSignals() async {
+        for await signal in environment.signals.incoming() {
+            switch signal {
+            case .storeCommitted(let account), .ownershipReleased(let account):
+                await coordinator.changed(account)
+            case .commandsSubmitted(let account):
+                await coordinator.runtime(of: account)?.commandsSubmitted()
+            case .yieldRequested(let account):
+                if case .agent = environment.role.behaviour {
+                    await coordinator.yield(account, reason: .requested)
+                }
+            case .accountsChanged:
+                await yieldLoggingOutAccounts()
+                await coordinator.changedAll()
+                accountsChanged.notify()
+            case .agentStatusChanged, .activationRequested, .sealingAccessRequested, .logExportRequested:
+                break
+            }
+        }
+    }
+
+    /// Yields at once every owned account whose stage became `loggingOut` (EI 1.11 `stoppingOwners`, PN 1.3.2): its
+    /// `/sync` work is cancelled, no reconciler last pass runs, the custody mirror finishes and the lock is released.
+    private func yieldLoggingOutAccounts() async {
+        guard let rows = try? await environment.registry.accounts() else {
+            return
+        }
+        for row in rows {
+            if case .loggingOut = row.stage {
+                await coordinator.yield(row.key, reason: .loggingOut)
+                await accounts.forget(row.key)
+            }
+        }
+    }
+
+    /// Feeds the operating-system events to the coordinator's network epochs, the work conditions, every owned
+    /// account and the waiting acquisitions (PN 1.3.6).
+    private func handleSystemEvents() async {
+        let (observations, continuation) = AsyncStream<NetworkObservation>.makeStream()
+        let control = environment.network.control
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await control.follow(observations) }
+            for await event in environment.systemEvents.events() {
+                conditions.record(event)
+                if let observation = event.networkObservation {
+                    continuation.yield(observation)
+                }
+                for runtime in await coordinator.ownedRuntimes() {
+                    await runtime.systemEvent(event)
+                }
+                switch event {
+                case .didWake, .sessionActive:
+                    await coordinator.changedAll()
+                    _ = await environment.authorization.read(.wake)
+                case .willSleep, .sessionInactive, .displaysAsleep, .displaysAwake, .path:
+                    break
+                }
+            }
+            continuation.finish()
+            group.cancelAll()
+        }
+    }
+
+    /// The 5-minute safety pass: every owned account imports and drains, every waiting account re-reads.
+    private func safetyPasses() async {
+        let awake = MeasuredClock(environment.time.suspending)
+        while !Task.isCancelled {
+            do {
+                try await awake.sleep(for: Self.safetyInterval)
+            } catch {
+                return
+            }
+            for runtime in await coordinator.ownedRuntimes() {
+                runtime.safetyPass()
+            }
+            await coordinator.changedAll()
+            _ = await environment.authorization.read(.safetyPass)
+            accountsChanged.notify()
+        }
+    }
+
+    /// Writes each account's ownership and health to `agent.sqlite` as they change (PN 1.10.2), so the app can show
+    /// them; nothing reads them as current without the status row's live pid.
+    private func writeAgentAccounts(_ store: AgentStatusStore) async {
+        let board = environment.board
+        let coordinator = coordinator
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                for await change in coordinator.stateChanges() {
+                    let health = await board.health(of: change.account)
+                    try? await store.writeAccount(change.account, ownership: change.state.code, problem: Self.report(of: health))
+                }
+            }
+            group.addTask {
+                for await snapshot in board.changes() {
+                    let state = await coordinator.state(of: snapshot.account)
+                    try? await store.writeAccount(snapshot.account, ownership: state.code, problem: Self.report(of: snapshot.health))
+                }
+            }
+            await group.waitForAll()
+        }
+    }
+
+    /// The accounts this process may own: `active` or `softLoggedOut` in the registry.
+    private func ownableAccounts() async -> [RegisteredAccount] {
+        guard let rows = try? await environment.registry.accounts() else {
+            return []
+        }
+        return rows.filter { row in
+            switch row.stage {
+            case .active, .softLoggedOut: true
+            case .creating, .retired, .loggingOut, .unknown: false
+            }
+        }
+    }
+
+    /// The launch-time prefix sweep (PN 1.8.5): the delivered notifications of every account no process may own
+    /// are removed; an unknown stage is never swept.
+    private func prefixSweep() async {
+        guard let rows = try? await environment.registry.accounts() else {
+            return
+        }
+        var standings: [AccountKey: RegistryStanding] = [:]
+        for row in rows {
+            standings[row.key] =
+                switch row.stage {
+                case .active, .softLoggedOut: .mayBeOwned
+                case .creating, .retired, .loggingOut: .cannotBeOwned
+                case .unknown: .unrecognizedStage
+                }
+        }
+        let removed = await PrefixSweep(presenter: environment.presenter).run(standings: standings)
+        if !removed.isEmpty {
+            Log.notifications.notice("prefix sweep removed \(removed.count, privacy: .public) notifications of accounts no process may own")
+        }
+    }
+
+    /// A health value as `agent_account` stores it.
+    private static func report(of health: DeliveryHealth) -> SourceReport {
+        switch health {
+        case .healthy, .catchingUp: .clear
+        case .degraded(let problem): .problem(problem)
+        }
+    }
+}
+
+/// How this role uses `agent.sqlite`.
+package enum AgentStatusAccess: Sendable {
+    /// Not at all (hosts and tests without an agent).
+    case none
+    /// The app reads the agent's rows (yield liveness for the escalation).
+    case reading(AgentStatusStore)
+    /// The agent writes its rows (the crash-loop count, ownership and health).
+    case writing(AgentStatusStore)
+}
+
+/// Whether the process quits.
+private enum QuitState: Sendable {
+    /// Running.
+    case running
+    /// Quitting: no new acquisition; `run()` ends when every lease ended.
+    case quitting
+}
+
+/// How a child of the process runtime ended.
+private enum ProcessChild: Sendable {
+    /// A helper loop.
+    case helper
+    /// An account's ownership loop.
+    case account(AccountKey)
+}

@@ -1,0 +1,219 @@
+import CryptoKit
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricE2EE
+import FabricNotify
+import FabricRichText
+import FabricRuntime
+import FabricStore
+import FabricStrings
+import FabricSync
+import FabricTestScratch
+import FabricWork
+import Foundation
+
+/// One app process's environment over a scratch data root, for the ownership tests (PN 1.3.2, EI 1.7, 1.11): the
+/// real registry, stores, custody and runtime, over a Keychain double whose updates can be held, a homeserver that
+/// never answers, and a presenter that counts. `signIn()` leaves an account as login does: a store bound to its
+/// sealing-key item, an Olm account, a sealed access token and an `active` registry row.
+final class RuntimeUnit: Sendable {
+    /// The data root.
+    let paths: FabricPaths
+    /// The Keychain.
+    let keychain: GatedKeychain
+    /// The Keychain namespace of the run.
+    let namespace: KeychainNamespace
+    /// The custodian.
+    let custodian: KeyCustodian
+    /// The registry, opened as the app.
+    let registry: AccountRegistry
+    /// The pending server logouts.
+    let logouts: PendingServerLogouts
+    /// The other processes' side of the signals.
+    let platform: RecordedPlatform
+    /// The homeserver.
+    let server: SilentHomeserver
+    /// The presenter.
+    let presenter: CountingPresenter
+    /// The environment every runtime of the unit is built from.
+    let environment: RuntimeEnvironment
+
+    /// A unit for a process of `role`.
+    static func make(role: RuntimeRole = .app) async throws -> RuntimeUnit {
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "runtime"))
+        let keychain = GatedKeychain()
+        let namespace = KeychainNamespace.testRun("w91-\(UUID().uuidString.prefix(8))")
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        let platform = RecordedPlatform()
+        let signals = LoopbackSignals(platform: platform)
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
+        let server = SilentHomeserver()
+        let presenter = CountingPresenter()
+        let board = HealthBoard()
+        let attention = AttentionSource(idle: RecentInput())
+        let environment = RuntimeEnvironment(
+            role: role, paths: paths, network: RuntimeNetwork(sender: server, transfers: server, bytes: server, control: server),
+            registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: FixedHost(),
+            bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: presenter,
+            authorization: AuthorizationMonitor(presenter: presenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
+            board: board, attention: attention, time: .system, build: BuildStamp(bytes: [9, 1]),
+            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
+            vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
+            temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
+            deliveredList: .shared, probe: NoHolderProbe())
+        return RuntimeUnit(
+            paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
+            logouts: try await PendingServerLogouts.open(paths, profile: .host), platform: platform, server: server, presenter: presenter,
+            environment: environment)
+    }
+
+    /// A unit of its parts.
+    private init(
+        paths: FabricPaths, keychain: GatedKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, registry: AccountRegistry,
+        logouts: PendingServerLogouts, platform: RecordedPlatform, server: SilentHomeserver, presenter: CountingPresenter,
+        environment: RuntimeEnvironment
+    ) {
+        self.paths = paths
+        self.keychain = keychain
+        self.namespace = namespace
+        self.custodian = custodian
+        self.registry = registry
+        self.logouts = logouts
+        self.platform = platform
+        self.server = server
+        self.presenter = presenter
+        self.environment = environment
+    }
+
+    /// A process runtime over the unit's environment.
+    func processRuntime() throws -> ProcessRuntime {
+        try ProcessRuntime(environment: environment, agentStatus: .none, logouts: logouts)
+    }
+
+    /// A signed-in account as login leaves it.
+    func signIn() async throws -> RegisteredAccount {
+        let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+        let user = try UserId("@alice:fabric.test")
+        let device = try DeviceId("RUNTIMEDEV")
+        let store = StoreLocation(root: paths, account: account)
+        let modules = try AccountComposition.accountModules()
+        let storeID = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        let key = (0..<32).map { UInt8(($0 * 7 + 3) % 256) }
+        keychain.place(namespace.sealingKeyItem(account), bytes: [1] + storeID.bytes + key + Array(repeating: 0, count: 8))
+        let host = FixedHost()
+        let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
+        let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: custodian.sealingKey(for: account), feed: ChangeFeed())
+        let check = Array(HMAC<SHA256>.authenticationCode(for: Array("fabric.sealing.check".utf8) + storeID.bytes, using: SymmetricKey(data: key)))
+        let binding = NewIdentityBinding(
+            storeID: storeID, userId: user, deviceId: device, hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: check),
+            bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
+        let own = OwnDevice(user: user, device: device, account: account)
+        var kinds = IntentKindRegistry()
+        try kinds.register(UploadKeysKind(device: own, sender: UnreachableServer(), custody: OpenCustody()))
+        let keys = KeyMaintenance(creator: IntentCreator(kinds: kinds))
+        let tokens = IssuedTokens(access: AccessToken("unit-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            try IdentityBindingRecord.create(binding, in: &txn)
+        }
+        let custody = StoreCustody(custodian: custodian, host: host, bindings: StoreBindingReader(profile: .host), root: paths)
+        guard case .usable = await custody.check(account, deadline: .launch) else {
+            await writer.release()
+            throw RuntimeUnitError.custody
+        }
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            _ = try keys.createAccount(for: own, in: &txn)
+            try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
+        }
+        await writer.release()
+        let homeserver = try HomeserverURL(validating: "https://silent.invalid")
+        let row = try await registry.create(NewRegistration(key: account, userId: user, deviceId: device, homeserver: homeserver))
+        guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
+            case .applied(let active) = try await registry.transition(account, from: creating.sequence, to: .active)
+        else {
+            throw RuntimeUnitError.registry
+        }
+        return active
+    }
+
+    /// Advances the store's custody watermark past what the sealing-key item records, as a key generation whose
+    /// mirror write never landed leaves it; the store must not be owned.
+    func advanceStoreWatermark(_ account: AccountKey) async throws {
+        let store = StoreLocation(root: paths, account: account)
+        let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .app, wait: .immediate)
+        let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: custodian.sealingKey(for: account), feed: ChangeFeed())
+        let count = try KeyIdCount(1)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            _ = try OlmAccountStore.reserveKeyIds(count, in: &txn)
+        }
+        await writer.release()
+    }
+
+    /// Moves `account` from `active` to `loggingOut(.stoppingOwners)`, as the journal's first step does.
+    func beginLogout(_ account: AccountKey) async throws {
+        guard case .found(let row) = try await registry.account(account),
+            case .applied = try await registry.transition(account, from: row.sequence, to: .loggingOut(.stoppingOwners))
+        else {
+            throw RuntimeUnitError.registry
+        }
+    }
+
+    /// Returns once `account`'s registry stage is `stage`.
+    func waitForStage(_ account: AccountKey, _ stage: AccountStage) async throws {
+        let changes = environment.signals.incoming()
+        if case .found(let row) = try await registry.account(account), row.stage == stage {
+            return
+        }
+        for await signal in changes where signal == .accountsChanged {
+            if case .found(let row) = try await registry.account(account), row.stage == stage {
+                return
+            }
+        }
+    }
+
+    /// Whether `account`'s store directory exists.
+    func storeExists(_ account: AccountKey) -> Bool {
+        FileManager.default.fileExists(atPath: StoreLocation(root: paths, account: account).paths.directory.path(percentEncoded: false))
+    }
+
+    /// Whether `account`'s `owner.lock` is free now, probed by taking it at once as another process would.
+    func lockIsFree(_ account: AccountKey) async throws -> Bool {
+        let store = StoreLocation(root: paths, account: account)
+        let acquirer = FileLeaseAcquirer(modules: try AccountComposition.accountModules())
+        do throws(OwnershipFailure) {
+            LeaseHolder(try await acquirer.acquire(store, as: .host, wait: .immediate)).release()
+            return true
+        } catch {
+            guard case .heldBy = error else {
+                throw error
+            }
+            return false
+        }
+    }
+
+    /// Takes `account`'s lock as another process (a test host) would and keeps it until the holder is released.
+    func holdLockElsewhere(_ account: AccountKey) async throws -> LeaseHolder {
+        let store = StoreLocation(root: paths, account: account)
+        return LeaseHolder(try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .host, wait: .immediate))
+    }
+
+    /// The custody watermark the sealing-key item records (its last eight bytes, big-endian).
+    func mirroredWatermark(of account: AccountKey) -> UInt64 {
+        let bytes = keychain.value(of: namespace.sealingKeyItem(account)) ?? []
+        return bytes.suffix(8).reduce(0) { $0 << 8 | UInt64($1) }
+    }
+
+    /// The commit context of the unit's own writes.
+    static var context: CommitContext {
+        let now = ContinuousClock.now
+        return CommitContext(attention: .none, now: now, receivedAt: now)
+    }
+}
+
+/// Why a unit could not be set up.
+enum RuntimeUnitError: Error {
+    /// A registry transition was refused.
+    case registry
+    /// The new store's custody check did not find it usable.
+    case custody
+}

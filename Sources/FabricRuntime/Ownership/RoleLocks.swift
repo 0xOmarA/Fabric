@@ -1,0 +1,178 @@
+package import FabricCore
+package import Foundation
+internal import Synchronization
+internal import os
+
+/// The role locks of backbone 3.1 and 3.3, over `flock` (F1): `app.lock`, held exclusively by the running UI role
+/// for its life and probed with `LOCK_SH` by the agent, and `agent.lock`, the agent singleton's. A lock binds to its
+/// open file description, so it holds across `SIGSTOP` and the kernel releases it when its holder dies; blocking
+/// waits run on a dedicated thread, never the cooperative pool (backbone 6.1). `flock` takes integers only, so no
+/// `unsafe` code is needed.
+///
+/// ```swift
+/// switch await RoleLock.acquireApp(paths, retryFor: .milliseconds(500)) { ... }   // the UI role's instanceLock
+/// if RoleLock.isAppRunning(paths) { yield() }                                     // the agent, at every boundary
+/// await RoleLock.waitForAppToQuit(paths)                                          // the agent's standby
+/// ```
+package enum RoleLock {
+    /// Takes `app.lock` exclusively, retrying for `retryFor` (the agent probes it with `LOCK_SH`, PN 1.13); a lock
+    /// still held after that means another UI instance runs.
+    package static func acquireApp(_ paths: FabricPaths, retryFor: Duration) async -> RoleLockAttempt {
+        await DedicatedLockThread.run {
+            let deadline = ContinuousClock.now + retryFor
+            while true {
+                switch lock(paths.appLock, operation: LOCK_EX | LOCK_NB) {
+                case .locked(let handle):
+                    return .acquired(HeldRoleLock(handle: handle))
+                case .held:
+                    guard ContinuousClock.now < deadline else {
+                        return .heldByAnotherInstance
+                    }
+                    Thread.sleep(forTimeInterval: 0.02)
+                case .failed(let code):
+                    return .failed(errno: code)
+                }
+            }
+        }
+    }
+
+    /// Takes `agent.lock` exclusively without waiting (PN 1.2.4: a second agent instance exits).
+    package static func acquireAgent(_ paths: FabricPaths) async -> RoleLockAttempt {
+        await DedicatedLockThread.run {
+            switch lock(paths.agentLock, operation: LOCK_EX | LOCK_NB) {
+            case .locked(let handle): .acquired(HeldRoleLock(handle: handle))
+            case .held: .heldByAnotherInstance
+            case .failed(let code): .failed(errno: code)
+            }
+        }
+    }
+
+    /// Whether a UI role holds `app.lock` now: a non-blocking shared lock fails while it does (backbone 3.3, the
+    /// agent's check before every request and at every segment boundary).
+    package static func isAppRunning(_ paths: FabricPaths) -> AppPresence {
+        switch lock(paths.appLock, operation: LOCK_SH | LOCK_NB) {
+        case .locked(let handle):
+            unlock(handle)
+            return .notRunning
+        case .held:
+            return .running
+        case .failed:
+            return .notRunning
+        }
+    }
+
+    /// Blocks on a dedicated thread in `flock(app.lock, LOCK_SH)` (zero CPU) until no UI role holds it, then
+    /// releases it at once (the agent's standby, backbone 3.3).
+    package static func waitForAppToQuit(_ paths: FabricPaths) async {
+        await DedicatedLockThread.run {
+            if case .locked(let handle) = lock(paths.appLock, operation: LOCK_SH) {
+                unlock(handle)
+            }
+        }
+    }
+
+    /// Opens (creating) `url` and applies `operation`, retrying interrupted calls.
+    private static func lock(_ url: URL, operation: Int32) -> FlockResult {
+        let path = url.path(percentEncoded: false)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        } catch {
+            return .failed(EIO)
+        }
+        if !FileManager.default.fileExists(atPath: path) {
+            _ = FileManager.default.createFile(atPath: path, contents: Data(), attributes: [.posixPermissions: 0o600])
+        }
+        guard let handle = FileHandle(forUpdatingAtPath: path) else {
+            return .failed(EACCES)
+        }
+        _ = fcntl(handle.fileDescriptor, F_SETFD, FD_CLOEXEC)
+        while flock(handle.fileDescriptor, operation) != 0 {
+            let failure = errno
+            switch failure {
+            case EINTR:
+                continue
+            case EWOULDBLOCK:
+                try? handle.close()
+                return .held
+            default:
+                try? handle.close()
+                return .failed(failure)
+            }
+        }
+        return .locked(handle)
+    }
+
+    /// Unlocks and closes `handle`.
+    fileprivate static func unlock(_ handle: FileHandle) {
+        _ = flock(handle.fileDescriptor, LOCK_UN)
+        try? handle.close()
+    }
+}
+
+/// What taking a role lock did.
+package enum RoleLockAttempt: Sendable {
+    /// Held by this process until released.
+    case acquired(HeldRoleLock)
+    /// Another process holds it.
+    case heldByAnotherInstance
+    /// The file could not be opened or locked.
+    case failed(errno: Int32)
+}
+
+/// Whether a UI role runs.
+package enum AppPresence: Sendable, Equatable {
+    /// `app.lock` is held.
+    case running
+    /// It is free.
+    case notRunning
+}
+
+/// A role lock held by this process; released by `release()` or when the last reference goes.
+package final class HeldRoleLock: Sendable {
+    /// The open file while held.
+    private let state: Mutex<FileHandle?>
+
+    /// A held lock over `handle`.
+    fileprivate init(handle: FileHandle) {
+        state = Mutex(handle)
+    }
+
+    /// Unlocks and closes the file once.
+    package func release() {
+        let handle = state.withLock { held -> FileHandle? in
+            let current = held
+            held = nil
+            return current
+        }
+        if let handle {
+            RoleLock.unlock(handle)
+        }
+    }
+
+    /// Releases the lock if nobody did.
+    deinit {
+        release()
+    }
+}
+
+/// One attempt of `flock`.
+private enum FlockResult {
+    /// Locked through this file.
+    case locked(FileHandle)
+    /// Another open file description holds it.
+    case held
+    /// Opening or locking failed with this `errno`.
+    case failed(Int32)
+}
+
+/// Blocking lock work on a thread of its own, so `flock` waits never occupy the cooperative pool (backbone 6.1).
+private enum DedicatedLockThread {
+    /// Runs `work` on a new thread and resumes with its result.
+    static func run<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
+        await withCheckedContinuation { continuation in
+            let thread = Thread { continuation.resume(returning: work()) }
+            thread.name = "app.fabric.runtime.rolelock"
+            thread.start()
+        }
+    }
+}

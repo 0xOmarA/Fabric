@@ -1,0 +1,177 @@
+internal import FabricAccount
+internal import FabricCore
+internal import FabricStore
+internal import Foundation
+internal import os
+
+/// The lease step of an acquisition attempt (backbone 3.2, 3.3; PN 1.3.3): the app's immediate try, its wait for a
+/// yield raced with the escalation by liveness, the agent's blocking acquisition, and what a refusal means.
+extension OwnershipCoordinator {
+    /// Takes the account's lock: at once, or after asking the holder to yield (app) or by blocking (agent).
+    func lease(context: AccountContext, slot: AccountSlot) async -> LeaseOutcome {
+        let acquirer = FileLeaseAcquirer(modules: modules)
+        let role = environment.role.processRole
+        switch environment.role.behaviour {
+        case .app:
+            do {
+                return .acquired(LeaseHolder(try await acquirer.acquire(context.store, as: role, wait: .immediate)))
+            } catch {
+                guard case .heldBy(let holder) = error else {
+                    return await refusal(error, account: context.key)
+                }
+                environment.signals.post(.yieldRequested(context.key))
+                set(.observing(.waitingForYield), for: context.key)
+                return await waitForYield(context: context, holder: holder, quit: slot.quit)
+            }
+        case .agent:
+            return await blockingAcquire(context: context, quit: slot.quit)
+        }
+    }
+
+    /// Blocks for the lock on a dedicated thread until it is obtained or the process quits (`quit`); an abandoned wait
+    /// releases whatever the thread obtains later.
+    func blockingAcquire(context: AccountContext, quit: WakeSignal) async -> LeaseOutcome {
+        let acquirer = FileLeaseAcquirer(modules: modules)
+        let role = environment.role.processRole
+        let store = context.store
+        let result = await withTaskGroup(of: BlockingAcquisition.self) { group in
+            group.addTask {
+                do throws(OwnershipFailure) {
+                    return .acquired(LeaseHolder(try await acquirer.acquire(store, as: role, wait: .untilReleased)))
+                } catch {
+                    return .failed(error)
+                }
+            }
+            group.addTask {
+                await quit.wait(since: 0)
+                return .cancelled
+            }
+            let first = await group.next() ?? .cancelled
+            group.cancelAll()
+            return first
+        }
+        switch result {
+        case .acquired(let holder):
+            if Task.isCancelled {
+                holder.release()
+                return .retry
+            }
+            return .acquired(holder)
+        case .failed(let failure):
+            return await refusal(failure, account: context.key)
+        case .cancelled:
+            return .retry
+        }
+    }
+
+    /// The app's wait for a yield: the lock on a dedicated thread, raced with the escalation by liveness and with the
+    /// process quitting (`quit`).
+    func waitForYield(context: AccountContext, holder: HolderRecord, quit: WakeSignal) async -> LeaseOutcome {
+        let awake = MeasuredClock(environment.time.suspending)
+        let liveness = liveness
+        let probe = environment.probe
+        let readers = try? openReaders(context)
+        let account = context.key
+        let acquirer = FileLeaseAcquirer(modules: modules)
+        let role = environment.role.processRole
+        let store = context.store
+        let result = await withTaskGroup(of: BlockingAcquisition.self) { group in
+            group.addTask {
+                do throws(OwnershipFailure) {
+                    return .acquired(LeaseHolder(try await acquirer.acquire(store, as: role, wait: .untilReleased)))
+                } catch {
+                    return .failed(error)
+                }
+            }
+            group.addTask {
+                await Self.escalate(account: account, holder: holder, awake: awake, liveness: liveness, readers: readers, probe: probe)
+                return .cancelled
+            }
+            group.addTask {
+                await quit.wait(since: 0)
+                return .cancelled
+            }
+            let first = await group.next() ?? .cancelled
+            group.cancelAll()
+            return first
+        }
+        switch result {
+        case .acquired(let acquired): return .acquired(acquired)
+        case .failed(let failure): return await refusal(failure, account: account)
+        case .cancelled: return .retry
+        }
+    }
+
+    /// Escalates by liveness until cancelled (the lock was obtained): polls the agent's yield liveness and the store's
+    /// commit counter, and past the threshold confirms the holder and sends `SIGTERM` (backbone 3.3).
+    static func escalate(
+        account: AccountKey, holder: HolderRecord, awake: MeasuredClock, liveness: any YieldLivenessSource, readers: ReaderPool?, probe: any HolderProbe
+    ) async {
+        var escalation = YieldEscalation(requestedAt: awake.elapsed())
+        var lastLiveness = await liveness.yieldLiveness(of: account)
+        var lastCommit = await commitSeq(readers)
+        while !Task.isCancelled {
+            let now = awake.elapsed()
+            let currentLiveness = await liveness.yieldLiveness(of: account)
+            if currentLiveness != lastLiveness {
+                escalation.observed(.responseProgress, at: now)
+                lastLiveness = currentLiveness
+            }
+            let currentCommit = await commitSeq(readers)
+            if currentCommit != lastCommit {
+                escalation.observed(.commit, at: now)
+                lastCommit = currentCommit
+            }
+            if case .escalate = escalation.decision(at: now) {
+                await terminate(holder, probe: probe)
+                escalation = YieldEscalation(requestedAt: now)
+            }
+            do {
+                try await awake.sleep(for: livenessPoll)
+            } catch {
+                return
+            }
+        }
+    }
+
+    /// Confirms the holder is this bundle's headless role and sends it `SIGTERM`; anything else is never signalled.
+    static func terminate(_ holder: HolderRecord, probe: any HolderProbe) async {
+        guard case .recorded(let identity) = holder, identity.role == .agent else {
+            Log.ownership.notice("the lock holder is not the agent; waiting without escalation")
+            return
+        }
+        switch await probe.identify(pid: identity.pid) {
+        case .headlessRole:
+            Log.ownership.notice("the agent did not yield in time; sending SIGTERM to pid \(identity.pid, privacy: .public)")
+            await probe.terminate(pid: identity.pid)
+        case .uiRole, .unconfirmed, .notRunning:
+            Log.ownership.notice("the lock holder could not be confirmed as the agent; waiting")
+        }
+    }
+
+    /// The store's commit counter, for liveness.
+    static func commitSeq(_ readers: ReaderPool?) async -> Int64 {
+        guard let readers else {
+            return 0
+        }
+        return (try? await readers.read { snapshot throws(StoreFailure) in try snapshot.storeMeta().commitSeq.value }.value) ?? 0
+    }
+
+    /// What an acquisition failure means.
+    func refusal(_ failure: OwnershipFailure, account: AccountKey) async -> LeaseOutcome {
+        switch failure {
+        case .heldBy:
+            return .retry
+        case .schemaTooNew(let version):
+            await environment.board.report(.problem(.storageUnavailable(.readOnly(version))), from: .ownership, account: account)
+            return .refused(.blocked(.acquisition(failure)))
+        case .storeNotInitialized:
+            return .refused(.blocked(.acquisition(failure)))
+        case .store(let store):
+            if let problem = StorageProblem(store) {
+                await environment.board.report(.problem(.storageUnavailable(problem)), from: .ownership, account: account)
+            }
+            return .refused(.blocked(.acquisition(failure)))
+        }
+    }
+}

@@ -1,0 +1,334 @@
+package import FabricCore
+package import FabricNotify
+package import FabricStore
+internal import os
+
+/// The one timer actor of the notification ledger (PN 1.3.5, 1.7.6, 1.9, 1.7.3): one per owned account, built
+/// with the owner components and gone with the lease, committing each due deadline as a `notify.deadlinesDue` job
+/// transaction through the ledger.
+///
+/// | Deadline | Clock | Set from |
+/// |---|---|---|
+/// | decryption grace (8 s) | awake | a live candidate first seen waiting for decryption in this lease |
+/// | context grace (30 s) | awake | a candidate seen waiting for context (restarts at a new owner) |
+/// | ring re-alert (every 25 s) | awake | a ringing call, from its present decision (first 25 s after a new owner's first committed segment) |
+/// | ring end | continuous | `notify_ring.ends_at` against the homeserver's clock |
+/// | verification-alert expiry | continuous | `notify_alert.expires_at` against the homeserver's clock |
+///
+/// Candidates waiting when the lease begins were decided by a previous owner whose arrival instants are gone:
+/// their decryption grace is treated as expired at once (the conservative path of PN 1.7.6). Open rings wait for
+/// the new owner's first committed final segment (spec: signal only after a completed sync), whose `Date` gives
+/// the homeserver's time: `resumeRings` continues each ring with at least 10 s left or ends it as `expired`
+/// (PN 1.9 "Owner change"). There is no `RingAlerter`: a re-alert is a ledger decision the reconciler adds after
+/// reading the delivered list, so the reconciler stays the only component that ever adds (round 3:
+/// R3-NOTIFICATIONS-05). Each deadline fires at most once per lease (a candidate the ledger leaves waiting, such as
+/// one whose envelope is silent, is not retried), re-alerts excepted, which repeat while the ring rings.
+///
+/// ```swift
+/// let deadlines = LedgerDeadlines(ledger: ledger, writer: writer, readers: readers, feed: feed, homeserver: clock, time: time)
+/// group.addTask { try await deadlines.run() }   // cancelled with the lease
+/// ```
+package actor LedgerDeadlines {
+    /// How long a live undecryptable candidate waits for its key.
+    package static let decryptionGrace: Duration = .seconds(8)
+    /// How long an undetermined candidate waits for its push context.
+    package static let contextGrace: Duration = .seconds(30)
+    /// How often a ringing call re-alerts, in awake time.
+    package static let reAlertInterval: Duration = .seconds(25)
+
+    /// The ledger, whose transactions decide.
+    private let ledger: NotificationLedger
+    /// The owner's writer.
+    private let writer: FencedWriter
+    /// The owner's readers.
+    private let readers: ReaderPool
+    /// The writer's change feed.
+    private let feed: ChangeFeed
+    /// The homeserver's clock.
+    private let homeserver: any HomeserverClock
+    /// Awake time: graces and re-alerts.
+    private let awake: MeasuredClock
+    /// Continuous time: ring ends and alert expiries.
+    private let continuous: MeasuredClock
+    /// Every deadline known in this lease and where it stands.
+    private var schedule: [LedgerDeadline: DeadlineStanding] = [:]
+    /// Whether the lease's first committed final segment was seen (rings and alerts wait for it).
+    private var phase = LeasePhase.awaitingFirstSegment
+    /// Woken by commits.
+    private let committed = WakeSignal()
+
+    /// A timer over `ledger` committing through `writer`.
+    package init(
+        ledger: NotificationLedger, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, homeserver: any HomeserverClock, time: TimeSource
+    ) {
+        self.ledger = ledger
+        self.writer = writer
+        self.readers = readers
+        self.feed = feed
+        self.homeserver = homeserver
+        awake = MeasuredClock(time.suspending)
+        continuous = MeasuredClock(time.continuous)
+    }
+
+    /// Runs until the calling task is cancelled (the lease ends); throws when the store fails, `fenced` included.
+    package func run() async throws(StoreFailure) {
+        let subscription = feed.subscribeToEveryCommit()
+        try await adoptInherited()
+        let end = await withTaskGroup(of: DeadlineLoopEnd.self) { group in
+            group.addTask {
+                for await _ in subscription.wakeups {
+                    await self.commitsArrived(subscription.drain())
+                }
+                return .stopped
+            }
+            group.addTask { await self.loop() }
+            let first = await group.next() ?? .stopped
+            group.cancelAll()
+            return first
+        }
+        if case .failed(let failure) = end {
+            throw failure
+        }
+    }
+
+    /// The deadlines currently scheduled, by kind (diagnostics and tests).
+    package var scheduled: [LedgerDeadline] {
+        schedule.compactMap { deadline, standing in
+            switch standing {
+            case .due: deadline
+            case .fired, .awaitingHomeserverTime: nil
+            }
+        }
+    }
+
+    /// The candidates a previous owner left waiting: decryption graces expire at once, context graces restart.
+    private func adoptInherited() async throws(StoreFailure) {
+        let pending = try await readers.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }.value
+        let now = awake.elapsed()
+        for deadline in pending {
+            switch deadline {
+            case .decryptionGrace: schedule[deadline] = .due(DueReading(clock: .awake, reading: now))
+            case .contextGrace: schedule[deadline] = .due(DueReading(clock: .awake, reading: now + Self.contextGrace))
+            case .ringEnd, .ringReAlert, .alertExpiry: break
+            }
+        }
+    }
+
+    /// Records arriving commits: the first committed final segment resumes rings and alerts, and every ledger
+    /// change may add or remove deadlines.
+    private func commitsArrived(_ records: [CommitRecord]) {
+        if case .awaitingFirstSegment = phase, records.contains(where: Self.isFinalSegment) {
+            phase = .firstSegmentCommitted
+        }
+        committed.notify()
+    }
+
+    /// Passes and waits until cancelled or the store fails.
+    private func loop() async -> DeadlineLoopEnd {
+        while !Task.isCancelled {
+            let generation = committed.generation
+            do {
+                try await pass()
+            } catch {
+                Log.notifications.error("ledger deadlines stopped: \(String(describing: error), privacy: .public)")
+                return .failed(error)
+            }
+            await wait(since: generation)
+        }
+        return .stopped
+    }
+
+    /// One pass: resume rings after the first segment, refresh the schedule from the store, fire what is due.
+    private func pass() async throws(StoreFailure) {
+        if case .firstSegmentCommitted = phase {
+            phase = .resumed
+            try await resumeRings()
+        }
+        try await refresh()
+        let due = dueNow()
+        guard !due.isEmpty else {
+            return
+        }
+        let ledger = ledger
+        let instant = ContinuousClock.now
+        _ = try await writer.write(
+            .job(NotificationLedger.deadlinesJob, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)
+        ) { txn throws(StoreFailure) in
+            try ledger.deadlinesDue(due, in: &txn)
+        }
+        let now = awake.elapsed()
+        for deadline in due {
+            if case .ringReAlert = deadline {
+                schedule[deadline] = .due(DueReading(clock: .awake, reading: now + Self.reAlertInterval))
+            } else {
+                schedule[deadline] = .fired
+            }
+        }
+    }
+
+    /// The new owner's ring resumption, in one job transaction (PN 1.9 "Owner change").
+    private func resumeRings() async throws(StoreFailure) {
+        let ledger = ledger
+        let homeserverNow = homeserver.now
+        let instant = ContinuousClock.now
+        let resumed = try await writer.write(
+            .job(NotificationLedger.deadlinesJob, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)
+        ) { txn throws(StoreFailure) in
+            try ledger.resumeRings(homeserverNow: homeserverNow, in: &txn)
+        }.value
+        let continuousNow = continuous.elapsed()
+        let awakeNow = awake.elapsed()
+        for ring in resumed {
+            schedule[.ringEnd(room: ring.room, callId: ring.callId)] = .due(DueReading(clock: .continuous, reading: continuousNow + ring.remaining))
+            schedule[.ringReAlert(room: ring.room, callId: ring.callId)] = .due(DueReading(clock: .awake, reading: awakeNow + Self.reAlertInterval))
+        }
+    }
+
+    /// Adds the deadlines the store now holds that the schedule lacks and drops those it no longer holds.
+    private func refresh() async throws(StoreFailure) {
+        let state = try await readers.read { snapshot throws(StoreFailure) in
+            StoredDeadlines(
+                pending: try LedgerInspection.pendingDeadlines(in: snapshot), rings: try snapshot.query(RingEndsQuery.open, NoBindings()),
+                alerts: try snapshot.query(AlertExpiriesQuery.shown, NoBindings()))
+        }.value
+        let awakeNow = awake.elapsed()
+        var present: Set<LedgerDeadline> = []
+        for deadline in state.pending {
+            present.insert(deadline)
+            switch deadline {
+            case .decryptionGrace where schedule[deadline] == nil:
+                schedule[deadline] = .due(DueReading(clock: .awake, reading: awakeNow + Self.decryptionGrace))
+            case .contextGrace where schedule[deadline] == nil:
+                schedule[deadline] = .due(DueReading(clock: .awake, reading: awakeNow + Self.contextGrace))
+            case .ringEnd(let room, let callId) where phase == .resumed:
+                present.insert(.ringReAlert(room: room, callId: callId))
+                if schedule[deadline] == nil || schedule[deadline] == .awaitingHomeserverTime {
+                    schedule[deadline] = standing(until: state.rings.first { $0.room == room.value && $0.callId == callId }?.endsAt)
+                }
+                if schedule[.ringReAlert(room: room, callId: callId)] == nil {
+                    schedule[.ringReAlert(room: room, callId: callId)] = .due(DueReading(clock: .awake, reading: awakeNow + Self.reAlertInterval))
+                }
+            case .alertExpiry(let key) where phase == .resumed:
+                if schedule[deadline] == nil || schedule[deadline] == .awaitingHomeserverTime {
+                    schedule[deadline] = standing(until: state.alerts.first { $0.key == key.bytes }?.expiresAt)
+                }
+            case .decryptionGrace, .contextGrace, .ringEnd, .ringReAlert, .alertExpiry:
+                break
+            }
+        }
+        for deadline in schedule.keys where !present.contains(deadline) {
+            schedule[deadline] = nil
+        }
+    }
+
+    /// When a homeserver-clock deadline falls on the continuous clock; waits for the time while it is unknown.
+    private func standing(until instant: ServerInstant?) -> DeadlineStanding {
+        guard let instant else {
+            return .due(DueReading(clock: .continuous, reading: continuous.elapsed()))
+        }
+        guard case .known(let now) = homeserver.now else {
+            return .awaitingHomeserverTime
+        }
+        return .due(DueReading(clock: .continuous, reading: continuous.elapsed() + max(now.duration(to: instant), .zero)))
+    }
+
+    /// The deadlines due now on their clocks.
+    private func dueNow() -> [LedgerDeadline] {
+        let awakeNow = awake.elapsed()
+        let continuousNow = continuous.elapsed()
+        return schedule.compactMap { deadline, standing in
+            guard case .due(let due) = standing else {
+                return nil
+            }
+            switch due.clock {
+            case .awake: return due.reading <= awakeNow ? deadline : nil
+            case .continuous: return due.reading <= continuousNow ? deadline : nil
+            }
+        }.sorted { "\($0)" < "\($1)" }
+    }
+
+    /// Waits for a commit after `generation`, or the earliest due reading on either clock.
+    private func wait(since generation: Int) async {
+        let dues = schedule.values.compactMap { standing -> DueReading? in
+            if case .due(let due) = standing { due } else { nil }
+        }
+        let nextAwake = dues.filter { $0.clock == .awake }.map(\.reading).min()
+        let nextContinuous = dues.filter { $0.clock == .continuous }.map(\.reading).min()
+        let committed = committed
+        let awake = awake
+        let continuous = continuous
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await committed.wait(since: generation) }
+            if let nextAwake {
+                group.addTask { try? await awake.sleep(until: nextAwake) }
+            }
+            if let nextContinuous {
+                group.addTask { try? await continuous.sleep(until: nextContinuous) }
+            }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
+    /// Whether a commit applied a sync response's final segment.
+    private static func isFinalSegment(_ record: CommitRecord) -> Bool {
+        if case .syncBatch(_, _, .final, _) = record.origin {
+            return true
+        }
+        return false
+    }
+}
+
+/// Where one deadline stands.
+private enum DeadlineStanding: Sendable, Equatable {
+    /// Due at this reading.
+    case due(DueReading)
+    /// Its homeserver-clock instant waits for the homeserver's time.
+    case awaitingHomeserverTime
+    /// Fired in this lease.
+    case fired
+}
+
+/// A due reading on one of the two clocks.
+private struct DueReading: Sendable, Equatable {
+    /// Which clock.
+    let clock: DeadlineClock
+    /// The reading.
+    let reading: Duration
+}
+
+/// The clock a deadline is measured on.
+private enum DeadlineClock: Sendable, Equatable {
+    /// Awake time (`SuspendingClock`).
+    case awake
+    /// Continuous time (`ContinuousClock`).
+    case continuous
+}
+
+/// Whether the lease's first committed final segment was seen.
+private enum LeasePhase: Sendable, Equatable {
+    /// Not yet: rings and alerts wait.
+    case awaitingFirstSegment
+    /// Seen; rings are resumed at the next pass.
+    case firstSegmentCommitted
+    /// Rings were resumed.
+    case resumed
+}
+
+/// How the timer's tasks ended.
+private enum DeadlineLoopEnd: Sendable {
+    /// Cancelled with the lease, or the feed ended.
+    case stopped
+    /// The store failed.
+    case failed(StoreFailure)
+}
+
+/// What one refresh read.
+private struct StoredDeadlines: Sendable {
+    /// The pending deadlines' identities.
+    let pending: [LedgerDeadline]
+    /// The open rings' ends.
+    let rings: [RingEndRow]
+    /// The shown alerts' expiries.
+    let alerts: [AlertExpiryRow]
+}
