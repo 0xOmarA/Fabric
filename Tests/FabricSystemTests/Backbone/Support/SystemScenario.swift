@@ -1,0 +1,156 @@
+import FabricCore
+import FabricJSON
+import FabricTestHarness
+import FabricTestScratch
+import Foundation
+import Synchronization
+
+/// tuwunel behind the fault proxy and one test root shared by `FabricHost` processes (backbone 1.5; PN 4.4): the
+/// starting point of every backbone system test.
+///
+/// Every host of the scenario runs on the same root and the same notification-center file, as the two roles of the
+/// one bundle do; accounts are signed in through a host (`provision`) with the proxy as their homeserver, so every
+/// request a host makes passes the proxy, while nio peers and the test's own requests go to tuwunel directly.
+/// Teardown closes every host's lifeline (killing what does not quit), stops the peers, the proxy and the server, and
+/// keeps the server's folder when the body failed.
+///
+/// ```swift
+/// try await SystemScenario.with { scenario in
+///     let agent = try await scenario.launch(.agent)
+///     let account = try await scenario.signIn("alice", through: agent)
+/// }
+/// ```
+final class SystemScenario: Sendable {
+    /// The server.
+    let instance: TuwunelInstance
+    /// The proxy every host request goes through.
+    let proxy: FaultProxy
+    /// The data root of every host.
+    let root: URL
+    /// The shared notification-center journal.
+    let center: URL
+    /// Where host logs and host temporary folders go.
+    let folder: URL
+    /// The hosts started so far.
+    private let hosts = Mutex<[SystemHost]>([])
+    /// The peers started so far.
+    private let peers = Mutex<[NioPeer]>([])
+
+    /// Runs `body` against a fresh server, proxy and root, and tears everything down.
+    static func with<Result: Sendable>(
+        proxyClock: ProxyClock = .real, _ body: @Sendable (SystemScenario) async throws -> Result
+    ) async throws -> Result {
+        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "system"))
+        let proxy: FaultProxy
+        do {
+            proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: proxyClock)
+        } catch {
+            await instance.stop(retaining: .keep)
+            throw error
+        }
+        let outcome: Swift.Result<Result, any Error>
+        do {
+            let scenario = try await SystemScenario(instance: instance, proxy: proxy)
+            do {
+                outcome = .success(try await body(scenario))
+            } catch {
+                outcome = .failure(error)
+            }
+            await scenario.tearDown()
+        } catch {
+            outcome = .failure(error)
+        }
+        await proxy.stop()
+        switch outcome {
+        case .success: await instance.stop()
+        case .failure: await instance.stop(retaining: .keep)
+        }
+        return try outcome.get()
+    }
+
+    /// A scenario over a started server and proxy, with a fresh root.
+    private init(instance: TuwunelInstance, proxy: FaultProxy) async throws {
+        self.instance = instance
+        self.proxy = proxy
+        root = try TestScratch.newFolder(named: "root")
+        center = root.appending(path: "notification-center.jsonl", directoryHint: .notDirectory)
+        folder = try await HarnessPool.shared.allocateDirectory(suite: "fabric-host")
+    }
+
+    /// The homeserver as the hosts know it: the proxy.
+    var homeserver: URL {
+        proxy.url
+    }
+
+    /// Starts a host of `role` on the root.
+    func launch(_ role: HostRoleArgument, crashPoints: [CrashPointRule] = [], arguments: [String] = []) async throws -> SystemHost {
+        let index = hosts.withLock { $0.count }
+        let host = try await SystemHost.launch(
+            role: role, root: root, center: center, folder: folder, name: "fabric-host-\(index)-\(role.rawValue)", crashPoints: crashPoints,
+            arguments: arguments)
+        hosts.withLock { $0.append(host) }
+        return host
+    }
+
+    /// Registers a user at the server and signs its device in as an account of the root through `host`.
+    func signIn(_ prefix: String, through host: SystemHost) async throws -> SystemAccount {
+        let user = try await instance.registerUser(prefix: prefix)
+        return try await host.provision(user, homeserver: homeserver)
+    }
+
+    /// Registers a user and starts a nio peer logged in as it, against the server directly.
+    func peer(_ prefix: String) async throws -> NioPeer {
+        let user = try await instance.registerUser(prefix: prefix)
+        let peer = try await NioPeer.start(account: user, homeserver: instance.baseURL)
+        peers.withLock { $0.append(peer) }
+        return peer
+    }
+
+    /// Joins `room` as `account`'s user directly at the server.
+    func join(_ room: RoomId, as account: SystemAccount) async throws {
+        _ = try await instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: account.user)
+            .requiring(status: 200..<300, path: "join")
+    }
+
+    /// Waits until the server lists `account`'s device keys (its owner ran the first key upload).
+    func waitForDeviceKeys(of account: SystemAccount, timeout: Duration = .seconds(60)) async throws {
+        let user = account.user
+        try await eventually("the device keys of \(user.userID.rawValue) are published", timeout: timeout, interval: .milliseconds(100)) {
+            let response = try await instance.request(
+                RawAdminRequest(method: .post, path: "/_matrix/client/v3/keys/query", body: ["device_keys": [JSONKey(user.userID.rawValue): []]]),
+                as: user
+            ).requiring(status: 200..<300, path: "keys/query")
+            let devices = try response.document().root.member("device_keys").member(JSONKey(user.userID.rawValue))
+            return devices[JSONKey(user.deviceID.rawValue)] != nil
+        }
+    }
+
+    /// A room `peer` created (encrypted when asked) with `account` invited and joined, once `account`'s device keys
+    /// are published, and synced by the peer so it knows the device.
+    func sharedRoom(_ account: SystemAccount, with peer: NioPeer, encryption: RoomEncryption) async throws -> RoomId {
+        try await waitForDeviceKeys(of: account)
+        let room = try await peer.createRoom(name: "Shared", encryption: encryption, invite: [account.user.userID])
+        try await join(room, as: account)
+        try await peer.syncOnce()
+        return room
+    }
+
+    /// The events of `room` the server returns to `user` from the newest backwards (up to `limit`), oldest first.
+    func serverMessages(in room: RoomId, as user: TestAccount, limit: Int = 200) async throws -> [JSONView] {
+        let response = try await instance.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: ["dir": "b", "limit": String(limit)]),
+            as: user
+        ).requiring(status: 200..<300, path: "messages")
+        return try response.document().root.member("chunk").elements().reversed()
+    }
+
+    /// Stops every host and peer.
+    private func tearDown() async {
+        for host in hosts.withLock({ $0 }) {
+            await host.stop()
+        }
+        for peer in peers.withLock({ $0 }) {
+            await peer.stop()
+        }
+    }
+}

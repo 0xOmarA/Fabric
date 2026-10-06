@@ -1,0 +1,183 @@
+internal import FabricAPI
+internal import FabricCore
+internal import FabricJSON
+internal import FabricNotify
+internal import FabricRuntime
+internal import FabricStore
+internal import FabricSync
+internal import FabricWork
+
+/// The control lines that act on accounts: sign-in, commands, store probes and notification responses.
+extension HostController {
+    /// Signs a device in as an account of the root; answers `{"account": key}`.
+    func provision(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
+        let text = try arguments.required(String.self, "homeserver", of: "provision")
+        let homeserver: HomeserverURL
+        do {
+            homeserver = try HomeserverURL(validating: text)
+        } catch {
+            throw .badRequest("provision has a homeserver that is not a homeserver URL: \(text)")
+        }
+        let request = ProvisionRequest(
+            user: try arguments.required(UserId.self, "user", of: "provision"),
+            device: try arguments.required(DeviceId.self, "device", of: "provision"),
+            accessToken: try arguments.required(String.self, "accessToken", of: "provision"), homeserver: homeserver)
+        let account = try await HostProvisioner(environment: environment).provision(request)
+        return ["account": .string(account.rawValue)]
+    }
+
+    /// Writes one command to the account's inbox (backbone 4.3: any process submits; the owner imports): `send` (a
+    /// text message, `{"room", "body", "transaction"}`), `createRoom` (`{"name", "invite"}`) or `raw` (any kind, for
+    /// commands this build does not know: `{"kind", "payloadVersion", "room", "payload"}`). Answers the command's id,
+    /// the send's transaction ID and where the inbox put it.
+    func submit(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
+        let account = try arguments.required(AccountKey.self, "account", of: "submit")
+        let built = try SubmittedCommand(arguments: arguments)
+        guard case .submitter(let submitter) = await runtime.accounts.submitter(for: account) else {
+            throw .hostFailure("the account's inbox could not be opened")
+        }
+        let receipt: CommandReceipt
+        do {
+            receipt = try await submitter.submit(built.command)
+        } catch {
+            throw .hostFailure("the inbox refused the command: \(error)")
+        }
+        let placement: JSONValue =
+            switch receipt.placement {
+            case .appended(let sequence): .string("appended \(sequence)")
+            case .alreadyPresent: "alreadyPresent"
+            }
+        var result = JSONObject(members: [
+            JSONObject.Member(key: "command", value: .string(String(describing: receipt.id))), JSONObject.Member(key: "placement", value: placement),
+        ])
+        if let transaction = built.transaction {
+            result["transaction"] = .string(transaction.rawValue)
+        }
+        return .object(result)
+    }
+
+    /// Reads the account's store; answers the probe's JSON (`HostProbes`).
+    func probe(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
+        let account = try arguments.required(AccountKey.self, "account", of: "probe")
+        let probe = try HostProbe(arguments: arguments)
+        guard case .readers(let readers) = await runtime.accounts.readers(for: account) else {
+            throw .hostFailure("the account's store cannot be read")
+        }
+        do throws(StoreFailure) {
+            return try await readers.read { snapshot throws(StoreFailure) in try HostProbes.answer(probe, in: snapshot) }.value
+        } catch {
+            throw .hostFailure("the probe failed: \(error)")
+        }
+    }
+
+    /// A notification response as the platform delivers it, handled by the role's router: `{"identifier", "category",
+    /// "action", "text", "activation"}`, where `action` is `defaultClick`, `dismissed`, `reply` (with `text`) or a
+    /// registered action's identifier. Answers what the router did.
+    func respond(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
+        let delivered = try DeliveredResponseReading.read(arguments)
+        let outcome = await surface.respond(delivered)
+        return ["outcome": .string(String(describing: outcome))]
+    }
+}
+
+/// A command built from a `submit` line.
+private struct SubmittedCommand {
+    /// The command.
+    let command: Command
+    /// The send's transaction ID, for sends.
+    let transaction: TransactionId?
+
+    /// The command of `arguments`.
+    init(arguments: JSONView) throws(ControlFailure) {
+        if let send = arguments[JSONKey("send")] {
+            let room = try send.required(RoomId.self, "room", of: "submit send")
+            let body = try send.required(String.self, "body", of: "submit send")
+            let transaction: TransactionId
+            if let given = try send.optional(String.self, "transaction", of: "submit send") {
+                do {
+                    transaction = try TransactionId(given)
+                } catch {
+                    throw .badRequest("submit send has a malformed transaction")
+                }
+            } else {
+                transaction = .generate()
+            }
+            guard let messageType = try? EventType("m.room.message") else {
+                throw .hostFailure("m.room.message is not an event type")
+            }
+            let payload = SendRoomEventCommand(
+                room: room, transaction: transaction, eventType: messageType, content: JSONObject(members: [
+                    JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body)),
+                ]))
+            command = try Self.command(payload, lane: payload.queue)
+            self.transaction = transaction
+        } else if let create = arguments[JSONKey("createRoom")] {
+            let request = CreateRoomRequest(
+                name: try create.optional(String.self, "name", of: "submit createRoom"),
+                invite: try create.optional([UserId].self, "invite", of: "submit createRoom"))
+            command = try Self.command(CreateRoomCommand(request: request), lane: .independent)
+            transaction = nil
+        } else if let raw = arguments[JSONKey("raw")] {
+            command = try Self.raw(raw)
+            transaction = nil
+        } else {
+            throw .badRequest("submit needs send, createRoom or raw")
+        }
+    }
+
+    /// A command of a typed payload from the UI.
+    private static func command<Payload: CommandPayload>(_ payload: Payload, lane: Lane) throws(ControlFailure) -> Command {
+        do {
+            return try Command(payload, lane: lane, origin: .ui)
+        } catch {
+            throw .hostFailure("the payload's version range is empty")
+        }
+    }
+
+    /// A command of any kind: `{"kind", "payloadVersion", "room", "payload"}`; with `room` it is ordered in that room's
+    /// lane, without it it is independent.
+    private static func raw(_ raw: JSONView) throws(ControlFailure) -> Command {
+        let kind = try raw.required(String.self, "kind", of: "submit raw")
+        let number = try raw.required(Int64.self, "payloadVersion", of: "submit raw")
+        let version: PayloadVersion
+        do {
+            version = try PayloadVersion(number)
+        } catch {
+            throw .badRequest("submit raw has a malformed payloadVersion")
+        }
+        let lane: Lane = try raw.optional(RoomId.self, "room", of: "submit raw").map { .serial(.room($0)) } ?? .independent
+        let payload: JSONValue
+        do {
+            payload = try raw.member("payload").value()
+        } catch {
+            throw .badRequest("submit raw needs a payload")
+        }
+        return Command(id: CommandID.random(), kind: CommandKindID(kind), payloadVersion: version, lane: lane, origin: .ui, payload: payload, trace: TraceID.random())
+    }
+}
+
+/// Reads a `respond` line into the response the platform would deliver.
+private enum DeliveredResponseReading {
+    /// The response of `arguments`.
+    static func read(_ arguments: JSONView) throws(ControlFailure) -> DeliveredResponse {
+        let identifierText = try arguments.required(String.self, "identifier", of: "respond")
+        let identifier: NotificationIdentifier
+        do {
+            identifier = try NotificationIdentifier(identifierText)
+        } catch {
+            throw .badRequest("respond has a malformed identifier")
+        }
+        let categoryText = try arguments.required(String.self, "category", of: "respond")
+        let category = NotificationCategory(rawValue: categoryText).map(CategoryReading.known) ?? .unknown(categoryText)
+        let actionText = try arguments.required(String.self, "action", of: "respond")
+        let action: ResponseAction
+        switch actionText {
+        case "defaultClick": action = .defaultClick
+        case "dismissed": action = .dismissed
+        case "reply": action = .reply(UserText(try arguments.required(String.self, "text", of: "respond reply")))
+        default: action = NotificationAction(rawValue: actionText).map(ResponseAction.action) ?? .unknown(actionText)
+        }
+        let activation = try arguments.optional(String.self, "activation", of: "respond").map(ActivationText.present) ?? .absent
+        return DeliveredResponse(identifier: identifier, category: category, action: action, activation: activation)
+    }
+}

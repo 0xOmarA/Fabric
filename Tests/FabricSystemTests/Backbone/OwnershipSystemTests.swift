@@ -1,0 +1,96 @@
+import FabricCore
+import FabricJSON
+import FabricTestHarness
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// Ownership between two `FabricHost` processes on one root (backbone 3.2, 3.3; C11, C27, C100): a stopped owner keeps
+/// its lease, a killed one loses it at once, and a replaced lock file never lets a stale owner write.
+@Suite(.serialized, .scratchDirectory)
+struct OwnershipSystemTests {
+    /// BB-A2: the agent owns and is frozen with `SIGSTOP` for two minutes while an app host waits for the yield it asked
+    /// for: the app never acquires and the store's commit counter does not move, also across a two-hour jump of the
+    /// app's clocks (a backward jump is not representable: both clocks are monotonic, backbone 3.7). After `SIGCONT`
+    /// the agent continues unfenced and yields as asked, so the app owns with the next generation; killing the app then
+    /// lets the agent, standing by on `app.lock`, acquire within a second with the generation after that.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
+    func stoppedOwnerKeepsOwnershipWhileOtherProcessWaits() async throws {
+        try await SystemScenario.with { scenario in
+            // Arrange
+            let agent = try await scenario.launch(.agent)
+            let account = try await scenario.signIn("stopped", through: agent)
+            let first = try await agent.waitForOwning(account.key)
+            try await agent.controller.stop()
+            let app = try await scenario.launch(.app)
+            try await app.waitForState("observing", of: account.key)
+            let commitsBefore = try await app.probe("position", account: account.key).decode(Int64.self, at: "commitSeq")
+
+            // Act
+            try await Task.sleep(for: .seconds(60))
+            try await app.command("advanceClock", ["milliseconds": 7_200_000])
+            try await app.command("advanceClock", ["milliseconds": 7_200_000, "asleep": true])
+            try await Task.sleep(for: .seconds(60))
+            let appOwnedWhileStopped = app.ownership(of: account.key).contains { $0.state == "owning" }
+            let commitsWhileStopped = try await app.probe("position", account: account.key).decode(Int64.self, at: "commitSeq")
+            try await agent.controller.resume()
+            let second = try await app.waitForOwning(account.key, timeout: .seconds(90))
+            let agentYields = try HostLog.messages(of: agent.pid, containing: "yielding(")
+            try await app.kill()
+            let killed = ContinuousClock.now
+            let third = try await agent.waitForOwning(account.key, after: first, timeout: .seconds(30))
+            let takeover = ContinuousClock.now - killed
+
+            // Assert
+            #expect(!appOwnedWhileStopped)
+            #expect(commitsWhileStopped == commitsBefore)
+            #expect(agentYields.count == 1)
+            #expect(agentYields.first?.contains("YieldReason.requested") == true)
+            #expect(second == first + 1)
+            #expect(third == second + 1)
+            #expect(takeover < .seconds(1))
+        }
+    }
+
+    /// BB-A3: while the agent owns, the test unlinks `owner.lock` and creates a new one; an app host then takes the new
+    /// file's lock at once and its first transaction bumps the generation. A message nio sends next makes the agent's
+    /// long poll return, and the agent's commit of it is fenced: the agent yields as `fenced`, while the app keeps the
+    /// account with the next generation and stores the message once. The refused write is the agent's own record
+    /// (`HostLog`, a weaker oracle: the runtime publishes no yielding state yet); the store's ownership row names the
+    /// app.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func replacedLockFileStillFencesStaleOwner() async throws {
+        try await SystemScenario.with { scenario in
+            // Arrange
+            let agent = try await scenario.launch(.agent)
+            let account = try await scenario.signIn("fenced", through: agent)
+            let stale = try await agent.waitForOwning(account.key)
+            let bob = try await scenario.peer("bob")
+            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
+            let lock = scenario.root.appending(path: "accounts/\(account.key.rawValue)/owner.lock", directoryHint: .notDirectory)
+            try FileManager.default.removeItem(at: lock)
+            _ = FileManager.default.createFile(atPath: lock.path(percentEncoded: false), contents: Data())
+
+            // Act
+            let app = try await scenario.launch(.app)
+            let fresh = try await app.waitForOwning(account.key)
+            let sent = try await bob.sendText("after the lock was replaced", to: room)
+            let fenced = try await eventuallyFinds("the agent's write is fenced", timeout: .seconds(90), interval: .seconds(1)) {
+                try HostLog.messages(of: agent.pid, containing: "writer fenced").first
+            }
+            try await eventually("the app stores the message", timeout: .seconds(60)) {
+                try await app.timeline(of: room, account: account.key).contains { $0.event == sent.rawValue }
+            }
+            let stored = try await app.timeline(of: room, account: account.key).filter { $0.event == sent.rawValue }
+            let row = try await app.probe("ownership", account: account.key)
+
+            // Assert
+            #expect(fresh == stale + 1)
+            #expect(fenced.contains("generation \(stale), store holds \(fresh)"))
+            #expect(stored.count == 1)
+            #expect(try row.decode(Int64.self, at: "generation") == fresh)
+            #expect(try row.decode(Int64.self, at: "holderPid") == Int64(app.pid))
+            #expect(agent.ownership(of: account.key).last?.state == "observing")
+        }
+    }
+}

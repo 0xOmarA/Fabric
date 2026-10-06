@@ -1,0 +1,180 @@
+internal import FabricAccount
+internal import FabricCore
+internal import FabricNet
+internal import FabricNotify
+internal import FabricRichText
+internal import FabricRuntime
+internal import FabricStore
+internal import FabricStrings
+internal import FabricSync
+internal import FabricTestDoubles
+internal import Foundation
+
+/// Everything one host process is composed from (backbone 10.3; PN 4.4): the same `RuntimeEnvironment` the roles
+/// fill, with the test doubles the system suites need in place of the platform's adapters.
+///
+/// | Part | Host | Role |
+/// |---|---|---|
+/// | Keychain | `HostKeychain`, one file per root | `SystemKeychain` |
+/// | Process signals | `HostSignals` over `DistributedNotificationCenter`, scoped to the root | `DistributedProcessSignals` |
+/// | Presenter | `RecordingPresenter` over the root's shared notification center | `UserNotificationPresenter` |
+/// | System events, input idle | control lines | `WorkspaceSystemEvents`, `SystemInputIdle` |
+/// | Clocks | `HostTime`: real speed or accelerated, plus `advanceClock` jumps | the system clocks |
+///
+/// The request coordinator always runs on the system clocks, so a server's long poll and a proxy's delays take the
+/// real time they take, whatever the host's own clocks do.
+struct HostEnvironment: Sendable {
+    /// The command line.
+    let options: HostOptions
+    /// The data root.
+    let paths: FabricPaths
+    /// The shared keychain.
+    let keychain: HostKeychain
+    /// The Keychain namespace of host items.
+    let namespace: KeychainNamespace
+    /// The custodian over the shared keychain.
+    let custodian: KeyCustodian
+    /// The signals, looped back to this process.
+    let signals: LoopbackSignals
+    /// `registry.sqlite`.
+    let registry: AccountRegistry
+    /// The pending server logouts.
+    let logouts: PendingServerLogouts
+    /// The request coordinator.
+    let coordinator: RequestCoordinator
+    /// The root's one notification center.
+    let center: SharedNotificationCenter
+    /// This host's presenter over it.
+    let presenter: RecordingPresenter
+    /// The host's clocks.
+    let time: HostTime
+    /// The system-wide input idle time.
+    let idle: HostInputIdle
+    /// The operating-system events.
+    let events: HostSystemEvents
+    /// The attention facts (published only by an app host).
+    let attention: AttentionSource
+    /// `agent.sqlite`.
+    let agentStore: AgentStatusStore
+    /// The environment the runtime is built over.
+    let runtime: RuntimeEnvironment
+
+    /// The keychain file of a root.
+    static func keychainFile(of paths: FabricPaths) -> URL {
+        paths.root.appending(path: "host-keychain.json", directoryHint: .notDirectory)
+    }
+
+    /// Builds the environment of `options`.
+    static func build(_ options: HostOptions) async throws(HostStartFailure) -> HostEnvironment {
+        let paths = options.paths
+        do {
+            try FileManager.default.createDirectory(at: paths.root, withIntermediateDirectories: true)
+        } catch {
+            throw .root(String(describing: error))
+        }
+        let keychain = HostKeychain(file: keychainFile(of: paths))
+        let namespace = KeychainNamespace.testRun("host")
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        let signals = LoopbackSignals(platform: HostSignals(root: paths))
+        let profile = ConnectionProfile(.host)
+        let registry: AccountRegistry
+        let logouts: PendingServerLogouts
+        let agentStore: AgentStatusStore
+        do throws(RegistryFailure) {
+            registry = try await AccountRegistry.open(paths, writer: options.role.registryWriter, profile: profile, signals: signals)
+            logouts = try await PendingServerLogouts.open(paths, profile: profile)
+        } catch {
+            throw .registry(error)
+        }
+        do throws(StoreFailure) {
+            agentStore = try await AgentStatusStore.open(paths, profile: profile)
+        } catch {
+            throw .agentStore(error)
+        }
+        let credentials = CredentialStore(registry: registry)
+        let coordinator = RequestCoordinator(
+            configuration: CoordinatorConfiguration(
+                accounts: HostEndpoints(registry: registry, choice: options.homeserver), credentials: credentials,
+                transport: URLSessionTransport(appVersion: "fabric-host"), time: .system, spill: .accounts(paths)))
+        let time = HostTime(timing: options.timing)
+        let idle = HostInputIdle(clock: time.suspending)
+        let events = HostSystemEvents()
+        let center = SharedNotificationCenter(file: options.notificationCenter)
+        let presenter = RecordingPresenter(center: center, build: options.build, label: options.role.name, listing: options.deliveredList)
+        if case .set(let value) = options.authorization {
+            do throws(CenterJournalError) {
+                try center.setAuthorization(value)
+            } catch {
+                throw .notificationCenter
+            }
+        }
+        let board = HealthBoard()
+        let attention = AttentionSource(idle: idle)
+        let runtime = RuntimeEnvironment(
+            role: .host(options.role.behaviour), paths: paths, network: RuntimeNetwork(coordinator: coordinator), registry: registry,
+            credentials: credentials, custodian: custodian, host: HostMachine(system: HostIdentity(), boot: options.bootSession),
+            bindings: StoreBindingReader(profile: profile), signals: signals, systemEvents: events, presenter: presenter,
+            authorization: AuthorizationMonitor(presenter: presenter, role: options.role.authorizationRole, presence: idle, time: time.source, sink: board),
+            board: board, attention: attention, time: time.source, build: options.build,
+            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
+            vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item"),
+            temporary: TemporaryPlaintextRoot(url: paths.root.appending(path: "host-plaintext", directoryHint: .isDirectory)),
+            uploadLimit: UnknownUploadLimit(), deliveredList: options.deliveredList, probe: NoHolderProbe())
+        return HostEnvironment(
+            options: options, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals, registry: registry,
+            logouts: logouts, coordinator: coordinator, center: center, presenter: presenter, time: time, idle: idle, events: events,
+            attention: attention, agentStore: agentStore, runtime: runtime)
+    }
+
+    /// How this host uses `agent.sqlite`: the agent writes its rows, the app reads the agent's yield liveness.
+    var agentStatus: AgentStatusAccess {
+        switch options.role {
+        case .app: .reading(agentStore)
+        case .agent: .writing(agentStore)
+        }
+    }
+}
+
+extension HostRole {
+    /// The runtime behaviour.
+    var behaviour: RoleBehaviour {
+        switch self {
+        case .app: .app
+        case .agent: .agent
+        }
+    }
+
+    /// The registry writer: the app may sign in and log out, the agent only what EI lets it.
+    var registryWriter: RegistryWriter {
+        switch self {
+        case .app: .app
+        case .agent: .agent
+        }
+    }
+
+    /// The permission monitor's role.
+    var authorizationRole: AuthorizationRole {
+        switch self {
+        case .app: .interface
+        case .agent: .headless
+        }
+    }
+}
+
+/// Why a host could not start.
+enum HostStartFailure: Error, Sendable {
+    /// The root folder could not be created.
+    case root(String)
+    /// `registry.sqlite` or the pending logouts could not be opened.
+    case registry(RegistryFailure)
+    /// `agent.sqlite` could not be opened.
+    case agentStore(StoreFailure)
+    /// The shared notification center could not be written.
+    case notificationCenter
+    /// Another host of the same role holds the role's lock.
+    case roleLockHeld
+    /// The role's lock file could not be opened or locked.
+    case roleLock(errno: Int32)
+    /// The runtime could not be composed.
+    case composition(CompositionFailure)
+}
