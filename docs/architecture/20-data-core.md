@@ -680,8 +680,8 @@ CREATE TABLE outgoing (                  -- local echo and send state of room-sc
   thread_root_nid INTEGER,                -- present iff sent into a thread
   content         BLOB    NOT NULL,       -- sealed plaintext content used for the echo and for encryption at transmit
   phase           INTEGER NOT NULL,       -- OutgoingPhase (12.3)
-  progress        INTEGER,                -- bytes uploaded; present iff phase = uploading
-  failure         TEXT,                   -- FailureReason encoding; present iff phase in (failed, blocked)
+  progress        INTEGER,                -- bytes uploaded; present iff phase = uploading; coarse: written when each file starts and ends (live progress is on the transfer board; CR-W7-7)
+  failure         TEXT,                   -- phase detail as compact JSON: the prerequisite (waiting), the total (uploading), the block or failure (blocked, failed); CR-W7-7
   event_nid       INTEGER,                -- present iff phase = sent
   created_commit  INTEGER NOT NULL,
   CHECK ((target_kind = 2) = (target_event_nid IS NOT NULL)),
@@ -2309,7 +2309,7 @@ is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 |---------|------|
 | Parsing `m.direct` | Per entry into `direct_entry`, keeping invalid keys and values verbatim (C22, M5). |
 | Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. |
-| `openDM(user)` | One function: find a joined or invited room flagged direct whose other members (joined or invited) are exactly `user`, preferring the most recently active; else intent `sync.openDM`: `createRoom` with `is_direct: true`, `invite: [user]`, `preset: trusted_private_chat`, `initial_state: [m.room.encryption]` and the idempotency key (backbone 4.5), then a `sharedDocumentEdit(m.direct, add(user, room))` with a `mustAttemptFirst` dependency on the creation. |
+| `openDM(user)` | One function: find a joined or invited room flagged direct whose other members (joined or invited) are exactly `user`, preferring the most recently active; else intent `sync.openDM`: `createRoom` with `is_direct: true`, `invite: [user]`, `preset: trusted_private_chat`, `initial_state: [m.room.encryption]` and the idempotency key (backbone 4.5), then a `sharedDocumentEdit(m.direct, add(user, room))` with a `mustAttemptFirst` dependency on the creation. Neither creation applies the own join locally: the settle step queues the `m.direct` edit and then waits as an observation until sync places the join, and the handle resolves only then (CR-W7-7). |
 | Drafts before the room exists | Kept in `ui.sqlite` keyed by `DraftTarget.user(UserId)` and moved to `.room(RoomId)` when the creation is observed (M6). |
 | First message | A send queued into the pending DM depends (`mustSucceedFirst`) on the creation intent and then waits for the prerequisites of 12.4 (own join observed, encryption observed, invitee member and device list known), so it is never encrypted for only the sender (C35, C50). |
 
@@ -2646,7 +2646,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | retry, cancel send | engine operations on the intent | | | |
 | set state (name, topic, avatar, join rules, history visibility, guest access, enable encryption; pinned events, power levels and server ACLs are shared documents, 13) | `sync.setState` | same | `userVisible` | `observation(10 s)`, then `readBack` (`GET /state/...`) |
 | join, leave, invite, kick, ban, unban, knock, forget | `sync.membership` | same | `userVisible` | `observation(30 s)`, then `readBack` (`GET /state/m.room.member/{user}`) |
-| create room | `sync.createRoom` | `.independent` | `userVisible` | `response`; unknown outcome: `verify` finds a joined room whose `m.room.create` carries the key (D11) |
+| create room | `sync.createRoom` | `.independent` | `userVisible` | `response`, then a settle step that observes the own join placed by sync (CR-W7-7); unknown outcome: `verify` finds a joined room whose `m.room.create` carries the key (D11) |
 | open DM | `sync.openDM` (9.5) | `.independent` | `userVisible` | as create room, plus 13 |
 | edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
 | mark read, read marker, receipt, marked unread | `sync.publishMarker` (11.5) | `.independent` | `mustSucceed` | `response` |
@@ -2750,7 +2750,7 @@ event's (C94). DC's steps:
 | `checkLimits` | local | Compare sizes with the cached `m.upload.size` (ES capability cache); over the limit: `blocked(.tooLarge(limit))` before any transfer (C91). |
 | `decryptForUpload` | local (room confirmed unencrypted only) | After `decide`: streams the staged ciphertext through EI's `AttachmentDecryptor` (EI 1.29) into a 0600 temporary file under `TMPDIR/Fabric-<pid>/` (used only after `finish()` reports `.hashMatches`), used by the upload and deleted when the upload step ends; the launch sweep removes leftovers. An encrypted room skips this step and uploads the staged ciphertext as-is. |
 | `createMedia` | remote | `POST /_matrix/media/v1/create` returns an `mxc` reserved for the upload; persisted (backbone 4.5). |
-| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` with known `Content-Length`, progress into `outgoing.progress`, inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
+| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` with known `Content-Length`, progress into `outgoing.progress` (coarse: at the start and end of each file; live progress stays on the transfer board, CR-W7-7), inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
 | then | | `encrypt`/`freeze`, `transmit`, `record` as 12.4. |
 
 `OutgoingMediaReader.stagedFile(for: MxcUri)` returns
