@@ -109,13 +109,40 @@ struct SourceArrayPartReader {
         guard let first = ranges.first, let last = ranges.last else {
             return nil
         }
-        let region = try JSONStreamReader.read(source, first.start..<last.end)
-        let view = try JSONStreamReader.parse([UInt8(ascii: "[")] + region + [UInt8(ascii: "]")])
+        let entries = ranges.reduce(1) { $0 + $1.tapeEntries }
+        let view = try JSONStreamReader.parse(try Self.bracketed(source, first.start..<last.end), tapeEntries: entries)
         do {
             return try view.elements()
         } catch {
             throw .bodyChanged
         }
+    }
+
+    /// The elements at `range` of `source` as one JSON array: `[`, the range, `]`, in a single buffer filled
+    /// chunk by chunk.
+    ///
+    /// Concatenating a whole-range read with the brackets would hold the part's bytes three times (the read,
+    /// the copy with `[` and a doubled copy for `]`); filling one buffer of the exact size holds them once
+    /// plus one 64 KiB chunk, which keeps a state part within its memory budget (backbone 2.1, DC 17).
+    private static func bracketed(_ source: any JSONByteSource, _ range: Range<Int>) throws(JSONStreamError) -> [UInt8] {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(range.count + 2)
+        bytes.append(UInt8(ascii: "["))
+        var chunks = SourceChunkReader(source: source, range: range)
+        while true {
+            let chunk: [UInt8]
+            do {
+                chunk = try chunks.nextChunk()
+            } catch {
+                throw .grammar(error)
+            }
+            guard !chunk.isEmpty else {
+                break
+            }
+            bytes.append(contentsOf: chunk)
+        }
+        bytes.append(UInt8(ascii: "]"))
+        return bytes
     }
 
     /// The byte range of the next element, or `nil` at the closing bracket.
@@ -128,6 +155,7 @@ struct SourceArrayPartReader {
         }
         let baseDepth = tokenizer.depth
         var start: Int?
+        var entries = 0
         while true {
             let token: JSONToken
             do {
@@ -137,15 +165,18 @@ struct SourceArrayPartReader {
             }
             switch token {
             case .objectStart(let offset), .arrayStart(let offset):
+                entries += 1
                 start = start ?? offset
             case .string(let string):
+                entries += 1
                 guard let open = start else {
-                    return ElementRange(start: string.range.start, end: string.range.end)
+                    return ElementRange(start: string.range.start, end: string.range.end, tapeEntries: entries)
                 }
                 start = open
             case .number(let range), .literal(_, let range):
+                entries += 1
                 guard let open = start else {
-                    return ElementRange(start: range.start, end: range.end)
+                    return ElementRange(start: range.start, end: range.end, tapeEntries: entries)
                 }
                 start = open
             case .objectEnd(let end), .arrayEnd(let end):
@@ -154,10 +185,10 @@ struct SourceArrayPartReader {
                     return nil
                 }
                 if tokenizer.depth == baseDepth, let open = start {
-                    return ElementRange(start: open, end: end)
+                    return ElementRange(start: open, end: end, tapeEntries: entries)
                 }
             case .key:
-                break
+                entries += 1
             case .end:
                 progress = .closed
                 return nil
@@ -172,6 +203,9 @@ struct ElementRange {
     let start: Int
     /// Just past the last byte.
     let end: Int
+    /// The tape entries the element parses into (one per value and key), counted while its boundaries were
+    /// found, so the part's tape is allocated once at its final size instead of growing by doubling.
+    let tapeEntries: Int
 
     /// The element's byte length.
     var count: Int { end - start }

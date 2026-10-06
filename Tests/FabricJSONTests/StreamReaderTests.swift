@@ -1,4 +1,4 @@
-import FabricJSON
+@testable import FabricJSON
 import Testing
 
 extension FabricJSONSuite {
@@ -92,6 +92,40 @@ extension FabricJSONSuite {
             #expect(partKeys[1] == partKeys[0])
         }
 
+        /// A source part's tape is allocated once at its final size: the entries counted while the part's
+        /// boundaries were found (objects, arrays, keys, strings, numbers, literals, nested or bare) are exactly
+        /// the entries parsed, so the tape's capacity is what reserving that count gives, never the larger one
+        /// of growing by doubling (backbone 2.1 part memory).
+        @Test func sourcePartTapeIsReservedForExactlyItsEntries() throws {
+            // Arrange
+            let elements = [
+                #"{"state_key":"a","content":{"list":[1,true,null,"s"],"empty":{}}}"#, "17", #""bare""#, "[[],[false]]",
+                #"{"k":-2.5e3}"#, "null", #"{"state_key":"b","nested":[{"x":[{"y":"z"}]}]}"#,
+            ]
+            let body = #"{"rooms":{"join":{"!r:x":{"state":{"events":[\#(elements.joined(separator: " , "))]}}}}}"#
+            let layout = JSONStreamLayout(
+                fanOutKey: "rooms", partitionPaths: [["state", "events"]], partBudget: try PartBudget(maxElements: 4, maxBytes: 1_000))
+            let reader = try JSONStreamReader(body: .source(MemorySource(bytes: Array(body.utf8))), layout: layout)
+            let array = try #require(reader.members.first?.partitions.first)
+
+            // Act
+            var parts = try reader.parts(of: array)
+            var tapes: [TapeShape] = []
+            var raws: [String] = []
+            while let part = try parts.next() {
+                let tape = try #require(part.elements.first).document.tape
+                var reserved: [TapeEntry] = []
+                reserved.reserveCapacity(tape.count)
+                tapes.append(TapeShape(count: tape.count, capacity: tape.capacity, reservedCapacity: reserved.capacity))
+                raws += part.elements.map { String(decoding: $0.raw.bytes, as: UTF8.self) }
+            }
+
+            // Assert
+            #expect(raws == elements)
+            #expect(tapes.map(\.count) == [20, 16])
+            #expect(tapes.map(\.capacity) == tapes.map(\.reservedCapacity))
+        }
+
         /// Pass 1 validates the whole body before pass 2 yields anything, so a grammar error late in the body
         /// fails the read before any section is applied, at the same offset for memory and source bodies.
         @Test func brokenGrammarAnywhereFailsBeforeAnythingIsYielded() throws {
@@ -122,4 +156,14 @@ extension FabricJSONSuite {
             #expect(throws: JSONStreamError.grammar(.unreadable(offset: 100))) { try result.get() }
         }
     }
+}
+
+/// The size and allocated capacity of one part's tape.
+private struct TapeShape: Equatable {
+    /// Entries parsed.
+    let count: Int
+    /// Entries the tape's storage holds.
+    let capacity: Int
+    /// Entries an array reserved for exactly `count` entries holds.
+    let reservedCapacity: Int
 }

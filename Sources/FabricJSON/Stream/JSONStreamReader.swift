@@ -115,6 +115,15 @@ package struct JSONStreamReader: Sendable {
         }
     }
 
+    /// Parses bytes that pass 1 already validated into a tape reserved for `tapeEntries` entries.
+    static func parse(_ bytes: [UInt8], tapeEntries: Int) throws(JSONStreamError) -> JSONView {
+        do {
+            return try JSONDocument.parse(bytes, tapeEntries: tapeEntries).root
+        } catch {
+            throw .bodyChanged
+        }
+    }
+
     /// The bytes of `range` with every range in `elided` replaced by `[]`.
     private static func splice(
         _ range: Range<Int>, eliding elided: [Range<Int>], read: (Range<Int>) throws(JSONStreamError) -> [UInt8]
