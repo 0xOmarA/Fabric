@@ -10,9 +10,19 @@ internal import Synchronization
 /// by transfer for their progress bars. Each key publishes at most 10 times a second, plus the final count;
 /// streams buffer only the newest value, and nothing is persisted (after a restart the UI shows "resuming"
 /// until bytes flow). A `Mutex`-guarded class because the transport reports from its own threads.
+///
+/// No continuation is ever yielded to while `state` is held: a yield resumes the waiting task and so needs
+/// that task's status lock, while a task being cancelled holds its status lock and runs the stream's
+/// `onTermination`, which takes `state` to unsubscribe. Yielding under `state` therefore deadlocked against a
+/// cancellation (the sync engine cancelling a request's byte follower while the transport published).
+/// Publishers take the recipients under `state` and yield after releasing it, all under `delivery`, which
+/// keeps one key's values in the order they were recorded and is never taken by `onTermination`.
 package final class TransferProgressBoard: Sendable {
-    /// Subscribers and the latest values.
+    /// Subscribers and the latest values; never held while yielding.
     private let state = Mutex(BoardState())
+    /// Serialises publications so values reach subscribers in recording order; held while yielding, so only
+    /// publishers take it, and always before `state`.
+    private let delivery = Mutex(())
     /// The coordinator's clock, for the publication rate.
     private let clock: NetClock
 
@@ -48,11 +58,13 @@ package final class TransferProgressBoard: Sendable {
     func recordReceived(_ total: Int, trace: RequestTrace, publication: Publication) {
         let now = clock.now
         let value = ReceivedBytes(trace: trace, total: total)
-        state.withLock { state in
-            state.latestReceived[trace.id] = value
-            if state.due(.trace(trace.id), now: now, publication: publication) {
-                state.publish(value, to: .trace(trace.id))
+        delivery.withLock { _ in
+            let recipients = state.withLock { state in
+                state.latestReceived[trace.id] = value
+                return state.due(.trace(trace.id), now: now, publication: publication)
+                    ? state.receivedRecipients(of: .trace(trace.id)) : []
             }
+            recipients.forEach { $0.yield(value) }
         }
     }
 
@@ -67,11 +79,13 @@ package final class TransferProgressBoard: Sendable {
     /// Records a transfer's progress; published when due or `final`.
     func recordTransfer(_ progress: TransferProgress, of transfer: TransferID, publication: Publication) {
         let now = clock.now
-        state.withLock { state in
-            state.latestTransfer[transfer] = progress
-            if state.due(.transfer(transfer), now: now, publication: publication) {
-                state.publish(progress, to: .transfer(transfer))
+        delivery.withLock { _ in
+            let recipients = state.withLock { state in
+                state.latestTransfer[transfer] = progress
+                return state.due(.transfer(transfer), now: now, publication: publication)
+                    ? state.transferRecipients(of: .transfer(transfer)) : []
             }
+            recipients.forEach { $0.yield(progress) }
         }
     }
 
@@ -151,7 +165,8 @@ private struct BoardState {
     /// The next subscription number.
     var nextID = 0
 
-    /// Adds a transfer subscriber and replays the latest value.
+    /// Adds a transfer subscriber and replays the latest value. Yielding under the lock is safe here because
+    /// the stream has not been handed out yet, so no task can be waiting on it.
     mutating func subscribe(
         _ continuation: AsyncStream<TransferProgress>.Continuation, to key: BoardKey, replaying latest: TransferProgress?
     ) -> Int {
@@ -159,7 +174,8 @@ private struct BoardState {
         return add(.transfer(continuation), to: key)
     }
 
-    /// Adds a received-bytes subscriber and replays the latest value.
+    /// Adds a received-bytes subscriber and replays the latest value, under the lock for the same reason as
+    /// the transfer variant.
     mutating func subscribe(
         _ continuation: AsyncStream<ReceivedBytes>.Continuation, to key: BoardKey, replaying latest: ReceivedBytes?
     ) -> Int {
@@ -191,22 +207,28 @@ private struct BoardState {
         return allowed
     }
 
-    /// Sends transfer progress to the key's subscribers.
-    func publish(_ value: TransferProgress, to key: BoardKey) {
-        subscribers[key]?.values.forEach { subscriber in
-            if case .transfer(let continuation) = subscriber {
-                continuation.yield(value)
+    /// The transfer progress streams following `key`, for the caller to yield to once the lock is released.
+    func transferRecipients(of key: BoardKey) -> [AsyncStream<TransferProgress>.Continuation] {
+        (subscribers[key]?.values).map { subscribers in
+            subscribers.compactMap { subscriber in
+                guard case .transfer(let continuation) = subscriber else {
+                    return nil
+                }
+                return continuation
             }
-        }
+        } ?? []
     }
 
-    /// Sends a received count to the key's subscribers.
-    func publish(_ value: ReceivedBytes, to key: BoardKey) {
-        subscribers[key]?.values.forEach { subscriber in
-            if case .received(let continuation) = subscriber {
-                continuation.yield(value)
+    /// The received-bytes streams following `key`, for the caller to yield to once the lock is released.
+    func receivedRecipients(of key: BoardKey) -> [AsyncStream<ReceivedBytes>.Continuation] {
+        (subscribers[key]?.values).map { subscribers in
+            subscribers.compactMap { subscriber in
+                guard case .received(let continuation) = subscriber else {
+                    return nil
+                }
+                return continuation
             }
-        }
+        } ?? []
     }
 
     /// Registers a subscriber.
