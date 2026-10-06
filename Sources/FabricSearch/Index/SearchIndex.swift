@@ -63,7 +63,9 @@ package struct SearchIndex: Projection {
 
     /// Rewrites the scope's room from primary data: its documents and pending rows are replaced by one pending
     /// row per candidate event, which the `searchIndex` job indexes, and its coverage and directory rows are
-    /// recomputed (repair and the audit; DC 14.8 is the account-wide form).
+    /// recomputed (repair and the audit; DC 14.8 is the account-wide form). It also runs in `sync.repairRoom`'s
+    /// rebuild step, so FTS5 damage met here degrades like `apply`: either part rolls back alone, writes what it
+    /// can without the damaged tables and requests their rebuild, and the repair transaction commits.
     package func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .inside(let roomId) = scope.room, case .interned(let room) = try txn.lookup(roomId) else {
             return

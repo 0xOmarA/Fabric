@@ -24,7 +24,7 @@ struct DirectoryDamageTests {
     func membershipChangeAfterFlippedDirectoryByteCommitsAndRebuildsDirectoriesOnly(table: FullTextTable) async throws {
         // Arrange
         let damaged = try await Self.damagedStore(table)
-        let search = DirectorySearch(readers: damaged.readers)
+        let search = DirectorySearch(readers: damaged.readers, damage: RecordingDamage())
 
         // Act
         try await damaged.setRoom(
@@ -69,7 +69,7 @@ struct DirectoryDamageTests {
                 ])
         }
         let before = try await IndexRows.read(damaged, room: Self.team)
-        let search = DirectorySearch(readers: damaged.readers)
+        let search = DirectorySearch(readers: damaged.readers, damage: RecordingDamage())
 
         // Act
         let report = try await damaged.drain(passLimit: 20)
@@ -86,11 +86,45 @@ struct DirectoryDamageTests {
         await damaged.close()
     }
 
+    /// A damaged first leaf in any directory table, which no write reads: a membership change still commits and
+    /// requests nothing, the first room or people query that reads the leaf fails, its report requests the
+    /// directory rebuild alone (people search reporting through `DirectorySearch`), and after the drain the same
+    /// query finds the room or the person again (DC 14.8).
+    @Test(arguments: FullTextTable.directories)
+    func leafDamageOnlyQueriesSeeIsReportedAndRebuilt(table: FullTextTable) async throws {
+        // Arrange
+        let damaged = try await Self.damagedStore(table, block: .firstLeaf)
+        let sink = RequestingDamage(store: damaged)
+        let search = DirectorySearch(readers: damaged.readers, damage: sink)
+
+        // Act
+        try await damaged.setRoom(
+            Self.team, own: .joined, members: [TestMember(user: Self.erin, membership: "join", displayName: "Erin Quill")])
+        let afterWrite = try await damaged.read { snapshot throws(StoreFailure) in
+            try SearchVerificationJob.requestedRebuilds(in: snapshot)
+        }
+        let broken = await Self.probe(table, in: search)
+        let afterQuery = try await damaged.read { snapshot throws(StoreFailure) in
+            try SearchVerificationJob.requestedRebuilds(in: snapshot)
+        }
+        let report = try await damaged.drain()
+        let repaired = await Self.probe(table, in: search)
+
+        // Assert
+        #expect(afterWrite.isEmpty)
+        #expect(broken == .damaged)
+        #expect(sink.targets == [.directories])
+        #expect(afterQuery == [.directories])
+        #expect(report.filter { $0 == SearchVerificationJob.name }.count == 1)
+        #expect(repaired == Self.expected(table))
+        await damaged.close()
+    }
+
     /// A store whose `team` room is joined, named "Quarterly Planning", holds Alice and Dave and three indexed
-    /// messages, with every job drained; then `prepare` runs, the store is closed, `table`'s structure record is
-    /// flipped, and the store is opened again.
+    /// messages, with every job drained; then `prepare` runs, the store is closed, `table`'s `block` is damaged,
+    /// and the store is opened again.
     static func damagedStore(
-        _ table: FullTextTable, prepare: (SearchStore) async throws -> Void = { _ in }
+        _ table: FullTextTable, block: DataBlock = .structure, prepare: (SearchStore) async throws -> Void = { _ in }
     ) async throws -> SearchStore {
         let store = try await SearchStore.make(named: "directory-damage")
         try await store.setRoom(
@@ -105,7 +139,48 @@ struct DirectoryDamageTests {
         try await prepare(store)
         let root = store.root
         await store.close()
-        try await StoreSurgery.flipStructureByte(root: root, of: table)
+        switch block {
+        case .structure: try await StoreSurgery.flipStructureByte(root: root, of: table)
+        case .firstLeaf: try await StoreSurgery.corruptFirstLeafHeader(root: root, of: table)
+        }
         return try await SearchStore.open(root: root)
     }
+
+    /// Runs the query that reads `table`: rooms by "planning" (trigram) or "qu" (word), people by "orsted"
+    /// (trigram) or "da" (word) through `PeopleSearch` with an empty server directory.
+    static func probe(_ table: FullTextTable, in search: DirectorySearch) async -> DirectoryProbe {
+        let people = PeopleSearch(directory: search, server: FakePeopleServer(directory: []))
+        do throws(StoreFailure) {
+            switch table {
+            case .roomTrigram: return .found(try await search.rooms(matching: UserText("planning"), limit: 10).map(\.rawValue))
+            case .roomWord: return .found(try await search.rooms(matching: UserText("qu"), limit: 10).map(\.rawValue))
+            case .peopleTrigram: return .found(try await people.people(matching: UserText("orsted")).people.map(\.user.rawValue))
+            case .peopleWord: return .found(try await people.people(matching: UserText("da")).people.map(\.user.rawValue))
+            case .messages: return .found([])
+            }
+        } catch .corruptProjection(SearchIndex.name) {
+            return .damaged
+        } catch {
+            return .failed("\(error)")
+        }
+    }
+
+    /// What `probe` finds in an intact store: the room for the room tables, Dave for the people tables.
+    static func expected(_ table: FullTextTable) -> DirectoryProbe {
+        switch table {
+        case .roomTrigram, .roomWord: .found([team.rawValue])
+        case .peopleTrigram, .peopleWord: .found([dave.rawValue])
+        case .messages: .found([])
+        }
+    }
+}
+
+/// What a directory query of a test returned.
+enum DirectoryProbe: Equatable {
+    /// These IDs, in result order.
+    case found([String])
+    /// FTS5 damage (`corruptProjection` naming the search projection).
+    case damaged
+    /// Another failure, described.
+    case failed(String)
 }

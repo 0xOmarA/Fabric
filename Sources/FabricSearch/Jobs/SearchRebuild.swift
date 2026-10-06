@@ -4,7 +4,7 @@ internal import os
 
 /// The local rebuilds of the search index (DC 14.8): nothing is fetched, the event store is the source. The
 /// diagnostic `integrity-check` runs inside a savepoint, so a damaged index's failure rolls back only that
-/// statement and the rebuild goes on.
+/// statement and the rebuild goes on; a room rebuild degrades to pending rows on damage (`rebuildRoom`).
 enum SearchRebuild {
     /// Rebuilds the whole index in one transaction (a failed verification sample, or `SQLITE_CORRUPT_VTAB` from
     /// any search statement, D15): runs FTS5's full `integrity-check` as a diagnostic, empties the FTS5 table
@@ -33,12 +33,35 @@ enum SearchRebuild {
     /// Rebuilds one room in the writer's transaction (repair and the audit): its documents, FTS5 rows and pending
     /// rows are removed, then every candidate event is classified and written as a fresh event would be, with
     /// indexable ones queued as `search_pending(retry)` for the job, and the coverage row is recomputed from zero.
+    ///
+    /// The rewrite runs inside a savepoint. When a statement on `search_fts` fails with `SQLITE_CORRUPT_VTAB`
+    /// (D15), the savepoint rolls back, the room is rewritten again without touching FTS5 (its documents' FTS5
+    /// rows are left for the full rebuild's `delete-all`), and the message-index rebuild is requested in this
+    /// transaction. So a damaged index degrades search only: the room repair that called this still commits and
+    /// clears its room's health, and an audit repair goes on to the projections after this one.
     static func rebuildRoom(_ room: RoomNid, id: RoomId, classifier: SearchClassifier, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
+        do throws(StoreFailure) {
+            try txn.isolated(.room(id)) { inner throws(StoreFailure) in
+                try rewriteRoom(room, id: id, classifier: classifier, fullText: .intact, in: &inner)
+            }
+        } catch .corruptProjection(SearchIndex.name) {
+            Log.search.error("search index damaged while rebuilding a room; its events left pending and a rebuild requested")
+            try rewriteRoom(room, id: id, classifier: classifier, fullText: .damaged, in: &txn)
+            try SearchVerificationJob.requestRebuild(of: .messageIndex, in: &txn)
+        }
+    }
+
+    /// Removes `room`'s rows and writes every candidate event again as `search_pending(retry)` (or its document,
+    /// for an unindexable event), recomputing the coverage row; with `fullText` `damaged` no statement touches
+    /// `search_fts`.
+    private static func rewriteRoom(
+        _ room: RoomNid, id: RoomId, classifier: SearchClassifier, fullText: FullTextCondition, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         for document in try txn.query(RoomDocumentsQuery.ofRoom, room) {
             let standing = try StoredStanding.read(document.event, in: txn)
-            if case .document(_, true) = standing {
+            if case .document(_, true) = standing, case .intact = fullText {
                 try txn.execute(IndexRowDelete.byKey, document.key.rawValue, effect: .bookkeeping)
             }
             try txn.execute(DocumentDelete.byKey, document.key.rawValue, effect: .bookkeeping)
@@ -48,7 +71,7 @@ enum SearchRebuild {
         var deltas: [RoomNid: CoverageCounts] = [:]
         for event in try txn.query(RoomCandidatesQuery.ofRoom, room) {
             let classification = try classifier.classify(event, in: txn)
-            try IndexTransition(event: event, container: room, old: .none, fullText: .intact).apply(
+            try IndexTransition(event: event, container: room, old: .none, fullText: fullText).apply(
                 classification, decision: .deferred(.retry), receiveLimit: ServerInstant(milliseconds: 0), deltas: &deltas, in: &txn)
         }
         try CoverageUpdate.apply(deltas, reachRooms: [room], in: &txn)
