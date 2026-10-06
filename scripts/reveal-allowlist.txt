@@ -34,3 +34,5 @@ Sources/FabricNet/Transport/AuthorizationHeader.swift
 Sources/FabricSync/Summaries/PreviewSealing.swift
 # FabricTextLayout: the builder reveals UserText to lay it out and PreparedText reveals image alt text for copying.
 Sources/FabricTextLayout/
+# FabricE2EE: the one file that puts the signed session key into m.room_key (W6.2).
+Sources/FabricE2EE/Encryption/Shares/RoomKeyContentBuilder.swift
