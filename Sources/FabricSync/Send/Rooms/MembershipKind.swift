@@ -13,6 +13,12 @@ package import FabricWork
 /// with the epochs and the live-end seal a synced transition has; every change is then confirmed when the store
 /// shows it (`observation(30 s)`), else by reading the member event back (C50). Forget needs no observation.
 ///
+/// "Already in that membership" (backbone 4.5) is not a code servers send: tuwunel rejects a kick of a user who
+/// has left, an unban of one who is not banned and an invite of a banned user alike with `M_FORBIDDEN`, the code
+/// of a missing power level too. So `runRemote` answers a definitive rejection by reading the member event back:
+/// when it already states the requested membership the request is done (a retry after a lost response whose
+/// effect happened), otherwise the server's rejection stands. `interpret` therefore only sees real failures.
+///
 /// ```swift
 /// try kinds.register(MembershipKind(device: own, sender: coordinator))
 /// ```
@@ -58,35 +64,62 @@ package struct MembershipKind: IntentKind {
         .failed(.localFault)
     }
 
-    /// The membership request.
+    /// The membership request; a definitive rejection is answered by `afterRejection`, which tells an effect that
+    /// already holds from a real refusal.
     package func runRemote(_ step: MembershipStep, _ payload: MembershipCommand, trace: TraceID) async throws(RemoteFailure) -> MembershipAnswer {
-        let scope = device.scope
-        let options = SendOptions(trace: trace)
-        let room = payload.room
-        let reason = payload.reason.text
         do {
-            switch payload.action {
-            case .join(let via):
-                _ = try await sender.send(JoinRoom(roomIdOrAlias: .room(room), via: via, request: JoinRoomRequest(reason: reason)), scope: scope, options: options)
-            case .leave:
-                _ = try await sender.send(LeaveRoom(roomId: room, request: LeaveRoomRequest(reason: reason)), scope: scope, options: options)
-            case .invite(let user):
-                _ = try await sender.send(InviteUser(roomId: room, request: InviteUserRequest(userId: user, reason: reason)), scope: scope, options: options)
-            case .kick(let user):
-                _ = try await sender.send(Kick(roomId: room, request: KickRequest(userId: user, reason: reason)), scope: scope, options: options)
-            case .ban(let user):
-                _ = try await sender.send(Ban(roomId: room, request: BanRequest(userId: user, reason: reason)), scope: scope, options: options)
-            case .unban(let user):
-                _ = try await sender.send(Unban(roomId: room, request: UnbanRequest(userId: user, reason: reason)), scope: scope, options: options)
-            case .knock(let via):
-                _ = try await sender.send(KnockRoom(roomIdOrAlias: .room(room), via: via, request: KnockRoomRequest(reason: reason)), scope: scope, options: options)
-            case .forget:
-                _ = try await sender.send(ForgetRoom(roomId: room), scope: scope, options: options)
-            }
+            try await request(payload, trace: trace)
+        } catch .rejected(let kind, let status) {
+            return try await afterRejection(.rejected(kind, status: status), payload, trace: trace)
         } catch {
             throw RemoteFailure(error)
         }
         return MembershipAnswer()
+    }
+
+    /// Sends the request of `payload.action`.
+    private func request(_ payload: MembershipCommand, trace: TraceID) async throws(NetworkFailure) {
+        let scope = device.scope
+        let options = SendOptions(trace: trace)
+        let room = payload.room
+        let reason = payload.reason.text
+        switch payload.action {
+        case .join(let via):
+            _ = try await sender.send(JoinRoom(roomIdOrAlias: .room(room), via: via, request: JoinRoomRequest(reason: reason)), scope: scope, options: options)
+        case .leave:
+            _ = try await sender.send(LeaveRoom(roomId: room, request: LeaveRoomRequest(reason: reason)), scope: scope, options: options)
+        case .invite(let user):
+            _ = try await sender.send(InviteUser(roomId: room, request: InviteUserRequest(userId: user, reason: reason)), scope: scope, options: options)
+        case .kick(let user):
+            _ = try await sender.send(Kick(roomId: room, request: KickRequest(userId: user, reason: reason)), scope: scope, options: options)
+        case .ban(let user):
+            _ = try await sender.send(Ban(roomId: room, request: BanRequest(userId: user, reason: reason)), scope: scope, options: options)
+        case .unban(let user):
+            _ = try await sender.send(Unban(roomId: room, request: UnbanRequest(userId: user, reason: reason)), scope: scope, options: options)
+        case .knock(let via):
+            _ = try await sender.send(KnockRoom(roomIdOrAlias: .room(room), via: via, request: KnockRoomRequest(reason: reason)), scope: scope, options: options)
+        case .forget:
+            _ = try await sender.send(ForgetRoom(roomId: room), scope: scope, options: options)
+        }
+    }
+
+    /// Settles a definitive rejection (backbone 4.5): the member event already stating the requested membership
+    /// means the effect exists, so the request is done; one that states another membership leaves the server's
+    /// rejection standing. A read-back that fails transiently is retried under the same policy (the request goes
+    /// out again and is answered the same way); one the server refuses leaves the original rejection. Forget has
+    /// no membership to read back, so its rejection always stands.
+    private func afterRejection(_ failure: NetworkFailure, _ payload: MembershipCommand, trace: TraceID) async throws(RemoteFailure)
+        -> MembershipAnswer
+    {
+        let rejection = RemoteFailure(failure)
+        guard MembershipExpectation(payload.action, own: device.user) != nil else {
+            throw rejection
+        }
+        switch await verify(.request, payload, trace: trace) {
+        case .present(let answer): return answer
+        case .absent, .indeterminate(.permanent): throw rejection
+        case .indeterminate(let readBack): throw .classified(readBack)
+        }
     }
 
     /// Applies the user's own change at once, then waits for the store to show the change.
@@ -104,7 +137,9 @@ package struct MembershipKind: IntentKind {
         return .awaitObservation(.request, payload)
     }
 
-    /// Already in the requested membership counts as done.
+    /// Every rejection that reaches the engine is a real failure: one whose effect already holds was answered in
+    /// `runRemote` after reading the member event back, because the code alone (`M_FORBIDDEN`) cannot tell the two
+    /// apart.
     package func interpret(_ rejection: ErrorCode, at step: MembershipStep) -> RejectionMeaning {
         .failure
     }
@@ -171,74 +206,6 @@ package enum MembershipStep: String, IntentStep {
 package struct MembershipAnswer: Sendable, Equatable {
     /// An answered request.
     package init() {}
-}
-
-/// The membership a change leads to, and whose.
-struct MembershipExpectation {
-    /// Whose member event.
-    let user: UserId
-    /// The membership it states.
-    let membership: ExpectedMembership
-
-    /// The expectation of `action` by `own`; forget has none.
-    init?(_ action: MembershipAction, own: UserId) {
-        switch action {
-        case .join: (user, membership) = (own, .join)
-        case .leave: (user, membership) = (own, .leave)
-        case .knock: (user, membership) = (own, .knock)
-        case .invite(let target): (user, membership) = (target, .invite)
-        case .kick(let target), .unban(let target): (user, membership) = (target, .leave)
-        case .ban(let target): (user, membership) = (target, .ban)
-        case .forget: return nil
-        }
-    }
-}
-
-/// The membership a change leads to.
-enum ExpectedMembership: Sendable, Hashable {
-    /// `join`.
-    case join
-    /// `leave`.
-    case leave
-    /// `knock`.
-    case knock
-    /// `invite`.
-    case invite
-    /// `ban`.
-    case ban
-
-    /// The member event's `membership`.
-    var wire: String {
-        switch self {
-        case .join: "join"
-        case .leave: "leave"
-        case .knock: "knock"
-        case .invite: "invite"
-        case .ban: "ban"
-        }
-    }
-
-    /// The `room_member.membership` code.
-    var stored: Membership {
-        switch self {
-        case .join: .join
-        case .leave: .leave
-        case .knock: .knock
-        case .invite: .invite
-        case .ban: .ban
-        }
-    }
-
-    /// The user's own membership it means.
-    var own: OwnMembership {
-        switch self {
-        case .join: .joined
-        case .leave: .left
-        case .knock: .knocked
-        case .invite: .invited
-        case .ban: .banned
-        }
-    }
 }
 
 /// One member's indexed membership.
