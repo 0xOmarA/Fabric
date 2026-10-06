@@ -44,6 +44,33 @@ struct RunnerSuiteSelectionTests {
         #expect([kept, dropped].filter(selection.selects) == [kept])
     }
 
+    /// A Budget suite asserts a release wall-clock budget that a debug build cannot meet (W8.1's
+    /// `ReconcilerBudgetTests` took about 28 ms at p95 against 6 ms when `integration` ran it), so every target suite
+    /// leaves its target's Budget suites to `bench` and keeps the target's other tests.
+    @Test(arguments: [
+        TargetSuite(suite: "integration", module: "FabricIntegrationTests"),
+        TargetSuite(suite: "interop", module: "FabricInteropTests"),
+        TargetSuite(suite: "system", module: "FabricSystemTests"),
+        TargetSuite(suite: "ui", module: "FabricUITests"),
+    ])
+    func targetSuiteLeavesItsBudgetSuitesToBench(target: TargetSuite) throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let kept = TestID(
+            module: target.module, suites: ["ReconcilerOrderTests"],
+            function: "addsPendingRowsRingFirst()", file: "ReconcilerOrderTests.swift")
+        let dropped = TestID(
+            module: target.module, suites: ["ReconcilerBudgetTests"],
+            function: "reconcilerPassWithTwentyAddsStaysWithinSixMilliseconds()", file: "ReconcilerBudgetTests.swift")
+
+        // Act
+        let selection = try repository.selection(of: target.suite)
+
+        // Assert
+        #expect([kept, dropped].filter(selection.selects) == [kept])
+    }
+
     /// `unit` keeps library tests whose names mention `Long` and leaves the long suites to `long`.
     @Test func unitSuiteKeepsLibraryTestsMentioningLong() throws {
         // Arrange

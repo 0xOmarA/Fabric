@@ -34,9 +34,10 @@
 #   gui          the bundled app and app benchmarks; needs the owner at the machine
 # Dispatch-only subcommands (outside `swift test`, the scripts belong to later packages; `bench` also runs
 # inside `all`):
-#   bench          the wall-clock Budget suites (names containing Budget) in a release build with testing enabled,
-#                  since their budgets are release budgets, in the build folder's budget-release subfolder so
-#                  bench.sh's own release build stays untouched; then scripts/bench.sh
+#   bench          the wall-clock Budget suites (names containing Budget, which unit and the target suites
+#                  integration, interop, system and ui skip) in a release build with testing enabled, since their
+#                  budgets are release budgets, in the build folder's budget-release subfolder so bench.sh's own
+#                  release build stays untouched; then scripts/bench.sh
 #   profile        scripts/profile.sh
 #   gui-automation scripts/gui-automation.sh
 #   gui-notify     scripts/gui-automation.sh gui-notify
@@ -610,7 +611,8 @@ LONG_SUITES='LongTests$'
 # Everything `unit` leaves to another suite: the four integration-style targets, the opt-in and long suites that
 # are selected by name (an opt-in test in a library test target must not run without the owner present) and the
 # suites that run on their own (Calls, WireBytes, and the wall-clock Budget suites, which run with bench so a
-# loaded machine cannot fail them) so no test runs twice.
+# loaded machine cannot fail them) so no test runs twice. The target suites (integration, interop, system, ui) skip
+# the Budget suites of their targets for the same reason: a debug build cannot meet a release budget.
 UNIT_SKIPS=(
     --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests
     --skip Keychain --skip Platform --skip Gui --skip "$LONG_SUITES" --skip Calls --skip WireBytes --skip Budget
@@ -619,11 +621,11 @@ UNIT_SKIPS=(
 run_suite() {
     case "$1" in
         unit) swift_test unit "${UNIT_SKIPS[@]}" ;;
-        integration) swift_test integration --filter FabricIntegrationTests --skip "$LONG_SUITES" ;;
-        interop) swift_test interop --filter FabricInteropTests --skip Calls --skip "$LONG_SUITES" ;;
+        integration) swift_test integration --filter FabricIntegrationTests --skip "$LONG_SUITES" --skip Budget ;;
+        interop) swift_test interop --filter FabricInteropTests --skip Calls --skip "$LONG_SUITES" --skip Budget ;;
         calls) swift_test calls --filter Calls ;;
-        system) swift_test system --filter FabricSystemTests --skip "$LONG_SUITES" ;;
-        ui) swift_test ui --filter FabricUITests ;;
+        system) swift_test system --filter FabricSystemTests --skip "$LONG_SUITES" --skip Budget ;;
+        ui) swift_test ui --filter FabricUITests --skip Budget ;;
         long) swift_test long --filter "$LONG_SUITES" ;;
         keychain) swift_test keychain --filter Keychain ;;
         platform)
