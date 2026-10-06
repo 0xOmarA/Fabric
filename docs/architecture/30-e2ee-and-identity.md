@@ -2372,7 +2372,13 @@ Send side, when Fabric invites a user (S6): DC's invite intent depends
 
 1. If history visibility is `invited` or `joined`, no bundle (the spec
    allows not sharing).
-2. When backup is enabled, finish the restore of that room's keys first.
+2. When backup is enabled, finish the restore of that room's keys first: the
+   `restore` step fetches the room for the stored known version
+   (`GET /room_keys/keys/{roomId}`; any refusal other than `M_NOT_FOUND`
+   skips the restore) and decrypts off the writer, holding the sessions in
+   memory; `merge` steps then merge at most 250 per transaction, and the last
+   marks the room restored and reclassifies its events awaiting the backup
+   (CR-W8-5).
 3. Build a `RoomKeyBundle` of the room's shareable sessions only
    (`shared_history` true, 1.21); other sessions go to `withheld` with
    `m.history_not_shared`.
