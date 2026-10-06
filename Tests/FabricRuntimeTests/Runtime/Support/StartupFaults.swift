@@ -62,6 +62,9 @@ final class FaultyAppSteps: AppStartupSteps {
                 return
             }
             await hung.wait(since: generation)
+            if Task.isCancelled {
+                return
+            }
         }
     }
 

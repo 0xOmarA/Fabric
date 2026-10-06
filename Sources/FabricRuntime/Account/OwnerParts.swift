@@ -236,7 +236,8 @@ struct OwnerParts: Sendable {
         return loops
     }
 
-    /// The owner's helpers: the watchdog, the custody mirror and its state, the conditions, the credential store's
+    /// The owner's helpers: the watchdog, the custody mirror (a lag inherited from the previous lease is written at once,
+    /// then after every commit) and its state, the conditions, the credential store's
     /// follow-ups, the refresh timer, the wakeup forwarders, the cross-process commit signal, and in the agent the
     /// `app.lock` check at every commit.
     func helpers(
@@ -249,6 +250,7 @@ struct OwnerParts: Sendable {
         var helpers: [@Sendable () async -> Void] = [
             { await owner.watchdog.watch() },
             { await owner.mirror.follow(owner.feed) },
+            { await owner.mirror.commitObserved() },
             { await owner.custody.followMirror() },
             { await owner.conditions.follow(process: owner.processConditions) },
             { await owner.conditions.follow(credentials.generationChanges(account)) },

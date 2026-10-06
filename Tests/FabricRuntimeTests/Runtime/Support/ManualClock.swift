@@ -89,6 +89,9 @@ final class ManualClock: Clock, Sendable {
                 return
             }
             await parked.wait(since: generation)
+            if Task.isCancelled {
+                return
+            }
         }
     }
 }

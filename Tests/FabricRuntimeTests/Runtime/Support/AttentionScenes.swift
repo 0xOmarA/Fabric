@@ -79,6 +79,9 @@ final class RecordingReceiptSink: ReceiptSink {
                 break
             }
             await arrived.wait(since: generation)
+            if Task.isCancelled {
+                break
+            }
         }
         return recorded
     }

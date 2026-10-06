@@ -112,6 +112,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
             slot.quitting = true
             slot.runtime?.requestTeardown(TeardownRequest(reason: reason, lock: .release))
             slot.changed.notify()
+            slot.quit.notify()
         }
     }
 
@@ -295,15 +296,16 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
                 }
                 environment.signals.post(.yieldRequested(context.key))
                 set(.observing(.waitingForYield), for: context.key)
-                return await waitForYield(context: context, holder: holder)
+                return await waitForYield(context: context, holder: holder, quit: slot.quit)
             }
         case .agent:
-            return await blockingAcquire(context: context)
+            return await blockingAcquire(context: context, quit: slot.quit)
         }
     }
 
-    /// Blocks for the lock on a dedicated thread; a cancelled wait releases whatever the thread obtains later.
-    private func blockingAcquire(context: AccountContext) async -> LeaseOutcome {
+    /// Blocks for the lock on a dedicated thread until it is obtained or the process quits (`quit`); an abandoned wait
+    /// releases whatever the thread obtains later.
+    private func blockingAcquire(context: AccountContext, quit: WakeSignal) async -> LeaseOutcome {
         let acquirer = FileLeaseAcquirer(modules: modules)
         let role = environment.role.processRole
         let store = context.store
@@ -316,7 +318,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
                 }
             }
             group.addTask {
-                await WakeSignal().wait(since: 0)
+                await quit.wait(since: 0)
                 return .cancelled
             }
             let first = await group.next() ?? .cancelled
@@ -337,8 +339,9 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         }
     }
 
-    /// The app's wait for a yield: the lock on a dedicated thread, raced with the escalation by liveness.
-    private func waitForYield(context: AccountContext, holder: HolderRecord) async -> LeaseOutcome {
+    /// The app's wait for a yield: the lock on a dedicated thread, raced with the escalation by liveness and with the
+    /// process quitting (`quit`).
+    private func waitForYield(context: AccountContext, holder: HolderRecord, quit: WakeSignal) async -> LeaseOutcome {
         let awake = MeasuredClock(environment.time.suspending)
         let liveness = liveness
         let probe = environment.probe
@@ -357,6 +360,10 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
             }
             group.addTask {
                 await Self.escalate(account: account, holder: holder, awake: awake, liveness: liveness, readers: readers, probe: probe)
+                return .cancelled
+            }
+            group.addTask {
+                await quit.wait(since: 0)
                 return .cancelled
             }
             let first = await group.next() ?? .cancelled
@@ -592,6 +599,8 @@ private final class AccountSlot {
     var runtime: AccountRuntime?
     /// Woken by every change the loop may wait on.
     let changed = WakeSignal()
+    /// Notified once when the process quits, ending any wait for the lock (its generation is 0 until then).
+    let quit = WakeSignal()
     /// Wipes waiting for the runtime's hand-over.
     var wipeWaiters: [CheckedContinuation<HandOver, Never>] = []
     /// Whether the process quits: no new acquisition.
