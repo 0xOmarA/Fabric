@@ -1,0 +1,186 @@
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// The tests a name-selected suite of `scripts/test.sh` actually runs: the runner's `--filter` and `--skip` arguments,
+/// taken from the stand-in `swift` log, are evaluated the way Swift Testing evaluates them (``SwiftTestingSelection``)
+/// over IDs of real tests of this repository, so a selector that catches more than its convention is caught here
+/// rather than by a suite that silently never runs a test.
+@Suite(.scratchDirectory)
+struct RunnerSuiteSelectionTests {
+    /// W6.1's acceptance test, its regression test and W3.1's wake test hold `LongPoll` in their names; the integration
+    /// suite must run them and leave only the long suites (`...LongTests`) out.
+    @Test func integrationSuiteRunsLongPollTestsAndLeavesOnlyLongSuitesOut() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+
+        // Act
+        let selection = try repository.selection(of: "integration")
+
+        // Assert
+        #expect(SampleTests.integration.filter(selection.selects) == [
+            SampleTests.wakeLongPoll, SampleTests.deadlineLongPoll, SampleTests.lateLongPoll, SampleTests.integrationPlain,
+        ])
+    }
+
+    /// The other target suites that leave the long suites out keep their own tests whose names or files mention
+    /// `Long`, and drop a long suite of their target with every test in it.
+    @Test(arguments: [
+        TargetSuite(suite: "interop", module: "FabricInteropTests"),
+        TargetSuite(suite: "system", module: "FabricSystemTests"),
+    ])
+    func targetSuiteKeepsTestsMentioningLongAndDropsItsLongSuites(target: TargetSuite) throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let kept = TestID(module: target.module, suites: ["HandoverTests"], function: "staleLongPollIsDropped()", file: "LongPollTests.swift")
+        let dropped = TestID(module: target.module, suites: ["AgentSoakLongTests"], function: "agentStaysWithinBounds()", file: "AgentSoak.swift")
+
+        // Act
+        let selection = try repository.selection(of: target.suite)
+
+        // Assert
+        #expect([kept, dropped].filter(selection.selects) == [kept])
+    }
+
+    /// `unit` keeps library tests whose names mention `Long` and leaves the long suites to `long`.
+    @Test func unitSuiteKeepsLibraryTestsMentioningLong() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let longSuite = TestID(module: "FabricSyncTests", suites: ["CatchUpLongTests"], function: "millionEventsStayBounded()", file: "CatchUp.swift")
+
+        // Act
+        let selection = try repository.selection(of: "unit")
+
+        // Assert
+        #expect((SampleTests.library + [longSuite]).filter(selection.selects) == SampleTests.library)
+    }
+
+    /// `long` runs every test of a long suite, nested ones included, and nothing whose name or file merely mentions
+    /// `Long`.
+    @Test func longSuiteRunsExactlyTheLongSuites() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let nested = TestID(module: "FabricJSONTests", suites: ["FabricJSONSuite", "ParserLongTests"], function: "parsesHugeDocument()", file: "Parser.swift")
+        let candidates = SampleTests.integration + SampleTests.library + [nested]
+
+        // Act
+        let selection = try repository.selection(of: "long")
+
+        // Assert
+        #expect(candidates.filter(selection.selects) == [SampleTests.transferLong, nested])
+    }
+}
+
+/// A target suite of the runner and the test module it selects.
+struct TargetSuite: Sendable, CustomTestStringConvertible {
+    /// The runner's suite argument.
+    let suite: String
+    /// The test module whose tests the suite runs.
+    let module: String
+
+    /// The suite argument, so each case is named by the suite it checks.
+    var testDescription: String { suite }
+}
+
+/// One test function as Swift Testing identifies it, with the IDs its selection is matched against.
+struct TestID: Equatable, CustomStringConvertible {
+    /// The test target's module.
+    let module: String
+    /// The enclosing suite types, outermost first.
+    let suites: [String]
+    /// The function's name with its argument labels, as `func()` or `func(arg:)`.
+    let function: String
+    /// The source file's name, which Swift Testing puts into the test's ID.
+    let file: String
+
+    /// Swift Testing's ID of each enclosing suite (`Module.Outer`, `Module.Outer/Inner`) and of the test itself
+    /// (`Module.Outer/Inner/function()/File.swift:line:column`), the strings a `--filter` or `--skip` regex is
+    /// matched against (verified with `swift test` on Swift 6.4: a suite's match selects all its tests, a module
+    /// name alone is never matched).
+    var matchedIDs: [String] {
+        let suiteIDs = suites.indices.map { module + "." + suites[...$0].joined(separator: "/") }
+        let suitePath = suiteIDs.last ?? module
+        return suiteIDs + ["\(suitePath)/\(function)/\(file):20:5"]
+    }
+
+    /// The test's own ID, so a failed expectation names the test.
+    var description: String { matchedIDs.last ?? module }
+}
+
+/// Real tests of this repository, or tests shaped like them, that a selector must place correctly.
+enum SampleTests {
+    /// W3.1's wake test in FabricIntegrationTests.
+    static let wakeLongPoll = TestID(
+        module: "FabricIntegrationTests", suites: ["EpochIntegrationTests"],
+        function: "wakeCancelsBlackHoledLongPollAndReissuesWithinOneSecond()", file: "EpochIntegrationTests.swift")
+    /// W6.1's PLAN-named acceptance test.
+    static let deadlineLongPoll = TestID(
+        module: "FabricIntegrationTests", suites: ["SyncEngineDeadlineTests"],
+        function: "blackHoledLongPollThenInterfaceChangeReissuesWithinTwoSeconds()", file: "SyncEngineDeadlineTests.swift")
+    /// W6.1's regression test.
+    static let lateLongPoll = TestID(
+        module: "FabricIntegrationTests", suites: ["SyncEngineYieldTests"],
+        function: "yieldBeforeFirstByteIgnoresPreviousEngineLongPollArrivingLate()", file: "SyncEngineYieldTests.swift")
+    /// An integration test that mentions nothing long.
+    static let integrationPlain = TestID(
+        module: "FabricIntegrationTests", suites: ["SyncEngineYieldTests"],
+        function: "yieldBeforeFirstByteCancelsAtOnce()", file: "SyncEngineYieldTests.swift")
+    /// ES-B15, the long suite's 4 GB transfer.
+    static let transferLong = TestID(
+        module: "FabricIntegrationTests", suites: ["MediaTransferLongTests"],
+        function: "encryptedFourGigabyteFileRoundTripsWithinFootprintLong()", file: "MediaTransferLongTests.swift")
+
+    /// The integration samples, in declaration order.
+    static let integration = [wakeLongPoll, deadlineLongPoll, lateLongPoll, transferLong, integrationPlain]
+
+    /// Library tests whose names mention `Long`, which belong to `unit`.
+    static let library = [
+        TestID(
+            module: "FabricSyncTests", suites: ["SyncEngineLoopTests"],
+            function: "immediateEmptyLongPollsBackOffFromTheThird()", file: "SyncEngineLoopTests.swift"),
+        TestID(
+            module: "FabricNotifyTests", suites: ["ArrivalClassifierTests"],
+            function: "onlyLongOrUnobservedWindowsOpenEpisodes()", file: "ArrivalClassifierTests.swift"),
+    ]
+}
+
+/// `swift test`'s test selection rebuilt from its arguments: a test runs when no `--filter` is given or one matches an
+/// ID of the test or of a suite around it, and no `--skip` matches any of them. Like Swift Testing, each argument is an
+/// unanchored, case-sensitive Swift regex.
+struct SwiftTestingSelection {
+    /// The `--filter` patterns.
+    let filters: [Regex<AnyRegexOutput>]
+    /// The `--skip` patterns.
+    let skips: [Regex<AnyRegexOutput>]
+
+    /// Reads the patterns of one `swift test` call, given as its space-separated words.
+    init(words: [String]) throws {
+        let pairs = zip(words, words.dropFirst())
+        filters = try pairs.filter { $0.0 == "--filter" }.map { try Regex($0.1) }
+        skips = try pairs.filter { $0.0 == "--skip" }.map { try Regex($0.1) }
+    }
+
+    /// Whether `swift test` runs `test`.
+    func selects(_ test: TestID) -> Bool {
+        let ids = test.matchedIDs
+        let matches = { (pattern: Regex<AnyRegexOutput>) in ids.contains { $0.contains(pattern) } }
+        return (filters.isEmpty || filters.contains(where: matches)) && !skips.contains(where: matches)
+    }
+}
+
+extension RunnerStandIns {
+    /// Runs `suite` through the runner and returns the selection of the `swift test` call it made.
+    func selection(of suite: String) throws -> SwiftTestingSelection {
+        let result = try Tooling.run(runner, arguments: [suite], environment: environment)
+        guard result.status == 0 else { throw ToolingError.runnerCallsUnexpected("runner failed: \(result.standardError)") }
+        let calls = try lines(of: swiftLog).filter { $0.hasPrefix("test ") }
+        guard calls.count == 1, let call = calls.first else {
+            throw ToolingError.runnerCallsUnexpected("expected one swift test call, got \(calls)")
+        }
+        return try SwiftTestingSelection(words: call.split(separator: " ").map(String.init))
+    }
+}

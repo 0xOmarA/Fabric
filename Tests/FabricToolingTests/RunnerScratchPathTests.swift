@@ -112,7 +112,7 @@ struct RunnerScratchPathTests {
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let owned = [
             "FabricIntegrationTests", "FabricInteropTests", "FabricSystemTests", "FabricUITests", "Keychain",
-            "Platform", "Gui", "Long", "Calls", "WireBytes", "Budget",
+            "Platform", "Gui", "LongTests$", "Calls", "WireBytes", "Budget",
         ]
 
         // Act

@@ -15,7 +15,7 @@
 #   system       FabricHost processes (FabricSystemTests)
 #   ui           FabricUITests
 #   locale       the wire-bytes tests under tr_TR, ar_EG and fa_IR (names containing WireBytes)
-#   long         soaks and 4 GB transfers (names containing Long); not part of `all`
+#   long         soaks and 4 GB transfers: the suites whose type name ends in LongTests (LONG_SUITES); not part of `all`
 #   all          every suite above plus bench, except long
 # Opt-in suites (refused without --opt-in):
 #   keychain     writes the login keychain from the signed bundle (EI 4.2); needs the owner at the machine
@@ -600,24 +600,31 @@ swift_test() {
     return "$status"
 }
 
+# The long suite's selector: suites whose type name ends in `LongTests` (`MediaTransferLongTests`). Swift Testing matches
+# a selector as an unanchored regex against the ID of every test and of each suite above it (`Module.Suite` for a suite,
+# `Module.Suite/test()/File.swift:line:column` for a test), so a bare `Long` also caught every test whose name or file
+# held the word (`blackHoledLongPoll...`) and left it out of the integration suite. Only a suite's own ID ends in its
+# type name, so the anchored pattern selects exactly those suites with every test in them.
+LONG_SUITES='LongTests$'
+
 # Everything `unit` leaves to another suite: the four integration-style targets, the opt-in and long suites that
 # are selected by name (an opt-in test in a library test target must not run without the owner present) and the
 # suites that run on their own (Calls, WireBytes, and the wall-clock Budget suites, which run with bench so a
 # loaded machine cannot fail them) so no test runs twice.
 UNIT_SKIPS=(
     --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests
-    --skip Keychain --skip Platform --skip Gui --skip Long --skip Calls --skip WireBytes --skip Budget
+    --skip Keychain --skip Platform --skip Gui --skip "$LONG_SUITES" --skip Calls --skip WireBytes --skip Budget
 )
 
 run_suite() {
     case "$1" in
         unit) swift_test unit "${UNIT_SKIPS[@]}" ;;
-        integration) swift_test integration --filter FabricIntegrationTests --skip Long ;;
-        interop) swift_test interop --filter FabricInteropTests --skip Calls --skip Long ;;
+        integration) swift_test integration --filter FabricIntegrationTests --skip "$LONG_SUITES" ;;
+        interop) swift_test interop --filter FabricInteropTests --skip Calls --skip "$LONG_SUITES" ;;
         calls) swift_test calls --filter Calls ;;
-        system) swift_test system --filter FabricSystemTests --skip Long ;;
+        system) swift_test system --filter FabricSystemTests --skip "$LONG_SUITES" ;;
         ui) swift_test ui --filter FabricUITests ;;
-        long) swift_test long --filter Long ;;
+        long) swift_test long --filter "$LONG_SUITES" ;;
         keychain) swift_test keychain --filter Keychain ;;
         platform)
             local status=0 restore=complete

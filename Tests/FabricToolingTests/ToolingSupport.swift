@@ -15,6 +15,8 @@ struct ProcessResult: Sendable {
 enum ToolingError: Error {
     /// A scratch file or folder could not be prepared.
     case scratchSetupFailed(String)
+    /// The runner under test exited with a failure or made other `swift` calls than the helper expects.
+    case runnerCallsUnexpected(String)
 }
 
 /// Locations and process helpers shared by the tooling tests.
