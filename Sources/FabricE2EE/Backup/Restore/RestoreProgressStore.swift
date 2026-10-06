@@ -40,6 +40,13 @@ package enum RestoreProgressStore {
         try source.query(RoomStateQuery.read, Parameters(version.rawValue, room)).first
     }
 
+    /// The counts `room`'s row holds for `version`, if a row exists.
+    package static func counts<Source: CryptoStateSource & ~Copyable>(
+        of room: RoomNid, version: BackupVersion, in source: borrowing Source
+    ) throws(StoreFailure) -> RestoreRoomCounts? {
+        try source.query(RoomCountsQuery.read, Parameters(version.rawValue, room)).first
+    }
+
     /// Adds counts to `room`'s row and, when `finished`, sets its final state.
     package static func record(
         _ room: RoomNid, version: BackupVersion, imported: Int64, rejected: Int64, state: RestoreRoomState,
@@ -49,10 +56,16 @@ package enum RestoreProgressStore {
     }
 
     /// Records `room` as restored against `version` by a path outside the restore job (a history share restores
-    /// its room first), creating its row when the restore has not seeded one.
+    /// its room first).
+    ///
+    /// The rows of a version are what says its restore started (`isSeeded`), so the room's row alone would end
+    /// the restore before any other room is fetched when the share runs first. The same transaction therefore
+    /// seeds the pending row of every room the store knows (keeping rows that exist) before it marks `room`
+    /// done: the restore job then finds the version started and fetches every other room.
     package static func markRestored(
         _ room: RoomNid, version: BackupVersion, imported: Int64, rejected: Int64, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
+        try seed(version, in: &txn)
         try txn.execute(RoomDoneUpsert.upsert, Parameters(version.rawValue, room, imported, rejected), effect: Self.effect)
     }
 
@@ -73,14 +86,38 @@ package struct PendingRestoreRoom: Sendable, Hashable, SQLRowDecodable {
     package let room: RoomNid
     /// Its ID.
     package let roomId: RoomId
+    /// The counts its row held when it was read: the restore job compares them with what its last commit
+    /// wrote to learn whether that commit happened.
+    package let counts: RestoreRoomCounts
 
-    /// Decodes `room_nid, room_id`.
+    /// Decodes `room_nid, room_id, imported, rejected`.
     package init(row: borrowing RowCursor) throws(StoreFailure) {
         room = try row.roomNid(0)
         guard let id = try? RoomId(try row.text(1)) else {
             throw row.failure(1, .outOfRange)
         }
         roomId = id
+        counts = RestoreRoomCounts(imported: try row.int64(2), rejected: try row.int64(3))
+    }
+}
+
+/// The session counts of one room's restore row.
+package struct RestoreRoomCounts: Sendable, Hashable, SQLRowDecodable {
+    /// Sessions imported.
+    package let imported: Int64
+    /// Sessions refused.
+    package let rejected: Int64
+
+    /// Counts from their parts.
+    package init(imported: Int64, rejected: Int64) {
+        self.imported = imported
+        self.rejected = rejected
+    }
+
+    /// Decodes `imported, rejected`.
+    package init(row: borrowing RowCursor) throws(StoreFailure) {
+        imported = try row.int64(0)
+        rejected = try row.int64(1)
     }
 }
 
@@ -166,7 +203,7 @@ private enum NextPendingQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT p.room_nid, r.room_id FROM restore_progress AS p
+        SELECT p.room_nid, r.room_id, p.imported, p.rejected FROM restore_progress AS p
         JOIN room_ref AS r ON r.room_nid = p.room_nid
         LEFT JOIN room_summary AS s ON s.room_nid = p.room_nid
         WHERE p.version = ?1 AND p.state = 1
@@ -193,6 +230,23 @@ private enum RoomStateQuery: StoreQuery {
 
     /// Runs per undecryptable event while a backup is usable.
     var heat: StatementHeat { .hot }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// One room's counts.
+private enum RoomCountsQuery: StoreQuery {
+    /// The read.
+    case read
+
+    /// The version and the room.
+    typealias Bindings = Parameters<String, RoomNid>
+    /// The counts.
+    typealias Row = RestoreRoomCounts
+
+    /// The SQL.
+    var sql: StaticString { "SELECT imported, rejected FROM restore_progress WHERE version = ?1 AND room_nid = ?2" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

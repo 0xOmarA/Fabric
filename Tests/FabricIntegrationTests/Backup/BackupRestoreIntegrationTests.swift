@@ -55,6 +55,62 @@ struct BackupRestoreIntegrationTests {
             #expect(try await scenario.device.eligibleCount() == 0)
         }
     }
+
+    /// A history share runs before the full restore's first chunk: alice adopts the backup key and at once
+    /// invites bob to a room, so the share fetches and restores that room first. The restore that follows still
+    /// fetches the other room: both rooms' sessions (made by vodozemac, backed up by another client) are held
+    /// with provenance `backup(version)`, and the restore records both rooms done with five sessions imported.
+    /// Level L1 (tuwunel) and L2 (vodozemac made every session and ciphertext).
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    func historyShareBeforeFirstRestoreChunkLeavesOtherRoomsToTheRestore() async throws {
+        try await BackupScenario.with { scenario in
+            // Arrange
+            let bob = try await scenario.register("bob")
+            let nio = try await scenario.nio(bob)
+            try await nio.syncOnce()
+            try await scenario.device.track([bob.userID])
+            let bobKeys = try #require(try await DeviceRows.keys(of: bob.userID, device: bob.deviceID, on: scenario.device))
+            let key = try BackupPrivateKey.generate()
+            let version = try await scenario.createVersion(for: key, as: scenario.alice)
+            let sharedRoom = try RoomId("!shared:example.org")
+            let otherRoom = try RoomId("!other:example.org")
+            let sessions = try await VodozemacPeer.with { oracle in
+                RoomSessions(
+                    shared: try await BackedUpSessions.put(2, room: sharedRoom, sender: bobKeys, key: key, version: version, oracle: oracle, scenario: scenario),
+                    other: try await BackedUpSessions.put(3, room: otherRoom, sender: bobKeys, key: key, version: version, oracle: oracle, scenario: scenario))
+            }
+            try await scenario.device.store.write { txn throws(StoreFailure) in
+                _ = try txn.intern(sharedRoom)
+                _ = try txn.intern(otherRoom)
+            }
+            try await scenario.readVersion()
+            _ = try await scenario.adopt(key)
+            let sharing = HistorySharing(creator: scenario.device.creator)
+
+            // Act
+            try await scenario.device.store.write { txn throws(StoreFailure) in _ = try sharing.share(sharedRoom, with: bob.userID, in: &txn) }
+            try await scenario.device.settle()
+            try await scenario.device.drainJobs()
+
+            // Assert
+            await nio.stop()
+            let shared = try await DeviceRows.provenances(of: sessions.shared, on: scenario.device)
+            let other = try await DeviceRows.provenances(of: sessions.other, on: scenario.device)
+            let restoreVersion = try BackupVersion(version)
+            let summary = try await scenario.device.store.read { txn throws(StoreFailure) in try RestoreProgressStore.summary(restoreVersion, in: txn) }
+            #expect(shared == Array(repeating: SessionProvenanceKind.backup, count: 2))
+            #expect(other == Array(repeating: SessionProvenanceKind.backup, count: 3))
+            #expect(summary == RestoreSummary(pending: 0, done: 2, failed: 0, imported: 5, rejected: 0))
+        }
+    }
+}
+
+/// The backed-up session IDs of the two rooms of the history share test.
+private struct RoomSessions: Sendable {
+    /// The room the share restores.
+    let shared: [String]
+    /// The room only the full restore fetches.
+    let other: [String]
 }
 
 /// Backed-up sessions made by vodozemac and put on the server with raw requests, as another client would.
