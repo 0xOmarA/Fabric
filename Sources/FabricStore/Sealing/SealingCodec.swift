@@ -52,6 +52,19 @@ enum SealingCodec {
         return Array(opened)
     }
 
+    /// A key derived from the sealing key for one purpose with HKDF-SHA256 (no salt, the purpose's label as
+    /// `info`), so the purpose key changes exactly when the sealing key does and reveals nothing about it
+    /// (DC 14.3 `derivedKey(.searchIndex)`, BB 10.5 change recorded with `DerivedKeyPurpose`).
+    static func derive(_ purpose: DerivedKeyPurpose, with provider: any SealingKeyProvider) throws(StoreFailure)
+        -> SymmetricKey
+    {
+        let key = try usableKey(provider)
+        return key.secret.withSecretBytes { bytes in
+            HKDF<SHA256>.deriveKey(
+                inputKeyMaterial: SymmetricKey(data: bytes), info: Array(purpose.label.utf8), outputByteCount: 32)
+        }
+    }
+
     /// The key, or the typed wait when the provider has none (backbone 5.2).
     private static func usableKey(_ provider: any SealingKeyProvider) throws(StoreFailure) -> SealingKey {
         switch provider.currentSealingKey() {
