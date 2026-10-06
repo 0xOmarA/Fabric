@@ -11,12 +11,14 @@ internal import Foundation
 /// FabricHost --host-role=app|agent --root <dir> --build-id <hex> --presenter record
 ///            --notification-center <file> --presenter-authorization authorized|denied|alertsOff|notDetermined
 ///            --response-routing ui|headless --timing production|accelerated --homeserver <url>
-///            --delivered-list shared|codeIdentityBound --boot-session <32 hex digits>
+///            --delivered-list shared|codeIdentityBound --boot-session <32 hex digits> --runtime immediate|held
 /// ```
 ///
 /// Every option but `--host-role` and `--root` has a default: build `01`, the root's `notification-center.jsonl`,
 /// the center's permission left as it is, routing by role (an app host navigates, an agent host relays), production
-/// timing, each account's own homeserver, the shared delivered list and this Mac's boot session. A value may follow
+/// timing, each account's own homeserver, the shared delivered list, this Mac's boot session and a runtime that starts
+/// at once (`held` waits for a `start` line, so a test can inspect the root after the files opened and before any
+/// account is acquired). A value may follow
 /// its option as the next element or after `=`; an unknown option, a repeated one or a malformed value is refused
 /// with the option's name.
 struct HostOptions: Sendable {
@@ -40,6 +42,8 @@ struct HostOptions: Sendable {
     let deliveredList: DeliveredListMode
     /// The boot session the custody check and the identity gate read.
     let bootSession: BootSessionChoice
+    /// When the runtime starts.
+    let start: RuntimeStart
 
     /// The options of `arguments` (without the executable's own path).
     static func parse(_ arguments: [String]) throws(HostOptionError) -> HostOptions {
@@ -62,7 +66,8 @@ struct HostOptions: Sendable {
             timing: try values.take("timing").map(HostTiming.init(parsing:)) ?? .production,
             homeserver: try values.take("homeserver").map(HomeserverChoice.init(parsing:)) ?? .perAccount,
             deliveredList: try values.take("delivered-list").map(Self.deliveredList(parsing:)) ?? .shared,
-            bootSession: try values.take("boot-session").map(BootSessionChoice.init(parsing:)) ?? .system)
+            bootSession: try values.take("boot-session").map(BootSessionChoice.init(parsing:)) ?? .system,
+            start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate)
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }
@@ -205,6 +210,23 @@ enum BootSessionChoice: Sendable, Equatable {
             throw .malformed("--boot-session", text)
         }
         self = .fixed(bytes)
+    }
+}
+
+/// When the host's runtime starts (`--runtime`).
+enum RuntimeStart: Sendable, Equatable {
+    /// Right after the environment is built.
+    case immediate
+    /// When a `start` control line arrives.
+    case held
+
+    /// The start of `immediate` or `held`.
+    init(parsing text: String) throws(HostOptionError) {
+        switch text {
+        case "immediate": self = .immediate
+        case "held": self = .held
+        default: throw .malformed("--runtime", text)
+        }
     }
 }
 

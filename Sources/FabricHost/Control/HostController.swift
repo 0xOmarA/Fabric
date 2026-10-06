@@ -24,6 +24,7 @@ internal import Foundation
 /// | `keychain` | `state` | locks or unlocks this host's view of the shared keychain |
 /// | `yield` | `account` | asks this host's owner of the account to yield, as a `yieldRequested` does |
 /// | `quit` | | yields every account and exits once every lease ended |
+/// | `start` | | starts a runtime held by `--runtime held` |
 struct HostController: Sendable {
     /// The environment.
     let environment: HostEnvironment
@@ -35,6 +36,8 @@ struct HostController: Sendable {
     let surface: HostSurface
     /// Asks the host to quit.
     let quit: @Sendable () async -> Void
+    /// Starts a held runtime.
+    let start: @Sendable () -> Void
 
     /// Handles one line: parses it, carries it out, writes its answer.
     func handle(line: String) async {
@@ -79,6 +82,9 @@ struct HostController: Sendable {
         case "yield": return try await yield(arguments)
         case "quit":
             await quit()
+            return [:]
+        case "start":
+            start()
             return [:]
         default: throw .unknownCommand(request.command)
         }

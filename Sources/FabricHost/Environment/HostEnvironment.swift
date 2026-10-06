@@ -56,6 +56,8 @@ struct HostEnvironment: Sendable {
     let attention: AttentionSource
     /// `agent.sqlite`.
     let agentStore: AgentStatusStore
+    /// The app host's `ui.sqlite`, absent in an agent host.
+    let uiState: HostUIStateFile?
     /// The environment the runtime is built over.
     let runtime: RuntimeEnvironment
 
@@ -86,8 +88,13 @@ struct HostEnvironment: Sendable {
         } catch {
             throw .registry(error)
         }
+        let uiState: HostUIStateFile?
         do throws(StoreFailure) {
             agentStore = try await AgentStatusStore.open(paths, profile: profile)
+            switch options.role {
+            case .app: uiState = try await HostUIState.open(paths)
+            case .agent: uiState = nil
+            }
         } catch {
             throw .agentStore(error)
         }
@@ -123,7 +130,15 @@ struct HostEnvironment: Sendable {
         return HostEnvironment(
             options: options, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals, registry: registry,
             logouts: logouts, coordinator: coordinator, center: center, presenter: presenter, time: time, idle: idle, events: events,
-            attention: attention, agentStore: agentStore, runtime: runtime)
+            attention: attention, agentStore: agentStore, uiState: uiState, runtime: runtime)
+    }
+
+    /// How `agent.sqlite` opened.
+    var agentStatusOpening: CrashSafeOpening {
+        switch agentStore.opening {
+        case .opened: .opened
+        case .recreated: .recreated
+        }
     }
 
     /// How this host uses `agent.sqlite`: the agent writes its rows, the app reads the agent's yield liveness.
@@ -167,7 +182,7 @@ enum HostStartFailure: Error, Sendable {
     case root(String)
     /// `registry.sqlite` or the pending logouts could not be opened.
     case registry(RegistryFailure)
-    /// `agent.sqlite` could not be opened.
+    /// `agent.sqlite` or `ui.sqlite` could not be opened.
     case agentStore(StoreFailure)
     /// The shared notification center could not be written.
     case notificationCenter

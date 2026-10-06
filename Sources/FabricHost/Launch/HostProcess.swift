@@ -9,7 +9,9 @@ internal import Foundation
 /// The app host holds `app.lock` for its life, as the UI role's instance lock does, so an agent host stands by while
 /// it runs; the agent host holds `agent.lock`, the agent singleton's. The host quits (every account yields, every lease
 /// ends) on a `quit` line, on `SIGTERM` (the app's escalation and the lifeline's polite request) and at the end of its
-/// standard input, which is its lifeline: a test process that dies takes its hosts with it.
+/// standard input, which is its lifeline: a test process that dies takes its hosts with it. The `ready` event names how
+/// the crash-safe files opened (`agent.sqlite`, and `ui.sqlite` in the app), and with `--runtime held` the runtime
+/// starts only at the `start` line.
 enum HostProcess {
     /// Runs the host of `options` until it quits; returns its exit status.
     static func run(_ options: HostOptions, output: HostOutput) async -> Int32 {
@@ -33,17 +35,24 @@ enum HostProcess {
         let surface = await HostSurface(
             routing: routing(of: options, relay: relay, output: output), accounts: runtime.accounts, role: options.role, idle: environment.idle,
             output: output)
+        let started = WakeSignal()
         let controller = HostController(
-            environment: environment, runtime: runtime, output: output, surface: surface, quit: { await runtime.quit(.terminating) })
+            environment: environment, runtime: runtime, output: output, surface: surface, quit: { await runtime.quit(.terminating) },
+            start: { started.notify() })
         let reporter = HostReporter(coordinator: runtime.coordinator, board: environment.runtime.board, output: output)
         output.event(
             "ready",
             JSONObject(members: [
                 JSONObject.Member(key: "role", value: .string(options.role.name)),
                 JSONObject.Member(key: "pid", value: .number(JSONNumber(Int64(ProcessInfo.processInfo.processIdentifier)))),
+                JSONObject.Member(key: "agentStatus", value: .string(environment.agentStatusOpening.name)),
+                JSONObject.Member(key: "uiState", value: .string(environment.uiState?.opening.name ?? "none")),
             ]))
         await withTaskGroup(of: HostTask.self) { group in
             group.addTask {
+                if case .held = options.start {
+                    await started.wait(since: 0)
+                }
                 await runtime.run()
                 return .runtime
             }
