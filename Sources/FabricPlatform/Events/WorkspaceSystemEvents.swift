@@ -1,0 +1,249 @@
+package import AppKit
+package import FabricRuntime
+internal import FabricCore
+internal import Network
+internal import Synchronization
+internal import os
+
+/// The runtime's operating-system events (PN 1.3.6) from `NSWorkspace`'s notifications, the screen-lock
+/// distributed notes and the process's one `NWPathMonitor`.
+///
+/// It observes from its creation until it is released; every source delivers onto one serial queue, so events reach
+/// every subscriber in arrival order and also in a process whose main thread runs no run loop. Each subscriber
+/// first receives the latest path status (the monitor reports the current path once, when it starts, and a later
+/// subscriber must not miss it), then every later event; releasing the source removes its observers, cancels the
+/// monitor and ends every stream. Session changes are combined by `SessionPresence`, path updates read by
+/// `PathStatusReading` and reported only when the status changes. Every callback runs inside an `autoreleasepool`
+/// (backbone 6.4).
+///
+/// | Source | Event |
+/// |---|---|
+/// | `willSleepNotification`, `didWakeNotification` | `willSleep`, `didWake` |
+/// | `screensDidSleepNotification`, `screensDidWakeNotification` | `displaysAsleep`, `displaysAwake` |
+/// | `sessionDidResignActiveNotification`, `sessionDidBecomeActiveNotification`, screen lock and unlock | `sessionInactive`, `sessionActive` |
+/// | `NWPathMonitor` | `path(_:)` |
+///
+/// ```swift
+/// let events = WorkspaceSystemEvents()
+/// for await event in events.events() { runtime.systemEvent(event) }
+/// ```
+package final class WorkspaceSystemEvents: SystemEvents {
+    /// The subscribers and the state events are computed from.
+    private let hub: SystemEventHub
+    /// The observers of the notification centers, removed at release.
+    private let observers: Mutex<[ObserverRegistration]>
+    /// The process's one path monitor.
+    private let monitor: NWPathMonitor
+
+    /// A source observing `sources` (the workspace and the system's lock notes by default) and the network path.
+    package init(sources: SystemEventSources = .system) {
+        let queue = DispatchQueue(label: "app.fabric.platform.system-events")
+        let operations = OperationQueue()
+        operations.maxConcurrentOperationCount = 1
+        let hub = SystemEventHub()
+        observers = Mutex(Self.observe(sources, on: operations) { change in queue.async { hub.receive(change) } })
+        monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { path in
+            autoreleasepool {
+                hub.receive(.path(PathStatusReading(status: path.status, interfaces: path.availableInterfaces.map(\.name))))
+            }
+        }
+        self.hub = hub
+        monitor.start(queue: queue)
+    }
+
+    /// Removes the observers, cancels the monitor and ends every subscriber's stream.
+    deinit {
+        monitor.cancel()
+        observers.withLock { registrations in
+            for registration in registrations {
+                registration.remove()
+            }
+            registrations = []
+        }
+        hub.finish()
+    }
+
+    /// The latest path status, if the monitor has reported one, then every later event in arrival order.
+    package func events() -> AsyncStream<SystemEvent> {
+        hub.subscribe()
+    }
+
+    /// Registers an observer for every notification of `sources`, delivering on `queue`.
+    private static func observe(
+        _ sources: SystemEventSources, on queue: OperationQueue, deliver: @escaping @Sendable (ObservedChange) -> Void
+    ) -> [ObserverRegistration] {
+        let workspace: [(Notification.Name, ObservedChange)] = [
+            (NSWorkspace.willSleepNotification, .event(.willSleep)),
+            (NSWorkspace.didWakeNotification, .event(.didWake)),
+            (NSWorkspace.screensDidSleepNotification, .event(.displaysAsleep)),
+            (NSWorkspace.screensDidWakeNotification, .event(.displaysAwake)),
+            (NSWorkspace.sessionDidResignActiveNotification, .session(.switchedAway)),
+            (NSWorkspace.sessionDidBecomeActiveNotification, .session(.switchedBack)),
+        ]
+        let lock: [(Notification.Name, ObservedChange)] = [
+            (sources.screenLocked, .session(.screenLocked)),
+            (sources.screenUnlocked, .session(.screenUnlocked)),
+        ]
+        let workspaceObservers = workspace.map { name, change in
+            ObserverRegistration(
+                center: .local(sources.workspace),
+                token: sources.workspace.addObserver(forName: name, object: nil, queue: queue) { _ in
+                    autoreleasepool { deliver(change) }
+                })
+        }
+        let lockObservers = lock.map { name, change in
+            ObserverRegistration(
+                center: .distributed(sources.distributed),
+                token: sources.distributed.addObserver(forName: name, object: nil, queue: queue) { _ in
+                    autoreleasepool { deliver(change) }
+                })
+        }
+        return workspaceObservers + lockObservers
+    }
+}
+
+/// Where `WorkspaceSystemEvents` observes: the workspace's notification center and the distributed center with the
+/// screen-lock notes. Tests pass a private center and notes of their own, so nothing they post reaches another
+/// process's idea of the screen lock.
+package struct SystemEventSources: Sendable {
+    /// The center that posts `NSWorkspace`'s notifications.
+    package let workspace: NotificationCenter
+    /// The center that posts the screen-lock notes.
+    package let distributed: DistributedNotificationCenter
+    /// The note posted when the screen locks.
+    package let screenLocked: Notification.Name
+    /// The note posted when the screen unlocks.
+    package let screenUnlocked: Notification.Name
+
+    /// Sources from their parts.
+    package init(
+        workspace: NotificationCenter, distributed: DistributedNotificationCenter, screenLocked: Notification.Name, screenUnlocked: Notification.Name
+    ) {
+        self.workspace = workspace
+        self.distributed = distributed
+        self.screenLocked = screenLocked
+        self.screenUnlocked = screenUnlocked
+    }
+
+    /// The real sources: `NSWorkspace.shared.notificationCenter` and the system's `com.apple.screenIsLocked` and
+    /// `com.apple.screenIsUnlocked` notes.
+    package static var system: SystemEventSources {
+        SystemEventSources(
+            workspace: NSWorkspace.shared.notificationCenter, distributed: .default(),
+            screenLocked: Notification.Name("com.apple.screenIsLocked"), screenUnlocked: Notification.Name("com.apple.screenIsUnlocked"))
+    }
+}
+
+/// The subscribers of `WorkspaceSystemEvents` and the state its events are computed from, shared with the
+/// observers' callbacks.
+final class SystemEventHub: Sendable {
+    /// Subscribers, the session state and the last path status.
+    private let state = Mutex(SystemEventState())
+
+    /// A stream that first yields the latest path status, if any, then every later event.
+    func subscribe() -> AsyncStream<SystemEvent> {
+        let (stream, continuation) = AsyncStream.makeStream(of: SystemEvent.self, bufferingPolicy: .unbounded)
+        let id = state.withLock { state in
+            let id = state.nextSubscriber
+            state.nextSubscriber &+= 1
+            state.subscribers[id] = continuation
+            if let path = state.path {
+                continuation.yield(.path(path))
+            }
+            return id
+        }
+        continuation.onTermination = { [weak self] _ in
+            self?.state.withLock { _ = $0.subscribers.removeValue(forKey: id) }
+        }
+        return stream
+    }
+
+    /// Applies one observed change and publishes the event it produces, if any.
+    func receive(_ change: ObservedChange) {
+        state.withLock { state in
+            guard let event = state.event(for: change) else {
+                return
+            }
+            for subscriber in state.subscribers.values {
+                subscriber.yield(event)
+            }
+        }
+    }
+
+    /// Ends every stream.
+    func finish() {
+        state.withLock { state in
+            for subscriber in state.subscribers.values {
+                subscriber.finish()
+            }
+            state.subscribers = [:]
+        }
+    }
+}
+
+/// The subscribers and the state the events are computed from.
+struct SystemEventState: Sendable {
+    /// The live streams by subscription number.
+    var subscribers: [Int: AsyncStream<SystemEvent>.Continuation] = [:]
+    /// The next subscription number.
+    var nextSubscriber = 0
+    /// The combined session state.
+    var session = SessionPresence()
+    /// The last reported path status; none before the monitor's first update.
+    var path: PathStatus?
+
+    /// The event `change` produces: workspace events always, session events when the combined answer changes,
+    /// path events when the status changes.
+    mutating func event(for change: ObservedChange) -> SystemEvent? {
+        switch change {
+        case .event(let event):
+            return event
+        case .session(let change):
+            return session.apply(change)
+        case .path(.satisfiedWithoutInterface):
+            Log.platform.notice("the network path is satisfied but lists no interface; its status is not reported")
+            return nil
+        case .path(.report(let status)):
+            guard status != path else {
+                return nil
+            }
+            path = status
+            return .path(status)
+        }
+    }
+}
+
+/// One change a source observed.
+enum ObservedChange: Sendable {
+    /// A workspace notification that maps to one event.
+    case event(SystemEvent)
+    /// A change of the session's state.
+    case session(SessionChange)
+    /// A path monitor update.
+    case path(PathStatusReading)
+}
+
+/// One registered observer and the center it is registered with.
+struct ObserverRegistration {
+    /// The center.
+    let center: ObservedCenter
+    /// The token `addObserver(forName:object:queue:using:)` returned.
+    let token: any NSObjectProtocol
+
+    /// Removes the observer from its center.
+    func remove() {
+        switch center {
+        case .local(let center): center.removeObserver(token)
+        case .distributed(let center): center.removeObserver(token)
+        }
+    }
+}
+
+/// The center an observer is registered with.
+enum ObservedCenter {
+    /// An in-process center.
+    case local(NotificationCenter)
+    /// The distributed center.
+    case distributed(DistributedNotificationCenter)
+}

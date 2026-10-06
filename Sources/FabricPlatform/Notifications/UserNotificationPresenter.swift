@@ -1,0 +1,133 @@
+package import FabricCore
+package import FabricNotify
+package import Foundation
+internal import UserNotifications
+internal import os
+
+/// The bundle's `NotificationPresenter` over `UNUserNotificationCenter` (PN 1.8.6), off the main thread (PN Law 12).
+///
+/// Both roles have one bundle identifier, so this presenter lists, adds and removes the same notifications and reads
+/// the same permission in both (F-PN12, F-PN21); there is no bundle tag in any identifier and no poster state here.
+/// The reconciler calls it sequentially within a pass and reads the delivered list before its store snapshot
+/// (PN 1.8.3). Both roles register the same categories at start (`registerCategories`) and install the same
+/// response delegate (`install`).
+///
+/// The permission is read from `notificationSettings()` at each call, never cached; posting is decided from it, not
+/// from an `add` failure, because macOS completes an add under `denied` without an error (F-PN32). An add the center
+/// refuses as invalid is `refused` (the row is rejected and the lane continues); any other failure is `unavailable`
+/// (retried under the backbone's policy).
+///
+/// UserNotifications needs the process to run from an application bundle; outside one (`swift run`, tests, the test
+/// host) `UNUserNotificationCenter.current()` raises an Objective-C exception, so creating the presenter there throws
+/// instead, and those processes use `RecordingPresenter`.
+///
+/// ```swift
+/// let presenter = try UserNotificationPresenter()
+/// await presenter.registerCategories(vocabulary: vocabulary)
+/// await presenter.install(delegate)
+/// ```
+package actor UserNotificationPresenter: NotificationPresenter {
+    /// The bundle's notification center.
+    private let center: UNUserNotificationCenter
+
+    /// The presenter of the running application bundle (or of `bundle`, which must be the running one).
+    package init(bundle: Bundle = .main) throws(PresenterSetupError) {
+        guard bundle.bundleURL.pathExtension == "app", bundle.bundleIdentifier != nil else {
+            throw .notInAnApplicationBundle
+        }
+        center = UNUserNotificationCenter.current()
+    }
+
+    /// Registers Fabric's categories, titled with `vocabulary`.
+    package func registerCategories(vocabulary: CategoryVocabulary) {
+        center.setNotificationCategories(NotificationCategoryTable.categories(vocabulary: vocabulary))
+    }
+
+    /// Installs the response delegate; the center holds it weakly, so the role keeps it alive.
+    package func install(_ delegate: NotificationResponseDelegate) {
+        center.delegate = delegate
+    }
+
+    /// The bundle's notification permission, read now.
+    package func authorization() async -> PresenterAuthorization {
+        let settings = await center.notificationSettings()
+        return autoreleasepool {
+            NotificationContentMapping.authorization(
+                status: settings.authorizationStatus, alerts: settings.alertSetting, center: settings.notificationCenterSetting)
+        }
+    }
+
+    /// Asks for alerts and sounds; shows the system prompt while the permission is `notDetermined` (F-PN20).
+    package func requestAuthorization() async -> AuthorizationRequestOutcome {
+        do {
+            return try await center.requestAuthorization(options: [.alert, .sound]) ? .granted : .notGranted
+        } catch {
+            Log.notifications.error("the notification permission request failed: code \((error as NSError).code, privacy: .public)")
+            return .failed
+        }
+    }
+
+    /// Every delivered notification of the bundle with Fabric's identifier format, whichever process added it.
+    package func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
+        let notifications = await center.deliveredNotifications()
+        return autoreleasepool {
+            notifications.compactMap { notification in
+                let request = notification.request
+                switch NotificationContentMapping.delivered(identifier: request.identifier, userInfo: request.content.userInfo) {
+                case .fabric(let entry): return entry
+                case .foreign: return nil
+                }
+            }
+        }
+    }
+
+    /// Adds `request`, replacing a delivered notification with the same identifier.
+    package func add(_ request: PresenterRequest) async throws(PresenterFailure) {
+        let notification = autoreleasepool {
+            UNNotificationRequest(identifier: request.identifier.rawValue, content: NotificationContentMapping.content(of: request), trigger: nil)
+        }
+        do {
+            try await center.add(notification)
+        } catch {
+            let failure = PresenterErrorMapping.failure(domain: (error as NSError).domain, code: (error as NSError).code)
+            Log.notifications.error(
+                "adding a notification failed: \(String(describing: failure), privacy: .public), code \((error as NSError).code, privacy: .public)")
+            throw failure
+        }
+    }
+
+    /// Removes delivered notifications by identifier.
+    package func remove(_ identifiers: [NotificationIdentifier]) async {
+        guard !identifiers.isEmpty else {
+            return
+        }
+        center.removeDeliveredNotifications(withIdentifiers: identifiers.map(\.rawValue))
+    }
+}
+
+/// How an `add` error becomes a `PresenterFailure`.
+package enum PresenterErrorMapping {
+    /// The failure of an error of `domain` with `code`: `refused(.invalidRequest)` for the `UNError` codes that name a request the center will never accept (invalid
+    /// attachments, content or trigger), `unavailable(.centerError)` for every other error, which may pass.
+    package static func failure(domain: String, code: Int) -> PresenterFailure {
+        guard domain == UNErrorDomain, let code = UNError.Code(rawValue: code) else {
+            return .unavailable(.centerError)
+        }
+        switch code {
+        case .attachmentInvalidURL, .attachmentUnrecognizedType, .attachmentInvalidFileSize, .attachmentNotInDataStore,
+            .attachmentMoveIntoDataStoreFailed, .attachmentCorrupt, .notificationInvalidNoDate, .notificationInvalidNoContent,
+            .contentProvidingObjectNotAllowed, .contentProvidingInvalid, .badgeInputInvalid:
+            return .refused(.invalidRequest)
+        case .notificationsNotAllowed:
+            return .unavailable(.centerError)
+        @unknown default:
+            return .unavailable(.centerError)
+        }
+    }
+}
+
+/// Why the presenter cannot be created.
+package enum PresenterSetupError: Error, Sendable, Equatable {
+    /// The process does not run from an application bundle, so UserNotifications is unavailable.
+    case notInAnApplicationBundle
+}
