@@ -58,7 +58,7 @@ package struct ExportKeysJob: DeferredJob {
             }
             items.append(ExportItem(stored: stored, room: row.room))
         }
-        return .chunk(ExportPage(entry: entry, items: items, last: last, reachedEnd: last == cursor))
+        return .chunk(ExportPage(entry: entry, items: items, last: last, position: last == cursor ? .last : .more))
     }
 
     /// Encrypts the page into the file, or finishes the file after the last page.
@@ -94,8 +94,8 @@ package struct ExportPage: Sendable {
     let items: [ExportItem]
     /// The last `session_nid` read.
     let last: Int64
-    /// Whether no session follows the cursor: the file is finished.
-    let reachedEnd: Bool
+    /// `.last` when no session follows the cursor: this page finishes the file.
+    let position: BatchPosition
 }
 
 /// One session to export. Unloggable: it holds the ratchet.
@@ -162,7 +162,7 @@ private final class ExportWork: Sendable {
         }
         export.exported += written
         export.cursor = page.last
-        guard page.reachedEnd else {
+        guard case .last = page.position else {
             active.withLock { [export] held in held = export }
             return .continued(written)
         }

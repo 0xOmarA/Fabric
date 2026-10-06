@@ -53,20 +53,20 @@ package struct ImportKeysJob: DeferredJob {
     }
 
     /// Verifies the file on the first chunk, then decrypts and decodes the next batch.
-    package func compute(_ plan: KeyImportPlan) async throws(JobFailure) -> KeyImportBatch {
+    package func compute(_ plan: KeyImportPlan) async throws(JobFailure) -> KeyImportChunk {
         do {
-            return try work.nextBatch(for: plan.entry, limit: Self.sessionsPerChunk)
+            return .batch(try work.nextBatch(for: plan.entry, limit: Self.sessionsPerChunk))
         } catch {
             let totals = work.reset()
             imports.finish(plan.entry.ticket, with: .failed(error, mergedBefore: totals))
             Log.backup.error("key import failed: \(String(describing: error), privacy: .public)")
-            return KeyImportBatch(ticket: plan.entry.ticket, copies: [], undecodable: 0, finished: false, abandoned: true)
+            return .abandoned
         }
     }
 
-    /// Merges the batch.
-    package func commit(_ batch: KeyImportBatch, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
-        guard !batch.abandoned else {
+    /// Merges the batch; an abandoned import writes nothing.
+    package func commit(_ chunk: KeyImportChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
+        guard case .batch(let batch) = chunk else {
             return .progressed(processed: 0)
         }
         var counts = KeyImportCounts(undecodable: batch.undecodable)
@@ -88,7 +88,7 @@ package struct ImportKeysJob: DeferredJob {
         }
         _ = try decryption.decryptWaiting(waiting, in: &txn)
         let totals = work.applied(batch, counts: counts)
-        if batch.finished {
+        if case .last = batch.position {
             work.close()
             imports.finish(batch.ticket, with: .imported(totals))
             Log.backup.info(
@@ -105,6 +105,15 @@ package struct KeyImportPlan: Sendable {
     let entry: KeyTransferEntry<KeyImportRequest>
 }
 
+/// What one import chunk produced: a batch to merge, or nothing because the import ended with a failure, which
+/// `compute` already reported to the user.
+package enum KeyImportChunk: Sendable {
+    /// Merge these sessions.
+    case batch(KeyImportBatch)
+    /// The import stopped in this chunk.
+    case abandoned
+}
+
 /// The sessions one import chunk decoded. Unloggable: it holds ratchets.
 package struct KeyImportBatch: Sendable, CustomReflectable {
     /// The request.
@@ -113,10 +122,8 @@ package struct KeyImportBatch: Sendable, CustomReflectable {
     let copies: [RoomSessionKeyCopy]
     /// Elements that did not decode as a session.
     let undecodable: Int
-    /// Whether these are the file's last sessions.
-    let finished: Bool
-    /// Whether the import ended with a failure in this chunk.
-    let abandoned: Bool
+    /// Whether the file's sessions end with these.
+    let position: BatchPosition
 
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
     package var customMirror: Mirror { Mirror(self, children: []) }
@@ -188,13 +195,13 @@ private final class ImportWork: Sendable {
             throw .fileChanged
         }
         var elements: [KeyExportElement] = []
-        var finished = false
+        var position = BatchPosition.more
         while elements.count < limit {
             let piece = try Self.read(current.reader)
             do {
                 if piece.isEmpty {
                     elements += try decryptor.finish()
-                    finished = true
+                    position = .last
                     break
                 }
                 elements += try decryptor.decrypt(piece)
@@ -203,7 +210,7 @@ private final class ImportWork: Sendable {
             }
         }
         current.pass = .decrypting(decryptor)
-        let batch = Self.decode(elements, ticket: entry.ticket, finished: finished)
+        let batch = Self.decode(elements, ticket: entry.ticket, position: position)
         current.pending = batch
         active.withLock { [current] held in held = current }
         return batch
@@ -285,7 +292,7 @@ private final class ImportWork: Sendable {
     }
 
     /// Decodes each element independently.
-    private static func decode(_ elements: [KeyExportElement], ticket: KeyTransferTicket, finished: Bool) -> KeyImportBatch {
+    private static func decode(_ elements: [KeyExportElement], ticket: KeyTransferTicket, position: BatchPosition) -> KeyImportBatch {
         var copies: [RoomSessionKeyCopy] = []
         var undecodable = 0
         for element in elements {
@@ -295,7 +302,7 @@ private final class ImportWork: Sendable {
             }
             copies.append(copy)
         }
-        return KeyImportBatch(ticket: ticket, copies: copies, undecodable: undecodable, finished: finished, abandoned: false)
+        return KeyImportBatch(ticket: ticket, copies: copies, undecodable: undecodable, position: position)
     }
 }
 

@@ -84,8 +84,8 @@ final class BackupDevice: Sendable {
         try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: ingest.decryption))
         try kinds.register(
             ShareHistoryKind(
-                device: own, sender: sender, facts: facts, staging: try TestScratch.newFolder(named: "staging"), decryption: ingest.decryption,
-                creator: base))
+                device: own, sender: sender, facts: facts, staging: try TestScratch.newFolder(named: "staging"), readers: store.readers,
+                decryption: ingest.decryption, creator: base))
         let creator = IntentCreator(kinds: kinds)
         let exports = KeyTransfers<KeyExportRequest, KeyExportOutcome>()
         let imports = KeyTransfers<KeyImportRequest, KeyImportOutcome>()

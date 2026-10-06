@@ -38,7 +38,7 @@ final class RestoreHeldCopies: Sendable {
         }
     }
 
-    /// The next sessions of `room`, at most `limit`, with whether they are the last; `nil` when the room is not
+    /// The next sessions of `room`, at most `limit`, with whether the room's sessions end with them; `nil` when the room is not
     /// held, so it must be fetched.
     ///
     /// `progress` is the room's counts on the snapshot this chunk was planned on. When they are the counts the
@@ -57,7 +57,7 @@ final class RestoreHeldCopies: Sendable {
                 entry.merging = nil
                 held[key] = entry
             }
-            return HeldTake(taken: Array(entry.sessions.prefix(limit)), finished: entry.sessions.count <= limit)
+            return HeldTake(taken: Array(entry.sessions.prefix(limit)), position: entry.sessions.count <= limit ? .last : .more)
         }
     }
 
@@ -99,8 +99,8 @@ final class RestoreHeldCopies: Sendable {
 struct HeldTake: Sendable {
     /// The sessions the chunk merges.
     let taken: [RestoredSession]
-    /// Whether they are the last held for the room.
-    let finished: Bool
+    /// Whether the room's held sessions end with them.
+    let position: BatchPosition
 }
 
 /// The key of a held room.
