@@ -1,0 +1,61 @@
+package import FabricCore
+package import FabricRichText
+package import FabricSync
+package import FabricTextLayout
+
+/// What a cached layout depends on (ES 1.7.8; backbone CR-W3-8): the item's identity and content revision, the
+/// column width, the style sheet's revision and which `details` blocks are open. Equal keys produce equal layouts,
+/// so a key's entry never needs revalidation; anything that changes the layout changes the key.
+///
+/// It lives here, beside the caches, because its item identity is FabricSync's `TimelineItemID` and FabricTextLayout
+/// sits below FabricSync (CR-W3-8).
+nonisolated package struct LayoutKey: Sendable, Hashable {
+    /// The item.
+    package let item: TimelineItemID
+    /// The revision of its content.
+    package let revision: ContentRevision
+    /// The column width.
+    package let width: LayoutWidth
+    /// The style sheet's revision.
+    package let style: StyleRevision
+    /// Which `details` blocks are open.
+    package let details: DetailsDisclosure
+
+    /// A key from its parts.
+    package init(item: TimelineItemID, revision: ContentRevision, width: LayoutWidth, style: StyleRevision, details: DetailsDisclosure) {
+        self.item = item
+        self.revision = revision
+        self.width = width
+        self.style = style
+        self.details = details
+    }
+}
+
+/// The revision of an item's laid-out content: equal for equal documents, different whenever an edit, a late
+/// decryption or a redaction changed what is laid out.
+nonisolated package struct ContentRevision: Sendable, Hashable {
+    /// The document the layout is made from.
+    private let document: RichDocument
+
+    /// The revision of `document`.
+    package init(_ document: RichDocument) {
+        self.document = document
+    }
+}
+
+/// The rooms a cache entry belongs to: one account's room, main timeline or thread.
+nonisolated package struct TimelineKey: Sendable, Hashable {
+    /// The account.
+    package let account: AccountKey
+    /// The room.
+    package let room: RoomId
+    /// The timeline of the room.
+    package let thread: ThreadSelection
+
+    /// A key from its parts.
+    package init(account: AccountKey, room: RoomId, thread: ThreadSelection) {
+        self.account = account
+        self.room = room
+        self.thread = thread
+    }
+}

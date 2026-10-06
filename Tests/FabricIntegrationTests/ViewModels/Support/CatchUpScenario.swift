@@ -1,0 +1,225 @@
+import FabricAccount
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricRuntime
+import FabricStore
+import FabricSync
+import FabricTestHarness
+import Foundation
+
+/// BB-A8's scenario (ES-B16): a Fabric account joined to 300 rooms of nio's user goes offline, nio sends one message
+/// into every room, and Fabric reconnects with a room-list view model attached to the owner's change feed. The
+/// catch-up response is held at the proxy until the view model shows the 300 rooms as they were, then released;
+/// frames are driven at 60 Hz, as the display link drives them, while the catch-up commits.
+///
+/// It reports what each frame applied, what the catch-up committed, what the list shows at the end, and the longest
+/// interval the main actor was unavailable, so the integration suite checks the counts and the budget suite the
+/// interval.
+enum CatchUpScenario {
+    /// The rooms updated while offline.
+    static let roomCount = 300
+
+    /// Runs the scenario in `scenario`.
+    @MainActor
+    static func run(_ scenario: RuntimeScenario) async throws -> CatchUpRun {
+        let device = try await scenario.signIn("catchup")
+        let bob = try await scenario.instance.registerUser(prefix: "bob")
+        let rooms = try await joinedRooms(of: device, createdBy: bob, in: scenario)
+        let first = try scenario.processRuntime()
+        let firstRun = Task { await first.run() }
+        let firstOwner = try await scenario.owner(of: device, in: first)
+        try await eventually("Fabric's store lists every room", timeout: .seconds(120)) {
+            try await listedRooms(in: firstOwner.readers) == roomCount
+        }
+        await first.quit(.terminating)
+        await firstRun.value
+        let nio = try await NioPeer.start(account: bob, homeserver: scenario.instance.baseURL)
+        var expected: [RoomId: String] = [:]
+        for (index, room) in rooms.enumerated() {
+            let body = "missed while offline \(index)"
+            try await nio.sendText(body, to: room)
+            expected[room] = body
+        }
+        await nio.stop()
+        try await scenario.proxy.addRule(RuntimeScenario.continuation, .hold(name: "catch-up", until: .release), times: 1)
+        let second = try scenario.processRuntime()
+        let secondRun = Task { await second.run() }
+        let owner = try await scenario.owner(of: device, in: second)
+        let frames = PacedFrames()
+        let list = RoomListModel(
+            account: device.account.key, reader: owner.readers, feed: owner.feed, scheduler: frames, freshness: FreshnessBoard(),
+            locale: Locale(identifier: "en_US_POSIX"))
+        await frames.drive { list.content.items.count == RoomListModel.pageRows }
+        while list.content.items.count < roomCount {
+            let shown = list.content.items.count
+            list.loadMore()
+            await frames.drive { list.content.items.count > shown }
+        }
+        try await eventually("the catch-up response is held", timeout: .seconds(60)) { try await scenario.proxy.pending().holds.contains("catch-up") }
+        let commits = owner.feed.subscribeToEveryCommit()
+        let before = list.statistics
+        let monitor = MainActorMonitor()
+        monitor.start()
+
+        _ = try await scenario.proxy.release(name: "catch-up")
+        let perFrame = await frames.drive(recording: { list.statistics.applications }) {
+            list.content.items.allSatisfy { item in expected[item.id].map { item.preview == .text(UserText($0)) } ?? false }
+        }
+        let longestStall = monitor.stop()
+        let after = list.statistics
+        let catchUpCommits = commits.drain().count
+        let previews = Dictionary(uniqueKeysWithValues: list.content.items.map { ($0.id, $0.preview) })
+        await second.quit(.terminating)
+        await secondRun.value
+        return CatchUpRun(
+            applicationsPerFrame: perFrame, applications: after.applications - before.applications,
+            reads: after.readsStarted - before.readsStarted, recordsDrained: after.recordsDrained - before.recordsDrained,
+            catchUpCommits: catchUpCommits, previews: previews, expected: expected, longestMainActorStall: longestStall)
+    }
+
+    /// Creates `roomCount` rooms as `bob`, inviting the device's user, and joins each as that user, at the server.
+    /// The creations run one after another (tuwunel refuses concurrent creations by one user), the joins eight at a
+    /// time.
+    private static func joinedRooms(of device: RuntimeDevice, createdBy bob: TestAccount, in scenario: RuntimeScenario) async throws -> [RoomId] {
+        let http = HarnessHTTP(baseURL: scenario.instance.baseURL)
+        var rooms: [RoomId] = []
+        for index in 0..<roomCount {
+            let created = try await http.send(
+                RawAdminRequest(
+                    method: .post, path: "/_matrix/client/v3/createRoom",
+                    body: ["name": .string("Catch-up \(index)"), "preset": "private_chat", "invite": .array([.string(device.user.userID.rawValue)])]),
+                bearer: bob.accessToken
+            ).requiring(status: 200..<300, path: "createRoom")
+            rooms.append(try created.document().root.decode(RoomId.self, at: "room_id"))
+        }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for (index, room) in rooms.enumerated() {
+                if index >= 8 {
+                    try await group.next()
+                }
+                group.addTask {
+                    _ = try await http.send(
+                        RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), bearer: device.user.accessToken
+                    ).requiring(status: 200..<300, path: "join")
+                }
+            }
+            try await group.waitForAll()
+        }
+        return rooms
+    }
+
+    /// The number of rows of the store's room list.
+    private static func listedRooms(in readers: ReaderPool) async throws -> Int {
+        try await RoomListPages(reader: RepositoryReader(readers: readers, area: .roomList, migrations: .empty)).firstPage(limit: try PageLimit(500))
+            .value.items.count
+    }
+}
+
+/// What one run of the catch-up scenario observed.
+struct CatchUpRun: Sendable {
+    /// The view model's applications in each frame of the catch-up, in order.
+    let applicationsPerFrame: [Int]
+    /// Applications during the catch-up.
+    let applications: Int
+    /// Reader hops during the catch-up.
+    let reads: Int
+    /// Commit records the view model drained during the catch-up.
+    let recordsDrained: Int
+    /// Commits the owner published during the catch-up.
+    let catchUpCommits: Int
+    /// Each room's preview at the end.
+    let previews: [RoomId: RoomPreview]
+    /// The message nio sent into each room.
+    let expected: [RoomId: String]
+    /// The longest interval the main actor could not run a heartbeat.
+    let longestMainActorStall: Duration
+}
+
+/// A frame scheduler paced like a 60 Hz display link: a frame runs at most every 16.7 ms, and only while some client
+/// asked for one, as `FrameScheduler` behaves.
+@MainActor
+final class PacedFrames: FrameScheduling {
+    /// The display's frame interval.
+    static let interval = Duration.nanoseconds(16_666_667)
+
+    /// The clients that asked for the next frame.
+    private var pending: [any FrameClient] = []
+    /// The number of the last frame.
+    private var number: UInt64 = 0
+
+    /// A scheduler with no requests.
+    init() {}
+
+    /// Records the request once per frame.
+    func requestFrame(for client: any FrameClient) {
+        guard !pending.contains(where: { $0 === client }) else {
+            return
+        }
+        pending.append(client)
+    }
+
+    /// Runs frames on the display's cadence until `done` holds.
+    func drive(until done: () -> Bool) async {
+        _ = await drive(recording: { 0 }, until: done)
+    }
+
+    /// Runs frames on the display's cadence until `done` holds; returns, for each frame run, how much `counter` grew.
+    func drive(recording counter: () -> Int, until done: () -> Bool) async -> [Int] {
+        let clock = ContinuousClock()
+        var deadline = clock.now
+        var growth: [Int] = []
+        while !done() {
+            deadline = deadline.advanced(by: Self.interval)
+            try? await clock.sleep(until: deadline)
+            guard !pending.isEmpty else {
+                continue
+            }
+            let before = counter()
+            number += 1
+            let clients = pending
+            pending.removeAll()
+            for client in clients {
+                client.frame(FrameTick(number: number))
+            }
+            growth.append(counter() - before)
+        }
+        return growth
+    }
+}
+
+/// Measures how long the main actor is unavailable: a heartbeat on the main actor wakes every 2 ms and records the
+/// longest time between two of its runs (the backbone's main run-loop observer, 6.2, as a test can host it).
+@MainActor
+final class MainActorMonitor {
+    /// The heartbeat.
+    private var heartbeat: Task<Void, Never>?
+    /// The longest interval seen.
+    private var longest = Duration.zero
+
+    /// A monitor not yet started.
+    init() {}
+
+    /// Starts the heartbeat.
+    func start() {
+        heartbeat = Task { @MainActor [weak self] in
+            let clock = ContinuousClock()
+            var last = clock.now
+            while !Task.isCancelled {
+                try? await clock.sleep(for: .milliseconds(2))
+                let now = clock.now
+                if let self, now - last > self.longest {
+                    self.longest = now - last
+                }
+                last = now
+            }
+        }
+    }
+
+    /// Stops the heartbeat and returns the longest interval.
+    func stop() -> Duration {
+        heartbeat?.cancel()
+        heartbeat = nil
+        return longest
+    }
+}

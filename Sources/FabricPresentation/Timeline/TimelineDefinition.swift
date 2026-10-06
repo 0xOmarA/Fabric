@@ -1,0 +1,148 @@
+package import FabricCore
+package import FabricStore
+package import FabricSync
+
+/// The live query of one room's (or thread's) timeline window (ES 1.8.5; DC 7.8): one snapshot reads the window and
+/// everything its rows show, the builder makes the rows and the diff by identity.
+///
+/// It listens to what a row is made of: the timeline, relations, redactions, decryption results, own receipts (the
+/// read marker), membership (sender names) and summaries, inside its room only, so another room's traffic never
+/// costs it a read (`touches`).
+nonisolated package struct TimelineDefinition: LiveQueryDefinition {
+    /// The account's own user.
+    package let account: UserId
+
+    /// A definition for `account`'s timelines.
+    package init(account: UserId) {
+        self.account = account
+    }
+
+    /// The inputs a timeline row is made of.
+    package var interest: Set<InputKind> {
+        [.timeline, .relations, .redactions, .decryption, .receipts, .membership, .summary, .health]
+    }
+
+    /// Changes inside the window's room (or account-wide) concern it.
+    package func touches(_ changes: DirtySet, parameters: TimelineParameters) -> Bool {
+        ChangeMatch.touches(changes, kinds: interest, room: parameters.room)
+    }
+
+    /// The window and its rows' relations, decryptions and sender names, in one snapshot.
+    package func read(_ parameters: TimelineParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
+        try TimelineSnapshot(account: account).read(parameters, in: snapshot)
+    }
+
+    /// The rows of `page` and the diff from what the table shows.
+    package func build(_ page: TimelinePage, parameters: TimelineParameters, prior: Prior<TimelineOutput>) -> TimelineOutput {
+        let builder = TimelineBuilder(
+            classifier: EventClassifier(account: account, thread: parameters.thread, formatter: parameters.formatter), formatter: parameters.formatter)
+        let items = builder.items(of: page)
+        let diff: ListDiff =
+            switch prior {
+            case .nothingShown: .inserting(count: items.count)
+            case .shown(let shown): ListDiffer.diff(from: shown.items, to: items)
+            }
+        return TimelineOutput(
+            items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows),
+            cursors: page.rows.map(\.cursor))
+    }
+
+    /// What lies before the window's first row.
+    private static func older(of page: TimelinePage, rows: TimelineRows) -> OlderHistory {
+        guard let first = page.rows.first else {
+            return .nothingStored
+        }
+        switch first.content {
+        case .gap(let gap, _): return .gap(gap)
+        case .boundary(let boundary): return .boundary(boundary)
+        case .event: return page.rows.count >= rows.value ? .stored : .nothingStored
+        }
+    }
+}
+
+/// What a timeline view asks for.
+nonisolated package struct TimelineParameters: Sendable, Equatable {
+    /// The room.
+    package let room: RoomId
+    /// The main timeline or a thread.
+    package let thread: ThreadSelection
+    /// Where the window sits.
+    package let anchor: TimelineAnchor
+    /// How many rows the window holds.
+    package let rows: TimelineRows
+    /// The formatter of times and days.
+    package let formatter: TimeFormatter
+
+    /// Parameters from their parts.
+    package init(room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor, rows: TimelineRows, formatter: TimeFormatter) {
+        self.room = room
+        self.thread = thread
+        self.anchor = anchor
+        self.rows = rows
+        self.formatter = formatter
+    }
+
+    /// These parameters with another anchor and row count.
+    func moved(to anchor: TimelineAnchor, rows: TimelineRows) -> TimelineParameters {
+        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter)
+    }
+}
+
+/// Where a window sits (DC `WindowRequest`).
+nonisolated package enum TimelineAnchor: Sendable, Hashable {
+    /// The newest rows, ending at the live end.
+    case liveEnd
+    /// The rows just before a cursor.
+    case before(WindowCursor)
+    /// The rows just after a cursor.
+    case after(WindowCursor)
+    /// The rows around an event (a permalink, a search result, a notification).
+    case around(EventId)
+}
+
+/// How many rows a window holds: clamped into 1 to DC's 400 (backbone 9.1), grown in pages of 100.
+nonisolated package struct TimelineRows: Sendable, Hashable {
+    /// The rows of one page.
+    package static let page = TimelineRows(clamping: TimelineWindow.pageRows)
+    /// The largest window.
+    package static let maximum = TimelineRows(clamping: TimelineWindow.maximumRows)
+
+    /// The count, 1 to 400.
+    package let value: Int
+
+    /// `rows` clamped into the window bounds.
+    package init(clamping rows: Int) {
+        value = min(max(rows, 1), TimelineWindow.maximumRows)
+    }
+
+    /// The window grown by one page, still within the bounds.
+    package var grown: TimelineRows {
+        TimelineRows(clamping: value + TimelineWindow.pageRows)
+    }
+}
+
+/// What a timeline's builder produces.
+nonisolated package struct TimelineOutput: Sendable {
+    /// The rows, oldest first.
+    package let items: [TimelineItem]
+    /// The change from the rows shown before.
+    package let diff: ListDiff
+    /// Whether the newest row is the live end.
+    package let liveEdge: LiveEdgeState
+    /// What lies before the first row.
+    package let older: OlderHistory
+    /// The cursors of the window's stored rows, oldest first, for moving the window.
+    package let cursors: [RowCursorPosition]
+}
+
+/// What lies before a window's first row.
+nonisolated package enum OlderHistory: Sendable, Equatable {
+    /// A gap: scrolling up asks DC to fill it.
+    case gap(GapID)
+    /// The start of reachable history.
+    case boundary(TimelineBoundary)
+    /// More stored rows: scrolling up moves the window.
+    case stored
+    /// Nothing more is stored and no gap is known.
+    case nothingStored
+}

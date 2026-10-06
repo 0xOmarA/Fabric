@@ -1,0 +1,213 @@
+package import FabricCore
+package import FabricStore
+internal import FabricSync
+internal import Observation
+
+/// A room's member list (ES 1.8.2 inspector; DC 9.3): joined then invited members with their disambiguated names,
+/// and whether the list is complete.
+///
+/// A lazily loaded room's list is partial, and it says so: the model carries DC's `Completeness`, so the view labels
+/// the list "loading all members" instead of presenting a partial list as the room's members (STARTUP-09,
+/// `partialMemberListIsLabelledPartial`). Updates arrive through the per-frame pipeline like every list.
+///
+/// ```swift
+/// let members = MemberListModel(room: room, reader: pool, feed: feed, scheduler: scheduler)
+/// if case .partial = members.coverage { showLoadingAllMembers() }
+/// ```
+package final class MemberListModel: Observable {
+    /// The rows a page grows by.
+    package static let pageRows = 200
+
+    /// The room.
+    package let room: RoomId
+    /// The live query.
+    private let query: LiveQuery<MemberListDefinition>
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// What the list shows.
+    private var storedContent = MemberListContent.loading
+
+    /// The member list of `room`.
+    package init(room: RoomId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling) {
+        self.room = room
+        query = LiveQuery(
+            definition: MemberListDefinition(), parameters: MemberListParameters(room: room, rows: PageRows(clamping: Self.pageRows)),
+            reader: reader, feed: feed, scheduler: scheduler)
+        query.start { [weak self] application in
+            self?.applied(application)
+        }
+    }
+
+    /// What the list shows.
+    package var content: MemberListContent {
+        registrar.access(self, keyPath: \.content)
+        return storedContent
+    }
+
+    /// Whether the shown list is the room's complete member list.
+    package var coverage: MemberListCoverage {
+        switch content {
+        case .loaded(let output), .failedKeeping(let output, _): output.coverage
+        case .loading, .failed: .notLoaded
+        }
+    }
+
+    /// The query's counts (tests and diagnostics).
+    package var statistics: LiveQueryStatistics {
+        query.statistics
+    }
+
+    /// Grows the page when more members exist.
+    package func loadMore() {
+        guard case .loaded(let output) = storedContent, case .available = output.more else {
+            return
+        }
+        let current = query.parameters
+        query.update(MemberListParameters(room: current.room, rows: current.rows.growing(by: Self.pageRows)))
+    }
+
+    /// Takes one application of the query.
+    private func applied(_ application: QueryApplication<MemberListOutput>) {
+        let next: MemberListContent =
+            switch (application, storedContent) {
+            case (.output(let output, _), _): .loaded(output)
+            case (.failure(let failure), .loaded(let output)), (.failure(let failure), .failedKeeping(let output, _)):
+                .failedKeeping(output, failure)
+            case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
+            }
+        registrar.withMutation(of: self, keyPath: \.content) {
+            storedContent = next
+        }
+    }
+}
+
+/// The member list's live query: the page and the coverage in one snapshot, rebuilt when the room's membership or
+/// its names change.
+nonisolated package struct MemberListDefinition: LiveQueryDefinition {
+    /// The definition.
+    package init() {}
+
+    /// Membership and the summary projection's member names.
+    package var interest: Set<InputKind> {
+        [.membership, .summary]
+    }
+
+    /// Changes inside the list's room concern it.
+    package func touches(_ changes: DirtySet, parameters: MemberListParameters) -> Bool {
+        ChangeMatch.touches(changes, kinds: interest, room: parameters.room)
+    }
+
+    /// The page and the coverage.
+    package func read(_ parameters: MemberListParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MemberListPage {
+        guard case .interned(let nid) = try snapshot.lookup(parameters.room),
+            let coverage = try snapshot.query(MemberCoverageQuery.ofRoom, nid.value).first
+        else {
+            return MemberListPage(members: [], completeness: .partial(.notYetLoaded), present: .notCounted, more: .complete)
+        }
+        let limit = try parameters.rows.limit()
+        let rows = try snapshot.query(MemberPageQuery.present, FabricStore.Parameters(nid.value, limit.probe))
+        let page = Array(rows.prefix(limit.value))
+        return MemberListPage(
+            members: page.map { MemberListItem(row: $0) }, completeness: coverage.completeness,
+            present: coverage.present.map(MemberCount.counted) ?? .notCounted, more: rows.count > limit.value ? .available : .complete)
+    }
+
+    /// The items and their diff.
+    package func build(_ page: MemberListPage, parameters: MemberListParameters, prior: Prior<MemberListOutput>) -> MemberListOutput {
+        let diff: ListDiff =
+            switch prior {
+            case .nothingShown: .inserting(count: page.members.count)
+            case .shown(let shown): ListDiffer.diff(from: shown.items, to: page.members)
+            }
+        let coverage: MemberListCoverage =
+            switch page.completeness {
+            case .complete: .complete
+            case .partial(let reason): .partial(reason)
+            }
+        return MemberListOutput(items: page.members, diff: diff, coverage: coverage, present: page.present, more: page.more)
+    }
+}
+
+/// What the member list shows: a room and how many rows.
+nonisolated package struct MemberListParameters: Sendable, Equatable {
+    /// The room.
+    package let room: RoomId
+    /// How many members to read.
+    package let rows: PageRows
+}
+
+/// One snapshot's members.
+nonisolated package struct MemberListPage: Sendable {
+    /// The page's members.
+    package let members: [MemberListItem]
+    /// Whether the store's member list is complete.
+    package let completeness: Completeness
+    /// Joined and invited members.
+    package let present: MemberCount
+    /// Whether more members follow the page.
+    package let more: PageMore
+}
+
+/// One member as the list shows it.
+nonisolated package struct MemberListItem: Sendable, Identifiable, Equatable {
+    /// The member.
+    package let id: UserId
+    /// Joined or invited.
+    package let membership: Membership
+    /// The member's label.
+    package let label: SenderLabel
+    /// The member's avatar.
+    package let avatar: RoomAvatar
+
+    /// The item of a page row.
+    init(row: MemberPageRow) {
+        id = row.user
+        membership = row.membership
+        label = row.name.map { .named(UserText($0)) } ?? .userId(row.user)
+        avatar = row.avatar.map(RoomAvatar.media) ?? .none
+    }
+}
+
+/// The count of joined and invited members.
+nonisolated package enum MemberCount: Sendable, Equatable {
+    /// This many, the user included.
+    case counted(Int64)
+    /// No count row exists yet.
+    case notCounted
+}
+
+/// What the member list's builder produces.
+nonisolated package struct MemberListOutput: Sendable {
+    /// The members.
+    package let items: [MemberListItem]
+    /// The change from the members shown before.
+    package let diff: ListDiff
+    /// Whether the list is complete.
+    package let coverage: MemberListCoverage
+    /// Joined and invited members.
+    package let present: MemberCount
+    /// Whether more members follow.
+    package let more: PageMore
+}
+
+/// Whether a shown member list is the room's complete list (backbone 5.5; STARTUP-09).
+nonisolated package enum MemberListCoverage: Sendable, Equatable {
+    /// Nothing is shown yet.
+    case notLoaded
+    /// The complete list.
+    case complete
+    /// Partial for this reason: labelled "loading all members", never shown as the room's members.
+    case partial(UnknownReason)
+}
+
+/// What the member list shows.
+package enum MemberListContent {
+    /// The first read has not finished.
+    case loading
+    /// A page.
+    case loaded(MemberListOutput)
+    /// The last read failed; the page before stays shown.
+    case failedKeeping(MemberListOutput, StoreFailure)
+    /// The first read failed.
+    case failed(StoreFailure)
+}

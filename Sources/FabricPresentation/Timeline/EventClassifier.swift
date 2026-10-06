@@ -1,0 +1,290 @@
+internal import FabricCore
+internal import FabricE2EE
+internal import FabricJSON
+internal import FabricProtocol
+internal import FabricRichText
+internal import FabricStore
+internal import FabricSync
+
+/// Decides how one stored event shows in a timeline (DC 7.8 "Displayable items"; ES 1.8.5): as an item, as a
+/// membership change that may collapse with its neighbours, or not at all.
+///
+/// The rules: thread replies show only in their thread; edits, reactions, redactions, call negotiation and poll
+/// responses are folded into the events they relate to and never show themselves; redacted messages show as
+/// redacted; encrypted events show their decrypted payload, a typed undecryptable reason, or "waiting for the key";
+/// unknown state is hidden, unknown messages show as unsupported rows. Content goes through FabricRichText's one
+/// pipeline, so every surface renders the same document; the edited content (DC 8.3) replaces the original.
+/// Every input yields a row or nothing, never a failure (C97).
+nonisolated struct EventClassifier {
+    /// The account's own user.
+    let account: UserId
+    /// Which timeline is built.
+    let thread: ThreadSelection
+    /// The formatter of times.
+    let formatter: TimeFormatter
+
+    /// How `event` shows.
+    func classify(_ event: SourceEvent) -> ClassifiedEvent {
+        if case .main = thread, case .thread = event.assignment {
+            return .hidden
+        }
+        let header = header(of: event)
+        guard event.redaction == .none else {
+            return Self.isMessageLike(event.type.rawValue) ? .visible(.redacted(header)) : .hidden
+        }
+        switch event.decryption {
+        case .notEncrypted:
+            return classify(type: event.type, raw: Self.contentOf(event.raw), event: event, header: header)
+        case .decrypted(let contents):
+            return classify(type: contents.type, raw: .content(contents.content.bytes), event: event, header: header)
+        case .undecryptable(let reason):
+            return .visible(.undecryptable(header, reason))
+        case .pending, .defective:
+            return .visible(.awaitingDecryption(header))
+        }
+    }
+
+    /// How content of `type` shows.
+    private func classify(type: EventType, raw: ContentBytes, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
+        guard case .content(let bytes) = raw, let document = try? JSONDocument.parse(bytes) else {
+            return Self.isStateLike(event) ? .hidden : .visible(.unsupported(header, .malformed))
+        }
+        switch EventContent.decode(type: type, from: document.root) {
+        case .valid(let content, _):
+            return classify(content, event: event, header: header)
+        case .unrecognized:
+            return Self.isStateLike(event) ? .hidden : .visible(.unsupported(header, .unknownType(type)))
+        case .malformed:
+            return Self.isStateLike(event) ? .hidden : .visible(.unsupported(header, .malformed))
+        }
+    }
+
+    /// How decoded content shows.
+    private func classify(_ content: EventContent, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
+        switch content {
+        case .message(let message):
+            return message.relatesTo?.relationType == .replace ? .hidden : .visible(self.message(message, event: event, header: header))
+        case .sticker(let sticker):
+            let media = MediaMessage(url: sticker.url, file: sticker.file, info: sticker.info)
+            return .visible(.media(MediaItem(header: header, kind: .sticker, media: media, body: UserText(sticker.body))))
+        case .callInvite(let invite):
+            let media: CallMedia = invite.offer.sdp.contains("m=video") ? .video : .voice
+            return .visible(.call(CallItem(header: header, event: .invited(media))))
+        case .callAnswer:
+            return .visible(.call(CallItem(header: header, event: .answered)))
+        case .callHangup:
+            return .visible(.call(CallItem(header: header, event: .ended)))
+        case .callReject:
+            return .visible(.call(CallItem(header: header, event: .rejected)))
+        case .pollStart(let poll):
+            return .visible(.poll(PollItem(header: header, question: UserText(Self.plainText(of: poll.poll.question.value)))))
+        case .member(let member):
+            return .membership(StateChangeItem(header: header, change: .membership(membershipChange(member, event: event))))
+        case .roomName(let name):
+            return .visible(.stateChange(StateChangeItem(header: header, change: .roomName(name.name.isEmpty ? nil : UserText(name.name)))))
+        case .roomTopic(let topic):
+            return .visible(.stateChange(StateChangeItem(header: header, change: .topic(topic.topic.isEmpty ? nil : UserText(topic.topic)))))
+        case .roomAvatar:
+            return .visible(.stateChange(StateChangeItem(header: header, change: .avatar)))
+        case .roomEncryption:
+            return .visible(.stateChange(StateChangeItem(header: header, change: .encryptionEnabled)))
+        case .roomCreate:
+            return .visible(.stateChange(StateChangeItem(header: header, change: .created)))
+        case .joinRules:
+            return .visible(.stateChange(StateChangeItem(header: header, change: .joinRules)))
+        case .historyVisibility:
+            return .visible(.stateChange(StateChangeItem(header: header, change: .historyVisibility)))
+        case .powerLevels:
+            return .visible(.stateChange(StateChangeItem(header: header, change: .powerLevels)))
+        case .pinnedEvents:
+            return .visible(.stateChange(StateChangeItem(header: header, change: .pinnedEvents)))
+        case .canonicalAlias:
+            return .visible(.stateChange(StateChangeItem(header: header, change: .canonicalAlias)))
+        case .tombstone(let tombstone):
+            return .visible(.stateChange(StateChangeItem(header: header, change: .tombstone(tombstone.replacementRoom))))
+        case .reaction, .redaction, .callCandidates, .callNegotiate, .callSelectAnswer, .callStreamMetadataChanged, .pollResponse, .pollEnd,
+            .encrypted, .guestAccess, .serverACL, .thirdPartyInvite, .imagePack, .roomPolicy, .policyRule, .spaceChild, .spaceParent, .direct,
+            .fullyRead, .ignoredUserList, .markedUnread, .tag, .pushRules, .receipt, .typing, .presence, .recentEmoji, .imagePackRooms,
+            .invitePermissionConfig, .acceptedTerms, .identityServer, .keyBackup, .secretStorageDefaultKey, .secretStorageKey,
+            .encryptedSecret, .dummy, .roomKey, .forwardedRoomKey, .roomKeyWithheld, .roomKeyRequest, .secretRequest, .secretSend,
+            .roomKeyBundle, .verification:
+            return .hidden
+        }
+    }
+
+    /// The item of an `m.room.message`, with an edit's replacement content when one applies (DC 8.3).
+    private func message(_ original: RoomMessageContent, event: SourceEvent, header: EventHeader) -> TimelineItemContent {
+        let shown = Self.replacement(of: event.edit) ?? original
+        let reply: ReplyMark = original.relatesTo?.inReplyTo.map { .to($0.eventId) } ?? .none
+        switch shown.kind {
+        case .text, .unknown:
+            return .message(MessageItem(header: header, style: .text, document: RichContent.document(for: shown), reply: reply))
+        case .notice:
+            return .message(MessageItem(header: header, style: .notice, document: RichContent.document(for: shown), reply: reply))
+        case .emote:
+            return .message(MessageItem(header: header, style: .emote, document: RichContent.document(for: shown), reply: reply))
+        case .serverNotice:
+            return .message(MessageItem(header: header, style: .serverNotice, document: RichContent.document(for: shown), reply: reply))
+        case .image(let media):
+            return .media(MediaItem(header: header, kind: .image, media: media, body: UserText(shown.body)))
+        case .video(let media):
+            return .media(MediaItem(header: header, kind: .video, media: media, body: UserText(shown.body)))
+        case .audio(let media):
+            return .media(MediaItem(header: header, kind: .audio, media: media, body: UserText(shown.body)))
+        case .file(let media):
+            return .media(MediaItem(header: header, kind: .file, media: media, body: UserText(shown.body)))
+        case .location(let location):
+            return .location(LocationItem(header: header, body: UserText(shown.body), geoUri: location.geoUri))
+        case .keyVerificationRequest:
+            return .verificationRequest(header)
+        }
+    }
+
+    /// The membership change an `m.room.member` event states, read against its `unsigned.prev_content`.
+    private func membershipChange(_ member: MemberContent, event: SourceEvent) -> MembershipChange {
+        let subject = Self.stateKey(of: event.raw).flatMap { try? UserId($0) } ?? event.sender
+        let previous = Self.previousMembership(of: event.raw)
+        let kind: MembershipChangeKind =
+            switch (member.membership, previous) {
+            case (.join, .join): .profileChanged
+            case (.join, _): .joined
+            case (.invite, _): .invited
+            case (.knock, _): .knocked
+            case (.ban, _): .banned
+            case (.leave, .ban): .unbanned
+            case (.leave, .invite) where subject == event.sender: .declinedInvite
+            case (.leave, .invite): .inviteWithdrawn
+            case (.leave, _) where subject != event.sender: .kicked
+            case (.leave, _): .left
+            case (.unknown, _): .other
+            }
+        return MembershipChange(subject: subject, subjectName: member.displayName.map(UserText.init), kind: kind)
+    }
+
+    /// The header of an event row.
+    private func header(of event: SourceEvent) -> EventHeader {
+        let label: SenderLabel =
+            switch event.senderName {
+            case .named(let name): .named(name)
+            case .notNamed: .userId(event.sender)
+            }
+        let edit: EditMark =
+            switch event.edit {
+            case .unedited: .unedited
+            case .edited(.notDecrypted): .editNotDecrypted
+            case .edited: .edited
+            }
+        let thread: ThreadMark =
+            switch event.thread {
+            case .noReplies: .none
+            case .summary(let summary): .root(replies: summary.replies, participation: summary.participation)
+            }
+        return EventHeader(
+            event: event.id, sender: event.sender, senderLabel: label, authorship: event.sender == account ? .own : .others,
+            timestamp: event.timestamp, time: formatter.time(of: event.timestamp), edit: edit,
+            reactions: event.reactions.map(Self.reaction), thread: thread)
+    }
+
+    /// One reaction group as shown.
+    private static func reaction(_ group: ReactionGroup) -> ReactionItem {
+        let own: OwnReactionMark =
+            switch group.own {
+            case .none: .none
+            case .confirmed: .reacted
+            case .outgoing: .sending
+            }
+        return ReactionItem(key: group.key, count: group.count, own: own)
+    }
+
+    /// The replacement content of a confirmed edit, when it carries a valid `m.new_content`.
+    private static func replacement(of edit: EditSource) -> RoomMessageContent? {
+        let bytes: [UInt8]
+        switch edit {
+        case .unedited, .edited(.notDecrypted): return nil
+        case .edited(.clear(let envelope)):
+            guard case .content(let content) = contentOf(envelope.raw) else {
+                return nil
+            }
+            bytes = content
+        case .edited(.decrypted(let contents)): bytes = contents.content.bytes
+        }
+        guard let document = try? JSONDocument.parse(bytes), case .valid(let message, _) = Decoded<RoomMessageContent>.decode(from: document.root),
+            case .valid(let replacement, _)? = message.replacementContent()
+        else {
+            return nil
+        }
+        return replacement
+    }
+
+    /// The `content` member of a stored envelope.
+    private static func contentOf(_ raw: [UInt8]) -> ContentBytes {
+        guard let document = try? JSONDocument.parse(raw), let content = try? document.root.member("content") else {
+            return .missing
+        }
+        return .content(content.raw.bytes)
+    }
+
+    /// The `state_key` of a stored envelope.
+    private static func stateKey(of raw: [UInt8]) -> String? {
+        guard let document = try? JSONDocument.parse(raw), let key = try? document.root.member("state_key") else {
+            return nil
+        }
+        return try? key.string()
+    }
+
+    /// The membership of `unsigned.prev_content`, when the server sent one.
+    private static func previousMembership(of raw: [UInt8]) -> MembershipState? {
+        guard let document = try? JSONDocument.parse(raw), let unsigned = try? document.root.member("unsigned"),
+            let previous = try? unsigned.member("prev_content"), let member = try? MemberContent(json: previous)
+        else {
+            return nil
+        }
+        return member.membership
+    }
+
+    /// The plain text of an extensible-events text value: a string, or the `text/plain` (or untyped) entry of a list.
+    private static func plainText(of value: JSONValue) -> String {
+        switch value {
+        case .string(let text):
+            return text
+        case .array(let entries):
+            for case .object(let entry) in entries {
+                let mime: String? = if case .string(let type)? = entry["mimetype"] { type } else { nil }
+                if mime == nil || mime == "text/plain", case .string(let body)? = entry["body"] {
+                    return body
+                }
+            }
+            return ""
+        case .null, .bool, .number, .object:
+            return ""
+        }
+    }
+
+    /// Whether a type is a message that shows as redacted once redacted.
+    private static func isMessageLike(_ type: String) -> Bool {
+        ["m.room.message", "m.room.encrypted", "m.sticker", "m.poll.start", "m.call.invite"].contains(type)
+    }
+
+    /// Whether the event is a state event (its envelope has a state key).
+    private static func isStateLike(_ event: SourceEvent) -> Bool {
+        stateKey(of: event.raw) != nil
+    }
+}
+
+/// How one event shows.
+nonisolated enum ClassifiedEvent {
+    /// As this item.
+    case visible(TimelineItemContent)
+    /// As a membership change, which collapses with adjacent ones.
+    case membership(StateChangeItem)
+    /// Not at all (folded into another event, thread-only, unknown state).
+    case hidden
+}
+
+/// The `content` member of an envelope.
+nonisolated private enum ContentBytes {
+    /// Its bytes.
+    case content([UInt8])
+    /// The envelope has no readable `content`.
+    case missing
+}

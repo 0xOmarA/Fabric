@@ -1,0 +1,411 @@
+package import FabricCore
+package import FabricStore
+package import FabricSync
+internal import FabricJSON
+internal import Observation
+
+/// One room's (or thread's) timeline as the table shows it (ES 1.8.5): a bounded window of rows with their diff,
+/// the outgoing echoes after the live end, the stream freshness, and the history demands the view expresses.
+///
+/// The window holds at most 400 rows, read in pages of 100 (DC 7.8): scrolling up first grows the window at the
+/// live end, then moves it, so far rows leave memory without leaving the store (timeline mode 13, C77). A gap at the
+/// top asks DC's pagination controller for history, one request at a time; the page arrives as a commit and the
+/// window updates through the per-frame pipeline like any other change. Echoes come from the outgoing repository and
+/// render after the live end, keeping their transaction identity until the placed event replaces them (DC 7.7).
+///
+/// ```swift
+/// let timeline = TimelineModel(context: context, room: room, thread: .main)
+/// timeline.loadOlder()      // the view's top came within 1.5 screens of the window's top
+/// table.apply(timeline.content)
+/// ```
+package final class TimelineModel: Observable {
+    /// How many rows a visible-gap demand asks DC to add.
+    package static let pageTarget = 30
+
+    /// The account.
+    package let account: AccountKey
+    /// The room.
+    package let room: RoomId
+    /// The main timeline or a thread.
+    package let thread: ThreadSelection
+    /// The window's live query.
+    private let query: LiveQuery<TimelineDefinition>
+    /// Where history is asked for.
+    private let pagination: any PaginationRequesting
+    /// Where echoes are read.
+    private let echoSource: any EchoSource
+    /// The freshness reports.
+    private let board: FreshnessBoard
+    /// The warm windows of recently shown rooms.
+    private let warm: WarmTimelines
+    /// Commits of outgoing items, which refresh the echoes.
+    private let echoChanges: ChangeSubscription
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// The listener, echo and pagination tasks.
+    private let tasks = ModelTasks()
+    /// What the window shows.
+    private var storedContent = TimelineContent.loading
+    /// The echo rows.
+    private var storedEchoes: [TimelineItem] = []
+    /// The backward history request.
+    private var storedBackward = PaginationActivity.idle
+    /// The freshness shown with the timeline.
+    private var storedFreshness: StreamFreshness
+    /// The number of the last echo read started.
+    private var lastEchoRead: UInt64 = 0
+    /// The number of the echo read shown.
+    private var shownEchoRead: UInt64 = 0
+
+    /// The timeline of `room` in `context`'s account, starting at `anchor`.
+    package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd) {
+        account = context.account
+        self.room = room
+        self.thread = thread
+        pagination = context.pagination
+        echoSource = context.echoes
+        board = context.freshness
+        warm = context.warm
+        storedFreshness = context.freshness.freshness(of: context.account)
+        echoChanges = context.feed.subscribe([.outgoing])
+        let warmWindow = anchor == .liveEnd ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
+        if let warmWindow {
+            storedContent = .loaded(warmWindow)
+        }
+        query = LiveQuery(
+            definition: TimelineDefinition(account: context.ownUser),
+            parameters: TimelineParameters(room: room, thread: thread, anchor: anchor, rows: .page, formatter: context.formatter),
+            reader: context.reader, feed: context.feed, scheduler: context.scheduler,
+            shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
+        query.start { [weak self] application in
+            self?.applied(application)
+        }
+        let echoWakeups = echoChanges.wakeups
+        tasks.spawn { [weak self] in
+            await self?.refreshEchoes()
+            for await _ in echoWakeups {
+                await self?.refreshEchoes()
+            }
+        }
+        let freshnessChanges = context.freshness.changes(of: context.account)
+        tasks.spawn { [weak self] in
+            for await _ in freshnessChanges {
+                self?.refreshFreshness()
+            }
+        }
+    }
+
+    /// What the window shows.
+    package var content: TimelineContent {
+        registrar.access(self, keyPath: \.content)
+        return storedContent
+    }
+
+    /// The echo rows, shown after the window while it reaches the live end.
+    package var echoes: [TimelineItem] {
+        registrar.access(self, keyPath: \.echoes)
+        return storedEchoes
+    }
+
+    /// The rows the table shows: the window, then the echoes when the window ends at the live end.
+    package var rows: [TimelineItem] {
+        guard case .loaded(let loaded) = content else {
+            return content.items
+        }
+        switch loaded.output.liveEdge {
+        case .continuous, .gapAtEnd, .sealed:
+            let placed = Set(loaded.output.items.map(\.id))
+            return loaded.output.items + echoes.filter { !Self.isPlaced($0, among: placed) }
+        case .notAtLiveEnd:
+            return loaded.output.items
+        }
+    }
+
+    /// Whether an echo's event is already a row of the window (sent and placed, its row not yet reconciled).
+    private static func isPlaced(_ echo: TimelineItem, among placed: Set<TimelineRowID>) -> Bool {
+        guard case .outgoing(let item) = echo.content, case .sent(let event) = item.phase else {
+            return false
+        }
+        return placed.contains(.item(.event(event)))
+    }
+
+    /// The backward history request.
+    package var backward: PaginationActivity {
+        registrar.access(self, keyPath: \.backward)
+        return storedBackward
+    }
+
+    /// The account's stream freshness, rendered with the timeline (STARTUP-06).
+    package var freshness: StreamFreshness {
+        registrar.access(self, keyPath: \.freshness)
+        return storedFreshness
+    }
+
+    /// The cache key of this timeline.
+    package var key: TimelineKey {
+        TimelineKey(account: account, room: room, thread: thread)
+    }
+
+    /// Where the window sits.
+    package var anchor: TimelineAnchor {
+        query.parameters.anchor
+    }
+
+    /// The window's row count.
+    package var windowRows: TimelineRows {
+        query.parameters.rows
+    }
+
+    /// The query's counts (tests and diagnostics).
+    package var statistics: LiveQueryStatistics {
+        query.statistics
+    }
+
+    /// The tasks the model owns (tests check none outlives it).
+    package var runningTasks: Int {
+        tasks.count + query.runningTasks
+    }
+
+    /// The view's top came near the window's top: fill a gap, grow the window, or move it toward older rows.
+    package func loadOlder() {
+        guard case .loaded(let loaded) = storedContent else {
+            return
+        }
+        let parameters = query.parameters
+        switch loaded.output.older {
+        case .gap(let gap):
+            requestHistory(gap)
+        case .stored where parameters.rows != .maximum && parameters.anchor == .liveEnd:
+            query.update(parameters.moved(to: .liveEnd, rows: parameters.rows.grown))
+        case .stored:
+            guard let cursor = Self.mainCursor(in: loaded.output.cursors, at: TimelineRows.maximum.value - TimelineRows.page.value) else {
+                return
+            }
+            query.update(parameters.moved(to: .before(cursor), rows: .maximum))
+        case .boundary, .nothingStored:
+            return
+        }
+    }
+
+    /// The view's bottom came near the window's bottom while the window does not reach the live end: move the window
+    /// toward newer rows.
+    package func loadNewer() {
+        guard case .loaded(let loaded) = storedContent, case .notAtLiveEnd = loaded.output.liveEdge,
+            let cursor = Self.mainCursor(in: loaded.output.cursors, at: TimelineRows.page.value - 1)
+        else {
+            return
+        }
+        query.update(query.parameters.moved(to: .after(cursor), rows: .maximum))
+    }
+
+    /// Shows the newest rows again (Jump to Latest).
+    package func jumpToLatest() {
+        query.update(query.parameters.moved(to: .liveEnd, rows: .page))
+    }
+
+    /// Shows the rows around `event` (a permalink, a search result).
+    package func focus(on event: EventId) {
+        query.update(query.parameters.moved(to: .around(event), rows: .maximum))
+    }
+
+    /// Reads again at the next frame (after a failure).
+    package func refresh() {
+        query.refresh()
+    }
+
+    /// Asks DC to fill `gap`, unless a backward request is in flight.
+    private func requestHistory(_ gap: GapID) {
+        guard case .idle = storedBackward, let target = try? VisibleItemTarget(Self.pageTarget) else {
+            return
+        }
+        setBackward(.loading(gap))
+        let pagination = pagination
+        tasks.spawn { [weak self] in
+            let result = await pagination.paginate(.visibleGap(gap, targetVisibleItems: target))
+            self?.paginated(result, gap: gap)
+        }
+    }
+
+    /// Takes the end of a history request; the pages themselves arrived as commits.
+    private func paginated(_ result: PaginationResult, gap: GapID) {
+        switch result {
+        case .paged, .nothingToFill, .focused: setBackward(.idle)
+        case .unavailable(let unavailable): setBackward(.unavailable(unavailable))
+        case .failing(let failing, let failure): setBackward(.failing(failing, failure))
+        case .storeFailed: setBackward(.failing(gap, .storageTransient))
+        }
+    }
+
+    /// Replaces the backward request state.
+    private func setBackward(_ activity: PaginationActivity) {
+        registrar.withMutation(of: self, keyPath: \.backward) {
+            storedBackward = activity
+        }
+    }
+
+    /// Takes one application of the window's query.
+    private func applied(_ application: QueryApplication<TimelineOutput>) {
+        let next: TimelineContent =
+            switch (application, storedContent) {
+            case (.output(let output, let version), _): .loaded(LoadedTimeline(output: output, version: version))
+            case (.failure(let failure), .loaded(let loaded)): .failedKeeping(loaded, failure)
+            case (.failure(let failure), .failedKeeping(let loaded, _)): .failedKeeping(loaded, failure)
+            case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
+            }
+        if case .failing = storedBackward, case .loaded(let loaded) = next, case .gap = loaded.output.older {
+            setBackward(.idle)
+        }
+        registrar.withMutation(of: self, keyPath: \.content) {
+            storedContent = next
+        }
+        if case .loaded(let loaded) = next, query.parameters.anchor == .liveEnd {
+            warm.remember(loaded, for: key)
+        }
+        refreshFreshness()
+    }
+
+    /// Reads the echoes and shows them unless a later read was shown first.
+    private func refreshEchoes() async {
+        lastEchoRead &+= 1
+        let number = lastEchoRead
+        let items: [OutgoingItem]
+        do throws(StoreFailure) {
+            items = try await echoSource.echoes(in: room)
+        } catch {
+            return
+        }
+        guard number > shownEchoRead else {
+            return
+        }
+        shownEchoRead = number
+        let rows = items.filter(isInThisTimeline).compactMap(Self.echo)
+        guard rows != storedEchoes else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.echoes) {
+            storedEchoes = rows
+        }
+    }
+
+    /// Whether an outgoing item goes into this timeline.
+    private func isInThisTimeline(_ item: OutgoingItem) -> Bool {
+        switch (item.thread, thread) {
+        case (.main, .main): true
+        case (.thread(let root), .thread(let shown)): root == shown
+        case (.main, .thread), (.thread, .main): false
+        }
+    }
+
+    /// The echo row of an outgoing item that shows as a row: messages, media, stickers and polls; reactions, edits
+    /// and redactions show on the rows they change instead.
+    private static func echo(_ item: OutgoingItem) -> TimelineItem? {
+        switch item.kind {
+        case .message, .media, .sticker, .poll, .location:
+            let body: UserText? = if case .string(let text)? = item.content["body"] { UserText(text) } else { nil }
+            let echo = OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
+            return TimelineItem(id: .item(.outgoing(item.transaction)), content: .outgoing(echo))
+        case .reaction, .edit, .redaction, .stateChange, .callSignal:
+            return nil
+        }
+    }
+
+    /// The main-sequence cursor at `index` of the window, clamped to its last row.
+    private static func mainCursor(in cursors: [RowCursorPosition], at index: Int) -> WindowCursor? {
+        guard !cursors.isEmpty, case .main(let cursor) = cursors[min(index, cursors.count - 1)] else {
+            return nil
+        }
+        return cursor
+    }
+
+    /// Shows the board's freshness when it changed.
+    private func refreshFreshness() {
+        let current = board.freshness(of: account)
+        guard current != storedFreshness else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.freshness) {
+            storedFreshness = current
+        }
+    }
+}
+
+/// Everything a timeline of one account reads from: built once per account by the composition root.
+package struct TimelineContext {
+    /// The account.
+    package let account: AccountKey
+    /// The account's own user.
+    package let ownUser: UserId
+    /// The reader hop.
+    package let reader: any SnapshotReading
+    /// The account store's change feed.
+    package let feed: ChangeFeed
+    /// Where frames come from.
+    package let scheduler: any FrameScheduling
+    /// Where history is asked for.
+    package let pagination: any PaginationRequesting
+    /// Where echoes are read.
+    package let echoes: any EchoSource
+    /// The freshness reports.
+    package let freshness: FreshnessBoard
+    /// The warm windows of recently shown rooms.
+    package let warm: WarmTimelines
+    /// The formatter of times and days.
+    package let formatter: TimeFormatter
+
+    /// A context from its parts.
+    package init(
+        account: AccountKey, ownUser: UserId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
+        pagination: any PaginationRequesting, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines, formatter: TimeFormatter
+    ) {
+        self.account = account
+        self.ownUser = ownUser
+        self.reader = reader
+        self.feed = feed
+        self.scheduler = scheduler
+        self.pagination = pagination
+        self.echoes = echoes
+        self.freshness = freshness
+        self.warm = warm
+        self.formatter = formatter
+    }
+}
+
+/// What a timeline shows.
+package enum TimelineContent {
+    /// The first read has not finished.
+    case loading
+    /// A window.
+    case loaded(LoadedTimeline)
+    /// The last read failed; the window before it stays shown.
+    case failedKeeping(LoadedTimeline, StoreFailure)
+    /// The first read failed: a visible error state (C81).
+    case failed(StoreFailure)
+
+    /// The window's rows, empty while loading or after a first failure.
+    package var items: [TimelineItem] {
+        switch self {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.items
+        case .loading, .failed: []
+        }
+    }
+}
+
+/// A window with the store version it reflects.
+package struct LoadedTimeline {
+    /// The rows, their diff, the live end and what lies before.
+    package let output: TimelineOutput
+    /// The store version the window was read at.
+    package let version: StoreVersion
+}
+
+/// Where a history request stands (the gap row's "Load missing messages" with progress, ES 1.8.5).
+package enum PaginationActivity: Equatable {
+    /// No request in flight.
+    case idle
+    /// Filling this gap.
+    case loading(GapID)
+    /// The last request failed with this class; the next scroll asks again.
+    case failing(GapID, FailureClass)
+    /// The server cannot fill this gap ("history unavailable here").
+    case unavailable(GapID)
+}

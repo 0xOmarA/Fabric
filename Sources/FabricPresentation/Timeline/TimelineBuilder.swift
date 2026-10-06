@@ -1,0 +1,209 @@
+internal import FabricCore
+internal import FabricStore
+internal import FabricSync
+
+/// Turns a timeline page into the rows the table shows (ES 1.8.5): classified events, collapsed runs of membership
+/// changes, gap and boundary rows, day separators and the read marker. A pure function of the page and the
+/// formatter, run off the main actor.
+///
+/// Gaps are rows, so events on both sides of a gap never read as contiguous (C44). A run of two or more membership
+/// changes (with any hidden events between them) collapses into one row named by its first item; a single change
+/// shows as itself. A day separator precedes the first item of each day and is named by that item, so it keeps its
+/// identity when pages are prepended. The read marker follows the last item at or before the read position, and
+/// only when someone else's message comes after it.
+nonisolated struct TimelineBuilder {
+    /// The event classifier.
+    let classifier: EventClassifier
+    /// The formatter of day separators.
+    let formatter: TimeFormatter
+
+    /// The rows of `page`.
+    func items(of page: TimelinePage) -> [TimelineItem] {
+        let entries = page.rows.map(entry)
+        var placed: [PlacedItem] = []
+        var run = PendingRun()
+        for entry in entries {
+            switch entry.kind {
+            case .membership(let change):
+                run.add(change, id: entry.id, order: entry.order, timestamp: entry.timestamp)
+            case .hidden:
+                run.addHidden()
+            case .visible(let content, let timestamp):
+                placed.append(contentsOf: run.flush())
+                placed.append(PlacedItem(item: TimelineItem(id: .item(entry.id), content: content), order: entry.order, dated: timestamp))
+            }
+        }
+        placed.append(contentsOf: run.flush())
+        return withReadMarker(withDays(placed), position: page.readPosition)
+    }
+
+    /// The classification of one row.
+    private func entry(_ row: SourceRow) -> BuilderEntry {
+        switch row.content {
+        case .gap(let gap, let fill):
+            return BuilderEntry(id: row.id, order: row.cursor.order, timestamp: nil, kind: .visible(.gap(GapItem(gap: gap, fill: fill)), .undated))
+        case .boundary(let boundary):
+            return BuilderEntry(id: row.id, order: row.cursor.order, timestamp: nil, kind: .visible(.boundary(boundary), .undated))
+        case .event(let event):
+            let kind: EntryKind =
+                switch classifier.classify(event) {
+                case .visible(let content): .visible(content, .dated(event.id, event.timestamp, Self.authorship(of: content)))
+                case .membership(let change): .membership(change)
+                case .hidden: .hidden
+                }
+            return BuilderEntry(id: row.id, order: row.cursor.order, timestamp: event.timestamp, kind: kind)
+        }
+    }
+
+    /// `items` with a day separator before the first dated item of each day.
+    private func withDays(_ items: [PlacedItem]) -> [PlacedItem] {
+        var result: [PlacedItem] = []
+        result.reserveCapacity(items.count + 8)
+        var lastDay: DayStamp?
+        for item in items {
+            if case .dated(let event, let timestamp, _) = item.dated, let day = try? formatter.dayStamp(of: timestamp), day != lastDay {
+                lastDay = day
+                let separator = DaySeparatorItem(day: day, text: formatter.day(of: timestamp))
+                result.append(
+                    PlacedItem(item: TimelineItem(id: .daySeparator(day, before: .event(event)), content: .daySeparator(separator)), order: item.order, dated: .undated))
+            }
+            result.append(item)
+        }
+        return result
+    }
+
+    /// `items` with the read marker after the last item at or before `position`, when someone else's item follows.
+    private func withReadMarker(_ items: [PlacedItem], position: ReadMarkerSource) -> [TimelineItem] {
+        guard case .after(let key) = position,
+            let index = items.lastIndex(where: { $0.order <= key && $0.isEvent }),
+            items[(index + 1)...].contains(where: { if case .dated(_, _, .others) = $0.dated { true } else { false } })
+        else {
+            return items.map(\.item)
+        }
+        var result = items.map(\.item)
+        result.insert(TimelineItem(id: .readMarker, content: .readMarker), at: index + 1)
+        return result
+    }
+
+    /// Who sent the event an item shows.
+    private static func authorship(of content: TimelineItemContent) -> Authorship {
+        header(of: content)?.authorship ?? .others
+    }
+
+    /// The event header of an item, when it shows one event.
+    static func header(of content: TimelineItemContent) -> EventHeader? {
+        switch content {
+        case .message(let item): item.header
+        case .media(let item): item.header
+        case .location(let item): item.header
+        case .call(let item): item.header
+        case .poll(let item): item.header
+        case .stateChange(let item): item.header
+        case .verificationRequest(let header), .redacted(let header), .awaitingDecryption(let header), .undecryptable(let header, _),
+            .unsupported(let header, _):
+            header
+        case .collapsedRun, .gap, .boundary, .daySeparator, .readMarker, .outgoing: nil
+        }
+    }
+}
+
+/// One row before collapsing.
+nonisolated private struct BuilderEntry {
+    /// DC's identity.
+    let id: TimelineItemID
+    /// Its key.
+    let order: OrderKey
+    /// Its event's timestamp, for events.
+    let timestamp: ServerInstant?
+    /// How it shows.
+    let kind: EntryKind
+}
+
+/// How a row shows before collapsing.
+nonisolated private enum EntryKind {
+    /// As this item.
+    case visible(TimelineItemContent, Dating)
+    /// As a membership change that may collapse.
+    case membership(StateChangeItem)
+    /// Not at all, but it counts in a collapsed run.
+    case hidden
+}
+
+/// Whether an item belongs to a day.
+nonisolated private enum Dating {
+    /// It shows an event of this ID, time and authorship.
+    case dated(EventId, ServerInstant, Authorship)
+    /// A gap, boundary or separator.
+    case undated
+}
+
+/// An item with its key and dating.
+nonisolated private struct PlacedItem {
+    /// The item.
+    let item: TimelineItem
+    /// The key of its first row.
+    let order: OrderKey
+    /// Its day and authorship.
+    let dated: Dating
+
+    /// Whether the item shows events (a read position can follow it).
+    var isEvent: Bool {
+        if case .dated = dated { true } else { false }
+    }
+}
+
+/// Membership changes and hidden events waiting to be placed as one item or a collapsed run.
+nonisolated private struct PendingRun {
+    /// The changes with their rows.
+    private var changes: [RunChange] = []
+    /// Hidden events since the first change.
+    private var hidden = 0
+
+    /// Adds a membership change.
+    mutating func add(_ change: StateChangeItem, id: TimelineItemID, order: OrderKey, timestamp: ServerInstant?) {
+        changes.append(RunChange(item: change, id: id, order: order, timestamp: timestamp))
+    }
+
+    /// Counts a hidden event when a run has started (hidden events alone show nothing).
+    mutating func addHidden() {
+        if !changes.isEmpty {
+            hidden += 1
+        }
+    }
+
+    /// The placed form of the run: nothing, the single change, or one collapsed row; then empties the run.
+    mutating func flush() -> [PlacedItem] {
+        defer {
+            changes.removeAll()
+            hidden = 0
+        }
+        guard let first = changes.first else {
+            return []
+        }
+        let dating: Dating =
+            switch (first.timestamp, first.id) {
+            case (.some(let timestamp), .event(let event)): .dated(event, timestamp, first.item.header.authorship)
+            case (.none, _), (.some, _): .undated
+            }
+        guard changes.count > 1 else {
+            return [PlacedItem(item: TimelineItem(id: .item(first.id), content: .stateChange(first.item)), order: first.order, dated: dating)]
+        }
+        let memberships = changes.compactMap { change -> MembershipChange? in
+            if case .membership(let membership) = change.item.change { membership } else { nil }
+        }
+        let run = CollapsedRun(changes: memberships, hiddenEvents: hidden)
+        return [PlacedItem(item: TimelineItem(id: .collapsed(first: first.id), content: .collapsedRun(run)), order: first.order, dated: dating)]
+    }
+}
+
+/// One membership change of a run.
+nonisolated private struct RunChange {
+    /// The change's item.
+    let item: StateChangeItem
+    /// Its row's identity.
+    let id: TimelineItemID
+    /// Its key.
+    let order: OrderKey
+    /// Its timestamp.
+    let timestamp: ServerInstant?
+}

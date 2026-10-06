@@ -1,0 +1,126 @@
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricRichText
+import FabricStore
+import FabricSync
+import FabricWork
+import Synchronization
+import Testing
+
+/// The composer's model (ES 1.8.6): slash commands, the event content of each mode, and the restore of the document
+/// when the inbox cannot record the send.
+@MainActor
+@Suite
+struct ComposerModelTests {
+    /// The room.
+    static let room = try! RoomId("!composer:example.org")
+    /// An event of the room.
+    static let target = try! EventId("$target")
+
+    /// When the inbox reports a full disk, `send` hands the exact document back for the composer to restore, the
+    /// composer is editing again, and its reply mode is kept so the user can retry.
+    @Test func composerKeepsDocumentWhenInboxReportsDiskFull() async throws {
+        // Arrange
+        let sender = RecordingSender(failing: .diskFull)
+        let composer = ComposerModel(room: Self.room, mode: .reply(to: Self.target, .main), sender: sender)
+        let draft = RichContent.document(plainBody: "hello **there**")
+
+        // Act
+        let outcome = await composer.send(draft)
+
+        // Assert
+        #expect(outcome == .restored(draft, .diskFull))
+        #expect(composer.phase == .editing)
+        #expect(composer.mode == .reply(to: Self.target, .main))
+        #expect(sender.sent.count == 1)
+    }
+
+    /// A reply carries `m.in_reply_to` and targets the replied event; after it is recorded the composer returns to a
+    /// new message.
+    @Test func replySendsInReplyToAndResetsTheMode() async throws {
+        // Arrange
+        let sender = RecordingSender(failing: nil)
+        let composer = ComposerModel(room: Self.room, mode: .reply(to: Self.target, .main), sender: sender)
+
+        // Act
+        let outcome = await composer.send(RichContent.document(plainBody: "agreed"))
+        let send = try #require(sender.sent.first)
+
+        // Assert
+        #expect(outcome == .sent(send.transaction))
+        #expect(send.target == .event(Self.target))
+        #expect(send.content["body"] == "agreed")
+        #expect(send.content["m.relates_to"] == ["m.in_reply_to": ["event_id": "$target"]])
+        #expect(composer.mode == .new)
+    }
+
+    /// An edit sends the fallback body with `* `, the new content in `m.new_content`, an empty outer `m.mentions` (no
+    /// one is pinged again) and an `m.replace` relation, as an outgoing edit of the target.
+    @Test func editSendsReplacementContent() async throws {
+        // Arrange
+        let sender = RecordingSender(failing: nil)
+        let composer = ComposerModel(room: Self.room, mode: .edit(Self.target), sender: sender)
+
+        // Act
+        _ = await composer.send(RichContent.document(plainBody: "fixed"))
+        let send = try #require(sender.sent.first)
+
+        // Assert
+        #expect(send.kind == .edit)
+        #expect(send.target == .event(Self.target))
+        #expect(send.content["body"] == "* fixed")
+        #expect(send.content["m.new_content"] == ["msgtype": "m.text", "body": "fixed", "m.mentions": [:]])
+        #expect(send.content["m.mentions"] == [:])
+        #expect(send.content["m.relates_to"] == ["rel_type": "m.replace", "event_id": "$target"])
+        #expect(composer.mode == .new)
+    }
+
+    /// `/me` sends an emote of the argument, `//text` sends the text with one slash, an unknown command asks before
+    /// sending anything, and `/ban` goes to the menus with its user and reason.
+    @Test func slashCommandsAreReadOnlyAtTheMessageStart() async throws {
+        // Arrange
+        let sender = RecordingSender(failing: nil)
+        let composer = ComposerModel(room: Self.room, sender: sender)
+
+        // Act
+        _ = await composer.send(RichContent.document(plainBody: "/me waves"))
+        _ = await composer.send(RichContent.document(plainBody: "//etc/hosts"))
+        let unknown = await composer.send(RichContent.document(plainBody: "/frobnicate now"))
+        let ban = await composer.send(RichContent.document(plainBody: "/ban @spam:example.org flooding the room"))
+        let midText = await composer.send(RichContent.document(plainBody: "see /me later"))
+
+        // Assert
+        #expect(sender.sent.map { $0.content["msgtype"] } == ["m.emote", "m.text", "m.text"])
+        #expect(sender.sent.map { $0.content["body"] } == ["waves", "/etc/hosts", "see /me later"])
+        #expect(unknown == .confirmSendAsText("frobnicate"))
+        #expect(ban == .action(.ban(try UserId("@spam:example.org"), reason: UserText("flooding the room"))))
+        #expect(midText == .sent(sender.sent[2].transaction))
+    }
+}
+
+/// A message sender that records every send and fails with a chosen failure.
+final class RecordingSender: MessageSending {
+    /// The failure every send ends with, if any.
+    private let failure: CommandSubmitFailure?
+    /// The sends received.
+    private let received = Mutex<[SendRoomEventCommand]>([])
+
+    /// A sender failing with `failure`, or succeeding when it is nil.
+    init(failing failure: CommandSubmitFailure?) {
+        self.failure = failure
+    }
+
+    /// The sends received, in order.
+    var sent: [SendRoomEventCommand] {
+        received.withLock { $0 }
+    }
+
+    /// Records `send`, then fails or succeeds.
+    func submit(_ send: SendRoomEventCommand) async throws(CommandSubmitFailure) {
+        received.withLock { $0.append(send) }
+        if let failure {
+            throw failure
+        }
+    }
+}
