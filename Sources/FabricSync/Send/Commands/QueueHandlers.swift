@@ -1,0 +1,201 @@
+internal import FabricCore
+internal import FabricJSON
+internal import FabricStore
+internal import FabricWork
+internal import os
+
+/// The import of the queue commands (DC 12.7): edit, cancel, retry and redact, each inside the import
+/// transaction and so serialised with the engine's own steps. The dividing line is persisted: whether the item's
+/// intent is at a step whose request bytes are frozen (`SendRoomEventKind.editability`); an edit that commits
+/// before the freezing step is what the freeze reads, and a freeze that commits first makes the edit an
+/// `m.replace` (attack R2-INTEGRITY-09).
+struct QueueEditing {
+    /// Creates the intents of replacements and redactions.
+    let creator: IntentCreator
+    /// Cancels and reopens intents.
+    let control: IntentControl
+
+    /// Whether an item's request bytes are frozen: from a send's `transmit` or a redaction's `redact` step on, read
+    /// from the intent row inside this transaction.
+    func frozenness(of record: OutgoingRecord, in txn: borrowing WriteTransaction) throws(StoreFailure) -> ItemFrozenness {
+        guard case .found(let header) = try IntentRecords.header(of: record.intent, in: txn) else {
+            return .settled
+        }
+        switch header.state {
+        case .succeeded, .cancelled: return .settled
+        case .pending, .awaitingObservation, .parked, .failed: break
+        }
+        switch header.kind {
+        case SendRoomEventKind.id:
+            switch SendRoomEventStep(rawValue: header.step) {
+            case .transmit: return .frozen(header)
+            case .some: return .editable(header)
+            case .none: return .foreign
+            }
+        case RedactKind.id:
+            switch RedactStep(rawValue: header.step) {
+            case .redact: return .frozen(header)
+            case .prepare: return .editable(header)
+            case .none: return .foreign
+            }
+        default:
+            return .foreign
+        }
+    }
+
+    /// Edits `item`: in place while editable, otherwise an `m.replace` that waits for the original.
+    func edit(_ edit: EditOutgoingCommand, context: ImportedCommandContext, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .found(let record) = try OutgoingRows.record(of: edit.item, in: txn) else {
+            if case .event(let event) = try TargetResolution.resolve(edit.item, in: txn) {
+                try replace(.event(event), with: edit, dependencies: [], context: context, in: &txn)
+            }
+            return
+        }
+        switch try frozenness(of: record, in: txn) {
+        case .editable:
+            try OutgoingRows.rewriteContent(edit.content, of: record, in: &txn)
+        case .frozen(let header):
+            try replace(.pending(edit.item), with: edit, dependencies: [IntentDependency(target: header.id, kind: .mustSucceedFirst)], context: context, in: &txn)
+        case .settled:
+            if case .sent(let event) = record.phase {
+                try replace(.event(event), with: edit, dependencies: [], context: context, in: &txn)
+            }
+        case .foreign:
+            Log.sync.notice("edit ignored: the item is not a message this build sends")
+        }
+    }
+
+    /// Cancels `item` while it is editable, and dismisses it once it failed for good (a definitive rejection
+    /// delivered nothing); a frozen item that may have been delivered is left for "delete" (a redaction).
+    func cancel(_ item: TransactionId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .found(let record) = try OutgoingRows.record(of: item, in: txn) else {
+            return
+        }
+        switch try frozenness(of: record, in: txn) {
+        case .frozen(let header) where header.state == .failed:
+            _ = try control.cancel(header.id, in: &txn)
+            try OutgoingRows.delete(record, in: &txn)
+        case .editable(let header):
+            switch try control.cancel(header.id, in: &txn) {
+            case .cancelled, .noRow: try OutgoingRows.delete(record, in: &txn)
+            case .bytesFrozen, .alreadySettled, .notThisBuild: Log.sync.notice("cancel ignored: the item's bytes are frozen")
+            }
+        case .settled:
+            if case .sent = record.phase {
+                return
+            }
+            try OutgoingRows.delete(record, in: &txn)
+        case .frozen, .foreign:
+            Log.sync.notice("cancel ignored: the item's bytes are frozen")
+        }
+    }
+
+    /// Reopens `item`'s parked or failed intent and shows it queued.
+    func retry(_ item: TransactionId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .found(let record) = try OutgoingRows.record(of: item, in: txn) else {
+            return
+        }
+        guard case .reopened = try control.reopen(record.intent, in: &txn) else {
+            return
+        }
+        try OutgoingRows.setPhase(.queued, of: record, in: &txn)
+    }
+
+    /// Redacts an event, or an item: an editable item is cancelled instead, a frozen one is redacted after its
+    /// `record`.
+    func redact(_ redact: RedactCommand, context: ImportedCommandContext, in txn: inout WriteTransaction) throws(StoreFailure) {
+        var target = redact.target
+        var dependencies: [IntentDependency] = []
+        if case .pending(let item) = redact.target {
+            if case .found(let record) = try OutgoingRows.record(of: item, in: txn) {
+                switch try frozenness(of: record, in: txn) {
+                case .editable:
+                    try cancel(item, in: &txn)
+                    return
+                case .frozen(let header):
+                    dependencies.append(IntentDependency(target: header.id, kind: .mustSucceedFirst))
+                case .settled, .foreign:
+                    if case .sent(let event) = record.phase {
+                        target = .event(event)
+                    }
+                }
+            } else if case .event(let event) = try TargetResolution.resolve(item, in: txn) {
+                target = .event(event)
+            } else {
+                return
+            }
+        }
+        let payload = RedactPayload(room: redact.room, transaction: redact.transaction, target: target, reason: redact.reason)
+        guard case .inserted(let id) = try creator.insert(NewIntent<RedactKind>(command: context, payload: payload, dependencies: dependencies), in: &txn)
+        else {
+            return
+        }
+        try OutgoingRows.insert(
+            NewOutgoing(
+                transaction: redact.transaction, intent: id, room: redact.room, laneSequence: try LanePosition.of(id, in: txn), kind: .redaction,
+                target: target, thread: .main, content: JSONObject(members: redact.reason.text.map { [JSONObject.Member(key: "reason", value: .string($0))] } ?? [])),
+            in: &txn)
+    }
+
+    /// Queues the `m.replace` of `edit` for `target`.
+    private func replace(
+        _ target: SendTarget, with edit: EditOutgoingCommand, dependencies: [IntentDependency], context: ImportedCommandContext,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        let content = Replacement.content(for: edit.content)
+        let payload = SendRoomEventPayload(
+            room: edit.room, lane: .room, transaction: edit.replacement, eventType: try Replacement.messageType(), target: target, media: .none,
+            stage: .fresh)
+        guard case .inserted(let id) = try creator.insert(NewIntent<SendRoomEventKind>(command: context, payload: payload, dependencies: dependencies), in: &txn)
+        else {
+            return
+        }
+        try OutgoingRows.insert(
+            NewOutgoing(
+                transaction: edit.replacement, intent: id, room: edit.room, laneSequence: try LanePosition.of(id, in: txn), kind: .edit, target: target,
+                thread: .main, content: content),
+            in: &txn)
+    }
+}
+
+/// Where an item's request bytes stand.
+enum ItemFrozenness {
+    /// No bytes are frozen: edits rewrite, cancels delete.
+    case editable(IntentHeader)
+    /// The bytes are frozen and count as possibly delivered.
+    case frozen(IntentHeader)
+    /// The intent ended (succeeded or cancelled).
+    case settled
+    /// The intent belongs to another kind or build.
+    case foreign
+}
+
+/// The `m.replace` of an edited message (spec "Event replacements"): a fallback body `* <new body>`, the new
+/// content in `m.new_content`, and a relation whose `event_id` the send fills once the original's event is known.
+enum Replacement {
+    /// The replacement content of a new message content.
+    static func content(for new: JSONObject) -> JSONObject {
+        var newContent = new
+        newContent["m.relates_to"] = nil
+        let body: String =
+            switch new["body"] {
+            case .string(let text): text
+            default: ""
+            }
+        let msgtype: JSONValue = new["msgtype"] ?? "m.text"
+        return JSONObject(members: [
+            JSONObject.Member(key: "msgtype", value: msgtype), JSONObject.Member(key: "body", value: .string("* " + body)),
+            JSONObject.Member(key: "m.new_content", value: .object(newContent)),
+            JSONObject.Member(key: "m.relates_to", value: ["rel_type": "m.replace"]),
+        ])
+    }
+
+    /// `m.room.message`.
+    static func messageType() throws(StoreFailure) -> EventType {
+        do {
+            return try EventType("m.room.message")
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "m.room.message is not an event type"))
+        }
+    }
+}

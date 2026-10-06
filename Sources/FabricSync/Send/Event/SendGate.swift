@@ -1,0 +1,112 @@
+internal import FabricCore
+internal import FabricE2EE
+internal import FabricProtocol
+internal import FabricStore
+
+/// The prerequisites of a send (DC 12.4 `awaitPrerequisites`), read through `RoomFactsSource`, the functions EI
+/// reads (C35, C50): the own join observed, the encryption state known, and for an encrypted room a complete
+/// member list and a writable custody mirror (EI 1.7, attack R3-INTEGRITY-11).
+///
+/// The step evaluates it inside its transaction; the readiness wait evaluates the same order on a reader
+/// snapshot through DC's `RoomFacts`, so it returns as soon as the step can make progress.
+///
+/// ```swift
+/// switch try SendGate(context: context).evaluate(payload, in: txn) {
+/// case .ready(.encrypted): ...   // prepareShares
+/// case .wait(let prerequisite): ...
+/// default: ...
+/// }
+/// ```
+struct SendGate {
+    /// The facts and the custody mirror.
+    let context: SendContext
+
+    /// The verdict inside the writer's transaction.
+    func evaluate(_ payload: SendRoomEventPayload, in txn: borrowing WriteTransaction) throws(StoreFailure) -> GateVerdict {
+        switch try context.facts.ownMembership(of: payload.room, in: txn) {
+        case .known(.joined): break
+        case .known(.left), .known(.banned): return .notJoined
+        case .known(.invited), .known(.knocked), .confirmedAbsent, .unknown, .unavailable: return .wait(.ownJoinObserved)
+        }
+        switch EncryptionDecision.of(try context.facts.encryption(of: payload.room, in: txn), eventType: payload.eventType) {
+        case .awaitState: return .fetchEncryption
+        case .refuse(.unsupportedAlgorithm(let algorithm)): return .refuse(algorithm)
+        case .plaintext, .serverReadable: return .ready(.plaintext)
+        case .encrypt:
+            guard case .known = try context.facts.recipients(of: payload.room, in: txn) else {
+                return .fetchMembers
+            }
+            guard case .writable = context.custody.availability() else {
+                return .wait(.custodyMirrorWritable)
+            }
+            return .ready(.encrypted)
+        }
+    }
+
+    /// The verdict on a reader snapshot, read through DC's own facts.
+    func evaluate(_ payload: SendRoomEventPayload, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GateVerdict {
+        let facts = RoomFacts(account: context.account)
+        switch try facts.ownMembership(of: payload.room, in: snapshot) {
+        case .known(.joined): break
+        case .known(.left), .known(.banned): return .notJoined
+        case .known(.invited), .known(.knocked), .confirmedAbsent, .unknown, .unavailable: return .wait(.ownJoinObserved)
+        }
+        switch try facts.encryption(of: payload.room, in: snapshot) {
+        case .unknown:
+            return .fetchEncryption
+        case .unencrypted:
+            return .ready(.plaintext)
+        case .encrypted(let settings, _):
+            guard case .megolmV1 = settings.algorithm else {
+                return .refuse(settings.algorithm.wireValue)
+            }
+            guard case .known = try facts.recipients(of: payload.room, in: snapshot) else {
+                return .fetchMembers
+            }
+            guard case .writable = context.custody.availability() else {
+                return .wait(.custodyMirrorWritable)
+            }
+            return .ready(.encrypted)
+        }
+    }
+}
+
+/// What the prerequisites allow.
+enum GateVerdict: Sendable, Equatable {
+    /// Everything holds: the event goes out in this form.
+    case ready(SendForm)
+    /// A prerequisite that resolves without a request is unmet.
+    case wait(Prerequisite)
+    /// The encryption state is unknown: read it from the state endpoint (C86).
+    case fetchEncryption
+    /// The member list is not complete: read it (C17).
+    case fetchMembers
+    /// The user left or was banned.
+    case notJoined
+    /// The room names an encryption algorithm Fabric does not implement.
+    case refuse(String)
+}
+
+/// Whether an event goes out encrypted.
+enum SendForm: Sendable, Hashable {
+    /// Megolm-encrypted.
+    case encrypted
+    /// In clear: the room is confirmed unencrypted, or the type is one servers must read.
+    case plaintext
+
+    /// The upload form of a media message's files.
+    var uploadMode: UploadMode {
+        switch self {
+        case .encrypted: .ciphertext
+        case .plaintext: .plaintext
+        }
+    }
+
+    /// The step that freezes the event in this form.
+    var freezingStep: SendRoomEventStep {
+        switch self {
+        case .encrypted: .prepareShares
+        case .plaintext: .freeze
+        }
+    }
+}

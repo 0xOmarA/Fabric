@@ -1,0 +1,125 @@
+package import FabricAPI
+package import FabricCore
+package import FabricE2EE
+package import FabricStore
+package import Foundation
+
+/// Everything the send kinds read and call outside their payloads (DC 12.4, 12.5): the account, the request
+/// coordinator and its transfers, DC's room facts as EI reads them, EI's encryption service, the custody
+/// mirror, the store's readers and change feed (for readiness waits), the account's staging folder, the root of
+/// decrypt-for-upload's temporary plaintext, and the server's upload limit.
+///
+/// One context serves every send kind of one owned account; the runtime builds it with the account's
+/// `EncryptionService`, so the decision, the shares and the encryption of a send use one wait registry.
+///
+/// ```swift
+/// let context = SendContext(device: own, sender: coordinator, transfers: coordinator, facts: roomFacts, encryption: service,
+///                           custody: mirror, readers: readers, feed: feed, staging: paths.staging, temporary: .current, uploadLimit: facts)
+/// try SendPipeline(context: context).register(into: &kinds)
+/// ```
+package struct SendContext: Sendable {
+    /// The device the requests are sent for.
+    package let device: OwnDevice
+    /// The request coordinator.
+    package let sender: any RequestSender
+    /// The coordinator's uploads.
+    package let transfers: any TransferSender
+    /// DC's room facts in EI's terms (the same functions EI uses, C35, C50).
+    package let facts: any RoomFactsSource
+    /// EI's encryption service.
+    package let encryption: EncryptionService
+    /// The custody mirror (EI 1.7).
+    package let custody: any SendCustody
+    /// Snapshots for readiness waits.
+    package let readers: ReaderPool
+    /// The in-process change feed, which readiness waits follow.
+    package let feed: ChangeFeed
+    /// `accounts/<key>/staging/`, where ES stages outgoing files as ciphertext.
+    package let staging: URL
+    /// Where decrypt-for-upload writes its temporary plaintext.
+    package let temporary: TemporaryPlaintextRoot
+    /// The server's `m.upload.size`.
+    package let uploadLimit: any UploadLimitSource
+    /// The clock of readiness bounds.
+    package let time: TimeSource
+
+    /// A context from its parts.
+    package init(
+        device: OwnDevice, sender: any RequestSender, transfers: any TransferSender, facts: any RoomFactsSource, encryption: EncryptionService,
+        custody: any SendCustody, readers: ReaderPool, feed: ChangeFeed, staging: URL, temporary: TemporaryPlaintextRoot,
+        uploadLimit: any UploadLimitSource, time: TimeSource = .system
+    ) {
+        self.device = device
+        self.sender = sender
+        self.transfers = transfers
+        self.facts = facts
+        self.encryption = encryption
+        self.custody = custody
+        self.readers = readers
+        self.feed = feed
+        self.staging = staging
+        self.temporary = temporary
+        self.uploadLimit = uploadLimit
+        self.time = time
+    }
+
+    /// The account's own user.
+    package var account: UserId { device.user }
+}
+
+/// The custody mirror as the send path reads it (EI 1.7, DC 12.2): the readiness waits of `OutboundCustody`
+/// plus the mirror's state read without waiting, which the prerequisites check (an encrypted send waits
+/// unfrozen while the keychain is locked) and the freezing step rechecks inside its transaction.
+///
+/// FabricRuntime implements it over FabricAccount's `CustodyMirror` (`state`, `stateChanges()`, `ensure(atLeast:)`)
+/// and the identity gate, keeping the last published state in memory so `availability()` never waits; FabricSync
+/// cannot import FabricAccount (backbone G2), so the contract is declared here, at the lowest consuming level.
+package protocol SendCustody: OutboundCustody {
+    /// The mirror's state as last published: writable, or unavailable since its last failed write.
+    func availability() -> MirrorAvailability
+}
+
+/// Whether the custody mirror can be written (EI 1.7 `CustodyMirror.state`).
+package enum MirrorAvailability: Sendable, Hashable {
+    /// The last write succeeded, or none failed.
+    case writable
+    /// The last write failed (a locked keychain); nothing new is frozen until the next success.
+    case unavailable
+}
+
+/// The server's upload limit as the send's `checkLimits` step reads it inside a transaction (DC 12.5, C91):
+/// FabricRuntime implements it over the cached `ServerFacts.mediaConfig`.
+package protocol UploadLimitSource: Sendable {
+    /// The largest upload the server accepts, as last known.
+    func uploadLimit() -> UploadLimit
+}
+
+/// The server's `m.upload.size`.
+package enum UploadLimit: Sendable, Hashable {
+    /// The server states this many bytes.
+    case bytes(Int64)
+    /// Not known (never fetched, or the server states none): the server's 413 decides.
+    case unknown
+}
+
+/// The folder whose `Fabric-<pid>/` subfolder holds decrypt-for-upload's temporary plaintext (DC 12.5): the
+/// process's temporary folder in production, a scratch folder in tests (lint L16).
+package struct TemporaryPlaintextRoot: Sendable, Hashable {
+    /// The folder.
+    package let url: URL
+
+    /// A root at `url`.
+    package init(url: URL) {
+        self.url = url
+    }
+
+    /// The process's temporary folder.
+    package static var current: TemporaryPlaintextRoot {
+        TemporaryPlaintextRoot(url: FileManager.default.temporaryDirectory)
+    }
+
+    /// `Fabric-<pid>/` inside the root, which the launch sweep empties.
+    var processFolder: URL {
+        url.appending(path: "Fabric-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
+    }
+}

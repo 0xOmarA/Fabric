@@ -1,0 +1,244 @@
+import FabricAPI
+import FabricCore
+import FabricE2EE
+import FabricJSON
+import FabricProtocol
+import FabricStore
+import FabricSync
+import FabricTestScratch
+import FabricWork
+import Foundation
+import Synchronization
+
+/// The send pipeline over a fresh store and a scripted homeserver (DC 12): DC's modules with the relations index,
+/// the send kinds and their handlers, the inbox with its submitter and importer, and an intent engine run on demand.
+/// The room `room` is joined from a complete snapshot, so its encryption is confirmed unencrypted.
+struct SendHarness {
+    /// The account.
+    static let me = UnreadFixture.me
+    /// The room every test uses.
+    static let room = try! RoomId("!send:example.org")
+
+    /// The store.
+    let schema: SchemaFixture
+    /// The writer.
+    let writer: FencedWriter
+    /// Reader snapshots.
+    let readers: ReaderPool
+    /// The change feed.
+    let feed: ChangeFeed
+    /// The registered kinds.
+    let kinds: IntentKindRegistry
+    /// The scripted homeserver.
+    let server: ScriptedSendServer
+    /// Submits commands as the app does.
+    let submitter: InboxCommandSubmitter
+    /// Imports them as the owner does.
+    let importer: CommandImporter
+    /// The inbox.
+    let inbox: InboxWriter
+    /// This process's echoes.
+    let submissions: OutgoingSubmissions
+    /// The account's staging folder.
+    let staging: URL
+
+    /// A harness whose room is joined.
+    static func make() async throws -> SendHarness {
+        let schema = try SchemaFixture.fresh()
+        let registry = try ProjectionRegistry([RelationsIndex(ownUser: me, plaintext: TestPlaintexts())])
+        let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber).acquire(schema.store, as: .app, wait: .immediate)
+        let feed = ChangeFeed()
+        let writer = try FencedWriter(store: schema.store, lease: lease, registry: registry, sealing: schema.keys, feed: feed)
+        let readers = try schema.readers()
+        let server = ScriptedSendServer()
+        let own = OwnDevice(user: me, device: try DeviceId("SENDDEVICE"), account: schema.store.account)
+        let facts = SyncRoomFacts(account: me)
+        let staging = schema.store.paths.staging
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        var kinds = IntentKindRegistry()
+        let editor = SharedDocumentEditor(account: me, accountKey: schema.store.account, sender: server)
+        try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
+        try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
+        let encryption = EncryptionService(
+            context: EncryptionContext(device: own, facts: facts, homeserverClock: FixedHomeserverClock()), creator: IntentCreator(kinds: kinds))
+        let context = SendContext(
+            device: own, sender: server, transfers: server, facts: facts, encryption: encryption, custody: OpenSendCustody(), readers: readers, feed: feed,
+            staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: UnknownUploadLimit())
+        let pipeline = SendPipeline(context: context)
+        try pipeline.register(into: &kinds)
+        var handlers = CommandHandlerRegistry()
+        try pipeline.register(into: &handlers, kinds: kinds)
+        let inbox = try await InboxWriter.open(schema.store.paths, profile: ConnectionProfile(.app), sealing: schema.keys, modules: .inbox)
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
+        let harness = SendHarness(
+            schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
+            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers), inbox: inbox, submissions: OutgoingSubmissions(), staging: staging)
+        try await harness.join(room)
+        return harness
+    }
+
+    /// Joins `room` with a complete snapshot of a two-member unencrypted room.
+    func join(_ room: RoomId) async throws {
+        let delta = try RoomEvents.join(RoomEvents.fullSnapshot(UnreadFixture.baseState(of: room)), in: room)
+        try await write { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                _ = try RoomStateIngest(account: Self.me).apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
+    }
+
+    /// Submits a send as the UI does and imports it.
+    @discardableResult
+    func submit(_ send: SendRoomEventCommand, origin: CommandOrigin = .ui) async throws -> TransactionId {
+        _ = try await SendSubmitter(submitter: submitter, submissions: submissions).submit(send, origin: origin)
+        _ = try await importer.importPending()
+        return send.transaction
+    }
+
+    /// Submits a command of another kind on the room's lane and imports it; returns its intent.
+    @discardableResult
+    func submit<Payload: CommandPayload>(_ payload: Payload, lane: Lane = .serial(.room(room))) async throws -> IntentID {
+        let command = try Command(payload, lane: lane, origin: .ui)
+        _ = try await submitter.submit(command)
+        _ = try await importer.importPending()
+        return IntentID(command.id)
+    }
+
+    /// Runs the intent engine until `condition` holds, then stops it.
+    func runEngine(until description: String, _ condition: @Sendable () async throws -> Bool) async throws {
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let task = Task { try await engine.run() }
+        defer { task.cancel() }
+        let deadline = ContinuousClock.now + .seconds(20)
+        while try await !condition() {
+            guard ContinuousClock.now < deadline else {
+                throw SendHarnessError.timedOut(description)
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        task.cancel()
+        _ = await task.result
+    }
+
+    /// Runs `body` while the intent engine runs, then stops the engine.
+    func withEngine<Value: Sendable>(_ body: () async throws -> Value) async throws -> Value {
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let task = Task { try await engine.run() }
+        let result: Result<Value, any Error>
+        do {
+            result = .success(try await body())
+        } catch {
+            result = .failure(error)
+        }
+        server.release()
+        task.cancel()
+        _ = await task.result
+        return try result.get()
+    }
+
+    /// Waits until `condition` holds.
+    func until(_ description: String, _ condition: () async throws -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while try await !condition() {
+            guard ContinuousClock.now < deadline else {
+                throw SendHarnessError.timedOut(description)
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    /// Merges `events` at the live end and reconciles outgoing rows in the same transaction, as the batch pipeline's
+    /// settlement does.
+    func sync(_ events: [UnreadEvent], edges: SyncTimelineEdges) async throws {
+        let room = Self.room
+        let batch = try ServerOrderedBatch(room: room, events: events.map(\.batchEvent), arrival: .liveSync, edges: .sync(edges))
+        let envelopes = try events.map { event throws -> TimelineEvent in
+            guard case .valid(let decoded, _) = TimelineEvent.decode(try JSONDocument.parse(event.batchEvent.raw).root, room: .container(room)) else {
+                throw SendHarnessError.malformed(event.id.rawValue)
+            }
+            return decoded
+        }
+        try await write { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
+                _ = try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn)
+                try OutgoingReconciliation.settle(envelopes, room: room, account: Self.me, in: &txn)
+            }
+        }
+    }
+
+    /// The row of `transaction`.
+    func outgoing(_ transaction: TransactionId) async throws -> OutgoingLookup {
+        try await read { snapshot throws(StoreFailure) in try OutgoingRows.record(of: transaction, in: snapshot) }
+    }
+
+    /// The content of `transaction`'s row.
+    func content(_ transaction: TransactionId) async throws -> JSONObject? {
+        try await read { snapshot throws(StoreFailure) -> JSONObject? in
+            guard case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot) else {
+                return nil
+            }
+            return try OutgoingRows.content(of: record, in: snapshot)
+        }
+    }
+
+    /// The header of an intent.
+    func intent(_ intent: IntentID) async throws -> IntentLookup<IntentHeader> {
+        try await read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }
+    }
+
+    /// The kinds and states of every intent, oldest first.
+    func intents() async throws -> [String] {
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(SendIntentsProbe.all, NoBindings()) }
+    }
+
+    /// The repository over this harness.
+    var repository: OutgoingRepository {
+        OutgoingRepository(readers: readers, submissions: submissions, inbox: .inbox(inbox))
+    }
+
+    /// Runs `body` in one commit.
+    @discardableResult
+    func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+        try await SchemaFixture.write(writer, body)
+    }
+
+    /// Runs `body` on a snapshot.
+    func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+        try await readers.read(body).value
+    }
+
+    /// A text message into the room.
+    static func text(_ body: String) throws -> SendRoomEventCommand {
+        SendRoomEventCommand(room: room, transaction: .generate(), eventType: try EventType("m.room.message"), content: content(body))
+    }
+
+    /// A text content.
+    static func content(_ body: String) -> JSONObject {
+        JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))])
+    }
+}
+
+/// Why the harness gave up.
+enum SendHarnessError: Error {
+    /// A condition never held.
+    case timedOut(String)
+    /// A test event did not decode.
+    case malformed(String)
+}
+
+/// Every intent's kind and state code as `kind:state`, oldest first.
+enum SendIntentsProbe: StoreQuery {
+    /// All rows.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// `kind:state`.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT kind || ':' || state FROM intent ORDER BY created_commit, rowid" }
+    /// `work`.
+    var module: SchemaModuleID { WorkModule.id }
+}

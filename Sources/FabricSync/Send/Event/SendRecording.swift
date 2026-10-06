@@ -1,0 +1,103 @@
+internal import FabricAPI
+internal import FabricCore
+internal import FabricStore
+internal import FabricWork
+
+/// The recording transactions of `sync.sendRoomEvent`'s remote steps (DC 12.4, 12.5); `transmit`'s is DC's
+/// `record` step: the row turns `sent(eventId)`, the transaction ID is linked to the event, items relating to
+/// this one point at the event, and the intent succeeds.
+struct SendRecording {
+    /// The dependencies.
+    let context: SendContext
+    /// Creates the staged-media holds; its registry holds `StagedMediaKind`.
+    let creator: IntentCreator
+
+    /// The result type of every recording.
+    typealias Result = StepResult<SendRoomEventStep, SendRoomEventPayload>
+
+    /// Records `response` of `step`.
+    func record(_ step: SendRoomEventStep, _ response: SendResponse, _ payload: SendRoomEventPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> Result
+    {
+        switch (step, response) {
+        case (.fetchEncryptionState, .encryptionState(let answer)):
+            guard case .fetchingEncryption(let issued) = payload.stage else {
+                return .failed(.localFault)
+            }
+            _ = try RoomStateIngest(account: context.account).applyEncryptionStateAnswer(answer, room: payload.room, issuedAt: issued, in: &txn)
+            return .next(.awaitPrerequisites, payload.at(.fresh))
+        case (.fetchMembers, .members(let events)):
+            guard case .fetchingMembers(let fetch) = payload.stage else {
+                return .failed(.localFault)
+            }
+            try MemberListApply.apply(events, room: payload.room, fetch: fetch, in: &txn)
+            return .next(.awaitPrerequisites, payload.at(.fresh))
+        case (.createMedia, .created(let uri)):
+            return try uploads(payload, in: &txn) { uploads in
+                if case .file(let thumbnail) = uploads.thumbnail, case .pending = thumbnail.state {
+                    return uploads.withThumbnail(.file(FileUpload(staged: thumbnail.staged, state: .created(uri))))
+                }
+                return uploads.withFile(.created(uri))
+            }
+        case (.uploadThumbnail, .uploaded(let uri)):
+            return try uploads(payload, in: &txn) { uploads in
+                guard case .file(let thumbnail) = uploads.thumbnail else {
+                    return uploads
+                }
+                return uploads.withThumbnail(.file(FileUpload(staged: thumbnail.staged, state: .uploaded(uri))))
+            }
+        case (.uploadThumbnail, .thumbnailSkipped):
+            return try uploads(payload, in: &txn) { uploads in
+                guard case .file(let thumbnail) = uploads.thumbnail else {
+                    return uploads
+                }
+                return uploads.withThumbnail(.skipped(thumbnail))
+            }
+        case (.uploadFile, .uploaded(let uri)):
+            return try uploads(payload, in: &txn) { $0.withFile(.uploaded(uri)) }
+        case (.transmit, .sent(let event)):
+            try sent(event, payload, in: &txn)
+            return .succeeded
+        default:
+            return .failed(.localFault)
+        }
+    }
+
+    /// Applies `change` to the uploads and moves to the next media step, or to the freezing path once every file
+    /// is up; the row shows the bytes done.
+    private func uploads(
+        _ payload: SendRoomEventPayload, in txn: inout WriteTransaction, _ change: (MediaUploads) -> MediaUploads
+    ) throws(StoreFailure) -> Result {
+        guard case .files(let current) = payload.media, case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
+            return .failed(.localFault)
+        }
+        let uploads = change(current)
+        let next = payload.with(.files(uploads))
+        try OutgoingRows.setPhase(.uploading(done: uploads.uploadedBytes, total: uploads.totalBytes), of: record, in: &txn)
+        if let step = uploads.nextStep {
+            return .next(step, next)
+        }
+        return .next(.awaitPrerequisites, next.at(.fresh))
+    }
+
+    /// The `record` step: `sent(eventId)`, the `event_txn` link, dependents pointed at the event, the staged media
+    /// handed to the media repository's import window, and reconciliation at once when sync already stored the
+    /// event (DC 12.6).
+    private func sent(_ event: EventId, _ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try OutgoingRows.resolvePendingTargets(of: payload.transaction, to: event, room: payload.room, in: &txn)
+        let nid = try txn.intern(payload.room)
+        let eventNid = try txn.intern(event, receivedIn: nid).nid
+        try txn.execute(EventTransactionInsert.link, Parameters(payload.transaction.rawValue, eventNid, [UInt8]?.none), effect: .bookkeeping)
+        if case .files(let uploads) = payload.media {
+            try StagedMediaKind.hold(uploads, transaction: payload.transaction, creator: creator, in: &txn)
+        }
+        guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
+            return
+        }
+        if try OutgoingReconciliation.isStored(eventNid, in: txn) {
+            try OutgoingRows.delete(record, in: &txn)
+            return
+        }
+        try OutgoingRows.setPhase(.sent(event), of: record, in: &txn)
+    }
+}

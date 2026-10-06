@@ -1,0 +1,118 @@
+import FabricCore
+import FabricJSON
+import FabricStore
+import FabricSync
+import FabricWork
+import Foundation
+import Testing
+
+/// Released payloads of the send pipeline's intent kinds and commands decode in this build into the value they
+/// encode back to (backbone 4.2, DC 5.6, attack R3-INTEGRITY-10): a row or inbox command written by the other
+/// role's build still runs here. One fixture per kind, version and stage.
+struct SendFixtureTests {
+    /// One released payload.
+    struct Fixture: Sendable, CustomTestStringConvertible {
+        /// What it is.
+        let name: String
+        /// The JSON text as version 1 writes it.
+        let json: String
+        /// Decodes the text and encodes the value back.
+        let roundTrip: @Sendable (JSONView) throws -> JSONValue
+
+        /// The fixture's name.
+        var testDescription: String { name }
+    }
+
+    /// Version 1 payloads, frozen at release.
+    static let released: [Fixture] = [
+        Fixture(name: "sendRoomEvent fresh", json: #"{"room":"!r:x.test","lane":"room","txn":"fabA","type":"m.room.message","target":{"target":"none"},"media":{"none":true},"stage":{"stage":"fresh"}}"#) {
+            try SendRoomEventPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "sendRoomEvent waiting", json: #"{"room":"!r:x.test","lane":{"call":"c1"},"txn":"fabA","type":"m.call.invite","target":{"target":"pending","txn":"fabB"},"media":{"none":true},"stage":{"stage":"waiting","since":7}}"#) {
+            try SendRoomEventPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "sendRoomEvent members", json: #"{"room":"!r:x.test","lane":"room","txn":"fabA","type":"m.room.message","target":{"target":"event","event":"$e"},"media":{"none":true},"stage":{"stage":"fetchingMembers","fetch":{"at":"s9","issued":12,"epoch":3,"gap":1}}}"#) {
+            try SendRoomEventPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "sendRoomEvent sharing", json: #"{"room":"!r:x.test","lane":"room","txn":"fabA","type":"m.room.message","target":{"target":"none"},"media":{"none":true},"stage":{"stage":"sharing","since":4,"recheck":{"after":10000}}}"#) {
+            try SendRoomEventPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "sendRoomEvent prepared", json: #"{"room":"!r:x.test","lane":"room","txn":"fabA","type":"m.room.message","target":{"target":"none"},"media":{"none":true},"stage":{"stage":"prepared","shares":{"session":{"session":"AAAA"},"after":["000102030405060708090a0b0c0d0e0f"]}}}"#) {
+            try SendRoomEventPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "sendRoomEvent frozen", json: #"{"room":"!r:x.test","lane":"room","txn":"fabA","type":"m.room.message","target":{"target":"none"},"media":{"none":true},"stage":{"stage":"frozen","frozen":{"type":"m.room.encrypted","content":{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"AwgA"},"w":5}}}"#) {
+            try SendRoomEventPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "sendRoomEvent media", json: #"{"room":"!r:x.test","lane":"room","txn":"fabA","type":"m.room.message","target":{"target":"none"},"media":{"mode":"ciphertext","file":{"staged":\#(Self.staged),"state":{"upload":"created","uri":"mxc://x.test/m1"}},"thumbnail":{"thumbnail":"skipped","upload":{"staged":\#(Self.staged),"state":{"upload":"pending"}}}},"stage":{"stage":"fetchingEncryption","issued":2}}"#) {
+            try SendRoomEventPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "redact", json: #"{"room":"!r:x.test","txn":"fabR","target":{"target":"pending","txn":"fabA"},"reason":"typo"}"#) {
+            try RedactPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "setState", json: #"{"command":{"room":"!r:x.test","type":"m.room.topic","key":"","content":{"topic":"t"}},"sent":"$s"}"#) {
+            try SetStatePayload(json: $0).jsonValue()
+        },
+        Fixture(name: "membership", json: #"{"room":"!r:x.test","action":{"action":"kick","user":"@b:x.test"},"reason":null}"#) {
+            try MembershipCommand(json: $0).jsonValue()
+        },
+        Fixture(name: "createRoom", json: #"{"request":{"name":"n","creation_content":{"app.fabric.idempotency_key":"k"}},"key":"k","purpose":{"direct":"@b:x.test"},"room":"!r:x.test"}"#) {
+            try RoomCreationPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "stagedMedia", json: #"{"uri":"mxc://x.test/m1","staged":\#(Self.staged),"expires":10007}"#) {
+            try StagedMediaPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "sendRoomEvent command", json: #"{"room":"!r:x.test","txn":"fabA","lane":"room","type":"m.room.message","content":{"msgtype":"m.text","body":"b"},"kind":1,"target":{"target":"none"},"thread":{"thread":"$root"},"attachment":{"file":\#(Self.staged),"thumbnail":null}}"#) {
+            try SendRoomEventCommand(json: $0).jsonValue()
+        },
+        Fixture(name: "editOutgoing command", json: #"{"room":"!r:x.test","item":"fabA","content":{"body":"e"},"replacement":"fabE"}"#) {
+            try EditOutgoingCommand(json: $0).jsonValue()
+        },
+        Fixture(name: "cancelOutgoing command", json: #"{"room":"!r:x.test","item":"fabA"}"#) {
+            try CancelOutgoingCommand(json: $0).jsonValue()
+        },
+        Fixture(name: "retryOutgoing command", json: #"{"room":"!r:x.test","item":"fabA"}"#) {
+            try RetryOutgoingCommand(json: $0).jsonValue()
+        },
+        Fixture(name: "redact command", json: #"{"room":"!r:x.test","target":{"target":"event","event":"$e"},"reason":null,"txn":"fabR"}"#) {
+            try RedactCommand(json: $0).jsonValue()
+        },
+        Fixture(name: "setState command", json: #"{"room":"!r:x.test","type":"m.room.name","key":"","content":{"name":"n"}}"#) {
+            try SetStateCommand(json: $0).jsonValue()
+        },
+        Fixture(name: "createRoom command", json: #"{"request":{"name":"n","preset":"private_chat"}}"#) {
+            try CreateRoomCommand(json: $0).jsonValue()
+        },
+        Fixture(name: "openDM command", json: #"{"user":"@b:x.test"}"#) {
+            try OpenDMCommand(json: $0).jsonValue()
+        },
+    ]
+
+    /// A staged file's payload form: a leaf name, the size and MIME type, and a 32-byte key, IV and hash.
+    private static let staged =
+        #"{"name":"0123abcd","size":10,"mimetype":"image/png","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","iv":"AAAAAAAAAAAAAAAAAAAAAA","sha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}"#
+
+    /// Each released payload decodes at version 1 into the value it encodes back to.
+    @Test(arguments: released)
+    func releasedPayloadDecodesIntoTheValueItEncodes(_ fixture: Fixture) throws {
+        // Arrange
+        let document = try JSONDocument.parse(Array(fixture.json.utf8))
+
+        // Act
+        let encoded = try fixture.roundTrip(document.root)
+
+        // Assert
+        #expect(encoded == (try document.root.value()))
+    }
+
+    /// A staged file whose name could leave the staging folder is refused when its payload is read.
+    @Test func stagedNameOutsideTheStagingFolderIsRefused() throws {
+        // Arrange
+        let json = Self.staged.replacingOccurrences(of: "0123abcd", with: "../escape")
+
+        // Act
+        let decoded = Result { try StagedUpload(json: try JSONDocument.parse(Array(json.utf8)).root) }
+
+        // Assert
+        #expect((try? decoded.get()) == nil)
+    }
+}

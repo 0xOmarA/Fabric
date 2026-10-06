@@ -1,0 +1,252 @@
+package import FabricAPI
+package import FabricCore
+package import FabricE2EE
+package import FabricJSON
+package import FabricStore
+package import FabricWork
+internal import Foundation
+internal import os
+
+/// The steps `sync.createRoom` and `sync.openDM` share (DC 12.1, 9.5, backbone 4.5, D11).
+///
+/// `create` posts the request, whose `creation_content` carries `app.fabric.idempotency_key` (16 random bytes,
+/// base64). `POST /createRoom` is not idempotent, so after an unknown outcome the engine reads back first: a
+/// joined room whose `m.room.create` carries the key is the room the lost response named, and no second room is
+/// created (BB-A19). `settle` queues, for a direct chat, the `m.direct` edit that lists it (DC 9.5, 13), then waits
+/// until sync placed the user's join in the store (DC 9.4: the creation's observation step). The join of a room
+/// Fabric created carries the room's `m.room.create`, so it is a complete snapshot (D24): once the handle resolves,
+/// the encryption set in `initial_state`, the full member list and the history visibility are all known, and a
+/// first message sent at once is encrypted for the invitee (C35). Nothing is assumed before sync shows it. The
+/// intent is kept for display after success, so the producer reads the created room from it
+/// (`RoomCreations.room(of:in:)`) after its handle resolved.
+struct RoomCreationSteps: Sendable {
+    /// The device the requests are sent for.
+    let device: OwnDevice
+    /// The request coordinator.
+    let sender: any RequestSender
+    /// Queues the `m.direct` edit; its registry holds the shared-document edit kinds.
+    let documents: SharedDocumentImport
+
+    /// The name of the key's member in `creation_content`.
+    static let keyMember: JSONKey = "app.fabric.idempotency_key"
+
+    /// `create` is the non-idempotent request; `settle` is local.
+    func placement(of step: RoomCreationStep) -> StepPlacement {
+        switch step {
+        case .create: .remote(.requiresVerification, .response)
+        case .settle: .local(.ordinary)
+        }
+    }
+
+    /// `settle`: the `m.direct` edit, then the wait for the join in the store.
+    func runLocal(_ step: RoomCreationStep, _ payload: RoomCreationPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<RoomCreationStep, RoomCreationPayload>
+    {
+        guard case .settle = step, case .created(let room) = payload.stage else {
+            return .failed(.localFault)
+        }
+        if case .direct(let user) = payload.purpose {
+            let edit: KeyedDocumentEdit
+            do {
+                edit = try KeyedDocumentEdit(.direct(.add(user, room)))
+            } catch {
+                return .failed(.localFault)
+            }
+            _ = try documents.enqueue(edit, intent: NewEditIntent(id: IntentID.random(), source: .internalWork, trace: TraceID.random()), in: &txn)
+        }
+        return .awaitObservation(.settle, payload)
+    }
+
+    /// Observed once the store shows the user joined to the created room.
+    func isObserved(_ payload: RoomCreationPayload, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ObservationState {
+        guard case .created(let room) = payload.stage, case .interned(let nid) = try snapshot.lookup(room),
+            case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot), meta.ownMembership == .joined
+        else {
+            return .notYet
+        }
+        return .observed
+    }
+
+    /// Membership changes of the created room re-check the observation.
+    func watchedChanges(_ payload: RoomCreationPayload) -> ObservationWatch {
+        guard case .created(let room) = payload.stage else {
+            return .everyCommit
+        }
+        return .changes([WatchedChange(kind: .membership, scope: .room(room))])
+    }
+
+    /// `POST /createRoom`.
+    func runRemote(_ step: RoomCreationStep, _ payload: RoomCreationPayload, trace: TraceID) async throws(RemoteFailure) -> RoomId {
+        guard case .create = step else {
+            throw .classified(.localFault)
+        }
+        do {
+            return try await sender.send(CreateRoom(request: payload.request), scope: device.scope, options: SendOptions(trace: trace)).value.roomId
+        } catch {
+            throw RemoteFailure(error)
+        }
+    }
+
+    /// The created room goes to `settle`.
+    func record(_ step: RoomCreationStep, _ response: RoomId, _ payload: RoomCreationPayload) -> StepResult<RoomCreationStep, RoomCreationPayload> {
+        .next(.settle, payload.created(response))
+    }
+
+    /// Looks for a joined room whose `m.room.create` carries the key: present when one does, absent when none
+    /// does, indeterminate when the server could not be asked.
+    func verify(_ payload: RoomCreationPayload, trace: TraceID) async -> VerificationOutcome<RoomId> {
+        let options = ReadOptions(base: SendOptions(trace: trace))
+        let joined: [RoomId]
+        do {
+            joined = try await sender.read(GetJoinedRooms(), scope: device.scope, options: options).value.joinedRooms
+        } catch {
+            return .indeterminate(error.failureClass ?? .outcomeUnknown)
+        }
+        guard let createType = try? EventType("m.room.create") else {
+            return .indeterminate(.localFault)
+        }
+        for room in joined {
+            let content: Received<JSONValue>
+            do {
+                content = try await sender.read(
+                    GetRoomStateWithKey(roomId: room, eventType: createType, stateKey: StateKey(""), format: nil), scope: device.scope, options: options)
+            } catch .rejected {
+                continue
+            } catch {
+                return .indeterminate(error.failureClass ?? .outcomeUnknown)
+            }
+            if case .object(let object) = content.value, object[Self.keyMember] == .string(payload.key) {
+                Log.sync.info("a room creation whose response was lost was found by its idempotency key")
+                return .present(room)
+            }
+        }
+        return .absent
+    }
+}
+
+/// The steps of the room-creation kinds.
+package enum RoomCreationStep: String, IntentStep {
+    /// `POST /createRoom`.
+    case create
+    /// The join and, for a direct chat, the `m.direct` edit.
+    case settle
+}
+
+/// What a room creation is for.
+///
+/// JSON form `"room"` or `{"direct": user}`.
+package enum RoomCreationPurpose: Sendable, Hashable, JSONCodable {
+    /// A room the user composed.
+    case room
+    /// A direct chat with this user.
+    case direct(UserId)
+
+    /// Decodes the JSON form.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        switch json.kind {
+        case .string:
+            guard try json.string() == "room" else {
+                throw SendText.violation("sync.createRoom.purpose")
+            }
+            self = .room
+        default:
+            self = .direct(try json.decode(UserId.self, at: "direct"))
+        }
+    }
+
+    /// Encodes the JSON form.
+    package func jsonValue() -> JSONValue {
+        switch self {
+        case .room: "room"
+        case .direct(let user): ["direct": user.jsonValue()]
+        }
+    }
+}
+
+/// Whether the room exists yet.
+package enum RoomCreationStage: Sendable, Hashable {
+    /// Requested, not answered.
+    case requested
+    /// Created: this room.
+    case created(RoomId)
+}
+
+/// The persisted state of one room creation: the request with its key, the purpose and the stage.
+///
+/// JSON form `{"request", "key", "purpose", "room": null | id}`.
+package struct RoomCreationPayload: IntentPayload {
+    /// The request, its `creation_content` carrying the key.
+    package let request: CreateRoomRequest
+    /// The idempotency key's text.
+    package let key: String
+    /// What the room is for.
+    package let purpose: RoomCreationPurpose
+    /// Whether the room exists yet.
+    package let stage: RoomCreationStage
+
+    /// A new creation of `request` for `purpose` with a fresh key in its `creation_content`.
+    init(request: CreateRoomRequest, purpose: RoomCreationPurpose) {
+        var generator = SystemRandomNumberGenerator()
+        let key = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }).base64EncodedString()
+        var creation = request.creationContent ?? JSONObject()
+        creation[RoomCreationSteps.keyMember] = .string(key)
+        self.init(
+            request: CreateRoomRequest(
+                visibility: request.visibility, roomAliasName: request.roomAliasName, name: request.name, topic: request.topic, invite: request.invite,
+                invite3pid: request.invite3pid, roomVersion: request.roomVersion, creationContent: creation, initialState: request.initialState,
+                preset: request.preset, isDirect: request.isDirect, powerLevelContentOverride: request.powerLevelContentOverride,
+                extensions: request.extensions),
+            key: key, purpose: purpose, stage: .requested)
+    }
+
+    /// A payload from its parts.
+    private init(request: CreateRoomRequest, key: String, purpose: RoomCreationPurpose, stage: RoomCreationStage) {
+        self.request = request
+        self.key = key
+        self.purpose = purpose
+        self.stage = stage
+    }
+
+    /// Decodes the JSON form.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        request = try json.decode(CreateRoomRequest.self, at: "request")
+        key = try json.decode(String.self, at: "key")
+        purpose = try json.decode(RoomCreationPurpose.self, at: "purpose")
+        stage = try SendText.nullable(RoomId.self, at: "room", of: json).map(RoomCreationStage.created) ?? .requested
+    }
+
+    /// Encodes the JSON form.
+    package func jsonValue() -> JSONValue {
+        let room: JSONValue =
+            switch stage {
+            case .requested: .null
+            case .created(let room): room.jsonValue()
+            }
+        return ["request": request.jsonValue(), "key": .string(key), "purpose": purpose.jsonValue(), "room": room]
+    }
+
+    /// The same creation, answered with `room`.
+    func created(_ room: RoomId) -> RoomCreationPayload {
+        RoomCreationPayload(request: request, key: key, purpose: purpose, stage: .created(room))
+    }
+}
+
+/// Reads the room a creation produced (DC 9.5: "create the DM, then send" waits for the intent's handle, then
+/// names the room).
+package enum RoomCreations {
+    /// The room of the creation intent `intent`: known once created, unknown while it is still running.
+    package static func room(of intent: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Knowledge<RoomId> {
+        let payload: IntentPayloadLookup<RoomCreationPayload>
+        switch try IntentRecords.payload(of: intent, as: CreateRoomKind.self, in: snapshot) {
+        case .otherKind: payload = try IntentRecords.payload(of: intent, as: OpenDMKind.self, in: snapshot)
+        case let other: payload = other
+        }
+        guard case .found(let found) = payload else {
+            return .confirmedAbsent
+        }
+        switch found.stage {
+        case .created(let room): return .known(room)
+        case .requested: return .unknown(.notYetLoaded)
+        }
+    }
+}

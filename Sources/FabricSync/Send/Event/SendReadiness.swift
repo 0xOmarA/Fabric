@@ -1,0 +1,171 @@
+internal import FabricCore
+internal import FabricE2EE
+internal import FabricStore
+internal import FabricWork
+
+/// The readiness waits of `sync.sendRoomEvent` (backbone 4.4, attack R3-INTEGRITY-11): each writes nothing, parks
+/// nothing, and is repeated by whichever owner resumes the step.
+///
+/// | Step | Waits for |
+/// |------|-----------|
+/// | `awaitPrerequisites` after it found one unmet | a commit after which the prerequisites read differently on a snapshot, the custody mirror writable again, or 30 s |
+/// | `prepareShares` after EI answered `waiting` | a commit that changed more than outgoing rows, or EI's recheck time (at most 10 s) |
+/// | `encrypt` | the custody mirror writable and the identity gate confirmed (EI 1.7), then the key-share intents settled, each at most 60 s |
+/// | `transmit` of ciphertext | `CustodyMirror.ensure(atLeast:)` with the committed watermark (DC 12.2) |
+///
+/// A wait that ends without its condition lets the step run again, which looks again and waits again; nothing
+/// depends on the wait having seen every commit. Commits that only changed outgoing rows of rooms (the waiting
+/// steps' own writes, other rooms' sends) never end a wait, so two waiting sends cannot wake each other forever.
+struct SendReadiness {
+    /// The dependencies.
+    let context: SendContext
+
+    /// The longest prerequisite wait.
+    static let prerequisiteBound = Duration.seconds(30)
+    /// The longest share wait.
+    static let shareBound = Duration.seconds(10)
+    /// The longest custody or key-share wait before `encrypt`.
+    static let encryptBound = Duration.seconds(60)
+
+    /// Waits until `step` of `payload` can make progress.
+    func await(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload) async {
+        switch (step, payload.stage) {
+        case (.awaitPrerequisites, .waiting):
+            await prerequisites(payload)
+        case (.prepareShares, .sharing(_, let recheck)):
+            await relevantCommit(within: Self.bound(recheck))
+        case (.encrypt, .prepared(let shares)):
+            await custodyWritable()
+            await settled(shares.dependencies)
+        case (.transmit, .frozen(let frozen)):
+            if case .watermark(let watermark) = frozen.custody {
+                _ = await context.custody.awaitMirrored(watermark)
+            }
+        default:
+            return
+        }
+    }
+
+    /// Waits until the prerequisites read differently than they did when the step stopped, or the bound.
+    private func prerequisites(_ payload: SendRoomEventPayload) async {
+        let subscription = context.feed.subscribeToEveryCommit()
+        let gate = SendGate(context: context)
+        let readers = context.readers
+        guard case .wait(let unmet) = (try? await readers.read({ snapshot throws(StoreFailure) in try gate.evaluate(payload, in: snapshot) }).value)
+        else {
+            return
+        }
+        let custody = context.custody
+        await SendRace.first(within: Self.prerequisiteBound, clock: context.time.continuous) {
+            for await _ in subscription.wakeups {
+                guard Self.relevant(subscription.drain()) else {
+                    continue
+                }
+                let verdict = try? await readers.read({ snapshot throws(StoreFailure) in try gate.evaluate(payload, in: snapshot) }).value
+                if verdict != .wait(unmet) {
+                    return
+                }
+            }
+        } or: {
+            guard case .custodyMirrorWritable = unmet else {
+                await SendRace.never()
+                return
+            }
+            await custody.awaitOutboundAllowed()
+        }
+    }
+
+    /// Waits for a commit that changed more than outgoing rows of rooms, or `bound`.
+    private func relevantCommit(within bound: Duration) async {
+        let subscription = context.feed.subscribeToEveryCommit()
+        await SendRace.first(within: bound, clock: context.time.continuous) {
+            for await _ in subscription.wakeups where Self.relevant(subscription.drain()) {
+                return
+            }
+        } or: {
+            await SendRace.never()
+        }
+    }
+
+    /// Waits for the custody mirror and the identity gate, or the bound.
+    private func custodyWritable() async {
+        let custody = context.custody
+        await SendRace.first(within: Self.encryptBound, clock: context.time.continuous) {
+            await custody.awaitOutboundAllowed()
+        } or: {
+            await SendRace.never()
+        }
+    }
+
+    /// Waits until every key-share intent of `dependencies` settled, or the bound.
+    private func settled(_ dependencies: [IntentID]) async {
+        guard !dependencies.isEmpty else {
+            return
+        }
+        let subscription = context.feed.subscribeToEveryCommit()
+        let readers = context.readers
+        let check: @Sendable () async -> Bool = {
+            let progress = try? await readers.read({ snapshot throws(StoreFailure) in try ShareSettlement.of(dependencies, in: snapshot) }).value
+            return progress != .pending
+        }
+        guard await !check() else {
+            return
+        }
+        await SendRace.first(within: Self.encryptBound, clock: context.time.continuous) {
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                if await check() {
+                    return
+                }
+            }
+        } or: {
+            await SendRace.never()
+        }
+    }
+
+    /// Whether any of `records` changed something besides outgoing rows of rooms: an intent's state outside a room
+    /// lane (EI's queries, claims and to-device sends mark `outgoing` at the account), sync, membership, trust.
+    static func relevant(_ records: [CommitRecord]) -> Bool {
+        records.contains { record in
+            record.changes.marks.contains { kind, scopes in
+                kind != .outgoing || scopes.contains(.account)
+            }
+        }
+    }
+
+    /// The wait a share recheck asks for, never longer than the share bound.
+    private static func bound(_ recheck: ShareRecheck) -> Duration {
+        switch recheck {
+        case .onStoreChange: shareBound
+        case .onStoreChangeOrAfter(let after): min(after, shareBound)
+        }
+    }
+}
+
+/// Races two waits against a bound inside a task group: the first to finish ends the race and the others are
+/// cancelled (backbone 6.4: structured children only).
+enum SendRace {
+    /// Returns when `first`, `second` or the bound on `clock` finishes, whichever is first.
+    static func first(
+        within bound: Duration, clock: any Clock<Duration>, _ first: @escaping @Sendable () async -> Void,
+        or second: @escaping @Sendable () async -> Void
+    ) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await first() }
+            group.addTask { await second() }
+            group.addTask { try? await clock.sleep(for: bound) }
+            _ = await group.next()
+            group.cancelAll()
+        }
+    }
+
+    /// Never returns until cancelled: the side of a race that has nothing to wait for.
+    static func never() async {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        await withTaskCancellationHandler {
+            for await _ in stream {}
+        } onCancel: {
+            continuation.finish()
+        }
+    }
+}

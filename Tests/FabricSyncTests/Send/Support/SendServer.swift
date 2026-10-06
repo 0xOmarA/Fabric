@@ -1,0 +1,254 @@
+import FabricAPI
+import FabricCore
+import FabricE2EE
+import FabricJSON
+import FabricProtocol
+import FabricStore
+import FabricSync
+import Foundation
+import Synchronization
+
+/// A homeserver that answers the send pipeline's requests from a script and records them: a room-event `PUT`
+/// returns `$<txnId>` as its event ID, the encryption state endpoint answers 404 (the room is unencrypted), and a
+/// test can hold the `PUT`s (they wait until released) or have the next ones refused.
+final class ScriptedSendServer: RequestSender, TransferSender {
+    /// The script, the log and the parked `PUT`s.
+    private let state = Mutex(SendServerState())
+
+    /// An empty script: every request succeeds.
+    init() {}
+
+    /// Holds every room-event `PUT` until `release()`.
+    func hold() {
+        state.withLock { $0.holding = .every }
+    }
+
+    /// Holds the room-event `PUT` of `transaction` only, until `release()`.
+    func hold(_ transaction: TransactionId) {
+        state.withLock { $0.holding = .only(transaction) }
+    }
+
+    /// Lets held `PUT`s go on, and later ones pass.
+    func release() {
+        let parked = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+            state.holding = .none
+            defer { state.parked = [] }
+            return state.parked
+        }
+        parked.forEach { $0.resume() }
+    }
+
+    /// Refuses the next `count` room-event `PUT`s with `kind` and `status`.
+    func refuse(_ count: Int, with kind: MatrixErrorKind, status: Int) {
+        state.withLock { $0.refusals += Array(repeating: SendRefusal(kind: kind, status: status), count: count) }
+    }
+
+    /// The room-event `PUT`s received, in order: transaction ID and body.
+    var puts: [ServedPut] {
+        state.withLock { $0.puts }
+    }
+
+    /// How many `PUT`s wait in `hold()`.
+    var held: Int {
+        state.withLock { $0.parked.count }
+    }
+
+    /// Answers a request from the script.
+    func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        if endpoint is CreateContent {
+            return try Self.answer(E.self, json: #"{"content_uri":"mxc://example.org/m\#(UUID().uuidString.prefix(8))"}"#, trace: options.trace)
+        }
+        guard let put = endpoint as? SendMessage else {
+            return try Self.answer(E.self, json: "{}", trace: options.trace)
+        }
+        let refusal = state.withLock { state -> SendRefusal? in
+            state.puts.append(ServedPut(transaction: put.txnId, eventType: put.eventType.rawValue, body: put.content.jsonValue().encoded()))
+            return state.refusals.isEmpty ? nil : state.refusals.removeFirst()
+        }
+        if let refusal {
+            throw .rejected(refusal.kind, status: refusal.status)
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let resumeNow = state.withLock { state -> Bool in
+                guard state.holding.holds(put.txnId) else {
+                    return true
+                }
+                state.parked.append(continuation)
+                return false
+            }
+            if resumeNow {
+                continuation.resume()
+            }
+        }
+        return try Self.answer(E.self, json: #"{"event_id":"$\#(put.txnId.rawValue)"}"#, trace: options.trace)
+    }
+
+    /// Answers a read: 404 for any state key, an empty member list otherwise.
+    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        if endpoint is GetRoomStateWithKey {
+            throw .rejected(.notFound, status: 404)
+        }
+        return try Self.answer(E.self, json: #"{"chunk":[]}"#, trace: options.base.trace)
+    }
+
+    /// Accepts every upload at its created media ID.
+    func upload(_ request: UploadRequest, progress: TransferID) async throws(NetworkFailure) -> UploadReceipt {
+        guard case .toCreated(let endpoint) = request.operation, let uri = try? MxcUri("mxc://\(endpoint.serverName.rawValue)/\(endpoint.mediaId)") else {
+            throw .localFault(.unbuildableRequest(.invalidURL))
+        }
+        return UploadReceipt(uri: uri, serverDate: .unknown(.notReportedByServer))
+    }
+
+    /// No downloads in these tests.
+    func download(_ request: DownloadRequest, into target: DownloadTarget, progress: TransferID) async throws(NetworkFailure) -> DownloadReceipt {
+        throw .localFault(.unbuildableRequest(.invalidURL))
+    }
+
+    /// A decoded 200 answer of `json`.
+    private static func answer<E: Endpoint>(_ endpoint: E.Type, json: String, trace: TraceID) throws(NetworkFailure) -> Received<E.Response> {
+        let value: E.Response
+        do throws(ResponseDecodingError) {
+            value = try endpoint.decode(HTTPResponse(status: 200, body: .memory(Array(json.utf8))))
+        } catch {
+            throw .protocolViolation(error)
+        }
+        return Received(value: value, receivedAt: .now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: trace, attempt: 1))
+    }
+}
+
+/// The scripted server's state.
+private struct SendServerState: Sendable {
+    /// Which `PUT`s are held.
+    var holding = PutHold.none
+    /// Held `PUT`s.
+    var parked: [CheckedContinuation<Void, Never>] = []
+    /// Refusals for the next `PUT`s.
+    var refusals: [SendRefusal] = []
+    /// The `PUT`s received.
+    var puts: [ServedPut] = []
+}
+
+/// Which room-event `PUT`s the server holds.
+private enum PutHold: Sendable {
+    /// None.
+    case none
+    /// Every one.
+    case every
+    /// The one of this transaction.
+    case only(TransactionId)
+
+    /// Whether the `PUT` of `transaction` is held.
+    func holds(_ transaction: TransactionId) -> Bool {
+        switch self {
+        case .none: false
+        case .every: true
+        case .only(let held): held == transaction
+        }
+    }
+}
+
+/// One scripted refusal.
+private struct SendRefusal: Sendable {
+    /// The error kind.
+    let kind: MatrixErrorKind
+    /// The status.
+    let status: Int
+}
+
+/// One room-event `PUT` the server received.
+struct ServedPut: Sendable, Equatable {
+    /// Its transaction ID.
+    let transaction: TransactionId
+    /// Its wire type.
+    let eventType: String
+    /// Its body bytes.
+    let body: [UInt8]
+}
+
+/// DC's room facts in EI's terms, over the store's own reads (the forwarding conformance the runtime provides).
+struct SyncRoomFacts: RoomFactsSource {
+    /// DC's facts.
+    let facts: RoomFacts
+
+    /// Facts of `account`.
+    init(account: UserId) {
+        facts = RoomFacts(account: account)
+    }
+
+    /// The tri-state in a snapshot.
+    func encryption(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomEncryptionFact {
+        Self.fact(try facts.encryption(of: room, in: snapshot))
+    }
+
+    /// The tri-state in the writer's transaction.
+    func encryption(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomEncryptionFact {
+        Self.fact(try facts.encryption(of: room, in: txn))
+    }
+
+    /// Joined plus admitted invited members, from a complete list only.
+    func recipients(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<ShareRecipients> {
+        try facts.recipients(of: room, in: txn).map { ShareRecipients(joined: $0.joined, invited: $0.invited) }
+    }
+
+    /// The history visibility.
+    func historyVisibility(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
+        try facts.historyVisibility(of: room, in: txn)
+    }
+
+    /// The account's membership.
+    func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
+        try facts.ownMembership(of: room, in: txn).map { fact in
+            switch fact {
+            case .joined: .joined
+            case .invited: .invited
+            case .knocked: .knocked
+            case .left: .left
+            case .banned: .banned
+            }
+        }
+    }
+
+    /// DC's tri-state in EI's terms (only the plaintext case matters to these tests).
+    private static func fact(_ encryption: FabricSync.RoomEncryption) -> RoomEncryptionFact {
+        switch encryption {
+        case .unknown:
+            .unknown
+        case .unencrypted(let confirmation):
+            .unencrypted(confirmedBy: PlaintextConfirmation(evidence: .completeSnapshot, commit: confirmation.commit))
+        case .encrypted(let settings, _):
+            .encrypted(RoomEncryptionParameters(algorithm: settings.algorithm, period: .specDefault, messages: .specDefault), downgrade: .none)
+        }
+    }
+}
+
+/// A custody mirror that is always writable and has every watermark.
+struct OpenSendCustody: SendCustody {
+    /// Writable.
+    func availability() -> MirrorAvailability {
+        .writable
+    }
+
+    /// Outbound crypto may run.
+    func awaitOutboundAllowed() async {}
+
+    /// Every watermark is mirrored.
+    func awaitMirrored(_ watermark: CustodyWatermark) async -> MirrorReadiness {
+        .mirrored
+    }
+}
+
+/// A homeserver clock at a fixed instant.
+struct FixedHomeserverClock: HomeserverClock {
+    /// 2023-11-14.
+    func now() -> Knowledge<ServerInstant> {
+        .known(ServerInstant(milliseconds: 1_700_000_000_000))
+    }
+}
+
+/// A server that states no upload limit.
+struct UnknownUploadLimit: UploadLimitSource {
+    /// Unknown.
+    func uploadLimit() -> UploadLimit {
+        .unknown
+    }
+}

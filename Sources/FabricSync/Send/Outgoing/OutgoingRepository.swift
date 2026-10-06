@@ -1,0 +1,183 @@
+package import FabricCore
+package import FabricJSON
+package import FabricStore
+package import FabricWork
+
+/// The outgoing items presentation renders (DC 12.3, 12.8, 7.7): this process's in-memory submissions, inbox rows
+/// not yet imported, and `outgoing` rows, merged by transaction ID so an item keeps one identity from the user's
+/// action to its placed event.
+///
+/// The store's row wins over the inbox row, which wins over the submission. Items render after the room's live
+/// end: store rows in queue order (`lane_seq`), then inbox rows in arrival order, then submissions in the order
+/// they were made. `failedItems()` backs the global "not sent" list
+/// (sending mode 6, R12).
+///
+/// ```swift
+/// let repository = OutgoingRepository(readers: readers, submissions: submissions, inbox: .inbox(writer))
+/// let items = try await repository.items(in: room)
+/// ```
+package struct OutgoingRepository: Sendable {
+    /// Store snapshots.
+    private let readers: ReaderPool
+    /// This process's submissions.
+    private let submissions: OutgoingSubmissions
+    /// The inbox, when this process reads it.
+    private let inbox: OutgoingInboxSource
+
+    /// A repository over `readers`, `submissions` and `inbox`.
+    package init(readers: ReaderPool, submissions: OutgoingSubmissions, inbox: OutgoingInboxSource) {
+        self.readers = readers
+        self.submissions = submissions
+        self.inbox = inbox
+    }
+
+    /// Every outgoing item of `room`, in display order.
+    ///
+    /// The submissions are read first, then the inbox, then the store: a submission leaves only after its inbox
+    /// commit, and an inbox row only after its import committed, so an item is always in a source read after it
+    /// left the previous one.
+    package func items(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem] {
+        let submitted = submissions.items(in: room).map { OutgoingItem(submitted: $0.command, source: .submitted) }
+        let inboxed = try await inboxSends().filter { $0.room == room }
+        let stored = try await readers.read { snapshot throws(StoreFailure) in
+            guard case .interned(let nid) = try snapshot.lookup(room) else {
+                return [OutgoingItem]()
+            }
+            return try snapshot.query(OutgoingRoomQuery.ofRoom, nid).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
+        }.value
+        let storedIDs = Set(stored.map(\.transaction))
+        let inboxItems = inboxed.filter { !storedIDs.contains($0.transaction) }
+        let known = storedIDs.union(inboxItems.map(\.transaction))
+        return stored + inboxItems + submitted.filter { !known.contains($0.transaction) }
+    }
+
+    /// Every item that needs the user: blocked or failed rows, and rows whose intent parked or failed.
+    package func failedItems() async throws(StoreFailure) -> [OutgoingItem] {
+        try await readers.read { snapshot throws(StoreFailure) in
+            try snapshot.query(OutgoingAllQuery.all, NoBindings()).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
+                .filter(\.needsUser)
+        }.value
+    }
+
+    /// The sends among the inbox rows, readable or not yet imported.
+    private func inboxSends() async throws(StoreFailure) -> [OutgoingItem] {
+        guard case .inbox(let writer) = inbox else {
+            return []
+        }
+        return try await writer.entries(limit: Self.inboxPage).compactMap { entry in
+            guard case .readable(let row) = entry, row.kind.rawValue == SendRoomEventCommand.kind.rawValue,
+                let envelope = try? CommandEnvelope.decode(row.envelope), let send = try? SendRoomEventCommand(json: envelope.payload)
+            else {
+                return nil
+            }
+            return OutgoingItem(submitted: send, source: .inbox)
+        }
+    }
+
+    /// How many inbox rows one read looks at (the importer's page).
+    private static let inboxPage = 256
+}
+
+/// Whether a repository reads the inbox.
+package enum OutgoingInboxSource: Sendable {
+    /// It does not (the agent's notification bodies need only the store).
+    case none
+    /// It reads this inbox.
+    case inbox(InboxWriter)
+}
+
+/// One outgoing item as presentation renders it.
+package struct OutgoingItem: Sendable, Equatable {
+    /// The item's identity for life.
+    package let transaction: TransactionId
+    /// The room.
+    package let room: RoomId
+    /// What it sends.
+    package let kind: OutgoingKind
+    /// Its plaintext content.
+    package let content: JSONObject
+    /// What it relates to.
+    package let target: SendTarget
+    /// The timeline it is sent into.
+    package let thread: SendThread
+    /// The send state.
+    package let phase: OutgoingPhase
+    /// Where its queue mechanics stand.
+    package let queue: OutgoingQueueState
+    /// Which source the item came from.
+    package let source: OutgoingSource
+
+    /// The item of a submission or an inbox row: queued.
+    init(submitted send: SendRoomEventCommand, source: OutgoingSource) {
+        transaction = send.transaction
+        room = send.room
+        kind = send.kind
+        content = send.content
+        target = send.target
+        thread = send.thread
+        phase = .queued
+        queue = .waiting
+        self.source = source
+    }
+
+    /// The item of a stored row, with its intent's state.
+    init(row: OutgoingRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
+        let record = try row.record(in: snapshot)
+        transaction = record.transaction
+        room = record.room
+        kind = record.kind
+        content = try OutgoingRows.content(of: record, in: snapshot)
+        target = record.target
+        thread = record.thread
+        phase = record.phase
+        queue =
+            switch try IntentRecords.header(of: record.intent, in: snapshot) {
+            case .noRow: .finished
+            case .found(let header): OutgoingQueueState(header)
+            }
+        source = .store
+    }
+
+    /// Whether the user must act: a blocked or failed phase, or an intent that parked or failed.
+    var needsUser: Bool {
+        switch (phase, queue) {
+        case (.blocked, _), (.failed, _), (_, .parked), (_, .failed): true
+        default: false
+        }
+    }
+}
+
+/// Where an item's intent stands.
+package enum OutgoingQueueState: Sendable, Equatable {
+    /// Not imported yet, or waiting for its turn and prerequisites.
+    case waiting
+    /// Running a step or waiting for its observation.
+    case running
+    /// Parked for the user or for repair, with the reason.
+    case parked(ParkReason)
+    /// Failed for good, with the reason.
+    case failed(TerminalReason)
+    /// The intent ended; the row waits for its placed event.
+    case finished
+
+    /// The state of an intent row.
+    init(_ header: IntentHeader) {
+        switch (header.state, header.parkReason, header.terminalReason) {
+        case (.parked, .known(let reason), _): self = .parked(reason)
+        case (.failed, _, .known(let reason)): self = .failed(reason)
+        case (.pending, _, _): self = header.attempts > 0 ? .running : .waiting
+        case (.awaitingObservation, _, _): self = .running
+        case (.succeeded, _, _), (.cancelled, _, _), (.parked, _, _), (.failed, _, _): self = .finished
+        }
+    }
+}
+
+/// Which source an item came from.
+package enum OutgoingSource: Sendable, Hashable {
+    /// This process's in-memory submission.
+    case submitted
+    /// An inbox row not yet imported.
+    case inbox
+    /// The store's `outgoing` row.
+    case store
+}
