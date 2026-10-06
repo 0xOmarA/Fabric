@@ -1,0 +1,635 @@
+"""The aiortc call peer: an independent 1:1 caller and callee for Fabric's call tests (ES 1.13.2, E7, 4.1).
+
+Media is aiortc's (a 440 Hz tone and video frames carrying the frame-counter picture of ``frame_code.py``);
+signalling is the v1.19 VoIP module, written here from the spec and nothing of Fabric's: ``m.call.invite``,
+``answer``, ``candidates``, ``select_answer``, ``reject``, ``hangup`` and ``negotiate`` with ``version`` "1" and
+a ``party_id``, the glare rule (the call with the lesser ``call_id``, compared by bytes, survives), and the
+callee ending when ``select_answer`` names another party. aiortc gathers every candidate before it writes a
+description, so its invites and answers embed them in the SDP (non-trickle); candidates Fabric trickles in
+``m.call.candidates`` are added as they arrive, and buffered until a remote description exists.
+
+Two signalling transports:
+
+* ``--transport pipe`` (call-media tests): the peer's call events leave as ``{"event": "signal", "data":
+  {"room", "type", "content"}}`` lines, and Fabric's arrive through the ``deliver`` command, so a test drives
+  Fabric's real session machine and engine against aiortc without a homeserver and controls the order of
+  delivery (glare).
+* ``--transport matrix`` (system tests): signalling goes through matrix-nio against tuwunel. Every command of
+  the nio base peer (``Tests/Peers/nio/peer.py``: ``login``, ``join``, ``start_sync``, ...) is available, and
+  ``m.call.*`` events of other users in synced rooms reach the call machine.
+
+Requests arrive on standard input, answers and events leave on standard output (ES 1.13.2), logs go to
+standard error, and the peer exits when standard input closes.
+
+Call commands: configure, call, glare_invite, answer, reject, hangup, deliver, state, expect_video_frames,
+stats, shutdown.
+"""
+
+import argparse
+import array
+import asyncio
+import fractions
+import importlib.util
+import json
+import logging
+import math
+import secrets
+import string
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from aiortc import MediaStreamTrack, RTCConfiguration, RTCPeerConnection, RTCSessionDescription, VideoStreamTrack
+from aiortc.mediastreams import MediaStreamError
+from aiortc.sdp import candidate_from_sdp
+from av import AudioFrame, VideoFrame
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import frame_code  # noqa: E402
+
+LOG = logging.getLogger("call-peer")
+
+VIDEO_WIDTH = 320
+VIDEO_HEIGHT = 240
+INVITE_LIFETIME_MS = 90000
+
+
+class PeerError(Exception):
+    """A failure reported as ``{"ok": false, "error": ...}``."""
+
+    def __init__(self, kind, message):
+        super().__init__(message)
+        self.kind = kind
+
+    def describe(self):
+        return {"kind": self.kind, "message": str(self)}
+
+
+def emit(message):
+    sys.stdout.write(json.dumps(message, separators=(",", ":"), default=str) + "\n")
+    sys.stdout.flush()
+
+
+class ToneTrack(MediaStreamTrack):
+    """A 440 Hz tone, 20 ms frames at 48 kHz."""
+
+    kind = "audio"
+
+    def __init__(self):
+        super().__init__()
+        self.samples = 0
+        self.started = None
+
+    async def recv(self):
+        if self.started is None:
+            self.started = time.monotonic()
+        due = self.started + self.samples / 48000
+        await asyncio.sleep(max(0.0, due - time.monotonic()))
+        count = 960
+        data = array.array(
+            "h", (int(math.sin(2 * math.pi * 440 * (i + self.samples) / 48000) * 8000) for i in range(count))
+        )
+        frame = AudioFrame(format="s16", layout="mono", samples=count)
+        frame.planes[0].update(data.tobytes())
+        frame.sample_rate = 48000
+        frame.pts = self.samples
+        frame.time_base = fractions.Fraction(1, 48000)
+        self.samples += count
+        return frame
+
+
+class CounterVideoTrack(VideoStreamTrack):
+    """30 frames a second showing a running counter in the frame-counter picture."""
+
+    def __init__(self):
+        super().__init__()
+        self.counter = 0
+
+    async def recv(self):
+        pts, time_base = await self.next_timestamp()
+        frame = VideoFrame(width=VIDEO_WIDTH, height=VIDEO_HEIGHT, format="yuv420p")
+        luma, blue, red = frame.planes
+        luma.update(frame_code.luma_plane(self.counter, VIDEO_WIDTH, VIDEO_HEIGHT, luma.line_size))
+        blue.update(bytes([128]) * blue.buffer_size)
+        red.update(bytes([128]) * red.buffer_size)
+        frame.pts = pts
+        frame.time_base = time_base
+        self.counter = (self.counter + 1) & 0xFFFF
+        return frame
+
+
+class Call:
+    """One call on this peer: its identity, phase, peer connection and what it received."""
+
+    def __init__(self, room, call_id, party_id, role):
+        self.room = room
+        self.call_id = call_id
+        self.party_id = party_id
+        self.role = role
+        self.phase = "new"
+        self.remote_party = None
+        self.remote_user = None
+        self.offer = None
+        self.pc = None
+        self.pending_candidates = []
+        self.end_reason = None
+        self.video_frames = 0
+        self.video_counters = []
+        self.video_size = None
+        self.audio_frames = 0
+        self.audio_peak_rms = 0.0
+        self.frame_waiters = []
+        self.consumers = []
+        self.last_stats = None
+
+    def describe(self):
+        return {
+            "room": self.room,
+            "call_id": self.call_id,
+            "party_id": self.party_id,
+            "role": self.role,
+            "phase": self.phase,
+            "remote_party": self.remote_party,
+            "end_reason": self.end_reason,
+        }
+
+
+class PipeTransport:
+    """Call events leave as ``signal`` lines; Fabric's arrive through ``deliver``."""
+
+    async def send(self, room, event_type, content):
+        emit({"event": "signal", "data": {"room": room, "type": event_type, "content": content}})
+
+
+class MatrixTransport:
+    """Call events go through the nio base peer's client."""
+
+    def __init__(self, nio_peer):
+        self.nio_peer = nio_peer
+
+    async def send(self, room, event_type, content):
+        await self.nio_peer.cmd_send_event({"room": room, "type": event_type, "content": content})
+
+
+class CallPeer:
+    """The call machine and its command table."""
+
+    def __init__(self, user, transport, nio_peer=None):
+        self.user = user
+        self.transport = transport
+        self.nio_peer = nio_peer
+        self.lock = asyncio.Lock()
+        self.call = None
+        self.history = []
+        self.auto_answer = True
+        self.send_video = True
+        self.commands = {name[4:]: getattr(self, name) for name in dir(self) if name.startswith("cmd_")}
+
+    # Commands
+
+    async def dispatch(self, name, args):
+        handler = self.commands.get(name)
+        if handler is not None:
+            return await handler(args)
+        if self.nio_peer is not None:
+            result = await self.nio_peer.call(name, args)
+            if name == "login":
+                import nio
+
+                self.user = self.nio_peer.client.user_id
+                self.nio_peer.client.add_event_callback(self._on_matrix_event, nio.Event)
+            return result
+        raise PeerError("unknown_command", f"unknown command {name!r}")
+
+    async def cmd_configure(self, args):
+        self.auto_answer = bool(args.get("auto_answer", self.auto_answer))
+        self.send_video = bool(args.get("send_video", self.send_video))
+        return {"auto_answer": self.auto_answer, "send_video": self.send_video}
+
+    async def cmd_call(self, args):
+        async with self.lock:
+            return await self._place(args["room"], args.get("call_id") or random_token(24), args)
+
+    async def cmd_glare_invite(self, args):
+        """Places a call with a chosen ``call_id``; the test delivers it while Fabric's own invite is out."""
+        async with self.lock:
+            return await self._place(args["room"], args["call_id"], args)
+
+    async def cmd_answer(self, args):
+        async with self.lock:
+            call = self._current(args)
+            if call.phase != "ringing":
+                raise PeerError("bad_state", f"no presented invite (phase {call.phase})")
+            await self._answer(call)
+            return call.describe()
+
+    async def cmd_reject(self, args):
+        async with self.lock:
+            call = self._current(args)
+            await self._send(call, "m.call.reject", {})
+            await self._end(call, "rejected")
+            return call.describe()
+
+    async def cmd_hangup(self, args):
+        async with self.lock:
+            call = self._current(args)
+            await self._send(call, "m.call.hangup", {"reason": args.get("reason", "user_hangup")})
+            await self._end(call, "local_hangup")
+            return call.describe()
+
+    async def cmd_deliver(self, args):
+        await self.on_signal(args["room"], args["sender"], args["type"], args["content"], args.get("age_ms"))
+        return {}
+
+    async def cmd_state(self, args):
+        return {
+            "user": self.user,
+            "call": None if self.call is None else self.call.describe(),
+            "history": [call.describe() for call in self.history],
+        }
+
+    async def cmd_expect_video_frames(self, args):
+        """Waits until the current call received ``count`` frames whose counter reads."""
+        call = self._current(args)
+        count = int(args.get("count", 10))
+        timeout = args.get("timeout_ms", 20000) / 1000
+        if len(call.video_counters) < count:
+            waiter = asyncio.get_running_loop().create_future()
+            call.frame_waiters.append((count, waiter))
+            try:
+                await asyncio.wait_for(waiter, timeout)
+            except asyncio.TimeoutError:
+                raise PeerError(
+                    "timeout", f"{len(call.video_counters)} readable of {call.video_frames} frames, wanted {count}"
+                ) from None
+        return {
+            "frames": call.video_frames,
+            "counters": call.video_counters[:count],
+            "width": call.video_size[0],
+            "height": call.video_size[1],
+        }
+
+    async def cmd_stats(self, args):
+        call = self._current(args)
+        if call.pc is not None and call.phase != "ended":
+            call.last_stats = await self._stats(call)
+        return call.last_stats or {}
+
+    # Signals
+
+    async def _on_matrix_event(self, room, event):
+        source = getattr(event, "source", {}) or {}
+        event_type = source.get("type", "")
+        if not event_type.startswith("m.call."):
+            return
+        age = (source.get("unsigned") or {}).get("age")
+        await self.on_signal(room.room_id, source.get("sender"), event_type, source.get("content") or {}, age)
+
+    async def on_signal(self, room, sender, event_type, content, age_ms=None):
+        async with self.lock:
+            if sender == self.user:
+                return
+            try:
+                await self._signal(room, sender, event_type, content, age_ms)
+            except Exception:
+                LOG.exception("signal %s failed", event_type)
+                raise
+
+    async def _signal(self, room, sender, event_type, content, age_ms):
+        call_id = content.get("call_id")
+        call = self.call
+        current = call is not None and call.room == room and call.call_id == call_id and call.phase != "ended"
+        if event_type == "m.call.invite":
+            await self._invited(room, sender, content, age_ms)
+        elif not current:
+            LOG.info("ignoring %s for call %s", event_type, call_id)
+        elif event_type == "m.call.answer":
+            if call.role == "caller" and call.phase == "inviting":
+                call.remote_party = content.get("party_id")
+                call.remote_user = sender
+                await call.pc.setRemoteDescription(description(content["answer"]))
+                await self._send(call, "m.call.select_answer", {"selected_party_id": call.remote_party})
+                self._phase(call, "connecting")
+                await self._flush_candidates(call)
+        elif event_type == "m.call.candidates":
+            call.pending_candidates.extend(content.get("candidates", []))
+            await self._flush_candidates(call)
+        elif event_type == "m.call.select_answer":
+            if call.role == "callee" and content.get("selected_party_id") != call.party_id:
+                await self._end(call, "answered_elsewhere")
+        elif event_type in ("m.call.hangup", "m.call.reject"):
+            await self._end(call, content.get("reason", "user_hangup") if event_type == "m.call.hangup" else "rejected")
+        elif event_type == "m.call.negotiate":
+            remote = content["description"]
+            await call.pc.setRemoteDescription(description(remote))
+            if remote["type"] == "offer":
+                answer = await call.pc.createAnswer()
+                await call.pc.setLocalDescription(answer)
+                local = call.pc.localDescription
+                await self._send(
+                    call,
+                    "m.call.negotiate",
+                    {"description": {"type": local.type, "sdp": local.sdp}, "lifetime": INVITE_LIFETIME_MS},
+                )
+
+    async def _invited(self, room, sender, content, age_ms):
+        lifetime = content.get("lifetime", 0)
+        if age_ms is not None and age_ms >= lifetime:
+            return
+        invitee = content.get("invitee")
+        if invitee is not None and invitee != self.user:
+            return
+        call = self.call
+        if call is not None and call.phase != "ended":
+            if call.room == room and call.role == "caller" and call.phase == "inviting":
+                if content["call_id"].encode() < call.call_id.encode():
+                    LOG.info("glare: incoming %s wins over own %s", content["call_id"], call.call_id)
+                    await self._send(call, "m.call.hangup", {"reason": "user_hangup"})
+                    await self._end(call, "glare_lost")
+                    incoming = self._present(room, sender, content)
+                    await self._answer(incoming)
+                else:
+                    LOG.info("glare: own %s wins over incoming %s", call.call_id, content["call_id"])
+            return
+        incoming = self._present(room, sender, content)
+        if self.auto_answer:
+            await self._answer(incoming)
+
+    def _present(self, room, sender, content):
+        call = Call(room, content["call_id"], random_token(8), "callee")
+        call.remote_party = content.get("party_id")
+        call.remote_user = sender
+        call.offer = content["offer"]
+        self.call = call
+        self._phase(call, "ringing")
+        return call
+
+    # Media
+
+    async def _place(self, room, call_id, args):
+        if self.call is not None and self.call.phase != "ended":
+            raise PeerError("busy", f"call {self.call.call_id} is {self.call.phase}")
+        call = Call(room, call_id, random_token(8), "caller")
+        self.call = call
+        call.pc = self._peer_connection(call)
+        call.pc.addTrack(ToneTrack())
+        if args.get("video", True):
+            call.pc.addTrack(CounterVideoTrack())
+        offer = await call.pc.createOffer()
+        await call.pc.setLocalDescription(offer)
+        local = call.pc.localDescription
+        content = {
+            "lifetime": args.get("lifetime_ms", INVITE_LIFETIME_MS),
+            "offer": {"type": local.type, "sdp": local.sdp},
+        }
+        if args.get("invitee"):
+            content["invitee"] = args["invitee"]
+        await self._send(call, "m.call.invite", content)
+        self._phase(call, "inviting")
+        return call.describe()
+
+    async def _answer(self, call):
+        call.pc = self._peer_connection(call)
+        await call.pc.setRemoteDescription(description(call.offer))
+        for transceiver in call.pc.getTransceivers():
+            if transceiver.kind == "audio":
+                transceiver.sender.replaceTrack(ToneTrack())
+                transceiver.direction = "sendrecv"
+            elif transceiver.kind == "video" and self.send_video:
+                transceiver.sender.replaceTrack(CounterVideoTrack())
+                transceiver.direction = "sendrecv"
+            elif transceiver.kind == "video":
+                transceiver.direction = "recvonly"
+        answer = await call.pc.createAnswer()
+        await call.pc.setLocalDescription(answer)
+        local = call.pc.localDescription
+        await self._send(call, "m.call.answer", {"answer": {"type": local.type, "sdp": local.sdp}})
+        self._phase(call, "connecting")
+        await self._flush_candidates(call)
+
+    def _peer_connection(self, call):
+        pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+
+        @pc.on("track")
+        def on_track(track):
+            consumer = asyncio.ensure_future(self._consume(call, track))
+            call.consumers.append(consumer)
+
+        @pc.on("connectionstatechange")
+        async def on_state():
+            if call.phase == "ended":
+                return
+            if pc.connectionState == "connected":
+                self._phase(call, "connected")
+            elif pc.connectionState == "failed":
+                async with self.lock:
+                    if call.phase != "ended":
+                        await self._send(call, "m.call.hangup", {"reason": "ice_failed"})
+                        await self._end(call, "ice_failed")
+
+        return pc
+
+    async def _consume(self, call, track):
+        while True:
+            try:
+                frame = await track.recv()
+            except MediaStreamError:
+                return
+            if track.kind == "video":
+                self._video_frame(call, frame)
+            else:
+                self._audio_frame(call, frame)
+
+    def _video_frame(self, call, frame):
+        call.video_frames += 1
+        if frame.format.name != "yuv420p":
+            frame = frame.reformat(format="yuv420p")
+        luma = frame.planes[0]
+        counter = frame_code.read_luma(bytes(luma), frame.width, frame.height, luma.line_size)
+        if counter is None:
+            return
+        call.video_counters.append(counter)
+        call.video_size = (frame.width, frame.height)
+        for count, waiter in list(call.frame_waiters):
+            if len(call.video_counters) >= count and not waiter.done():
+                waiter.set_result(True)
+                call.frame_waiters.remove((count, waiter))
+
+    def _audio_frame(self, call, frame):
+        call.audio_frames += 1
+        name = frame.format.name
+        data = bytes(frame.planes[0])
+        if name.startswith("s16"):
+            samples = array.array("h", data)
+            scale = 32768.0
+        elif name.startswith("flt"):
+            samples = array.array("f", data)
+            scale = 1.0
+        else:
+            return
+        if samples:
+            rms = math.sqrt(sum(float(s) * float(s) for s in samples) / len(samples)) / scale
+            call.audio_peak_rms = max(call.audio_peak_rms, rms)
+
+    async def _flush_candidates(self, call):
+        if call.pc is None or call.pc.remoteDescription is None:
+            return
+        pending, call.pending_candidates = call.pending_candidates, []
+        for item in pending:
+            line = item.get("candidate", "")
+            if not line:
+                await call.pc.addIceCandidate(None)
+                continue
+            if line.startswith("a="):
+                line = line[2:]
+            if line.startswith("candidate:"):
+                line = line[len("candidate:"):]
+            candidate = candidate_from_sdp(line)
+            candidate.sdpMid = item.get("sdpMid")
+            candidate.sdpMLineIndex = item.get("sdpMLineIndex")
+            await call.pc.addIceCandidate(candidate)
+
+    async def _stats(self, call):
+        report = await call.pc.getStats()
+        inbound = {"audio": 0, "video": 0}
+        outbound = {"audio": 0, "video": 0}
+        for entry in report.values():
+            if entry.type == "inbound-rtp":
+                inbound[entry.kind] = inbound.get(entry.kind, 0) + entry.packetsReceived
+            elif entry.type == "outbound-rtp":
+                outbound[entry.kind] = outbound.get(entry.kind, 0) + entry.packetsSent
+        transceivers = [
+            {"kind": t.kind, "direction": t.direction, "current_direction": t.currentDirection}
+            for t in call.pc.getTransceivers()
+        ]
+        return {
+            "inbound_packets": inbound,
+            "outbound_packets": outbound,
+            "transceivers": transceivers,
+            "video_frames": call.video_frames,
+            "readable_video_frames": len(call.video_counters),
+            "audio_frames": call.audio_frames,
+            "audio_peak_rms": call.audio_peak_rms,
+        }
+
+    # State
+
+    async def _send(self, call, event_type, content):
+        body = {"call_id": call.call_id, "party_id": call.party_id, "version": "1", **content}
+        await self.transport.send(call.room, event_type, body)
+
+    def _phase(self, call, phase):
+        call.phase = phase
+        emit({"event": "call_state", "data": call.describe()})
+
+    async def _end(self, call, reason):
+        if call.phase == "ended":
+            return
+        call.end_reason = reason
+        if call.pc is not None:
+            try:
+                call.last_stats = await self._stats(call)
+            except Exception:
+                LOG.exception("final stats failed")
+            await call.pc.close()
+        for consumer in call.consumers:
+            consumer.cancel()
+        for _, waiter in call.frame_waiters:
+            if not waiter.done():
+                waiter.set_exception(PeerError("ended", f"call ended: {reason}"))
+        call.frame_waiters = []
+        self.history.append(call)
+        self._phase(call, "ended")
+
+    def _current(self, args):
+        wanted = args.get("call_id")
+        if wanted is not None:
+            for call in [self.call, *reversed(self.history)]:
+                if call is not None and call.call_id == wanted:
+                    return call
+            raise PeerError("unknown_call", f"no call {wanted}")
+        if self.call is None:
+            raise PeerError("no_call", "no call yet")
+        return self.call
+
+    async def close(self):
+        if self.call is not None and self.call.phase != "ended":
+            await self._end(self.call, "peer_shutdown")
+        if self.nio_peer is not None:
+            await self.nio_peer.close()
+
+
+def description(value):
+    return RTCSessionDescription(sdp=value["sdp"], type=value["type"])
+
+
+def random_token(length):
+    alphabet = string.ascii_letters + string.digits
+    return "".join(secrets.choice(alphabet) for _ in range(length))
+
+
+def load_nio_peer_module():
+    path = HERE.parent / "nio" / "peer.py"
+    spec = importlib.util.spec_from_file_location("nio_base_peer", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+async def serve(peer):
+    reader = asyncio.StreamReader(limit=1024**3)
+    loop = asyncio.get_running_loop()
+    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
+    pending = set()
+
+    async def handle(message):
+        identifier = message.get("id")
+        try:
+            result = await peer.dispatch(message["cmd"], message.get("args") or {})
+            emit({"id": identifier, "ok": True, "result": result})
+        except PeerError as error:
+            emit({"id": identifier, "ok": False, "error": error.describe()})
+        except Exception as error:  # reported to the test; one bad command never stops the peer
+            LOG.exception("command failed")
+            emit({"id": identifier, "ok": False, "error": {"kind": type(error).__name__, "message": str(error)}})
+
+    while True:
+        line = await reader.readline()
+        if not line:
+            break
+        try:
+            message = json.loads(line)
+            command = message["cmd"]
+        except (ValueError, KeyError, TypeError):
+            emit({"id": None, "ok": False, "error": {"kind": "bad_request", "message": "not a command line"}})
+            continue
+        if command == "shutdown":
+            emit({"id": message.get("id"), "ok": True, "result": {}})
+            break
+        task = asyncio.create_task(handle(message))
+        pending.add(task)
+        task.add_done_callback(pending.discard)
+    for task in list(pending):
+        task.cancel()
+    await peer.close()
+
+
+def main():
+    logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--user", default="@callpeer:fabric.test")
+    parser.add_argument("--transport", choices=["pipe", "matrix"], default="pipe")
+    parser.add_argument("--store")
+    arguments = parser.parse_args()
+    if arguments.transport == "pipe":
+        asyncio.run(serve(CallPeer(arguments.user, PipeTransport())))
+        return
+    with tempfile.TemporaryDirectory(prefix="call-peer-") as scratch:
+        nio_peer = load_nio_peer_module().Peer(arguments.store or scratch)
+        asyncio.run(serve(CallPeer(arguments.user, MatrixTransport(nio_peer), nio_peer)))
+
+
+if __name__ == "__main__":
+    main()
