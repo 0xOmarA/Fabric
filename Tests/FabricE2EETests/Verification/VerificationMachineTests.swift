@@ -208,6 +208,52 @@ struct VerificationMachineTests {
         #expect(fromForger.phase == .done(.cancelled(by: .local, code: .keyMismatch)))
     }
 
+    /// QR between two users (mode 0x00): bob shows, alice scans and reciprocates, bob confirms the scan; each
+    /// side verifies the other's master key and signs it with its user-signing key. A code whose second key is
+    /// not alice's master key is refused with `m.key_mismatch`.
+    @Test func qrScanAndReciprocationVerifyBothMasterKeys() throws {
+        // Arrange
+        var generator = SplitMix(seed: 10)
+        let aliceKeys = try MachineFixtures.alice(using: &generator)
+        let bobKeys = try MachineFixtures.bob(using: &generator)
+        var alice = try MachineFixtures.party(
+            aliceKeys, peer: bobKeys, peerDevice: nil, pinned: nil, phase: MachineFixtures.sentRequest(to: [bobKeys.device]), using: &generator)
+        let received = VerificationPhase.requested(
+            RequestInfo(
+                ourMethods: VerificationMachine.supportedMethods, theirMethods: VerificationMachine.supportedMethods, targets: [],
+                origin: .received(requestedAt: 1), buffered: []))
+        var bob = try MachineFixtures.party(
+            bobKeys, peer: aliceKeys, role: .responder, peerDevice: aliceKeys.device, pinned: nil, phase: received, using: &generator)
+        let bobReady = bob.apply(.action(.accept))
+        _ = alice.apply(.message(try #require(alice.outgoingFrom(bob, bobReady).first)))
+        guard case .ready(let bobInfo) = bob.state.phase, let bobCode = bobInfo.shownCode else {
+            Issue.record("bob shows no code")
+            return
+        }
+        var forged = alice
+        let wrongCode = try VerificationQRCode(
+            mode: .verifyingAnotherUser, flowId: alice.identity.id.rawValue, firstKey: bobCode.firstKey, secondKey: QRCodeKey(bobKeys.master.publicKey),
+            sharedSecret: bobCode.sharedSecret)
+
+        // Act
+        let scanned = alice.apply(.action(.scanQR(bobCode.encoded)))
+        for message in alice.outgoing(scanned) {
+            _ = bob.apply(.message(message))
+        }
+        let shownConfirmed = bob.apply(.action(.confirmQRScanned))
+        let aliceDone = alice.apply(.signaturesConfirmed([.peerMaster]))
+        let bobDone = bob.apply(.signaturesConfirmed([.peerMaster]))
+        let refused = forged.apply(.action(.scanQR(wrongCode.encoded)))
+
+        // Assert
+        #expect(bobCode.mode == .verifyingAnotherUser)
+        #expect(scanned.effects.contains(.uploadSignatures([.peerMaster])))
+        #expect(shownConfirmed.effects.contains(.uploadSignatures([.peerMaster])))
+        #expect(aliceDone.phase == .done(.verified(VerifiedSubjects(user: bobKeys.user, device: nil, masterKey: bobKeys.master.publicKey))))
+        #expect(bobDone.phase == .done(.verified(VerifiedSubjects(user: aliceKeys.user, device: nil, masterKey: aliceKeys.master.publicKey))))
+        #expect(refused.cancelCodes == [.keyMismatch])
+    }
+
     /// An action that does not fit the phase changes nothing and sends nothing.
     @Test func actionOutsideItsPhaseIsIgnored() throws {
         // Arrange

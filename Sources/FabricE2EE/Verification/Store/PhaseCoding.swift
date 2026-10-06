@@ -200,6 +200,7 @@ enum PhaseCoding {
             }
             return .object(object)
         case .signatureNotVisible: return ["failure": "signatureNotVisible"]
+        case .signingFailed: return ["failure": "signingFailed"]
         case .noVerifierAvailable: return ["failure": "noVerifierAvailable"]
         case .crossSigningKeyCollision: return ["failure": "crossSigningKeyCollision"]
         case .peerDeviceUnknown: return ["failure": "peerDeviceUnknown"]
@@ -214,6 +215,7 @@ enum PhaseCoding {
         switch try json.decode(String.self, at: "failure") {
         case "signatureRejected": return .signatureRejected(try json.decodeIfPresent(ErrorCode.self, at: "code"))
         case "signatureNotVisible": return .signatureNotVisible
+        case "signingFailed": return .signingFailed
         case "noVerifierAvailable": return .noVerifierAvailable
         case "crossSigningKeyCollision": return .crossSigningKeyCollision
         case "peerDeviceUnknown": return .peerDeviceUnknown

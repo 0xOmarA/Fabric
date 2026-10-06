@@ -83,25 +83,37 @@ extension VerificationMachine {
         else {
             return nil
         }
-        let keys: (mode: QRVerificationMode, first: Ed25519PublicKey, second: Ed25519PublicKey)?
-        if context.isOwnDeviceFlow {
-            if let master = context.standing.trustedOwnMaster, let device = context.peer.devices[peerDevice] {
-                keys = (.selfVerifyingTrustedMaster, master, device.deviceKey)
-            } else if let master = context.standing.publishedOwnMaster {
-                keys = (.selfVerifyingUntrustedMaster, context.own.deviceKey, master)
-            } else {
-                keys = nil
-            }
-        } else if let ours = context.standing.trustedOwnMaster, let theirs = context.peer.masterKey {
-            keys = (.verifyingAnotherUser, ours, theirs)
-        } else {
-            keys = nil
-        }
-        guard let keys else {
+        guard let keys = shownKeys(peerDevice: peerDevice, context: context) else {
             return nil
         }
         return try? VerificationQRCode(
             mode: keys.mode, flowId: context.flow.id.rawValue, firstKey: QRCodeKey(keys.first), secondKey: QRCodeKey(keys.second),
             sharedSecret: context.secrets.qrSecret)
     }
+
+    /// The mode and keys of the code this device shows, when the keys the mode needs are stored.
+    private static func shownKeys(peerDevice: DeviceId, context: VerificationContext) -> ShownKeys? {
+        if context.isOwnDeviceFlow {
+            if let master = context.standing.trustedOwnMaster, let device = context.peer.devices[peerDevice] {
+                return ShownKeys(mode: .selfVerifyingTrustedMaster, first: master, second: device.deviceKey)
+            }
+            return context.standing.publishedOwnMaster.map {
+                ShownKeys(mode: .selfVerifyingUntrustedMaster, first: context.own.deviceKey, second: $0)
+            }
+        }
+        guard let ours = context.standing.trustedOwnMaster, let theirs = context.peer.masterKey else {
+            return nil
+        }
+        return ShownKeys(mode: .verifyingAnotherUser, first: ours, second: theirs)
+    }
+}
+
+/// The keys a shown QR code carries for its mode.
+private struct ShownKeys {
+    /// The mode.
+    let mode: QRVerificationMode
+    /// The displaying side's own key.
+    let first: Ed25519PublicKey
+    /// The key the displaying side believes the other side has.
+    let second: Ed25519PublicKey
 }

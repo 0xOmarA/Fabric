@@ -1,14 +1,14 @@
-internal import FabricCore
-internal import FabricCrypto
+package import FabricCore
+package import FabricCrypto
 internal import FabricJSON
-internal import FabricProtocol
+package import FabricProtocol
 
 /// SAS key agreement (spec "Short Authentication String (SAS) verification"): start, accept with its
 /// commitment, the key exchange, the codes, and the tie-break of simultaneous starts.
 extension VerificationMachine {
     /// The offer this device makes: both key agreements, SHA-256, the v2 MAC and the legacy one (for nio,
     /// N1), and both ways of showing the SAS.
-    static let offer = SasStart(
+    package static let offer = SasStart(
         keyAgreementProtocols: [.curve25519HkdfSha256, .curve25519], hashes: [.sha256],
         messageAuthenticationCodes: [.hkdfHmacSha256V2, .hkdfHmacSha256], shortAuthenticationStrings: [.decimal, .emoji])
 
@@ -212,7 +212,7 @@ extension VerificationMachine {
     /// The codes of an exchange: the shared secret of the flow's ephemeral key and the peer's key, with the
     /// parties in spec order (starter, accepter) and the fixed peer device; `nil` when the peer device is not
     /// fixed or the peer key is non-contributory.
-    static func codes(
+    package static func codes(
         agreement: SasAgreement, theirKey: Curve25519PublicKey, identity: FlowIdentity, ownUser: UserId, ownDevice: DeviceId,
         secrets: FlowSecrets
     ) -> SasCodes? {

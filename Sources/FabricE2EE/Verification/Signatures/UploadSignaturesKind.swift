@@ -82,7 +82,7 @@ package struct UploadSignaturesKind: IntentKind {
             return .next(.upload, UploadSignaturesPayload(flow: payload.flow, targets: payload.targets, stage: .signed(upload), misses: payload.misses))
         case .failure(let failure):
             Log.verification.notice("signatures could not be built: \(String(describing: failure), privacy: .public)")
-            try flows.report(.signaturesFailed(.signatureRejected(nil)), to: payload.flow, in: &txn)
+            try flows.report(.signaturesFailed(.signingFailed), to: payload.flow, in: &txn)
             return .failed(.localFault)
         }
     }

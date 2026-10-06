@@ -62,6 +62,9 @@ package enum VerificationFailure: Sendable, Equatable {
     case signatureRejected(ErrorCode?)
     /// The uploaded signature never appeared in `/keys/query` after the bounded re-uploads.
     case signatureNotVisible
+    /// The signature could not be made: the signing private key is no longer held, or the key to sign changed
+    /// since the flow fixed it (C70: a changed key is never signed).
+    case signingFailed
     /// No own device can act as verifier: neither this device nor the peer is cross-signed or holds the
     /// self-signing key (element-web#25720).
     case noVerifierAvailable

@@ -45,6 +45,11 @@ struct MachineParty {
         return step.transition
     }
 
+    /// The messages `peer`'s transition sends, as this party receives them.
+    func outgoingFrom(_ peer: MachineParty, _ transition: VerificationTransition) -> [PeerMessage] {
+        peer.outgoing(transition)
+    }
+
     /// The messages a transition's effects send to the peer, as the peer receives them.
     func outgoing(_ transition: VerificationTransition) -> [PeerMessage] {
         transition.effects.compactMap { effect in
