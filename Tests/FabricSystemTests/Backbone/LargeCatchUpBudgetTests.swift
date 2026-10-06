@@ -13,7 +13,8 @@ import Testing
 struct LargeCatchUpBudgetTests {
     /// BB-A22 (moved here from W6.1: it needs the agent role, the watchdog, the ledger and the poster). While no host
     /// runs, 1,500 rooms get 20 messages each, nio sends 3,000 messages each in a new Megolm session (3,000 room keys
-    /// waiting as to-device messages), a second device of the user joins a room whose join the proxy inflates to 40,000
+    /// waiting as to-device messages), a second device of the user joins a room (with 25 messages of history, so the
+    /// join's timeline is limited and its state comes in a section of its own) whose join the proxy inflates to 40,000
     /// synthetic members (a weaker oracle for the server, exact for Fabric's bounds), and the user mutes one of the
     /// rooms (a push-rule change in the same batch). The first agent is killed after segment 2 and the second after its
     /// first state part, and the stored position is the one from before the catch-up after each kill; the third applies
@@ -41,6 +42,7 @@ struct LargeCatchUpBudgetTests {
             let opening = try await bob.sendText("opening", to: encrypted)
             try await scenario.waitForDecrypted(opening, in: encrypted, account: account, through: first)
             let joinRoom = try await scenario.createRoom(named: "inflated join", by: creator, inviting: user)
+            try await CatchUpRooms.send(25, to: [joinRoom], scenario: scenario, creator: creator)
             try await first.quit()
             try await CatchUpRooms.send(20, to: rooms, scenario: scenario, creator: creator)
             var keyed: [EventId] = []
