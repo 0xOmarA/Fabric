@@ -86,16 +86,37 @@ struct PresentationStore: Sendable {
     /// Places `messages` at the live ends of their rooms in one live sync commit (one segment of a catch-up).
     @discardableResult
     func sync(_ messages: [TestMessage]) async throws -> CommitRecord {
-        let rooms = Dictionary(grouping: messages, by: \.room)
-        let batches = try rooms.map { room, messages in
-            try ServerOrderedBatch(room: room, events: try messages.map { try $0.batchEvent() }, arrival: .liveSync, edges: .sync(Self.edges))
+        try await merge(messages, edges: Self.edges)
+    }
+
+    /// Places `messages` as a limited sync timeline of one room whose `prev_batch` is `prevBatch`, so the merge
+    /// records a gap before them.
+    @discardableResult
+    func syncLimited(_ messages: [TestMessage], prevBatch: String) async throws -> CommitRecord {
+        let edges = SyncTimelineEdges(
+            limited: .limited, prevBatch: try PaginationToken(prevBatch), requestedLimit: try TimelineLimit(messages.count), since: nil, epoch: 1)
+        return try await merge(messages, edges: edges)
+    }
+
+    /// Merges `messages` at their rooms' live ends in one sync commit with `edges`.
+    private func merge(_ messages: [TestMessage], edges: SyncTimelineEdges) async throws -> CommitRecord {
+        var order: [RoomId] = []
+        var byRoom: [RoomId: [TestMessage]] = [:]
+        for message in messages {
+            if byRoom[message.room] == nil {
+                order.append(message.room)
+            }
+            byRoom[message.room, default: []].append(message)
+        }
+        let batches = try order.map { room in
+            try ServerOrderedBatch(room: room, events: try (byRoom[room] ?? []).map { try $0.batchEvent() }, arrival: .liveSync, edges: .sync(edges))
         }
         let origin = CommitOrigin.syncBatch(
             TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
         return try await writer.write(origin, context: Self.context) { txn throws(StoreFailure) in
             for batch in batches {
                 try txn.isolated(.room(batch.room)) { txn throws(StoreFailure) in
-                    let evidence = ContinuityEvidence.ofSync(Self.edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: batch.room, in: txn))
+                    let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: batch.room, in: txn))
                     switch try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn) {
                     case .applied: return
                     case .siteGone(let gap): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gap) gone"))
@@ -135,23 +156,36 @@ struct TestMessage: Sendable {
     let id: String
     /// Its sender.
     let sender: UserId
-    /// Its body.
-    let body: String
+    /// Its content object as JSON text.
+    let content: String
     /// Its server timestamp in milliseconds.
     let timestamp: Int64
 
     /// A text message.
     init(_ id: String, in room: RoomId, from sender: UserId = PresentationStore.alice, body: String, at timestamp: Int64 = 1_700_000_100_000) {
+        self.init(id, in: room, from: sender, content: #"{"msgtype":"m.text","body":"\#(body)"}"#, at: timestamp)
+    }
+
+    /// A message with `content`.
+    init(_ id: String, in room: RoomId, from sender: UserId, content: String, at timestamp: Int64) {
         self.room = room
         self.id = id
         self.sender = sender
-        self.body = body
+        self.content = content
         self.timestamp = timestamp
+    }
+
+    /// An edit (`m.replace`) of `target` to `body`.
+    static func edit(_ id: String, of target: String, in room: RoomId, body: String, at timestamp: Int64) -> TestMessage {
+        TestMessage(
+            id, in: room, from: PresentationStore.alice,
+            content: #"{"msgtype":"m.text","body":"* \#(body)","m.new_content":{"msgtype":"m.text","body":"\#(body)"},"m.relates_to":{"rel_type":"m.replace","event_id":"\#(target)"}}"#,
+            at: timestamp)
     }
 
     /// The batch form DC merges.
     func batchEvent() throws -> BatchEvent {
-        let json = #"{"event_id":"\#(id)","type":"m.room.message","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":{"msgtype":"m.text","body":"\#(body)"}}"#
+        let json = #"{"event_id":"\#(id)","type":"m.room.message","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)}"#
         guard case .valid(let event, let raw) = try PresentationStore.event(json, in: room) else {
             throw PresentationStoreError.undecodable(id)
         }

@@ -48,22 +48,24 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// What was applied last.
     private var applied = AppliedMark.nothing
     /// The output the view shows, which builders diff against.
-    private var shown = Prior<Definition.Output>.nothingShown
+    private var shown: Prior<Definition.Output>
     /// Whether a frame has been asked for and not run yet.
     private var frameRequest = FrameRequest.idle
     /// Counts for tests and diagnostics.
     package private(set) var statistics = LiveQueryStatistics()
 
     /// A query over `feed` that reads through `reader` and asks `scheduler` for frames. It subscribes at once, so
-    /// no commit between construction and `start` is missed, and reads nothing until `start`.
+    /// no commit between construction and `start` is missed, and reads nothing until `start`. `shown` is what the view
+    /// already shows (a warm room's last window), which the first build diffs against.
     package init(
         definition: Definition, parameters: Definition.Parameters, reader: any SnapshotReading, feed: ChangeFeed,
-        scheduler: any FrameScheduling
+        scheduler: any FrameScheduling, shown: Prior<Definition.Output> = .nothingShown
     ) {
         self.definition = definition
         self.parameters = parameters
         self.reader = reader
         self.scheduler = scheduler
+        self.shown = shown
         subscription = feed.subscribe(definition.interest)
     }
 

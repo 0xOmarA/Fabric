@@ -55,7 +55,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             case .nothingShown: .inserting(count: items.count)
             case .shown(let shown): ListDiffer.diff(from: shown.items, to: items)
             }
-        let more: RoomListMore =
+        let more: PageMore =
             switch page.continuation {
             case .more: .available
             case .end: .complete
@@ -150,13 +150,13 @@ nonisolated package struct RoomListOutput: Sendable {
     /// The change from the items shown before.
     package let diff: ListDiff
     /// Whether more rows exist beyond the limit.
-    package let more: RoomListMore
+    package let more: PageMore
 }
 
-/// Whether the room list holds every room of its filter.
-nonisolated package enum RoomListMore: Sendable, Equatable {
+/// Whether a paged list (rooms, members) holds every row of its query.
+nonisolated package enum PageMore: Sendable, Equatable {
     /// More rows follow; the view asks for them when it scrolls near the end.
     case available
-    /// Every row of the filter is loaded.
+    /// Every row is loaded.
     case complete
 }

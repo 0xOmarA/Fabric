@@ -1,0 +1,300 @@
+internal import FabricCore
+internal import FabricStore
+internal import FabricSync
+
+/// The timeline window reads (DC 7.8 "one query per window") run inside presentation's own snapshot.
+///
+/// DC's `TimelineWindows` reads a window in a reader hop of its own; a timeline update must read the window and
+/// the edits, decryptions, reactions, thread summaries and sender names beside it in one hop (PERF-07), so
+/// presentation runs the same statements in its snapshot. Main-sequence rows decode through DC's `TimelineRow`, so
+/// the column layout, codes and corruption rules are DC's own; every statement is plan-checked by
+/// `StatementPlanTests` (lint L11).
+nonisolated enum LatestWindowRowsQuery: StoreQuery {
+    /// The newest rows of a sequence, newest first.
+    case rows
+
+    /// Sequence, limit.
+    typealias Bindings = Parameters<SequenceID, Int64>
+    /// One row.
+    typealias Row = TimelineRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
+               er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
+        FROM timeline_item AS ti
+        LEFT JOIN event AS e ON e.event_nid = ti.event_nid
+        LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
+        LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
+        LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
+        WHERE ti.sequence_id = ?1 ORDER BY ti.order_key DESC LIMIT ?2
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs at every timeline update.
+    var heat: StatementHeat { .hot }
+}
+
+/// The rows of a main sequence next to a key.
+nonisolated enum WindowRowsQuery: StoreQuery {
+    /// The rows before a key, newest first.
+    case before
+    /// The rows after a key, oldest first.
+    case after
+    /// The rows from a key on (the key's own row first), oldest first.
+    case from
+
+    /// Sequence, key, limit.
+    typealias Bindings = Parameters<SequenceID, OrderKey, Int64>
+    /// One row.
+    typealias Row = TimelineRow
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .before:
+            """
+            SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
+                   er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
+            FROM timeline_item AS ti
+            LEFT JOIN event AS e ON e.event_nid = ti.event_nid
+            LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
+            LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
+            LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
+            WHERE ti.sequence_id = ?1 AND ti.order_key < ?2 ORDER BY ti.order_key DESC LIMIT ?3
+            """
+        case .after:
+            """
+            SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
+                   er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
+            FROM timeline_item AS ti
+            LEFT JOIN event AS e ON e.event_nid = ti.event_nid
+            LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
+            LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
+            LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
+            WHERE ti.sequence_id = ?1 AND ti.order_key > ?2 ORDER BY ti.order_key LIMIT ?3
+            """
+        case .from:
+            """
+            SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
+                   er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.cause, g.fill
+            FROM timeline_item AS ti
+            LEFT JOIN event AS e ON e.event_nid = ti.event_nid
+            LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
+            LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
+            LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
+            WHERE ti.sequence_id = ?1 AND ti.order_key >= ?2 ORDER BY ti.order_key LIMIT ?3
+            """
+        }
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs at every timeline update.
+    var heat: StatementHeat { .hot }
+}
+
+/// A room's main sequence and live end, and where an event sits.
+nonisolated enum TimelinePositionQuery: StoreQuery {
+    /// The main sequence of a room (`?1` is the room integer) with its newest key.
+    case mainOfRoom
+    /// The sequence and key of an event (`?1` is the event integer), when it is placed in the room's main sequence.
+    case ofEvent
+
+    /// A room or event integer.
+    typealias Bindings = Int64
+    /// The sequence and key.
+    typealias Row = SequencePosition
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .mainOfRoom:
+            """
+            SELECT ts.sequence_id, (SELECT ti.order_key FROM timeline_item AS ti WHERE ti.sequence_id = ts.sequence_id
+                                    ORDER BY ti.order_key DESC LIMIT 1), m.live_state
+            FROM timeline_sequence AS ts JOIN room_meta AS m ON m.room_nid = ts.room_nid
+            WHERE ts.room_nid = ?1 AND ts.role = 1
+            """
+        case .ofEvent:
+            """
+            SELECT ti.sequence_id, ti.order_key, m.live_state
+            FROM timeline_item AS ti
+            JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
+            JOIN room_meta AS m ON m.room_nid = ts.room_nid
+            WHERE ti.event_nid = ?1 AND ts.role = 1
+            """
+        }
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs at every timeline update.
+    var heat: StatementHeat { .hot }
+}
+
+/// The rows of one thread's order (DC 8.5 `thread_item`), with the same event columns as a main window.
+nonisolated enum ThreadRowsQuery: StoreQuery {
+    /// The newest rows of a thread, newest first.
+    case latest
+
+    /// Root integer, limit.
+    typealias Bindings = Parameters<Int64, Int64>
+    /// One row.
+    typealias Row = ThreadRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT t.order_key, t.kind, t.event_nid, t.gap_id,
+               er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.fill
+        FROM thread_item AS t
+        LEFT JOIN event AS e ON e.event_nid = t.event_nid
+        LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
+        LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
+        LEFT JOIN thread_gap AS g ON g.gap_id = t.gap_id
+        WHERE t.root_nid = ?1 ORDER BY t.order_key DESC LIMIT ?2
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs at every thread view update.
+    var heat: StatementHeat { .hot }
+}
+
+/// The stored envelope of one event by its integer: the bytes of an edit or a thread root.
+nonisolated enum EventEnvelopeQuery: StoreQuery {
+    /// One event.
+    case byNid
+
+    /// The event integer.
+    typealias Bindings = Int64
+    /// The envelope.
+    typealias Row = StoredEnvelope
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT e.type, e.decode, e.redaction, e.raw FROM event AS e WHERE e.event_nid = ?1"
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per edited row of a timeline update.
+    var heat: StatementHeat { .hot }
+}
+
+/// A sequence, its newest key and the room's live state.
+nonisolated struct SequencePosition: SQLRowDecodable, Sendable {
+    /// The sequence.
+    let sequence: SequenceID
+    /// The key: the event's, or the sequence's newest (absent for an empty sequence).
+    let order: OrderKey?
+    /// Whether the room's live end follows the stream.
+    let live: LiveState
+
+    /// Decodes `sequence_id, order_key, live_state`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        sequence = try row.sequenceID(0)
+        order = try row.optionalBlob(1).map { _ throws(StoreFailure) in try row.orderKey(1) }
+        live = try row.code(LiveState.self, 2)
+    }
+}
+
+/// One row of a thread's order.
+nonisolated struct ThreadRow: SQLRowDecodable, Sendable {
+    /// The row's key in the thread.
+    let order: OrderKey
+    /// What the row holds.
+    let content: ThreadRowContent
+
+    /// Decodes the thread window columns; an event row whose event or sender is missing is `corruptRow`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        order = try row.orderKey(0)
+        switch try row.optionalInt64(2) {
+        case .some:
+            let nid = try row.eventNid(2)
+            let texts = ThreadRowTexts(id: try row.text(4), sender: try row.text(5), type: try row.text(6))
+            guard let id = try? EventId(texts.id) else {
+                throw row.failure(4, .outOfRange)
+            }
+            guard let sender = try? UserId(texts.sender) else {
+                throw row.failure(5, .outOfRange)
+            }
+            guard let type = try? EventType(texts.type) else {
+                throw row.failure(6, .outOfRange)
+            }
+            content = .event(
+                ThreadEventColumns(
+                    id: id, nid: nid, sender: sender, type: type, originTimestamp: ServerInstant(milliseconds: try row.int64(7)),
+                    decode: try row.code(DecodeOutcome.self, 8), redaction: try row.code(RedactionState.self, 9), raw: try row.blob(10)))
+        case .none:
+            content = .gap(try row.gapID(3), try row.code(GapFill.self, 11))
+        }
+    }
+}
+
+/// What a thread row holds.
+nonisolated enum ThreadRowContent: Sendable {
+    /// An event.
+    case event(ThreadEventColumns)
+    /// A thread gap and its fill state.
+    case gap(GapID, GapFill)
+}
+
+/// The event columns of a thread row.
+nonisolated struct ThreadEventColumns: Sendable {
+    /// The event ID.
+    let id: EventId
+    /// Its integer.
+    let nid: EventNid
+    /// The sender.
+    let sender: UserId
+    /// The outer type.
+    let type: EventType
+    /// `origin_server_ts`, display only.
+    let originTimestamp: ServerInstant
+    /// How far the envelope decoded.
+    let decode: DecodeOutcome
+    /// Whether `raw` is the redacted form.
+    let redaction: RedactionState
+    /// The stored bytes.
+    let raw: [UInt8]
+}
+
+/// The identifier texts of a thread row before they are validated.
+nonisolated private struct ThreadRowTexts {
+    /// The event ID text.
+    let id: String
+    /// The sender text.
+    let sender: String
+    /// The type text.
+    let type: String
+}
+
+/// One stored envelope.
+nonisolated struct StoredEnvelope: SQLRowDecodable, Sendable {
+    /// The outer type.
+    let type: EventType
+    /// How far it decoded.
+    let decode: DecodeOutcome
+    /// Whether it is redacted.
+    let redaction: RedactionState
+    /// The bytes.
+    let raw: [UInt8]
+
+    /// Decodes `type, decode, redaction, raw`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        let text = try row.text(0)
+        guard let type = try? EventType(text) else {
+            throw row.failure(0, .outOfRange)
+        }
+        self.type = type
+        decode = try row.code(DecodeOutcome.self, 1)
+        redaction = try row.code(RedactionState.self, 2)
+        raw = try row.blob(3)
+    }
+}

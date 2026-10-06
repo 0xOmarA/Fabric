@@ -1,0 +1,121 @@
+import FabricCore
+import FabricPresentation
+import FabricRichText
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// The timeline window over a real account store (ES 1.8.5; DC 7.8): rows built from DC's window, relations and
+/// gaps; a bounded window that grows and moves; history demands one at a time.
+@MainActor
+@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+struct TimelineModelWindowTests {
+    /// The room.
+    static let room = try! RoomId("!timeline:example.org")
+    /// Midnight UTC of 15 November 2023, in milliseconds.
+    static let dayTwo: Int64 = 1_700_006_400_000
+
+    /// Two messages on two days and an edit of the first: under the history-visibility boundary the window shows a
+    /// day separator before each day's first message, the first message with the edit's content marked edited, and
+    /// no row for the edit itself.
+    @Test func windowShowsEditedContentUnderDaySeparatorsAndHidesTheEdit() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Timeline", members: [PresentationStore.alice])
+        try await store.sync([
+            TestMessage("$first", in: Self.room, body: "tpyo", at: Self.dayTwo - 3_600_000),
+            TestMessage("$second", in: Self.room, body: "next day", at: Self.dayTwo + 3_600_000),
+            .edit("$fix", of: "$first", in: Self.room, body: "typo", at: Self.dayTwo + 7_200_000),
+        ])
+        let frames = TestFrames()
+
+        // Act
+        let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+        await frames.run { model.statistics.applications == 1 }
+        let rows = model.rows.filter { if case .gap = $0.content { false } else { true } }
+        let ids = rows.map(\.id)
+        let first = rows.compactMap { row -> MessageItem? in if case .message(let message) = row.content { message } else { nil } }.first
+
+        // Assert
+        #expect(rows.first?.content == .boundary(.visibilityLimit))
+        #expect(
+            Array(ids.dropFirst()) == [
+                .daySeparator(try DayStamp(year: 2023, month: 11, day: 14), before: .event(try EventId("$first"))),
+                .item(.event(try EventId("$first"))),
+                .daySeparator(try DayStamp(year: 2023, month: 11, day: 15), before: .event(try EventId("$second"))),
+                .item(.event(try EventId("$second"))),
+            ])
+        #expect(first?.header.edit == .edited)
+        #expect(first?.document == RichContent.document(plainBody: "typo"))
+        #expect(!ids.contains(.item(.event(try EventId("$fix")))))
+        await store.release()
+    }
+
+    /// Scrolling up through 650 stored messages first grows the live-end window by pages of 100 up to 400 rows, then
+    /// moves it toward older rows, so the window never holds more than 400 rows.
+    @Test func scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Long", members: [PresentationStore.alice])
+        for batch in 0..<13 {
+            try await store.sync(
+                (0..<50).map { index in
+                    let number = batch * 50 + index
+                    return TestMessage("$m\(number)", in: Self.room, body: "message \(number)", at: Self.dayTwo + Int64(number))
+                })
+        }
+        let frames = TestFrames()
+        let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+        await frames.run { model.statistics.applications == 1 }
+        var sizes: [Int] = []
+
+        // Act
+        for step in 1...4 {
+            model.loadOlder()
+            await frames.run { model.statistics.applications == step + 1 }
+            sizes.append(model.windowRows.value)
+        }
+        let messages = model.rows.compactMap { row -> EventId? in if case .item(.event(let event)) = row.id { event } else { nil } }
+
+        // Assert
+        #expect(sizes == [200, 300, 400, 400])
+        #expect(messages.count == 400)
+        #expect(messages.first == (try EventId("$m150")))
+        #expect(messages.last == (try EventId("$m549")))
+        #expect(model.anchor != .liveEnd)
+        await store.release()
+    }
+
+    /// A gap at the top of the window asks DC for history once: a second scroll while the request is in flight asks
+    /// nothing more, and the server's "unavailable" answer is shown on the gap.
+    @Test func gapAtTheTopAsksForHistoryOnceWhileInFlight() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Gappy", members: [PresentationStore.alice])
+        try await store.syncLimited((0..<5).map { TestMessage("$g\($0)", in: Self.room, body: "after the gap \($0)", at: Self.dayTwo + Int64($0)) }, prevBatch: "t1")
+        let frames = TestFrames()
+        let pagination = RecordingPagination()
+        let model = TimelineModel(context: store.timelineContext(frames: frames, pagination: pagination), room: Self.room, thread: .main)
+        await frames.run { model.statistics.applications == 1 }
+        guard case .gap(let gap) = model.rows.first?.content else {
+            Issue.record("the window does not start with a gap: \(model.rows.map(\.id))")
+            return
+        }
+
+        // Act
+        model.loadOlder()
+        model.loadOlder()
+        let inFlight = model.backward
+        await pagination.untilWaiting()
+        pagination.releaseAll(with: .unavailable(gap.gap))
+        await untilChanged({ model.backward }, from: inFlight)
+
+        // Assert
+        #expect(inFlight == .loading(gap.gap))
+        #expect(pagination.demands == [.visibleGap(gap.gap, targetVisibleItems: try VisibleItemTarget(30))])
+        #expect(model.backward == .unavailable(gap.gap))
+        await store.release()
+    }
+}
