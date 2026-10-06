@@ -3042,6 +3042,13 @@ rebuilds from the event store with no network while queries report the
 `indexing` count in coverage (C95, S11). The full `integrity-check` runs only
 inside that rebuild path, before `'delete-all'`, as a diagnostic in the app.
 
+Damage is reported per target. Damage in the message index requests the
+rebuild above. Damage in the directory tables (`room_directory_tri`/`_word`,
+`people_tri`/`_word`) requests a directories rebuild instead: `'rebuild'` then
+`DELETE` on each table (`'delete-all'` is refused on these content tables),
+after which the `searchIndex` job recomputes their rows from room state in
+chunks. The `searchIndex` job yields while a rebuild request waits.
+
 ### 14.9 Server search
 
 For unencrypted rooms whose coverage is `gapsRemain`, "search older messages
