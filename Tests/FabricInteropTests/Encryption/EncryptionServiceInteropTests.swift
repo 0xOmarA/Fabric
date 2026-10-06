@@ -147,4 +147,59 @@ struct EncryptionServiceInteropTests {
             }
         }
     }
+
+    /// Carol's list has not arrived when the bounded wait ends: she becomes a deferred recipient entitled from
+    /// index 0 and gets one `m.no_olm` notice to all her devices. Two messages later her list arrives with a
+    /// device; the next preparation shares the session with that device from index 0, not from the session's
+    /// current index, and vodozemac reads the shared key as starting at index 0 (EI 1.17).
+    @Test(.timeLimit(.minutes(2)))
+    func deferredRecipientIsSharedFromItsIndexWhenItsListArrives() async throws {
+        try await Vodozemac.with { oracle in
+            // Arrange
+            let room = try RoomId("!deferred:fabric.test")
+            let carol = try UserId("@carol:fabric.test")
+            let laptop = try DeviceId("CAROLLAPTOP")
+            let unit = try await EncryptionUnit.create(room: room)
+            unit.facts.update(room) { $0.recipients = .known(ShareRecipients(joined: [unit.user, carol], invited: [])) }
+            let first = try await unit.prepare(room, send: IntentID.random())
+            guard case .ready(let session, _, _) = first else {
+                Issue.record("the first preparation was not ready: \(first)")
+                return
+            }
+            for text in ["one", "two"] {
+                _ = try await unit.encrypt(try .text(text), in: room, with: session)
+            }
+            try await unit.addDeviceWithSession(laptop, of: carol)
+            try await unit.markListsFresh([carol])
+
+            // Act
+            let second = try await unit.prepare(room, send: IntentID.random())
+            let payloads = try await unit.toDevicePayloads()
+
+            // Assert
+            guard case .ready(let sameSession, _, let outcome) = second else {
+                Issue.record("the second preparation was not ready: \(second)")
+                return
+            }
+            #expect(sameSession == session)
+            #expect(Self.deferred(first, carol))
+            #expect(outcome == .allDevices)
+            #expect(try await unit.shareStates(of: session) == ["CAROLLAPTOP": 2])
+            let notices = payloads.compactMap(\.message.plaintextTargets)
+            #expect(notices == [[PlaintextTarget(user: carol, target: "*", code: "m.no_olm")]])
+            let keys = payloads.compactMap(\.message.roomKey)
+            #expect(keys.count == 1)
+            let inbound = try await oracle.send("inbound_group_new", ["session_key": .string(keys.first ?? "")])
+            #expect(try inbound.decode(Bool.self, at: "accepted"))
+            #expect(try inbound.decode(Int.self, at: "first_known_index") == 0)
+        }
+    }
+
+    /// Whether `preparation` is ready with exactly carol deferred.
+    private static func deferred(_ preparation: SharePreparation, _ carol: UserId) -> Bool {
+        guard case .ready(_, _, .withheldFrom(let devices)) = preparation else {
+            return false
+        }
+        return devices == [WithheldDevice(user: carol, target: .allDevices, code: .noOlm)]
+    }
 }

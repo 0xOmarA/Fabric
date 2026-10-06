@@ -41,9 +41,8 @@ extension EncryptionService {
             }
             Log.crypto.notice("device lists of \(lists.pending.count, privacy: .public) recipients still pending after the bound")
         }
-        let unsettled = Set(lists.pending.map(\.nid))
         let plan = try SharePlanner(own: context.device).plan(
-            inputs.users, purpose: purpose, policy: inputs.policy, unsettled: unsettled, in: txn)
+            inputs.users, purpose: purpose, policy: inputs.policy, unsettled: lists.unsettled, in: txn)
         let ensured = try OutboundLifecycle(own: inputs.own).ensure(
             room: room, settings: inputs.settings, history: inputs.history, recipients: SessionRecipientsCheck(plan: plan, purpose: purpose),
             now: inputs.now, in: &txn)
@@ -51,18 +50,20 @@ extension EncryptionService {
         let share = try sharing.shareContext(of: ensured.session, room: room)
         let newDeferred = try ShareReconciler.reconcile(
             share, plan: plan, rows: try KeyShareStore.rows(of: share.session, in: txn),
-            deferred: try KeyShareStore.deferred(of: share.session, in: txn), in: &txn)
+            deferred: try DeferredRecipientStore.recipients(of: share.session, in: txn), in: &txn)
         try sharing.noticeDeferred(newDeferred, context: share, ownCurve: inputs.own.curve25519, in: &txn)
-        var completionAfter = newDeferred.isEmpty ? [] : [try sharing.queryLoop(in: &txn)]
+        if !newDeferred.isEmpty {
+            try sharing.scheduleCompletion(
+                room: room, session: share.session, purpose: purpose, after: [try sharing.queryLoop(in: &txn)], in: &txn)
+        }
         switch try claimPhase(send: send, share: share, plan: plan, sharing: sharing, in: &txn) {
         case .wait(let devices, let remaining):
             return .waiting(.olmSessionsClaiming(devices), recheck: .onStoreChangeOrAfter(remaining))
         case .proceed(let liveClaims):
-            completionAfter += liveClaims
+            try sharing.scheduleCompletion(room: room, session: share.session, purpose: purpose, after: liveClaims, in: &txn)
         }
         try ShareDistribution(creator: creator).distribute(
             ensured.session, room: room, plan: plan, ownCurve: inputs.own.curve25519, in: &txn)
-        try sharing.scheduleCompletion(room: room, session: share.session, purpose: purpose, after: completionAfter, in: &txn)
         return .ready(
             session: OutboundSessionRef(sessionId: share.session), dependencies: try sharing.dependencies(of: share.session, in: txn),
             outcome: try sharing.outcome(of: share.session, in: txn))
@@ -79,7 +80,11 @@ extension EncryptionService {
         let claims: [IntentID]
         switch context.waits.claims(of: send) {
         case .issued(let issued):
-            claims = issued
+            let unclaimed = needs.missing.filter { !context.waits.recentlyClaimed($0.address) }
+            claims = issued + (try sharing.claim(unclaimed, in: &txn))
+            if !unclaimed.isEmpty {
+                context.waits.noteClaims(claims, for: send)
+            }
         case .notIssued:
             guard !(needs.missing.isEmpty && needs.retrying.isEmpty) else {
                 return .proceed(liveClaims: [])

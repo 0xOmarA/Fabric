@@ -44,6 +44,7 @@ struct OutboundLifecycle {
             try OutboundMegolmStore.markRetiring(room: roomNid, in: &txn)
             try OutboundMegolmStore.discard(room: roomNid, in: &txn)
             try KeyShareStore.deleteSession(id, room: room, in: &txn)
+            try DeferredRecipientStore.deleteSession(id, room: room, in: &txn)
         }
         return EnsuredSession(session: try create(room: room, nid: roomNid, settings: settings, history: history, now: now, in: &txn), origin: .created)
     }

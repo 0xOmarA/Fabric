@@ -44,6 +44,7 @@ struct EncryptionUnit: Sendable {
             core: core, facts: facts, clock: clock, service: EncryptionService(context: context, creator: creator),
             ingest: CryptoIngest(device: core.own, creator: creator, sources: .detached))
         try await unit.markListsFresh([core.own.user] + members)
+        try await unit.core.write { txn throws(StoreFailure) in try txn.execute(UnitIntentWipe.all, NoBindings(), effect: .bookkeeping) }
         return unit
     }
 
@@ -154,8 +155,21 @@ struct EncryptionUnit: Sendable {
         try await core.write { txn throws(StoreFailure) in try OutboundMegolmStore.markAllRetiring(in: &txn) }
     }
 
+    /// The payloads of every queued `e2ee.sendToDevice` intent, oldest first.
+    func toDevicePayloads() async throws -> [SendToDevicePayload] {
+        try await core.read { txn throws(StoreFailure) in
+            var payloads: [SendToDevicePayload] = []
+            for row in try txn.query(UnitToDeviceIntents.all, NoBindings()) {
+                if case .found(let payload) = try IntentRecords.payload(of: row.id, as: SendToDeviceKind.self, in: txn) {
+                    payloads.append(payload)
+                }
+            }
+            return payloads
+        }
+    }
+
     /// Marks the lists of `users` tracked and fresh, as an applied query leaves them.
-    private func markListsFresh(_ users: [UserId]) async throws {
+    func markListsFresh(_ users: [UserId]) async throws {
         try await core.write { txn throws(StoreFailure) in
             for user in users {
                 let nid = try txn.intern(user)
@@ -166,7 +180,6 @@ struct EncryptionUnit: Sendable {
                 _ = try TrackedUserStore.recordQueried(
                     PendingQuery(nid: nid, user: user, generation: record.generation), validation: .at(.start), in: &txn)
             }
-            try txn.execute(UnitIntentWipe.all, NoBindings(), effect: .bookkeeping)
         }
     }
 }
@@ -331,6 +344,38 @@ private enum UnitIdentityInsert: StoreStatement {
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
+}
+
+/// One intent ID.
+struct UnitIntentID: Sendable, SQLRowDecodable {
+    /// The ID.
+    let id: IntentID
+
+    /// Decodes `intent_id`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        do {
+            id = try IntentID(bytes: try row.blob(0))
+        } catch {
+            throw row.failure(0, .outOfRange)
+        }
+    }
+}
+
+/// Reads the queued to-device intents.
+private enum UnitToDeviceIntents: StoreQuery {
+    /// Every one, oldest first.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One ID.
+    typealias Row = UnitIntentID
+
+    /// The SQL.
+    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY rowid" }
+
+    /// `work`.
+    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// Removes every intent the setup queued.

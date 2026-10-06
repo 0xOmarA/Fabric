@@ -58,34 +58,11 @@ package enum KeyShareStore {
             ShareDelete.one, Parameters(session.rawValue, user, device.rawValue), effect: .changes([.outgoing: [.room(room)]]))
     }
 
-    /// Removes every share and deferred recipient of a discarded session.
+    /// Removes every share of a discarded session.
     package static func deleteSession(_ session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(SessionRowsDelete.shares, session.rawValue, effect: .changes([.outgoing: [.room(room)]]))
-        try txn.execute(SessionRowsDelete.deferred, session.rawValue, effect: .changes([.outgoing: [.room(room)]]))
+        try txn.execute(SessionSharesDelete.all, session.rawValue, effect: .changes([.outgoing: [.room(room)]]))
     }
 
-    /// The users of `session` whose device list had not arrived when the bounded wait expired (EI 1.17).
-    package static func deferred(of session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure)
-        -> [DeferredRecipient]
-    {
-        try txn.query(DeferredQuery.ofSession, session.rawValue)
-    }
-
-    /// Records a deferred recipient of `session`, entitled to the key from `fromIndex`.
-    package static func insertDeferred(
-        _ recipient: DeferredRecipient, session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction
-    ) throws(StoreFailure) {
-        try txn.execute(
-            DeferredInsert.insert, Parameters(session.rawValue, recipient.user, Int64(recipient.fromIndex)),
-            effect: .changes([.outgoing: [.room(room)]]))
-    }
-
-    /// Removes a deferred recipient once its devices have shares, or once it is no longer a recipient.
-    package static func deleteDeferred(
-        user: UserNid, session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction
-    ) throws(StoreFailure) {
-        try txn.execute(DeferredDelete.one, Parameters(session.rawValue, user), effect: .changes([.outgoing: [.room(room)]]))
-    }
 }
 
 /// One share of an outbound session.
@@ -164,26 +141,6 @@ package enum NoticeBatch: Sendable, Equatable {
     }
 }
 
-/// A user of a session with no device list when the bounded wait expired.
-package struct DeferredRecipient: Sendable, Equatable, SQLRowDecodable {
-    /// The user.
-    package let user: UserNid
-    /// The first message index the user is entitled to.
-    package let fromIndex: UInt32
-
-    /// A deferred recipient from its parts.
-    package init(user: UserNid, fromIndex: UInt32) {
-        self.user = user
-        self.fromIndex = fromIndex
-    }
-
-    /// Decodes `user_nid, from_index`.
-    package init(row: borrowing RowCursor) throws(StoreFailure) {
-        user = try row.userNid(0)
-        fromIndex = try ShareIndex.decode(row, 1)
-    }
-}
-
 /// `key_share.state` (EI 1.5).
 package enum ShareState: Int64, PersistedCode, CaseIterable, Sendable {
     /// In no request yet.
@@ -209,7 +166,7 @@ private struct ShareColumns {
 }
 
 /// Message indices stored as integers.
-private enum ShareIndex {
+enum ShareIndex {
     /// The index in column `index`; a value outside `UInt32` is `corruptRow`.
     static func decode(_ row: borrowing RowCursor, _ index: Int32) throws(StoreFailure) -> UInt32 {
         guard let value = UInt32(exactly: try row.int64(index)) else {
@@ -321,73 +278,16 @@ private enum ShareDelete: StoreStatement {
     var module: SchemaModuleID { .e2ee }
 }
 
-/// Removes every share or deferred recipient of a session.
-private enum SessionRowsDelete: StoreStatement {
-    /// The shares.
-    case shares
-    /// The deferred recipients.
-    case deferred
+/// Removes every share of a session.
+private enum SessionSharesDelete: StoreStatement {
+    /// Every share.
+    case all
 
     /// The session ID.
     typealias Bindings = String
 
     /// The SQL.
-    var sql: StaticString {
-        switch self {
-        case .shares: "DELETE FROM key_share WHERE session_id = ?"
-        case .deferred: "DELETE FROM deferred_recipient WHERE session_id = ?"
-        }
-    }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
-}
-
-/// Reads one session's deferred recipients.
-private enum DeferredQuery: StoreQuery {
-    /// By session.
-    case ofSession
-
-    /// The session ID.
-    typealias Bindings = String
-    /// One deferred recipient.
-    typealias Row = DeferredRecipient
-
-    /// The SQL.
-    var sql: StaticString { "SELECT user_nid, from_index FROM deferred_recipient WHERE session_id = ? ORDER BY user_nid" }
-
-    /// Runs per encrypted send.
-    var heat: StatementHeat { .hot }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
-}
-
-/// Inserts a deferred recipient.
-private enum DeferredInsert: StoreStatement {
-    /// The insert.
-    case insert
-
-    /// Session, user and first index.
-    typealias Bindings = Parameters<String, UserNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO deferred_recipient (session_id, user_nid, from_index) VALUES (?, ?, ?)" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
-}
-
-/// Removes one deferred recipient.
-private enum DeferredDelete: StoreStatement {
-    /// One user of a session.
-    case one
-
-    /// Session and user.
-    typealias Bindings = Parameters<String, UserNid>
-
-    /// The SQL.
-    var sql: StaticString { "DELETE FROM deferred_recipient WHERE session_id = ? AND user_nid = ?" }
+    var sql: StaticString { "DELETE FROM key_share WHERE session_id = ?" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

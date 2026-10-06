@@ -203,3 +203,51 @@ extension CommitSeq {
         return zero
     }
 }
+
+/// One plaintext to-device message as the tests compare it.
+struct PlaintextTarget: Sendable, Equatable {
+    /// The user.
+    let user: UserId
+    /// The device ID or `*`.
+    let target: String
+    /// The withheld code of the content.
+    let code: String
+}
+
+/// What a queued to-device message carries.
+extension ToDeviceMessage {
+    /// The targets and codes of a plaintext withheld notice.
+    var plaintextTargets: [PlaintextTarget]? {
+        guard case .plaintext(let type, let messages) = self, type.rawValue == "m.room_key.withheld" else {
+            return nil
+        }
+        return messages.map { message in
+            let code: String =
+                switch message.content {
+                case .object(let object):
+                    if case .string(let value) = object["code"] ?? .null { value } else { "" }
+                case .null, .bool, .number, .string, .array:
+                    ""
+                }
+            return PlaintextTarget(user: message.user, target: Self.target(of: message), code: code)
+        }
+    }
+
+    /// The `session_key` of an `m.room_key` message.
+    var roomKey: String? {
+        guard case .encrypted(let type, .object(let content), _) = self, type.rawValue == "m.room_key",
+            case .string(let key) = content["session_key"] ?? .null
+        else {
+            return nil
+        }
+        return key
+    }
+
+    /// The device part of a message's address.
+    private static func target(of message: PlaintextToDevice) -> String {
+        switch message.target {
+        case .device(let device): device.rawValue
+        case .allDevices: "*"
+        }
+    }
+}

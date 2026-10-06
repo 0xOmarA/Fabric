@@ -25,6 +25,7 @@ struct DeviceListReadiness {
         var untracked: [UserId] = []
         var stale: [UserId] = []
         var pending: [UserNamed] = []
+        var failing: [UserNamed] = []
         for user in users {
             switch try TrackedUserStore.user(user.nid, in: txn) {
             case .confirmedAbsent:
@@ -43,7 +44,7 @@ struct DeviceListReadiness {
                         pending.append(user)
                     }
                 case (.tracked, .failing):
-                    break
+                    failing.append(user)
                 }
             }
         }
@@ -56,7 +57,7 @@ struct DeviceListReadiness {
         if !pending.isEmpty {
             try tracker.requestQueries(in: &txn)
         }
-        return ListCheck(pending: pending)
+        return ListCheck(pending: pending, failing: failing)
     }
 
     /// Whether a fresh list validated at `validation` is older than the revalidation period at `now`; a list
@@ -73,4 +74,12 @@ struct DeviceListReadiness {
 struct ListCheck: Sendable, Equatable {
     /// Users whose lists are being queried.
     let pending: [UserNamed]
+    /// Users whose server could not answer the last queries.
+    let failing: [UserNamed]
+
+    /// Users without a current list, pending or failing: those with no known device become deferred recipients
+    /// once the send stops waiting.
+    var unsettled: Set<UserNid> {
+        Set(pending.map(\.nid)).union(failing.map(\.nid))
+    }
 }

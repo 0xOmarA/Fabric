@@ -179,7 +179,7 @@ struct ShareCompletion {
         }
         let lists = try DeviceListReadiness(tracker: DeviceTracker(creator: creator)).check(inputs.users, now: inputs.now, in: &txn)
         let plan = try SharePlanner(own: context.device).plan(
-            inputs.users, purpose: purpose, policy: inputs.policy, unsettled: Set(lists.pending.map(\.nid)), in: txn)
+            inputs.users, purpose: purpose, policy: inputs.policy, unsettled: lists.unsettled, in: txn)
         let rows = try KeyShareStore.rows(of: session, in: txn)
         if case .rotate(let trigger) = ShareReconciler.rotation(rows: rows, plan: plan, purpose: purpose) {
             Log.crypto.notice("share completion marks the room's session retiring: \(trigger.name, privacy: .public)")
@@ -189,7 +189,7 @@ struct ShareCompletion {
         let sharing = SessionSharing(context: context, creator: creator)
         let share = try sharing.shareContext(of: stored, room: room)
         let newDeferred = try ShareReconciler.reconcile(
-            share, plan: plan, rows: rows, deferred: try KeyShareStore.deferred(of: session, in: txn), in: &txn)
+            share, plan: plan, rows: rows, deferred: try DeferredRecipientStore.recipients(of: session, in: txn), in: &txn)
         try sharing.noticeDeferred(newDeferred, context: share, ownCurve: inputs.own.curve25519, in: &txn)
         let needs = try sharing.claimNeeds(try KeyShareStore.rows(of: session, in: txn), plan: plan, in: txn)
         _ = try sharing.claim(needs.missing + needs.retrying, in: &txn)

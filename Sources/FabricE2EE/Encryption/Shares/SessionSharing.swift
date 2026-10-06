@@ -124,7 +124,7 @@ struct SessionSharing {
             }
             withheld.append(WithheldDevice(user: user, target: .device(row.device), code: code))
         }
-        for recipient in try KeyShareStore.deferred(of: session, in: txn) {
+        for recipient in try DeferredRecipientStore.recipients(of: session, in: txn) {
             guard case .interned(let user) = try txn.identifier(of: recipient.user) else {
                 continue
             }
