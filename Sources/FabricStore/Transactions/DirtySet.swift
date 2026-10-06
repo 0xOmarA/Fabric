@@ -114,10 +114,10 @@ package enum ScopeFilter: Sendable, Hashable {
 /// Inputs changed inside one transaction; also the published change set.
 ///
 /// The marks are held twice: per kind, which is what consumers read (`marks`, `scopes(of:)`), and per room, so a
-/// room's projection run (`restricted(to:_:)` with `.room`) reads only that room's marks. Without the room index a
-/// segment of n rooms would walk every mark of the transaction once per room, quadratic in the segment (DC 4.1,
-/// Law 11: the work of a room's run is bounded by its own change). Every mutation keeps both in step, and neither
-/// ever holds an empty set or an empty partition, so equality compares the per-kind marks alone.
+/// room's projection run (`ProjectionBacklog`) reads only that room's marks. Without the room index a segment of n
+/// rooms would walk every mark of the transaction once per room, quadratic in the segment (DC 4.1, Law 11: the work
+/// of a room's run is bounded by its own change). Every mutation keeps both in step, and neither ever holds an empty
+/// set or an empty partition, so equality compares the per-kind marks alone.
 package struct DirtySet: Sendable {
     /// Marks per kind.
     package private(set) var marks: [InputKind: Set<DirtyScope>]
@@ -227,26 +227,6 @@ package struct DirtySet: Sendable {
         return .inserted
     }
 
-    /// Takes every mark of `other` out of both indexes, dropping kinds and partitions left empty; costs the marks of
-    /// `other`.
-    mutating func subtract(_ other: DirtySet) {
-        for (room, kinds) in other.partitions {
-            for (kind, scopes) in kinds {
-                partitions[room]?[kind]?.subtract(scopes)
-                if partitions[room]?[kind]?.isEmpty == true {
-                    partitions[room]?[kind] = nil
-                }
-                marks[kind]?.subtract(scopes)
-                if marks[kind]?.isEmpty == true {
-                    marks[kind] = nil
-                }
-            }
-            if partitions[room]?.isEmpty == true {
-                partitions[room] = nil
-            }
-        }
-    }
-
     /// Takes one mark out of both indexes, dropping a kind or a partition it leaves empty.
     mutating func remove(_ mark: DirtyMark) {
         guard marks[mark.kind]?.remove(mark.scope) != nil else {
@@ -267,10 +247,30 @@ package struct DirtySet: Sendable {
 }
 
 extension DirtySet {
+    /// A set of the marks of one partition, sharing the given scope sets; kinds with no scopes are dropped. The caller
+    /// guarantees every scope lies in `room`.
+    init(partition room: ScopeRoom, _ kinds: [InputKind: Set<DirtyScope>]) {
+        let kept = kinds.filter { !$0.value.isEmpty }
+        self.init(marks: kept, partitions: kept.isEmpty ? [:] : [room: kept])
+    }
+
+    /// The partitions holding at least one mark.
+    var rooms: Dictionary<ScopeRoom, [InputKind: Set<DirtyScope>]>.Keys { partitions.keys }
+
+    /// The marks of one partition, sharing its scope sets.
+    func marks(in room: ScopeRoom) -> [InputKind: Set<DirtyScope>] {
+        partitions[room] ?? [:]
+    }
+
+    /// The marks of one partition whose kinds are in `kinds`, sharing its scope sets: one step per kind of the
+    /// partition, whatever the size of the rest of the set.
+    func marks(in room: ScopeRoom, of kinds: Set<InputKind>) -> [InputKind: Set<DirtyScope>] {
+        marks(in: room).filter { kinds.contains($0.key) }
+    }
+
     /// The marks of one partition whose kinds are in `kinds`, sharing its scope sets.
     private func partition(_ room: ScopeRoom, restrictedTo kinds: Set<InputKind>) -> DirtySet {
-        let kept = (partitions[room] ?? [:]).filter { kinds.contains($0.key) }
-        return DirtySet(marks: kept, partitions: kept.isEmpty ? [:] : [room: kept])
+        DirtySet(partition: room, marks(in: room, of: kinds))
     }
 }
 

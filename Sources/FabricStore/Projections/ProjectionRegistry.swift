@@ -6,6 +6,12 @@
 package struct ProjectionRegistry: Sendable {
     /// Every projection, sorted by stage; registration order within a stage.
     let entries: [RegisteredProjection]
+    /// The stages whose projections read each kind, in run order: where a write transaction queues a new mark for
+    /// later projection runs (`ProjectionBacklog`), read once per mark rather than searched among the entries.
+    let stagesReading: [InputKind: [ProjectionStage]]
+    /// The kinds the projections of each stage read: what a stage takes from a partition of the dirty set it has not
+    /// taken from before (`ProjectionBacklog`).
+    let stageInputs: [ProjectionStage: Set<InputKind>]
 
     /// Registers `projections`, checking unique names and the stage rule.
     package init(_ projections: [any Projection]) throws(ProjectionRegistryError) {
@@ -21,9 +27,10 @@ package struct ProjectionRegistry: Sendable {
                 throw .outputConsumedAtOrBeforeItsStage(producer: producer.name, consumer: consumer.name)
             }
         }
-        self.entries = entries.enumerated()
-            .sorted { ($0.element.stage, $0.offset) < ($1.element.stage, $1.offset) }
-            .map(\.element)
+        self.init(
+            sorted: entries.enumerated()
+                .sorted { ($0.element.stage, $0.offset) < ($1.element.stage, $1.offset) }
+                .map(\.element))
     }
 
     /// A registry without projections.
@@ -42,9 +49,19 @@ package struct ProjectionRegistry: Sendable {
         entries.filter { $0.inputs.contains(kind) }
     }
 
-    /// Wraps entries already sorted and checked.
+    /// Wraps entries already sorted and checked, indexing the stages that read each kind and the kinds of each stage.
     private init(sorted entries: [RegisteredProjection]) {
         self.entries = entries
+        var readers: [InputKind: Set<ProjectionStage>] = [:]
+        var inputs: [ProjectionStage: Set<InputKind>] = [:]
+        for entry in entries {
+            inputs[entry.stage, default: []].formUnion(entry.inputs)
+            for kind in entry.inputs {
+                readers[kind, default: []].insert(entry.stage)
+            }
+        }
+        stagesReading = readers.mapValues { $0.sorted() }
+        stageInputs = inputs
     }
 }
 

@@ -32,6 +32,30 @@ struct WriteTransactionBudgetTests {
         #expect(elapsed < .milliseconds(250))
     }
 
+    /// One room applied in 2,000 parts of ten events each, every part isolated and projected inside its savepoint (as
+    /// the state parts of an oversized room are), commits in one transaction within 250 ms. A part's projection run must
+    /// cost the marks the part added: when it compares the marks the transaction already holds with those each
+    /// projection consumed, every part walks the room's earlier parts again and the room is quadratic in its parts.
+    @Test func partsOfOneRoomProjectedInTurnCommitWithinBudget() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let writer = try await fixture.writer(registry: try ProjectionRegistry([PerEventProbe(), SegmentTotals()]))
+        let segment = try SegmentPlan(partsOfOneRoom: 2_000, eventsPerPart: 10)
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        // Act
+        let record = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
+            try segment.apply(in: &txn)
+        }.record
+        let elapsed = clock.now - start
+
+        // Assert
+        #expect(record.changes.scopes(of: .summary).count == 1)
+        #expect(record.changes.scopes(of: .timeline).count == 1 + 2_000 * 10)
+        #expect(elapsed < .milliseconds(250))
+    }
+
     /// Twenty thousand users interned inside one room savepoint that already rewrote 100,000 rows commit within
     /// 150 ms. An interning insert that needs a statement journal copies its pages into the savepoint's in-memory
     /// sub-journal and walks that whole journal when it ends, so each insert costs the savepoint's earlier writes and a
@@ -71,7 +95,7 @@ struct WriteTransactionBudgetTests {
 
 /// The rooms and events of one synthetic segment.
 private struct SegmentPlan {
-    /// The rooms with the events each one places.
+    /// The rooms, or the parts of one room, with the events each one places.
     let rooms: [PlannedRoom]
 
     /// A segment of `rooms` rooms with `eventsPerRoom` events each.
@@ -79,6 +103,15 @@ private struct SegmentPlan {
         self.rooms = try (0..<rooms).map { index in
             let room = try RoomId("!segment\(index):example.org")
             let events = try (0..<eventsPerRoom).map { try EventId("$e\($0)_\(index)") }
+            return PlannedRoom(room: room, events: events)
+        }
+    }
+
+    /// One room split into `parts` parts of `eventsPerPart` events each, in order.
+    init(partsOfOneRoom parts: Int, eventsPerPart: Int) throws {
+        let room = try RoomId("!parted:example.org")
+        self.rooms = try (0..<parts).map { part in
+            let events = try (0..<eventsPerPart).map { try EventId("$e\($0)_part\(part)") }
             return PlannedRoom(room: room, events: events)
         }
     }
