@@ -100,7 +100,8 @@ package final class SearchSession: Sendable {
 }
 
 /// Receives FTS5 damage a query met; the account runtime implements it by writing
-/// `SearchVerificationJob.requestRebuild` in a job transaction, so the rebuild runs on the next drain (DC 14.8).
+/// `SearchVerificationJob.requestRebuild(of: .messageIndex)` in a job transaction, so the rebuild runs on the next
+/// drain (DC 14.8).
 package protocol SearchDamageSink: Sendable {
     /// The index reported `SQLITE_CORRUPT_VTAB`.
     func indexDamaged() async

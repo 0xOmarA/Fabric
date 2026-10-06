@@ -28,7 +28,7 @@ struct IndexDamageTests {
         try await damaged.store([late], in: Self.room)
         let rows = try await IndexRows.read(damaged, room: Self.room)
         let requested = try await damaged.read { snapshot throws(StoreFailure) in
-            try SearchVerificationJob.rebuildRequested(in: snapshot)
+            try SearchVerificationJob.requestedRebuilds(in: snapshot)
         }
         let report = try await damaged.drain()
         let november = try await damaged.searchAll("november")
@@ -39,7 +39,7 @@ struct IndexDamageTests {
         #expect(rows.documents == Int64(Self.messageCount))
         #expect(rows.pending == [3: 1])
         #expect(rows.coverage == CoverageRow(indexed: Int64(Self.messageCount), pending: 1, undecryptable: 0, unindexable: 0, reach: 1))
-        #expect(requested)
+        #expect(requested == [.messageIndex])
         #expect(report.contains(SearchVerificationJob.name))
         #expect(november.map(\.event) == [late.id])
         #expect(common.count == Self.messageCount)
@@ -59,7 +59,7 @@ struct IndexDamageTests {
         try await damaged.redact(target, in: Self.room)
         let rows = try await IndexRows.read(damaged, room: Self.room)
         let requested = try await damaged.read { snapshot throws(StoreFailure) in
-            try SearchVerificationJob.rebuildRequested(in: snapshot)
+            try SearchVerificationJob.requestedRebuilds(in: snapshot)
         }
         _ = try await damaged.drain()
         let common = try await damaged.searchAll("common")
@@ -67,7 +67,7 @@ struct IndexDamageTests {
         // Assert
         #expect(rows.documents == Int64(Self.messageCount - 1))
         #expect(rows.coverage?.indexed == Int64(Self.messageCount - 1))
-        #expect(requested)
+        #expect(requested == [.messageIndex])
         #expect(common.count == Self.messageCount - 1)
         #expect(!common.map(\.event).contains(target.id))
         await damaged.close()

@@ -11,6 +11,9 @@ enum SearchWorkMark: Sendable, Equatable {
     /// Recompute the people-directory rows of a room's members whose integer is above `after` (from the first
     /// member when nil).
     case roomPeople(RoomNid, after: UserNid?)
+    /// Recompute the room-directory rows of the known rooms whose integer is above `after` (from the first room
+    /// when nil), after a directory rebuild emptied them.
+    case directoryRooms(after: RoomNid?)
 
     /// The mark of stored bytes; nil for bytes this build does not write.
     init?(item: [UInt8]) {
@@ -34,6 +37,8 @@ enum SearchWorkMark: Sendable, Equatable {
                 return nil
             }
             self = .roomPeople(room, after: try? UserNid(numbers[1]))
+        case (4, 1):
+            self = .directoryRooms(after: try? RoomNid(numbers[0]))
         default:
             return nil
         }
@@ -48,6 +53,16 @@ enum SearchWorkMark: Sendable, Equatable {
             [2] + MarkBytes.bytes([user.value])
         case .roomPeople(let room, let after):
             [3] + MarkBytes.bytes([room.value, after?.value ?? 0])
+        case .directoryRooms(let after):
+            [4] + MarkBytes.bytes([after?.value ?? 0])
+        }
+    }
+
+    /// The FTS5 tables the mark's work writes, so damage met there requests the rebuild of those tables only.
+    var rebuildTarget: SearchRebuildTarget {
+        switch self {
+        case .reconcile: .messageIndex
+        case .person, .roomPeople, .directoryRooms: .directories
         }
     }
 }

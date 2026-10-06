@@ -5,7 +5,8 @@ internal import os
 internal import Synchronization
 
 /// The `searchIndex` back-fill job (DC 14.4, 5.5: `appOnly`, priority 3): drains `search_pending` in chunks of
-/// 200 events, then the job's work marks (room reconciles and people-directory refreshes).
+/// 200 events, then the job's work marks (room reconciles, people-directory refreshes, and the room-directory
+/// recomputation after a directory rebuild).
 ///
 /// A document chunk reads plaintext and effective content in a snapshot (`prepareChunk`), tokenises and hashes off
 /// the writer (`compute`, `@concurrent`), and commits each row whose `content_version` is still the one it read;
@@ -61,10 +62,15 @@ package struct SearchIndexJob: DeferredJob {
         try JobMarks.add(job: name, item: SearchWorkMark.roomPeople(room, after: nil).item, priority: MarkPriority(0), in: &txn)
     }
 
+    /// Adds the mark that recomputes the room-directory rows of the known rooms after `after`.
+    static func markDirectoryRooms(after: RoomNid?, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try JobMarks.add(job: name, item: SearchWorkMark.directoryRooms(after: after).item, priority: MarkPriority(0), in: &txn)
+    }
+
     /// The next pending rows with their classification, else the next work marks; nothing while a rebuild request
     /// waits, so the verification job's rebuild runs before any further write into the damaged FTS5 table.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<SearchIndexPlan> {
-        guard try !SearchVerificationJob.rebuildRequested(in: snapshot) else {
+        guard try SearchVerificationJob.requestedRebuilds(in: snapshot).isEmpty else {
             return .drained
         }
         let pending = try snapshot.query(DrainablePendingQuery.next, Int64(Self.documentsPerChunk))
@@ -99,42 +105,58 @@ package struct SearchIndexJob: DeferredJob {
 
     /// Commits the rows still current, or works through the marks.
     ///
-    /// The chunk's rows are written inside a savepoint. When a statement on `search_fts` fails with
-    /// `SQLITE_CORRUPT_VTAB` (D15), the savepoint rolls back, the chunk's rows and marks stay as they were, and
-    /// the rebuild is requested in this transaction (DC 14.8); `prepareChunk` then yields to the rebuild, so the
-    /// job neither fails into a backoff nor retries the damaged table.
+    /// A document chunk is written inside a savepoint, and so is each mark. When a statement on an FTS5 table
+    /// fails with `SQLITE_CORRUPT_VTAB` (D15), the savepoint rolls back, the rows or the mark stay as they were,
+    /// and the rebuild of the tables that work writes is requested in this transaction (DC 14.8): the message
+    /// index for documents and reconciles, the directories for people and room-row marks. `prepareChunk` then
+    /// yields to the rebuild, so the job neither fails into a backoff nor retries the damaged table, and damage
+    /// in one family never rebuilds the other.
     ///
     /// The `search.inIndexChunk(k)` crash point (DC 20.3) is reached after the chunk's writes and before its
     /// commit, so a kill there leaves an interrupted write for SQLite to roll back.
     package func commit(_ output: SearchIndexPlan, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         let outcome: JobOutcome
-        do throws(StoreFailure) {
-            outcome = try txn.isolated(.account) { inner throws(StoreFailure) in
-                try commitWork(output.work, in: &inner)
+        switch output.work {
+        case .documents(_, let items):
+            do throws(StoreFailure) {
+                outcome = try txn.isolated(.account) { inner throws(StoreFailure) in
+                    try commitDocuments(items, in: &inner)
+                }
+            } catch .corruptProjection(SearchIndex.name) {
+                Log.search.error("search index damaged while back-filling; rebuild requested")
+                try SearchVerificationJob.requestRebuild(of: .messageIndex, in: &txn)
+                outcome = .progressed(processed: 0)
             }
-        } catch .corruptProjection(SearchIndex.name) {
-            Log.search.error("search index damaged while back-filling; rebuild requested")
-            try SearchVerificationJob.requestRebuild(in: &txn)
-            outcome = .progressed(processed: 0)
+        case .marks(let items):
+            outcome = try commitMarks(items, in: &txn)
         }
         try SearchCrashSite.reach(CrashPoint("search.inIndexChunk", index: chunks.next()))
         return outcome
     }
 
-    /// Writes the chunk's documents, or works through its marks.
-    private func commitWork(_ work: PlannedWork, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
-        switch work {
-        case .documents(_, let items):
-            return try commitDocuments(items, in: &txn)
-        case .marks(let items):
-            for item in items {
+    /// Works through the marks, each in its own savepoint; stops at the first one that meets FTS5 damage, leaves
+    /// it in place and requests the rebuild of its tables.
+    private func commitMarks(_ items: [[UInt8]], in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
+        var done = 0
+        for item in items {
+            guard let mark = SearchWorkMark(item: item) else {
                 try JobMarks.remove(job: Self.name, item: item, in: &txn)
-                if let mark = SearchWorkMark(item: item) {
-                    try self.work(mark, in: &txn)
-                }
+                done += 1
+                continue
             }
-            return .progressed(processed: items.count)
+            do throws(StoreFailure) {
+                try txn.isolated(.account) { inner throws(StoreFailure) in
+                    try JobMarks.remove(job: Self.name, item: item, in: &inner)
+                    try work(mark, in: &inner)
+                }
+            } catch .corruptProjection(SearchIndex.name) {
+                Log.search.error("search tables damaged while working through marks; rebuild requested")
+                try SearchVerificationJob.requestRebuild(of: mark.rebuildTarget, in: &txn)
+                return .progressed(processed: done)
+            }
+            done += 1
         }
+        return .progressed(processed: done)
     }
 
     /// The tokens of every indexable item, computed on the global concurrent executor.
@@ -201,6 +223,10 @@ package struct SearchIndexJob: DeferredJob {
         case .roomPeople(let room, let after):
             if let next = try PeopleDirectory.refreshMembers(of: room, after: after, in: &txn) {
                 try JobMarks.add(job: Self.name, item: SearchWorkMark.roomPeople(room, after: next).item, priority: MarkPriority(0), in: &txn)
+            }
+        case .directoryRooms(let after):
+            if let next = try DirectoryRebuild.chunk(after: after, in: &txn) {
+                try Self.markDirectoryRooms(after: next, in: &txn)
             }
         }
     }

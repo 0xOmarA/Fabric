@@ -17,6 +17,10 @@ package import FabricStore
 /// a reconcile mark for the job, which compares the room's events with their documents in chunks; `apply` never
 /// walks a room.
 ///
+/// FTS5 damage (D15) degrades search only: the message rows and the directory rows are each written inside
+/// their own savepoint, and damage met by either rolls back that part alone and requests the rebuild of its
+/// tables (`SearchRebuildTarget`), so the transaction carrying the marks commits.
+///
 /// BB 10.5 change (W6.3): `roomState` joins the inputs of the backbone table, because the room directory holds
 /// topics and aliases, which the summary does not carry, so no summary mark follows their change.
 ///

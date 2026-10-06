@@ -47,7 +47,7 @@ struct SearchIndexRun {
             } catch .corruptProjection(SearchIndex.name) {
                 Log.search.error("search index damaged while indexing; events left pending and a rebuild requested")
                 deltas = try write(ordered, commit: commit, fullText: .damaged, in: &txn)
-                try SearchVerificationJob.requestRebuild(in: &txn)
+                try SearchVerificationJob.requestRebuild(of: .messageIndex, in: &txn)
             }
         }
         try CoverageUpdate.apply(deltas.filter { !$0.value.isZero }, reachRooms: try reachRooms(dirty, in: txn), in: &txn)
