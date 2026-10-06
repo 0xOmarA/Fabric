@@ -1,0 +1,179 @@
+package import FabricCore
+internal import FabricCrypto
+internal import FabricProtocol
+package import FabricStore
+internal import os
+
+/// Starting flows (EI 1.24, `startVerification`): own devices by to-device request, another user in the DM,
+/// and the deprecated request-less start for a peer without request support (nio, N1).
+extension VerificationService {
+    /// Starts a flow with `target` under a fresh flow ID.
+    package func start(_ target: VerificationTarget, in txn: inout WriteTransaction) throws(StoreFailure) -> StartOutcome {
+        try start(target, id: FlowID.generate(), in: &txn)
+    }
+
+    /// Starts a flow with `target` under `id` (the command's identity, so the UI finds the flow it asked for).
+    package func start(_ target: VerificationTarget, id: FlowID, in txn: inout WriteTransaction) throws(StoreFailure) -> StartOutcome {
+        guard case .known(let now) = clock.now() else {
+            return .refused(.homeserverTimeUnknown)
+        }
+        let tracker = DeviceTracker(creator: creator)
+        try tracker.track([device.user], in: &txn)
+        switch target {
+        case .ownDevices:
+            let verifier = try FlowContextBuilder.isVerifier(device, in: txn)
+            let targets =
+                verifier
+                ? try FlowContextBuilder.peer(device.user, in: txn).devices.keys.filter { $0 != device.device }.sorted { $0.rawValue < $1.rawValue }
+                : try TrustGraph.verifiers(of: device, in: txn)
+            guard !targets.isEmpty else {
+                return .refused(.noVerifierAvailable)
+            }
+            return .started(try request(targets, id: id, now: now, in: &txn))
+        case .ownDevice(let peerDevice):
+            let peer = try FlowContextBuilder.peer(device.user, in: txn)
+            guard let stored = peer.devices[peerDevice], peerDevice != device.device else {
+                return .refused(.peerDeviceUnknown)
+            }
+            guard try FlowContextBuilder.isVerifier(device, in: txn) || stored.signing == .crossSigned else {
+                return .refused(.noVerifierAvailable)
+            }
+            return .started(try request([peerDevice], id: id, now: now, in: &txn))
+        case .legacyDevice(let user, let peerDevice):
+            return try legacyStart(user: user, device: peerDevice, id: id, now: now, in: &txn)
+        case .user(let user):
+            try tracker.track([user], in: &txn)
+            let request = InRoomVerificationRequest(fromDevice: device.device, methods: VerificationMachine.supportedMethods, to: user)
+            switch try room.request(request, to: user, in: &txn) {
+            case .queued: return .requestedInRoom
+            case .unavailable: return .refused(.inRoomUnavailable)
+            }
+        }
+    }
+
+    /// DC sent this device's in-room request as `event` in `room` to `user`: the flow is created under the event ID,
+    /// adopting and replaying any events that arrived for it first (the fan-out race of the transition table).
+    package func recordInRoomRequest(_ event: EventId, room roomId: RoomId, to user: UserId, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        let id = FlowID(event: event)
+        guard case .known(let now) = clock.now() else {
+            Log.verification.fault("an in-room request was recorded before any response carried the homeserver's time; no flow")
+            return
+        }
+        let expiresAt = now.advanced(by: Self.flowLifetime)
+        let request = RequestInfo(
+            ourMethods: VerificationMachine.supportedMethods, theirMethods: [], targets: [], origin: .sentByUs, buffered: [])
+        switch try VerificationFlowStore.flow(id, own: device, in: txn) {
+        case .found(let placeholder):
+            guard case .requested(let held) = placeholder.state.phase, case .awaitingOwnRequest = held.origin else {
+                return
+            }
+            let adopted = StoredFlow(
+                identity: FlowIdentity(id: id, transport: .inRoom(roomId), role: .initiator, peerUser: user, peerDevice: nil, pinned: nil),
+                state: VerificationFlowState(phase: .requested(request), seen: []), expiresAt: expiresAt, secrets: placeholder.secrets)
+            try create(adopted, effects: [], in: &txn)
+            for message in held.buffered {
+                guard case .found(let current) = try VerificationFlowStore.flow(id, own: device, in: txn) else {
+                    return
+                }
+                try apply(.message(message), to: current, in: &txn)
+            }
+        case .confirmedAbsent:
+            let flow = StoredFlow(
+                identity: FlowIdentity(id: id, transport: .inRoom(roomId), role: .initiator, peerUser: user, peerDevice: nil, pinned: nil),
+                state: VerificationFlowState(phase: .requested(request), seen: []), expiresAt: expiresAt, secrets: try Self.freshSecrets())
+            try create(flow, effects: [], in: &txn)
+        }
+    }
+
+    /// A to-device request to `targets` (a fan-out when several).
+    private func request(_ targets: [DeviceId], id: FlowID, now: ServerInstant, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> FlowID
+    {
+        let methods = VerificationMachine.supportedMethods
+        let flow = StoredFlow(
+            identity: FlowIdentity(id: id, transport: .toDevice, role: .initiator, peerUser: device.user, peerDevice: nil, pinned: nil),
+            state: VerificationFlowState(
+                phase: .requested(RequestInfo(ourMethods: methods, theirMethods: [], targets: targets, origin: .sentByUs, buffered: [])),
+                seen: []),
+            expiresAt: now.advanced(by: Self.flowLifetime), secrets: try Self.freshSecrets())
+        let body = VerificationBody.request(VerificationRequest(fromDevice: device.device, methods: methods, timestamp: now.milliseconds))
+        try create(flow, effects: [.send(body, to: .devices(targets))], in: &txn)
+        return id
+    }
+
+    /// A request-less start to a device of `user` that cannot answer requests: the keys are fixed and the start
+    /// is sent at once (the user's start action is this command).
+    private func legacyStart(user: UserId, device id: DeviceId, id flowID: FlowID, now: ServerInstant, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StartOutcome
+    {
+        let tracker = DeviceTracker(creator: creator)
+        try tracker.track([user], in: &txn)
+        guard try FlowContextBuilder.peer(user, in: txn).devices[id] != nil else {
+            return .refused(.peerDeviceUnknown)
+        }
+        let requested = VerificationPhase.requested(
+            RequestInfo(ourMethods: [.sasV1], theirMethods: [.sasV1], targets: [], origin: .sentByUs, buffered: []))
+        let identity = FlowIdentity(id: flowID, transport: .toDevice, role: .initiator, peerUser: user, peerDevice: id, pinned: nil)
+        let secrets = try Self.freshSecrets()
+        guard let context = try FlowContextBuilder.context(for: identity, secrets: secrets, own: device, in: txn) else {
+            return .refused(.accountMissing)
+        }
+        let transition = VerificationMachine.sendingStart(to: id, in: requested, context: context)
+        guard case .sasNegotiating = transition.phase else {
+            return .refused(.peerDeviceUnknown)
+        }
+        let flow = StoredFlow(
+            identity: FlowIdentity(id: flowID, transport: .toDevice, role: .initiator, peerUser: user, peerDevice: id, pinned: transition.fixedPeer?.keys),
+            state: VerificationFlowState(phase: transition.phase, seen: []), expiresAt: now.advanced(by: Self.flowLifetime), secrets: secrets)
+        try create(flow, effects: transition.effects, in: &txn)
+        return .started(flowID)
+    }
+
+    /// Fresh flow secrets; a CSPRNG output that is no valid key is a local fault.
+    static func freshSecrets() throws(StoreFailure) -> FlowSecrets {
+        do {
+            return try FlowSecrets.generate()
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "ephemeral key generation failed"))
+        }
+    }
+}
+
+/// Who `startVerification` verifies with.
+package enum VerificationTarget: Sendable, Equatable {
+    /// Self-verification: a request to every own device that can verify this one (a to-device fan-out), or to
+    /// every other own device when this device is the verifier.
+    case ownDevices
+    /// One own device, by to-device request.
+    case ownDevice(DeviceId)
+    /// Another user, in the DM.
+    case user(UserId)
+    /// A device of a peer without request support (nio, N1): the deprecated request-less start.
+    case legacyDevice(UserId, DeviceId)
+}
+
+/// What `start` did.
+package enum StartOutcome: Sendable, Equatable {
+    /// The flow exists with this ID.
+    case started(FlowID)
+    /// The in-room request is queued; the flow appears when DC records the request event.
+    case requestedInRoom
+    /// Nothing was started.
+    case refused(StartRefusal)
+}
+
+/// Why a flow could not be started.
+package enum StartRefusal: Sendable, Equatable {
+    /// No own device can act as verifier for this one, and this device is not a verifier (element-web#25720).
+    case noVerifierAvailable
+    /// The device is not in the store (its list was never fetched) or is this device.
+    case peerDeviceUnknown
+    /// No response carried the homeserver's time yet, so no deadline could be stored (EI E9).
+    case homeserverTimeUnknown
+    /// In-room verification is not available in this composition.
+    case inRoomUnavailable
+    /// The store holds no Olm account.
+    case accountMissing
+}

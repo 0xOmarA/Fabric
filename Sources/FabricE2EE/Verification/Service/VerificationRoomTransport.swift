@@ -1,0 +1,81 @@
+package import FabricCore
+package import FabricJSON
+package import FabricProtocol
+package import FabricStore
+
+/// How in-room verification events leave this device (EI 1.24): verification with another user runs in the DM,
+/// created through DC and confirmed in room state before the request is sent (element-web#23819), and in-room
+/// verification messages use the dedicated session of EI 1.18. DC's send pipeline implements it (it owns room
+/// sends, DMs and the room lane); FabricE2EE only declares it, at the lowest consuming level (backbone G2).
+///
+/// The request's event ID is the flow ID, known only once the event is sent; DC reports it through
+/// `VerificationService.recordInRoomRequest`, which creates the flow (or adopts the events that arrived for it
+/// first).
+///
+/// ```swift
+/// let service = VerificationService(device: own, creator: creator, clock: clock, room: dataCore.verificationTransport)
+/// ```
+package protocol VerificationRoomTransport: Sendable {
+    /// Queues one verification event of a flow in `room`, inside the caller's transaction.
+    func send(_ type: VerificationEventType, content: JSONValue, in room: RoomId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
+    /// Queues a verification request to `user` in their DM (creating it first when there is none).
+    func request(_ request: InRoomVerificationRequest, to user: UserId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
+}
+
+/// Whether the transport queued an event.
+package enum RoomTransportOutcome: Sendable, Equatable {
+    /// Queued; it is sent by DC's room lane.
+    case queued
+    /// In-room verification is not available in this composition.
+    case unavailable
+}
+
+/// The transport of a composition without DC's send pipeline: nothing is queued, and a verification with
+/// another user is refused typed (`StartRefusal.inRoomUnavailable`) instead of waiting forever.
+package struct UnavailableRoomTransport: VerificationRoomTransport {
+    /// The transport.
+    package init() {}
+
+    /// Queues nothing.
+    package func send(_ type: VerificationEventType, content: JSONValue, in room: RoomId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
+    {
+        .unavailable
+    }
+
+    /// Queues nothing.
+    package func request(_ request: InRoomVerificationRequest, to user: UserId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
+    {
+        .unavailable
+    }
+}
+
+/// One in-room verification event as DC hands it over from a batch: an `m.room.message` request or an
+/// `m.key.verification.*` event (decrypted when the room is encrypted).
+package struct RoomVerificationEvent: Sendable, Equatable {
+    /// The room.
+    package let room: RoomId
+    /// The event ID.
+    package let eventId: EventId
+    /// The sender.
+    package let sender: UserId
+    /// The event type (`m.room.message` or `m.key.verification.*`).
+    package let type: String
+    /// The content.
+    package let content: JSONValue
+    /// `origin_server_ts`, which the spec's request age check uses for in-room requests.
+    package let originServerTimestamp: Int64
+
+    /// An event from its parts.
+    package init(room: RoomId, eventId: EventId, sender: UserId, type: String, content: JSONValue, originServerTimestamp: Int64) {
+        self.room = room
+        self.eventId = eventId
+        self.sender = sender
+        self.type = type
+        self.content = content
+        self.originServerTimestamp = originServerTimestamp
+    }
+}

@@ -1,0 +1,164 @@
+package import FabricCore
+internal import FabricCrypto
+internal import FabricJSON
+package import FabricProtocol
+package import FabricStore
+package import FabricWork
+internal import os
+
+/// Runs verification flows inside the owner's transactions (EI 1.24, E1): applies an input to a flow through the
+/// pure `VerificationMachine`, stores the new state with its deadline on the homeserver clock, and turns the
+/// transition's effects into intents in the same transaction, after the new phase is written (effects are
+/// executed by intents after the new phase commits).
+///
+/// Inputs come from the batch (to-device events through `VerificationToDeviceConsumer`, in-room events from
+/// DC), from commands (`VerificationCommandHandler`), from the signature upload kind and the secret receipt, and
+/// from deadlines (`expireDue`). Every flow write marks `trust` at the own user for PN's alert and ES's flow
+/// views.
+///
+/// ```swift
+/// let service = VerificationService(device: own, creator: creator, clock: homeserverClock, room: transport)
+/// let started = try service.start(.ownDevices, in: &txn)
+/// try service.perform(.confirmSas, on: flow, in: &txn)
+/// ```
+package struct VerificationService: Sendable {
+    /// A flow without progress for this long times out (S9).
+    package static let flowLifetime = Duration.seconds(600)
+    /// A request older than this is ignored (S9).
+    static let maximumRequestAge = Duration.seconds(600)
+    /// A request this far in the future or more is ignored (S9).
+    static let maximumRequestLead = Duration.seconds(300)
+
+    /// This device.
+    let device: OwnDevice
+    /// Creates the effects' intents.
+    let creator: IntentCreator
+    /// The homeserver clock every persisted deadline uses (EI E9).
+    let clock: any HomeserverClock
+    /// The in-room transport (DC).
+    let room: any VerificationRoomTransport
+
+    /// A service for `device` creating intents through `creator` (whose registry holds `SendToDeviceKind`,
+    /// `ClaimKeysKind`, `QueryKeysKind` and `UploadSignaturesKind`), reading deadlines from `clock` and sending
+    /// in-room events through `room`.
+    package init(device: OwnDevice, creator: IntentCreator, clock: any HomeserverClock, room: any VerificationRoomTransport) {
+        self.device = device
+        self.creator = creator
+        self.clock = clock
+        self.room = room
+    }
+
+    /// Applies a user action to the flow `id`.
+    @discardableResult
+    package func perform(_ action: VerificationAction, on id: FlowID, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> TransitionDisposition
+    {
+        guard case .found(let flow) = try VerificationFlowStore.flow(id, own: device, in: txn) else {
+            return .ignored(.notApplicable)
+        }
+        return try apply(.action(action), to: flow, in: &txn)
+    }
+
+    /// Reports the outcome of work the flow `id` started (signature uploads, secrets).
+    package func report(_ input: VerificationInput, to id: FlowID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .found(let flow) = try VerificationFlowStore.flow(id, own: device, in: txn) else {
+            Log.verification.notice("a report arrived for a flow that no longer exists")
+            return
+        }
+        try apply(input, to: flow, in: &txn)
+    }
+
+    /// A requested secret was stored: every flow waiting for secrets learns of it.
+    package func secretStored(_ name: SecretName, in txn: inout WriteTransaction) throws(StoreFailure) {
+        for flow in try VerificationFlowStore.all(own: device, in: txn) {
+            if case .awaitingSecrets = flow.state.phase {
+                try apply(.secretStored(name), to: flow, in: &txn)
+            }
+        }
+    }
+
+    /// Commits the timeout of every open flow whose deadline is at or before `now` on the homeserver clock; a new
+    /// owner calls it with the `Date` of its first response, so a flow never outlives its deadline because the
+    /// process that armed the timer is gone. Returns how many flows it applied the deadline to.
+    @discardableResult
+    package func expireDue(now: ServerInstant, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
+        var applied = 0
+        for id in try VerificationFlowStore.due(at: now, in: txn) {
+            guard case .found(let flow) = try VerificationFlowStore.flow(id, own: device, in: txn) else {
+                continue
+            }
+            try apply(.deadlinePassed, to: flow, in: &txn, now: .known(now))
+            applied += 1
+        }
+        return applied
+    }
+
+    /// Applies one input to a stored flow: the machine's transition, the new state and deadline, then the
+    /// effects.
+    @discardableResult
+    func apply(
+        _ input: VerificationInput, to flow: StoredFlow, in txn: inout WriteTransaction, now override: Knowledge<ServerInstant>? = nil
+    ) throws(StoreFailure) -> TransitionDisposition {
+        guard let context = try FlowContextBuilder.context(for: flow.identity, secrets: flow.secrets, own: device, in: txn) else {
+            Log.verification.fault("verification input without an Olm account; ignored")
+            return .ignored(.notApplicable)
+        }
+        let step = flow.state.applying(input, context: context)
+        let transition = step.transition
+        guard case .applied = transition.disposition else {
+            Log.verification.debug("verification input not applied: \(String(describing: transition.disposition), privacy: .public)")
+            if step.state != flow.state {
+                let remembered = StoredFlow(identity: flow.identity, state: step.state, expiresAt: flow.expiresAt, secrets: flow.secrets)
+                try VerificationFlowStore.save(remembered, own: device.user, in: &txn)
+            }
+            return transition.disposition
+        }
+        let identity = FlowIdentity(
+            id: flow.identity.id, transport: flow.identity.transport, role: flow.identity.role, peerUser: flow.identity.peerUser,
+            peerDevice: transition.fixedPeer?.device ?? flow.identity.peerDevice,
+            pinned: transition.fixedPeer?.keys ?? flow.identity.pinned)
+        let expiresAt: ServerInstant
+        switch (transition.progress, override ?? clock.now()) {
+        case (.progressed, .known(let now)): expiresAt = now.advanced(by: Self.flowLifetime)
+        case (.progressed, _), (.unchanged, _): expiresAt = flow.expiresAt
+        }
+        let next = StoredFlow(identity: identity, state: step.state, expiresAt: expiresAt, secrets: flow.secrets)
+        try VerificationFlowStore.save(next, own: device.user, in: &txn)
+        Log.verification.info(
+            "flow \(Self.tag(flow.identity.id), privacy: .public) \(Self.name(of: flow.state.phase), privacy: .public) -> \(Self.name(of: step.state.phase), privacy: .public)"
+        )
+        try execute(transition.effects, flow: next, in: &txn)
+        return .applied
+    }
+
+    /// Stores a new flow and executes the effects of its creation.
+    func create(_ flow: StoredFlow, effects: [VerificationEffect], in txn: inout WriteTransaction) throws(StoreFailure) {
+        try VerificationFlowStore.save(flow, own: device.user, in: &txn)
+        Log.verification.info("flow \(Self.tag(flow.identity.id), privacy: .public) created: \(Self.name(of: flow.state.phase), privacy: .public)")
+        try execute(effects, flow: flow, in: &txn)
+    }
+
+    /// The short hash of a flow ID that logs carry (EI 1.32).
+    static func tag(_ id: FlowID) -> String {
+        Base64.encode(Array(SHA256Digest.hash(Array(id.rawValue.utf8)).prefix(6)))
+    }
+
+    /// The name of a phase for logs.
+    static func name(of phase: VerificationPhase) -> String {
+        switch phase {
+        case .requested: "requested"
+        case .ready: "ready"
+        case .sasNegotiating: "sasNegotiating"
+        case .sasComparing: "sasComparing"
+        case .sasConfirmed: "sasConfirmed"
+        case .qrExchanging: "qrExchanging"
+        case .confirmingSignatures: "confirmingSignatures"
+        case .awaitingSecrets: "awaitingSecrets"
+        case .done(.verified): "done(verified)"
+        case .done(.verifiedWithoutSecrets): "done(verifiedWithoutSecrets)"
+        case .done(.cancelled(_, let code)): "done(cancelled \(code.wireValue))"
+        case .done(.timedOut): "done(timedOut)"
+        case .done(.failed): "done(failed)"
+        }
+    }
+}

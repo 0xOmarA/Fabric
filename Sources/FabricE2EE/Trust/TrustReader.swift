@@ -1,0 +1,72 @@
+package import FabricCore
+package import FabricStore
+
+/// ES's read access to trust (EI 5.1 `TrustReader`): own identity state, user identity states, device trust and
+/// message authenticity, all evaluated by `TrustGraph` on a reader snapshot in any process.
+///
+/// Surfaces re-read on `trust` and `decryption` change records; nothing here caches.
+///
+/// ```swift
+/// let reader = TrustReader(device: own)
+/// let banner = try reader.ownIdentity(secretStorage: dataCore.secretStorageState, in: snapshot)
+/// let shield = try reader.authenticity(of: eventNid, sentBy: sender, in: snapshot)
+/// ```
+package struct TrustReader: Sendable {
+    /// This device.
+    private let device: OwnDevice
+
+    /// A reader for `device`'s account.
+    package init(device: OwnDevice) {
+        self.device = device
+    }
+
+    /// This account's own identity state.
+    package func ownIdentity(secretStorage: SecretStorageState, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> OwnIdentityState
+    {
+        try TrustGraph.ownIdentity(of: device, secretStorage: secretStorage, in: snapshot)
+    }
+
+    /// The identity state of `user`.
+    package func userIdentity(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UserIdentityState {
+        try TrustGraph.userIdentity(of: user, in: snapshot)
+    }
+
+    /// The trust of one device of `user`.
+    package func deviceTrust(of user: UserId, device id: DeviceId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> DeviceTrust
+    {
+        try TrustGraph.deviceTrust(of: user, device: id, own: device, in: snapshot)
+    }
+
+    /// The authenticity of a decrypted event sent by `sender`.
+    package func authenticity(of event: DecryptedEvent, sentBy sender: UserId, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> MessageAuthenticity
+    {
+        try TrustGraph.authenticity(of: event, sentBy: sender, own: device, in: snapshot)
+    }
+
+    /// The authenticity of the stored decryption of `event` sent by `sender`, or why there is none.
+    package func authenticity(of event: EventNid, sentBy sender: UserId, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> AuthenticityRead
+    {
+        switch try DecryptedPayloadReader().read(event, in: snapshot) {
+        case .decrypted(let decrypted):
+            return .decrypted(try TrustGraph.authenticity(of: decrypted, sentBy: sender, own: device, in: snapshot))
+        case .undecryptable(let reason):
+            return .undecryptable(reason)
+        case .noRecord:
+            return .noRecord
+        }
+    }
+}
+
+/// The authenticity of one event's decryption.
+package enum AuthenticityRead: Sendable, Equatable {
+    /// Decrypted, with this authenticity.
+    case decrypted(MessageAuthenticity)
+    /// Not decrypted, for this reason.
+    case undecryptable(UndecryptableReason)
+    /// No decryption record (not encrypted, redacted, or not processed yet).
+    case noRecord
+}
