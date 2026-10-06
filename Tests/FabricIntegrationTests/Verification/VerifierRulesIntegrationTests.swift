@@ -57,6 +57,52 @@ struct VerifierRulesIntegrationTests {
         }
     }
 
+    /// Fabric's device is verified (the driver holding the identity cross-signed it, and Fabric trusts the master
+    /// key, whose private part it holds) but does not hold the self-signing key, so it is no verifier (C70,
+    /// element-meta#2642): self-verification asks only the driver, never the new unsigned device, and the new
+    /// device's request is ignored without a prompt or an answer.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    func verifiedDeviceWithoutSelfSigningKeyIsNoVerifier() async throws {
+        try await VerificationScenario.with { scenario in
+            // Arrange
+            let holder = try await scenario.driver(try await scenario.anotherDevice(of: scenario.alice))
+            let identity = try await holder.identity()
+            try await scenario.device.plantPrivateKeys([.master: identity.masterSeed])
+            try await holder.signDevice(scenario.alice.deviceID)
+            let newcomer = try await scenario.driver(try await scenario.anotherDevice(of: scenario.alice))
+            try await scenario.device.track([scenario.alice.userID])
+            let standing = try await scenario.device.store.read { txn throws(StoreFailure) in
+                try TrustGraph.ownIdentity(of: scenario.device.own, secretStorage: .loaded(.notConfigured), in: txn)
+            }
+
+            // Act
+            let started = try await scenario.device.write { service, txn throws(StoreFailure) in try service.start(.ownDevices, in: &txn) }
+            try await scenario.device.settle()
+            try await newcomer.send(
+                "m.key.verification.request", to: scenario.alice.userID, device: scenario.alice.deviceID,
+                content: [
+                    "transaction_id": "from-newcomer", "from_device": .string(newcomer.account.deviceID.rawValue), "methods": ["m.sas.v1"],
+                    "timestamp": .number(JSONNumber(try scenario.device.now().milliseconds)),
+                ])
+            try await scenario.device.syncUntilPlaintext(1)
+            let prompts = try await scenario.device.requestedFlows()
+            let toNewcomer = try await newcomer.drain(wait: .seconds(1))
+            guard case .started(let flow) = started else {
+                Issue.record("self-verification did not start: \(started)")
+                return
+            }
+            let toHolder = try await holder.await("m.key.verification.request", flow: flow.rawValue)
+
+            // Assert
+            await holder.nio.stop()
+            await newcomer.nio.stop()
+            #expect(standing == .verified)
+            #expect(prompts.isEmpty)
+            #expect(!toNewcomer.contains { $0.hasPrefix("m.key.verification.") })
+            #expect(try JSONDocument.parse(toHolder.encoded()).root.decode(String.self, at: "from_device") == scenario.alice.deviceID.rawValue)
+        }
+    }
+
     /// Fabric holds the self-signing key. An own device not cross-signed by it asks for the key and gets nothing;
     /// the cross-signed device asks the same and receives, over Olm, the very seed of the published key.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))

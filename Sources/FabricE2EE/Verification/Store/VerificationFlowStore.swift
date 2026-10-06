@@ -32,9 +32,14 @@ package enum VerificationFlowStore {
         try source.query(FlowDue.at, instant.milliseconds).compactMap { try? FlowID($0) }
     }
 
-    /// The earliest deadline of an open flow, if any.
-    package static func nextDeadline<Source: TrustSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> ServerInstant? {
-        try source.query(FlowNextDeadline.earliest, NoBindings()).first.map(ServerInstant.init(milliseconds:))
+    /// The earliest deadline of an open flow strictly after `instant`, if any: what `VerificationDeadlines` sleeps
+    /// until once every flow due at `instant` had its deadline applied. A flow whose deadline passed but whose
+    /// phase waits for something else (a signature read-back) is not named again; its next phase change re-arms
+    /// the timer through the `trust` mark every flow write makes.
+    package static func nextDeadline<Source: TrustSource & ~Copyable>(after instant: ServerInstant, in source: borrowing Source)
+        throws(StoreFailure) -> ServerInstant?
+    {
+        try source.query(FlowNextDeadline.after, instant.milliseconds).first.map(ServerInstant.init(milliseconds:))
     }
 
     /// Every flow, newest deadline first (readers list them; there are only ever a handful).
@@ -275,18 +280,18 @@ private enum FlowDue: StoreQuery {
     var module: SchemaModuleID { .e2ee }
 }
 
-/// The earliest open deadline.
+/// The earliest open deadline after an instant.
 private enum FlowNextDeadline: StoreQuery {
-    /// The minimum.
-    case earliest
+    /// The minimum after the bound instant.
+    case after
 
-    /// No parameters.
-    typealias Bindings = NoBindings
+    /// The instant in milliseconds.
+    typealias Bindings = Int64
     /// The deadline in milliseconds.
     typealias Row = Int64
 
     /// The SQL.
-    var sql: StaticString { "SELECT expires_at FROM verification_flow WHERE outcome IS NULL ORDER BY expires_at LIMIT 1" }
+    var sql: StaticString { "SELECT expires_at FROM verification_flow WHERE outcome IS NULL AND expires_at > ? ORDER BY expires_at LIMIT 1" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

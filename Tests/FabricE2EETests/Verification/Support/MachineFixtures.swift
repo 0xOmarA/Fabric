@@ -50,9 +50,9 @@ enum MachineFixtures {
         .ready(ReadyInfo(ourMethods: VerificationMachine.supportedMethods, theirMethods: VerificationMachine.supportedMethods, shownCode: nil))
     }
 
-    /// A SAS agreement of the starting side with `mac`.
+    /// A SAS agreement of the accepting side with `mac` (the MAC checks do not depend on the side).
     static func agreement(mac: SasMacChoice) -> SasAgreement {
-        SasAgreement(side: .starter, keyAgreement: .curve25519HkdfSha256, mac: mac, shortCodes: [.decimal, .emoji], canonicalStart: [], commitment: "")
+        SasAgreement(side: .accepter, keyAgreement: .curve25519HkdfSha256, mac: mac, shortCodes: [.decimal, .emoji], canonicalStart: [])
     }
 
     /// The `m.key.verification.mac` bob sends for `keys` (key ID and key text), MACed with `method`, over the

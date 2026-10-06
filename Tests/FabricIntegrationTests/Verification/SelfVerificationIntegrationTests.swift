@@ -4,6 +4,7 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
 import Foundation
@@ -17,8 +18,8 @@ import Testing
 @Suite(.scratchDirectory)
 struct SelfVerificationIntegrationTests {
     /// The driver verifies Fabric by SAS (codes equal on both sides, vodozemac accepts Fabric's MAC) and then
-    /// withholds the secrets: the deadline ends the flow `verifiedWithoutSecrets` naming the three cross-signing
-    /// keys, not verified. "Retry transfer" asks again without a new SAS; the driver answers over Olm; Fabric
+    /// withholds the secrets: the owner's deadline timer, once the homeserver clock passes the deadline, ends the
+    /// flow `verifiedWithoutSecrets` naming the three cross-signing keys, not verified. "Retry transfer" asks again without a new SAS; the driver answers over Olm; Fabric
     /// validates the self-signing key against the published one, signs itself, reads the signature back, and the
     /// flow ends verified, with the server listing the self-signing key's signature on Fabric's device.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
@@ -43,9 +44,11 @@ struct SelfVerificationIntegrationTests {
             let firstRequests = try await Self.requests(from: driver, count: 3)
 
             // Act
-            let deadline = try scenario.device.now().advanced(by: .seconds(660))
-            try await scenario.device.write { service, txn throws(StoreFailure) in try service.expireDue(now: deadline, in: &txn) }
-            let withoutSecrets = try await scenario.device.flow(run.flow)?.phase
+            let withoutSecrets = try await scenario.device.withDeadlines {
+                scenario.device.continuous.advance(by: .seconds(660))
+                try await scenario.device.waitForPhase(run.flow, "verified without secrets") { if case .done = $0 { true } else { false } }
+                return try await scenario.device.flow(run.flow)?.phase
+            }
             try await scenario.device.write { service, txn throws(StoreFailure) in try service.perform(.retrySecretTransfer, on: run.flow, in: &txn) }
             try await scenario.device.settle()
             let retried = try await Self.requests(from: driver, count: 3)
@@ -73,6 +76,53 @@ struct SelfVerificationIntegrationTests {
             }
             #expect(key.source == .secretShare)
             #expect(Base64.encode(key.publicKey) == identity.selfSigning)
+        }
+    }
+
+    /// The driver verifies Fabric by SAS and answers only the request for the self-signing key: Fabric validates
+    /// it, signs its own device and reads the signature back (the server lists it), yet the flow keeps waiting
+    /// for the master and user-signing keys instead of reporting verified; at the deadline it ends
+    /// `verifiedWithoutSecrets` naming exactly those two, so the user is offered to retry the transfer (C68).
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func selfVerificationWithOnlySelfSigningKeyEndsWithoutSecretsNamingTheRest() async throws {
+        try await VerificationScenario.with { scenario in
+            // Arrange
+            let driver = try await scenario.driver(try await scenario.anotherDevice(of: scenario.alice))
+            let identity = try await driver.identity()
+            let run = try await DriverSasRun.untilCodes(scenario, driver: driver)
+            _ = try await run.fabricConfirms()
+            try await run.driverSendsMac([
+                MacEntry(id: "ed25519:\(driver.account.deviceID.rawValue)", value: identity.deviceKey),
+                MacEntry(id: "ed25519:\(identity.master)", value: identity.master),
+            ])
+            try await scenario.device.waitForPhase(run.flow, "awaiting secrets") { if case .awaitingSecrets = $0 { true } else { false } }
+            let requests = try await Self.requests(from: driver, count: 3)
+            let selfSigning = try #require(requests.first { $0.name == "m.cross_signing.self_signing" })
+
+            // Act
+            try await driver.secretSend(selfSigning.name, answering: selfSigning.id, to: scenario.alice.userID, device: scenario.alice.deviceID)
+            try await scenario.device.waitForPhase(run.flow, "self-signature read back") { phase in
+                guard case .awaitingSecrets(let pending) = phase else {
+                    return phase.isOpen == false
+                }
+                return pending.selfSignature == .confirmed
+            }
+            let afterSignature = try await scenario.device.flow(run.flow)?.phase
+            let ended = try await scenario.device.withDeadlines {
+                scenario.device.continuous.advance(by: .seconds(660))
+                try await scenario.device.waitForPhase(run.flow, "verified without secrets") { if case .done(.verifiedWithoutSecrets) = $0 { true } else { false } }
+                return try await scenario.device.flow(run.flow)?.phase
+            }
+
+            // Assert
+            await driver.nio.stop()
+            guard case .awaitingSecrets(let pending) = afterSignature else {
+                Issue.record("the flow ended once the self-signature was read back: \(String(describing: afterSignature))")
+                return
+            }
+            #expect(pending.received == [.crossSigningSelfSigning])
+            #expect(ended == .done(.verifiedWithoutSecrets(missing: [.crossSigningMaster, .crossSigningUserSigning])))
+            #expect(try await scenario.serverSignatures(of: scenario.alice.userID, device: scenario.alice.deviceID).contains("ed25519:\(identity.selfSigning)"))
         }
     }
 

@@ -64,14 +64,14 @@ enum FlowContextBuilder {
             userSigning: try holding(.userSigning, own: own, in: txn), backup: backup)
     }
 
-    /// Whether this device can act as a verifier of own devices (element-web#25720): it holds the self-signing
-    /// key, or it is cross-signed by the current self-signing key under a master key it trusts.
+    /// Whether this device can act as a verifier of own devices (C70; EI 1.24, element-web#25720,
+    /// element-meta#2642): it must hold the self-signing key matching the published one, and it must itself be
+    /// verified, cross-signed by the current self-signing key under a master key it trusts. Either alone is not
+    /// enough: a verified device without the self-signing key could verify a new device but never hand it the
+    /// secrets or sign it, and a device holding a key nobody verified it under is not trusted to vouch.
     static func isVerifier(_ own: OwnDevice, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        if case .held = try holding(.selfSigning, own: own, in: txn) {
-            return true
-        }
-        guard case .trusted = try TrustGraph.ownMaster(of: own, in: txn), case .interned(let nid) = try txn.lookup(own.user),
-            case .found(let device) = try DeviceStore.device(own.device, of: nid, in: txn)
+        guard case .held = try holding(.selfSigning, own: own, in: txn), case .trusted = try TrustGraph.ownMaster(of: own, in: txn),
+            case .interned(let nid) = try txn.lookup(own.user), case .found(let device) = try DeviceStore.device(own.device, of: nid, in: txn)
         else {
             return false
         }

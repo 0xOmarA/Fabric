@@ -64,7 +64,7 @@ enum PhaseCoding {
         case .awaitingSecrets(let pending):
             return [
                 "phase": "awaitingSecrets", "subjects": encode(pending.subjects), "requested": secretNames(pending.requested),
-                "received": secretNames(pending.received), "selfSignature": .string(pending.selfSignature == .uploading ? "uploading" : "waiting"),
+                "received": secretNames(pending.received), "selfSignature": .string(selfSignatureName(pending.selfSignature)),
             ]
         case .done(let result):
             return ["phase": "done", "result": encode(result)]
@@ -137,6 +137,7 @@ enum PhaseCoding {
                 switch try json.decode(String.self, at: "selfSignature") {
                 case "uploading": .uploading
                 case "waiting": .waitingForKey
+                case "confirmed": .confirmed
                 default: throw violation("selfSignature")
                 }
             return .awaitingSecrets(
@@ -309,20 +310,37 @@ enum PhaseCoding {
             body: try VerificationContent(type: type, json: document.root).body, canonicalContent: content)
     }
 
-    /// The JSON form of an agreement.
-    private static func encode(_ agreement: SasAgreement) -> JSONValue {
-        [
-            "side": .string(agreement.side == .starter ? "starter" : "accepter"), "keyAgreement": agreement.keyAgreement.wire.jsonValue(),
-            "mac": agreement.mac.wire.jsonValue(), "codes": .array(agreement.shortCodes.map { $0.jsonValue() }),
-            "canonicalStart": bytes(agreement.canonicalStart), "commitment": .string(agreement.commitment),
-        ]
+    /// The persisted name of a self-signature state.
+    private static func selfSignatureName(_ state: SelfSignature) -> String {
+        switch state {
+        case .waitingForKey: "waiting"
+        case .uploading: "uploading"
+        case .confirmed: "confirmed"
+        }
     }
 
-    /// Decodes an agreement.
+    /// The JSON form of an agreement; `commitment` is written only for the starter, the one side that holds one.
+    private static func encode(_ agreement: SasAgreement) -> JSONValue {
+        let keyAgreement = agreement.keyAgreement.wire.jsonValue()
+        let mac = agreement.mac.wire.jsonValue()
+        let codes = JSONValue.array(agreement.shortCodes.map { $0.jsonValue() })
+        let start = bytes(agreement.canonicalStart)
+        switch agreement.side {
+        case .starter(let commitment):
+            return [
+                "side": "starter", "commitment": .string(commitment), "keyAgreement": keyAgreement, "mac": mac, "codes": codes,
+                "canonicalStart": start,
+            ]
+        case .accepter:
+            return ["side": "accepter", "keyAgreement": keyAgreement, "mac": mac, "codes": codes, "canonicalStart": start]
+        }
+    }
+
+    /// Decodes an agreement: a starter must carry its commitment; an accepter's is not read.
     private static func decodeAgreement(_ json: JSONView) throws(JSONDecodingError) -> SasAgreement {
         let side: SasSide =
             switch try json.decode(String.self, at: "side") {
-            case "starter": .starter
+            case "starter": .starter(commitment: try json.decode(String.self, at: "commitment"))
             case "accepter": .accepter
             default: throw violation("side")
             }
@@ -333,7 +351,7 @@ enum PhaseCoding {
         }
         return SasAgreement(
             side: side, keyAgreement: keyAgreement, mac: mac, shortCodes: try json.decode([SasShortAuthenticationString].self, at: "codes"),
-            canonicalStart: try decodeBytes(json, "canonicalStart"), commitment: try json.decode(String.self, at: "commitment"))
+            canonicalStart: try decodeBytes(json, "canonicalStart"))
     }
 
     /// The JSON form of a SAS offer: its four lists in their wire spelling.
