@@ -42,17 +42,17 @@ package actor AccountRuntime {
     /// The generation of this lease.
     package nonisolated let generation: OwnershipGeneration
     /// The account's context.
-    private let context: AccountContext
+    let context: AccountContext
     /// The process's environment.
-    private let environment: RuntimeEnvironment
+    let environment: RuntimeEnvironment
     /// The composition.
-    private let composition: AccountComposition
+    let composition: AccountComposition
     /// The owner parts.
-    private let owner: OwnerParts
+    let owner: OwnerParts
     /// The requested teardown, once requested.
-    private let teardown = TeardownBox()
+    let teardown = TeardownBox()
     /// Woken when a teardown is requested.
-    private let teardownRequested = WakeSignal()
+    let teardownRequested = WakeSignal()
 
     /// Builds the owner components over a granted lease (PN 1.3.2 `acquiring → owning`).
     package static func start(
@@ -276,163 +276,6 @@ package actor AccountRuntime {
             await owner.mirror.finish()
             await environment.credentials.detach(account)
             return await close(reason: reason, lock: request.lock)
-        }
-    }
-
-    /// The reconciler's last pass, bounded at 1 s (PN 1.8.3).
-    private func finalPass() async {
-        let reconciler = owner.reconciler
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await reconciler.finalPass() }
-            group.addTask { try? await Task.sleep(for: PresentationReconciler.finalPassBound) }
-            await group.next()
-            group.cancelAll()
-        }
-    }
-
-    /// Waits at most 5 s for an in-flight token refresh to commit (EI 1.10).
-    private func settleRefresh() async {
-        guard case .running(let refresher) = owner.refresher else {
-            return
-        }
-        let clock = MeasuredClock(environment.time.continuous)
-        let deadline = clock.elapsed() + Self.refreshSettleBound
-        let subscription = owner.feed.subscribeToEveryCommit()
-        while case .inFlight = await refresher.refreshState, clock.elapsed() < deadline {
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { _ = await subscription.wakeups.first { _ in true } }
-                group.addTask { try? await clock.sleep(until: deadline) }
-                await group.next()
-                group.cancelAll()
-            }
-        }
-    }
-
-    /// Closes the writer: releases the lock, or keeps it for the wipe.
-    private func close(reason: YieldReason, lock: LockDisposition) async -> AccountRunEnd {
-        switch lock {
-        case .release:
-            await owner.writer.release()
-            await notice(.observing(.lowerPriority))
-            if reason == .fenced {
-                return .fenced
-            }
-            await owner.crashLoop.orderlyRelease(account)
-            return .released(reason)
-        case .handOverForWipe:
-            switch await owner.writer.releaseRetainingLock() {
-            case .retained(let held):
-                return .handedOver(held)
-            case .alreadyReleased:
-                return .fenced
-            }
-        }
-    }
-
-    /// Logs an ownership transition at notice (PN 1.3.2).
-    private func notice(_ state: OwnershipState) async {
-        Log.ownership.notice(
-            "account \(self.account.rawValue, privacy: .private(mask: .hash)) \(String(describing: state), privacy: .public), generation \(self.generation.value, privacy: .public)")
-    }
-
-    /// Runs `body` until `stop` fires, then cancels it.
-    private static func until(_ stop: WakeSignal, _ body: @escaping @Sendable () async -> LoopEnd) async -> LoopEnd {
-        await withTaskGroup(of: LoopEnd.self) { group in
-            group.addTask { await body() }
-            group.addTask {
-                await stop.wait(since: 0)
-                return .stopped
-            }
-            let first = await group.next() ?? .stopped
-            group.cancelAll()
-            return first
-        }
-    }
-}
-
-/// How a lease ended.
-package enum AccountRunEnd: Sendable {
-    /// The owner yielded for this reason and released the lock.
-    case released(YieldReason)
-    /// The writer was fenced: another generation owns the store.
-    case fenced
-    /// The lock is held for the logout journal's wipe.
-    case handedOver(RetainedOwnerLock)
-}
-
-/// Why an account's owner components could not be started.
-package enum AccountStartFailure: Error, Sendable, Equatable {
-    /// The composition is inconsistent (a Fabric bug).
-    case composition(CompositionFailure)
-    /// The store failed (writer, readers, migrations, the first transaction, the inbox).
-    case store(StoreFailure)
-    /// The boot session could not be read, so the identity gate cannot run (EI 1.7, backbone F20).
-    case hostIdentity
-}
-
-/// How one child of the runtime's task group ended.
-enum LoopEnd: Sendable, Equatable {
-    /// The teardown was requested.
-    case teardownRequested
-    /// The sync loop returned (its stop took effect).
-    case syncEnded
-    /// The reconciler's loop ended.
-    case reconcilerEnded
-    /// A loop or helper stopped on request.
-    case stopped
-    /// A loop lost ownership.
-    case fenced
-}
-
-/// The requested teardown, shared with the helpers that read it.
-private final class TeardownBox: Sendable {
-    /// The request, once made.
-    let state = Mutex<TeardownRequest?>(nil)
-
-    /// Nothing requested.
-    init() {}
-
-    /// The request, absent before one is made.
-    var current: TeardownRequest? {
-        state.withLock { $0 }
-    }
-}
-
-/// Whether a loop saw the writer fenced, shared by the runtime's children.
-private final class FenceFlag: Sendable {
-    /// Whether fenced.
-    private let standing = Mutex(FenceStanding.current)
-
-    /// Not fenced yet.
-    init() {}
-
-    /// Records that a loop lost ownership.
-    func mark() {
-        standing.withLock { $0 = .fenced }
-    }
-
-    /// Whether a loop lost ownership.
-    var isFenced: Bool {
-        standing.withLock { $0 } == .fenced
-    }
-}
-
-/// Whether a loop saw the writer fenced.
-private enum FenceStanding: Sendable, Equatable {
-    /// Not fenced.
-    case current
-    /// Fenced.
-    case fenced
-}
-
-extension YieldReason {
-    /// The precedence of reasons: `fenced` over `loggingOut` over `terminating` over `requested`.
-    fileprivate var strength: Int {
-        switch self {
-        case .requested: 0
-        case .terminating: 1
-        case .loggingOut: 2
-        case .fenced: 3
         }
     }
 }

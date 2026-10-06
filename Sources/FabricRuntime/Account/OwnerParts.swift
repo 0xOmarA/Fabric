@@ -236,112 +236,6 @@ struct OwnerParts: Sendable {
         return loops
     }
 
-    /// The owner's helpers: the watchdog, the custody mirror (a lag inherited from the previous lease is written at once,
-    /// then after every commit) and its state, the conditions, the credential store's
-    /// follow-ups, the refresh timer, the wakeup forwarders, the cross-process commit signal, and in the agent the
-    /// `app.lock` check at every commit.
-    func helpers(
-        teardown: @escaping @Sendable (TeardownRequest) -> Void, requested: @escaping @Sendable () -> TeardownRequest?
-    ) -> [@Sendable () async -> Void] {
-        let owner = self
-        let account = context.key
-        let credentials = environment.credentials
-        let custodian = environment.custodian
-        var helpers: [@Sendable () async -> Void] = [
-            { await owner.watchdog.watch() },
-            { await owner.mirror.follow(owner.feed) },
-            { await owner.mirror.commitObserved() },
-            { await owner.custody.followMirror() },
-            { await owner.conditions.follow(process: owner.processConditions) },
-            { await owner.conditions.follow(credentials.generationChanges(account)) },
-            { await credentials.follow(account, feed: owner.feed) },
-            { await credentials.follow(account, sealingKey: custodian.sealingKey(for: account)) },
-            {
-                for await _ in owner.importTrigger.wakeups {
-                    owner.importWakeups.publish(())
-                }
-            },
-            { await owner.followCommits(teardown: teardown) },
-            { await CommitSignalPoster(feed: owner.feed, signals: owner.environment.signals, account: account, clock: owner.environment.time.continuous).run() },
-        ]
-        if case .agent(let store, _) = crashLoop {
-            helpers.append { await owner.publishYieldLiveness(store: store, requested: requested) }
-        }
-        if case .running(let refresher) = refresher {
-            helpers.append { await ProactiveRefreshTimer(refresher: refresher, time: owner.environment.time).run(owner.refreshMoments.subscribe()) }
-        }
-        return helpers
-    }
-
-    /// Follows commits for the lease: every commit wakes the drain; the first committed final segment is a refresh
-    /// moment and clears the agent's crash-loop count; in the agent a UI role holding `app.lock` at a commit boundary
-    /// is handled like `yieldRequested` (backbone 3.3: a lost signal costs at most the response in flight).
-    private func followCommits(teardown: @escaping @Sendable (TeardownRequest) -> Void) async {
-        let subscription = feed.subscribeToEveryCommit()
-        var firstSegment = FirstSegment.awaiting
-        for await _ in subscription.wakeups {
-            let records = subscription.drain()
-            drainWakeups.publish(())
-            if case .awaiting = firstSegment, records.contains(where: Self.isFinalSegment) {
-                firstSegment = .committed
-                refreshMoments.publish(.firstSegmentCommitted)
-                await crashLoop.finalSegmentCommitted(context.key)
-            }
-            if case .agent = context.role.behaviour, case .running = RoleLock.isAppRunning(environment.paths) {
-                teardown(TeardownRequest(reason: .requested, lock: .release))
-            }
-        }
-    }
-
-    /// While the agent yields on request and finishes a response, bumps `agent_account.yield_liveness` at most once
-    /// per second for every byte or committed segment, which the app's escalation reads as liveness (PN 1.3.3).
-    private func publishYieldLiveness(store: AgentStatusStore, requested: @escaping @Sendable () -> TeardownRequest?) async {
-        let clock = MeasuredClock(environment.time.continuous)
-        var lastBump = Duration.zero - .seconds(1)
-        while !Task.isCancelled {
-            let generation = watchdog.reportGeneration
-            await watchdog.waitForReport(since: generation)
-            guard let request = requested(), request.reason == .requested else {
-                continue
-            }
-            let now = clock.elapsed()
-            guard now - lastBump >= .seconds(1) else {
-                continue
-            }
-            lastBump = now
-            do {
-                try await store.bumpYieldLiveness(context.key)
-            } catch {
-                Log.ownership.error("yield liveness could not be published: \(String(describing: error), privacy: .public)")
-            }
-        }
-    }
-
-    /// Hands a system event to the lease's components (PN 1.3.6); a wake or an unlock retries an unavailable custody
-    /// mirror (EI 1.7: there is no timer loop).
-    func systemEvent(_ event: SystemEvent) async {
-        switch event {
-        case .didWake: await mirror.retry(after: .wake)
-        case .sessionActive: await mirror.retry(after: .sessionUnlocked)
-        case .path, .willSleep, .sessionInactive, .displaysAsleep, .displaysAwake: break
-        }
-        switch event {
-        case .path(.satisfied):
-            watchdog.pathChanged(.satisfied)
-            refreshMoments.publish(.pathChanged)
-        case .path(.unsatisfied):
-            watchdog.pathChanged(.unsatisfied)
-            refreshMoments.publish(.pathChanged)
-        case .didWake:
-            reconciler.wake(.wake)
-            refreshMoments.publish(.didWake)
-        case .willSleep:
-            refreshMoments.publish(.willSleep)
-        case .sessionActive, .sessionInactive, .displaysAsleep, .displaysAwake:
-            break
-        }
-    }
-
     /// A supervised loop as a child: returns `stopped` when cancelled, `fenced` when ownership was lost.
     private static func supervised<Loop: SupervisedLoop>(_ supervisor: LoopSupervisor, _ make: @escaping @Sendable () -> Loop) -> @Sendable () async -> LoopEnd {
         {
@@ -355,7 +249,7 @@ struct OwnerParts: Sendable {
     }
 
     /// Whether a commit applied a sync response's final segment.
-    private static func isFinalSegment(_ record: CommitRecord) -> Bool {
+    static func isFinalSegment(_ record: CommitRecord) -> Bool {
         if case .syncBatch(_, _, .final, _) = record.origin {
             return true
         }
@@ -364,7 +258,7 @@ struct OwnerParts: Sendable {
 }
 
 /// Whether the lease's first final segment committed.
-private enum FirstSegment: Sendable {
+enum FirstSegment: Sendable {
     /// Not yet.
     case awaiting
     /// Committed.
