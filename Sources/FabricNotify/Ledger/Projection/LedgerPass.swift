@@ -126,12 +126,15 @@ struct LedgerPass {
         return read
     }
 
-    /// The evidence a placement in this transaction carries for an event (PN 1.3.4).
+    /// The evidence a placement in this transaction carries for an event (PN 1.3.4); a rebuild's missing candidate
+    /// is always catch-up, so a repair can surface a missed notification only quietly, never as a live alert.
     func evidence(for event: StoredEvent) -> PlacementEvidence {
         switch origin {
         case .stream(let window, _, _, _):
             let age = StoredAge.of(event, window: window)
             return PlacementEvidence(arrival: ArrivalClassifier.classify(.stream(window, age), liveBound: ArrivalClassifier.liveBound), age: age)
+        case .job(let name) where name == LedgerAudit.rebuildJob:
+            return PlacementEvidence(arrival: .catchUp, age: StoredAge.of(event, window: .unobserved))
         case .initialSkeleton, .gapFillPage, .visibleGap, .otherPagination, .job, .other:
             let age = StoredAge.of(event, window: .unobserved)
             return PlacementEvidence(arrival: ArrivalClassifier.classify(.fetched(age), liveBound: ArrivalClassifier.liveBound), age: age)
