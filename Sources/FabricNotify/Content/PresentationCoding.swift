@@ -1,5 +1,4 @@
 internal import FabricCore
-internal import FabricAPI
 package import FabricJSON
 internal import FabricStore
 internal import FabricSync
@@ -9,8 +8,8 @@ internal import FabricVoIP
 /// whose enums are tagged arrays (`["message", room, sender, preview]`), so every case round-trips and an
 /// unknown tag fails to decode instead of reading as a default.
 ///
-/// User text is encoded through `UserText`'s `JSONEncodable` conformance (FabricAPI), the one encoding Fabric
-/// re-encodes server text with; nothing here reads text out of its wrapper.
+/// User text is read out of its wrapper only by `UserText.payloadValue` below, which puts it into the payload the
+/// writer seals (this file is on the reveal allowlist, BB 7.3).
 extension PresentationRequest: JSONCodable {
     /// The payload format written by this build.
     static let formatVersion: Int64 = 1
@@ -126,11 +125,11 @@ extension RoomLabel {
     /// The tagged array of the display name.
     var payloadValue: JSONValue {
         switch name {
-        case .named(let text): ["named", text.jsonValue()]
+        case .named(let text): ["named", text.payloadValue]
         case .alias(let alias): ["alias", alias.jsonValue()]
-        case .heroes(let names, let others): ["heroes", .array(names.map { $0.jsonValue() }), .number(JSONNumber(others))]
-        case .empty(let former): ["empty", .array(former.map { $0.jsonValue() })]
-        case .invitedBy(let inviter): ["invitedBy", inviter.jsonValue()]
+        case .heroes(let names, let others): ["heroes", .array(names.map(\.payloadValue)), .number(JSONNumber(others))]
+        case .empty(let former): ["empty", .array(former.map(\.payloadValue))]
+        case .invitedBy(let inviter): ["invitedBy", inviter.payloadValue]
         case .roomId(let room): ["roomId", room.jsonValue()]
         }
     }
@@ -158,7 +157,7 @@ extension SenderLabel {
     /// The tagged array.
     var payloadValue: JSONValue {
         switch self {
-        case .name(let name): ["name", name.jsonValue()]
+        case .name(let name): ["name", name.payloadValue]
         case .userId(let user): ["userId", user.jsonValue()]
         }
     }
@@ -179,11 +178,11 @@ extension MessagePreview {
     /// The tagged array.
     var payloadValue: JSONValue {
         switch self {
-        case .text(let text): ["text", text.jsonValue()]
-        case .emote(let text): ["emote", text.jsonValue()]
+        case .text(let text): ["text", text.payloadValue]
+        case .emote(let text): ["emote", text.payloadValue]
         case .media(let kind): ["media", .string(kind.rawValue)]
-        case .file(let name): ["file", name.name.jsonValue()]
-        case .poll(let question): ["poll", question.jsonValue()]
+        case .file(let name): ["file", name.name.payloadValue]
+        case .poll(let question): ["poll", question.payloadValue]
         case .hidden: ["hidden"]
         }
     }
@@ -345,5 +344,13 @@ enum PayloadJSON {
     /// A violation of the payload format's rule `name`.
     static func violation(_ name: String) -> JSONDecodingError {
         JSONDecodingError(.constraint(JSONConstraintViolation(rule: "notify.payload.\(name)")))
+    }
+}
+
+/// The payload's one reader of user text.
+extension UserText {
+    /// The text as a JSON string, the encoding `UserText(json:)` decodes.
+    fileprivate var payloadValue: JSONValue {
+        .string(revealForDisplay())
     }
 }
