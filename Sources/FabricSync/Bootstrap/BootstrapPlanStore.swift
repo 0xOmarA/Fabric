@@ -15,9 +15,10 @@ package import FabricStore
 /// ```
 package enum BootstrapPlanStore {
     /// Rooms whose chunk failed this many times are left to the stream and repair: a room that cannot be applied
-    /// must never hold the job in a loop. Only failures count (`markFailed`): a kill, a cancellation, a stop or an
-    /// acquisition while a chunk is in flight is a re-run from `pending` (DC 6.5), so it spends no attempt, or a
-    /// bootstrap interrupted more often than this limit would leave its rooms at `summaryTypes` coverage (C82).
+    /// must never hold the job in a loop. Only failures of the chunk count (`markFailed`), including a request the
+    /// server keeps rejecting (`BootstrapAttemptCharge`): a kill, a cancellation, a stop or an acquisition while a
+    /// chunk is in flight is a re-run from `pending` (DC 6.5), so it spends no attempt, or a bootstrap interrupted
+    /// more often than this limit would leave its rooms at `summaryTypes` coverage (C82).
     package static let attemptLimit: Int64 = 3
 
     /// Plans `room` at `priority` (lower first): a new row is pending; an existing row returns to pending (a
@@ -38,7 +39,8 @@ package enum BootstrapPlanStore {
     }
 
     /// Returns `room` to pending after its chunk failed for a reason of its own (its section could not be
-    /// applied, or the chunk's response could not be read), counting the attempt.
+    /// applied, the server answered the chunk request with a failure, or the chunk's response could not be read),
+    /// counting the attempt.
     package static func markFailed(_ room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .interned(let nid) = try txn.lookup(room) else {
             return
