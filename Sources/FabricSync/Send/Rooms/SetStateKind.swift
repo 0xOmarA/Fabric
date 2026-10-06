@@ -147,7 +147,7 @@ package struct SetStatePayload: IntentPayload {
     /// Decodes the JSON form.
     package init(json: JSONView) throws(JSONDecodingError) {
         command = try json.decode(SetStateCommand.self, at: "command")
-        sent = try json.decodeIfPresent(EventId.self, at: "sent").map(SentState.event) ?? .notYet
+        sent = try SendText.nullable(EventId.self, at: "sent", of: json).map(SentState.event) ?? .notYet
     }
 
     /// Encodes the JSON form.

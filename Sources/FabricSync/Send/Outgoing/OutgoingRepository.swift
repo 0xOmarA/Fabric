@@ -7,9 +7,9 @@ package import FabricWork
 /// not yet imported, and `outgoing` rows, merged by transaction ID so an item keeps one identity from the user's
 /// action to its placed event.
 ///
-/// The store's row wins over the inbox row, which wins over the submission; a submission the store already shows is
-/// forgotten. Items render after the room's live end: store rows in queue order (`lane_seq`), then inbox rows in
-/// arrival order, then submissions in the order they were made. `failedItems()` backs the global "not sent" list
+/// The store's row wins over the inbox row, which wins over the submission. Items render after the room's live
+/// end: store rows in queue order (`lane_seq`), then inbox rows in arrival order, then submissions in the order
+/// they were made. `failedItems()` backs the global "not sent" list
 /// (sending mode 6, R12).
 ///
 /// ```swift
@@ -32,7 +32,13 @@ package struct OutgoingRepository: Sendable {
     }
 
     /// Every outgoing item of `room`, in display order.
+    ///
+    /// The submissions are read first, then the inbox, then the store: a submission leaves only after its inbox
+    /// commit, and an inbox row only after its import committed, so an item is always in a source read after it
+    /// left the previous one.
     package func items(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem] {
+        let submitted = submissions.items(in: room).map { OutgoingItem(submitted: $0.command, source: .submitted) }
+        let inboxed = try await inboxSends().filter { $0.room == room }
         let stored = try await readers.read { snapshot throws(StoreFailure) in
             guard case .interned(let nid) = try snapshot.lookup(room) else {
                 return [OutgoingItem]()
@@ -40,11 +46,9 @@ package struct OutgoingRepository: Sendable {
             return try snapshot.query(OutgoingRoomQuery.ofRoom, nid).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
         }.value
         let storedIDs = Set(stored.map(\.transaction))
-        submissions.forget(storedIDs)
-        let inboxItems = try await inboxSends().filter { $0.room == room && !storedIDs.contains($0.transaction) }
+        let inboxItems = inboxed.filter { !storedIDs.contains($0.transaction) }
         let known = storedIDs.union(inboxItems.map(\.transaction))
-        let submitted = submissions.items(in: room).filter { !known.contains($0.command.transaction) }.map { OutgoingItem(submitted: $0.command, source: .submitted) }
-        return stored + inboxItems + submitted
+        return stored + inboxItems + submitted.filter { !known.contains($0.transaction) }
     }
 
     /// Every item that needs the user: blocked or failed rows, and rows whose intent parked or failed.

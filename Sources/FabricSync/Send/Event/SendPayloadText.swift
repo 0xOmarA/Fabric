@@ -69,7 +69,7 @@ enum SendIntentText {
 enum ShareRecheckText {
     /// Decodes `{"after": ms}` or `{"after": null}`.
     static func decode(_ view: JSONView) throws(JSONDecodingError) -> ShareRecheck {
-        guard let milliseconds = try view.decodeIfPresent(Int64.self, at: "after") else {
+        guard let milliseconds = try SendText.nullable(Int64.self, at: "after", of: view) else {
             return .onStoreChange
         }
         return .onStoreChangeOrAfter(.milliseconds(milliseconds))

@@ -7,9 +7,10 @@ internal import Synchronization
 /// from here in the same frame as the user's action, before the inbox commit returns, so it waits neither for a
 /// sync transaction nor for a power-safe flush (attack R1-P7).
 ///
-/// An entry leaves when its submission failed (the composer gets the text back, ES 1.8.6) or once
-/// `OutgoingRepository` found the item in the store; until then the repository merges it with the inbox rows and
-/// the `outgoing` rows by transaction ID, so nothing flickers.
+/// An entry lives only while its inbox write runs: once the commit returns, the inbox row carries the echo (and
+/// after import the `outgoing` row), and a failed write gives the composer its text back (ES 1.8.6). The repository
+/// merges the three sources by transaction ID, so nothing flickers, and an item cancelled or reconciled in the store
+/// never lingers as an in-memory ghost.
 ///
 /// ```swift
 /// let submissions = OutgoingSubmissions()
@@ -30,7 +31,7 @@ package final class OutgoingSubmissions: Sendable {
         }
     }
 
-    /// Forgets a submission: its write failed, or the store shows it.
+    /// Forgets a submission once its inbox write ended, committed or failed.
     func forget(_ transactions: some Sequence<TransactionId>) {
         state.withLock { state in
             transactions.forEach { state.items[$0] = nil }
@@ -66,12 +67,8 @@ package struct SendSubmitter: Sendable {
             throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "the send command declares invalid payload versions")))
         }
         submissions.record(send)
-        do {
-            return try await submitter.submit(command)
-        } catch {
-            submissions.forget([send.transaction])
-            throw error
-        }
+        defer { submissions.forget([send.transaction]) }
+        return try await submitter.submit(command)
     }
 }
 

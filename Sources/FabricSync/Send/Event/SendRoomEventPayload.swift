@@ -146,7 +146,7 @@ package struct MemberFetch: Sendable, Equatable, JSONCodable {
 
     /// Decodes `{"at", "issued", "epoch", "gap"}`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        at = try json.decodeIfPresent(SyncToken.self, at: "at")
+        at = try SendText.nullable(SyncToken.self, at: "at", of: json)
         issuedAt = try SendCommits.decode(json, at: "issued")
         capture = MemberCapture(roomEpoch: try json.decode(Int64.self, at: "epoch"), liveGapSeq: try json.decode(Int64.self, at: "gap"))
     }

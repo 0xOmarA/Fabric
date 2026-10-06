@@ -226,4 +226,13 @@ enum SendText {
     static func compact(_ value: JSONValue) -> String {
         String(decoding: value.encoded(), as: UTF8.self)
     }
+
+    /// The member `key` decoded as `T`, `nil` when the key is absent or `null` (the payloads write `null` for an
+    /// absent value).
+    static func nullable<T: JSONDecodable>(_ type: T.Type, at key: JSONKey, of json: JSONView) throws(JSONDecodingError) -> T? {
+        guard let value = json[key], !value.isNull else {
+            return nil
+        }
+        return try json.decode(type, at: key)
+    }
 }

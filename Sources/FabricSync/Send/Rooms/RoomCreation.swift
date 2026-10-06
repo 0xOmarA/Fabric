@@ -191,7 +191,7 @@ package struct RoomCreationPayload: IntentPayload {
         request = try json.decode(CreateRoomRequest.self, at: "request")
         key = try json.decode(String.self, at: "key")
         purpose = try json.decode(RoomCreationPurpose.self, at: "purpose")
-        stage = try json.decodeIfPresent(RoomId.self, at: "room").map(RoomCreationStage.created) ?? .requested
+        stage = try SendText.nullable(RoomId.self, at: "room", of: json).map(RoomCreationStage.created) ?? .requested
     }
 
     /// Encodes the JSON form.

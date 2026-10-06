@@ -54,7 +54,7 @@ package struct MediaFiles: Sendable, Equatable, JSONCodable {
     /// Decodes `{"file": ..., "thumbnail": ... | null}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         file = try json.decode(StagedUpload.self, at: "file")
-        thumbnail = try json.decodeIfPresent(StagedUpload.self, at: "thumbnail")
+        thumbnail = try SendText.nullable(StagedUpload.self, at: "thumbnail", of: json)
     }
 
     /// Encodes `{"file": ..., "thumbnail": ... | null}`.
