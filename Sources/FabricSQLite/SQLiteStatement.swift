@@ -94,13 +94,15 @@ internal import SQLite3
     }
 
     /// Resets the statement to run again and clears every binding.
+    ///
+    /// `sqlite3_reset` returns the error of the statement's last step when that step failed; that failure was
+    /// already thrown by the step, so it is not thrown again here. Rethrowing it made the next use of a cached
+    /// statement fail with its previous use's error, for example one more `SQLITE_CORRUPT_VTAB` after the FTS5
+    /// index was rebuilt (W6.3, DC 14.8), or a constraint error replayed on an unrelated insert.
     package func reset() throws(SQLiteFailure) {
         try ensureLive()
-        let status = unsafe sqlite3_reset(handle)
+        _ = unsafe sqlite3_reset(handle)
         unsafe sqlite3_clear_bindings(handle)
-        guard status == SQLITE_OK else {
-            throw unsafe SQLiteConnection.failure(of: connection, status: status)
-        }
     }
 
     /// The virtual-machine steps the statement ran since the last call (`SQLITE_STMTSTATUS_VM_STEP`, reset on

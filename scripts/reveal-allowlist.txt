@@ -36,3 +36,5 @@ Sources/FabricSync/Summaries/PreviewSealing.swift
 Sources/FabricTextLayout/
 # FabricE2EE: the one file that puts the signed session key into m.room_key (W6.2).
 Sources/FabricE2EE/Encryption/Shares/RoomKeyContentBuilder.swift
+# FabricSearch: the one file that reads user text out of its wrapper to tokenise, seal and post-filter it (W6.3, DC 14.3).
+Sources/FabricSearch/Tokens/SearchTextAccess.swift
