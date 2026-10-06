@@ -1,0 +1,100 @@
+package import FabricAccount
+package import FabricCore
+package import FabricNotify
+package import FabricRichText
+package import FabricStore
+package import FabricSync
+
+/// What one process's runtime is built from (backbone 10.3; PN 1.2.5): filled by the composition roots of the two
+/// roles (`AppRole`, `AgentRole`), by `FabricHost` and by tests, so `ProcessRuntime` and every `AccountRuntime` it
+/// builds are the same code in each role. The only role-specific behaviour is the role itself (priority, attention,
+/// presence, drain policy) and the response routing.
+package struct RuntimeEnvironment: Sendable {
+    /// The role this process runs.
+    package let role: RuntimeRole
+    /// The data root.
+    package let paths: FabricPaths
+    /// The coordinator.
+    package let network: RuntimeNetwork
+    /// `registry.sqlite`.
+    package let registry: AccountRegistry
+    /// The process's `CredentialSource`.
+    package let credentials: CredentialStore
+    /// The Keychain custody of the sealing keys.
+    package let custodian: KeyCustodian
+    /// This Mac's host UUID and boot session.
+    package let host: any HostIdentitySource
+    /// Reads a store's identity binding for the custody check.
+    package let bindings: any BindingSource
+    /// The cross-process wakeups.
+    package let signals: any ProcessSignals
+    /// Sleep, wake, session and path events.
+    package let systemEvents: any SystemEvents
+    /// The notification presenter of this bundle.
+    package let presenter: any NotificationPresenter
+    /// The one notification permission.
+    package let authorization: AuthorizationMonitor
+    /// The delivery-health model.
+    package let board: HealthBoard
+    /// The attention facts (`.none` in the agent).
+    package let attention: AttentionSource
+    /// The clocks.
+    package let time: TimeSource
+    /// The running build's identity (the registration stamp and `added_build`).
+    package let build: BuildStamp
+    /// Renders notification texts.
+    package let renderer: NotificationTextRenderer
+    /// Preview words (localised).
+    package let vocabulary: ProjectionVocabulary
+    /// Where decrypt-for-upload writes temporary plaintext.
+    package let temporary: TemporaryPlaintextRoot
+    /// The homeserver's upload limit.
+    package let uploadLimit: any UploadLimitSource
+    /// Whether the delivered list survives rebuilds (PN 1.8.5).
+    package let deliveredList: DeliveredListMode
+    /// Confirms a lock holder before escalation (app only).
+    package let probe: any HolderProbe
+
+    /// An environment from its parts.
+    package init(
+        role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
+        custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
+        systemEvents: any SystemEvents, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, board: HealthBoard,
+        attention: AttentionSource, time: TimeSource, build: BuildStamp, renderer: NotificationTextRenderer, vocabulary: ProjectionVocabulary,
+        temporary: TemporaryPlaintextRoot, uploadLimit: any UploadLimitSource, deliveredList: DeliveredListMode, probe: any HolderProbe
+    ) {
+        self.role = role
+        self.paths = paths
+        self.network = network
+        self.registry = registry
+        self.credentials = credentials
+        self.custodian = custodian
+        self.host = host
+        self.bindings = bindings
+        self.signals = signals
+        self.systemEvents = systemEvents
+        self.presenter = presenter
+        self.authorization = authorization
+        self.board = board
+        self.attention = attention
+        self.time = time
+        self.build = build
+        self.renderer = renderer
+        self.vocabulary = vocabulary
+        self.temporary = temporary
+        self.uploadLimit = uploadLimit
+        self.deliveredList = deliveredList
+        self.probe = probe
+    }
+}
+
+/// An upload limit nobody has read: sends then rely on the server's own refusal (DC 12.5).
+package struct UnknownUploadLimit: UploadLimitSource {
+    /// The source.
+    package init() {}
+
+    /// Always unknown.
+    package func uploadLimit() -> UploadLimit {
+        .unknown
+    }
+}

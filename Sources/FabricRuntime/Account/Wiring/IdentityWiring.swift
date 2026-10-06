@@ -1,0 +1,295 @@
+package import FabricAPI
+package import FabricAccount
+package import FabricCore
+package import FabricE2EE
+internal import FabricJSON
+internal import FabricProtocol
+package import FabricStore
+package import FabricSync
+package import FabricWork
+internal import Synchronization
+internal import os
+
+/// The conformance FabricRuntime gives `RollbackMarkerEditing` (EI 5.2 D8, W7.4 request): DC's
+/// `SharedDocumentEditor` for the requests and `SharedDocumentMerge` over `RollbackMarkerPatch.advanceMarker` for
+/// the rule (DC 13.3), on `app.fabric.rollback_marker.<device_id>`; the precondition lives in the merge, so a
+/// resend after a lost response re-reads and re-checks it.
+package struct SharedDocumentMarkerEditor: RollbackMarkerEditing {
+    /// The device whose marker this is.
+    private let device: DeviceId
+    /// DC's editor of the account's documents.
+    private let editor: SharedDocumentEditor
+    /// The marker's document.
+    private let key: SharedDocumentKey
+
+    /// The editor of `device`'s marker.
+    package init(device: DeviceId, editor: SharedDocumentEditor) throws(IdentifierError) {
+        self.device = device
+        self.editor = editor
+        key = .globalAccountData(try EventType("app.fabric.rollback_marker.\(device.rawValue)"))
+    }
+
+    /// `GET` the marker; 404 is `.absent`.
+    package func fetchLatest(trace: TraceID) async throws(RemoteFailure) -> MarkerCopy {
+        switch try await editor.fetchLatest(key, trace: trace) {
+        case .absent: .absent
+        case .present(let content): .present(content)
+        }
+    }
+
+    /// DC 13.3's merge of `advanceMarker`.
+    package func merge(_ advance: MarkerAdvance, onto latest: MarkerCopy) -> MarkerMerge {
+        guard let edit = edit(for: advance) else {
+            return .preconditionFailed
+        }
+        switch SharedDocumentMerge.merge(edit, onto: Self.document(latest), policy: .waitForUser) {
+        case .write(.content(let content)): return .write(MarkerWrite(content: content))
+        case .alreadyApplied: return .alreadyApplied
+        case .write(.pushRule), .write(.tag), .needsAttention, .preconditionFailed: return .preconditionFailed
+        }
+    }
+
+    /// `PUT` the frozen content once.
+    package func put(_ write: MarkerWrite, trace: TraceID) async throws(RemoteFailure) {
+        try await editor.put(.content(write.content), to: key, trace: trace)
+    }
+
+    /// DC 13.2's read-back check.
+    package func isApplied(_ advance: MarkerAdvance, in latest: MarkerCopy) -> Bool {
+        guard let edit = edit(for: advance) else {
+            return false
+        }
+        return SharedDocumentMerge.isEffectPresent(edit, in: Self.document(latest))
+    }
+
+    /// The typed patch for `advance`: `.rollbackMarker(device, .advanceMarker(store, watermark))`.
+    private func edit(for advance: MarkerAdvance) -> KeyedDocumentEdit? {
+        guard let store = try? MarkerStoreID(advance.store.text), let watermark = try? MarkerWatermark(advance.watermark) else {
+            return nil
+        }
+        return try? KeyedDocumentEdit(.rollbackMarker(device, .advanceMarker(store, watermark)))
+    }
+
+    /// The copy in DC's form.
+    private static func document(_ copy: MarkerCopy) -> LatestDocument {
+        switch copy {
+        case .absent: .absent
+        case .present(let content): .present(content)
+        }
+    }
+}
+
+/// The conformance FabricRuntime gives `GateRetirementSink` (W7.4 request): FabricAccount's `AccountRetirement`,
+/// mapping `serverAhead` to `.rolledBack(.serverAhead)` and `storeIdentityConflict` to `.storeIdentityConflict`.
+package struct RegistryRetirements: GateRetirementSink {
+    /// The registry.
+    private let registry: AccountRegistry
+    /// The account.
+    private let account: AccountKey
+
+    /// The sink of `account` in `registry`.
+    package init(registry: AccountRegistry, account: AccountKey) {
+        self.registry = registry
+        self.account = account
+    }
+
+    /// Retires the account; an account already retired counts as recorded.
+    package func record(_ reason: MarkerRetirement) async -> RetirementRecording {
+        let mapped: RetirementReason =
+            switch reason {
+            case .serverAhead: .rolledBack(.serverAhead)
+            case .storeIdentityConflict: .storeIdentityConflict
+            }
+        do {
+            _ = try await AccountRetirement(registry: registry).retire(account, reason: mapped)
+            return .recorded
+        } catch {
+            Log.identity.error("a rollback-marker verdict could not be recorded: \(String(describing: error), privacy: .public)")
+            return .notRecorded
+        }
+    }
+}
+
+/// The owner's outbound custody (EI 1.7, W7.4 request): `awaitOutboundAllowed` is the identity gate's wait
+/// (`IdentityGateObserver.awaitConfirmed()`) followed by a writable custody mirror (`CustodyMirror.state`), and
+/// each output's remote step waits for the mirror to record its watermark. It is also the send pipeline's
+/// `SendCustody`: the freezing step of an encrypted send runs only while the mirror is writable (DC 12.4), read
+/// synchronously from the state the runtime follows.
+package final class GateCustody: SendCustody {
+    /// The gate.
+    private let gate: IdentityGateObserver
+    /// The lease's mirror.
+    private let mirror: CustodyMirror
+    /// The mirror's state as last published.
+    private let mirrorState: Mutex<MirrorState>
+
+    /// The custody of a lease.
+    package init(gate: IdentityGateObserver, mirror: CustodyMirror, initial: MirrorState) {
+        self.gate = gate
+        self.mirror = mirror
+        mirrorState = Mutex(initial)
+    }
+
+    /// Follows the mirror's state for the lease (a child of the account runtime).
+    package func followMirror() async {
+        for await state in mirror.stateChanges() {
+            mirrorState.withLock { $0 = state }
+        }
+    }
+
+    /// Returns once the gate is confirmed and the mirror writable (or the waiting task ends).
+    package func awaitOutboundAllowed() async {
+        _ = try? await gate.awaitConfirmed()
+        if case .writable = await mirror.state {
+            return
+        }
+        for await state in mirror.stateChanges() {
+            if case .writable = state {
+                return
+            }
+        }
+    }
+
+    /// Returns once the Keychain item records `watermark`.
+    package func awaitMirrored(_ watermark: CustodyWatermark) async -> MirrorReadiness {
+        switch await mirror.ensure(atLeast: watermark) {
+        case .mirrored: .mirrored
+        case .leaseEnded: .leaseEnded
+        case .cancelled: .cancelled
+        }
+    }
+
+    /// Whether the mirror can be written now.
+    package func availability() -> MirrorAvailability {
+        switch mirrorState.withLock({ $0 }) {
+        case .writable: .writable
+        case .unavailable, .itemLost: .unavailable
+        }
+    }
+}
+
+/// The conformance FabricRuntime gives `SecretStorageEditing` (EI 5.2 D8; reference code of W8.2): DC's
+/// `SharedDocumentEditor` for the requests and `SharedDocumentMerge` over DC's secret-storage patches for the rules
+/// (DC 13.3), so EI's patches are merged exactly as DC writes them.
+package struct SharedDocumentSecretEditor: SecretStorageEditing {
+    /// DC's editor of the account's documents.
+    private let editor: SharedDocumentEditor
+
+    /// An editor over `editor`.
+    package init(editor: SharedDocumentEditor) {
+        self.editor = editor
+    }
+
+    /// `GET` the document; 404 is `.absent`.
+    package func fetchLatest(_ document: SecretStorageDocument, trace: TraceID) async throws(RemoteFailure) -> DocumentCopy {
+        guard let key = try? EventType(document.eventType) else {
+            throw .classified(.localFault)
+        }
+        switch try await editor.fetchLatest(.globalAccountData(key), trace: trace) {
+        case .absent: return .absent
+        case .present(let object): return .present(object)
+        }
+    }
+
+    /// DC 13.3's merge of the patch.
+    package func merge(_ patch: SecretStoragePatch, onto latest: DocumentCopy) -> PatchMerge {
+        guard let edit = Self.edit(for: patch) else {
+            return .preconditionFailed
+        }
+        switch SharedDocumentMerge.merge(edit, onto: Self.document(latest), policy: .waitForUser) {
+        case .write(.content(let content)): return .write(DocumentWrite(content: content))
+        case .alreadyApplied: return .alreadyApplied
+        case .needsAttention: return .needsAttention
+        case .preconditionFailed, .write(.pushRule), .write(.tag): return .preconditionFailed
+        }
+    }
+
+    /// `PUT` the frozen content once.
+    package func put(_ write: DocumentWrite, to document: SecretStorageDocument, trace: TraceID) async throws(RemoteFailure) {
+        guard let key = try? EventType(document.eventType) else {
+            throw .classified(.localFault)
+        }
+        try await editor.put(.content(write.content), to: .globalAccountData(key), trace: trace)
+    }
+
+    /// DC 13.2's read-back check.
+    package func isApplied(_ patch: SecretStoragePatch, in latest: DocumentCopy) -> Bool {
+        guard let edit = Self.edit(for: patch) else {
+            return false
+        }
+        return SharedDocumentMerge.isEffectPresent(edit, in: Self.document(latest))
+    }
+
+    /// DC's edit for EI's patch.
+    private static func edit(for patch: SecretStoragePatch) -> KeyedDocumentEdit? {
+        do {
+            switch patch {
+            case .describeKey(let id, let description):
+                return try KeyedDocumentEdit(.secretStorageKey(try SecretStorageKeyID(id.rawValue), .describeKey(description)))
+            case .clearKey(let id, let written):
+                return try KeyedDocumentEdit(.secretStorageKey(try SecretStorageKeyID(id.rawValue), .clearKey(written: written)))
+            case .secret(let name, let change):
+                let addition = try change.addition.map { copy in
+                    SecretCopy(keyID: try SecretStorageKeyID(copy.keyId.rawValue), encrypted: copy.encrypted)
+                }
+                let removals = Set(try change.removals.map { try SecretStorageKeyID($0.rawValue) })
+                return try KeyedDocumentEdit(.secret(name, try SecretPatch(addition: addition, removals: removals)))
+            case .defaultKey(.unconditional(let to)):
+                return try KeyedDocumentEdit(.defaultKey(.switchDefault(to: try SecretStorageKeyID(to.rawValue))))
+            case .defaultKey(.compareAndSet(let expected, let to)):
+                let expectation: ExpectedDefaultKey =
+                    switch expected {
+                    case .none: .none
+                    case .key(let id): .key(try SecretStorageKeyID(id.rawValue))
+                    }
+                return try KeyedDocumentEdit(.defaultKey(.compareAndSwitch(expected: expectation, to: try SecretStorageKeyID(to.rawValue))))
+            case .keyBackup(.enabled):
+                return try KeyedDocumentEdit(.keyBackup(.set(.enabled)))
+            case .keyBackup(.disabled):
+                return try KeyedDocumentEdit(.keyBackup(.set(.disabled)))
+            }
+        } catch {
+            return nil
+        }
+    }
+
+    /// The copy in DC's form.
+    private static func document(_ copy: DocumentCopy) -> LatestDocument {
+        switch copy {
+        case .absent: .absent
+        case .present(let object): .present(object)
+        }
+    }
+}
+
+/// The conformance FabricRuntime gives `BackupVersionRecording` (EI 1.27; W8.2's request): W8.3's `backup_state`
+/// writer and restore starter. A version an identity operation adopts was created or chosen with the backup key in
+/// hand, so its trust is `keyMatchesTrustedKey`; adopting a version other than the one held advances the generation,
+/// so every stored session becomes eligible for upload to it. A restore seeds `restore_progress`, which the app's
+/// `e2ee.backupRestore` drains.
+package struct BackupJobs: BackupVersionRecording {
+    /// A recorder.
+    package init() {}
+
+    /// Records `version` as the one uploads go to.
+    package func adopt(_ version: AdoptedBackupVersion, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let known: KnownBackupVersion
+        do {
+            known = try KnownBackupVersion(version: try BackupVersion(version.version.rawValue), rawAuthData: JSONValue.object(version.authData).encoded())
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "adopted backup version does not decode"))
+        }
+        try BackupStateStore.recordRead(.known(known), trust: .keyMatchesTrustedKey, in: &txn)
+    }
+
+    /// Starts the full restore of `version`.
+    package func startRestore(of version: BackupVersionID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let backup: BackupVersion
+        do {
+            backup = try BackupVersion(version.rawValue)
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "restore version does not decode"))
+        }
+        try RestoreProgressStore.seed(backup, in: &txn)
+    }
+}

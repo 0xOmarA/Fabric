@@ -1,0 +1,259 @@
+internal import FabricAPI
+package import FabricAccount
+package import FabricCore
+package import FabricE2EE
+internal import FabricNotify
+internal import FabricSearch
+package import FabricStore
+internal import FabricSync
+package import FabricWork
+internal import Foundation
+
+/// The intent kinds, command handlers, deferred jobs and crypto services of one lease (backbone 10.3, 4.7; EI 1.34;
+/// DC 5.5): everything that needs the owner's writer, readers and change feed, registered in one place.
+///
+/// Kinds and services create intents through an `IntentCreator`, which only creates kinds its registry holds; a
+/// kind's constructor takes such a creator, so the registry is assembled twice: a first pass registers every kind
+/// over an empty creator to obtain the complete registry, and the second pass builds every kind and service with a
+/// creator over that complete registry. Every lane check of backbone 4.3 (lint L13) runs at registration, in both
+/// passes, so a kind that may park on the user in an automatic lane fails the composition.
+///
+/// The jobs are registered with their drain policies in both roles; the drain admits `appOnly` jobs only in the app
+/// (backbone 10.3), so the agent stays light.
+///
+/// ```swift
+/// let assembly = try OwnerAssembly(context: context, lease: parts)
+/// let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: assembly.kinds, conditions: conditions)
+/// ```
+package struct OwnerAssembly: Sendable {
+    /// Every intent kind.
+    package let kinds: IntentKindRegistry
+    /// Every command handler.
+    package let handlers: CommandHandlerRegistry
+    /// Every deferred job.
+    package let jobs: DeferredJobRegistry
+    /// The crypto services over the complete registry.
+    package let services: CryptoServices
+
+    /// The assembly of one lease.
+    package init(context: AccountContext, lease: LeaseParts) throws(CompositionFailure) {
+        let empty = IntentKindRegistry()
+        let first = try Self.services(context: context, lease: lease, creator: IntentCreator(kinds: empty))
+        let complete = try Self.kinds(context: context, lease: lease, services: first, registry: empty)
+        let creator = IntentCreator(kinds: complete)
+        let services = try Self.services(context: context, lease: lease, creator: creator)
+        kinds = try Self.kinds(context: context, lease: lease, services: services, registry: complete)
+        self.services = services
+        handlers = try Self.handlers(context: context, lease: lease, kinds: kinds, services: services)
+        jobs = try Self.jobs(context: context, lease: lease, kinds: kinds, services: services, creator: creator)
+    }
+
+    /// EI's services over `creator`.
+    private static func services(context: AccountContext, lease: LeaseParts, creator: IntentCreator) throws(CompositionFailure) -> CryptoServices {
+        let facts = DataCoreRoomFacts(account: context.user)
+        let sources = DecryptionSources(
+            events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: context.user), relevance: LedgerRelevance(),
+            backup: KeyBackupStatus())
+        let decryption = DecryptionService(device: context.own, creator: creator, sources: sources)
+        let verification = VerificationService(device: context.own, creator: creator, clock: context.homeserverClock, room: UnavailableRoomTransport())
+        let consumers: [any ToDeviceConsumer] = [
+            VerificationToDeviceConsumer(service: verification, receipt: SecretReceipt(device: context.own, creator: creator)),
+            RoomKeyBundleConsumer(clock: context.homeserverClock, joins: UnrecordedJoins()),
+        ]
+        let encryptionContext = EncryptionContext(device: context.own, facts: facts, homeserverClock: context.homeserverClock, time: lease.time)
+        return CryptoServices(
+            facts: facts, decryption: decryption, verification: verification,
+            ingest: CryptoIngest(device: context.own, creator: creator, sources: sources, consumers: consumers),
+            encryptionContext: encryptionContext, encryption: EncryptionService(context: encryptionContext, creator: creator),
+            gate: IdentityGate(creator: creator), keys: KeyMaintenance(creator: creator))
+    }
+
+    /// Every intent kind of DC, EI and ES's account operations, built over `services` and creators over `registry`.
+    private static func kinds(context: AccountContext, lease: LeaseParts, services: CryptoServices, registry: IntentKindRegistry)
+        throws(CompositionFailure) -> IntentKindRegistry
+    {
+        var kinds = IntentKindRegistry()
+        let creator = IntentCreator(kinds: registry)
+        let sender = context.sender
+        let me = context.user
+        let own = context.own
+        let custody = lease.custody
+        let editor = SharedDocumentEditor(account: me, accountKey: context.key, sender: sender)
+        let marker: SharedDocumentMarkerEditor
+        do {
+            marker = try SharedDocumentMarkerEditor(device: context.account.deviceId, editor: editor)
+        } catch {
+            throw .markerKey(error)
+        }
+        do throws(IntentRegistrationError) {
+            let steps = StateSnapshotSteps(sender: sender, account: context.key, readers: lease.readers, paths: context.store.paths, ingest: RoomStateIngest(account: me))
+            try kinds.register(RepairRoomKind(steps: steps, account: me, projections: lease.projections))
+            try kinds.register(RefreshRoomStateKind(steps: steps))
+            try kinds.register(ResolveSendersKind(sender: sender, account: context.key))
+            try kinds.register(PublishMarkerKind(account: me, accountKey: context.key, sender: sender))
+            let exchange = PageExchange(
+                sender: sender, account: context.key, writer: lease.writer,
+                settlement: FetchedEventSettlement(account: me, eraser: DecryptionPayloadEraser(decryption: services.decryption)),
+                anomalies: RoomAnomalies(kinds: registry))
+            try kinds.register(NotificationGapFillKind(exchange: exchange, readers: lease.readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
+            try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
+            try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
+            try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
+            try kinds.register(QueryKeysKind(device: own, sender: sender))
+            try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
+            try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
+            try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
+            try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
+            try kinds.register(CompleteSharesKind(context: services.encryptionContext, creator: creator))
+            try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: services.verification))
+            try kinds.register(ReadBackupVersionKind(device: own, sender: sender))
+            try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: services.decryption))
+            try kinds.register(
+                ShareHistoryKind(
+                    device: own, sender: sender, facts: services.facts, staging: context.store.paths.staging, readers: lease.readers,
+                    decryption: services.decryption, creator: creator))
+            try kinds.register(
+                IdentityOperationsKind(
+                    context: IdentityOperationContext(
+                        device: own, sender: sender, editing: SharedDocumentSecretEditor(editor: editor), backupJobs: BackupJobs(),
+                        progress: BackupRowWaiter(readers: lease.readers, feed: lease.feed), creator: creator)))
+            try kinds.register(ConfirmIdentityKind(marker: marker, retirements: RegistryRetirements(registry: lease.registry, account: context.key)))
+            try AccountManagement.register(
+                into: &kinds, context: OperationContext(sender: sender, account: context.key, user: me, homeserver: context.account.homeserver))
+            try SendPipeline(context: sendContext(context: context, lease: lease, services: services)).register(into: &kinds)
+        } catch {
+            throw .kinds(error)
+        }
+        return kinds
+    }
+
+    /// DC's send context of the lease.
+    private static func sendContext(context: AccountContext, lease: LeaseParts, services: CryptoServices) -> SendContext {
+        SendContext(
+            device: context.own, sender: context.sender, transfers: context.transfers, facts: services.facts, encryption: services.encryption,
+            custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
+            uploadLimit: context.uploadLimit, time: lease.time)
+    }
+
+    /// Every command handler over the complete `kinds`.
+    private static func handlers(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices)
+        throws(CompositionFailure) -> CommandHandlerRegistry
+    {
+        var handlers = CommandHandlerRegistry()
+        do throws(CommandRegistrationError) {
+            try SendPipeline(context: sendContext(context: context, lease: lease, services: services)).register(into: &handlers, kinds: kinds)
+            try MarkerImport(account: context.user, kinds: kinds).register(into: &handlers)
+            try SharedDocumentImport(kinds: kinds).register(into: &handlers)
+            try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
+            try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
+            try handlers.register(VerificationCommandHandler(service: services.verification))
+            try handlers.register(PinCommandHandler())
+        } catch {
+            throw .handlers(error)
+        }
+        return handlers
+    }
+
+    /// Every deferred job with its drain policy (backbone 10.3, DC 5.5, EI 1.34, PN 1.15).
+    private static func jobs(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices, creator: IntentCreator)
+        throws(CompositionFailure) -> DeferredJobRegistry
+    {
+        var jobs = DeferredJobRegistry()
+        let plaintext = DecryptedRelationPlaintext()
+        do throws(JobRegistrationError) {
+            try jobs.register(NotifyWorkJob(kinds: kinds))
+            try jobs.register(NotifyPruneJob())
+            try jobs.register(UnreadRecountJob(counts: UnreadCounts(account: context.user, plaintext: plaintext)))
+            try jobs.register(LatestEventScanJob(ownUser: context.user, plaintext: plaintext, previewWords: context.vocabulary))
+            try jobs.register(
+                ProjectionAuditJob(
+                    audit: ProjectionAudit(registry: lease.registryOfProjections, readers: lease.readers), anomalies: RoomAnomalies(kinds: kinds),
+                    pacing: IdleAuditPacing(idle: lease.inputIdle)))
+            try jobs.register(SearchIndexJob(plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: context.homeserverClock)))
+            try jobs.register(SearchVerificationJob())
+            try jobs.register(RedecryptJob(decryption: services.decryption))
+            try jobs.register(BackupUploadJob(device: context.own, sender: context.sender, creator: creator))
+            try jobs.register(BackupRestoreJob(device: context.own, sender: context.sender, decryption: services.decryption, creator: creator))
+            try jobs.register(ImportBundleJob(device: context.own, sender: context.sender, decryption: services.decryption))
+            try jobs.register(ExportKeysJob(exports: context.exports))
+            try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption))
+            try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
+            try jobs.register(AnswerSecretRequestsJob(device: context.own, creator: creator))
+            try jobs.register(E2EEPruneJob(own: context.user, clock: context.homeserverClock))
+        } catch {
+            throw .jobs(error)
+        }
+        return jobs
+    }
+}
+
+/// The lease-scoped parts the assembly is built over.
+package struct LeaseParts: Sendable {
+    /// The fenced writer.
+    package let writer: FencedWriter
+    /// The readers.
+    package let readers: ReaderPool
+    /// The writer's change feed.
+    package let feed: ChangeFeed
+    /// The registered projections (repair rebuilds them).
+    package let projections: [any Projection]
+    /// Their registry (the projection audit).
+    package let registryOfProjections: ProjectionRegistry
+    /// The outbound custody of the lease (identity gate and custody mirror).
+    package let custody: GateCustody
+    /// The account registry (gate retirements).
+    package let registry: AccountRegistry
+    /// System-wide input idle time (the audit's pacing).
+    package let inputIdle: any InputIdleSource
+    /// The clocks.
+    package let time: TimeSource
+
+    /// Parts from their values.
+    package init(
+        writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, projections: [any Projection], registryOfProjections: ProjectionRegistry,
+        custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource
+    ) {
+        self.writer = writer
+        self.readers = readers
+        self.feed = feed
+        self.projections = projections
+        self.registryOfProjections = registryOfProjections
+        self.custody = custody
+        self.registry = registry
+        self.inputIdle = inputIdle
+        self.time = time
+    }
+}
+
+/// EI's services of one lease, over the complete registry.
+package struct CryptoServices: Sendable {
+    /// DC's room facts as EI reads them.
+    package let facts: DataCoreRoomFacts
+    /// Decryption and the undecryptable index.
+    package let decryption: DecryptionService
+    /// Verification flows.
+    package let verification: VerificationService
+    /// The sync batch's crypto ingest.
+    package let ingest: CryptoIngest
+    /// The encryption context.
+    package let encryptionContext: EncryptionContext
+    /// The encryption service.
+    package let encryption: EncryptionService
+    /// The identity gate.
+    package let gate: IdentityGate
+    /// Key maintenance.
+    package let keys: KeyMaintenance
+}
+
+/// Own joins with their inviters, which DC does not record yet (EI 1.30's `OwnJoinSource`): every join is unknown,
+/// so a received history bundle is never imported on a guess and waits until the join can be shown (EI 1.30: only
+/// a bundle from the inviter of the join it follows is imported).
+package struct UnrecordedJoins: OwnJoinSource {
+    /// The source.
+    package init() {}
+
+    /// Unknown.
+    package func latestJoin(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnJoin> {
+        .unknown(.notYetLoaded)
+    }
+}
