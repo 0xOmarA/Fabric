@@ -27,6 +27,8 @@ package struct WriteTransaction: ~Copyable {
     private var phase: TransactionPhase = .body
     /// The marks each projection has already consumed in this transaction.
     private var projected: [ProjectionName: DirtySet] = [:]
+    /// The marks added to `dirty` and `projected` since each open savepoint, which a rollback takes back.
+    private var journal = SavepointJournal()
     /// The SQLite virtual-machine steps the projections' statements ran in this transaction: the work of the
     /// projection pass, which Law 11 bounds by the change rather than by the room (DC 4.1). Tests compare it
     /// across room sizes; a whole-room read shows up as steps that grow with the room.
@@ -62,19 +64,26 @@ package struct WriteTransaction: ~Copyable {
 
     /// Isolates one room's work: on a thrown failure, rolls back to the savepoint, discards the dirty marks
     /// recorded inside it, and rethrows.
+    ///
+    /// The marks to discard come from a journal of the marks the savepoint added, not from a saved copy of the
+    /// dirty set, so entering and leaving a savepoint costs nothing in the size of the transaction (DC 6.4).
     package mutating func isolated<Value>(
         _ scope: DirtyScope, _ body: (inout WriteTransaction) throws(StoreFailure) -> Value
     ) throws(StoreFailure) -> Value {
-        let savedDirty = dirty
-        let savedProjected = projected
         try StatementRunner.script("SAVEPOINT isolated", on: connection)
+        journal.open()
         do {
             let value = try body(&self)
             try StatementRunner.script("RELEASE isolated", on: connection)
+            journal.release()
             return value
         } catch {
-            dirty = savedDirty
-            projected = savedProjected
+            for entry in journal.rollBack() {
+                switch entry {
+                case .dirty(let mark): dirty.remove(mark)
+                case .consumed(let name, let marks): projected[name]?.subtract(marks)
+                }
+            }
             try StatementRunner.script("ROLLBACK TO isolated", on: connection)
             try StatementRunner.script("RELEASE isolated", on: connection)
             Log.store.debug("savepoint of \(scope.encoded, privacy: .private(mask: .hash)) rolled back")
@@ -86,29 +95,20 @@ package struct WriteTransaction: ~Copyable {
     /// consumed yet in this transaction (DC 4.1: a room's projections inside its savepoint, the rest after).
     ///
     /// Within a stage every projection sees the marks as they were when the stage began, so projections of
-    /// one stage never observe each other (backbone 2.3).
+    /// one stage never observe each other (backbone 2.3). Each projection's pending marks are selected before the
+    /// stage's first projection runs, which gives that view without holding a copy of `dirty` that the stage's own
+    /// marks would then force to be duplicated. A room filter reads only that room's marks, so a room's run costs
+    /// its own change, not the transaction's (DC 4.1).
     package mutating func runProjections(_ stages: Set<ProjectionStage>, restrictedTo filter: ScopeFilter)
         throws(StoreFailure)
     {
         for stage in ProjectionStage.allCases where stages.contains(stage) {
-            let stageMarks = dirty
-            for entry in registry.entries(in: stage) {
-                let pending = stageMarks.restricted(to: entry.inputs, filter)
-                    .subtracting(projected[entry.name] ?? DirtySet())
-                guard !pending.isEmpty else {
-                    continue
-                }
-                phase = .projection(entry.name, entry.stage)
-                let stepsBefore = connection.virtualMachineSteps
-                defer { projectionSteps &+= connection.virtualMachineSteps &- stepsBefore }
-                do {
-                    try entry.projection.apply(pending, in: &self)
-                } catch {
-                    phase = .body
-                    throw error
-                }
-                phase = .body
-                projected[entry.name, default: DirtySet()].formUnion(pending)
+            let runs = registry.entries(in: stage).compactMap { entry -> PendingRun? in
+                let pending = dirty.restricted(to: entry.inputs, filter).subtracting(projected[entry.name] ?? DirtySet())
+                return pending.isEmpty ? nil : PendingRun(entry: entry, pending: pending)
+            }
+            for run in runs {
+                try apply(run)
             }
         }
     }
@@ -141,13 +141,46 @@ package struct WriteTransaction: ~Copyable {
         }
     }
 
-    /// Adds the effect's marks to `dirty`.
+    /// Runs one projection over its pending marks and records them as consumed. The pending marks exclude every
+    /// mark the projection consumed before, so the journal entry holds exactly what a rollback must take back.
+    private mutating func apply(_ run: PendingRun) throws(StoreFailure) {
+        let entry = run.entry
+        phase = .projection(entry.name, entry.stage)
+        let stepsBefore = connection.virtualMachineSteps
+        defer { projectionSteps &+= connection.virtualMachineSteps &- stepsBefore }
+        do {
+            try entry.projection.apply(run.pending, in: &self)
+        } catch {
+            phase = .body
+            throw error
+        }
+        phase = .body
+        projected[entry.name, default: DirtySet()].formUnion(run.pending)
+        journal.record(.consumed(entry.name, run.pending))
+    }
+
+    /// Adds the effect's marks to `dirty`, journaling the new ones for an open savepoint.
     private mutating func record(_ effect: StatementEffect) {
         guard case .changes(let changes) = effect else {
             return
         }
-        dirty.formUnion(DirtySet(changes))
+        for (kind, scopes) in changes {
+            for scope in scopes {
+                let mark = DirtyMark(kind: kind, scope: scope)
+                if dirty.insert(mark) == .inserted {
+                    journal.record(.dirty(mark))
+                }
+            }
+        }
     }
+}
+
+/// One projection of a stage with the marks it has not consumed yet.
+private struct PendingRun {
+    /// The projection.
+    let entry: RegisteredProjection
+    /// Its pending marks.
+    let pending: DirtySet
 }
 
 /// What part of a write transaction is running.

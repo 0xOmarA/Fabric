@@ -112,18 +112,38 @@ package enum ScopeFilter: Sendable, Hashable {
 }
 
 /// Inputs changed inside one transaction; also the published change set.
-package struct DirtySet: Sendable, Equatable {
+///
+/// The marks are held twice: per kind, which is what consumers read (`marks`, `scopes(of:)`), and per room, so a
+/// room's projection run (`restricted(to:_:)` with `.room`) reads only that room's marks. Without the room index a
+/// segment of n rooms would walk every mark of the transaction once per room, quadratic in the segment (DC 4.1,
+/// Law 11: the work of a room's run is bounded by its own change). Every mutation keeps both in step, and neither
+/// ever holds an empty set or an empty partition, so equality compares the per-kind marks alone.
+package struct DirtySet: Sendable {
     /// Marks per kind.
     package private(set) var marks: [InputKind: Set<DirtyScope>]
+    /// The same marks per room the scope lies in, then per kind.
+    private var partitions: [ScopeRoom: [InputKind: Set<DirtyScope>]]
 
     /// An empty set.
     package init() {
         marks = [:]
+        partitions = [:]
     }
 
     /// A set with the given marks; kinds with no scopes are dropped.
     package init(_ marks: [InputKind: Set<DirtyScope>]) {
-        self.marks = marks.filter { !$0.value.isEmpty }
+        self.init()
+        for (kind, scopes) in marks {
+            for scope in scopes {
+                insert(DirtyMark(kind: kind, scope: scope))
+            }
+        }
+    }
+
+    /// A set from both indexes, which the caller has built to hold the same marks with no empty set or partition.
+    private init(marks: [InputKind: Set<DirtyScope>], partitions: [ScopeRoom: [InputKind: Set<DirtyScope>]]) {
+        self.marks = marks
+        self.partitions = partitions
     }
 
     /// Every input kind at account scope: the coarse record of a commit made by another process (backbone 2.5).
@@ -132,12 +152,17 @@ package struct DirtySet: Sendable, Equatable {
 
     /// Records a change.
     package mutating func mark(_ kind: InputKind, _ scope: DirtyScope) {
-        marks[kind, default: []].insert(scope)
+        insert(DirtyMark(kind: kind, scope: scope))
     }
 
-    /// Records every change of another set.
+    /// Records every change of another set; costs the marks of `other`, never a copy of this set.
     package mutating func formUnion(_ other: DirtySet) {
-        marks.merge(other.marks) { $0.union($1) }
+        for (room, kinds) in other.partitions {
+            for (kind, scopes) in kinds {
+                partitions[room, default: [:]][kind, default: []].formUnion(scopes)
+                marks[kind, default: []].formUnion(scopes)
+            }
+        }
     }
 
     /// Scopes changed for one kind.
@@ -151,17 +176,123 @@ package struct DirtySet: Sendable, Equatable {
     /// The kinds with at least one mark.
     package var kinds: Set<InputKind> { Set(marks.keys) }
 
-    /// The marks of the given kinds whose scopes pass `filter`.
+    /// The marks of the given kinds whose scopes pass `filter`. The result shares its scope sets with this set, so
+    /// the cost is one step per kind and partition, never per mark; a room or outside-rooms filter reads only its
+    /// own partition.
     package func restricted(to kinds: Set<InputKind>, _ filter: ScopeFilter) -> DirtySet {
-        DirtySet(
-            marks.filter { kinds.contains($0.key) }.mapValues { scopes in scopes.filter(filter.admits) })
+        switch filter {
+        case .everything:
+            DirtySet(
+                marks: marks.filter { kinds.contains($0.key) },
+                partitions: partitions.compactMapValues { partition in
+                    let kept = partition.filter { kinds.contains($0.key) }
+                    return kept.isEmpty ? nil : kept
+                })
+        case .room(let room): partition(.inside(room), restrictedTo: kinds)
+        case .outsideRooms: partition(.outsideRooms, restrictedTo: kinds)
+        }
     }
 
-    /// The marks of this set that `other` does not hold.
+    /// The marks of this set that `other` does not hold. A kind of a partition that `other` does not touch is taken
+    /// whole; otherwise each mark costs one lookup in `other`'s set for that partition and kind, whatever the size of
+    /// `other`.
     package func subtracting(_ other: DirtySet) -> DirtySet {
-        DirtySet(
-            marks.reduce(into: [InputKind: Set<DirtyScope>]()) { result, entry in
-                result[entry.key] = entry.value.subtracting(other.scopes(of: entry.key))
-            })
+        var result = DirtySet()
+        for (room, kinds) in partitions {
+            let held = other.partitions[room] ?? [:]
+            for (kind, scopes) in kinds {
+                let remaining = held[kind].map { heldScopes in scopes.filter { !heldScopes.contains($0) } } ?? scopes
+                guard !remaining.isEmpty else {
+                    continue
+                }
+                result.partitions[room, default: [:]][kind] = remaining
+                if result.marks[kind] == nil {
+                    result.marks[kind] = remaining
+                } else {
+                    result.marks[kind]?.formUnion(remaining)
+                }
+            }
+        }
+        return result
     }
+
+    /// Adds one mark to both indexes and reports whether it is new, so a savepoint journals only the marks it
+    /// must take back on rollback (a mark held before the savepoint stays).
+    @discardableResult
+    mutating func insert(_ mark: DirtyMark) -> MarkInsertion {
+        guard marks[mark.kind, default: []].insert(mark.scope).inserted else {
+            return .alreadyPresent
+        }
+        partitions[mark.scope.room, default: [:]][mark.kind, default: []].insert(mark.scope)
+        return .inserted
+    }
+
+    /// Takes every mark of `other` out of both indexes, dropping kinds and partitions left empty; costs the marks of
+    /// `other`.
+    mutating func subtract(_ other: DirtySet) {
+        for (room, kinds) in other.partitions {
+            for (kind, scopes) in kinds {
+                partitions[room]?[kind]?.subtract(scopes)
+                if partitions[room]?[kind]?.isEmpty == true {
+                    partitions[room]?[kind] = nil
+                }
+                marks[kind]?.subtract(scopes)
+                if marks[kind]?.isEmpty == true {
+                    marks[kind] = nil
+                }
+            }
+            if partitions[room]?.isEmpty == true {
+                partitions[room] = nil
+            }
+        }
+    }
+
+    /// Takes one mark out of both indexes, dropping a kind or a partition it leaves empty.
+    mutating func remove(_ mark: DirtyMark) {
+        guard marks[mark.kind]?.remove(mark.scope) != nil else {
+            return
+        }
+        if marks[mark.kind]?.isEmpty == true {
+            marks[mark.kind] = nil
+        }
+        let room = mark.scope.room
+        partitions[room]?[mark.kind]?.remove(mark.scope)
+        if partitions[room]?[mark.kind]?.isEmpty == true {
+            partitions[room]?[mark.kind] = nil
+        }
+        if partitions[room]?.isEmpty == true {
+            partitions[room] = nil
+        }
+    }
+}
+
+extension DirtySet {
+    /// The marks of one partition whose kinds are in `kinds`, sharing its scope sets.
+    private func partition(_ room: ScopeRoom, restrictedTo kinds: Set<InputKind>) -> DirtySet {
+        let kept = (partitions[room] ?? [:]).filter { kinds.contains($0.key) }
+        return DirtySet(marks: kept, partitions: kept.isEmpty ? [:] : [room: kept])
+    }
+}
+
+extension DirtySet: Equatable {
+    /// Equal when the per-kind marks are; the room index is derived from them.
+    package static func == (lhs: DirtySet, rhs: DirtySet) -> Bool {
+        lhs.marks == rhs.marks
+    }
+}
+
+/// One input kind changed at one scope: the unit a savepoint journals and takes back.
+struct DirtyMark: Hashable {
+    /// The input kind.
+    let kind: InputKind
+    /// The scope it changed at.
+    let scope: DirtyScope
+}
+
+/// Whether `DirtySet.insert` added a mark.
+enum MarkInsertion {
+    /// The mark was not held before.
+    case inserted
+    /// The set already held the mark.
+    case alreadyPresent
 }

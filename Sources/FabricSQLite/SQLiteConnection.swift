@@ -47,6 +47,15 @@ internal import SQLite3
         }
     }
 
+    /// The rowid of the most recent successful insert on this connection (`sqlite3_last_insert_rowid`).
+    ///
+    /// Callers read it right after stepping their own single-row insert; the connection's one serial executor
+    /// guarantees that no other insert ran in between (backbone 6.1).
+    package func lastInsertedRowID() throws(SQLiteFailure) -> Int64 {
+        let handle = try unsafe openHandle()
+        return unsafe sqlite3_last_insert_rowid(handle)
+    }
+
     /// The statement for `sql`, prepared on first use and reset with its bindings cleared on every later use.
     package func prepared(_ sql: String) throws(SQLiteFailure) -> SQLiteStatement {
         if let statement = cache[sql] {
