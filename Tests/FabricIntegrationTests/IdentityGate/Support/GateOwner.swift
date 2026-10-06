@@ -1,0 +1,245 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricCrypto
+import FabricE2EE
+import FabricJSON
+import FabricProtocol
+import FabricStore
+import FabricSync
+import FabricWork
+import Foundation
+
+/// One lease of a `GateDevice`'s store: the writer, readers and feed, the custody mirror following the commits,
+/// the E2EE kinds wired to the gate's custody, `e2ee.confirmIdentity` over DC's editor and the registry, the
+/// encryption service, and an intent engine run on demand.
+final class GateOwner: Sendable {
+    /// The device.
+    let own: OwnDevice
+    /// The fenced writer.
+    let writer: FencedWriter
+    /// Reader snapshots.
+    let readers: ReaderPool
+    /// The change feed.
+    let feed: ChangeFeed
+    /// The lease's mirror.
+    let mirror: CustodyMirror
+    /// The registered kinds.
+    let kinds: IntentKindRegistry
+    /// The identity gate.
+    let gate: IdentityGate
+    /// The encryption service.
+    let service: EncryptionService
+    /// The ingest.
+    let ingest: CryptoIngest
+    /// Key maintenance.
+    let keys: KeyMaintenance
+    /// The device this owner belongs to.
+    private let device: GateDevice
+    /// The post-commit hook of the mirror.
+    private let following: Task<Void, Never>
+
+    /// An owner from its parts.
+    private init(
+        device: GateDevice, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, mirror: CustodyMirror,
+        kinds: IntentKindRegistry, following: Task<Void, Never>
+    ) {
+        self.device = device
+        own = device.own
+        self.writer = writer
+        self.readers = readers
+        self.feed = feed
+        self.mirror = mirror
+        self.kinds = kinds
+        self.following = following
+        let creator = IntentCreator(kinds: kinds)
+        gate = IdentityGate(creator: creator)
+        let context = EncryptionContext(
+            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: DefaultSharingPolicy(), homeserverClock: device.clock)
+        service = EncryptionService(context: context, creator: creator)
+        ingest = CryptoIngest(device: device.own, creator: creator, sources: .detached)
+        keys = KeyMaintenance(creator: creator)
+    }
+
+    /// Opens the store for `device` after its custody check found `identity`.
+    static func start(device: GateDevice, identity: BoundIdentity) async throws -> GateOwner {
+        let sealing = device.custodian.sealingKey(for: device.own.account)
+        let lease = try await FileLeaseAcquirer(modules: device.modules).acquire(device.location, as: .app, wait: .immediate)
+        let feed = ChangeFeed()
+        let writer = try FencedWriter(store: device.location, lease: lease, registry: .empty, sealing: sealing, feed: feed)
+        let readers = try ReaderPool(store: device.location, connections: ReaderCount(2), profile: .host, sealing: sealing)
+        let mirror = CustodyMirror(
+            lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: device.custodian.maintainer)
+        let custody = GateCustody(gate: IdentityGateObserver(readers: readers, feed: feed), mirror: mirror)
+        var kinds = try coreKinds(own: device.own, sender: device.sender, custody: custody)
+        let context = EncryptionContext(
+            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: DefaultSharingPolicy(), homeserverClock: device.clock)
+        try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
+        let editor = SharedDocumentEditor(account: device.own.user, accountKey: device.own.account, sender: device.sender)
+        try kinds.register(
+            ConfirmIdentityKind(
+                marker: try SharedDocumentMarkerEditor(device: device.own.device, editor: editor),
+                retirements: RegistryRetirements(registry: device.registry, account: device.own.account)))
+        try kinds.register(
+            AccountOperationKind<DeleteDevicesOperation>(
+                context: OperationContext(sender: device.sender, account: device.own.account, user: device.own.user, homeserver: device.homeserver)))
+        let following = Task { await mirror.follow(feed) }
+        return GateOwner(device: device, writer: writer, readers: readers, feed: feed, mirror: mirror, kinds: kinds, following: following)
+    }
+
+    /// The kinds the creation transaction needs (the Olm account queues its first upload).
+    static func creationKinds(own: OwnDevice, sender: any RequestSender) throws -> IntentKindRegistry {
+        try coreKinds(own: own, sender: sender, custody: ImmediateCustody())
+    }
+
+    /// The E2EE core kinds over `custody`.
+    private static func coreKinds(own: OwnDevice, sender: any RequestSender, custody: any OutboundCustody) throws -> IntentKindRegistry {
+        var kinds = IntentKindRegistry()
+        try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
+        try kinds.register(QueryKeysKind(device: own, sender: sender))
+        try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
+        try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
+        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
+        return kinds
+    }
+
+    /// The commit context of test writes.
+    static var context: CommitContext {
+        let now = ContinuousClock.now
+        return CommitContext(attention: .none, now: now, receivedAt: now)
+    }
+
+    /// Ends the lease: the mirror's write finishes, then the writer closes.
+    func stop() async {
+        await mirror.finish()
+        following.cancel()
+        _ = await following.value
+        await writer.release()
+    }
+
+    /// Runs `body` in one fenced write and returns its value.
+    @discardableResult
+    func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+        try await writer.write(.commandImport(TraceID.random()), context: Self.context, body).value
+    }
+
+    /// Runs `body` on one reader snapshot.
+    func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+        try await readers.read(body).value
+    }
+
+    /// Runs the intent engine until no E2EE intent is pending, then stops it.
+    func settle(timeout: Duration = .seconds(90)) async throws {
+        try await withEngine { engine in
+            while let next = try await self.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
+                let outcome = try await Deadline.await(timeout, "intent \(next.kind) settles") { await engine.handle(for: next.id).outcome() }
+                if case .engineStopped = outcome {
+                    throw E2EEDeviceError.engineStopped(next.kind)
+                }
+            }
+        }
+    }
+
+    /// Runs the engine until `id` settles and returns how it ended.
+    func run(until id: IntentID, timeout: Duration = .seconds(90)) async throws -> IntentOutcome {
+        try await withEngine { engine in
+            try await Deadline.await(timeout, "intent \(id) settles") { await engine.handle(for: id).outcome() }
+        }
+    }
+
+    /// Runs the engine until `signal` fires, then stops it the way a killed process stops.
+    func run(untilSignalled signal: AsyncStream<Void>, timeout: Duration = .seconds(60)) async throws {
+        try await withEngine { _ in
+            try await Deadline.await(timeout, "the held request is answered") {
+                var iterator = signal.makeAsyncIterator()
+                _ = await iterator.next()
+            }
+        }
+    }
+
+    /// Queues a replenishing key upload, as a sync reporting three one-time keys on the server does.
+    func queueKeyUpload() async throws {
+        let keys = self.keys
+        let counts = try OneTimeKeyCounts(json: try JSONDocument.parse(Array(#"{"signed_curve25519":3}"#.utf8)).root)
+        let issued = try CommitSeq(try await read { txn throws(StoreFailure) in try txn.query(CommitProbe.current, NoBindings()).first ?? 0 })
+        _ = try await write { txn throws(StoreFailure) in try keys.applyCounts(.known(counts), issuedAt: issued, in: &txn) }
+    }
+
+    /// The state of intent `id`, `nil` once it has no row.
+    func state(of id: IntentID) async throws -> IntentState? {
+        try await read { txn throws(StoreFailure) -> IntentState? in
+            guard case .found(let header) = try IntentRecords.header(of: id, in: txn) else {
+                return nil
+            }
+            return header.state
+        }
+    }
+
+    /// Runs `body` while an intent engine over this store runs, then stops the engine the way a killed process
+    /// stops: whatever step was in flight never records.
+    func withEngine<Result: Sendable>(_ body: (IntentEngine) async throws -> Result) async throws -> Result {
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let task = Task { try await engine.run() }
+        defer { task.cancel() }
+        let result = try await body(engine)
+        task.cancel()
+        _ = await task.result
+        return result
+    }
+
+    /// The binding's crypto columns.
+    func binding() async throws -> CryptoBinding {
+        try await read { txn throws(StoreFailure) in
+            guard case .bound(let binding) = try IdentityBindingStore.binding(in: txn) else {
+                throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "no binding"))
+            }
+            return binding
+        }
+    }
+
+    /// The one-time-key counter.
+    func keyCounter() async throws -> KeyCounter {
+        try await read { txn throws(StoreFailure) in
+            guard case .found(let account) = try OlmAccountStore.account(in: txn) else {
+                throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "no account"))
+            }
+            return account.nextKeyCounter
+        }
+    }
+
+    /// The live E2EE intents' kinds.
+    func liveIntentKinds() async throws -> [String] {
+        try await read { txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }.map(\.kind)
+    }
+
+    /// The room's outbound session and its retirement mark, if it has one.
+    func outboundSession(of room: RoomId) async throws -> GateOutboundView? {
+        try await read { txn throws(StoreFailure) in
+            guard case .interned(let nid) = try txn.lookup(room), case .found(let stored) = try OutboundMegolmStore.session(for: nid, in: txn)
+            else {
+                return nil
+            }
+            return GateOutboundView(sessionId: stored.state.sessionId.value, retirement: stored.retirement, messages: stored.messages)
+        }
+    }
+
+    /// The prekey IDs of `kind` in `state`.
+    func preKeyIds(_ kind: PreKeyKind, _ state: PreKeyState) async throws -> [PreKeyId] {
+        try await read { txn throws(StoreFailure) in try PreKeyStore.keys(kind, state: state, in: txn).map(\.id) }
+    }
+
+    /// The last authoritative one-time key count.
+    func oneTimeKeyReport() async throws -> OneTimeKeyReportRead {
+        try await read { txn throws(StoreFailure) in try OneTimeKeyReportStore.report(in: txn) }
+    }
+}
+
+/// A room's outbound session as the tests compare it.
+struct GateOutboundView: Sendable, Equatable {
+    /// The session ID.
+    let sessionId: String
+    /// Whether `encrypt` may still use it.
+    let retirement: SessionRetirement
+    /// Messages encrypted with it.
+    let messages: Int64
+}
