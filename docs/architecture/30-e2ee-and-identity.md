@@ -2286,7 +2286,7 @@ R3-NOTIFICATIONS-06):
 | 2 | `POST /keys/device_signing/upload` with the new public keys | remote, parks `interactiveAuthRequired` (UIA or `m.oauth` with `org.matrix.cross_signing_reset`) | replaces published keys | identical bytes on retry; identical re-upload needs no UIA (T4) |
 | 3 | `/keys/query`: published master equals generated | readBack | | mismatch: typed failure `resetSuperseded`, operation parks with diagnostics |
 | 4 | Sign this device with the new self-signing key, `POST /keys/signatures/upload`, read back | remote, readBack | | idempotent |
-| 5 | Check: the published master (`/keys/query`) still equals the generated one | readBack | | otherwise terminal `concurrentReset`; nothing was written to secret storage, so nothing is compensated |
+| 5 | Check: the published master (`/keys/query`) still equals the generated one | readBack | | otherwise compensation, then terminal `concurrentReset` (steps 6 and 7 resume from this check, so a write of theirs whose response was lost may have landed; with nothing planned yet it ends at once) |
 | 6 | `m.secret_storage.key.N`: `describeKey(N)` | remote, shared-document lane | nothing (new ID) | `.rebaseFrom(5)`; a latest copy that already holds the description succeeds without a PUT |
 | 7 | Each cross-signing secret: `addEncryption(N)` with the new private key; nothing is written under O or any other key ID, and every existing entry is kept | remote, shared-document lane | nothing | `.rebaseFrom(5)` |
 | 8 | Check: the published master still equals the generated one | readBack | | otherwise compensation, then terminal `concurrentReset` |
@@ -2296,9 +2296,9 @@ R3-NOTIFICATIONS-06):
 | 12 | Carry the backup forward (1.27 "Identity reset"). (a) A version exists and the held backup key derives its public key: `m.megolm_backup.v1`: `addEncryption(N)` with that same key and `removeEncryption(its stale set)` in one patch, then add the new master key's signature to the version's `auth_data` (1.27 trust by key match: re-read, add, read back). (b) No version exists: nothing (creating one is `enableBackup`'s, after the user decides, 1.12). (c) A version exists and no held key opens it: `m.megolm_backup.v1` is left as it is, its stale set included, because an entry under O may be the only copy of that version's key | remote, shared-document lane, readBack | in (a), copies of the same backup key under other key IDs; never the only copy of any key | the patch resumes with `.rebaseFrom(fetchLatest)` and the stale set frozen at step 10, as step 11 does, so an entry another device adds later is never removed; the signature step resumes from its own re-read. The version and every key in it stay on the server untouched; in (c) the operation ends with the verdict `secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, O)`, whose repair is entering the old recovery key (which then runs the patch of (a)) or `resetBackup` with consent |
 | 13 | Drop `material`; terminal `succeeded` | local | | |
 
-Compensation (`concurrentReset` found at step 8 or 10). Another device
+Compensation (`concurrentReset` found at step 5, 8 or 10). Another device
 published its identity after ours, so its secrets, not ours, must remain. The
-operation runs the inverses of the secret-storage patches it completed, newest
+operation runs the inverses of every secret-storage patch it planned (completed or possibly sent), newest
 first, each through the same shared-document algorithm: the default back to O
 only if it is still N, `removeEncryption(N)` on every cross-signing secret,
 `clearKey(N)`. Because every patch touched only entries this operation added,
