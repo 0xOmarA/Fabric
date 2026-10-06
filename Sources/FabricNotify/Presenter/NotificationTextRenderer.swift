@@ -1,0 +1,212 @@
+internal import FabricCore
+package import FabricStrings
+internal import FabricSync
+internal import FabricVoIP
+
+/// Renders a notification's typed text into the title, subtitle and body the presenter shows (PN 1.7.10, 1.8.6),
+/// with `FabricStrings` tables in the one bundle.
+///
+/// User content is only ever an argument of a template (C98): names, previews and file names are inserted by
+/// `FabricStrings`' single-pass formatter, isolated in FSI/PDI, and never scanned again. Every key has a base
+/// template compiled into the binary and the resolver drops unusable translations, so a broken translation can
+/// never suppress a notification or leave it blank (C104). The privacy level was applied when the ledger built the
+/// text, so nothing hidden is here to render.
+///
+/// | Text | Title | Subtitle | Body |
+/// |------|-------|----------|------|
+/// | message, placeholder | room, or the sender in a two-member room | sender in group rooms | preview, "New message" |
+/// | invite, calls, summary, alerts naming a room | room | none | the case's string |
+/// | activity, verification request, health | "Fabric" | none | the case's string |
+///
+/// ```swift
+/// let renderer = NotificationTextRenderer(resolver: .main)
+/// let content = renderer.render(request.text)
+/// ```
+package struct NotificationTextRenderer: Sendable {
+    /// The translations in use.
+    package let resolver: L10nResolver
+
+    /// A renderer over `resolver`.
+    package init(resolver: L10nResolver) {
+        self.resolver = resolver
+    }
+
+    /// The rendered text of a ledger notification.
+    package func render(_ text: NotificationText) -> RenderedNotificationText {
+        switch text {
+        case .message(let room, let sender, let preview):
+            return conversation(room: room, sender: sender, body: body(of: preview, sender: sender))
+        case .newMessage(let room, let sender):
+            return conversation(room: room, sender: sender, body: L10n.notificationNewMessage(resolver: resolver))
+        case .invite(let room, let inviter):
+            return roomTitled(room, body: L10n.inviteBody(inviter: inviter.userText, resolver: resolver))
+        case .incomingCall(let room, let caller, .voice):
+            return roomTitled(room, body: L10n.incomingVoiceCall(caller: caller.userText, resolver: resolver))
+        case .incomingCall(let room, let caller, .video):
+            return roomTitled(room, body: L10n.incomingVideoCall(caller: caller.userText, resolver: resolver))
+        case .callWaiting(let room, let caller, _):
+            return roomTitled(room, body: L10n.callWaiting(caller: caller.userText, resolver: resolver))
+        case .missedCall(let room, let caller, .voice):
+            return roomTitled(room, body: L10n.missedVoiceCall(caller: caller.userText, resolver: resolver))
+        case .missedCall(let room, let caller, .video):
+            return roomTitled(room, body: L10n.missedVideoCall(caller: caller.userText, resolver: resolver))
+        case .unsupportedCall(let room, let caller):
+            return roomTitled(room, body: L10n.unsupportedCall(caller: caller.userText, resolver: resolver))
+        case .summary(let room, let count):
+            return roomTitled(room, body: L10n.roomSummary(room: RoomLabelText.userText(room), count: count.messages, resolver: resolver))
+        case .activity:
+            return fabricTitled(body: L10n.notificationNewActivity(resolver: resolver))
+        case .verificationRequest(_, .ownDevice):
+            return fabricTitled(body: L10n.verificationRequestOwnDevice(resolver: resolver))
+        case .verificationRequest(_, .user(let requester)):
+            return fabricTitled(body: L10n.verificationRequestUser(requester: requester.userText, resolver: resolver))
+        case .responseNotSent(let room, _):
+            return roomTitled(room, body: L10n.responseNotSent(resolver: resolver))
+        case .quarantinedActivity(let room):
+            return roomTitled(room, body: L10n.quarantinedActivity(resolver: resolver))
+        }
+    }
+
+    /// The rendered text of a health notice.
+    package func render(_ text: HealthText) -> RenderedNotificationText {
+        switch text {
+        case .accountPaused(let account):
+            return fabricTitled(body: L10nFormatter.format(HealthTemplates.accountPaused, arguments: [.plain(account.user.rawValue)]))
+        case .agentPaused:
+            return fabricTitled(body: L10nFormatter.format(HealthTemplates.agentPaused, arguments: []))
+        }
+    }
+
+    /// A message or placeholder: the sender is the title in a two-member room, the subtitle elsewhere.
+    private func conversation(room: RoomLabel, sender: SenderLabel, body: String) -> RenderedNotificationText {
+        switch RoomLabelText.shape(of: room) {
+        case .twoMember:
+            RenderedNotificationText(title: Self.isolated(sender.userText), subtitle: nil, body: body)
+        case .group:
+            RenderedNotificationText(title: RoomLabelText.title(room), subtitle: Self.isolated(sender.userText), body: body)
+        }
+    }
+
+    /// A text titled with its room.
+    private func roomTitled(_ room: RoomLabel, body: String) -> RenderedNotificationText {
+        RenderedNotificationText(title: RoomLabelText.title(room), subtitle: nil, body: body)
+    }
+
+    /// A text titled "Fabric", for texts that name no room.
+    private func fabricTitled(body: String) -> RenderedNotificationText {
+        RenderedNotificationText(title: L10n.notificationHiddenTitle(resolver: resolver), subtitle: nil, body: body)
+    }
+
+    /// The body of a message preview.
+    private func body(of preview: MessagePreview, sender: SenderLabel) -> String {
+        switch preview {
+        case .text(let text): Self.isolated(text)
+        case .emote(let action): L10n.previewEmote(sender: sender.userText, action: action, resolver: resolver)
+        case .media(.image): L10n.previewImage(resolver: resolver)
+        case .media(.video): L10n.previewVideo(resolver: resolver)
+        case .media(.audio): L10n.previewAudio(resolver: resolver)
+        case .media(.sticker): L10n.previewSticker(resolver: resolver)
+        case .media(.location): L10n.previewLocation(resolver: resolver)
+        case .file(let file): resolver.render(.previewFile, arguments: [.user(file.name)])
+        case .poll(let question): L10n.previewPoll(question: question, resolver: resolver)
+        case .hidden: L10n.notificationNewMessage(resolver: resolver)
+        }
+    }
+
+    /// User text on its own, isolated like any argument, without leaving its wrapper outside `FabricStrings`.
+    static func isolated(_ text: UserText) -> String {
+        L10nFormatter.format(RoomLabelText.alone, arguments: [.user(text)])
+    }
+}
+
+/// The text the presenter shows.
+package struct RenderedNotificationText: Sendable, Equatable {
+    /// `title`.
+    package let title: String
+    /// `subtitle`, absent when the notification has none.
+    package let subtitle: String?
+    /// `body`.
+    package let body: String
+
+    /// A text from its parts.
+    package init(title: String, subtitle: String?, body: String) {
+        self.title = title
+        self.subtitle = subtitle
+        self.body = body
+    }
+}
+
+/// How room labels become titles.
+private enum RoomLabelText {
+    /// A template that is one text argument: the argument isolated, nothing else.
+    static let alone = L10nTemplate(segments: [.placeholder(L10nPlaceholder(position: .p1, kind: .text))])
+
+    /// Whether the room reads as a conversation with one other person (heroes of one, nobody else) or a group.
+    enum Shape {
+        /// A two-member room.
+        case twoMember
+        /// Any other room.
+        case group
+    }
+
+    /// The shape of a room by its label.
+    static func shape(of room: RoomLabel) -> Shape {
+        switch room.name {
+        case .heroes(let names, let others) where names.count == 1 && others == 0: .twoMember
+        case .heroes, .named, .alias, .empty, .invitedBy, .roomId: .group
+        }
+    }
+
+    /// The title of a room: its name, alias, heroes, former members or inviter, isolated.
+    static func title(_ room: RoomLabel) -> String {
+        switch room.name {
+        case .alias(let alias): L10nFormatter.format(alone, arguments: [.plain(alias.rawValue)])
+        case .roomId(let id): L10nFormatter.format(alone, arguments: [.plain(id.rawValue)])
+        case .named, .heroes, .empty, .invitedBy: NotificationTextRenderer.isolated(userText(room))
+        }
+    }
+
+    /// The room's label as user text: the name, the heroes or former members joined by ", " with the count of
+    /// further members, the inviter, or the alias or room ID.
+    static func userText(_ room: RoomLabel) -> UserText {
+        switch room.name {
+        case .named(let name): name
+        case .alias(let alias): UserText(alias.rawValue)
+        case .roomId(let id): UserText(id.rawValue)
+        case .invitedBy(let inviter): inviter
+        case .heroes(let names, let others): joined(names, others: others)
+        case .empty(let former): joined(former, others: 0)
+        }
+    }
+
+    /// Names joined by ", ", with "+N" for further members, built from the wrapped names only.
+    private static func joined(_ names: [UserText], others: Int) -> UserText {
+        let parts = names.map { L10nFormatter.format(alone, arguments: [.user($0)]) }
+        let more = others > 0 ? ["+\(others)"] : []
+        return UserText((parts + more).joined(separator: ", "))
+    }
+}
+
+/// The base templates of the health notices (PN 1.10.3). They follow the grammar of `Localization/en.strings`; the
+/// keys `healthNoticeAccountPaused` and `healthNoticeAgentPaused` are requested for that file (see
+/// `packageRequests`), and until they exist these are the base strings the notices render.
+private enum HealthTemplates {
+    /// "Fabric can't deliver new messages for %1$@. Open Fabric to fix this."
+    static let accountPaused = L10nTemplate(segments: [
+        .literal("Fabric can't deliver new messages for "), .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+        .literal(". Open Fabric to fix this."),
+    ])
+    /// "Fabric can't deliver new messages while it's closed. Open Fabric to fix this."
+    static let agentPaused = L10nTemplate(segments: [.literal("Fabric can't deliver new messages while it's closed. Open Fabric to fix this.")])
+}
+
+/// Labels as the user text the strings take.
+extension SenderLabel {
+    /// The display name, or the full user ID while the name is not known (PN 1.7.10).
+    fileprivate var userText: UserText {
+        switch self {
+        case .name(let name): name
+        case .userId(let id): UserText(id.rawValue)
+        }
+    }
+}

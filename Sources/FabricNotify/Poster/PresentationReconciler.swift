@@ -1,0 +1,419 @@
+package import FabricCore
+package import FabricStore
+internal import os
+
+/// The owner's poster of one account (PN 1.8.3; backbone 3.6): makes the operating system's delivered notifications
+/// of the account equal its presented rows. Built from the owner's `FencedWriter` when the lease is granted and
+/// destroyed before the writer closes (PN 1.3.5); it is the only component that adds a notification of the account.
+///
+/// One pass:
+///
+/// 1. `D` := the delivered list, filtered to the account's prefix;
+/// 2. after (1) returned, the live rows `L` in one snapshot;
+/// 3. remove `D − L`;
+/// 4. delivered rows of `L` that `D` lacks are dismissals;
+/// 5. pending rows, ring lane first, at most 64 adds (see `ReconcilerPlan`);
+/// 6. one write transaction records the adds, dismissals and rejections.
+///
+/// Because it lists before it reads and adds only rows that were in `L`, a removal of step 3 can never remove a
+/// notification it just posted (attack R1-IC-04), and a ring re-alert, a decision of the ledger, is added by the
+/// same pass after the delivered list showed whether the user closed the ring (R3-NOTIFICATIONS-05).
+///
+/// Triggers: a committed change of `notificationLedger` (coalesced to 50 ms), component start, `wake(_:)` (wake,
+/// activation), the 5-minute safety pass, the moment a waiting row becomes stale, and a presenter error (retried
+/// under the backbone's retry policy; five minutes of awake time without progress while rows are pending is
+/// `posterStalled`). A yielding owner calls `finalPass()` after cancelling `run()`; it is skipped for
+/// `loggingOut`, whose notifications are only removed (PN 1.8.5).
+///
+/// ```swift
+/// let reconciler = PresentationReconciler(parts: parts, time: .system)
+/// try await reconciler.prepare()                 // before the sync loop starts: fixes the inherited set
+/// group.addTask { try await reconciler.run() }   // cancelled with the lease
+/// // yield: cancel run(), then
+/// await reconciler.finalPass()
+/// ```
+package actor PresentationReconciler {
+    /// The origin of the reconciler's record transactions.
+    package static let job = JobName("notify.reconcile")
+    /// How long ledger commits are coalesced before a pass.
+    package static let coalescing: Duration = .milliseconds(50)
+    /// The safety pass interval, in awake time.
+    package static let safetyInterval: Duration = .seconds(300)
+    /// Awake time without progress, with rows pending, after which the poster is stalled.
+    package static let stallAfter: Duration = .seconds(300)
+    /// The bound of the yielding owner's last pass.
+    package static let finalPassBound: Duration = .seconds(1)
+
+    /// What the reconciler works with.
+    private let parts: ReconcilerParts
+    /// The clocks.
+    private let time: TimeSource
+    /// Awake time since the instance started.
+    private let awake: AwakeTimeline
+    /// Wakes the loop.
+    private let signal = ReconcileSignal()
+    /// Whether the inherited set is fixed.
+    private var preparation = Preparation.unprepared
+    /// The passes the presenter failed in a row.
+    private var failures = FailureStreak.none
+    /// The awake instant of the last pass that made progress.
+    private var lastProgress: Duration = .zero
+    /// What was last reported to the health model.
+    private var progress = PosterProgress.progressing
+    /// Whether a pass runs.
+    private var passing = false
+    /// Passes waiting for the running one.
+    private var passWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// A reconciler over `parts`, timing on `time`.
+    package init(parts: ReconcilerParts, time: TimeSource) {
+        self.parts = parts
+        self.time = time
+        awake = AwakeTimeline(clock: time.suspending)
+    }
+
+    /// Fixes the inherited set: the rows pending now were decided by a previous owner or process instance and count
+    /// as stale. The owner calls it right after acquisition, before its first batch; `run()` and `pass()` call it
+    /// when it has not run.
+    package func prepare() async throws(StoreFailure) {
+        guard case .unprepared = preparation else {
+            return
+        }
+        let list = parts.list
+        let rows = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(list: list, in: snapshot) }.value
+        preparation = .prepared(PendingSightings(inherited: PresentedSnapshot.pendingFirstPresents(rows)))
+    }
+
+    /// Makes the next wait of `run()` end at once.
+    package nonisolated func wake(_ trigger: ReconcileTrigger) {
+        signal.notify()
+    }
+
+    /// Runs passes until the calling task is cancelled (the lease ends); throws when the store fails, `fenced`
+    /// included, so the runtime treats it like its other owner loops.
+    package func run() async throws(StoreFailure) {
+        let subscription = parts.feed.subscribe([.notificationLedger])
+        let signal = signal
+        let end = await withTaskGroup(of: LoopEnd.self) { group in
+            group.addTask {
+                for await _ in subscription.wakeups {
+                    _ = subscription.drain()
+                    signal.notify()
+                }
+                return .stopped
+            }
+            group.addTask {
+                await self.loop()
+            }
+            let first = await group.next() ?? .stopped
+            group.cancelAll()
+            return first
+        }
+        if case .failed(let failure) = end {
+            throw failure
+        }
+    }
+
+    /// The yielding owner's last pass, bounded at one second: once the bound passes, the pass stops at its next
+    /// step (before an add or before its record), and whatever it added unrecorded is found in the delivered list
+    /// by the next owner and recorded without a second add (PN 1.8.4).
+    package func finalPass() async {
+        let clock = time.continuous
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                do {
+                    _ = try await self.pass(kind: .last)
+                } catch {
+                    Log.notifications.error("last reconciler pass failed: \(String(describing: error), privacy: .public)")
+                }
+            }
+            group.addTask {
+                try? await clock.sleep(for: Self.finalPassBound)
+            }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
+    /// One pass (PN 1.8.3). Passes never overlap: a pass that starts while another runs waits for it.
+    @discardableResult
+    package func pass() async throws(StoreFailure) -> PassOutcome {
+        try await pass(kind: .regular)
+    }
+
+    /// One pass of `kind`.
+    private func pass(kind: PassKind) async throws(StoreFailure) -> PassOutcome {
+        await enterPass()
+        defer { leavePass() }
+        try await prepare()
+        let delivered: [DeliveredNotification]
+        do throws(PresenterFailure) {
+            delivered = try await parts.presenter.delivered()
+        } catch {
+            return await presenterFailed(pendingRows: true)
+        }
+        let prefix = NotificationIdentifier.accountPrefix(parts.account)
+        let listed = Set(delivered.map(\.identifier).filter { $0.rawValue.hasPrefix(prefix) })
+        let list = parts.list
+        let live = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(list: list, in: snapshot) }.value
+        let now = awake.elapsed()
+        var sightings = sightingsNow()
+        sightings.observe(PresentedSnapshot.pendingFirstPresents(live), at: now)
+        preparation = .prepared(sightings)
+        let posting = await posting(live: live, listed: listed)
+        let observed = sightings
+        let plan = ReconcilerPlan(
+            delivered: listed, live: live, posting: posting, sightings: { observed.state(of: $0, at: now) }, list: list, build: parts.build)
+        if !plan.removals.isEmpty {
+            await parts.presenter.remove(plan.removals)
+        }
+        if CrashPoint("notify.afterRemoveBeforePassEnd").reach() == .fail {
+            return PassOutcome(plan: plan, added: [], recorded: 0, next: .onSignal)
+        }
+        let adds = await perform(plan.adds, kind: kind)
+        var record = ReconcilerRecord()
+        record.adds = plan.recordedWithoutAdd.map { CompletedAdd(revision: $0, record: .pendingRow) } + adds.completed
+        record.dismissals = plan.dismissals
+        record.rejections = plan.rejections + adds.refused
+        guard adds.stop != .abandoned, !Task.isCancelled else {
+            return PassOutcome(plan: plan, added: adds.requests, recorded: 0, next: .onSignal)
+        }
+        let recorded = try await write(record)
+        if case .presenterUnavailable = adds.stop {
+            var outcome = await presenterFailed(pendingRows: true)
+            outcome = PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: outcome.next)
+            return outcome
+        }
+        await progressed()
+        return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: next(after: plan, sightings: sightings))
+    }
+
+    /// The permission for a pass: read (at most once a second) only when a first present waits to be added.
+    private func posting(live: [LiveRow], listed: Set<NotificationIdentifier>) async -> PostingPermission {
+        let needsPermission = live.contains { $0.row.state == .pending && $0.row.added == nil && !listed.contains($0.row.identifier) }
+        guard needsPermission else {
+            return .allowed
+        }
+        return await parts.authorization.read(.beforeAdds).posting
+    }
+
+    /// Gives the presenter the planned adds in order; a refused request is rejected and the lane continues, an
+    /// unavailable presenter stops the adds for a retry.
+    private func perform(_ planned: [PlannedAdd], kind: PassKind) async -> AddResults {
+        var results = AddResults()
+        for (index, add) in planned.enumerated() {
+            guard !Task.isCancelled else {
+                results.stop = .cancelled
+                return results
+            }
+            let request = PresenterRequest(presenting: add.request, sound: add.sound, interruption: add.interruption, renderer: parts.renderer)
+            do throws(PresenterFailure) {
+                try await parts.presenter.add(request)
+                results.requests.append(request)
+                results.completed.append(CompletedAdd(revision: add.revision, record: add.record))
+            } catch {
+                switch error {
+                case .refused:
+                    Log.notifications.error("the presenter refused a request; its row is rejected")
+                    results.refused.append(PresentedRejection(identifier: add.revision.identifier, reason: .presenterRejected))
+                    continue
+                case .unavailable:
+                    results.stop = .presenterUnavailable
+                    return results
+                }
+            }
+            if CrashPoint("notify.afterAddBeforeRecord", index: index).reach() == .fail {
+                results.stop = .abandoned
+                return results
+            }
+            if case .last = kind, index == 0, CrashPoint("notify.midLastPass").reach() == .fail {
+                results.stop = .abandoned
+                return results
+            }
+        }
+        return results
+    }
+
+    /// Records a pass in one transaction.
+    private func write(_ record: ReconcilerRecord) async throws(StoreFailure) -> Int {
+        guard !record.isEmpty else {
+            return 0
+        }
+        let ledger = parts.ledger
+        let build = parts.build
+        let instant = ContinuousClock.now
+        return try await parts.writer.write(.job(Self.job, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)) {
+            txn throws(StoreFailure) in try record.write(ledger: ledger, build: build, in: &txn)
+        }.value
+    }
+
+    /// What follows a pass that completed.
+    private func next(after plan: ReconcilerPlan, sightings: PendingSightings) -> NextPass {
+        if case .more = plan.remainder {
+            return .immediately
+        }
+        if let stale = sightings.nextStaleness(of: plan.waiting) {
+            return .at(stale)
+        }
+        return .onSignal
+    }
+
+    /// Handles a presenter failure: reads the permission again, backs off, and reports a stall after five minutes
+    /// of awake time without progress.
+    private func presenterFailed(pendingRows: Bool) async -> PassOutcome {
+        let attempt: RetryAttempt
+        switch failures {
+        case .none: attempt = .first
+        case .failing(let previous): attempt = previous.next
+        }
+        failures = .failing(attempt)
+        await parts.authorization.read(.presenterError)
+        if pendingRows, awake.elapsed() - lastProgress >= Self.stallAfter, case .progressing = progress {
+            progress = .stalled
+            Log.notifications.error("poster stalled: no progress for five minutes with rows pending")
+            await parts.health?.posterProgressChanged(.stalled, account: parts.account)
+        }
+        let delay = RetryPolicy.backoff(profile: .userVisible, attempt: attempt, jitter: .random())
+        return PassOutcome(plan: nil, added: [], recorded: 0, next: .retry(after: delay))
+    }
+
+    /// Notes a pass that made progress.
+    private func progressed() async {
+        failures = .none
+        lastProgress = awake.elapsed()
+        if case .stalled = progress {
+            progress = .progressing
+            await parts.health?.posterProgressChanged(.progressing, account: parts.account)
+        }
+    }
+
+    /// The sightings, prepared.
+    private func sightingsNow() -> PendingSightings {
+        switch preparation {
+        case .prepared(let sightings): sightings
+        case .unprepared: PendingSightings(inherited: [])
+        }
+    }
+
+    /// Waits until no other pass runs.
+    private func enterPass() async {
+        guard passing else {
+            passing = true
+            return
+        }
+        await withCheckedContinuation { passWaiters.append($0) }
+    }
+
+    /// Hands the pass to the next waiter, or ends it.
+    private func leavePass() {
+        guard !passWaiters.isEmpty else {
+            passing = false
+            return
+        }
+        passWaiters.removeFirst().resume()
+    }
+
+    /// Passes and waits until cancelled or the store fails.
+    private func loop() async -> LoopEnd {
+        var next = NextPass.immediately
+        while !Task.isCancelled {
+            let generation = signal.generation
+            await wait(for: next, since: generation)
+            guard !Task.isCancelled else {
+                break
+            }
+            do {
+                next = try await pass().next
+            } catch {
+                Log.notifications.error("reconciler stopped: \(String(describing: error), privacy: .public)")
+                return .failed(error)
+            }
+        }
+        return .stopped
+    }
+
+    /// Waits as `next` says, then coalesces commits for 50 ms when a signal ended the wait.
+    private func wait(for next: NextPass, since generation: Int) async {
+        let signal = signal
+        let continuous = time.continuous
+        let suspending = time.suspending
+        switch next {
+        case .immediately:
+            return
+        case .onSignal:
+            await Self.race(signal: signal, since: generation, clock: suspending, timeout: Self.safetyInterval)
+        case .at(let instant):
+            await Self.race(signal: signal, since: generation, clock: suspending, timeout: max(instant - awake.elapsed(), .zero))
+        case .retry(let delay):
+            try? await continuous.sleep(for: delay)
+            return
+        }
+        try? await continuous.sleep(for: Self.coalescing)
+    }
+
+    /// Returns when the signal passes `generation` or `timeout` passes on `clock`.
+    private static func race(signal: ReconcileSignal, since generation: Int, clock: any Clock<Duration>, timeout: Duration) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await signal.wait(since: generation) }
+            group.addTask { try? await clock.sleep(for: timeout) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+}
+
+/// Whether the inherited set is fixed.
+private enum Preparation: Sendable {
+    /// Not yet.
+    case unprepared
+    /// Fixed; the sightings since.
+    case prepared(PendingSightings)
+}
+
+/// The presenter failures of consecutive passes, for the backoff.
+private enum FailureStreak: Sendable {
+    /// The last pass did not fail.
+    case none
+    /// Passes failed in a row; the last was this attempt.
+    case failing(RetryAttempt)
+}
+
+/// A regular pass or the yielding owner's last.
+private enum PassKind: Sendable {
+    /// A pass of the loop or of a caller.
+    case regular
+    /// The last pass before the writer closes.
+    case last
+}
+
+/// The adds of one pass.
+private struct AddResults: Sendable {
+    /// Requests the presenter accepted.
+    var requests: [PresenterRequest] = []
+    /// Their records.
+    var completed: [CompletedAdd] = []
+    /// Requests the presenter refused.
+    var refused: [PresentedRejection] = []
+    /// Why the adds stopped early.
+    var stop = AddStop.finished
+}
+
+/// Why a pass's adds ended.
+private enum AddStop: Sendable, Equatable {
+    /// Every planned add was tried.
+    case finished
+    /// The presenter did not answer.
+    case presenterUnavailable
+    /// The task was cancelled (the last pass's bound passed).
+    case cancelled
+    /// A crash point abandoned the pass before its record.
+    case abandoned
+}
+
+/// How the loop ended.
+private enum LoopEnd: Sendable {
+    /// Cancelled with the lease, or the feed ended.
+    case stopped
+    /// The store failed.
+    case failed(StoreFailure)
+}

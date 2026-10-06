@@ -1,0 +1,113 @@
+import FabricCore
+import FabricNotify
+import FabricStrings
+import FabricSync
+import FabricVoIP
+import Testing
+
+/// PN-T9: every notification text and health text renders a non-empty title and body in every locale, a broken
+/// translation falls back to the base string, user content is only ever an argument, and the privacy table's titles
+/// hold (PN 1.7.10, 1.8.6; C98, C104).
+struct NotificationRenderingTests {
+    /// A group room's label.
+    static let lounge = RoomLabel(.named(UserText("Lounge")))
+    /// A two-member room's label.
+    static let direct = RoomLabel(.heroes([UserText("Bob")], others: 0))
+    /// A sender.
+    static let bob = SenderLabel.name(UserText("Bob"))
+    /// A sender whose name is not known yet.
+    static let carol = SenderLabel.userId(try! UserId("@carol:example.org"))
+    /// The account.
+    static let me = AccountLabel(user: try! UserId("@me:example.org"))
+
+    /// One text of each case and shape.
+    static let texts: [NotificationText] = [
+        .message(room: lounge, sender: bob, preview: .text(UserText("hello %1$@ %@ %%"))),
+        .message(room: direct, sender: carol, preview: .emote(UserText("waves"))),
+        .message(room: RoomLabel(.heroes([UserText("A"), UserText("B")], others: 2)), sender: bob, preview: .media(.image)),
+        .message(room: RoomLabel(.empty(formerMembers: [UserText("Z")])), sender: bob, preview: .media(.video)),
+        .message(room: RoomLabel(.invitedBy(UserText("Dan"))), sender: bob, preview: .media(.audio)),
+        .message(room: RoomLabel(.roomId(try! RoomId("!r:example.org"))), sender: bob, preview: .media(.sticker)),
+        .message(room: RoomLabel(.alias(try! RoomAlias("#lounge:example.org"))), sender: bob, preview: .media(.location)),
+        .message(room: lounge, sender: bob, preview: .file(SafeFileName(received: "docs/../report.pdf")!)),
+        .message(room: lounge, sender: bob, preview: .poll(UserText("Lunch?"))),
+        .message(room: lounge, sender: bob, preview: .hidden),
+        .newMessage(room: lounge, sender: bob), .invite(room: lounge, inviter: carol),
+        .incomingCall(room: direct, caller: bob, media: .voice), .incomingCall(room: direct, caller: bob, media: .video),
+        .callWaiting(room: direct, caller: bob, media: .voice), .missedCall(room: direct, caller: carol, media: .voice),
+        .missedCall(room: direct, caller: bob, media: .video), .unsupportedCall(room: lounge, caller: bob),
+        .summary(room: lounge, count: SummaryCount(messages: 12, mentions: 2, more: .unfilledGap)), .activity(me),
+        .verificationRequest(account: me, requester: .ownDevice(try! DeviceId("PHONE"))), .verificationRequest(account: me, requester: .user(carol)),
+        .responseNotSent(room: lounge, reason: .interactiveAuthRequired), .quarantinedActivity(room: lounge),
+    ]
+
+    /// One health text of each case.
+    static let healthTexts: [HealthText] = [.agentPaused, .accountPaused(me)]
+
+    /// Translation tables of every kind a shipped locale can be: none (the base language), every key translated with
+    /// its placeholders, every key broken by a stray specifier, and every key blank.
+    static func tables() -> [String: [String: String]] {
+        var translated: [String: String] = [:]
+        var broken: [String: String] = [:]
+        var blank: [String: String] = [:]
+        for key in L10nKey.allCases {
+            translated[key.rawValue] = key.base.segments.map { segment in
+                switch segment {
+                case .literal(let text): "⟦\(text)⟧"
+                case .placeholder(let slot): slot.kind == .text ? "%\(slot.position.rawValue)$@" : "%\(slot.position.rawValue)$d"
+                }
+            }.joined() + "⟦x⟧"
+            broken[key.rawValue] = "%s broken"
+            blank[key.rawValue] = "   "
+        }
+        return ["base": [:], "translated": translated, "broken": broken, "blank": blank]
+    }
+
+    /// Every case renders a non-empty title and body under every table; broken and blank tables render exactly the
+    /// base strings, and the translated table is used.
+    @Test func everyNotificationTextRendersInEveryLocale() {
+        // Arrange
+        let renderers = Self.tables().mapValues { NotificationTextRenderer(resolver: L10nResolver(translations: $0)) }
+        let base = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
+
+        // Act
+        let rendered = renderers.mapValues { renderer in
+            Self.texts.map(renderer.render) + Self.healthTexts.map(renderer.render)
+        }
+        let baseline = Self.texts.map(base.render) + Self.healthTexts.map(base.render)
+
+        // Assert
+        for (locale, contents) in rendered {
+            #expect(contents.allSatisfy { !$0.title.isEmpty && !$0.body.isEmpty }, "\(locale)")
+        }
+        #expect(rendered["broken"] == baseline)
+        #expect(rendered["blank"] == baseline)
+        #expect(rendered["translated"]?[12].body.contains("⟦") == true)
+        #expect(rendered["translated"]?[12].body != baseline[12].body)
+    }
+
+    /// The privacy table's titles: a group room titles with the room and subtitles with the sender, a two-member
+    /// room titles with the sender, texts naming no room title "Fabric", and user text arrives isolated and intact.
+    @Test func titlesFollowTheRoomShapeAndUserTextIsAnArgument() {
+        // Arrange
+        let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
+
+        // Act
+        let group = renderer.render(Self.texts[0])
+        let direct = renderer.render(Self.texts[1])
+        let activity = renderer.render(.activity(Self.me))
+        let health = renderer.render(.accountPaused(Self.me))
+
+        // Assert
+        #expect(group.title == "\u{2068}Lounge\u{2069}")
+        #expect(group.subtitle == "\u{2068}Bob\u{2069}")
+        #expect(group.body == "\u{2068}hello %1$@ %@ %%\u{2069}")
+        #expect(direct.title == "\u{2068}@carol:example.org\u{2069}")
+        #expect(direct.subtitle == nil)
+        #expect(direct.body == "* \u{2068}@carol:example.org\u{2069} \u{2068}waves\u{2069}")
+        #expect(activity.title == "Fabric")
+        #expect(activity.body == "New activity")
+        #expect(health.title == "Fabric")
+        #expect(health.body == "Fabric can't deliver new messages for \u{2068}@me:example.org\u{2069}. Open Fabric to fix this.")
+    }
+}
