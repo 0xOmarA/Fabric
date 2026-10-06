@@ -38,3 +38,5 @@ Sources/FabricTextLayout/
 Sources/FabricE2EE/Encryption/Shares/RoomKeyContentBuilder.swift
 # FabricSearch: the one file that reads user text out of its wrapper to tokenise, seal and post-filter it (W6.3, DC 14.3).
 Sources/FabricSearch/Tokens/SearchTextAccess.swift
+# FabricCallMedia: the one file where the call engine reads SDP, candidates and TURN passwords into WebRTC (W8.4, ES 1.11).
+Sources/FabricCallMedia/Signalling/EngineSignalling.swift
