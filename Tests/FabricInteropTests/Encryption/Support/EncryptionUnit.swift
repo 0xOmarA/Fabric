@@ -288,24 +288,38 @@ struct ScriptedRoom: Sendable {
     var membership: Knowledge<OwnRoomMembership>
 }
 
-/// A homeserver clock the test sets.
+/// A homeserver clock the test sets, which can also lose the time as a relaunch does.
 final class SettableHomeserverClock: HomeserverClock {
-    /// The current instant.
-    private let instant: Mutex<ServerInstant>
+    /// The current instant, or unknown after `forget`.
+    private let instant: Mutex<Knowledge<ServerInstant>>
 
     /// A clock at `start`.
     init(_ start: ServerInstant) {
-        instant = Mutex(start)
+        instant = Mutex(.known(start))
     }
 
-    /// Moves the clock by `duration`.
+    /// Moves a known clock by `duration`.
     func advance(by duration: Duration) {
-        instant.withLock { $0 = $0.advanced(by: duration) }
+        instant.withLock { value in
+            if case .known(let current) = value {
+                value = .known(current.advanced(by: duration))
+            }
+        }
     }
 
-    /// The instant.
+    /// Loses the time, as a relaunch before the first response with a `Date` has.
+    func forget() {
+        instant.withLock { $0 = .unknown(.notYetLoaded) }
+    }
+
+    /// Learns the time `observed`, as a response's `Date` tells it.
+    func observe(_ observed: ServerInstant) {
+        instant.withLock { $0 = .known(observed) }
+    }
+
+    /// The instant, or unknown.
     func now() -> Knowledge<ServerInstant> {
-        .known(instant.withLock { $0 })
+        instant.withLock { $0 }
     }
 }
 

@@ -9,7 +9,7 @@ import Testing
 enum RotationTriggerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// Another send's encryption reaches the room's one-message limit.
     case messageLimit
-    /// Eight days pass on the homeserver clock and another send prepares.
+    /// Eight days pass on the homeserver clock, with nothing else touching the room.
     case periodElapsed
     /// The identity gate's boot-session transaction marks every session retiring.
     case bootSessionChange
@@ -17,11 +17,11 @@ enum RotationTriggerCase: String, CaseIterable, Sendable, CustomTestStringConver
     case memberLeft
     /// Carol's invite arrives in a limited timeline.
     case limitedNonJoin
-    /// Bob's phone disappears from his list and another send prepares.
+    /// Bob's phone disappears from his list, as an applied `/keys/query` records it.
     case deviceDeleted
-    /// Bob publishes an identity that did not sign his phone, and another send prepares.
+    /// Bob publishes an identity that did not sign his phone.
     case newlyExcludedByPolicy
-    /// The history visibility becomes `joined` and another send prepares.
+    /// The history visibility becomes `joined`.
     case historyVisibilityChanged
 
     /// The case's name in test reports.
@@ -38,6 +38,17 @@ enum RotationTriggerCase: String, CaseIterable, Sendable, CustomTestStringConver
         }
     }
 
+    /// The messages the held session encrypted before its send's `encrypt`: the message-limit case spends the one
+    /// message the room allows on another send.
+    var messagesBeforeHeld: Int64 {
+        switch self {
+        case .messageLimit: 1
+        case .periodElapsed, .bootSessionChange, .memberLeft, .limitedNonJoin, .deviceDeleted, .newlyExcludedByPolicy,
+            .historyVisibilityChanged:
+            0
+        }
+    }
+
     /// Fires the trigger in `room` of `unit`, whose prepared session is `prepared`, for `member` and `device`.
     func fire(on unit: EncryptionUnit, room: RoomId, prepared: OutboundSessionRef, member: UserId, device: DeviceId) async throws {
         switch self {
@@ -46,7 +57,6 @@ enum RotationTriggerCase: String, CaseIterable, Sendable, CustomTestStringConver
             _ = try await unit.encrypt(try OutgoingContent.text("from the call lane"), in: room, with: other)
         case .periodElapsed:
             unit.clock.advance(by: .seconds(8 * 24 * 3_600))
-            _ = try await unit.preparedSession(room, send: IntentID.random())
         case .bootSessionChange:
             try await unit.markAllRetiring()
         case .memberLeft:
@@ -65,13 +75,10 @@ enum RotationTriggerCase: String, CaseIterable, Sendable, CustomTestStringConver
                 room: room)
         case .deviceDeleted:
             try await unit.deleteDevice(device, of: member)
-            _ = try await unit.preparedSession(room, send: IntentID.random())
         case .newlyExcludedByPolicy:
             try await unit.publishIdentity(of: member)
-            _ = try await unit.preparedSession(room, send: IntentID.random())
         case .historyVisibilityChanged:
             unit.facts.update(room) { $0.visibility = .known(.joined) }
-            _ = try await unit.preparedSession(room, send: IntentID.random())
         }
     }
 }

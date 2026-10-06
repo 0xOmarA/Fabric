@@ -58,9 +58,11 @@ struct EncryptionServiceInteropTests {
     /// Every trigger of EI 1.19 sends a send prepared before it back to `prepareShares`: the message limit
     /// reached by another send, the period passed on the homeserver clock, a boot-session change, a member's
     /// leave, a non-join membership in a limited timeline, a recipient device deleted or newly excluded by the
-    /// policy, and a history-visibility change across the shared-history boundary. Whatever the trigger, the
-    /// held send's `encrypt` is refused, its next preparation returns another session, and vodozemac opens the
-    /// retried ciphertext at index 0 of that session (attacks R1-IC-06, R2-INTEGRITY-12).
+    /// policy, and a history-visibility change across the shared-history boundary. Each fires with no other
+    /// preparation in between, so a trigger only `prepareShares` noticed would let the held send through.
+    /// Whatever the trigger, the held send's `encrypt` is refused, the row is left marked retiring, its next
+    /// preparation returns another session, and vodozemac opens the retried ciphertext at index 0 of that
+    /// session (attacks R1-IC-06, R2-INTEGRITY-12).
     @Test(.timeLimit(.minutes(2)), arguments: RotationTriggerCase.allCases)
     func retiringMarkRefusesPreparedSessionWhateverTheTrigger(_ trigger: RotationTriggerCase) async throws {
         try await Vodozemac.with { oracle in
@@ -78,12 +80,15 @@ struct EncryptionServiceInteropTests {
 
             // Act
             let refused = try await unit.encrypt(content, in: room, with: prepared)
+            let markAfterRefusal = try await unit.storedSession(of: room)
             let reprepared = try await unit.preparedSession(room, send: held)
             let retried = try await unit.encrypt(content, in: room, with: reprepared)
 
             // Assert
             #expect(sharedBefore == ["BOBPHONE": 2])
             #expect(refused == .sessionReplaced)
+            #expect(
+                markAfterRefusal == .session(id: prepared.sessionId.rawValue, retirement: .retiring, messages: trigger.messagesBeforeHeld))
             #expect(reprepared != prepared)
             guard case .encrypted(let encrypted) = retried else {
                 Issue.record("the re-prepared send was refused")
@@ -146,6 +151,43 @@ struct EncryptionServiceInteropTests {
                 #expect(try await opening.open(result) == OpenedPayload(payload: contents[index].payload(in: megolmRoom), index: Int64(index)))
             }
         }
+    }
+
+    /// After a relaunch the homeserver's time is unknown until a response carries a `Date`, so the period of a
+    /// session prepared before cannot be checked: `encrypt` refuses the held send without marking the row,
+    /// the next preparation waits for the time, and once the time is known the same session is prepared again
+    /// and encrypts at index 0 (EI 1.19, E9).
+    @Test(.timeLimit(.minutes(2)))
+    func encryptWithoutHomeserverTimeRefusesWithoutRetiring() async throws {
+        // Arrange
+        let room = try RoomId("!clockless:fabric.test")
+        let unit = try await EncryptionUnit.create(room: room)
+        let held = IntentID.random()
+        let prepared = try await unit.preparedSession(room, send: held)
+        let content = try OutgoingContent.text("prepared before the relaunch")
+        unit.clock.forget()
+
+        // Act
+        let refused = try await unit.encrypt(content, in: room, with: prepared)
+        let stored = try await unit.storedSession(of: room)
+        let waiting = try await unit.prepare(room, send: held)
+        unit.clock.observe(.start)
+        let reprepared = try await unit.preparedSession(room, send: held)
+        let retried = try await unit.encrypt(content, in: room, with: reprepared)
+
+        // Assert
+        #expect(refused == .sessionReplaced)
+        #expect(stored == .session(id: prepared.sessionId.rawValue, retirement: .active, messages: 0))
+        guard case .waiting(.homeserverTimeUnknown, _) = waiting else {
+            Issue.record("the preparation without time did not wait for it: \(waiting)")
+            return
+        }
+        #expect(reprepared == prepared)
+        guard case .encrypted(let encrypted) = retried else {
+            Issue.record("the send was refused once the time was known")
+            return
+        }
+        #expect(encrypted.session == prepared && encrypted.index == 0)
     }
 
     /// Carol's list has not arrived when the bounded wait ends: she becomes a deferred recipient entitled from

@@ -43,14 +43,16 @@ package struct EncryptionService: Sendable {
     /// with its transaction ID (E2) and the result's custody watermark (EI 1.7). Never rotates and never creates
     /// a session: if the room's row no longer holds `prepared`, or holds it marked retiring (any 1.19 trigger, a
     /// boot-session change included), it throws `.sessionReplaced` and the send returns to `prepareShares`
-    /// (attacks R1-IC-06, R1-B6, R2-INTEGRITY-12).
+    /// (attacks R1-IC-06, R1-B6, R2-INTEGRITY-12). The triggers no other transaction marks (the period on the
+    /// homeserver clock, the `shared_history` boundary, a deleted or newly excluded device) are observed here,
+    /// marked retiring in this transaction and refused the same way; without the homeserver's time the period
+    /// cannot be checked, so the send is refused too and prepares again, which waits for the time.
     ///
-    /// `purpose` is the one the shares were prepared for; the session reference already fixes the recipients,
-    /// so it is only logged.
+    /// `purpose` is the one the shares were prepared for: the recipient check plans its devices the same way.
     package func encrypt(
         room: RoomId, purpose: SendPurpose, content: OutgoingContent, prepared: OutboundSessionRef, in txn: inout WriteTransaction
     ) throws(EncryptFailure) -> EncryptedContent {
-        try MegolmEncryptStep(own: context.device).encrypt(room: room, purpose: purpose, content: content, prepared: prepared, in: &txn)
+        try MegolmEncryptStep(context: context).encrypt(room: room, purpose: purpose, content: content, prepared: prepared, in: &txn)
     }
 
     /// An in-room verification flow in `room` ended: its dedicated session retires, so the next send in the room
