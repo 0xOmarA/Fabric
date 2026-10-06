@@ -166,7 +166,7 @@ struct RunnerDriverStartTests {
         // Assert
         #expect(result.status == 0)
         #expect(!result.standardError.contains("FAILURE"))
-        #expect(try repository.lines(of: repository.swiftLog).contains { $0.hasPrefix("test ") && $0.contains("--filter Platform") })
+        #expect(try repository.lines(of: repository.swiftLog).contains { $0.hasPrefix("test ") && $0.contains("--filter FabricPlatformChecks") })
         #expect(summary == PlatformRunSummary(outcome: .passed, settingsRestore: .complete))
         #expect(!repository.holdsPlatformLock)
     }
