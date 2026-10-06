@@ -135,17 +135,22 @@ enum SpillHandling: Sendable {
     case memoryOnly
     /// Bodies above 4 MiB spill to the account's `staging/spill/sync.json` under the store's root.
     case accounts
+    /// Every body in memory; the store under this root (a small disk image for disk-full tests).
+    case memoryOnlyUnder(URL)
 
     /// The coordinator's spill location.
     func location() throws -> SpillLocation {
         switch self {
-        case .memoryOnly: .memoryOnly
+        case .memoryOnly, .memoryOnlyUnder: .memoryOnly
         case .accounts: .accounts(FabricPaths(root: try root()))
         }
     }
 
     /// The store's root folder, one per test.
     func root() throws -> URL {
-        try TestScratch.folder().appending(path: "fabric-root", directoryHint: .isDirectory)
+        switch self {
+        case .memoryOnly, .accounts: try TestScratch.folder().appending(path: "fabric-root", directoryHint: .isDirectory)
+        case .memoryOnlyUnder(let root): root
+        }
     }
 }

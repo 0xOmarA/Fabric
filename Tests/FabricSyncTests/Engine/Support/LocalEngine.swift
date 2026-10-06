@@ -1,0 +1,291 @@
+import FabricAPI
+import FabricCore
+import FabricE2EE
+import FabricJSON
+import FabricRichText
+import FabricStore
+import FabricSync
+import FabricTestScratch
+import FabricWork
+import Foundation
+import Synchronization
+
+/// A sync engine over a scratch account store with DC's modules and EI's `e2ee` module, answering its `/sync`
+/// requests from a script instead of a server: the engine tests that need bodies no test server can produce
+/// (40,000 members, a 1,500-room catch-up) or exact failure sequences run here.
+///
+/// The store has DC's projections over EI's decrypted payloads and the intent kinds the applier creates work through;
+/// it has no Olm account, so to-device events are skipped by EI (none of these tests send any).
+struct LocalEngine: Sendable {
+    /// The account's user.
+    static let me = try! UserId("@me:example.org")
+
+    /// The store.
+    let fixture: SchemaFixture
+    /// The writer.
+    let writer: FencedWriter
+    /// The readers.
+    let readers: ReaderPool
+    /// The change feed.
+    let feed: ChangeFeed
+    /// The registered kinds.
+    let kinds: IntentKindRegistry
+    /// EI's ingest.
+    let crypto: CryptoIngest
+    /// The scripted server.
+    let server: ScriptedSyncServer
+
+    /// A fresh store and script.
+    static func make() async throws -> LocalEngine {
+        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self])
+        let fixture = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "engine"), modules: modules)
+        let lease = try await FileLeaseAcquirer(modules: modules).acquire(fixture.store, as: .app, wait: .immediate)
+        let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
+        let projections: [any Projection] = [
+            RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext()),
+            RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: words),
+            UnreadCounts(account: me, plaintext: DecryptedRelationPlaintext()), RoomListOrder(), SpaceGraph(),
+        ]
+        let feed = ChangeFeed()
+        let writer = try FencedWriter(store: fixture.store, lease: lease, registry: try ProjectionRegistry(projections), sealing: fixture.keys, feed: feed)
+        let readers = try fixture.readers()
+        let server = ScriptedSyncServer()
+        let own = OwnDevice(user: me, device: try DeviceId("LOCALDEVICE"), account: fixture.store.account)
+        var kinds = IntentKindRegistry()
+        let steps = StateSnapshotSteps(sender: server, account: fixture.store.account, readers: readers, paths: fixture.store.paths, ingest: RoomStateIngest(account: me))
+        try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))
+        try kinds.register(RefreshRoomStateKind(steps: steps))
+        try kinds.register(ResolveSendersKind(sender: server, account: fixture.store.account))
+        try kinds.register(QueryKeysKind(device: own, sender: server))
+        let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: LocalMembership(), relevance: LocalRelevance(), backup: NoKeyBackup())
+        return LocalEngine(
+            fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
+            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), server: server)
+    }
+
+    /// The engine's parts.
+    func parts(observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system) -> SyncEngineParts {
+        SyncEngineParts(
+            store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto, kinds: kinds,
+            user: Self.me, role: .app, time: time, observer: observer, jitter: .none)
+    }
+
+    /// Runs an engine until `condition` holds on a snapshot, then stops it as a terminating process would.
+    @discardableResult
+    func sync(
+        observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system, timeout: Duration = .seconds(300),
+        until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
+    ) async throws -> SyncStopReason {
+        let stop = SyncStopSwitch()
+        let engine = SyncEngine(parts: parts(observer: observer, time: time), stop: stop)
+        let task = Task { () async throws -> SyncStopReason in try await engine.run() }
+        let readers = self.readers
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while try await !readers.read(condition).value {
+            guard ContinuousClock.now < deadline else {
+                stop.request(.terminating)
+                _ = try? await task.value
+                throw LocalEngineError.conditionNotReached
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        stop.request(.terminating)
+        return try await task.value
+    }
+
+    /// Runs `body` on a reader snapshot.
+    func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+        try await readers.read(body).value
+    }
+}
+
+/// Why a local engine run failed.
+enum LocalEngineError: Error {
+    /// The awaited state was not reached in time.
+    case conditionNotReached
+}
+
+/// A `/sync` server that answers from a script, recording every request; any other endpoint fails as a local fault.
+///
+/// Answers keyed by `since` take precedence (a response requested again from the same position gets the same body);
+/// otherwise answers are given in order and the last one repeats. A bootstrap chunk request is answered with one
+/// response holding every room it asks for: the room's own answer, else the fallback's (a room with neither is left
+/// out).
+final class ScriptedSyncServer: RequestSender {
+    /// The ordered answers not yet given.
+    private let script = Mutex<[ScriptedSyncAnswer]>([])
+    /// Answers by `since` (`""` for a request without one).
+    private let bySince = Mutex<[String: ScriptedSyncAnswer]>([:])
+    /// Bootstrap chunk rooms (`"<room id>": {...}` members of `rooms.join`) by room.
+    private let chunks = Mutex<[String: String]>([:])
+    /// The chunk room of a room without its own answer.
+    private let chunkFallback = Mutex<(@Sendable (String) -> String?)?>(nil)
+    /// The requests received.
+    private let received = Mutex<[ScriptedSyncRequest]>([])
+
+    /// An empty script.
+    init() {}
+
+    /// Appends ordered answers.
+    func enqueue(_ answers: [ScriptedSyncAnswer]) {
+        script.withLock { $0 += answers }
+    }
+
+    /// Answers every request from `since` (`nil` for a request without one) with `answer`.
+    func answer(since: String?, with answer: ScriptedSyncAnswer) {
+        bySince.withLock { $0[since ?? ""] = answer }
+    }
+
+    /// Answers `room` in bootstrap chunks with `member` (a `rooms.join` member).
+    func answerChunk(of room: String, with member: String) {
+        chunks.withLock { $0[room] = member }
+    }
+
+    /// Answers rooms without their own chunk answer with `fallback`'s member.
+    func answerOtherChunks(with fallback: @escaping @Sendable (String) -> String?) {
+        chunkFallback.withLock { $0 = fallback }
+    }
+
+    /// The chunk response for `rooms`.
+    private func chunk(_ rooms: [RoomId]) -> [UInt8] {
+        let own = chunks.withLock { $0 }
+        let fallback = chunkFallback.withLock { $0 }
+        let members = rooms.compactMap { room in own[room.rawValue] ?? fallback?(room.rawValue) }
+        return SyntheticSync.response(nextBatch: "chunk", joined: members)
+    }
+
+    /// The requests so far.
+    var requests: [ScriptedSyncRequest] {
+        received.withLock { $0 }
+    }
+
+    /// Answers `/sync` and bootstrap chunks from the script.
+    func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        let answer: ScriptedSyncAnswer?
+        if let sync = endpoint as? Sync {
+            received.withLock { $0.append(ScriptedSyncRequest(since: sync.since, serverTimeout: sync.serverTimeout, filter: sync.filter)) }
+            answer = bySince.withLock { $0[sync.since?.rawValue ?? ""] } ?? nextOrdered()
+        } else if let request = endpoint as? BootstrapSyncRequest {
+            answer = .body(chunk(request.rooms))
+        } else {
+            answer = nil
+        }
+        switch answer {
+        case .none:
+            throw .localFault(.unclassifiedTransportOutcome)
+        case .body(let bytes):
+            do {
+                let response = try E.decode(HTTPResponse(status: 200, body: .memory(bytes)))
+                return Received(value: response, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+            } catch {
+                throw .protocolViolation(error)
+            }
+        case .failure(let failure):
+            throw failure
+        }
+    }
+
+    /// Reads go through `send`.
+    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        try await send(endpoint, scope: scope, options: options.base)
+    }
+
+    /// The next ordered answer; the last one repeats.
+    private func nextOrdered() -> ScriptedSyncAnswer? {
+        script.withLock { script -> ScriptedSyncAnswer? in
+            guard let first = script.first else {
+                return nil
+            }
+            if script.count > 1 {
+                script.removeFirst()
+            }
+            return first
+        }
+    }
+}
+
+/// One scripted answer.
+enum ScriptedSyncAnswer: Sendable {
+    /// A 200 with this body.
+    case body([UInt8])
+    /// A classified failure.
+    case failure(NetworkFailure)
+}
+
+/// One request the script received.
+struct ScriptedSyncRequest: Sendable, Equatable {
+    /// `since`.
+    let since: SyncToken?
+    /// `timeout`.
+    let serverTimeout: Duration?
+    /// `filter`.
+    let filter: String?
+}
+
+/// Membership at an event, unknown in these tests.
+struct LocalMembership: EventMembershipSource {
+    /// Unknown.
+    func membership(at event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<MembershipAtEvent> {
+        .unknown(.notYetLoaded)
+    }
+}
+
+/// Notification relevance, unknown in these tests.
+struct LocalRelevance: NotificationRelevance {
+    /// Unknown.
+    func relevance(of event: EncryptedEventRef, in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<EventRelevance> {
+        .unknown(.notYetLoaded)
+    }
+}
+
+/// Runs of an engine that end on an observed condition rather than a store state.
+extension LocalEngine {
+    /// Runs an engine until `condition` holds (or `timeout` passes, which fails), stops it, and returns how it ended.
+    func run(
+        observer: LoopObserver, time: TimeSource, timeout: Duration = .seconds(60), until condition: @escaping @Sendable () -> Bool
+    ) async throws -> Result<SyncStopReason, SyncEngineFailure> {
+        let stop = SyncStopSwitch()
+        let engine = SyncEngine(parts: parts(observer: observer, time: time), stop: stop)
+        let task = Task { () async throws -> SyncStopReason in try await engine.run() }
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while !condition() {
+            guard ContinuousClock.now < deadline else {
+                stop.request(.terminating)
+                _ = await task.result
+                throw LocalEngineError.conditionNotReached
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        stop.request(.terminating)
+        let ended = await task.result
+        return ended.mapError { $0 as? SyncEngineFailure ?? .cancelled }
+    }
+
+    /// Writes the stored position directly, as an earlier build or another process left it.
+    func storePosition(token: String, epoch: Int64, digest: [UInt8]) async throws {
+        try await SchemaFixture.write(writer) { txn throws(StoreFailure) in
+            try txn.execute(LocalPositionWrite.streaming, Parameters(token, epoch, digest), effect: .bookkeeping)
+            try txn.setLifecycle(.initialized)
+        }
+    }
+}
+
+/// Writes a streaming `sync_position` row.
+enum LocalPositionWrite: StoreStatement {
+    /// The row.
+    case streaming
+
+    /// Token, epoch, digest.
+    typealias Bindings = Parameters<String, Int64, [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, 2, ?1, ?2, ?3)
+        ON CONFLICT (id) DO UPDATE SET stream_phase = 2, token = excluded.token, continuity_epoch = excluded.continuity_epoch,
+          filter_digest = excluded.filter_digest
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}

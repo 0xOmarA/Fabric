@@ -136,6 +136,7 @@ extension SyncEngine {
             }
             let current = ledger
             let delivery = ApplyDelivery.stream(response)
+            let began = ContinuousClock.now
             do {
                 let committed = try await parts.writer.write(
                     .syncBatch(response.trace, response.kind, unit.batchSegment, position: digest), context: parts.contexts.context(receivedAt: receivedAt)
@@ -146,7 +147,7 @@ extension SyncEngine {
             } catch {
                 return .failed(failures.storage(error, jitter: jitter))
             }
-            parts.observer.progressed(.segmentCommitted(index: unit.index))
+            parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: began.duration(to: ContinuousClock.now)))
             let point: CrashPoint =
                 switch unit.content {
                 case .statePart: SyncCrashPoints.afterStatePart(unit.index)

@@ -169,6 +169,7 @@ package actor BootstrapJob {
                 return .stopped
             }
             let current = ledger
+            let began = ContinuousClock.now
             do {
                 ledger = try await write(JobName("bootstrap"), trace) { txn throws(StoreFailure) in
                     try applier.apply(unit, delivery: delivery, ledger: current, prepared: .none, in: &txn)
@@ -177,7 +178,7 @@ package actor BootstrapJob {
                 await returnToPending(planned)
                 return .failed(Self.jobFailure(error))
             }
-            parts.observer.progressed(.segmentCommitted(index: unit.index))
+            parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: began.duration(to: ContinuousClock.now)))
         }
         let unmentioned = planned.chunk.rooms.filter { !ledger.finishedRooms.contains($0) }
         do {

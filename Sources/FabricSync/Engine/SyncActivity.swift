@@ -86,8 +86,9 @@ package enum SyncHealth: Sendable, Equatable {
 /// One unit of progress the watchdog counts (backbone 6.4): a committed segment, a completed request, or response
 /// bytes received, so a slow download is progress and only a silent request is ever restarted (attack R1-P2).
 package enum SyncProgress: Sendable, Equatable {
-    /// A unit committed.
-    case segmentCommitted(index: Int)
+    /// A unit committed, with how long its transaction took on the monotonic clock (the segment target is 200 ms,
+    /// backbone 2.2; reported for the bench and the profile, never used to decide anything).
+    case segmentCommitted(index: Int, transaction: Duration)
     /// A request completed (answered or failed).
     case requestCompleted
     /// The running request has received this many response bytes.

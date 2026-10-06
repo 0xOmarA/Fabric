@@ -83,7 +83,7 @@ final class RecordingSyncObserver: SyncObserver {
     /// The committed unit indexes so far.
     var committedUnits: [Int] {
         all.compactMap { report in
-            guard case .progress(.segmentCommitted(let index)) = report else {
+            guard case .progress(.segmentCommitted(let index, _)) = report else {
                 return nil
             }
             return index
