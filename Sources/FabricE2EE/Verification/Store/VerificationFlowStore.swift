@@ -110,8 +110,8 @@ package enum VerificationFlowStore {
     }
 }
 
-/// A flow as stored.
-package struct StoredFlow: Sendable {
+/// A flow as stored. Unloggable: it holds the flow's secrets.
+package struct StoredFlow: Sendable, CustomReflectable {
     /// Its identity and fixed keys.
     package let identity: FlowIdentity
     /// Its machine state.
@@ -128,6 +128,9 @@ package struct StoredFlow: Sendable {
         self.expiresAt = expiresAt
         self.secrets = secrets
     }
+
+    /// An empty mirror: reflection shows only the type name (backbone 7.3).
+    package var customMirror: Mirror { Mirror(self, children: []) }
 }
 
 /// What a transaction knows about one flow.

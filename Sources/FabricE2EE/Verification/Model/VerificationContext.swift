@@ -266,7 +266,7 @@ package enum BackupKnowledge: Sendable, Equatable {
 }
 
 /// The flow's own secrets, generated when the flow is created and sealed with its phase.
-package struct FlowSecrets: Sendable {
+package struct FlowSecrets: Sendable, CustomReflectable {
     /// The ephemeral Curve25519 key of the SAS exchange.
     package let ephemeral: Curve25519PrivateKey
     /// The shared secret of a QR code this device shows.
@@ -282,4 +282,7 @@ package struct FlowSecrets: Sendable {
     package static func generate() throws(KeyValidationError) -> FlowSecrets {
         FlowSecrets(ephemeral: try Curve25519PrivateKey.generate(), qrSecret: QRSharedSecret.generate())
     }
+
+    /// An empty mirror: reflection shows only the type name (backbone 7.3).
+    package var customMirror: Mirror { Mirror(self, children: []) }
 }
