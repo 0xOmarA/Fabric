@@ -1,0 +1,94 @@
+internal import FabricCore
+package import FabricVoIP
+internal import Foundation
+package import ScreenCaptureKit
+package import WebRTC
+
+/// What the call window, the test host and the call tests read from the engine beyond `CallMediaEngine`:
+/// remote video renderers and views, the local preview, quality sampling, statistics, the user's screen choice,
+/// frame probes and the resources still held.
+extension WebRTCCallEngine {
+    /// Registers the content the user picked in `SCContentSharingPicker`, so a capture plan can name it.
+    package func registerScreenContent(_ filter: SCContentFilter) -> ScreenShareSelection {
+        let selection = ScreenShareSelection(contentID: UUID().uuidString)
+        screenContent[selection] = filter
+        return selection
+    }
+
+    /// Forgets picked content once no plan will name it again.
+    package func forgetScreenContent(_ selection: ScreenShareSelection) {
+        screenContent[selection] = nil
+    }
+
+    /// A Metal view rendering the session's remote video, for the call window (ES 1.6.7); it stays attached
+    /// until `detachRemoteVideo(_:from:)` or the end of the session.
+    package func remoteVideoView(for session: MediaSessionID) throws(CallMediaFailure) -> RTCMTLNSVideoView {
+        let media = try live(session)
+        let view = RTCMTLNSVideoView(frame: .zero)
+        media.attach(view as any RTCVideoRenderer)
+        return view
+    }
+
+    /// Stops feeding a renderer that `remoteVideoView(for:)` returned.
+    package func detachRemoteVideo(_ renderer: any RTCVideoRenderer, from session: MediaSessionID) {
+        sessions[session]?.detach(renderer)
+    }
+
+    /// The camera capture session for the call window's local preview.
+    package func localPreview(for session: MediaSessionID) throws(CallMediaFailure) -> LocalPreview {
+        try live(session).local.preview
+    }
+
+    /// Starts or stops the 2 s quality samples that arrive as `CallMediaEvent.stats` (only while the call window
+    /// is visible, ES 1.6.6).
+    package func setStatisticsSampling(_ sampling: StatisticsSampling, for session: MediaSessionID) {
+        guard let media = sessions[session] else {
+            return
+        }
+        switch sampling {
+        case .whileVisible: media.sampler.resume(media.peerConnection, deliver: media.deliver)
+        case .paused: media.sampler.pause()
+        }
+    }
+
+    /// The session's RTP counters now.
+    package func statistics(of session: MediaSessionID) async throws(CallMediaFailure) -> CallStatistics {
+        let media = try live(session)
+        let report = await media.peerConnection.statistics()
+        return CallStatistics(report)
+    }
+
+    /// Every remote video frame of the session from now on, with the frame counter its picture shows; the
+    /// stream finishes when the session ends.
+    package func remoteVideoFrames(of session: MediaSessionID) throws(CallMediaFailure) -> AsyncStream<ReceivedVideoFrame> {
+        let media = try live(session)
+        let (stream, continuation) = AsyncStream.makeStream(of: ReceivedVideoFrame.self)
+        media.attach(RemoteFrameProbe(continuation: continuation))
+        return stream
+    }
+
+    /// What the engine still holds: sessions, running captures, power activities and retained remote tracks.
+    package func resources() -> EngineResources {
+        let live = sessions.values
+        return EngineResources(
+            sessions: live.count,
+            runningCaptures: live.reduce(0) { $0 + $1.local.activeCaptures },
+            powerActivities: live.filter(\.power.isHeld).count,
+            retainedRemoteVideoTracks: live.reduce(0) { $0 + $1.remoteVideo.count })
+    }
+}
+
+/// What a `WebRTCCallEngine` holds, for diagnostics and the resource-release checks of the call tests.
+package struct EngineResources: Sendable, Equatable {
+    /// Media sessions not yet ended.
+    package let sessions: Int
+    /// Captures producing media (camera, screen, synthetic frames, an enabled microphone track).
+    package let runningCaptures: Int
+    /// Sessions holding a power activity.
+    package let powerActivities: Int
+    /// Remote video track wrappers retained for rendering.
+    package let retainedRemoteVideoTracks: Int
+
+    /// Nothing held.
+    package static let idle = EngineResources(sessions: 0, runningCaptures: 0, powerActivities: 0, retainedRemoteVideoTracks: 0)
+}

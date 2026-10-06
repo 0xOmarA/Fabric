@@ -1,0 +1,110 @@
+package import FabricVoIP
+
+/// Decides what a capture plan may use before any device is opened (ES 1.6.6, `CaptureAuthorizer`).
+///
+/// Under `CaptureAccessPolicy.neverRequest` the plan is narrowed without asking the system anything: the
+/// microphone becomes receive-only audio, a camera or a screen becomes no video, synthetic video stays. Under
+/// `.requestWhenNeeded` each device the plan names must exist (`noDevice`) and be authorised; a status that is not
+/// determined is requested once, and a denial throws `permissionDenied` for that device, so a microphone denial
+/// never reads as a camera or network problem (V8). The UI then offers to continue listen-only or without video,
+/// which is a new plan, never a silent downgrade here (V7).
+///
+/// ```swift
+/// let plan = try await CaptureAuthorizer(policy: .requestWhenNeeded, access: SystemCaptureAccess()).resolve(request.capture)
+/// ```
+package struct CaptureAuthorizer: Sendable {
+    /// Whether the user may be asked.
+    package let policy: CaptureAccessPolicy
+    /// The system's statuses, prompts and devices.
+    package let access: any CaptureAccessProvider
+
+    /// An authoriser applying `policy` over `access`.
+    package init(policy: CaptureAccessPolicy, access: any CaptureAccessProvider) {
+        self.policy = policy
+        self.access = access
+    }
+
+    /// The plan the engine may capture with: `plan` itself, or its narrowing under `neverRequest`.
+    package func resolve(_ plan: CapturePlan) async throws(CallMediaFailure) -> CapturePlan {
+        switch policy {
+        case .neverRequest:
+            return CapturePlan(audio: .receiveOnly, video: Self.deviceFree(plan.video))
+        case .requestWhenNeeded:
+            switch plan.audio {
+            case .microphone: try await authorize(.microphone)
+            case .receiveOnly: break
+            }
+            switch plan.video {
+            case .camera: try await authorize(.camera)
+            case .screen: try await authorize(.screen)
+            case .synthetic, .none: break
+            }
+            return plan
+        }
+    }
+
+    /// The video source that touches no device: synthetic frames stay, everything else becomes none.
+    private static func deviceFree(_ video: VideoCapture) -> VideoCapture {
+        switch video {
+        case .synthetic(let pattern): .synthetic(pattern)
+        case .camera, .screen, .none: .none
+        }
+    }
+
+    /// Checks that `kind` exists and is authorised, requesting access once when the user has not decided.
+    private func authorize(_ kind: CaptureKind) async throws(CallMediaFailure) {
+        guard access.presence(of: kind) == .present else {
+            throw .noDevice(kind)
+        }
+        switch access.authorization(for: kind) {
+        case .authorized:
+            return
+        case .denied:
+            throw .permissionDenied(kind)
+        case .notDetermined:
+            switch await access.requestAccess(for: kind) {
+            case .granted: return
+            case .denied: throw .permissionDenied(kind)
+            }
+        }
+    }
+}
+
+/// The system facts the authoriser reads: device presence, authorisation status and the access prompt.
+///
+/// `SystemCaptureAccess` reads AVFoundation and Core Graphics; unit tests substitute a table so every branch of
+/// the policy runs without a device or a prompt.
+package protocol CaptureAccessProvider: Sendable {
+    /// Whether a device of `kind` exists now (a screen always does).
+    func presence(of kind: CaptureKind) -> DevicePresence
+    /// The current authorisation status of `kind`; reading it never prompts.
+    func authorization(for kind: CaptureKind) -> CaptureAuthorization
+    /// Asks the user for access to `kind` and returns the answer.
+    func requestAccess(for kind: CaptureKind) async -> AccessAnswer
+}
+
+/// Whether a capture device exists.
+package enum DevicePresence: Sendable, Hashable {
+    /// At least one device of the kind is connected.
+    case present
+    /// No device of the kind is connected.
+    case absent
+}
+
+/// The system's authorisation status for one kind of capture.
+package enum CaptureAuthorization: Sendable, Hashable {
+    /// Access was granted.
+    case authorized
+    /// Access was denied, or a policy restricts it.
+    case denied
+    /// The user has not been asked yet.
+    case notDetermined
+}
+
+/// The user's answer to an access prompt.
+package enum AccessAnswer: Sendable, Hashable {
+    /// Access granted.
+    case granted
+    /// Access refused.
+    case denied
+}

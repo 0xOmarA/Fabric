@@ -1,0 +1,307 @@
+package import FabricProtocol
+package import FabricVoIP
+internal import FabricCore
+internal import Foundation
+internal import os
+internal import ScreenCaptureKit
+internal import Synchronization
+internal import WebRTC
+
+/// The `CallMediaEngine` over Google WebRTC M154 (ES 1.6.6), constructed only by the UI role's composition root
+/// and by call tests.
+///
+/// Isolation: the engine is `@MainActor`, the one domain that owns every WebRTC object (factory, sources,
+/// capturers, peer connections, retained track wrappers) together with the call window's `NSView` renderer
+/// (ES E2, E6). WebRTC's wrappers forward their work to WebRTC's signalling and worker threads, so an engine call
+/// is a few dispatches; capture, encoding, decoding and network I/O never run on the main thread. Delegate
+/// callbacks, renderer events and statistics reach the domain through `DelegateBridge` as `Sendable` values
+/// re-enqueued on the main queue, so the engine starts no task of its own.
+///
+/// The factory is created when the first call is prepared or when a ring arrives (`prewarm()`), never at launch.
+/// Each session's media is described by `MediaSession`; `end(_:)` releases all of it on every path. The SDP and
+/// candidates the session machine hands over stay wrapped in `SignallingPayload` until `EngineSignalling`, the one
+/// file that reveals them.
+///
+/// ```swift
+/// let engine = WebRTCCallEngine(configuration: .app)
+/// let registry = CallSessionRegistry(ownUser: me, engine: engine, sender: sends, iceServers: turn, time: .system)
+/// ```
+@MainActor
+package final class WebRTCCallEngine {
+    /// Capture policy and power reason.
+    package let configuration: CallMediaConfiguration
+    /// Narrows or authorises capture plans.
+    private let authorizer: CaptureAuthorizer
+    /// The factory, once created.
+    private var factory: FactoryState = .notCreated
+    /// Live media sessions.
+    var sessions: [MediaSessionID: MediaSession] = [:]
+    /// The number of the next session.
+    private var nextSession = MediaSessionID(1)
+    /// Streams created by `prepare` and not yet taken by `events(_:)`; read without the main actor.
+    private nonisolated let pendingStreams = Mutex<[MediaSessionID: AsyncStream<CallMediaEvent>]>([:])
+    /// Screen content the user picked, by selection.
+    var screenContent: [ScreenShareSelection: SCContentFilter] = [:]
+
+    /// An engine with `configuration`, reading capture access from `access`.
+    package init(configuration: CallMediaConfiguration, access: any CaptureAccessProvider = SystemCaptureAccess()) {
+        self.configuration = configuration
+        authorizer = CaptureAuthorizer(policy: configuration.captureAccess, access: access)
+    }
+
+    /// Creates the factory ahead of a call, when a ring arrives, so answering does not pay for it.
+    package func prewarm() {
+        _ = ensureFactory()
+    }
+
+    /// Creates a peer connection with the plan's local media; the plan is authorised or narrowed first.
+    package func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
+        let plan = try await authorizer.resolve(request.capture)
+        let factory = ensureFactory()
+        let id = nextSession
+        nextSession = MediaSessionID(id.value &+ 1)
+        let deliver = deliverer(for: id)
+        let bridge = DelegateBridge(deliver: deliver)
+        guard
+            let peerConnection = factory.peerConnection(
+                with: EngineSignalling.configuration(iceServers: request.iceServers),
+                constraints: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil), delegate: bridge)
+        else {
+            throw .iceConfigurationRejected
+        }
+        let local: LocalMedia
+        do {
+            local = try await LocalMedia.start(
+                plan, factory: factory, screen: { [screenContent] in screenContent[$0] }, report: deliver)
+        } catch {
+            peerConnection.close()
+            throw error
+        }
+        var offerTransceivers: [RTCRtpTransceiver] = []
+        if local.audioTrack == nil, let receiveOnly = peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio) {
+            offerTransceivers.append(receiveOnly)
+        }
+        var refused: [CaptureKind] = []
+        if let track = local.audioTrack, peerConnection.add(track, streamIds: [LocalMedia.streamID]) == nil {
+            refused.append(.microphone)
+        }
+        if let track = local.videoTrack, peerConnection.add(track, streamIds: [LocalMedia.streamID]) == nil {
+            refused.append(local.videoKind)
+        }
+        if let kind = refused.first {
+            peerConnection.close()
+            await local.stop()
+            throw .deviceUnavailable(kind)
+        }
+        let (stream, continuation) = AsyncStream.makeStream(of: CallMediaEvent.self)
+        pendingStreams.withLock { $0[id] = stream }
+        sessions[id] = MediaSession(
+            id: id, peerConnection: peerConnection, bridge: bridge, local: local, continuation: continuation,
+            deliver: deliver, powerReason: configuration.powerActivityReason, offerTransceivers: offerTransceivers)
+        Log.voip.info("media session prepared: \(id.description, privacy: .public)")
+        return id
+    }
+
+    /// Creates and applies a local offer (a restart asks WebRTC for new ICE credentials).
+    ///
+    /// A session without a sending audio track has a receive-only audio transceiver from `prepare`, created before
+    /// the video track so the offer lists audio first; should an answer have stopped it, a first offer adds it
+    /// again, because a call always negotiates audio.
+    package func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure)
+        -> SignallingPayload<SessionDescription>
+    {
+        let media = try live(session)
+        let constraints: RTCMediaConstraints
+        switch restart {
+        case .none:
+            if !media.hasAudioTransceiver, let receiveOnly = media.peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio) {
+                media.offerTransceivers.append(receiveOnly)
+            }
+            constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        case .restart:
+            constraints = RTCMediaConstraints(
+                mandatoryConstraints: [kRTCMediaConstraintsIceRestart: kRTCMediaConstraintsValueTrue],
+                optionalConstraints: nil)
+        }
+        let offer = try await Self.negotiating { () async throws -> RTCSessionDescription in
+            let offer = try await media.peerConnection.offer(for: constraints)
+            try await media.peerConnection.setLocalDescription(offer)
+            return offer
+        }
+        try stillLive(media)
+        media.beginSetup()
+        return EngineSignalling.payload(offer)
+    }
+
+    /// Applies a remote offer and returns the applied local answer.
+    ///
+    /// A receive-only transceiver `prepare` added for an offer is stopped first while it was never negotiated:
+    /// `addTransceiver` transceivers are not matched to a remote offer's sections, which WebRTC answers
+    /// `recvonly` from new transceivers instead. When the session has an unanswered local offer (glare: the
+    /// incoming call won, ES 1.6.4), that offer is rolled back before; the local tracks were added with
+    /// `addTrack`, so the remote offer's sections take them over and the prepared media is reused. A remote
+    /// renegotiation offer (`m.call.negotiate`) finds everything negotiated and changes nothing here.
+    package func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
+        -> SignallingPayload<SessionDescription>
+    {
+        let media = try live(session)
+        let remote = try EngineSignalling.webRTCDescription(offer)
+        if media.peerConnection.signalingState == .haveLocalOffer {
+            try await Self.negotiating { () async throws in
+                try await media.peerConnection.setLocalDescription(RTCSessionDescription(type: .rollback, sdp: ""))
+            }
+        }
+        for transceiver in media.offerTransceivers where transceiver.mid.isEmpty {
+            transceiver.stopInternal()
+        }
+        media.offerTransceivers.removeAll(where: \.isStopped)
+        let answer = try await Self.negotiating { () async throws -> RTCSessionDescription in
+            try await media.peerConnection.setRemoteDescription(remote)
+            let answer = try await media.peerConnection.answer(
+                for: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
+            try await media.peerConnection.setLocalDescription(answer)
+            return answer
+        }
+        try stillLive(media)
+        media.refreshRemoteMedia()
+        media.beginSetup()
+        return EngineSignalling.payload(answer)
+    }
+
+    /// Applies a remote answer.
+    package func accept(_ session: MediaSessionID, _ answer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure) {
+        let media = try live(session)
+        let remote = try EngineSignalling.webRTCDescription(answer)
+        try await Self.negotiating { () async throws in
+            try await media.peerConnection.setRemoteDescription(remote)
+        }
+        try stillLive(media)
+        media.refreshRemoteMedia()
+    }
+
+    /// Adds remote candidates; the end-of-candidates marker and candidates without a media section are skipped,
+    /// and a candidate WebRTC refuses is logged and dropped (the others still connect).
+    package func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {
+        guard let media = sessions[session] else {
+            return
+        }
+        for candidate in candidates.elements {
+            switch EngineSignalling.remoteCandidate(candidate) {
+            case .candidate(let webRTC):
+                do {
+                    try await media.peerConnection.add(webRTC)
+                } catch {
+                    Log.voip.debug("remote candidate refused: \(session.description, privacy: .public)")
+                }
+            case .endOfCandidates, .unplaceable:
+                continue
+            }
+        }
+    }
+
+    /// Mutes or unmutes a local track.
+    package func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {
+        sessions[session]?.local.setMute(track, state)
+    }
+
+    /// The session's events, once; a second call, or a call for an unknown session, gets a finished stream.
+    package nonisolated func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
+        pendingStreams.withLock { $0.removeValue(forKey: session) } ?? AsyncStream { $0.finish() }
+    }
+
+    /// Closes the peer connection and releases capture, power activity, renderers and tracks; idempotent.
+    package func end(_ session: MediaSessionID) async {
+        _ = pendingStreams.withLock { $0.removeValue(forKey: session) }
+        guard let media = sessions.removeValue(forKey: session) else {
+            return
+        }
+        await media.release()
+        Log.voip.info("media session ended: \(session.description, privacy: .public)")
+    }
+
+    /// The receive-only audio transceiver of a session that sends no audio (E5: no microphone is opened).
+    private static var receiveOnlyAudio: RTCRtpTransceiverInit {
+        let receiveOnly = RTCRtpTransceiverInit()
+        receiveOnly.direction = .recvOnly
+        receiveOnly.streamIds = [LocalMedia.streamID]
+        return receiveOnly
+    }
+
+    /// Checks, after an `await`, that `media` was not ended meanwhile (the main actor is reentrant at every
+    /// suspension), so a released session is never touched again.
+    private func stillLive(_ media: MediaSession) throws(CallMediaFailure) {
+        guard sessions[media.id] === media else {
+            throw .unknownSession
+        }
+    }
+
+    /// The live session, or `unknownSession`.
+    func live(_ session: MediaSessionID) throws(CallMediaFailure) -> MediaSession {
+        guard let media = sessions[session] else {
+            throw .unknownSession
+        }
+        return media
+    }
+
+    /// The factory, created on first use with WebRTC's default codecs.
+    private func ensureFactory() -> RTCPeerConnectionFactory {
+        switch factory {
+        case .created(let existing):
+            return existing
+        case .notCreated:
+            let created = RTCPeerConnectionFactory(
+                encoderFactory: RTCDefaultVideoEncoderFactory(), decoderFactory: RTCDefaultVideoDecoderFactory())
+            factory = .created(created)
+            Log.voip.notice("WebRTC factory created")
+            return created
+        }
+    }
+
+    /// The delivery closure of a session: re-enqueues each event on the main queue for the engine to apply.
+    private func deliverer(for session: MediaSessionID) -> @Sendable (BridgeEvent) -> Void {
+        { [weak self] event in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.apply(event, to: session)
+                }
+            }
+        }
+    }
+
+    /// Applies one bridge event to a live session; events of an ended session are dropped.
+    private func apply(_ event: BridgeEvent, to session: MediaSessionID) {
+        guard let media = sessions[session] else {
+            return
+        }
+        switch event {
+        case .localCandidate(let candidate): media.continuation.yield(.localCandidate(candidate))
+        case .gatheringComplete: media.continuation.yield(.gatheringComplete)
+        case .connection(let state): media.connectionChanged(state)
+        case .receiversChanged: media.refreshRemoteMedia()
+        case .firstRemoteFrame: media.finishSetup()
+        case .stats(let quality): media.continuation.yield(.stats(quality))
+        case .captureFailed(let failure): media.continuation.yield(.captureFailed(failure))
+        }
+    }
+
+    /// Runs WebRTC negotiation calls, turning their `NSError` into `negotiationFailed` with WebRTC's text.
+    private static func negotiating<Value>(_ body: () async throws -> Value) async throws(CallMediaFailure) -> Value {
+        do {
+            return try await body()
+        } catch {
+            throw .negotiationFailed(EngineMessage(error.localizedDescription))
+        }
+    }
+}
+
+/// The engine is a `CallMediaEngine` from any isolation: its main-actor methods are `async`, so callers hop to
+/// the main actor, and `events(_:)` is `nonisolated`.
+extension WebRTCCallEngine: nonisolated CallMediaEngine {}
+
+/// The factory, once created.
+private enum FactoryState {
+    /// No call was prepared and no ring arrived yet.
+    case notCreated
+    /// The one factory of the engine.
+    case created(RTCPeerConnectionFactory)
+}

@@ -1,0 +1,246 @@
+@testable import FabricCallMedia
+import FabricCore
+import FabricJSON
+import FabricTestScratchTesting
+import FabricVoIP
+import Testing
+
+/// Fabric's session machine and WebRTC engine against the aiortc call peer, an independent implementation of the
+/// VoIP module and of WebRTC (ES E7, 4.1 "Call media"; `calls` suite). Fabric captures no device: audio is
+/// receive-only and video is the synthetic frame-counter picture (E5).
+@Suite(.scratchDirectory, .serialized) struct AiortcMediaCallsTests {
+    /// The capture of every Fabric call that sends video.
+    private static let syntheticVideo = CapturePlan(audio: .receiveOnly, video: .synthetic(.frameCounter))
+
+    /// A video call from Fabric to aiortc: aiortc decodes Fabric's frame counters in order, Fabric decodes
+    /// aiortc's, and aiortc's 440 Hz tone reaches Fabric with an audio level above zero.
+    @Test func aiortcPeerExchangesVideoBothWaysAndSendsAudio() async throws {
+        let outcome = try await CallRig.run { rig in
+            // Arrange
+            _ = try await rig.peer.send("configure", ["auto_answer": true, "send_video": true])
+
+            // Act
+            _ = try await rig.registry.startCall(
+                in: rig.room, target: .anyMember, media: .video, capture: Self.syntheticVideo)
+            let media = try await rig.mediaSession()
+            let fabricFrames = try await rig.readableFrames(10, of: media)
+            let peerFrames = try await rig.peer.send("expect_video_frames", ["count": 10])
+            let audio = try await eventually("aiortc's tone at Fabric", timeout: .seconds(10)) { () -> InboundAudio? in
+                let audio = try await rig.engine.statistics(of: media).audioIn
+                guard audio.packetsReceived > 0, case .reported(let level) = audio.level, level > 0 else {
+                    return nil
+                }
+                return audio
+            }
+            let phase = try await rig.session("connected") { if case .connected = $0 { true } else { false } }.phase
+            return MediaOutcome(
+                fabricCounters: fabricFrames, peerCounters: try peerFrames.decode([Int64].self, at: "counters"),
+                audio: audio, phase: phase)
+        }
+
+        // Assert
+        #expect(outcome.fabricCounters.count == 10)
+        #expect(outcome.fabricCounters == outcome.fabricCounters.sorted())
+        #expect(Set(outcome.fabricCounters).count == 10)
+        #expect(outcome.peerCounters.count == 10)
+        #expect(outcome.peerCounters == outcome.peerCounters.sorted())
+        #expect(Set(outcome.peerCounters).count == 10)
+        #expect(outcome.audio.packetsReceived > 0)
+        guard case .connected(_, let media) = outcome.phase else {
+            Issue.record("expected a connected call, got \(outcome.phase)")
+            return
+        }
+        #expect(media.remote == RemoteStreams(audio: 1, video: 1))
+    }
+
+    /// aiortc places a video call and Fabric answers it with no camera and no microphone (V7): Fabric's answer
+    /// receives audio and video only, aiortc's frames reach Fabric, and aiortc negotiated sending video only
+    /// and received no video packet.
+    @Test func videoInviteAnsweredWithoutCameraHasRecvOnlyVideo() async throws {
+        let outcome = try await CallRig.run { rig in
+            // Arrange
+            _ = try await rig.peer.send(
+                "call", ["room": .string(CallRig.roomText), "video": true, "invitee": .string(CallRig.fabricUser)])
+            _ = try await rig.session("the invite presented") { if case .incoming = $0 { true } else { false } }
+
+            // Act
+            await rig.registry.answer(in: rig.room, capture: CapturePlan(audio: .receiveOnly, video: .none))
+            let media = try await rig.mediaSession()
+            let fabricFrames = try await rig.readableFrames(10, of: media)
+            _ = try await rig.peerCall(in: "connected")
+            let peerStats = try await rig.peer.send("stats")
+            let answer = try #require(rig.sender.sent.first { $0.type == "m.call.answer" })
+            return AnswerOutcome(
+                answerSections: try SDPSection.sections(ofContent: answer.content, description: "answer"),
+                fabricCounters: fabricFrames,
+                peerVideoDirection: try peerStats.member("transceivers").elements()
+                    .first { try $0.decode(String.self, at: "kind") == "video" }
+                    .map { try $0.decode(String.self, at: "current_direction") } ?? "absent",
+                peerVideoPacketsIn: try peerStats.member("inbound_packets").decode(Int64.self, at: "video"))
+        }
+
+        // Assert
+        #expect(outcome.answerSections == [SDPSection(kind: "audio", direction: "recvonly"), SDPSection(kind: "video", direction: "recvonly")])
+        #expect(outcome.fabricCounters.count == 10)
+        #expect(outcome.fabricCounters == outcome.fabricCounters.sorted())
+        #expect(outcome.peerVideoDirection == "sendonly")
+        #expect(outcome.peerVideoPacketsIn == 0)
+    }
+
+    /// Fabric and aiortc call each other at once, each invite out before the other's arrives (spec glare): both
+    /// sides keep the call with the lesser `call_id` by bytes, the other side hangs up its own, and media flows
+    /// both ways on the survivor. aiortc's call ID is chosen below (`0`) or above (25 × `z`) any Fabric call ID.
+    @Test(arguments: GlareSide.allCases)
+    func simultaneousInvitesConvergeOnLesserCallWithTwoWayMedia(peerSide: GlareSide) async throws {
+        let outcome = try await CallRig.run { rig in
+            // Arrange
+            rig.sender.hold()
+            rig.inbound.hold()
+            let own = try await rig.registry.startCall(
+                in: rig.room, target: .anyMember, media: .video, capture: Self.syntheticVideo)
+            _ = try await eventually("Fabric's invite", timeout: .seconds(10)) { rig.sender.types.contains("m.call.invite") ? true : nil }
+            _ = try await rig.peer.send(
+                "glare_invite", ["room": .string(CallRig.roomText), "call_id": .string(peerSide.callID), "video": true])
+            _ = try await eventually("aiortc's invite", timeout: .seconds(10)) {
+                rig.peer.events(named: "signal").isEmpty ? nil : true
+            }
+
+            // Act
+            rig.inbound.open()
+            try await rig.sender.release()
+            let survivor = try await rig.session("a connected call") { if case .connected = $0 { true } else { false } }
+            let media = try await rig.mediaSession()
+            let fabricFrames = try await rig.readableFrames(10, of: media)
+            let peerFrames = try await rig.peer.send("expect_video_frames", ["count": 10])
+            let peerCall = try await rig.peerCall(in: "connected")
+            let peerState = try await rig.peer.send("state")
+            return GlareOutcome(
+                own: own.call.rawValue, fabricSurvivor: survivor.call.call.rawValue,
+                peerSurvivor: try peerCall.decode(String.self, at: "call_id"),
+                fabricHangups: try rig.sender.sent.filter { $0.type == "m.call.hangup" }.map { try Self.callID(of: $0.content) },
+                peerEnded: try peerState.member("history").elements().map { try $0.decode(String.self, at: "call_id") },
+                fabricCounters: fabricFrames.count, peerCounters: try peerFrames.decode([Int64].self, at: "counters").count)
+        }
+
+        // Assert
+        let lesser = Array(outcome.own.utf8).lexicographicallyPrecedes(Array(peerSide.callID.utf8)) ? outcome.own : peerSide.callID
+        #expect(lesser == (peerSide == .lesser ? peerSide.callID : outcome.own))
+        #expect(outcome.fabricSurvivor == lesser)
+        #expect(outcome.peerSurvivor == lesser)
+        #expect(outcome.fabricHangups == (peerSide == .lesser ? [outcome.own] : []))
+        #expect(outcome.peerEnded == (peerSide == .lesser ? [] : [peerSide.callID]))
+        #expect(outcome.fabricCounters == 10)
+        #expect(outcome.peerCounters == 10)
+    }
+
+    /// Hanging up a connected video call releases everything the session held: the synthetic capture stops,
+    /// the remote track wrappers go, and the power assertion macOS listed for this process during the call is
+    /// gone (V10; checked with `pmset`, not with the engine's own word).
+    @Test func endedCallReleasesCaptureAndPowerActivity() async throws {
+        let outcome = try await CallRig.run { rig in
+            // Arrange
+            _ = try await rig.registry.startCall(
+                in: rig.room, target: .anyMember, media: .video, capture: Self.syntheticVideo)
+            let media = try await rig.mediaSession()
+            _ = try await rig.readableFrames(5, of: media)
+            _ = try await rig.session("connected") { if case .connected = $0 { true } else { false } }
+            let during = await rig.engine.resources()
+            let assertionsDuring = try PowerAssertions.held(named: rig.powerReason)
+
+            // Act
+            await rig.registry.hangUp(in: rig.room)
+            let peerEnd = try await rig.peerCall(in: "ended")
+            _ = try await eventually("the registry to release the session", timeout: .seconds(10)) { () -> Bool? in
+                await rig.registry.activity() == .quiescent ? true : nil
+            }
+            let after = await rig.engine.resources()
+            let assertionsAfter = try PowerAssertions.held(named: rig.powerReason)
+            return ReleaseOutcome(
+                during: during, after: after, assertionsDuring: assertionsDuring, assertionsAfter: assertionsAfter, peerEndReason: try peerEnd.decode(String.self, at: "end_reason"))
+        }
+
+        // Assert
+        #expect(outcome.during == EngineResources(sessions: 1, runningCaptures: 1, powerActivities: 1, retainedRemoteVideoTracks: 1))
+        #expect(outcome.assertionsDuring == ["PreventUserIdleDisplaySleep", "PreventUserIdleSystemSleep"])
+        #expect(outcome.after == .idle)
+        #expect(outcome.assertionsAfter.isEmpty)
+        #expect(outcome.peerEndReason == "user_hangup")
+    }
+
+    /// The `call_id` of an event content.
+    private static func callID(of content: JSONValue) throws -> String {
+        try JSONDocument.parse(content.encoded()).root.decode(String.self, at: "call_id")
+    }
+}
+
+/// Which side of Fabric's call ID aiortc's glare call sits on.
+enum GlareSide: String, CaseIterable, Sendable {
+    /// aiortc's call ID sorts before any Fabric call ID: aiortc's call survives.
+    case lesser
+    /// aiortc's call ID sorts after any Fabric call ID: Fabric's call survives.
+    case greater
+
+    /// The call ID aiortc invites with.
+    var callID: String {
+        switch self {
+        case .lesser: "0"
+        case .greater: String(repeating: "z", count: 25)
+        }
+    }
+}
+
+/// What the answer test observed.
+private struct AnswerOutcome: Sendable {
+    /// The sections of Fabric's answer.
+    let answerSections: [SDPSection]
+    /// Counters Fabric decoded from aiortc's frames.
+    let fabricCounters: [UInt16]
+    /// aiortc's negotiated video direction.
+    let peerVideoDirection: String
+    /// Video packets aiortc received.
+    let peerVideoPacketsIn: Int64
+}
+
+/// What the glare test observed.
+private struct GlareOutcome: Sendable {
+    /// Fabric's own call ID.
+    let own: String
+    /// The call Fabric is connected in.
+    let fabricSurvivor: String
+    /// The call aiortc is connected in.
+    let peerSurvivor: String
+    /// The calls Fabric hung up.
+    let fabricHangups: [String]
+    /// The calls aiortc ended.
+    let peerEnded: [String]
+    /// Readable frames at Fabric.
+    let fabricCounters: Int
+    /// Readable frames at aiortc.
+    let peerCounters: Int
+}
+
+/// What the release test observed.
+private struct ReleaseOutcome: Sendable {
+    /// Engine resources while connected.
+    let during: EngineResources
+    /// Engine resources after the hangup.
+    let after: EngineResources
+    /// The types of this engine's power assertions listed by `pmset` while connected.
+    let assertionsDuring: [String]
+    /// The same after the hangup.
+    let assertionsAfter: [String]
+    /// Why aiortc's call ended.
+    let peerEndReason: String
+}
+
+/// What the two-way media test observed.
+private struct MediaOutcome: Sendable {
+    /// Counters Fabric decoded from aiortc's frames.
+    let fabricCounters: [UInt16]
+    /// Counters aiortc decoded from Fabric's frames.
+    let peerCounters: [Int64]
+    /// aiortc's audio at Fabric.
+    let audio: InboundAudio
+    /// The phase of Fabric's session.
+    let phase: CallSessionPhase
+}
