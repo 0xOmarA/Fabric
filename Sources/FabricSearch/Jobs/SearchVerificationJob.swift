@@ -11,7 +11,7 @@ internal import os
 /// reader, `samplesPerChunk` per chunk: each sample's sealed text is re-tokenised and a MATCH on two of its blind
 /// tokens (its room token and one text token) must return the document. A failed sample, a search statement
 /// failing with `SQLITE_CORRUPT_VTAB` (D15), or a rebuild request (`requestRebuild`, which the query engine's
-/// damage sink calls) makes the chunk's commit run `SearchRebuild.rebuildAll`; the `searchIndex` job then
+/// damage sink, the writer's projection and the `searchIndex` job call on that failure) makes the chunk's commit run `SearchRebuild.rebuildAll`; the `searchIndex` job then
 /// re-indexes from the event store with no network (C95).
 ///
 /// The runtime schedules a run with `scheduleRun` when its idle trigger fires; nothing here reads a clock.
@@ -54,9 +54,17 @@ package struct SearchVerificationJob: DeferredJob {
         try JobMarks.add(job: name, item: VerificationMark.sample(remaining: Int64(samplesPerRun)).item, priority: MarkPriority(1), in: &txn)
     }
 
-    /// Requests a full rebuild (FTS5 damage seen by a query), which the next chunk runs.
+    /// Requests a full rebuild (FTS5 damage seen by a query, by the writer's projection or by the `searchIndex`
+    /// job), which the next chunk runs.
     package static func requestRebuild(in txn: inout WriteTransaction) throws(StoreFailure) {
         try JobMarks.add(job: name, item: VerificationMark.rebuild.item, priority: MarkPriority(0), in: &txn)
+    }
+
+    /// Whether a rebuild request waits for the next chunk. The `searchIndex` job yields to it: writing into a
+    /// damaged FTS5 table fails, and the rebuild queues every event for that job again anyway.
+    package static func rebuildRequested(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        let next = try JobMarks.next(job: name, limit: 1, in: snapshot).first
+        return next.flatMap { VerificationMark(item: $0.item) } == .rebuild
     }
 
     /// The next step: a requested rebuild, else one chunk of samples verified on this snapshot.

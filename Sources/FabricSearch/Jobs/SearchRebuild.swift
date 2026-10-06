@@ -48,7 +48,7 @@ enum SearchRebuild {
         var deltas: [RoomNid: CoverageCounts] = [:]
         for event in try txn.query(RoomCandidatesQuery.ofRoom, room) {
             let classification = try classifier.classify(event, in: txn)
-            try IndexTransition(event: event, container: room, old: .none).apply(
+            try IndexTransition(event: event, container: room, old: .none, fullText: .intact).apply(
                 classification, decision: .deferred(.retry), receiveLimit: ServerInstant(milliseconds: 0), deltas: &deltas, in: &txn)
         }
         try CoverageUpdate.apply(deltas, reachRooms: [room], in: &txn)
