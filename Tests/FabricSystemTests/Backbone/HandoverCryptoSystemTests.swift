@@ -103,7 +103,7 @@ extension SystemScenario {
     /// Waits until `account`'s store, read through `host`, holds EI's decryption of `event` in `room`.
     func waitForDecrypted(_ event: EventId, in room: RoomId, account: SystemAccount, through host: SystemHost, timeout: Duration = .seconds(60)) async throws {
         try await eventually("\(event.rawValue) is decrypted", timeout: timeout, interval: .milliseconds(50)) {
-            try await host.timeline(of: room, account: account.key).contains { $0.event == event.rawValue && $0.body != nil }
+            ((try? await host.timeline(of: room, account: account.key)) ?? []).contains { $0.event == event.rawValue && $0.body != nil }
         }
     }
 }

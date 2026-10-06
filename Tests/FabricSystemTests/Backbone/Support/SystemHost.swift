@@ -117,6 +117,24 @@ final class SystemHost: Sendable {
         }
     }
 
+    /// Waits up to `timeout` for the host to die at an armed crash point; `false` (after quitting it) when it is still
+    /// running then. A crash point ends the process with `SIGKILL`, but in a process with several threads the
+    /// `_exit(EXIT_FAILURE)` that follows the self-signal can win the race (`CrashPoint.reach()`), so an exit with status
+    /// 1 and no `exited` event counts as the crash too; any other end is a failure.
+    func waitForCrashPoint(timeout: Duration = .seconds(60)) async throws -> Bool {
+        switch await controller.process.waitForExit(timeout: timeout) {
+        case .none:
+            try await quit()
+            return false
+        case .signaled(SIGKILL):
+            return true
+        case .exited(EXIT_FAILURE) where channel.events(named: "exited").isEmpty:
+            return true
+        case .some(let other):
+            throw HarnessFailure.processExited(name: controller.process.name, exit: other, logTail: controller.process.logTail(lines: 40))
+        }
+    }
+
     /// Ends the host with `SIGKILL`.
     func kill() async throws {
         try await controller.kill()

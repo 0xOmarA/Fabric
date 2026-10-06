@@ -15,6 +15,7 @@ internal import FabricSync
 /// | `intents` | `{"intents": [{"kind", "state", "attempts"}]}`: every live intent |
 /// | `outgoing` | `{"items": [{"transaction", "phase"}]}`: the room's send queue in lane order |
 /// | `imported` | `{"count"}`: the import tombstones |
+/// | `megolmSessions` | `{"sessions": [{"session", "firstIndex"}]}`: every inbound Megolm session EI stored |
 enum HostProbes {
     /// The answer of probe `name` with `arguments`, read in `snapshot`.
     static func answer(_ probe: HostProbe, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
@@ -25,6 +26,7 @@ enum HostProbes {
         case .intents: try intents(snapshot)
         case .outgoing(let room): try outgoing(of: room, snapshot)
         case .imported: ["count": .number(JSONNumber(try snapshot.query(ImportedProbe.count, NoBindings()).first ?? 0))]
+        case .megolmSessions: try megolmSessions(snapshot)
         }
     }
 
@@ -78,6 +80,12 @@ enum HostProbes {
         ]
     }
 
+    /// Every inbound Megolm session.
+    private static func megolmSessions(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        let rows = try snapshot.query(InboundSessionProbe.all, NoBindings())
+        return ["sessions": .array(rows.map { row in ["session": .string(row.session), "firstIndex": .number(JSONNumber(row.firstIndex))] })]
+    }
+
     /// The room's send queue.
     private static func outgoing(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         let rows = try snapshot.query(OutgoingProbe.ofRoom, room.rawValue)
@@ -99,6 +107,8 @@ enum HostProbe: Sendable {
     case outgoing(RoomId)
     /// The import tombstones.
     case imported
+    /// The inbound Megolm sessions.
+    case megolmSessions
 
     /// The probe of a `probe` line's arguments: `{"probe": name, "room": id}`.
     init(arguments: JSONView) throws(ControlFailure) {
@@ -115,6 +125,7 @@ enum HostProbe: Sendable {
         case "intents": self = .intents
         case "outgoing": self = .outgoing(try Self.room(arguments))
         case "imported": self = .imported
+        case "megolmSessions": self = .megolmSessions
         default: throw .badRequest("unknown probe \(name)")
         }
     }
@@ -284,4 +295,34 @@ private enum ImportedProbe: StoreQuery {
     var sql: StaticString { "SELECT COUNT(*) FROM imported_command" }
     /// `work`.
     var module: SchemaModuleID { SchemaModuleID("work") }
+}
+
+/// One inbound Megolm session.
+private struct InboundSessionRow: SQLRowDecodable, Sendable {
+    /// The session ID.
+    let session: String
+    /// The first index EI can decrypt.
+    let firstIndex: Int64
+
+    /// Decodes `session_id, first_index`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        session = try row.text(0)
+        firstIndex = try row.int64(1)
+    }
+}
+
+/// Every inbound Megolm session.
+private enum InboundSessionProbe: StoreQuery {
+    /// All rows.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One session.
+    typealias Row = InboundSessionRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT session_id, first_index FROM inbound_megolm ORDER BY session_nid" }
+    /// `e2ee`.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
 }

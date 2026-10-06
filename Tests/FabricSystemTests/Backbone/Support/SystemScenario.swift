@@ -92,18 +92,20 @@ final class SystemScenario: Sendable {
         return host
     }
 
-    /// Registers a user at the server and signs its device in as an account of the root through `host`.
-    func signIn(_ prefix: String, through host: SystemHost) async throws -> SystemAccount {
+    /// Registers a user at the server and signs its device in as an account of the root through `host`, with
+    /// `homeserver` (the proxy unless given) as the account's homeserver.
+    func signIn(_ prefix: String, through host: SystemHost, homeserver: URL? = nil) async throws -> SystemAccount {
         let user = try await instance.registerUser(prefix: prefix)
-        return try await host.provision(user, homeserver: homeserver)
+        return try await host.provision(user, homeserver: homeserver ?? self.homeserver)
     }
 
     /// Registers a user and starts a nio peer logged in as it, against the server directly, with EI's peer extensions
-    /// (`ext_ei_rotate` and the others of `Tests/Peers/EI`).
+    /// (`ext_ei_rotate` and the others of `Tests/Peers/EI`) and the Olm capture of `CipherCapture`.
     func peer(_ prefix: String) async throws -> NioPeer {
         let user = try await instance.registerUser(prefix: prefix)
         let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
-        let peer = try await NioPeer.start(account: user, homeserver: instance.baseURL, extensions: [extensions])
+        let peer = try await NioPeer.start(
+            account: user, homeserver: instance.baseURL, extensions: [extensions, try CipherCapture.extensionFolder(in: folder)])
         peers.withLock { $0.append(peer) }
         return peer
     }
@@ -137,13 +139,25 @@ final class SystemScenario: Sendable {
         return room
     }
 
-    /// The events of `room` the server returns to `user` from the newest backwards (up to `limit`), oldest first.
-    func serverMessages(in room: RoomId, as user: TestAccount, limit: Int = 200) async throws -> [JSONView] {
-        let response = try await instance.request(
-            RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: ["dir": "b", "limit": String(limit)]),
-            as: user
-        ).requiring(status: 200..<300, path: "messages")
-        return try response.document().root.member("chunk").elements().reversed()
+    /// Every event of `room` the server returns to `user`, paginating `/messages` backwards from the newest, oldest
+    /// first.
+    func serverMessages(in room: RoomId, as user: TestAccount) async throws -> [JSONView] {
+        var events: [JSONView] = []
+        var from: String?
+        while true {
+            var query = ["dir": "b", "limit": "100"]
+            query["from"] = from
+            let response = try await instance.request(
+                RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: query), as: user
+            ).requiring(status: 200..<300, path: "messages")
+            let root = try response.document().root
+            let chunk = try root.member("chunk").elements()
+            events.append(contentsOf: chunk)
+            guard !chunk.isEmpty, let end = try? root.decode(String.self, at: "end"), end != from else {
+                return events.reversed()
+            }
+            from = end
+        }
     }
 
     /// Stops every host and peer.
