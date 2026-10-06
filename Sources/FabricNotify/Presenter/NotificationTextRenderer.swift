@@ -71,9 +71,9 @@ package struct NotificationTextRenderer: Sendable {
     package func render(_ text: HealthText) -> RenderedNotificationText {
         switch text {
         case .accountPaused(let account):
-            return fabricTitled(body: L10nFormatter.format(HealthTemplates.accountPaused, arguments: [.plain(account.user.rawValue)]))
+            return fabricTitled(body: L10n.healthNoticeAccountPaused(account: account.user.rawValue, resolver: resolver))
         case .agentPaused:
-            return fabricTitled(body: L10nFormatter.format(HealthTemplates.agentPaused, arguments: []))
+            return fabricTitled(body: L10n.healthNoticeAgentPaused(resolver: resolver))
         }
     }
 
@@ -185,19 +185,6 @@ private enum RoomLabelText {
         let more = others > 0 ? ["+\(others)"] : []
         return UserText((parts + more).joined(separator: ", "))
     }
-}
-
-/// The base templates of the health notices (PN 1.10.3). They follow the grammar of `Localization/en.strings`; the
-/// keys `healthNoticeAccountPaused` and `healthNoticeAgentPaused` are requested for that file (see
-/// `packageRequests`), and until they exist these are the base strings the notices render.
-private enum HealthTemplates {
-    /// "Fabric can't deliver new messages for %1$@. Open Fabric to fix this."
-    static let accountPaused = L10nTemplate(segments: [
-        .literal("Fabric can't deliver new messages for "), .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-        .literal(". Open Fabric to fix this."),
-    ])
-    /// "Fabric can't deliver new messages while it's closed. Open Fabric to fix this."
-    static let agentPaused = L10nTemplate(segments: [.literal("Fabric can't deliver new messages while it's closed. Open Fabric to fix this.")])
 }
 
 /// Labels as the user text the strings take.

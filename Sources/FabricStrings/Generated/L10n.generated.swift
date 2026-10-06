@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "1727623bffef9d61846a41907347a1fe60b9538b0f7a18e804c3db34c2e3ae86"
+    package static let baseDigest = "a153ee9f715a57c6a4e1ba8bc86ed861034ac6f20006e6a1ba48c9d8156ee963"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -85,6 +85,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Body of the notification for activity in a room whose latest update is being repaired.
     case quarantinedActivity
+
+    /// Body of the notification that tells the user an account's new messages cannot be delivered while Fabric is closed.
+    case healthNoticeAccountPaused
+
+    /// Body of the notification that tells the user new messages cannot be delivered while the background agent is paused.
+    case healthNoticeAgentPaused
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -196,6 +202,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .quarantinedActivity:
             L10nTemplate(segments: [
                 .literal("New activity. Fabric is repairing this room."),
+            ])
+        case .healthNoticeAccountPaused:
+            L10nTemplate(segments: [
+                .literal("Fabric can't deliver new messages for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(". Open Fabric to fix this."),
+            ])
+        case .healthNoticeAgentPaused:
+            L10nTemplate(segments: [
+                .literal("Fabric can't deliver new messages while it's closed. Open Fabric to fix this."),
             ])
         }
     }
@@ -407,5 +423,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func quarantinedActivity(resolver: L10nResolver = .main) -> String {
         resolver.render(.quarantinedActivity, arguments: [])
+    }
+
+    /// Body of the notification that tells the user an account's new messages cannot be delivered while Fabric is closed.
+    ///
+    /// - Parameters:
+    ///   - account: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func healthNoticeAccountPaused(account: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.healthNoticeAccountPaused, arguments: [.plain(account)])
+    }
+
+    /// Body of the notification that tells the user new messages cannot be delivered while the background agent is paused.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func healthNoticeAgentPaused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.healthNoticeAgentPaused, arguments: [])
     }
 }

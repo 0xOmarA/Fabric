@@ -100,3 +100,10 @@
 
 /* Body of the notification for activity in a room whose latest update is being repaired. */
 "quarantinedActivity" = "New activity. Fabric is repairing this room.";
+
+/* Body of the notification that tells the user an account's new messages cannot be delivered while Fabric is closed. */
+/* @args account:text */
+"healthNoticeAccountPaused" = "Fabric can't deliver new messages for %1$@. Open Fabric to fix this.";
+
+/* Body of the notification that tells the user new messages cannot be delivered while the background agent is paused. */
+"healthNoticeAgentPaused" = "Fabric can't deliver new messages while it's closed. Open Fabric to fix this.";
