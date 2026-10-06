@@ -146,27 +146,22 @@ struct LedgerPass {
         drafts.append(PresentDraft(request: request, lane: lane, claim: claim))
     }
 
-    /// Presents the drafts: rings first with their sound; among live message presents at most one sounds (a
-    /// highlight with sound first, then any other sound), whatever the episode's sound state, so a live present
-    /// of a later segment is never silenced by earlier catch-up presents; catch-up presents sound only through the
-    /// episode's one sound (PN 1.7.4 step 9). A sounding live present of an episode's response spends the episode's
-    /// sound.
+    /// Presents the drafts: rings first with their sound; among the transaction's live message presents at most one
+    /// sounds (a highlight with sound first, then any other sound), whatever the episode's sound state, so a live
+    /// present of a later segment is never silenced by earlier catch-up presents; catch-up presents sound only
+    /// through the episode's one sound (PN 1.7.4 step 9). A sounding live present of an episode's response spends
+    /// the episode's sound.
+    ///
+    /// The transaction can hold more than one pass (the ledger's, then the alert sources' for a verification request
+    /// that arrived in the same sync batch), so a pass whose transaction already presented a sounding live present
+    /// keeps its own live presents silent, and records its sounding present for the passes after it.
     private mutating func flushDrafts(in txn: inout WriteTransaction) throws(StoreFailure) {
-        let live = drafts.indices.filter { index in
-            if case .live(_, let sound) = drafts[index].claim {
-                return sound != .none
-            }
-            return false
-        }
-        let soundingLive = live.min { lhs, rhs in
-            guard case .live(let left, _) = drafts[lhs].claim, case .live(let right, _) = drafts[rhs].claim, left != right else {
-                return lhs < rhs
-            }
-            return left == .highlight
-        }
+        let earlier = try earlierLiveSound(in: txn)
+        let soundingLive = earlier == nil ? soundingLiveDraft() : nil
         if soundingLive != nil {
             episode?.spendSound()
         }
+        var record = earlier
         let ordered = drafts.indices.filter { drafts[$0].lane == .ringing } + drafts.indices.filter { drafts[$0].lane == .messages }
         for index in ordered {
             let draft = drafts[index]
@@ -177,9 +172,43 @@ struct LedgerPass {
             case .catchUp(.sounds, let tweak): sound = NotificationSound(tweak)
             case .catchUp(.silent, _), .silent: sound = .none
             }
-            try decisions.present(draft.request.with(sound: sound, interruption: draft.request.interruption), lane: draft.lane, in: &txn)
+            let decision = decisions.next
+            let presented = try decisions.present(draft.request.with(sound: sound, interruption: draft.request.interruption), lane: draft.lane, in: &txn)
+            if index == soundingLive, presented != nil {
+                record = LiveSoundRecord(commit: commit, identifier: draft.request.identifier, decisionSeq: decision)
+            }
         }
+        memory.recordLiveSound(record)
         drafts = []
+    }
+
+    /// The live draft that takes the sound when this pass decides it: a highlight with sound first, then the first
+    /// other draft with sound.
+    private func soundingLiveDraft() -> Int? {
+        let live = drafts.indices.filter { index in
+            if case .live(_, let sound) = drafts[index].claim {
+                return sound != .none
+            }
+            return false
+        }
+        return live.min { lhs, rhs in
+            guard case .live(let left, _) = drafts[lhs].claim, case .live(let right, _) = drafts[rhs].claim, left != right else {
+                return lhs < rhs
+            }
+            return left == .highlight
+        }
+    }
+
+    /// The sounding live present an earlier pass of this transaction recorded, when its row is still the one that
+    /// present wrote (same decision number); a record of a rolled-back transaction, or of a present a later decision
+    /// of this transaction withdrew, finds no such row.
+    private func earlierLiveSound(in txn: borrowing WriteTransaction) throws(StoreFailure) -> LiveSoundRecord? {
+        guard let recorded = memory.liveSound(in: commit),
+            let row = try txn.query(PresentedQuery.byIdentifier, recorded.identifier.rawValue).first, row.decisionSeq == recorded.decisionSeq
+        else {
+            return nil
+        }
+        return recorded
     }
 }
 
