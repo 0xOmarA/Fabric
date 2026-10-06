@@ -1,3 +1,7 @@
 # Files that may call ReadEvidence( initialisers (PN 1.11.3, lint L12).
 # One repository-relative path per line; an entry ending in / allows a whole folder.
 # Only the attention gate of the app and explicit user actions build evidence; PN requests their files.
+
+# FabricRuntime: the attention gate and the mark-read user action, which build ReadEvidence (W9.1).
+Sources/FabricRuntime/Receipts/ReceiptGate.swift
+Sources/FabricRuntime/Responses/NotificationResponseRouter.swift

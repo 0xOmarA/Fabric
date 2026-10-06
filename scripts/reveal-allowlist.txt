@@ -61,3 +61,6 @@ Sources/FabricE2EE/Identity/Operations/Journal/OperationMaterial.swift
 Sources/FabricE2EE/Backup/Coding/SessionKeyCoding.swift
 # FabricE2EE: the one history-sharing file that turns a bundle's attachment key into text (W8.3, EI 1.30).
 Sources/FabricE2EE/History/Bundle/EncryptedFileCoding.swift
+
+# FabricRuntime: an inline reply UserText goes into the m.text body of the command the owner encrypts (W9.1).
+Sources/FabricRuntime/Responses/ReplyContent.swift
