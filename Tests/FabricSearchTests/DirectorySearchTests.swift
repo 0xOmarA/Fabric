@@ -26,7 +26,7 @@ struct DirectorySearchTests {
             ])
         try await store.setRoom(left, own: .joined, name: "Société Ancienne")
         try await store.setRoom(left, own: .left)
-        let search = DirectorySearch(readers: store.readers)
+        let search = DirectorySearch(readers: store.readers, damage: RecordingDamage())
 
         // Act
         let byName = try await search.rooms(matching: UserText("societe"), limit: 10)
@@ -60,7 +60,7 @@ struct DirectorySearchTests {
             ])
         try await store.setRoom(room, own: .joined, members: [TestMember(user: erin, membership: "leave", displayName: "Erin")])
         _ = try await store.drain()
-        let search = DirectorySearch(readers: store.readers)
+        let search = DirectorySearch(readers: store.readers, damage: RecordingDamage())
 
         // Act
         let byName = try await search.people(matching: UserText("orsted"), limit: 10)
@@ -87,7 +87,7 @@ struct DirectorySearchTests {
         let stranger = TestIDs.user("@stranger:remote.test")
         try await store.setRoom(room, own: .joined, members: [TestMember(user: frank, membership: "join", displayName: "Frank")])
         let server = FakePeopleServer(directory: [DirectoryPerson(user: frank, displayName: UserText("Frank")), DirectoryPerson(user: gina, displayName: nil)])
-        let search = PeopleSearch(directory: DirectorySearch(readers: store.readers), server: server)
+        let search = PeopleSearch(directory: DirectorySearch(readers: store.readers, damage: RecordingDamage()), server: server)
 
         // Act
         let merged = try await search.people(matching: UserText("frank"))

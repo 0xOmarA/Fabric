@@ -94,6 +94,41 @@ struct IndexDamageTests {
         await damaged.close()
     }
 
+    /// A room rebuild (the step `sync.repairRoom` and the audit repair run) after the damage commits: the room's
+    /// events wait as `search_pending(retry)` with matching coverage, so the audit finds no mismatch, the rebuild
+    /// is requested, and after the drain every message is found again.
+    @Test func roomRebuildAfterFlippedStructureByteCommitsPendingAndRequestsRebuild() async throws {
+        // Arrange
+        let damaged = try await Self.damagedStore(.drained)
+        let index = SearchIndex(
+            ownUser: SearchStore.alice, plaintext: damaged.plaintext, clock: FixedSearchReceiveClock(SearchStore.receiveLimit))
+
+        // Act
+        try await damaged.write { txn throws(StoreFailure) in
+            try index.rebuild(.room(Self.room), in: &txn)
+        }
+        let rows = try await IndexRows.read(damaged, room: Self.room)
+        let requested = try await damaged.read { snapshot throws(StoreFailure) in
+            try SearchVerificationJob.requestedRebuilds(in: snapshot)
+        }
+        let audit = try await damaged.audit([Self.room])
+        let report = try await damaged.drain()
+        let common = try await damaged.searchAll("common")
+        let after = try await IndexRows.read(damaged, room: Self.room)
+
+        // Assert
+        #expect(rows.documents == 0)
+        #expect(rows.pending == [3: Int64(Self.messageCount)])
+        #expect(rows.coverage == CoverageRow(indexed: 0, pending: Int64(Self.messageCount), undecryptable: 0, unindexable: 0, reach: 1))
+        #expect(requested == [.messageIndex])
+        #expect(audit.mismatches.isEmpty)
+        #expect(report.contains(SearchVerificationJob.name))
+        #expect(common.count == Self.messageCount)
+        #expect(after.documents == Int64(Self.messageCount))
+        #expect(after.pending.isEmpty)
+        await damaged.close()
+    }
+
     /// `messageCount` messages, each holding "common" and its own number.
     static func messages() -> [TestEvent] {
         (0..<messageCount).map { TestEvent.text("m\($0)", "common word number\($0)", at: Int64(1_000_000 + $0 * 1_000)) }

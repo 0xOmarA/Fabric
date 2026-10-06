@@ -386,18 +386,43 @@ final class TestPlaintext: SearchPlaintextSource {
 
 /// Records damage reports.
 final class RecordingDamage: SearchDamageSink {
-    /// How many reports arrived.
-    private let reports = Mutex(0)
+    /// The reported targets, in order.
+    private let reports = Mutex<[SearchRebuildTarget]>([])
 
     /// No reports yet.
     init() {}
 
-    /// The number of reports.
-    var count: Int { reports.withLock { $0 } }
+    /// The reported targets, in order.
+    var targets: [SearchRebuildTarget] { reports.withLock { $0 } }
 
-    /// Counts a report.
-    func indexDamaged() async {
-        reports.withLock { $0 += 1 }
+    /// Records a report.
+    func damaged(_ target: SearchRebuildTarget) async {
+        reports.withLock { $0.append(target) }
+    }
+}
+
+/// Records damage reports and requests each target's rebuild in a write of `store`, as the account runtime's sink
+/// does, so the next drain runs the rebuild.
+final class RequestingDamage: SearchDamageSink {
+    /// The store the requests are written to.
+    private let store: SearchStore
+    /// The reported targets, in order.
+    private let reports = Mutex<[SearchRebuildTarget]>([])
+
+    /// A sink writing to `store`.
+    init(store: SearchStore) {
+        self.store = store
+    }
+
+    /// The reported targets, in order.
+    var targets: [SearchRebuildTarget] { reports.withLock { $0 } }
+
+    /// Records the report and writes the rebuild request; a failed write leaves no request, which the tests see.
+    func damaged(_ target: SearchRebuildTarget) async {
+        reports.withLock { $0.append(target) }
+        _ = try? await store.write { txn throws(StoreFailure) in
+            try SearchVerificationJob.requestRebuild(of: target, in: &txn)
+        }
     }
 }
 

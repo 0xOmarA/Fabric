@@ -150,7 +150,7 @@ final class TuwunelServerSearch: ServerSearchSource {
 /// A damage sink that ignores reports.
 struct IgnoredDamage: SearchDamageSink {
     /// Ignores the report.
-    func indexDamaged() async {}
+    func damaged(_ target: SearchRebuildTarget) async {}
 }
 
 /// Why the scenario stopped.

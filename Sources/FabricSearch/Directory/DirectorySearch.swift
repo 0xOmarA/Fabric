@@ -9,50 +9,75 @@ package import FabricStore
 /// (D16); every term is an FTS5 string literal, so nothing typed becomes FTS syntax (SEARCH-03). Results come in
 /// FTS5 `rank` order (these tables keep term frequencies, unlike the message index).
 ///
+/// A query failing with `SQLITE_CORRUPT_VTAB` (D15) is reported to the damage sink as `.directories` before the
+/// failure is rethrown, so the directory rebuild runs on the next drain (DC 14.8). The directory writes delete and
+/// insert through the content tables and never read old leaf pages, so a damaged leaf may be seen by queries
+/// alone; without this report room and people search would stay broken for good.
+///
 /// ```swift
-/// let rooms = try await DirectorySearch(readers: readers).rooms(matching: UserText("eng"), limit: 20)
+/// let rooms = try await DirectorySearch(readers: readers, damage: sink).rooms(matching: UserText("eng"), limit: 20)
 /// ```
 package struct DirectorySearch: Sendable {
     /// The readers.
     private let readers: ReaderPool
+    /// Where FTS5 damage of the directory tables is reported.
+    private let damage: any SearchDamageSink
 
-    /// A search over `readers`.
-    package init(readers: ReaderPool) {
+    /// A search over `readers` reporting damage to `damage`.
+    package init(readers: ReaderPool, damage: any SearchDamageSink) {
         self.readers = readers
+        self.damage = damage
     }
 
-    /// The rooms whose directory row matches every term of `text`, best first.
+    /// The rooms whose directory row matches every term of `text`, best first; throws `corruptProjection` (after
+    /// reporting it) when the directory tables are damaged.
     package func rooms(matching text: UserText, limit: Int) async throws(StoreFailure) -> [RoomId] {
         guard let match = DirectoryMatch(text.searchCharacters) else {
             return []
         }
-        return try await readers.read { snapshot throws(StoreFailure) in
-            let nids: [RoomNid] =
-                switch match.table {
-                case .trigram: try snapshot.query(RoomDirectoryQuery.trigram, Parameters(match.expression, Int64(limit)))
-                case .word: try snapshot.query(RoomDirectoryQuery.word, Parameters(match.expression, Int64(limit)))
+        return try await reportingDamage { () async throws(StoreFailure) -> [RoomId] in
+            try await readers.read { snapshot throws(StoreFailure) in
+                let nids: [RoomNid] =
+                    switch match.table {
+                    case .trigram: try snapshot.query(RoomDirectoryQuery.trigram, Parameters(match.expression, Int64(limit)))
+                    case .word: try snapshot.query(RoomDirectoryQuery.word, Parameters(match.expression, Int64(limit)))
+                    }
+                var rooms: [RoomId] = []
+                for nid in nids {
+                    if case .interned(let room) = try snapshot.identifier(of: nid) {
+                        rooms.append(room)
+                    }
                 }
-            var rooms: [RoomId] = []
-            for nid in nids {
-                if case .interned(let room) = try snapshot.identifier(of: nid) {
-                    rooms.append(room)
-                }
-            }
-            return rooms
-        }.value
+                return rooms
+            }.value
+        }
     }
 
-    /// The people whose directory row matches every term of `text`, best first.
+    /// The people whose directory row matches every term of `text`, best first; throws `corruptProjection` (after
+    /// reporting it) when the directory tables are damaged.
     package func people(matching text: UserText, limit: Int) async throws(StoreFailure) -> [LocalPerson] {
         guard let match = DirectoryMatch(text.searchCharacters) else {
             return []
         }
-        return try await readers.read { snapshot throws(StoreFailure) in
-            switch match.table {
-            case .trigram: try snapshot.query(PeopleQuery.trigram, Parameters(match.expression, Int64(limit)))
-            case .word: try snapshot.query(PeopleQuery.word, Parameters(match.expression, Int64(limit)))
-            }
-        }.value.compactMap(\.person)
+        return try await reportingDamage { () async throws(StoreFailure) -> [LocalPerson] in
+            try await readers.read { snapshot throws(StoreFailure) -> [PeopleRow] in
+                switch match.table {
+                case .trigram: try snapshot.query(PeopleQuery.trigram, Parameters(match.expression, Int64(limit)))
+                case .word: try snapshot.query(PeopleQuery.word, Parameters(match.expression, Int64(limit)))
+                }
+            }.value.compactMap(\.person)
+        }
+    }
+
+    /// Runs `body`; FTS5 damage it meets (`corruptProjection` naming the search projection) is reported as
+    /// `.directories` and rethrown, any other failure only rethrown.
+    private func reportingDamage<Value: Sendable>(_ body: () async throws(StoreFailure) -> Value) async throws(StoreFailure) -> Value {
+        do throws(StoreFailure) {
+            return try await body()
+        } catch .corruptProjection(SearchIndex.name) {
+            await damage.damaged(.directories)
+            throw .corruptProjection(SearchIndex.name)
+        }
     }
 }
 

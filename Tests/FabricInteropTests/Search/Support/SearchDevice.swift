@@ -236,7 +236,7 @@ struct DecryptedRelationPlaintext: RelationPlaintextSource {
 /// A damage sink for tests that never expect damage.
 struct NoDamage: SearchDamageSink {
     /// Ignores the report.
-    func indexDamaged() async {}
+    func damaged(_ target: SearchRebuildTarget) async {}
 }
 
 /// Inserts one event the way DC's timeline writers store it.

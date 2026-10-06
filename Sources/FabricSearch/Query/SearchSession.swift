@@ -73,7 +73,7 @@ package final class SearchSession: Sendable {
         case .success:
             return .superseded
         case .failure(.corruptProjection(let projection)) where projection == SearchIndex.name:
-            await damage.indexDamaged()
+            await damage.damaged(.messageIndex)
             throw .indexDamaged
         case .failure(.sealingKeyUnavailable(let reason)):
             throw .keyUnavailable(reason)
@@ -100,11 +100,16 @@ package final class SearchSession: Sendable {
 }
 
 /// Receives FTS5 damage a query met; the account runtime implements it by writing
-/// `SearchVerificationJob.requestRebuild(of: .messageIndex)` in a job transaction, so the rebuild runs on the next
-/// drain (DC 14.8).
+/// `SearchVerificationJob.requestRebuild(of: target)` in a job transaction, so the rebuild runs on the next drain
+/// (DC 14.8: any search statement failing with `SQLITE_CORRUPT_VTAB` triggers the rebuild).
+///
+/// Damage only a query sees (a corrupt leaf page that no write reads) would otherwise never be repaired, so both
+/// the message search (`SearchSession`, `.messageIndex`) and the room and people search (`DirectorySearch`,
+/// `.directories`) report here, each naming the table family it read, so neither family's damage rebuilds the
+/// other.
 package protocol SearchDamageSink: Sendable {
-    /// The index reported `SQLITE_CORRUPT_VTAB`.
-    func indexDamaged() async
+    /// A statement on `target`'s FTS5 tables reported `SQLITE_CORRUPT_VTAB`.
+    func damaged(_ target: SearchRebuildTarget) async
 }
 
 /// A flag a cancellation handler raises and a reader-side loop polls.

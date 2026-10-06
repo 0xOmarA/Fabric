@@ -8,10 +8,11 @@ internal import Foundation
 /// local.
 ///
 /// The server calls go through `PeopleDirectorySource`, which the account runtime implements over FabricAPI. A
-/// failed server call leaves the local results and reports the failure once (SEARCH-10).
+/// failed server call leaves the local results and reports the failure once (SEARCH-10). Damage of the local
+/// people tables is reported to the directory's damage sink by `DirectorySearch` and rethrown.
 ///
 /// ```swift
-/// let result = await PeopleSearch(directory: DirectorySearch(readers: readers), server: source).people(matching: text)
+/// let result = await PeopleSearch(directory: DirectorySearch(readers: readers, damage: sink), server: source).people(matching: text)
 /// ```
 package struct PeopleSearch: Sendable {
     /// The most people asked of each source.
