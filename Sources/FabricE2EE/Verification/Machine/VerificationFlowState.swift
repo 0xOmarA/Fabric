@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import FabricCrypto
 internal import FabricProtocol
 package import FabricJSON
@@ -6,8 +7,10 @@ package import FabricJSON
 ///
 /// The transition table's first rule ("a duplicate event, same type and content for the flow, is ignored") is
 /// applied here, before the machine sees the message, so a re-delivered or duplicated event never reads as an
-/// unexpected message and cancels the flow (verification report mode 10). Digests cover the event type and the
-/// canonical content; the newest 32 are kept, more than any flow exchanges.
+/// unexpected message and cancels the flow (verification report mode 10). A peer message the phase ignores (the
+/// losing start of two simultaneous starts) is remembered too, so its re-delivery later is not unexpected; a
+/// message from another sender is never remembered, so nobody else can pre-empt a peer message. Digests cover
+/// the sender, the event type and the canonical content; the newest 32 are kept, more than any flow exchanges.
 ///
 /// ```swift
 /// let step = state.applying(.message(received), context: context)
@@ -42,8 +45,8 @@ package struct VerificationFlowState: Sendable, Equatable {
         let transition = VerificationMachine.transition(phase, input, context: context)
         let remembered: [MessageDigest]
         switch transition.disposition {
-        case .applied: remembered = Array((seen + [digest]).suffix(Self.seenLimit))
-        case .duplicate, .ignored: remembered = seen
+        case .applied, .ignored(.notApplicable): remembered = Array((seen + [digest]).suffix(Self.seenLimit))
+        case .duplicate, .ignored(.foreignSender), .ignored(.flowClosed): remembered = seen
         }
         return FlowStep(state: VerificationFlowState(phase: transition.phase, seen: remembered), transition: transition)
     }
@@ -63,14 +66,15 @@ package struct FlowStep: Sendable, Equatable {
     }
 }
 
-/// The first 16 bytes of SHA-256 over a message's event type and canonical content.
+/// The first 16 bytes of SHA-256 over a message's sender, event type and canonical content.
 package struct MessageDigest: Sendable, Hashable, JSONCodable {
     /// The digest bytes.
     package let bytes: [UInt8]
 
     /// The digest of `message`.
     package init(_ message: PeerMessage) {
-        bytes = Array(SHA256Digest.hash(Array(message.body.type.wireValue.utf8) + [0x0A] + message.canonicalContent).prefix(16))
+        let header = Array(message.sender.rawValue.utf8) + [0x0A] + Array(message.body.type.wireValue.utf8) + [0x0A]
+        bytes = Array(SHA256Digest.hash(header + message.canonicalContent).prefix(16))
     }
 
     /// Decodes the unpadded Base64 form.

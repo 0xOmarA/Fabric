@@ -1,0 +1,313 @@
+"""EI verification driver for the nio base peer (EI 4.4 ``verify_driver``): the key verification framework, SAS
+and secret sharing composed from the spec text over vodozemac's ``Sas`` and nio's Olm, for the parts nio itself
+lacks (request/ready, the v2 MAC, cross-signing secrets, N1).
+
+Loaded by ``nio/peer.py`` from the extension folder ``Tests/Peers/EI``. The driver is one device of a user: it
+can publish a cross-signing identity and sign devices with it, speak each verification message by itself
+(including deliberately wrong MACs), compute the short authentication strings and MACs itself from the spec's
+HKDF info strings, and send or capture ``m.secret.send`` over nio's Olm sessions. Every to-device event the
+peer receives is captured raw; decrypted Olm payloads nio does not handle (``m.secret.send``) are captured from
+nio's Olm machine. None of this shares code with Fabric. Commands:
+
+ext_ei_verify_identity    {"password": pw?, "sign_self": bool?}  generate master, self-signing and user-signing keys,
+                                              upload them and (unless sign_self is false) sign this device; returns the
+                                              public keys, this device's key and the seeds.
+ext_ei_verify_sign_device {"device_id": id}   sign one of this user's devices with the self-signing key.
+ext_ei_verify_send        {"type", "user", "device", "content"}  one plaintext to-device event.
+ext_ei_verify_await       {"type", "txn"?, "timeout_s"?}  the next captured to-device event of that type (and
+                                              transaction), syncing until it arrives; {"content", "sender"}.
+ext_ei_verify_drain       {"timeout_s"?}       sync once and return every captured event not consumed yet.
+ext_ei_sas_create         {"txn"}              a new SAS for the flow; {"key": our ephemeral public key}.
+ext_ei_sas_commitment     {"txn", "start"}     the accept commitment over our key and the start content.
+ext_ei_sas_check_commitment {"txn", "key", "start", "commitment"}  {"accepted": bool}.
+ext_ei_sas_establish      {"txn", "key"}       the shared secret with the peer's ephemeral key.
+ext_ei_sas_codes          {"txn", "starter": [user, device, key], "accepter": [user, device, key]}
+                                              {"emoji": [7 indices], "decimals": [3 numbers]} (curve25519-hkdf-sha256).
+ext_ei_sas_mac            {"txn", "sender": [user, device], "receiver": [user, device], "keys": [[id, value]],
+                           "listed": [ids]?}  an m.key.verification.mac content (hkdf-hmac-sha256.v2); `listed`
+                                              overrides the KEY_IDS list for crafted messages.
+ext_ei_sas_check_mac      {"txn", "sender", "receiver", "mac", "expected": {id: value}}  vodozemac's verify_mac
+                                              of each listed key against our copy and of KEY_IDS; {"accepted": bool}.
+ext_ei_secret_request     {"name", "user", "device"}  a plaintext m.secret.request; {"request_id"}.
+ext_ei_secret_send        {"request_id", "name", "user", "device"}  an Olm-encrypted m.secret.send with the held seed.
+ext_ei_secret_received    {"request_id", "timeout_s"?}  {"received": bool, "secret": b64?}
+"""
+
+import asyncio
+import json
+import uuid
+
+import nio
+import unpaddedbase64
+import vodozemac
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+
+def public_b64(key):
+    raw = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return unpaddedbase64.encode_base64(raw)
+
+
+def seed_b64(key):
+    raw = key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
+    return unpaddedbase64.encode_base64(raw)
+
+
+def canonical(obj):
+    return nio.Api.to_canonical_json(obj)
+
+
+def signed_bytes(obj):
+    return canonical({k: v for k, v in obj.items() if k not in ("signatures", "unsigned")}).encode()
+
+
+def add_signature(obj, user_id, key_id, signature):
+    obj.setdefault("signatures", {}).setdefault(user_id, {})[key_id] = signature
+
+
+def key_object(user_id, usage, key):
+    b64 = public_b64(key)
+    return {"user_id": user_id, "usage": [usage], "keys": {f"ed25519:{b64}": b64}}
+
+
+async def request(peer, method, path, body):
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {peer.client.access_token}"}
+    response = await peer.client.send(method, path, data=json.dumps(body), headers=headers)
+    text = await response.text()
+    return response.status, (json.loads(text) if text else {})
+
+
+def state(peer):
+    if not hasattr(peer, "ei_verify"):
+        peer.ei_verify = {"events": [], "secrets": [], "sas": {}, "established": {}, "keys": {}}
+        peer.client.add_to_device_callback(lambda event: capture(peer, event), nio.ToDeviceEvent)
+        machine = peer.client.olm
+        original = machine._handle_olm_event
+
+        def handle(sender, sender_key, payload):
+            if payload.get("type") == "m.secret.send":
+                peer.ei_verify["secrets"].append({"sender": sender, "content": payload.get("content", {})})
+            return original(sender, sender_key, payload)
+
+        machine._handle_olm_event = handle
+    return peer.ei_verify
+
+
+def capture(peer, event):
+    source = getattr(event, "source", {}) or {}
+    peer.ei_verify["events"].append({"type": source.get("type"), "sender": source.get("sender"), "content": source.get("content", {})})
+
+
+async def sync(peer, timeout_ms=0):
+    response = await peer.client.sync(timeout=timeout_ms)
+    if isinstance(response, nio.ErrorResponse):
+        raise RuntimeError(f"sync failed: {response}")
+
+
+async def ext_ei_verify_identity(peer, args):
+    state(peer)
+    await peer._sync_and_keys(0, None)
+    user_id = peer.client.user_id
+    master, self_signing, user_signing = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    master_id = f"ed25519:{public_b64(master)}"
+    objects = [key_object(user_id, "master", master), key_object(user_id, "self_signing", self_signing),
+               key_object(user_id, "user_signing", user_signing)]
+    for obj in objects[1:]:
+        add_signature(obj, user_id, master_id, unpaddedbase64.encode_base64(master.sign(signed_bytes(obj))))
+    body = {"master_key": objects[0], "self_signing_key": objects[1], "user_signing_key": objects[2]}
+    path = "/_matrix/client/v3/keys/device_signing/upload"
+    status, answer = await request(peer, "POST", path, body)
+    if status == 401 and "password" in args:
+        body["auth"] = {"type": "m.login.password", "identifier": {"type": "m.id.user", "user": user_id},
+                        "password": args["password"], "session": answer.get("session")}
+        status, answer = await request(peer, "POST", path, body)
+    if status != 200:
+        raise RuntimeError(f"device_signing/upload answered {status}: {answer}")
+    peer.ei_verify["keys"] = {"m.cross_signing.master": master, "m.cross_signing.self_signing": self_signing,
+                              "m.cross_signing.user_signing": user_signing}
+    if args.get("sign_self", True):
+        await sign_device(peer, peer.client.device_id)
+    return {"master": public_b64(master), "self_signing": public_b64(self_signing), "user_signing": public_b64(user_signing),
+            "device_key": peer.client.olm.account.identity_keys["ed25519"],
+            "seeds": {name: seed_b64(key) for name, key in peer.ei_verify["keys"].items()}}
+
+
+async def sign_device(peer, device_id):
+    user_id = peer.client.user_id
+    status, answer = await request(peer, "POST", "/_matrix/client/v3/keys/query", {"device_keys": {user_id: [device_id]}})
+    if status != 200:
+        raise RuntimeError(f"keys/query answered {status}: {answer}")
+    device = answer["device_keys"][user_id][device_id]
+    key = peer.ei_verify["keys"]["m.cross_signing.self_signing"]
+    upload = {k: v for k, v in device.items() if k not in ("signatures", "unsigned")}
+    add_signature(upload, user_id, f"ed25519:{public_b64(key)}", unpaddedbase64.encode_base64(key.sign(signed_bytes(device))))
+    status, answer = await request(peer, "POST", "/_matrix/client/v3/keys/signatures/upload", {user_id: {device_id: upload}})
+    if status != 200 or answer.get("failures"):
+        raise RuntimeError(f"signatures/upload answered {status}: {answer}")
+
+
+async def ext_ei_verify_sign_device(peer, args):
+    state(peer)
+    await sign_device(peer, args["device_id"])
+    return {}
+
+
+async def ext_ei_verify_send(peer, args):
+    state(peer)
+    message = nio.event_builders.ToDeviceMessage(args["type"], args["user"], args["device"], args["content"])
+    response = await peer.client.to_device(message, str(uuid.uuid4()))
+    if isinstance(response, nio.ErrorResponse):
+        raise RuntimeError(f"to-device send failed: {response}")
+    return {}
+
+
+def take(peer, kind, txn):
+    events = peer.ei_verify["events"]
+    for index, event in enumerate(events):
+        if event["type"] != kind:
+            continue
+        if txn is not None and event["content"].get("transaction_id") != txn:
+            continue
+        return events.pop(index)
+    return None
+
+
+async def ext_ei_verify_await(peer, args):
+    state(peer)
+    deadline = asyncio.get_running_loop().time() + float(args.get("timeout_s", 30))
+    while True:
+        found = take(peer, args["type"], args.get("txn"))
+        if found is not None:
+            return {"content": found["content"], "sender": found["sender"]}
+        if asyncio.get_running_loop().time() > deadline:
+            raise RuntimeError(f"no {args['type']} arrived")
+        await sync(peer, 1000)
+
+
+async def ext_ei_verify_drain(peer, args):
+    state(peer)
+    await sync(peer, int(float(args.get("timeout_s", 0)) * 1000))
+    events, peer.ei_verify["events"] = peer.ei_verify["events"], []
+    return {"events": events}
+
+
+async def ext_ei_sas_create(peer, args):
+    sas = vodozemac.Sas()
+    state(peer)["sas"][args["txn"]] = sas
+    return {"key": sas.public_key.to_base64()}
+
+
+def commitment(key, start):
+    import hashlib
+    digest = hashlib.sha256((key + canonical(start)).encode()).digest()
+    return unpaddedbase64.encode_base64(digest)
+
+
+async def ext_ei_sas_commitment(peer, args):
+    sas = state(peer)["sas"][args["txn"]]
+    return {"commitment": commitment(sas.public_key.to_base64(), args["start"])}
+
+
+async def ext_ei_sas_check_commitment(peer, args):
+    return {"accepted": commitment(args["key"], args["start"]) == args["commitment"]}
+
+
+async def ext_ei_sas_establish(peer, args):
+    driver = state(peer)
+    sas = driver["sas"][args["txn"]]
+    driver["established"][args["txn"]] = sas.diffie_hellman(vodozemac.Curve25519PublicKey.from_base64(args["key"]))
+    return {}
+
+
+async def ext_ei_sas_codes(peer, args):
+    established = state(peer)["established"][args["txn"]]
+    starter, accepter = args["starter"], args["accepter"]
+    info = "|".join(["MATRIX_KEY_VERIFICATION_SAS", *starter, *accepter, args["txn"]])
+    codes = established.bytes(info)
+    return {"emoji": list(codes.emoji_indices), "decimals": list(codes.decimals)}
+
+
+def mac_info(sender, receiver, txn):
+    return "MATRIX_KEY_VERIFICATION_MAC" + sender[0] + sender[1] + receiver[0] + receiver[1] + txn
+
+
+async def ext_ei_sas_mac(peer, args):
+    established = state(peer)["established"][args["txn"]]
+    info = mac_info(args["sender"], args["receiver"], args["txn"])
+    macs = {key_id: established.calculate_mac(value, info + key_id) for key_id, value in args["keys"]}
+    listed = args.get("listed") or [key_id for key_id, _ in args["keys"]]
+    return {"content": {"transaction_id": args["txn"], "mac": macs,
+                        "keys": established.calculate_mac(",".join(sorted(listed)), info + "KEY_IDS")}}
+
+
+async def ext_ei_sas_check_mac(peer, args):
+    established = state(peer)["established"][args["txn"]]
+    info = mac_info(args["sender"], args["receiver"], args["txn"])
+    mac = args["mac"]
+    try:
+        established.verify_mac(",".join(sorted(mac["mac"].keys())), info + "KEY_IDS", mac["keys"])
+        for key_id, tag in mac["mac"].items():
+            expected = args["expected"].get(key_id)
+            if expected is None:
+                return {"accepted": False, "error": f"unexpected key {key_id}"}
+            established.verify_mac(expected, info + key_id, tag)
+    except Exception as error:  # every vodozemac refusal is a reported decision
+        return {"accepted": False, "error": f"{type(error).__name__}: {error}"}
+    return {"accepted": True}
+
+
+async def ext_ei_secret_request(peer, args):
+    state(peer)
+    request_id = str(uuid.uuid4())
+    content = {"action": "request", "name": args["name"], "requesting_device_id": peer.client.device_id, "request_id": request_id}
+    await ext_ei_verify_send(peer, {"type": "m.secret.request", "user": args["user"], "device": args["device"], "content": content})
+    return {"request_id": request_id}
+
+
+async def olm_device(peer, user_id, device_id):
+    machine = peer.client.olm
+    machine.users_for_key_query.add(user_id)
+    response = await peer.client.keys_query()
+    if isinstance(response, nio.ErrorResponse) and user_id not in machine.device_store.users:
+        raise RuntimeError(f"keys/query failed: {response}")
+    device = machine.device_store[user_id][device_id]
+    if machine.session_store.get(device.curve25519) is None:
+        claimed = await peer.client.keys_claim({user_id: [device_id]})
+        if isinstance(claimed, nio.ErrorResponse):
+            raise RuntimeError(f"keys/claim failed: {claimed}")
+    session = machine.session_store.get(device.curve25519)
+    if session is None:
+        raise RuntimeError("no Olm session to the device")
+    return device, session
+
+
+async def ext_ei_secret_send(peer, args):
+    driver = state(peer)
+    key = driver["keys"][args["name"]]
+    device, session = await olm_device(peer, args["user"], args["device"])
+    content = {"request_id": args["request_id"], "secret": seed_b64(key)}
+    payload = peer.client.olm._olm_encrypt(session, device, "m.secret.send", content)
+    message = nio.event_builders.ToDeviceMessage("m.room.encrypted", args["user"], args["device"], payload)
+    response = await peer.client.to_device(message, str(uuid.uuid4()))
+    if isinstance(response, nio.ErrorResponse):
+        raise RuntimeError(f"to-device send failed: {response}")
+    return {}
+
+
+async def ext_ei_secret_received(peer, args):
+    driver = state(peer)
+    deadline = asyncio.get_running_loop().time() + float(args.get("timeout_s", 10))
+    while True:
+        for secret in driver["secrets"]:
+            if secret["content"].get("request_id") == args["request_id"]:
+                return {"received": True, "secret": secret["content"].get("secret")}
+        if asyncio.get_running_loop().time() > deadline:
+            return {"received": False}
+        await sync(peer, 1000)
+
+
+def register(peer):
+    for name, command in list(globals().items()):
+        if name.startswith("ext_ei_verify_") or name.startswith("ext_ei_sas_") or name.startswith("ext_ei_secret_"):
+            peer.commands[name] = command
