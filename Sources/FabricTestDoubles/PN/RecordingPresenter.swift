@@ -1,0 +1,245 @@
+package import FabricCore
+package import FabricNotify
+
+/// A `NotificationPresenter` that records into a `SharedNotificationCenter` instead of UserNotifications (PN 4.1,
+/// 4.3, 4.4): every presenter over one center lists and removes the same notifications and reads one permission,
+/// which models the single bundle identifier of both roles.
+///
+/// Controls a test or `FabricHost` drives:
+///
+/// | Control | Models |
+/// |---------|--------|
+/// | `SharedNotificationCenter.dismiss` | the user removing a notification, a summary or a ring banner |
+/// | `SharedNotificationCenter.setAuthorization` | the permission in System Settings, with time spent in each state |
+/// | `answerRequests(with:)` | the user's answer to the prompt |
+/// | `holdNextListing()` | a delay between the delivered list and the store read, with decisions committing in it |
+/// | `failAdds(_:)`, `refuse(_:)`, `failListings(_:)` | presenter rejection and a long presenter failure |
+/// | `listing: .codeIdentityBoundList` | a rebuilt app that lists nothing of the previous build (W0-6, other outcome) |
+///
+/// ```swift
+/// let center = SharedNotificationCenter()
+/// let presenter = RecordingPresenter(center: center, build: BuildStamp(bytes: [1]), label: "agent")
+/// let hold = await presenter.holdNextListing()
+/// ```
+package actor RecordingPresenter: NotificationPresenter {
+    /// The center.
+    package nonisolated let center: SharedNotificationCenter
+    /// The build this presenter adds as.
+    package nonisolated let build: BuildStamp
+    /// The label recorded with its operations.
+    package nonisolated let label: String
+    /// Whether it lists the notifications of every build or only of its own.
+    private let listing: DeliveredListMode
+    /// The hold the next listing waits on.
+    private var nextHold: ListingHold?
+    /// Adds still to fail, oldest first.
+    private var addFailures: [PresenterFailure] = []
+    /// Listings still to fail.
+    private var listingFailures: [PresenterFailure] = []
+    /// Identifiers whose adds are refused as invalid.
+    private var refused: Set<NotificationIdentifier> = []
+    /// How the user answers a permission prompt.
+    private var answer = PromptAnswer.allow
+    /// The requests this presenter made.
+    private var requests = 0
+    /// The adds this presenter made.
+    private var addCount = 0
+    /// Callers of `addsReached` waiting for a count.
+    private var addWaiters: [AddWaiter] = []
+
+    /// A presenter over `center` adding as `build`, listing as `listing`.
+    package init(center: SharedNotificationCenter, build: BuildStamp, label: String, listing: DeliveredListMode = .shared) {
+        self.center = center
+        self.build = build
+        self.label = label
+        self.listing = listing
+    }
+
+    /// The center's permission.
+    package func authorization() async -> PresenterAuthorization {
+        (try? center.state().authorization) ?? .notDetermined
+    }
+
+    /// Records the request and applies the configured answer while the permission is `notDetermined`.
+    package func requestAuthorization() async -> AuthorizationRequestOutcome {
+        requests += 1
+        do {
+            try center.append(.request(presenter: label))
+            let current = try center.state().authorization
+            guard case .notDetermined = current else {
+                return current == .authorized ? .granted : .notGranted
+            }
+            switch answer {
+            case .allow:
+                try center.setAuthorization(.authorized)
+                return .granted
+            case .deny:
+                try center.setAuthorization(.denied)
+                return .notGranted
+            case .fail:
+                return .failed
+            }
+        } catch {
+            return .failed
+        }
+    }
+
+    /// The delivered list (only this build's adds under `codeIdentityBoundList`); waits on a hold when one is set.
+    package func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
+        if !listingFailures.isEmpty {
+            throw listingFailures.removeFirst()
+        }
+        let state: CenterState
+        do {
+            state = try center.state()
+        } catch {
+            throw .unavailable(.centerError)
+        }
+        let list = state.delivered.filter(isListed).map { notification in
+            DeliveredNotification(identifier: notification.request.identifier, marker: notification.request.marker)
+        }
+        if let hold = nextHold {
+            nextHold = nil
+            await hold.pause()
+        }
+        return list
+    }
+
+    /// Records the add, unless a failure or refusal is configured.
+    package func add(_ request: PresenterRequest) async throws(PresenterFailure) {
+        if refused.contains(request.identifier) {
+            throw .refused(.invalidRequest)
+        }
+        if !addFailures.isEmpty {
+            throw addFailures.removeFirst()
+        }
+        do {
+            try center.append(.add(request, build: build, presenter: label))
+        } catch {
+            throw .unavailable(.centerError)
+        }
+        addCount += 1
+        let due = addWaiters.filter { $0.count <= addCount }
+        addWaiters.removeAll { $0.count <= addCount }
+        due.forEach { $0.continuation.resume() }
+    }
+
+    /// Returns once this presenter has made `count` adds: the signal a test waits on while the reconciler runs its
+    /// own loop.
+    package func addsReached(_ count: Int) async {
+        guard addCount < count else {
+            return
+        }
+        await withCheckedContinuation { addWaiters.append(AddWaiter(count: count, continuation: $0)) }
+    }
+
+    /// Records the removal of the listed identifiers among `identifiers`.
+    package func remove(_ identifiers: [NotificationIdentifier]) async {
+        guard let state = try? center.state() else {
+            return
+        }
+        let listed = Set(state.delivered.filter(isListed).map(\.request.identifier))
+        let removable = identifiers.filter { listed.contains($0) }
+        guard !removable.isEmpty else {
+            return
+        }
+        try? center.append(.remove(removable, presenter: label))
+    }
+
+    /// Makes the next `delivered()` wait, after it read the list and before it returns, until the hold is released.
+    package func holdNextListing() -> ListingHold {
+        let hold = ListingHold()
+        nextHold = hold
+        return hold
+    }
+
+    /// Makes the next adds fail with `failures`, in order.
+    package func failAdds(_ failures: [PresenterFailure]) {
+        addFailures = failures
+    }
+
+    /// Makes the next listings fail with `failures`, in order.
+    package func failListings(_ failures: [PresenterFailure]) {
+        listingFailures = failures
+    }
+
+    /// Refuses every add of `identifier` as invalid.
+    package func refuse(_ identifier: NotificationIdentifier) {
+        refused.insert(identifier)
+    }
+
+    /// Sets how the user answers the next prompt.
+    package func answerRequests(with answer: PromptAnswer) {
+        self.answer = answer
+    }
+
+    /// The permission requests this presenter made.
+    package var requestCount: Int {
+        requests
+    }
+
+    /// Whether this presenter lists a delivered notification.
+    private func isListed(_ notification: CenterNotification) -> Bool {
+        switch listing {
+        case .shared: true
+        case .codeIdentityBoundList: notification.build == build
+        }
+    }
+}
+
+/// A caller waiting for a number of adds.
+private struct AddWaiter {
+    /// The count it waits for.
+    let count: Int
+    /// How to wake it.
+    let continuation: CheckedContinuation<Void, Never>
+}
+
+/// How the user answers a permission prompt.
+package enum PromptAnswer: Sendable, Equatable {
+    /// Allow.
+    case allow
+    /// Don't Allow.
+    case deny
+    /// The request fails (no prompt).
+    case fail
+}
+
+/// A pause of one `delivered()` call between its read of the list and its return, so a test can commit decisions
+/// between the reconciler's two reads (PN-T13).
+package final class ListingHold: Sendable {
+    /// Signalled when the listing pauses.
+    private let reachedStream: AsyncStream<Void>
+    /// Feeds `reachedStream`.
+    private let reachedFeed: AsyncStream<Void>.Continuation
+    /// Signalled by `release()`.
+    private let releaseStream: AsyncStream<Void>
+    /// Feeds `releaseStream`.
+    private let releaseFeed: AsyncStream<Void>.Continuation
+
+    /// A hold not yet reached.
+    init() {
+        (reachedStream, reachedFeed) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        (releaseStream, releaseFeed) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    }
+
+    /// Returns once the listing paused.
+    package func reached() async {
+        for await _ in reachedStream {
+            return
+        }
+    }
+
+    /// Lets the listing return.
+    package func release() {
+        releaseFeed.yield()
+    }
+
+    /// Pauses the listing until released.
+    func pause() async {
+        reachedFeed.yield()
+        for await _ in releaseStream {
+            return
+        }
+    }
+}
