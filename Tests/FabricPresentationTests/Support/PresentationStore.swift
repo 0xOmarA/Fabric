@@ -4,6 +4,7 @@ import FabricJSON
 import FabricProtocol
 import FabricRichText
 import FabricRuntime
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
@@ -47,6 +48,7 @@ struct PresentationStore: Sendable {
         let registry = try ProjectionRegistry([
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
             UnreadCounts(account: me, plaintext: plaintext), RoomListOrder(), SpaceGraph(),
+            SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
         ])
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
@@ -124,6 +126,11 @@ struct PresentationStore: Sendable {
                 }
             }
         }.record
+    }
+
+    /// Runs `body` in one fenced write.
+    func write(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void) async throws {
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context, body)
     }
 
     /// Releases the writer.
