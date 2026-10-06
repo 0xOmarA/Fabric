@@ -1,0 +1,255 @@
+package import FabricCore
+internal import FabricAPI
+internal import FabricE2EE
+internal import FabricJSON
+package import FabricStore
+internal import Foundation
+internal import os
+
+/// The owner-only loop that advances the acknowledging stream (DC 6.3, 6.4; backbone 2.2, 2.6; Law 1, Law 15).
+///
+/// One iteration: read `sync_position` in a reader snapshot (never cached across commits); build the request (the
+/// skeleton of a new stream, or an incremental request from the stored `since`, a long poll or a computed request);
+/// issue it on the coordinator's sync lane while forwarding its received bytes as liveness; index the body (pass 1)
+/// and apply its units in order, one fenced transaction each, the position only in the final one; then decide what
+/// follows. A stale response (`positionMoved`) is dropped and the position read again; every failure maps to a
+/// retry, a wait or a continuity loss (DC 6.3 table, `FailurePolicy`); the only exits are typed.
+///
+/// Stops follow `SyncStopSwitch`: a yield finishes a response that is receiving bytes and cancels one that has
+/// none; `terminating`, `loggingOut` and `fenced` cancel the request and stop at the next unit boundary. Created only
+/// with the account's writer, which proves ownership (backbone 3.4). FabricRuntime runs it as a supervised child of
+/// the account runtime and maps its exits to `LoopExit` (backbone 6.4).
+///
+/// ```swift
+/// let engine = SyncEngine(parts: parts, stop: stop)
+/// let reason = try await engine.run()      // returns when the stop takes effect
+/// ```
+package actor SyncEngine {
+    /// The engine's dependencies.
+    let parts: SyncEngineParts
+    /// The stop the runtime sets.
+    let stop: SyncStopSwitch
+    /// Applies units.
+    let applier: BatchApplier
+    /// The injected continuous clock.
+    let clock: SyncClock
+    /// The live filter's digest.
+    let liveDigest: [UInt8]
+    /// The request timing state.
+    var timing = RequestTiming()
+    /// The failure counters.
+    var failures = FailurePolicy()
+    /// The last response this engine instance received, for observation windows (backbone 2.3).
+    var lastReceipt: ObservedReceipt?
+    /// Consecutive immediate non-advancing responses to long polls (DC 6.3 step 6).
+    var nonAdvancing = 0
+    /// The health last reported.
+    var reportedHealth = SyncHealth.healthy
+    /// The freshness last reported.
+    var reportedFreshness = FreshnessReport.unreported
+
+    /// An engine over `parts`, stopped through `stop`.
+    package init(parts: SyncEngineParts, stop: SyncStopSwitch) {
+        self.parts = parts
+        self.stop = stop
+        applier = BatchApplier(account: parts.user, crypto: parts.crypto, kinds: parts.kinds)
+        clock = SyncClock(parts.time.continuous)
+        liveDigest = SyncFilter.live(parts.role).digest
+    }
+
+    /// Runs until a stop takes effect, returning its reason; throws only the typed exits.
+    package func run() async throws(SyncEngineFailure) -> SyncStopReason {
+        while true {
+            if case .stopping(let reason) = stop.current {
+                return reason
+            }
+            guard !Task.isCancelled else {
+                throw .cancelled
+            }
+            let snapshot: PositionSnapshot
+            do {
+                snapshot = try await readPosition()
+            } catch {
+                try await follow(failures.storage(error, jitter: parts.jitter.next()), plan: nil)
+                continue
+            }
+            if case .stored(let record) = snapshot.position, case .streaming = record.phase, record.filterDigest != liveDigest {
+                try await loseContinuity(.filterChanged)
+                continue
+            }
+            if case .neverLoaded = snapshot.freshness {
+                report(freshness: .neverLoaded)
+            }
+            let plan = timing.plan(snapshot.position, lifecycle: snapshot.lifecycle, role: parts.role, issuedAt: snapshot.commit)
+            parts.observer.activity(.polling(plan.phase))
+            switch await issue(plan) {
+            case .stopped(let reason):
+                return reason
+            case .failed(let failure, let elapsed, let receivedBytes):
+                parts.observer.progressed(.requestCompleted)
+                try await follow(failures.network(failure, plan: plan, elapsed: elapsed, receivedBytes: receivedBytes, jitter: parts.jitter.next()), plan: plan)
+            case .received(let received, let elapsed):
+                parts.observer.progressed(.requestCompleted)
+                switch await apply(received, plan: plan, elapsed: elapsed, commitAtIssue: snapshot.commit) {
+                case .applied:
+                    failures.succeeded()
+                    report(health: .healthy)
+                    timing.answered()
+                    try await guardNonAdvancing()
+                case .stopped(let reason):
+                    return reason
+                case .failed(let decision):
+                    try await follow(decision, plan: plan)
+                }
+            }
+        }
+    }
+
+    /// Carries out a failure decision; returns once the next request may be planned.
+    func follow(_ decision: FailureDecision, plan: RequestPlan?) async throws(SyncEngineFailure) {
+        switch decision {
+        case .retryNow(.connectivityRegained):
+            timing.connectivityRegained()
+        case .retryNow(.firstByteTimedOut):
+            if let plan {
+                timing.firstByteTimedOut(plan)
+            }
+        case .retryNow(.cancelled), .reread:
+            break
+        case .backoff(let delay, let cause, let blocker, let health):
+            if let health {
+                report(health: health)
+            }
+            if case .offline = blocker {
+                report(freshness: .offline)
+            }
+            parts.observer.activity(blocker.map(SyncActivity.blocked) ?? .backingOff(cause))
+            try await wait(delay)
+        case .continuityLoss:
+            try await loseContinuity(.positionRejected)
+        case .exit(let failure):
+            throw failure
+        }
+    }
+
+    /// Runs the continuity-loss procedure in one fenced transaction (DC 6.8).
+    func loseContinuity(_ cause: ContinuityLossCause) async throws(SyncEngineFailure) {
+        let loss = ContinuityLoss(crypto: parts.crypto)
+        do {
+            _ = try await parts.writer.write(
+                .job(JobName("sync.continuityLoss"), TraceID.random()), context: parts.contexts.context(receivedAt: ContinuousClock.now)
+            ) { txn throws(StoreFailure) in
+                try loss.apply(cause, in: &txn)
+            }
+        } catch {
+            try await follow(failures.storage(error, jitter: parts.jitter.next()), plan: nil)
+        }
+    }
+
+    /// The non-advancing guard (DC 6.3 step 6): from the third consecutive long poll that returned in under a second
+    /// with no data and the same `next_batch`, wait 1 s doubling to 60 s; reset when the position advances or a poll
+    /// actually waits.
+    private func guardNonAdvancing() async throws(SyncEngineFailure) {
+        guard nonAdvancing >= 3 else {
+            return
+        }
+        let exponent = min(nonAdvancing - 3, 6)
+        let delay = min(Duration.seconds(Int64(1) << exponent), .seconds(60))
+        parts.observer.activity(.backingOff(.nonAdvancing(consecutive: nonAdvancing)))
+        try await wait(delay)
+    }
+
+    /// Waits `delay` on the injected clock, or until a stop is requested.
+    func wait(_ delay: Duration) async throws(SyncEngineFailure) {
+        let sleep = clock.sleep
+        let stop = self.stop
+        let cancelled = await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                do {
+                    try await sleep(delay)
+                    return false
+                } catch {
+                    return true
+                }
+            }
+            group.addTask {
+                await stop.waitForStop()
+                return false
+            }
+            let first = await group.next() ?? true
+            group.cancelAll()
+            return first
+        }
+        if cancelled, Task.isCancelled {
+            throw .cancelled
+        }
+    }
+
+    /// The stored position, the store's lifecycle and commit, read in one snapshot.
+    private func readPosition() async throws(StoreFailure) -> PositionSnapshot {
+        let read = try await parts.readers.read { snapshot throws(StoreFailure) in
+            PositionRead(position: try snapshot.streamPosition(), lifecycle: try snapshot.storeMeta().lifecycle)
+        }
+        return PositionSnapshot(position: read.value.position, lifecycle: read.value.lifecycle, commit: read.version.commitSeq)
+    }
+
+    /// Reports `health` when it changed.
+    func report(health: SyncHealth) {
+        guard health != reportedHealth else {
+            return
+        }
+        reportedHealth = health
+        parts.observer.health(health)
+    }
+
+    /// Reports `freshness` when it changed.
+    func report(freshness: StreamFreshness) {
+        guard reportedFreshness != .reported(freshness) else {
+            return
+        }
+        reportedFreshness = .reported(freshness)
+        parts.observer.freshness(freshness)
+    }
+}
+
+/// The last response an engine instance received.
+struct ObservedReceipt: Sendable {
+    /// Its `next_batch`.
+    let token: SyncToken
+    /// When it was received.
+    let at: ContinuousClock.Instant
+}
+
+/// Whether a freshness was reported yet.
+enum FreshnessReport: Equatable {
+    /// Nothing reported yet.
+    case unreported
+    /// The value last reported.
+    case reported(StreamFreshness)
+}
+
+/// One snapshot's reading of the position.
+struct PositionSnapshot {
+    /// The stored position.
+    let position: StoredStreamPosition
+    /// The store's lifecycle.
+    let lifecycle: StoreLifecycle
+    /// The snapshot's commit, which a request issued now records.
+    let commit: CommitSeq
+
+    /// The freshness the snapshot alone shows.
+    var freshness: StreamFreshness? {
+        switch (position, lifecycle) {
+        case (.notStarted, _), (_, .awaitingFirstSync), (_, .creating): .neverLoaded
+        case (.stored, .initialized), (.stored, .retired): nil
+        }
+    }
+}
+
+/// What the snapshot read returns.
+private struct PositionRead: Sendable {
+    /// The stored position.
+    let position: StoredStreamPosition
+    /// The lifecycle.
+    let lifecycle: StoreLifecycle
+}

@@ -1,0 +1,123 @@
+package import FabricCore
+
+/// What the sync engine is doing; published to presentation and the watchdog (DC 6.3; Law 15).
+package enum SyncActivity: Sendable, Equatable {
+    /// Waiting for the server inside a request.
+    case polling(SyncPhase)
+    /// Applying a received response.
+    case applying
+    /// Waiting before the next request.
+    case backingOff(BackoffCause)
+    /// Cannot proceed until something outside the engine changes.
+    case blocked(SyncBlocker)
+}
+
+/// Which request the engine is in.
+package enum SyncPhase: Sendable, Equatable {
+    /// The skeleton request of a new stream.
+    case skeleton
+    /// An incremental request from the stored position.
+    case incremental
+}
+
+/// Why the engine waits.
+package enum BackoffCause: Sendable, Equatable {
+    /// A classified request or storage failure under `RetryPolicy`.
+    case failure(FailureClass)
+    /// Responses returned immediately without advancing the position (DC 6.3 step 6).
+    case nonAdvancing(consecutive: Int)
+    /// The document could not be parsed; counts identical failures.
+    case unreadable(consecutive: Int)
+}
+
+/// External conditions that stop the engine.
+package enum SyncBlocker: Sendable, Equatable {
+    /// No satisfied network path: the request waits for one.
+    case offline
+    /// Credentials are being refreshed, or the user must act (EI decides).
+    case credentials(CredentialWait)
+    /// Storage cannot be written.
+    case storage(StorageHealth)
+    /// The server refused for a resource limit (`M_RESOURCE_LIMIT_EXCEEDED`); retried under the maintenance profile.
+    case resourceLimit
+}
+
+/// Why credentials block the engine.
+package enum CredentialWait: Sendable, Equatable {
+    /// The token was rejected and EI's refresh runs.
+    case refreshing
+    /// The account needs the user (locked, suspended, interactive authentication).
+    case userActionRequired
+}
+
+/// Why storage blocks the engine.
+package enum StorageHealth: Sendable, Equatable {
+    /// The disk is full.
+    case full
+    /// A transient storage failure (I/O, busy, the sealing key unavailable).
+    case unavailable
+}
+
+/// Freshness of the store relative to the server, shown with every list and timeline (DC 6.3; timeline mode 11,
+/// STARTUP-06).
+package enum StreamFreshness: Sendable, Equatable {
+    /// The last request completed within twice the poll deadline and the position is current.
+    case live
+    /// Batches are being applied after a gap in ownership or wakefulness, since this commit.
+    case catchingUp(since: CommitSeq)
+    /// No satisfied path, or the server is unreachable.
+    case offline
+    /// No batch has ever been committed for this account.
+    case neverLoaded
+}
+
+/// The engine's health as the account's health surfaces show it (DC 6.3 failure table).
+package enum SyncHealth: Sendable, Equatable {
+    /// Requests succeed.
+    case healthy
+    /// Three consecutive attempts failed without reaching the server's answer.
+    case serverUnreachable
+    /// Five consecutive responses could not be read (backbone 2.7).
+    case unreadableResponses
+    /// The server refuses for a resource limit.
+    case resourceLimited
+}
+
+/// One unit of progress the watchdog counts (backbone 6.4): a committed segment, a completed request, or response
+/// bytes received, so a slow download is progress and only a silent request is ever restarted (attack R1-P2).
+package enum SyncProgress: Sendable, Equatable {
+    /// A unit committed.
+    case segmentCommitted(index: Int)
+    /// A request completed (answered or failed).
+    case requestCompleted
+    /// The running request has received this many response bytes.
+    case responseBytes(Int)
+}
+
+/// Where the engine reports its activity, health, freshness and progress (PN's supervisor and watchdog, presentation);
+/// FabricRuntime adapts it to the supervisor's `LivenessReporter` (backbone 6.4).
+package protocol SyncObserver: Sendable {
+    /// The engine's activity changed.
+    func activity(_ activity: SyncActivity)
+    /// The engine made progress.
+    func progressed(_ progress: SyncProgress)
+    /// The engine's health changed.
+    func health(_ health: SyncHealth)
+    /// The stream's freshness changed.
+    func freshness(_ freshness: StreamFreshness)
+}
+
+/// An observer that discards everything.
+package struct SilentSyncObserver: SyncObserver {
+    /// The observer.
+    package init() {}
+
+    /// Discards the activity.
+    package func activity(_ activity: SyncActivity) {}
+    /// Discards the progress.
+    package func progressed(_ progress: SyncProgress) {}
+    /// Discards the health.
+    package func health(_ health: SyncHealth) {}
+    /// Discards the freshness.
+    package func freshness(_ freshness: StreamFreshness) {}
+}
