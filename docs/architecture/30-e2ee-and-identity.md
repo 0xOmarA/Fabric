@@ -663,7 +663,7 @@ CREATE TABLE verification_flow (
   phase          BLOB    NOT NULL,       -- sealed encoded VerificationState (includes ephemeral SAS key)
   pinned_keys    BLOB    NOT NULL,       -- keys fixed at the start (spec "fix the keys being verified")
   expires_at     INTEGER NOT NULL,       -- ServerInstant ms (S9)
-  outcome        INTEGER,                -- VerificationOutcome code once terminal
+  outcome        INTEGER,                -- VerificationResult code once terminal
   outcome_detail BLOB
 ) STRICT, WITHOUT ROWID;
 
@@ -2012,11 +2012,11 @@ package enum VerificationPhase: Sendable, Equatable {
     /// Self-verification: secrets were requested from the verified device.
     case awaitingSecrets(PendingSecrets)
     /// Terminal.
-    case done(VerificationOutcome)
+    case done(VerificationResult)
 }
 
 /// The terminal result shown to the user (E6, E7).
-package enum VerificationOutcome: Sendable, Equatable {
+package enum VerificationResult: Sendable, Equatable {
     /// Keys verified, signatures visible in `/keys/query`, secrets validated (self-verification).
     case verified(VerifiedSubjects)
     /// The peer is verified but secrets did not arrive; "retry transfer" needs no new SAS (C68).
@@ -2483,7 +2483,8 @@ L13 rejects a registration that breaks this (attack R1-IC-02, BB-A26).
 Deferred jobs: `e2ee.redecrypt` (anyOwner), `e2ee.backupUpload` (anyOwner),
 `e2ee.backupRestore` (appOnly), `e2ee.importBundle` (appOnly),
 `e2ee.exportKeys` and `e2ee.importKeys` (appOnly), `e2ee.salvageRetired`
-(appOnly), `e2ee.answerRequests` (anyOwner), `e2ee.prune` (anyOwner: one-time
+(appOnly), `e2ee.answerRequests` (anyOwner), `e2ee.answerSecrets` (anyOwner),
+`e2ee.verificationDeadlines` (the lease-scoped `VerificationDeadlines` hook, CR-W7-3), `e2ee.prune` (anyOwner: one-time
 keys beyond retention, `olm_seen` rows older than 100,000 commits, expired
 verification flows).
 
