@@ -150,7 +150,9 @@ package actor PresentationReconciler {
         do throws(PresenterFailure) {
             delivered = try await parts.presenter.delivered()
         } catch {
-            return await presenterFailed(pendingRows: true)
+            let list = parts.list
+            let rows = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(list: list, in: snapshot) }.value
+            return await presenterFailed(rows.contains { $0.row.state == .pending } ? .pending : .nonePending)
         }
         let prefix = NotificationIdentifier.accountPrefix(parts.account)
         let listed = Set(delivered.map(\.identifier).filter { $0.rawValue.hasPrefix(prefix) })
@@ -180,9 +182,8 @@ package actor PresentationReconciler {
         }
         let recorded = try await write(record)
         if case .presenterUnavailable = adds.stop {
-            var outcome = await presenterFailed(pendingRows: true)
-            outcome = PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: outcome.next)
-            return outcome
+            let failed = await presenterFailed(.pending)
+            return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: failed.next)
         }
         await progressed()
         return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: next(after: plan, sightings: sightings))
@@ -258,9 +259,10 @@ package actor PresentationReconciler {
         return .onSignal
     }
 
-    /// Handles a presenter failure: reads the permission again, backs off, and reports a stall after five minutes
-    /// of awake time without progress.
-    private func presenterFailed(pendingRows: Bool) async -> PassOutcome {
+    /// Handles a presenter failure: reads the permission again, backs off, and reports a stall once rows have been
+    /// pending for five minutes of awake time without a pass that made progress (with nothing pending, the stall
+    /// clock does not run).
+    private func presenterFailed(_ rows: PendingRows) async -> PassOutcome {
         let attempt: RetryAttempt
         switch failures {
         case .none: attempt = .first
@@ -268,10 +270,15 @@ package actor PresentationReconciler {
         }
         failures = .failing(attempt)
         await parts.authorization.read(.presenterError)
-        if pendingRows, awake.elapsed() - lastProgress >= Self.stallAfter, case .progressing = progress {
+        switch (rows, progress) {
+        case (.nonePending, _):
+            lastProgress = awake.elapsed()
+        case (.pending, .progressing) where awake.elapsed() - lastProgress >= Self.stallAfter:
             progress = .stalled
             Log.notifications.error("poster stalled: no progress for five minutes with rows pending")
             await parts.health?.posterProgressChanged(.stalled, account: parts.account)
+        case (.pending, _):
+            break
         }
         let delay = RetryPolicy.backoff(profile: .userVisible, attempt: attempt, jitter: .random())
         return PassOutcome(plan: nil, added: [], recorded: 0, next: .retry(after: delay))
@@ -376,6 +383,14 @@ private enum FailureStreak: Sendable {
     case none
     /// Passes failed in a row; the last was this attempt.
     case failing(RetryAttempt)
+}
+
+/// Whether rows wait for the presenter when it fails.
+private enum PendingRows: Sendable {
+    /// Rows are pending: the stall clock runs.
+    case pending
+    /// Nothing is pending.
+    case nonePending
 }
 
 /// A regular pass or the yielding owner's last.

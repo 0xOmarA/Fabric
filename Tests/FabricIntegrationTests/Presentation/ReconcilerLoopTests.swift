@@ -41,6 +41,39 @@ struct ReconcilerLoopTests {
         await fixture.release()
     }
 
+    /// A presenter that fails every listing for five minutes of awake time while a row is pending makes the poster
+    /// `stalled`, with growing retry delays; the next pass that completes reports it progressing again.
+    @Test func presenterFailingForFiveMinutesWithRowsPendingStallsAndRecovers() async throws {
+        // Arrange
+        let health = RecordingPosterHealth()
+        let fixture = try await PosterFixture.make(health: health)
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
+        await fixture.presenter.failListings(Array(repeating: .unavailable(.timedOut), count: 3))
+
+        // Act
+        let first = try await fixture.reconciler.pass()
+        fixture.time.advanceAwake(by: .seconds(299))
+        let second = try await fixture.reconciler.pass()
+        fixture.time.advanceAwake(by: .seconds(2))
+        try await fixture.reconciler.pass()
+        let recovered = try await fixture.reconciler.pass()
+        let reports = await health.reports
+
+        // Assert
+        #expect(first.plan == nil)
+        #expect(second.plan == nil)
+        guard case .retry(let firstDelay) = first.next, case .retry(let secondDelay) = second.next else {
+            Issue.record("expected retries, got \(first.next) and \(second.next)")
+            return
+        }
+        #expect(firstDelay <= .seconds(2))
+        #expect(secondDelay <= .seconds(4))
+        #expect(recovered.added.count == 1)
+        #expect(reports == [.stalled, .progressing])
+        await fixture.release()
+    }
+
     /// After the loop is cancelled, the last pass adds the pending row with its sound and records it, and the next
     /// owner's first pass adds nothing.
     @Test func yieldingOwnersFinalPassLeavesNothingPendingForTheNextOwner() async throws {
@@ -63,5 +96,16 @@ struct ReconcilerLoopTests {
         #expect(inherited.added.isEmpty)
         #expect(try await next.row(identifier)?.state == .delivered)
         await next.release()
+    }
+}
+
+/// A health model that records the poster's reports.
+actor RecordingPosterHealth: PosterHealthSink {
+    /// The reports, oldest first.
+    private(set) var reports: [PosterProgress] = []
+
+    /// Records a report.
+    func posterProgressChanged(_ progress: PosterProgress, account: AccountKey) async {
+        reports.append(progress)
     }
 }

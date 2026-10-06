@@ -57,13 +57,13 @@ struct PosterFixture: Sendable {
     /// A fresh store and center.
     static func make(
         build: BuildStamp = BuildStamp(bytes: [1]), list: DeliveredListMode = .shared, center: SharedNotificationCenter = SharedNotificationCenter(),
-        role: AuthorizationRole = .headless
+        role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil
     ) async throws -> PosterFixture {
         let root = try TestScratch.newFolder(named: "poster")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
         return try await open(
-            store, center: center, build: build, list: list, role: role, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(),
+            store, center: center, build: build, list: list, role: role, health: health, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(),
             time: TestTimeSource())
     }
 
@@ -71,7 +71,7 @@ struct PosterFixture: Sendable {
     func reopened(build: BuildStamp? = nil, list: DeliveredListMode = .shared, role: AuthorizationRole = .headless) async throws -> PosterFixture {
         await writer.release()
         return try await Self.open(
-            store, center: center, build: build ?? presenter.build, list: list, role: role, plaintext: plaintext, homeserver: homeserver,
+            store, center: center, build: build ?? presenter.build, list: list, role: role, health: nil, plaintext: plaintext, homeserver: homeserver,
             time: TestTimeSource())
     }
 
@@ -83,7 +83,7 @@ struct PosterFixture: Sendable {
     /// Acquires `store` and builds the owner and its poster.
     private static func open(
         _ store: StoreLocation, center: SharedNotificationCenter, build: BuildStamp, list: DeliveredListMode, role: AuthorizationRole,
-        plaintext: PosterPlaintext, homeserver: PosterHomeserverClock, time: TestTimeSource
+        health: (any PosterHealthSink)?, plaintext: PosterPlaintext, homeserver: PosterHomeserverClock, time: TestTimeSource
     ) async throws -> PosterFixture {
         let modules = try modules()
         let keys = PosterKeys()
@@ -103,7 +103,7 @@ struct PosterFixture: Sendable {
         let authorization = AuthorizationMonitor(presenter: presenter, role: role, presence: idle, time: time.timeSource, sink: nil)
         let parts = ReconcilerParts(
             account: account, presenter: presenter, authorization: authorization, ledger: ledger, writer: writer, readers: readers, feed: feed,
-            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: nil)
+            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: health)
         return PosterFixture(
             store: store, writer: writer, readers: readers, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,
             presenter: presenter, time: time, idle: idle, authorization: authorization,
