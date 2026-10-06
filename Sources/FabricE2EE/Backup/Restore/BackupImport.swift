@@ -25,6 +25,7 @@ struct BackupImport {
     ) throws(StoreFailure) -> BackupImportCounts {
         var counts = BackupImportCounts()
         var waiting = WaitingSessions()
+        var attribution = SessionAttribution()
         for restored in sessions {
             switch restored.outcome {
             case .failed(let failure):
@@ -32,7 +33,7 @@ struct BackupImport {
                 try BackupReclassification.copyUnusable(restored.session, failure: failure, in: &txn)
                 Log.backup.notice("a backed-up session is unusable (\(String(describing: failure), privacy: .public))")
             case .copy(let decoded):
-                guard let copy = try SessionAttribution.inboundCopy(decoded, room: room, provenance: .backup(version), in: txn) else {
+                guard let copy = try attribution.inboundCopy(decoded, room: room, provenance: .backup(version), in: txn) else {
                     counts.unattributable += 1
                     continue
                 }

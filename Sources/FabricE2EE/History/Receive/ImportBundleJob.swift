@@ -105,11 +105,12 @@ package struct ImportBundleJob: DeferredJob {
                 return .discardedStale
             }
             var waiting = WaitingSessions()
+            var attribution = SessionAttribution()
             var imported = 0
             var unattributable = 0
             for decoded in result.copies {
                 guard
-                    let copy = try SessionAttribution.inboundCopy(
+                    let copy = try attribution.inboundCopy(
                         decoded.copy, room: result.bundle.room, provenance: .historyBundle(inviter: result.bundle.inviterId), in: txn)
                 else {
                     unattributable += 1

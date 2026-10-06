@@ -71,9 +71,10 @@ package struct ImportKeysJob: DeferredJob {
         }
         var counts = KeyImportCounts(undecodable: batch.undecodable)
         var waiting = WaitingSessions()
+        var attribution = SessionAttribution()
         for decoded in batch.copies {
             guard
-                let copy = try SessionAttribution.inboundCopy(
+                let copy = try attribution.inboundCopy(
                     decoded.copy, room: try txn.intern(decoded.room), provenance: .imported(.keyExport), in: txn)
             else {
                 counts.unattributable += 1

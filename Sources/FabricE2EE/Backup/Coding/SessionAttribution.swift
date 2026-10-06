@@ -13,12 +13,22 @@ package import FabricStore
 /// as sent by a user the store cannot name; the on-demand backup fetch for a waiting event retries it once
 /// that event names its sender.
 ///
+/// One value serves one transaction's batch: the devices found for an identity key are remembered, because a
+/// batch of hundreds of sessions usually comes from a handful of devices and each device lookup validates keys.
+///
 /// ```swift
-/// guard let copy = try SessionAttribution.inboundCopy(decoded, room: nid, provenance: .backup(version), in: txn) else { unattributable += 1 }
+/// var attribution = SessionAttribution()
+/// guard let copy = try attribution.inboundCopy(decoded, room: nid, provenance: .backup(version), in: txn) else { unattributable += 1 }
 /// ```
-enum SessionAttribution {
+struct SessionAttribution {
+    /// The devices found per identity and claimed signing key in this batch; `nil` when none is stored.
+    private var devices: [AttributionKey: InboundSender?] = [:]
+
+    /// An attribution with nothing remembered.
+    init() {}
+
     /// The copy to merge, or `nil` when no owner can be established.
-    static func inboundCopy(
+    mutating func inboundCopy(
         _ decoded: SessionKeyCopy, room: RoomNid, provenance: SessionProvenance, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> InboundCopy? {
         guard let sender = try sender(of: decoded, in: txn) else {
@@ -28,13 +38,18 @@ enum SessionAttribution {
     }
 
     /// The creating device and its owner.
-    private static func sender(of decoded: SessionKeyCopy, in txn: borrowing WriteTransaction) throws(StoreFailure) -> InboundSender? {
-        if case .found(let held) = try InboundMegolmStore.session(decoded.state.sessionId, in: txn) {
-            return InboundSender(curve: decoded.senderKey, user: held.sender.user, claimedEd25519: decoded.claimedEd25519 ?? held.sender.claimedEd25519)
+    private mutating func sender(of decoded: SessionKeyCopy, in txn: borrowing WriteTransaction) throws(StoreFailure) -> InboundSender? {
+        if let held = try txn.query(HeldSenderQuery.bySession, decoded.state.sessionId.value).first {
+            let claimed: Ed25519PublicKey
+            if let named = decoded.claimedEd25519 {
+                claimed = named
+            } else {
+                claimed = try Self.key(held.claimed)
+            }
+            return InboundSender(curve: decoded.senderKey, user: held.user, claimedEd25519: claimed)
         }
-        let devices = try DeviceStore.devices(withCurve: decoded.senderKey, in: txn)
-        if let device = devices.first(where: { decoded.claimedEd25519 == nil || $0.ed25519 == decoded.claimedEd25519 }) {
-            return InboundSender(curve: decoded.senderKey, user: device.user, claimedEd25519: device.ed25519)
+        if let device = try device(for: decoded, in: txn) {
+            return device
         }
         guard let claimed = decoded.claimedEd25519, let owner = try txn.query(WaitingSenderBySession.first, decoded.session.rawValue).first
         else {
@@ -42,6 +57,67 @@ enum SessionAttribution {
         }
         return InboundSender(curve: decoded.senderKey, user: owner, claimedEd25519: claimed)
     }
+
+    /// The stored device with the copy's identity key (and claimed key, when named), remembered per batch.
+    private mutating func device(for decoded: SessionKeyCopy, in txn: borrowing WriteTransaction) throws(StoreFailure) -> InboundSender? {
+        let key = AttributionKey(curve: decoded.senderKey.bytes, claimed: decoded.claimedEd25519?.bytes)
+        if let known = devices[key] {
+            return known
+        }
+        let found = try DeviceStore.devices(withCurve: decoded.senderKey, in: txn).first {
+            decoded.claimedEd25519 == nil || $0.ed25519 == decoded.claimedEd25519
+        }.map { InboundSender(curve: decoded.senderKey, user: $0.user, claimedEd25519: $0.ed25519) }
+        devices[key] = .some(found)
+        return found
+    }
+
+    /// The held claimed key, validated; a stored key that does not validate is a corrupt row.
+    private static func key(_ bytes: [UInt8]) throws(StoreFailure) -> Ed25519PublicKey {
+        do {
+            return try Ed25519PublicKey(validating: bytes)
+        } catch {
+            throw .corruptRow(RowLocation(module: .e2ee, column: "inbound_megolm.claimed_ed25519", defect: .outOfRange))
+        }
+    }
+}
+
+/// The identity of a device lookup.
+private struct AttributionKey: Hashable {
+    /// The identity key bytes.
+    let curve: [UInt8]
+    /// The claimed signing key bytes, when the copy names one.
+    let claimed: [UInt8]?
+}
+
+/// The owner and claimed key of a held session, read without opening its ratchet.
+private struct HeldSender: SQLRowDecodable, Sendable {
+    /// `sender_user_nid`.
+    let user: UserNid
+    /// `claimed_ed25519`.
+    let claimed: [UInt8]
+
+    /// Decodes `sender_user_nid, claimed_ed25519`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        user = try row.userNid(0)
+        claimed = try row.blob(1)
+    }
+}
+
+/// Reads a held session's owner.
+private enum HeldSenderQuery: StoreQuery {
+    /// By session.
+    case bySession
+
+    /// The session ID.
+    typealias Bindings = String
+    /// The owner and claimed key.
+    typealias Row = HeldSender
+
+    /// The SQL.
+    var sql: StaticString { "SELECT sender_user_nid, claimed_ed25519 FROM inbound_megolm WHERE session_id = ?" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
 }
 
 /// The sender of the oldest event waiting for one session.
