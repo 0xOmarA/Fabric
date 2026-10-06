@@ -188,6 +188,7 @@ package enum NotifyModule: SchemaModule {
     package static let steps: [MigrationStep] = []
 }
 
+/// The identifier of PN's module, beside FabricStore's `core` and DC's modules.
 extension SchemaModuleID {
     /// PN's notification ledger (PN 1.7.1).
     package static let notify = SchemaModuleID("notify")

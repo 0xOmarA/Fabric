@@ -1,5 +1,4 @@
 package import FabricCore
-internal import FabricCrypto
 package import FabricStore
 
 /// PN's subject encoding of the backbone's `NotificationIdentifier` (PN 1.7.10; the type lives in FabricCore because
@@ -157,14 +156,20 @@ package struct StoreTag: Sendable, Hashable {
     }
 }
 
-/// The first 16 hex digits of SHA-256 of an alert key, which is what identifiers carry instead of the key.
+/// The first 16 hex digits of the SHA-256 digest of an alert key, which is what identifiers carry instead of the key.
+///
+/// The digest is FabricStore's `ProjectionDigester` over the key's bytes (SHA-256 of a length-prefixed encoding of
+/// them), the SHA-256 FabricNotify may use without importing a crypto framework (BB 1.1); it is as collision-free
+/// as SHA-256 of the bare bytes.
 package struct AlertKeyDigest: Sendable, Hashable {
     /// Sixteen lower-case hex digits.
     package let hex: String
 
     /// The digest of `key`'s bytes.
     package init(of key: AlertKey) {
-        hex = String(HexDigits.lower(Array(SHA256Digest.hash(key.bytes).prefix(8))))
+        var digester = ProjectionDigester()
+        digester.add(key.bytes)
+        hex = String(HexDigits.lower(Array(digester.finish().bytes.prefix(8))))
     }
 
     /// Validates sixteen lower-case hex digits.
