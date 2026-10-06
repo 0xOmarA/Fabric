@@ -56,3 +56,8 @@ Sources/FabricNotify/Content/PresentationCoding.swift
 # it, and the one that builds and reads an identity operation's sealed material layout (W8.2, EI 1.25, 1.28).
 Sources/FabricE2EE/SecretStorage/SecretStorageCrypto.swift
 Sources/FabricE2EE/Identity/Operations/Journal/OperationMaterial.swift
+
+# FabricE2EE: the one file that turns held session keys into backup, export and bundle plaintext and reads them back (W8.3, EI 1.27, 1.30, 1.31).
+Sources/FabricE2EE/Backup/Coding/SessionKeyCoding.swift
+# FabricE2EE: the one history-sharing file that turns a bundle's attachment key into text (W8.3, EI 1.30).
+Sources/FabricE2EE/History/Bundle/EncryptedFileCoding.swift
