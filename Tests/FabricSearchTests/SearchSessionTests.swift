@@ -1,0 +1,132 @@
+import FabricCore
+import FabricSearch
+import FabricStore
+import FabricTestScratchTesting
+import FabricWork
+import Synchronization
+import Testing
+
+/// Query sequencing, server-search merging and paging, and verification runs (DC 14.5, 14.8, 14.9).
+@Suite(.serialized, .scratchDirectory)
+struct SearchSessionTests {
+    /// SEARCH-05: once a newer query of a view started, an older sequence is answered `.superseded` and never
+    /// runs; the newer one returns its page.
+    @Test func staleQuerySequenceDiscarded() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        try await store.store([TestEvent.text("a", "fresh results", at: 1_000)], in: TestIDs.room("r"))
+        let session = SearchSession(readers: store.readers, damage: RecordingDamage())
+
+        // Act
+        let newer = try await session.firstPage(SearchQuery(text: UserText("fresh"), scope: .account, sequence: 9))
+        let older = try await session.firstPage(SearchQuery(text: UserText("fresh"), scope: .account, sequence: 8))
+
+        // Assert
+        guard case .page(let page) = newer else {
+            Issue.record("the newest query was superseded")
+            return
+        }
+        #expect(page.hits.map(\.event) == [TestIDs.event("a")])
+        guard case .superseded = older else {
+            Issue.record("an older sequence ran")
+            return
+        }
+        await store.close()
+    }
+
+    /// DC 14.1, 14.9 (unit form; the tuwunel form is in FabricIntegrationTests): local hits and server results are
+    /// merged by event ID, a result found by both is shown once as `.both`, server-only history is `.server`, and the
+    /// merged list is newest first by clamped message time.
+    @Test func mergeLabelsBothSourcesAndKeepsMessageTimeOrder() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let room = TestIDs.room("r")
+        try await store.store([TestEvent.text("new", "report", at: 9_000), TestEvent.text("mid", "report", at: 5_000)], in: room)
+        let local = try await store.search("report").hits
+        let server = [
+            ServerSearchResult(event: TestIDs.event("mid"), room: room, originServerTimestamp: 5_000),
+            ServerSearchResult(event: TestIDs.event("old"), room: room, originServerTimestamp: 1_000),
+        ]
+
+        // Act
+        let merged = SearchMerge.merge(local: local, server: server, receiveLimit: SearchStore.receiveLimit)
+
+        // Assert
+        #expect(merged.map(\.event) == ["new", "mid", "old"].map(TestIDs.event))
+        #expect(merged.map(\.source) == [.local, .both, .server])
+        await store.close()
+    }
+
+    /// SEARCH-10: a failed server page is reported once; the pager then stops until `retry`, which resumes from the
+    /// page that failed, without URLs or tokens in the failure.
+    @Test func serverSearchFailureIsReportedOnceAndStopsUntilRetry() async throws {
+        // Arrange
+        let source = FlakyServerSearch()
+        let pager = ServerSearchPager(source: source, term: UserText("report"), rooms: [TestIDs.room("r")])
+
+        // Act
+        let first = await pager.next()
+        let failed = await pager.next()
+        let stopped = await pager.next()
+        await pager.retry()
+        let resumed = await pager.next()
+        let end = await pager.next()
+
+        // Assert
+        #expect(first == .page([ServerSearchResult(event: TestIDs.event("p1"), room: TestIDs.room("r"), originServerTimestamp: 1)]))
+        #expect(failed == .failed(.failed(.serverTransient)))
+        #expect(stopped == .stoppedAfterFailure)
+        #expect(resumed == .page([ServerSearchResult(event: TestIDs.event("p2"), room: TestIDs.room("r"), originServerTimestamp: 2)]))
+        #expect(end == .end)
+        #expect(source.batches == [nil, "b2", "b2"])
+    }
+
+    /// A verification run over an intact index samples every chunk, finds every sample, and rebuilds nothing.
+    @Test func verificationOfAnIntactIndexChangesNothing() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        try await store.store((0..<40).map { TestEvent.text("v\($0)", "verified text \($0)", at: Int64(1_000 + $0)) }, in: TestIDs.room("r"))
+        try await store.write { txn throws(StoreFailure) in try SearchVerificationJob.scheduleRun(in: &txn) }
+        let before = try await IndexRows.read(store, room: TestIDs.room("r"))
+
+        // Act
+        let chunks = try await store.drain()
+        let after = try await IndexRows.read(store, room: TestIDs.room("r"))
+
+        // Assert
+        #expect(chunks == Array(repeating: SearchVerificationJob.name, count: 10))
+        #expect(after == before)
+        await store.close()
+    }
+}
+
+/// A server search that answers one page, fails once, then answers the last page.
+final class FlakyServerSearch: ServerSearchSource {
+    /// The batch token of each request, in order.
+    private let seen = Mutex<[String?]>([])
+
+    /// A fresh source.
+    init() {}
+
+    /// The tokens requested so far.
+    var batches: [String?] { seen.withLock { $0 } }
+
+    /// Page 1 with `b2`; a failure on the first request with `b2`; page 2 at the end.
+    func search(_ request: ServerSearchRequest) async throws(ServerSearchFailure) -> ServerSearchPage {
+        let count = seen.withLock { seen in
+            seen.append(request.batch?.token)
+            return seen.count
+        }
+        let room = request.rooms[0]
+        switch count {
+        case 1:
+            return ServerSearchPage(
+                results: [ServerSearchResult(event: TestIDs.event("p1"), room: room, originServerTimestamp: 1)],
+                continuation: .more(ServerSearchBatch(token: "b2")))
+        case 2:
+            throw .failed(.serverTransient)
+        default:
+            return ServerSearchPage(results: [ServerSearchResult(event: TestIDs.event("p2"), room: room, originServerTimestamp: 2)], continuation: .end)
+        }
+    }
+}

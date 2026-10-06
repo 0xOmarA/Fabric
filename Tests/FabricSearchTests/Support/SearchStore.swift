@@ -260,9 +260,19 @@ struct SearchStore {
         try await search("zzzz-no-such-term", scope: .rooms(SearchRooms(single: room))).coverage[room]
     }
 
-    /// Drains every FabricSearch job until nothing is left.
-    func drain() async throws -> DrainReport {
-        try await JobDrain(writer: writer, readers: readers, jobs: try jobs(), role: .app).drainAvailable()
+    /// Drains every FabricSearch job until a pass commits nothing (a job settled early in a pass, such as the
+    /// index job before a rebuild queued work for it, runs again in the next pass, as the runtime's next wakeup
+    /// would run it); returns every pass's chunks.
+    func drain() async throws -> [JobName] {
+        let drain = JobDrain(writer: writer, readers: readers, jobs: try jobs(), role: .app)
+        var chunks: [JobName] = []
+        while true {
+            let pass = try await drain.drainAvailable()
+            guard !pass.chunks.isEmpty else {
+                return chunks
+            }
+            chunks += pass.chunks
+        }
     }
 
     /// The audit of `rooms`: stored rows against the digest of a rebuild.

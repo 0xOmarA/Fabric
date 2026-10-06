@@ -93,11 +93,14 @@ package struct SearchIndexJob: DeferredJob {
     }
 
     /// Commits the rows still current, or works through the marks.
+    ///
+    /// The `search.inIndexChunk(k)` crash point (DC 20.3) is reached after the chunk's writes and before its
+    /// commit, so a kill there leaves an interrupted write for SQLite to roll back.
     package func commit(_ output: SearchIndexPlan, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
-        try SearchCrashSite.reach(CrashPoint("search.inIndexChunk", index: chunks.next()))
+        let outcome: JobOutcome
         switch output.work {
         case .documents(_, let items):
-            return try commitDocuments(items, in: &txn)
+            outcome = try commitDocuments(items, in: &txn)
         case .marks(let items):
             for item in items {
                 try JobMarks.remove(job: Self.name, item: item, in: &txn)
@@ -105,8 +108,10 @@ package struct SearchIndexJob: DeferredJob {
                     try work(mark, in: &txn)
                 }
             }
-            return .progressed(processed: items.count)
+            outcome = .progressed(processed: items.count)
         }
+        try SearchCrashSite.reach(CrashPoint("search.inIndexChunk", index: chunks.next()))
+        return outcome
     }
 
     /// The tokens of every indexable item, computed on the global concurrent executor.

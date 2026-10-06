@@ -55,7 +55,7 @@ struct SearchIndexTests {
         // Assert
         #expect(before.pending == [1: 36])
         #expect(before.coverage == CoverageRow(indexed: 64, pending: 36, undecryptable: 0, unindexable: 0, reach: 1))
-        #expect(report.chunks.contains(SearchIndexJob.name))
+        #expect(report.contains(SearchIndexJob.name))
         #expect(after.pending.isEmpty)
         #expect(after.coverage == CoverageRow(indexed: 100, pending: 0, undecryptable: 0, unindexable: 0, reach: 1))
         #expect(hits.count == 100)
