@@ -9,7 +9,8 @@ package import FabricWork
 /// sealed payload (DC 2.4), so a retried upload sends the same bytes and a resumed intent never rebuilds a
 /// bundle the invitee may already hold.
 ///
-/// JSON form `{"room": id, "invitee": id, "stage": s, ...}` with stage `planned`; `built` with `ciphertext`
+/// JSON form `{"room": id, "invitee": id, "stage": s, ...}` with stage `planned`; `restoring` with the members of
+/// `ShareRestore`; `built` with `ciphertext`
 /// (Base64), `encryption`, `keys` and `withheld`; `uploaded` with `url` and `encryption`; or `querying` with
 /// `url`, `encryption` and `query` (`{"nid": n, "user": id, "gen": g}`).
 package struct ShareHistoryPayload: IntentPayload {
@@ -34,6 +35,8 @@ package struct ShareHistoryPayload: IntentPayload {
         switch try json.decode(String.self, at: "stage") {
         case "planned":
             stage = .planned
+        case "restoring":
+            stage = .restoring(try ShareRestore(json: json))
         case "built":
             guard let ciphertext = try? Base64.decode(try json.decode(String.self, at: "ciphertext")) else {
                 throw PayloadIDs.violation("e2ee.shareHistory.ciphertext")
@@ -66,6 +69,9 @@ package struct ShareHistoryPayload: IntentPayload {
         switch stage {
         case .planned:
             object["stage"] = "planned"
+        case .restoring(let restore):
+            object["stage"] = "restoring"
+            restore.write(into: &object)
         case .built(let built):
             object["stage"] = "built"
             object["ciphertext"] = .string(Base64.encode(built.ciphertext))
@@ -106,6 +112,8 @@ package struct ShareHistoryPayload: IntentPayload {
 package enum ShareHistoryStage: Sendable, Equatable {
     /// Nothing built yet.
     case planned
+    /// The room's sessions are being restored from the backup before the bundle is built.
+    case restoring(ShareRestore)
     /// The bundle is encrypted and waits for its upload.
     case built(BuiltBundle)
     /// The bundle is uploaded; the invitee's devices are about to be queried.
@@ -138,8 +146,10 @@ package struct UploadedBundle: Sendable, Equatable {
 package enum ShareHistoryStep: String, IntentStep {
     /// Checks the history visibility and the room's restore (local).
     case prepare
-    /// Restores the room's keys from the backup first (remote).
+    /// Fetches the room's keys from the backup and decrypts them off the writer (remote).
     case restore
+    /// Merges the next batch of the fetched keys, at most 250 per transaction (local, repeated).
+    case merge
     /// Builds and encrypts the bundle (local).
     case build
     /// Uploads the bundle (remote).

@@ -15,8 +15,10 @@ internal import os
 /// Steps:
 /// 1. `prepare` (local): a room whose history visibility is `invited` or `joined` (or not known) gets no bundle,
 ///    as the spec allows. When a usable backup has not restored the room yet, `restore` runs first.
-/// 2. `restore` (remote): `GET /room_keys/keys/{roomId}`; the record merges the room's sessions and marks the
-///    room restored, so the bundle holds what the backup holds.
+/// 2. `restore` (remote): `GET /room_keys/keys/{roomId}`, every session decrypted off the writer and held in
+///    memory; then `merge` (local) runs once per 250 sessions, each in its own transaction, and the last marks the
+///    room restored, so the bundle holds what the backup holds without a long writer transaction
+///    (`ShareHistoryRestore`; EI 1.27, C72).
 /// 3. `build` (local): the `RoomKeyBundle` of shareable sessions (others `withheld` with
 ///    `m.history_not_shared`), encrypted as an attachment and kept in the sealed payload.
 /// 4. `upload` (remote): the ciphertext from a staging file, `POST /media/v3/upload`; its record tracks the
@@ -28,7 +30,9 @@ internal import os
 /// Profile `userVisible`, lane `.independent`.
 ///
 /// ```swift
-/// try kinds.register(ShareHistoryKind(device: own, sender: coordinator, facts: dc, staging: paths.staging, creator: creator))
+/// try kinds.register(
+///     ShareHistoryKind(device: own, sender: coordinator, facts: dc, staging: paths.staging, readers: readers,
+///                      decryption: ingest.decryption, creator: creator))
 /// let share = try HistorySharing(creator: creator).share(room, with: bob, in: &txn)
 /// ```
 package struct ShareHistoryKind: IntentKind {
@@ -55,29 +59,30 @@ package struct ShareHistoryKind: IntentKind {
     private let facts: any RoomFactsSource
     /// The folder the ciphertext is staged in for its upload.
     private let staging: URL
-    /// The inbound merge, for the room's restore.
-    private let decryption: DecryptionService
+    /// The room's restore: its fetch, decryption and merges.
+    private let restore: ShareHistoryRestore
     /// Creates the claim, device-list and to-device intents.
     private let creator: IntentCreator
 
     /// A kind sharing for `device` through `sender`, reading `facts`, staging uploads in `staging`, restoring
-    /// through `decryption` and creating intents through `creator`.
+    /// with the opening key read through `readers` and merging through `decryption`, and creating intents through
+    /// `creator`.
     package init(
-        device: OwnDevice, sender: any RequestSender, facts: any RoomFactsSource, staging: URL, decryption: DecryptionService,
-        creator: IntentCreator
+        device: OwnDevice, sender: any RequestSender, facts: any RoomFactsSource, staging: URL, readers: ReaderPool,
+        decryption: DecryptionService, creator: IntentCreator
     ) {
         self.device = device
         self.sender = sender
         self.facts = facts
         self.staging = staging
-        self.decryption = decryption
+        restore = ShareHistoryRestore(device: device, sender: sender, readers: readers, decryption: decryption, fetches: ShareRestoreFetches())
         self.creator = creator
     }
 
-    /// `prepare` and `build` are local; the others are requests.
+    /// `prepare`, `merge` and `build` are local; the others are requests.
     package func placement(of step: ShareHistoryStep) -> StepPlacement {
         switch step {
-        case .prepare, .build: .local(.ordinary)
+        case .prepare, .merge, .build: .local(.ordinary)
         case .restore, .query: .remote(.idempotent, .response)
         case .upload: .remote(.requiresVerification, .response)
         }
@@ -88,7 +93,7 @@ package struct ShareHistoryKind: IntentKind {
         .independent
     }
 
-    /// Checks visibility and the restore, or builds the bundle.
+    /// Checks visibility and the restore, merges a batch of the restore, or builds the bundle.
     package func runLocal(_ step: ShareHistoryStep, _ payload: ShareHistoryPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<ShareHistoryStep, ShareHistoryPayload>
     {
@@ -106,6 +111,11 @@ package struct ShareHistoryKind: IntentKind {
             }
             Log.crypto.info("history bundle built: \(built.roomKeys, privacy: .public) shared, \(built.withheld, privacy: .public) withheld")
             return .next(.upload, payload.at(.built(built)))
+        case .merge:
+            guard case .restoring(let progress) = payload.stage else {
+                return .failed(.localFault)
+            }
+            return try restore.merge(progress, of: payload, in: &txn)
         case .restore, .upload, .query:
             return .failed(.localFault)
         }
@@ -118,7 +128,7 @@ package struct ShareHistoryKind: IntentKind {
         let options = SendOptions(priority: .userInitiated, trace: trace)
         switch (step, payload.stage) {
         case (.restore, _):
-            return .restored(try await restoreFetch(payload.room, options: options))
+            return .restored(try await restore.fetch(payload.room, options: options))
         case (.upload, .built(let built)):
             return .uploaded(try await upload(built, trace: trace, options: options))
         case (.query, .querying(_, let query)):
@@ -133,7 +143,7 @@ package struct ShareHistoryKind: IntentKind {
             } catch {
                 throw RemoteFailure(e2ee: error)
             }
-        case (.prepare, _), (.build, _), (.upload, _), (.query, _):
+        case (.prepare, _), (.merge, _), (.build, _), (.upload, _), (.query, _):
             throw .classified(.localFault)
         }
     }
@@ -143,9 +153,8 @@ package struct ShareHistoryKind: IntentKind {
         _ step: ShareHistoryStep, _ response: ShareHistoryResponse, _ payload: ShareHistoryPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<ShareHistoryStep, ShareHistoryPayload> {
         switch (response, payload.stage) {
-        case (.restored(let sessions), _):
-            try ShareHistoryRestore.apply(sessions, room: payload.room, decryption: decryption, in: &txn)
-            return .next(.build, payload)
+        case (.restored(let outcome), _):
+            return restore.fetched(outcome, for: payload)
         case (.uploaded(let url), .built(let built)):
             let tracker = DeviceTracker(creator: creator)
             let nid = try txn.intern(payload.invitee)
@@ -210,21 +219,6 @@ package struct ShareHistoryKind: IntentKind {
         return try RestoreProgressStore.state(of: nid, version: version.version, in: txn) != .done
     }
 
-    /// The room's backed-up sessions, still encrypted, with the version they belong to.
-    private func restoreFetch(_ room: RoomId, options: SendOptions) async throws(RemoteFailure) -> RoomRestoreFetch {
-        do {
-            let current = try await sender.send(GetRoomKeysVersionCurrent(), scope: device.scope, options: options)
-            let received = try await sender.send(
-                GetRoomKeysByRoomId(roomId: room, version: current.value.version), scope: device.scope, options: options)
-            return RoomRestoreFetch(version: current.value.version.rawValue, sessions: received.value.sessions.entries)
-        } catch {
-            if case .rejected = error {
-                return RoomRestoreFetch(version: nil, sessions: [:])
-            }
-            throw RemoteFailure(e2ee: error)
-        }
-    }
-
     /// Writes the ciphertext to a staging file and uploads it.
     private func upload(_ built: BuiltBundle, trace: TraceID, options: SendOptions) async throws(RemoteFailure) -> MxcUri {
         let file = staging.appending(path: "history-bundle-\(trace.description).bin", directoryHint: .notDirectory)
@@ -265,20 +259,12 @@ package struct ShareHistoryKind: IntentKind {
 
 /// What a history share's request answered.
 package enum ShareHistoryResponse: Sendable {
-    /// The room's backed-up sessions.
-    case restored(RoomRestoreFetch)
+    /// The room's backed-up sessions, decrypted and held, or why there are none.
+    case restored(ShareRestoreFetch)
     /// The bundle's media URI.
     case uploaded(MxcUri)
     /// The invitee's device list.
     case devices(DeviceKeysQueryResult, ListValidation)
-}
-
-/// The backed-up sessions of one room, still encrypted.
-package struct RoomRestoreFetch: Sendable {
-    /// The version they belong to; `nil` when the server had no backup or refused.
-    let version: String?
-    /// The sessions by ID.
-    let sessions: [JSONKey: KeyBackupData]
 }
 
 /// Creates history shares (EI 1.30): DC's invite intent depends on the returned intent with `mustAttemptFirst`.
