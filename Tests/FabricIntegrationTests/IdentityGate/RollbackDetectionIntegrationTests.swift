@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricJSON
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricWork
 import Foundation
 import Testing
 
@@ -15,8 +16,10 @@ import Testing
 @Suite(.scratchDirectory)
 struct RollbackDetectionIntegrationTests {
     /// The store directory is copied while no owner holds it, with a key upload queued in it; the next owner
-    /// (same boot session) sends 30 encrypted messages to nio and uploads one-time keys, so the Keychain mirror
-    /// moves past the copy; the copy is then put back. The next acquisition retires the store as rolled back
+    /// (same boot session) settles that upload, then sends 30 encrypted messages to nio, so the Keychain mirror
+    /// moves past the copy; the copy is then put back. The upload settles before the sends because each send
+    /// stops its engine the way a killed process stops: an upload answered but not yet recorded would be sent
+    /// again by the next send's engine and counted twice. The next acquisition retires the store as rolled back
     /// (the mirror ahead on both reads) and records it in the registry, and the proxy sees no room event,
     /// to-device message, key upload or claim from the restored store (R2-INTEGRITY-03). The integration variant
     /// of the C13 row; the system variant with real sends runs in W10.3.
@@ -32,12 +35,15 @@ struct RollbackDetectionIntegrationTests {
             let copy = try scenario.device.snapshotStore(named: "directory-copy")
             let mirroredAtCopy = scenario.device.keychainWatermark ?? 0
             try await scenario.device.acquire()
+            let liveAfterAcquire = try await scenario.device.owner.liveIntentKinds()
             let uploadsBefore = scenario.sender.requests(.uploadKeys).count
+            try await scenario.device.owner.settle()
+            let uploadsOfQueued = scenario.sender.requests(.uploadKeys).count - uploadsBefore
             for index in 0..<30 {
                 try await scenario.send("after the copy \(index)", to: room)
             }
             try await scenario.device.owner.settle()
-            let uploadsAfterCopy = scenario.sender.requests(.uploadKeys).count - uploadsBefore
+            let uploadsOfSends = scenario.sender.requests(.uploadKeys).count - uploadsBefore - uploadsOfQueued
             await scenario.device.release()
             let mirroredAfterUse = scenario.device.keychainWatermark ?? 0
             try scenario.device.restoreStore(copy)
@@ -48,7 +54,9 @@ struct RollbackDetectionIntegrationTests {
 
             // Assert
             await nio.stop()
-            #expect(uploadsAfterCopy == 1)
+            #expect(liveAfterAcquire.contains(UploadKeysKind.id.rawValue))
+            #expect(uploadsOfQueued == 1)
+            #expect(uploadsOfSends == 0)
             #expect(mirroredAfterUse >= mirroredAtCopy + 31)
             #expect(acquisition == .refused(.retired(.rolledBack(.keychainAhead))))
             #expect(try await scenario.device.stage() == .retired(.rolledBack(.keychainAhead)))
