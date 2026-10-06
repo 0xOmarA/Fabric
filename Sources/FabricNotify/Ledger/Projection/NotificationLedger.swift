@@ -1,0 +1,163 @@
+package import FabricCore
+package import FabricRichText
+package import FabricStore
+package import FabricSync
+internal import Synchronization
+
+/// The notification ledger (PN 1.7): the backbone projection at the `crossRoom` stage that turns placements,
+/// decryptions, receipts, redactions, membership, rules, call state and quarantines into notification decisions
+/// and the presented rows the owner's reconciler makes the operating system match.
+///
+/// It runs inside the transaction that changed its inputs, after every earlier stage; it never awaits, never
+/// calls the network and never posts. What should be visible is therefore a function of committed state, and a
+/// wakeup only makes the reconciler run sooner (C1, N1). An event becomes a candidate exactly once, in the
+/// transaction that first places it in its room's main sequence at or above the room's horizon, whatever the
+/// writer (PN 1.7.3); `PN 1.7.4`'s steps run per dirty room, then the account's catch-up ranking, summaries and
+/// the presents with their one sound.
+///
+/// Inputs beyond backbone 2.3's list (change record CR-W7-1): `accountData` (an ignored sender withdraws),
+/// `roomState` (missing push context arrives), and `health` (a quarantined delta raises its alert).
+///
+/// Work that is an intent (the notification gap fill of a placed gap, the state fetch of an undetermined
+/// evaluation) is not created here: creating an intent marks `outgoing`, an input of earlier stages, which a
+/// projection may not mark (backbone 2.3, `StoreFailure.projectionOrder`). The ledger writes the durable work
+/// row and a mark of `NotifyWorkJob` in the same transaction; the job creates the intent with the work row's own
+/// ID (change record CR-W7-1).
+///
+/// ```swift
+/// let ledger = NotificationLedger(configuration: LedgerConfiguration(account: me, accountKey: key, plaintext: payloads,
+///                                                                    homeserverClock: clock, vocabulary: words))
+/// let registry = try ProjectionRegistry([relations, summary, counts, calls, ledger])
+/// ```
+package struct NotificationLedger: Projection {
+    /// `NotificationLedger`.
+    package static let name = ProjectionName("NotificationLedger")
+    /// Cross-room.
+    package static let stage = ProjectionStage.crossRoom
+    /// Backbone 2.3's inputs plus `accountData`, `roomState` and `health`.
+    package static let inputs: Set<InputKind> = [
+        .timeline, .decryption, .receipts, .redactions, .pushRules, .membership, .callState, .summary, .unreadCounts, .trust, .outgoing,
+        .accountData, .roomState, .health,
+    ]
+    /// Notification ledger operations.
+    package static let output = InputKind.notificationLedger
+
+    /// What the ledger is configured with.
+    package let configuration: LedgerConfiguration
+    /// The lease-scoped memory of this owner (arrival instants of live candidates).
+    package let memory: LedgerMemory
+
+    /// A ledger with `configuration` and fresh memory (a new owner remembers nothing of the previous one).
+    package init(configuration: LedgerConfiguration, memory: LedgerMemory = LedgerMemory()) {
+        self.configuration = configuration
+        self.memory = memory
+    }
+
+    /// Decides for the dirty scopes (PN 1.7.4).
+    package func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
+        var pass = try LedgerPass(configuration: configuration, memory: memory, origin: txn.origin, context: txn.context, in: &txn)
+        try pass.run(dirty, in: &txn)
+    }
+
+    /// Repairs the derived layer of a scope's room: inserts the candidates the decision journal is missing, as a
+    /// fetched placement would have decided them, and applies the reductions (PN 1.7.11).
+    package func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .inside(let room) = scope.room else {
+            return
+        }
+        var pass = try LedgerPass(configuration: configuration, memory: memory, origin: .job(LedgerAudit.rebuildJob, .random()), context: txn.context, in: &txn)
+        try pass.rebuild(room: room, in: &txn)
+    }
+
+    /// The digest of what the journal must hold for the scope's room: every event placed in main at or above the
+    /// horizon and not sent by the user, within the retention window (PN 1.7.11).
+    package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
+        try LedgerAudit.expected(scope, account: configuration.account, in: snapshot)
+    }
+
+    /// The digest of the candidates the journal holds for the scope's room, within the same window.
+    package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
+        try LedgerAudit.stored(scope, in: snapshot)
+    }
+}
+
+/// What a ledger is built with.
+package struct LedgerConfiguration: Sendable {
+    /// The account's user.
+    package let account: UserId
+    /// The account's key (in every identifier).
+    package let accountKey: AccountKey
+    /// Decrypted payloads of encrypted events (EI's reader through DC's adapter).
+    package let plaintext: any RelationPlaintextSource
+    /// The homeserver's clock (ring ends, alert generations, PN 1.9, 1.7.3).
+    package let homeserverClock: any HomeserverClock
+    /// The words previews insert for spoilers and structure.
+    package let vocabulary: ProjectionVocabulary
+    /// The catch-up limits.
+    package let policy: CatchUpPolicy
+
+    /// A configuration from its parts.
+    package init(
+        account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, homeserverClock: any HomeserverClock,
+        vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard
+    ) {
+        self.account = account
+        self.accountKey = accountKey
+        self.plaintext = plaintext
+        self.homeserverClock = homeserverClock
+        self.vocabulary = vocabulary
+        self.policy = policy
+    }
+}
+
+/// The homeserver's clock as the ledger reads it (backbone 3.7): the runtime adapts its `ServerClockEstimate`.
+package protocol HomeserverClock: Sendable {
+    /// The homeserver's time now, unknown before any `Date` header was seen.
+    var now: Knowledge<ServerInstant> { get }
+}
+
+/// A homeserver clock that never knows the time: rings end at the next owner's check and quarantine alerts
+/// re-announce only after a withdrawal.
+package struct UnknownHomeserverClock: HomeserverClock {
+    /// The clock.
+    package init() {}
+
+    /// Always unknown.
+    package var now: Knowledge<ServerInstant> {
+        .unknown(.notYetLoaded)
+    }
+}
+
+/// What one owner remembers between transactions and loses with its lease (PN 1.3.5): the arrival instant of each
+/// live candidate still waiting for decryption or context, so a late key presents with its sound only while the
+/// arrival is recent (PN 1.7.6). Candidates inherited from a previous owner have no instant.
+package final class LedgerMemory: Sendable {
+    /// Arrival instants by room and subject.
+    private let arrivals = Mutex<[CandidateKey: ContinuousClock.Instant]>([:])
+
+    /// Empty memory.
+    package init() {}
+
+    /// Records the arrival of a live candidate.
+    func arrived(_ key: CandidateKey, at instant: ContinuousClock.Instant) {
+        arrivals.withLock { $0[key] = instant }
+    }
+
+    /// The arrival of a candidate this owner placed, if it still remembers it.
+    func arrival(of key: CandidateKey) -> ContinuousClock.Instant? {
+        arrivals.withLock { $0[key] }
+    }
+
+    /// Forgets a candidate that left the waiting states.
+    func forget(_ key: CandidateKey) {
+        _ = arrivals.withLock { $0.removeValue(forKey: key) }
+    }
+}
+
+/// A candidate's key.
+struct CandidateKey: Sendable, Hashable {
+    /// The room.
+    let room: RoomNid
+    /// The subject.
+    let subject: Int64
+}

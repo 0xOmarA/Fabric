@@ -1,0 +1,96 @@
+import FabricCore
+import FabricNotify
+import FabricStore
+import FabricTestScratchTesting
+import Testing
+
+/// Rings in the ledger (PN 1.9, PN-T15): a live invite rings in the ring lane with Fabric's ring sound for its
+/// plausibility-bounded remaining lifetime, its end is persisted on the homeserver's clock and honoured by a new
+/// owner, and a hangup ends it with a missed call.
+@Suite(.scratchDirectory)
+struct RingLedgerTests {
+    /// The caller.
+    static let caller = try! UserId("@caller:example.org")
+    /// A direct room.
+    static let room = try! RoomId("!dm:example.org")
+    /// The homeserver's time when the invite arrives.
+    static let start = ServerInstant(milliseconds: 1_700_000_000_000)
+
+    /// PN-T15: a live invite of 60 s lifetime with an implausible age of 70 s rings 50 s; its end is the homeserver
+    /// time of the response plus 50 s; a new owner whose first `Date` is 20 s later continues it for 30 s.
+    @Test func ringDurationIgnoresImplausibleAge() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        fixture.homeserver.set(Self.start)
+        try await fixture.createRoom(Self.room, members: [Self.caller])
+
+        // Act
+        try await fixture.sync(Self.room, [CallEvents.invite("$invite", from: Self.caller, call: "c1", lifetime: 60_000, age: 70_000)], origin: LedgerOrigins.live())
+        let ring = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.ring(room: Self.room, callId: "c1", in: snapshot) }
+        let presented = try await fixture.presented()
+        let resumed = try await fixture.write(.ownership) { txn throws(StoreFailure) in
+            try fixture.ledger.resumeRings(homeserverNow: .known(Self.start.advanced(by: .seconds(20))), in: &txn)
+        }
+
+        // Assert
+        #expect(ring?.state == .ringing)
+        #expect(ring?.endsAt == Self.start.advanced(by: .seconds(50)))
+        #expect(presented.count == 1)
+        #expect(presented.first?.row.lane == .ringing)
+        #expect(presented.first?.request?.category == .ring)
+        #expect(presented.first?.request?.sound == .ring)
+        #expect(resumed.map(\.remaining) == [.seconds(30)])
+        await fixture.release()
+    }
+
+    /// A new owner that first learns the homeserver's time after less than 10 s of ring are left ends the ring as
+    /// expired, withdraws it and adds a missed call.
+    @Test func newOwnerAfterTheEndExpiresTheRingWithAMissedCall() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        fixture.homeserver.set(Self.start)
+        try await fixture.createRoom(Self.room, members: [Self.caller])
+        try await fixture.sync(Self.room, [CallEvents.invite("$invite", from: Self.caller, call: "c1", lifetime: 60_000, age: 1_000)], origin: LedgerOrigins.live())
+
+        // Act
+        let resumed = try await fixture.write(.ownership) { txn throws(StoreFailure) in
+            try fixture.ledger.resumeRings(homeserverNow: .known(Self.start.advanced(by: .seconds(55))), in: &txn)
+        }
+        let ring = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.ring(room: Self.room, callId: "c1", in: snapshot) }
+        let presented = try await fixture.presented()
+
+        // Assert
+        #expect(resumed.isEmpty)
+        #expect(ring?.state == .ended)
+        #expect(ring?.outcome == .expired)
+        #expect(presented.map(\.row.state) == [.withdrawn, .pending])
+        #expect(presented.last?.request?.category == .missedCall)
+        await fixture.release()
+    }
+
+    /// The caller hanging up stops the ring and adds one silent missed call; an answer from another own device stops
+    /// it with nothing added.
+    @Test func hangupLeavesAMissedCallAndAnAnswerElsewhereDoesNot() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        fixture.homeserver.set(Self.start)
+        try await fixture.createRoom(Self.room, members: [Self.caller])
+        try await fixture.sync(Self.room, [CallEvents.invite("$i1", from: Self.caller, call: "c1")], origin: LedgerOrigins.live())
+        try await fixture.sync(Self.room, [CallEvents.invite("$i2", from: Self.caller, call: "c2")], origin: LedgerOrigins.live())
+
+        // Act
+        try await fixture.sync(Self.room, [CallEvents.hangup("$h1", from: Self.caller, call: "c1")], origin: LedgerOrigins.live())
+        try await fixture.sync(Self.room, [CallEvents.answer("$a2", from: LedgerFixture.me, call: "c2")], origin: LedgerOrigins.live())
+        let first = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.ring(room: Self.room, callId: "c1", in: snapshot) }
+        let second = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.ring(room: Self.room, callId: "c2", in: snapshot) }
+        let presented = try await fixture.presented()
+
+        // Assert
+        #expect(first?.outcome == .callerEnded)
+        #expect(second?.outcome == .answeredElsewhere)
+        #expect(presented.filter { $0.request?.category == .missedCall }.count == 1)
+        #expect(presented.filter { $0.row.lane == .ringing }.map(\.row.state) == [.withdrawn, .withdrawn])
+        #expect(presented.first { $0.request?.category == .missedCall }?.request?.sound == NotificationSound.none)
+        await fixture.release()
+    }
+}
