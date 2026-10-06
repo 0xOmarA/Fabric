@@ -153,12 +153,12 @@ and tested where 4.4 exercises it.
 | FabricNotify (6) | `NotificationLedger` (projection, stage `crossRoom`) | inside the writer transaction | Candidates, decisions, catch-up episodes, withdrawals, rings, alerts, gap work, presented rows. |
 | FabricNotify | `NotificationContentBuilder` | pure | Typed notification text from summaries, effective content and privacy level. |
 | FabricNotify | `GapFillWorkSource` implementation (DC 7.4) | reader | Answers a gap-fill intent's assignment from `notify_gap_work` by its `intent_id` (1.7.7). |
-| FabricNotify | `PresentationReconciler`, `NotificationPresenter` (protocol), `PresentationRequest`, `DeliveryHealth`, `NotificationWipe` | owner component, values, protocol, writer-free remover | Makes the OS's delivered notifications of one account equal its presented rows; boundary to UserNotifications; health model; `NotificationWipe.removeDelivered(account:)` removes an account's delivered notifications for the logout journal (1.8.5, 5.2). |
+| FabricNotify | `PresentationReconciler`, `NotificationPresenter` (protocol), `PresentationRequest`, `ActivationURL`, `HealthScope`, `HealthNoticeTag`, `DeliveryHealth`, `NotificationWipe` | owner component, values, protocol, writer-free remover | Makes the OS's delivered notifications of one account equal its presented rows; boundary to UserNotifications; health model; `NotificationWipe.removeDelivered(account:)` removes an account's delivered notifications for the logout journal (1.8.5, 5.2). |
 | FabricRuntime (7) | `ProcessRuntime`, `AccountRuntime` (backbone), `OwnershipCoordinator` | actors | Roles, acquisition, yield, escalation. (The role argument is parsed by the backbone's `LaunchRole` in FabricCore, 1.4.1.) |
 | FabricRuntime | `LedgerDeadlines` | lease-scoped actor | The one timer actor for every ledger deadline (decryption grace, context grace, ring re-alert, ring end, alert expiry), committing each as a job transaction; it dies with the lease. Ring re-alerts are ledger decisions the reconciler adds, so nothing but the reconciler ever adds (1.8.4, 1.9). (Observation windows are measured by DC's `SyncEngine`, backbone 2.3.) |
 | FabricRuntime | `AuthorizationMonitor`, `HealthNoticer` (agent), `HealthNotices` | actors | The one notification permission, read and requested (1.8.1); health notices while the app is closed (1.10.3). |
 | FabricRuntime | `AgentRegistrar` (app), `DeliveryWatchdog`, `StartupMachine` | actors | Registration state machine, liveness expectations, startup phases. |
-| FabricRuntime | `NotificationResponseRouter`, `ActivationRelay`, `ActivationURL` | main actor, value codec | Handles a notification response in whichever role receives it; opens the UI from the headless role (1.8.7). |
+| FabricRuntime | `NotificationResponseRouter`, `ActivationRelay` | main actor | Handles a notification response in whichever role receives it; opens the UI from the headless role (1.8.7). They import `ActivationURL` (value codec, FabricNotify, CR-W8-2). |
 | FabricRuntime | `ReceiptGate` and its `ReceiptGateDriver` (one-shot dwell and idle timers), over backbone `AttentionFacts` (and `ReadEvidence`, declared in FabricCore) | values, pure, plus a main-actor driver | When the app may mark events read (C5). |
 | FabricPlatform (8) | `UserNotificationPresenter`, `ServiceManagementRegistration`, `WorkspaceSystemEvents`, `SystemInputIdle`, `DistributedProcessSignals`, `RunningProcessProbe`, `ApplicationLauncher`, `OSLogExporter`, `BundleBuildReader` | actors, adapters | The only code touching UserNotifications, ServiceManagement, `NSWorkspace`, `NSRunningApplication`, `DistributedNotificationCenter`, `OSLogStore` and the CoreGraphics input-idle call. |
 | FabricAgentRole (9, library) | `AgentRole.run()`, `AgentDelegate` | main run loop | The headless role: `NSApplication` with policy `.prohibited`, signal handling, `ProcessRuntime(role: .agent)`. Its closure contains no UI, media or WebRTC target (backbone G3, 1.2.5). |
@@ -1704,15 +1704,15 @@ the permission is missing, or the account cannot be owned at all.
 ```swift
 /// The bundle's notification permission as UserNotifications reports it: one value for both roles
 /// (FabricNotify; read from `notificationSettings()`, never cached beyond one reconciler pass).
-package enum PresenterAuthorization: Sendable, Equatable {
+package enum PresenterAuthorization: Int64, PersistedCode, CaseIterable, Sendable {
     /// `.authorized` or `.provisional`, with alerts or Notification Center enabled.
-    case authorized
+    case authorized = 1
     /// Authorised, but alerts and Notification Center are both off for Fabric.
-    case alertsOff
+    case alertsOff = 2
     /// The user denied it.
-    case denied
+    case denied = 3
     /// Never asked, or reset in System Settings.
-    case notDetermined
+    case notDetermined = 4
 }
 ```
 
@@ -1851,7 +1851,7 @@ ever adds (round 3: R3-NOTIFICATIONS-05).
 | `identifier` | request identifier: the `NotificationIdentifier` itself |
 | `group` | `threadIdentifier` (`fab1.<AccountKey>.g.<room>[.<thread root>]`) |
 | `category` | `categoryIdentifier` (table below) |
-| `text` | `title`, `subtitle`, `body` rendered by `NotificationTextRenderer` |
+| `text` | `title`, `subtitle`, `body` rendered by `NotificationTextRenderer` before the presenter is called (`PresenterRequest` carries the rendered text, CR-W8-2) |
 | `sound` | `nil`, `.default`, or `UNNotificationSound(named: "fabric-ring.caf")` |
 | `interruption` | `.active` or `.passive`. `.timeSensitive` is not used: it needs an entitlement that requires a provisioning profile, which this build does not embed |
 | `destination` | `userInfo["x-fabric-open"]` = `ActivationURL` string |
@@ -2002,8 +2002,11 @@ and `application(_:open:)` to `ActivationRelay`'s cold path: LaunchServices
 routes a Finder or Dock open of `Fabric.app` to the running headless process
 instead of starting the UI (0.3 W0-8, F-PN23), so this relay is what gives the
 user the UI. The URL is
-`x-fabric-open://n?v=1&a=<AccountKey>&k=<kind>&r=<room nid>&e=<event
-nid>&t=<thread root nid>`; the UI resolves nids through a reader, queues the
+`x-fabric-open://n?v=1&k=<kind>&a=<AccountKey>&r=<room nid>&e=<event
+nid>&t=<thread root nid>` (parameters in this order, only those the kind
+uses; kind `health` carries an optional `a`, a verification destination
+carries `d=<alert digest>`; decoding is strict: version, kind, exact parameter
+set and order, positive nids; the codec lives in FabricNotify, CR-W8-2); the UI resolves nids through a reader, queues the
 destination until its store and window are ready (it can arrive before
 `applicationDidFinishLaunching`), and renders from the store with no network
 (N17).
