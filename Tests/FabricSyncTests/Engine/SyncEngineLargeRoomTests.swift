@@ -56,6 +56,111 @@ struct SyncEngineLargeRoomTests {
         #expect(joined == 40_000)
         #expect(coverage == "2|2")
     }
+
+    /// A room joined with a complete member list gets an incremental delta of 2,500 members, applied in state parts;
+    /// the engine is killed after the first part committed (the list reads partial meanwhile) and a new engine requests
+    /// the response again from the same `since`. The resumed store ends with the member coverage of a store that
+    /// applied the delta uninterrupted: complete, since a delta's parts prove nothing new about coverage (DC 6.7).
+    @Test(.timeLimit(.minutes(5)))
+    func deltaKilledBetweenStatePartsResumesWithReferenceMemberCoverage() async throws {
+        // Arrange
+        let script = PartedDeltaScript()
+        let reference = try await LocalEngine.make()
+        let interrupted = try await LocalEngine.make()
+        script.install(on: reference.server)
+        script.install(on: interrupted.server)
+
+        // Act
+        try await reference.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s3" }
+        try await interrupted.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s2" }
+        let killed = try await script.killAfterFirstPart(interrupted)
+        try await interrupted.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s3" }
+        let expected = try await script.coverage(reference)
+        let actual = try await script.coverage(interrupted)
+
+        // Assert
+        #expect(killed == PartedDeltaKill(position: "s2", coverage: "1|2"))
+        #expect(expected == "2|2")
+        #expect(actual == expected)
+    }
+
+    /// The same kill after the first state part, but the response requested again from the same `since` now carries
+    /// the room's delta whole (a server may answer a repeated request differently): the whole room's application
+    /// still restores the member coverage the room had before the interrupted parts.
+    @Test(.timeLimit(.minutes(5)))
+    func deltaKilledBetweenStatePartsThenDeliveredWholeRestoresMemberCoverage() async throws {
+        // Arrange
+        let script = PartedDeltaScript()
+        let interrupted = try await LocalEngine.make()
+        script.install(on: interrupted.server)
+
+        // Act
+        try await interrupted.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s2" }
+        let killed = try await script.killAfterFirstPart(interrupted)
+        interrupted.server.answer(since: "s2", with: .body(script.delta(members: 3)))
+        try await interrupted.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s3" }
+        let actual = try await script.coverage(interrupted)
+
+        // Assert
+        #expect(killed == PartedDeltaKill(position: "s2", coverage: "1|2"))
+        #expect(actual == "2|2")
+    }
+}
+
+/// The scripted responses of the parted-delta kill tests: an empty first response, the incremental join of an
+/// encrypted room whose block carries `m.room.create` (complete member coverage, D24), then an incremental delta of
+/// new members large enough to be applied in state parts.
+struct PartedDeltaScript {
+    /// The room.
+    let room = "!parted:example.org"
+
+    /// Answers by position: `s1` empty, `s2` the join, `s3` the 2,500-member delta, then empty responses.
+    func install(on server: ScriptedSyncServer) {
+        let me = LocalEngine.me.rawValue
+        let state =
+            SyntheticSync.baseState(room: room, creator: me, encrypted: true) + SyntheticSync.members(of: room, count: 10)
+            + [SyntheticSync.ownJoin(of: room, user: me)]
+        let join = SyntheticSync.room(room, state: state, timeline: [SyntheticSync.message("$joined_parted", sender: me, body: "joined")])
+        server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
+        server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [join])))
+        server.answer(since: "s2", with: .body(delta(members: 2_500)))
+        server.answer(since: "s3", with: .body(SyntheticSync.response(nextBatch: "s3")))
+    }
+
+    /// The `s2` to `s3` response: `members` new joined members as a state delta, with one message.
+    func delta(members: Int) -> [UInt8] {
+        let me = LocalEngine.me.rawValue
+        let joined = (0..<members).map { index in
+            let user = "@new\(index):example.org"
+            return SyntheticSync.state("$new_\(index)", type: "m.room.member", key: user, sender: user, content: #"{"membership":"join"}"#)
+        }
+        let delta = SyntheticSync.room(room, state: joined, timeline: [SyntheticSync.message("$after_parted", sender: me, body: "after")])
+        return SyntheticSync.response(nextBatch: "s3", joined: [delta])
+    }
+
+    /// Runs one engine over the delta and kills it after its unit 1 (the first state part) committed; returns the
+    /// stored position and the room's coverage the kill left.
+    func killAfterFirstPart(_ local: LocalEngine) async throws -> PartedDeltaKill {
+        let stop = SyncStopSwitch()
+        let engine = SyncEngine(parts: local.parts(observer: KillAfterUnit(unit: 1, stop: stop)), stop: stop)
+        _ = try await engine.run()
+        let position = try await local.read { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) }
+        return PartedDeltaKill(position: position, coverage: try await coverage(local))
+    }
+
+    /// The room's coverage codes, `member|state`.
+    func coverage(_ local: LocalEngine) async throws -> String? {
+        let roomId = try RoomId(room)
+        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalCoverage.ofRoom, roomId.rawValue).first }
+    }
+}
+
+/// What a kill between state parts left.
+struct PartedDeltaKill: Sendable, Equatable {
+    /// The stored token's text.
+    let position: String?
+    /// The room's coverage codes, `member|state`.
+    let coverage: String?
 }
 
 /// EI's tracked users.

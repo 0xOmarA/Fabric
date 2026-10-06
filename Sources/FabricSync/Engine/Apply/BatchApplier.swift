@@ -134,10 +134,7 @@ package struct BatchApplier: Sendable {
             return
         }
         do {
-            let before = try txn.isolated(.room(room)) { txn throws(StoreFailure) in try rooms.apply(part, delivery: delivery, in: &txn) }
-            if let before {
-                ledger.coverageBeforeParts[room] = before
-            }
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in try rooms.apply(part, delivery: delivery, in: &txn) }
         } catch {
             guard case .isolatable = error.scope else {
                 throw error
