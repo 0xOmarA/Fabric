@@ -19,10 +19,19 @@ package struct JSONDocument: Sendable {
 
     /// Parses `bytes`; fails only on grammar (`JSONParseError`).
     package static func parse(_ bytes: [UInt8]) throws(JSONParseError) -> JSONDocument {
+        try parse(bytes, tapeEntries: 0)
+    }
+
+    /// Parses `bytes` into a tape with room for `tapeEntries` entries reserved up front.
+    ///
+    /// A caller that already tokenized the text (the stream reader's part boundaries) knows the entry count;
+    /// reserving it allocates the tape once at its final size, where growing by doubling would briefly hold
+    /// the old and new storage and leave up to half of the last one unused. A count of 0 reserves nothing.
+    static func parse(_ bytes: [UInt8], tapeEntries: Int) throws(JSONParseError) -> JSONDocument {
         guard bytes.count <= Int(UInt32.max) else {
             throw .documentTooLarge(byteCount: bytes.count)
         }
-        var builder = TapeBuilder(bytes: bytes)
+        var builder = TapeBuilder(bytes: bytes, reserving: tapeEntries)
         var tokenizer = JSONTokenizer(cursor: ByteCursor(bytes: bytes))
         while true {
             let token = try tokenizer.next()
@@ -97,9 +106,10 @@ private struct TapeBuilder {
     /// For each open object, where its keys start in `keys`.
     private var keyBases: [Int] = []
 
-    /// Starts building over `bytes`.
-    init(bytes: [UInt8]) {
+    /// Starts building over `bytes`, with room for `entries` tape entries.
+    init(bytes: [UInt8], reserving entries: Int) {
         self.bytes = bytes
+        tape.reserveCapacity(entries)
     }
 
     /// Records one token.

@@ -6,7 +6,7 @@ package import Foundation
 ///
 /// Every read opens the file, seeks and reads inside its own autorelease pool, so concurrent readers
 /// never share a file position and `FileHandle`'s autoreleased buffers never pile up across the chunks of
-/// a 50 MB body. A missing or shortened file is `unreadable`; every reader of a spill file treats that as
+/// a 50 MB body. A long range is read in 64 KiB pieces, so its bytes are held once, not once per buffer. A missing or shortened file is `unreadable`; every reader of a spill file treats that as
 /// "not fetched yet" and fetches again (backbone 2.1).
 ///
 /// ```swift
@@ -17,6 +17,10 @@ package struct FileByteSource: JSONByteSource {
     package let url: URL
     /// The file's size when the source was created.
     package let byteCount: Int
+    /// The most bytes one `FileHandle` read returns. Each read is a `Data` copied into the result, so a
+    /// whole-range read would hold the range twice; 64 KiB chunks keep that second copy small (a state part
+    /// of 2 MiB stays one copy plus a chunk, backbone 2.1).
+    private static let readChunk = 64 * 1024
 
     /// A source over the file at `url`, sized now.
     package init(url: URL) throws(FileByteSourceError) {
@@ -43,7 +47,8 @@ package struct FileByteSource: JSONByteSource {
                 var bytes: [UInt8] = []
                 bytes.reserveCapacity(range.count)
                 while bytes.count < range.count {
-                    guard let data = try handle.read(upToCount: range.count - bytes.count), !data.isEmpty else {
+                    let count = min(range.count - bytes.count, Self.readChunk)
+                    guard let data = try handle.read(upToCount: count), !data.isEmpty else {
                         return .short(bytes.count)
                     }
                     bytes.append(contentsOf: data)

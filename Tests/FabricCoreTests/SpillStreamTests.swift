@@ -6,150 +6,86 @@ import Foundation
 import Testing
 
 /// The stream reader over real spill files through `FileByteSource` (backbone 2.1, 2.2; DC 6.4; attack
-/// R2-PERFORMANCE-10). Serialized, so the footprint probes of the two large tests never overlap.
+/// R2-PERFORMANCE-10). The footprint bounds are measured in exit-test children (`IsolatedFootprint`), because
+/// the other suites of the target share this process; serialized so only one large child runs at a time.
 @Suite(.serialized, .scratchDirectory) struct SpillStreamTests {
-    /// Writes a large file in buffered appends without holding it in memory.
-    private struct StreamingFileWriter: ~Copyable {
-        /// The open file.
-        private let handle: FileHandle
-        /// Bytes not yet written.
-        private var buffer: [UInt8] = []
-
-        /// Creates or truncates the file at `url`.
-        init(url: URL) throws {
-            FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil)
-            handle = try FileHandle(forWritingTo: url)
-            buffer.reserveCapacity(1 << 20)
-        }
-
-        /// Appends text.
-        mutating func write(_ text: String) throws {
-            buffer.append(contentsOf: text.utf8)
-            if buffer.count >= 1 << 20 {
-                try handle.write(contentsOf: buffer)
-                buffer.removeAll(keepingCapacity: true)
-            }
-        }
-
-        /// Flushes and closes.
-        consuming func close() throws {
-            try handle.write(contentsOf: buffer)
-            try handle.close()
-        }
-    }
-
-    /// Writes a 50 MB body in tuwunel's order: 5,000 rooms of 10 events of about 1 KB, then the head sections.
-    private func writeLargeRoomsBody(to url: URL) throws {
-        var writer = try StreamingFileWriter(url: url)
-        let padding = String(repeating: "x", count: 900)
-        try writer.write(#"{"next_batch":"s1","rooms":{"join":{"#)
-        for room in 0..<5_000 {
-            try writer.write(room == 0 ? "" : ",")
-            try writer.write(#""!room\#(room):example.org":{"timeline":{"limited":false,"events":["#)
-            for event in 0..<10 {
-                try writer.write(event == 0 ? "" : ",")
-                try writer.write(
-                    #"{"type":"m.room.message","event_id":"$e\#(room)_\#(event)","sender":"@u:example.org","content":{"msgtype":"m.text","body":"\#(padding)"}}"#
-                )
-            }
-            try writer.write("]}}")
-        }
-        try writer.write(#"}},"to_device":{"events":[{"type":"m.room_key"}]},"account_data":{"events":[]}}"#)
-        try writer.close()
-    }
-
-    /// Writes one room whose state array holds `members` member events, then a head section.
-    private func writeLargeStateBody(to url: URL, members: Int) throws {
-        var writer = try StreamingFileWriter(url: url)
-        try writer.write(#"{"next_batch":"s2","rooms":{"join":{"!big:example.org":{"state":{"events":["#)
-        for member in 0..<members {
-            try writer.write(member == 0 ? "" : ",")
-            try writer.write(
-                #"{"type":"m.room.member","state_key":"@member\#(member):example.org","sender":"@member\#(member):example.org","event_id":"$m\#(member)","origin_server_ts":1700000000000,"content":{"membership":"join","displayname":"Member number \#(member) of the large room","avatar_url":"mxc://example.org/abcdefghijklmnopqrstuvwxyz"}}"#
-            )
-        }
-        try writer.write(#"]},"timeline":{"events":[{"type":"m.room.message","event_id":"$t"}]}}}},"to_device":{"events":[]}}"#)
-        try writer.close()
-    }
-
     /// Footprint bound: a 50 MB spill file is read with the physical footprint growing by less than 24 MB,
-    /// far below the body itself (weaker oracle: the system `footprint` tool sampling this process).
-    @Test func streamReaderYieldsRoomsWithinFixedMemory() throws {
+    /// far below the body itself (weaker oracle: the system `footprint` tool sampling the reading child).
+    @Test func streamReaderYieldsRoomsWithinFixedMemory() async throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "spill")
-        let spill = scratch.appending(path: "sync.json")
-        try writeLargeRoomsBody(to: spill)
-        let source = try FileByteSource(url: spill)
-        let probe = FootprintProbe()
-        let baseline = try probe.physicalFootprint()
 
         // Act
-        let reader = try JSONStreamReader(body: .source(source), layout: .syncResponse)
-        var items = reader.items()
-        var peak = try probe.physicalFootprint()
-        var order: [String] = []
-        var eventCounts: [Int] = []
-        while let item = try items.next() {
-            switch item {
-            case .section(let section, _):
-                order.append(section.path.map(\.rawValue).joined(separator: "."))
-            case .member(_, let view):
-                order.append("room")
-                eventCounts.append(try view.member("timeline").member("events").count)
-            }
-            if order.count % 250 == 0 {
-                peak = max(peak, try probe.physicalFootprint())
-            }
-        }
+        let measured = try await IsolatedFootprint.measure(.rooms, in: scratch, parentLoad: .idle)
+        let report = try JSONDecoder().decode(RoomsStreamReport.self, from: measured.report)
 
         // Assert
-        #expect(source.byteCount > 50_000_000)
-        #expect(Array(order.prefix(3)) == ["next_batch", "to_device", "account_data"])
-        #expect(order.dropFirst(3).allSatisfy { $0 == "room" })
-        #expect(eventCounts.count == 5_000)
-        #expect(eventCounts.allSatisfy { $0 == 10 })
-        #expect(peak - min(peak, baseline) < 24_000_000, "footprint grew by \(peak - min(peak, baseline)) bytes")
+        #expect(report.byteCount > 50_000_000)
+        #expect(Array(report.order.prefix(3)) == ["next_batch", "to_device", "account_data"])
+        #expect(report.order.dropFirst(3).allSatisfy { $0 == "room" })
+        #expect(report.eventCounts.count == 5_000)
+        #expect(report.eventCounts.allSatisfy { $0 == 10 })
+        #expect(report.footprint.growth < 24_000_000, "footprint grew by \(report.footprint.growth) bytes")
     }
 
     /// Footprint bound: a 40,000-member state array (about 11 MB) is yielded in parts of at most 2,000 events
-    /// with the footprint growing by less than 8 MB (weaker oracle: the system `footprint` tool sampling
-    /// this process).
-    @Test func stateArrayStreamsInPartsWithinFixedMemory() throws {
+    /// with the footprint growing by less than 8 MB (weaker oracle: the system `footprint` tool sampling the
+    /// reading child).
+    @Test func stateArrayStreamsInPartsWithinFixedMemory() async throws {
+        // Arrange
+        let scratch = try TestScratch.newFolder(named: "spill")
+
+        // Act
+        let measured = try await IsolatedFootprint.measure(.state, in: scratch, parentLoad: .idle)
+        let report = try JSONDecoder().decode(StateStreamReport.self, from: measured.report)
+
+        // Assert
+        #expect(report.stateCount == SpillWorkload.stateMembers)
+        #expect(report.stateByteCount > 10_000_000)
+        #expect(report.placement == String(describing: ArrayPlacement.partitioned))
+        #expect(report.stateEventsInRoomView == 0)
+        #expect(report.timelineEventsInRoomView == 1)
+        #expect(report.partSizes == Array(repeating: 2_000, count: 20))
+        #expect(report.outOfOrderParts.isEmpty)
+        #expect(report.footprint.growth < 8_000_000, "footprint grew by \(report.footprint.growth) bytes")
+    }
+
+    /// Memory the test process touches while the state array is read (as a concurrently running suite does)
+    /// stays out of the bound: the test process grows by 48 MB inside the measuring window and the reader's
+    /// growth still stays under 8 MB.
+    @Test func memoryTouchedByTheTestProcessStaysOutOfTheStateArrayBound() async throws {
+        // Arrange
+        let scratch = try TestScratch.newFolder(named: "spill")
+        let load = ParentLoad.touching(bytes: 48 << 20)
+
+        // Act
+        let measured = try await IsolatedFootprint.measure(.state, in: scratch, parentLoad: load)
+        let report = try JSONDecoder().decode(StateStreamReport.self, from: measured.report)
+
+        // Assert
+        #expect(measured.parentGrowth > 40_000_000, "test process grew by \(measured.parentGrowth) bytes")
+        #expect(report.partSizes == Array(repeating: 2_000, count: 20))
+        #expect(report.footprint.growth < 8_000_000, "footprint grew by \(report.footprint.growth) bytes")
+    }
+
+    /// A range longer than one 64 KiB read comes back byte for byte, and a file shortened past the first
+    /// chunks is unreadable at the exact offset where it ends (backbone 2.1).
+    @Test func longRangeIsReadExactlyAcrossChunksAndShortenedAtTheFailingOffset() throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "spill")
         let spill = scratch.appending(path: "sync.json")
-        try writeLargeStateBody(to: spill, members: 40_000)
-        let probe = FootprintProbe()
-        let baseline = try probe.physicalFootprint()
+        let bytes = (0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 / 251) }
+        try Data(bytes).write(to: spill)
+        let source = try FileByteSource(url: spill)
 
         // Act
-        let reader = try JSONStreamReader(body: .source(try FileByteSource(url: spill)), layout: .syncResponse)
-        let room = try #require(reader.members.first)
-        let state = try #require(room.partitions.first)
-        let roomView = try reader.view(of: room)
-        var parts = try reader.parts(of: state)
-        var sizes: [Int] = []
-        var outOfOrderParts: [Int] = []
-        var peak = try probe.physicalFootprint()
-        while let part = try parts.next() {
-            let first = sizes.reduce(0, +)
-            sizes.append(part.elements.count)
-            let keys = try part.elements.map { try $0.member("state_key").string() }
-            if keys != (first..<(first + keys.count)).map({ "@member\($0):example.org" }) {
-                outOfOrderParts.append(part.index)
-            }
-            peak = max(peak, try probe.physicalFootprint())
-        }
+        let middle = try source.read(1_000..<151_000)
+        try Data(bytes.prefix(130_001)).write(to: spill)
+        let shortened = Result { try source.read(65_000..<200_000) }
 
         // Assert
-        #expect(state.count == 40_000)
-        #expect(state.range.count > 10_000_000)
-        #expect(state.placement == .partitioned)
-        #expect(try roomView.member("state").member("events").count == 0)
-        #expect(try roomView.member("timeline").member("events").count == 1)
-        #expect(sizes == Array(repeating: 2_000, count: 20))
-        #expect(outOfOrderParts.isEmpty)
-        #expect(peak - min(peak, baseline) < 8_000_000, "footprint grew by \(peak - min(peak, baseline)) bytes")
+        #expect(middle == Array(bytes[1_000..<151_000]))
+        #expect(throws: JSONByteSourceError.unreadable(offset: 130_001)) { try shortened.get() }
     }
 
     /// A spill file that vanished or was shortened after it was opened is reported as missing or unreadable
