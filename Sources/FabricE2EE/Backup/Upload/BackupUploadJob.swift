@@ -1,0 +1,245 @@
+package import FabricAPI
+package import FabricCore
+package import FabricCrypto
+internal import FabricJSON
+internal import FabricProtocol
+package import FabricStore
+package import FabricWork
+internal import os
+
+/// `e2ee.backupUpload` (EI 1.27, 1.34; C72): uploads the sessions the current backup version does not hold.
+///
+/// Event-triggered, never by a timer: the runtime wakes its drain when sessions are stored and when the backup
+/// state changes, and the drain runs chunks until nothing is eligible. A chunk reads up to 100 eligible
+/// sessions from a reader snapshot, encrypts their `session_data` off the writer and puts them with one
+/// `PUT /room_keys/keys?version=v` (`is_verified` true only for direct copies from devices of verified users),
+/// then one short transaction marks the sessions whose row did not change since the read with the generation
+/// they were uploaded under. A version or generation that moved meanwhile discards the chunk. Either owner
+/// drains it (`anyOwner`), so sessions the agent received reach the backup (backup report mode 7).
+///
+/// Uploads go only to a version whose trust allows them (`BackupTrustEvaluation`), and only while the user has
+/// not disabled backup. A stored trust that the inputs no longer support is rewritten by a chunk of its own
+/// first. `M_WRONG_ROOM_KEYS_VERSION` records that the version must be read again (stored trust
+/// `notApplicable`, which pauses uploads) and requests the read; Fabric never creates a version in response
+/// (C73). Logs carry counts only.
+///
+/// ```swift
+/// try jobs.register(BackupUploadJob(device: own, sender: coordinator, creator: creator))
+/// ```
+package struct BackupUploadJob: DeferredJob {
+    /// `e2ee.backupUpload`.
+    package static let name = JobName("e2ee.backupUpload")
+    /// The app or the agent.
+    package static let drainPolicy = DrainPolicy.anyOwner
+    /// Level 4: background maintenance that yields to sync and sends (backbone 6.6).
+    package static let priority = JobPriority.normal
+    /// Sessions per chunk (EI 1.27).
+    package static let sessionsPerChunk = 100
+
+    /// This device.
+    private let device: OwnDevice
+    /// The request coordinator.
+    private let sender: any RequestSender
+    /// Creates the version read after a wrong-version answer.
+    private let reads: BackupVersionReads
+
+    /// A job uploading for `device` through `sender`; `creator`'s registry holds `ReadBackupVersionKind`.
+    package init(device: OwnDevice, sender: any RequestSender, creator: IntentCreator) {
+        self.device = device
+        self.sender = sender
+        reads = BackupVersionReads(creator: creator)
+    }
+
+    /// The next chunk: a trust to rewrite, or the next sessions to upload.
+    package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<BackupUploadPlan> {
+        let state = try BackupStateStore.current(in: snapshot)
+        guard let version = state.known, state.preference != .disabled, state.trust != .notApplicable else {
+            return .drained
+        }
+        let trust = try BackupTrustEvaluation.evaluate(version, own: device, in: snapshot)
+        guard trust.code == state.trust else {
+            return .chunk(.refreshTrust(trust.code))
+        }
+        guard trust.code.allowsUpload, let publicKey = try? Curve25519PublicKey(base64: version.authData.publicKey) else {
+            return .drained
+        }
+        var items: [BackupUploadItem] = []
+        for eligible in try BackupEligibility.next(limit: Self.sessionsPerChunk, generation: state.generation, in: snapshot) {
+            guard let id = CryptoSessionID(eligible.session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: snapshot)
+            else {
+                continue
+            }
+            items.append(
+                BackupUploadItem(
+                    eligible: eligible, stored: stored, verified: try BackupUploadVerdicts.isVerified(stored, own: device, in: snapshot)))
+        }
+        guard !items.isEmpty else {
+            return .drained
+        }
+        return .chunk(.upload(BackupUploadBatch(version: version.version, generation: state.generation, publicKey: publicKey, items: items)))
+    }
+
+    /// Encrypts and puts the chunk's sessions.
+    package func compute(_ plan: BackupUploadPlan) async throws(JobFailure) -> BackupUploadOutput {
+        switch plan {
+        case .refreshTrust(let trust):
+            return .trust(trust)
+        case .upload(let batch):
+            let request = try await Self.encrypt(batch)
+            guard let version = try? BackupVersionID(batch.version.rawValue) else {
+                throw .classified(.localFault)
+            }
+            do {
+                _ = try await sender.send(
+                    PutRoomKeys(version: version, request: request), scope: device.scope,
+                    options: SendOptions(priority: .maintenance, trace: TraceID.random()))
+            } catch {
+                if case .rejected(.wrongRoomKeysVersion, _) = error {
+                    return .wrongVersion(batch.version)
+                }
+                throw .classified(error.failureClass ?? .outcomeUnknown)
+            }
+            return .uploaded(
+                BackupUploadReceipt(
+                    version: batch.version, generation: batch.generation,
+                    sessions: batch.items.map { UploadedSession(session: $0.eligible.session, rowVersion: $0.eligible.rowVersion) }))
+        }
+    }
+
+    /// Records the chunk in one short transaction.
+    package func commit(_ output: BackupUploadOutput, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
+        try CrashSite.reach(CrashPoint("e2ee.afterBackupChunkPutBeforeRecord"))
+        switch output {
+        case .trust(let trust):
+            try BackupStateStore.setTrust(trust, in: &txn)
+            Log.backup.info("backup trust re-evaluated: \(String(describing: trust), privacy: .public)")
+            return .progressed(processed: 0)
+        case .wrongVersion(let version):
+            try BackupStateStore.setTrust(.notApplicable, in: &txn)
+            try reads.request(in: &txn)
+            Log.backup.notice("backup upload to \(version.rawValue, privacy: .public) answered M_WRONG_ROOM_KEYS_VERSION; uploads pause until the version is read")
+            return .progressed(processed: 0)
+        case .uploaded(let receipt):
+            let interval = Signposts.begin(.backupChunk)
+            defer { interval.end() }
+            let state = try BackupStateStore.current(in: txn)
+            guard state.known?.version == receipt.version, state.generation == receipt.generation else {
+                return .discardedStale
+            }
+            var marked = 0
+            for uploaded in receipt.sessions
+            where try BackupEligibility.markUploaded(uploaded.session, rowVersion: uploaded.rowVersion, generation: receipt.generation, in: &txn) {
+                marked += 1
+            }
+            Log.backup.info(
+                "backup upload chunk: \(receipt.sessions.count, privacy: .public) sessions uploaded, \(marked, privacy: .public) recorded")
+            return .progressed(processed: receipt.sessions.count)
+        }
+    }
+
+    /// The request body of a batch, encrypted off the caller's executor.
+    @concurrent private static func encrypt(_ batch: BackupUploadBatch) async throws(JobFailure) -> PutRoomKeysRequest {
+        var rooms: [JSONKey: [JSONKey: KeyBackupData]] = [:]
+        for item in batch.items {
+            let ciphertext: BackupCiphertext
+            do {
+                ciphertext = try BackupCipher.encrypt(try SessionKeyCoding.backupPlaintext(of: item.stored), for: batch.publicKey)
+            } catch {
+                Log.backup.fault("a session could not be encrypted for the backup; left for the next chunk")
+                continue
+            }
+            let data = BackedUpSessionData(ciphertext: ciphertext.ciphertextBase64, ephemeral: ciphertext.ephemeralBase64, mac: ciphertext.macBase64)
+            guard case .object(let sessionData) = data.jsonValue() else {
+                throw .classified(.localFault)
+            }
+            rooms[JSONKey(item.eligible.room.rawValue), default: [:]][JSONKey(item.eligible.session.rawValue)] = KeyBackupData(
+                firstMessageIndex: Int64(item.stored.state.firstKnownIndex.value), forwardedCount: item.forwardedCount,
+                isVerified: item.verified, sessionData: sessionData)
+        }
+        return PutRoomKeysRequest(rooms: JSONMap(rooms.mapValues { PutRoomKeysRequestRoomsValue(sessions: JSONMap($0)) }))
+    }
+}
+
+/// What one upload chunk does.
+package enum BackupUploadPlan: Sendable {
+    /// Rewrite the stored trust, which the inputs no longer support.
+    case refreshTrust(BackupTrustCode)
+    /// Upload these sessions.
+    case upload(BackupUploadBatch)
+}
+
+/// The sessions of one upload chunk with the version and generation they were read under.
+package struct BackupUploadBatch: Sendable {
+    /// The version.
+    package let version: BackupVersion
+    /// The generation.
+    package let generation: BackupGeneration
+    /// The version's public key.
+    package let publicKey: Curve25519PublicKey
+    /// The sessions.
+    package let items: [BackupUploadItem]
+}
+
+/// One session of an upload chunk. Unloggable: it holds the ratchet.
+package struct BackupUploadItem: Sendable, CustomReflectable {
+    /// Its ID, room and row version.
+    package let eligible: EligibleSession
+    /// The held copy.
+    package let stored: StoredInboundSession
+    /// Whether it is a direct copy from a device of a verified user.
+    package let verified: Bool
+
+    /// How often the key travelled between devices before this one held it: 0 for direct and own copies, 1
+    /// for anything that came another way (the chain length is not kept).
+    var forwardedCount: Int64 {
+        switch stored.provenance.kind {
+        case .direct, .ownOutbound: 0
+        case .forwarded, .historyBundle, .backup, .imported: 1
+        }
+    }
+
+    /// An empty mirror: reflection shows only the type name (backbone 7.3).
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// What one upload chunk produced.
+package enum BackupUploadOutput: Sendable {
+    /// The trust to store.
+    case trust(BackupTrustCode)
+    /// The server accepted these sessions.
+    case uploaded(BackupUploadReceipt)
+    /// The server's current version is not this one.
+    case wrongVersion(BackupVersion)
+}
+
+/// The sessions a `PUT` stored.
+package struct BackupUploadReceipt: Sendable {
+    /// The version.
+    package let version: BackupVersion
+    /// The generation.
+    package let generation: BackupGeneration
+    /// The sessions with the row versions they were read at.
+    package let sessions: [UploadedSession]
+}
+
+/// One uploaded session.
+package struct UploadedSession: Sendable, Hashable {
+    /// The session.
+    package let session: FabricCore.MegolmSessionId
+    /// The row version the uploaded copy was read at.
+    package let rowVersion: RowVersion
+}
+
+/// The `is_verified` rule of the upload (EI 1.27).
+enum BackupUploadVerdicts {
+    /// Whether `stored` is a direct copy from a device of a user this account verified (or its own trusted
+    /// identity).
+    static func isVerified(_ stored: StoredInboundSession, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .direct = stored.provenance.kind, case .direct(.device(let device, _, _)) = try SessionProvenance(stored: stored.provenance),
+            case .interned(let user) = try snapshot.identifier(of: stored.sender.user)
+        else {
+            return false
+        }
+        return try TrustGraph.deviceTrust(of: user, device: device, own: own, in: snapshot) == .verified
+    }
+}

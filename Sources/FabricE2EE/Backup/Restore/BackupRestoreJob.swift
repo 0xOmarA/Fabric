@@ -1,0 +1,240 @@
+package import FabricAPI
+package import FabricCore
+package import FabricCrypto
+internal import FabricJSON
+package import FabricStore
+package import FabricWork
+internal import os
+
+/// `e2ee.backupRestore` (EI 1.27, 1.34; backup report mode 4): the full download of the current backup version.
+///
+/// It starts by itself on every path that yields a trusted backup key (recovery key, secret storage unlock,
+/// secret sharing after verification): as soon as a key that opens the current version is held and no restore
+/// against that version exists, a chunk creates a pending `restore_progress` row for every room the store
+/// knows. Then each chunk takes the pending room with the newest activity, fetches it with
+/// `GET /room_keys/keys/{roomId}`, decrypts and validates every session independently off the writer
+/// (`imported`, `skippedWorseCopy` or `failed(BackupImportFailure)`), and merges up to 250 copies per transaction
+/// through the inbound merge (EI 1.21), so their waiting events decrypt within the transaction's budget. A
+/// room's sessions beyond one transaction wait in memory for the next chunk; a killed restore fetches that room
+/// again and resumes at the first room not done. Counts are persisted per room; a refused copy shows on the
+/// events waiting for it as `backupCopyUnusable`, and when a room is done its events still awaiting the backup
+/// are classified again.
+///
+/// It runs only in the app (`appOnly`). Copies it stores are marked as held by the version they came from, so
+/// the upload job never sends them back.
+///
+/// ```swift
+/// try jobs.register(BackupRestoreJob(device: own, sender: coordinator, decryption: ingest.decryption, creator: creator))
+/// ```
+package struct BackupRestoreJob: DeferredJob {
+    /// `e2ee.backupRestore`.
+    package static let name = JobName("e2ee.backupRestore")
+    /// The app only.
+    package static let drainPolicy = DrainPolicy.appOnly
+    /// Level 4: background maintenance.
+    package static let priority = JobPriority.normal
+    /// Copies merged per transaction.
+    package static let sessionsPerCommit = 250
+
+    /// This device.
+    private let device: OwnDevice
+    /// The request coordinator.
+    private let sender: any RequestSender
+    /// The inbound merge and late keys.
+    private let decryption: DecryptionService
+    /// Creates the version read after a wrong-version answer.
+    private let reads: BackupVersionReads
+    /// Decrypted copies of the room in progress that did not fit in one transaction.
+    private let held = RestoreHeldCopies()
+
+    /// A job restoring for `device` through `sender`, merging through `decryption`; `creator`'s registry holds
+    /// `ReadBackupVersionKind`.
+    package init(device: OwnDevice, sender: any RequestSender, decryption: DecryptionService, creator: IntentCreator) {
+        self.device = device
+        self.sender = sender
+        self.decryption = decryption
+        reads = BackupVersionReads(creator: creator)
+    }
+
+    /// The next chunk: seeding the rooms, or the pending room with the newest activity.
+    package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<BackupRestorePlan> {
+        let state = try BackupStateStore.current(in: snapshot)
+        guard let version = state.known, state.trust != .notApplicable, let key = try BackupKeys.openingKey(for: version, in: snapshot) else {
+            return .drained
+        }
+        guard try RestoreProgressStore.isSeeded(version.version, in: snapshot) else {
+            return .chunk(.seed(version.version))
+        }
+        guard let room = try RestoreProgressStore.nextPending(version.version, in: snapshot) else {
+            return .drained
+        }
+        return .chunk(.room(RestoreRoomPlan(version: version.version, generation: state.generation, room: room, key: key)))
+    }
+
+    /// Fetches and decrypts the room, or takes the copies left from its last chunk.
+    package func compute(_ plan: BackupRestorePlan) async throws(JobFailure) -> BackupRestoreOutput {
+        switch plan {
+        case .seed(let version):
+            return .seed(version)
+        case .room(let room):
+            if let left = held.take(room.version, room.room.room, limit: Self.sessionsPerCommit) {
+                return .room(RestoreRoomBatch(plan: room, sessions: left.taken, finished: left.finished))
+            }
+            let fetched: [RestoredSession]
+            switch try await fetch(room) {
+            case .sessions(let sessions): fetched = sessions
+            case .refused: return .roomRefused(room)
+            case .wrongVersion: return .wrongVersion(room.version)
+            }
+            held.store(Array(fetched.dropFirst(Self.sessionsPerCommit)), for: room.version, room.room.room)
+            return .room(RestoreRoomBatch(plan: room, sessions: Array(fetched.prefix(Self.sessionsPerCommit)), finished: fetched.count <= Self.sessionsPerCommit))
+        }
+    }
+
+    /// Applies the chunk in one transaction.
+    package func commit(_ output: BackupRestoreOutput, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
+        switch output {
+        case .seed(let version):
+            try RestoreProgressStore.seed(version, in: &txn)
+            Log.backup.info("backup restore started for version \(version.rawValue, privacy: .public)")
+            return .progressed(processed: 0)
+        case .wrongVersion(let version):
+            try BackupStateStore.setTrust(.notApplicable, in: &txn)
+            try reads.request(in: &txn)
+            Log.backup.notice("backup restore of \(version.rawValue, privacy: .public) answered M_WRONG_ROOM_KEYS_VERSION; the version is read again")
+            return .progressed(processed: 0)
+        case .roomRefused(let plan):
+            guard try isCurrent(plan, in: txn) else {
+                return .discardedStale
+            }
+            try RestoreProgressStore.record(plan.room.room, version: plan.version, imported: 0, rejected: 0, state: .failed, in: &txn)
+            try BackupReclassification.backupSettled(room: plan.room.room, decryption: decryption, in: &txn)
+            return .progressed(processed: 0)
+        case .room(let batch):
+            guard try isCurrent(batch.plan, in: txn) else {
+                held.discard(batch.plan.version, batch.plan.room.room)
+                return .discardedStale
+            }
+            let interval = Signposts.begin(.backupChunk)
+            defer { interval.end() }
+            let counts = try BackupImport(decryption: decryption).apply(
+                batch.sessions, room: batch.plan.room.room, version: batch.plan.version, generation: batch.plan.generation, in: &txn)
+            try RestoreProgressStore.record(
+                batch.plan.room.room, version: batch.plan.version, imported: counts.imported, rejected: counts.rejected,
+                state: batch.finished ? .done : .pending, in: &txn)
+            if batch.finished {
+                try BackupReclassification.backupSettled(room: batch.plan.room.room, decryption: decryption, in: &txn)
+            }
+            Log.backup.info(
+                "backup restore chunk: \(counts.imported, privacy: .public) imported, \(counts.skipped, privacy: .public) worse copies skipped, \(counts.rejected, privacy: .public) refused, \(counts.unattributable, privacy: .public) without a known sender"
+            )
+            return .progressed(processed: batch.sessions.count)
+        }
+    }
+
+    /// Whether the plan's version, generation and pending room are still current.
+    private func isCurrent(_ plan: RestoreRoomPlan, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        let state = try BackupStateStore.current(in: txn)
+        guard state.known?.version == plan.version, state.generation == plan.generation else {
+            return false
+        }
+        return try RestoreProgressStore.state(of: plan.room.room, version: plan.version, in: txn) == .pending
+    }
+
+    /// `GET /room_keys/keys/{roomId}` and the decryption of every session, sorted by session ID.
+    private func fetch(_ plan: RestoreRoomPlan) async throws(JobFailure) -> RoomFetch {
+        guard let version = try? BackupVersionID(plan.version.rawValue) else {
+            throw .classified(.localFault)
+        }
+        let sessions: [JSONKey: KeyBackupData]
+        do {
+            let received = try await sender.send(
+                GetRoomKeysByRoomId(roomId: plan.room.roomId, version: version), scope: device.scope,
+                options: SendOptions(priority: .maintenance, trace: TraceID.random()))
+            sessions = received.value.sessions.entries
+        } catch {
+            switch error {
+            case .rejected(.notFound, _): return .sessions([])
+            case .rejected(.wrongRoomKeysVersion, _): return .wrongVersion
+            case .rejected: return .refused
+            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
+                .protocolViolation, .cancelled, .localFault:
+                throw .classified(error.failureClass ?? .outcomeUnknown)
+            }
+        }
+        return .sessions(await Self.decrypt(sessions, with: plan.key))
+    }
+
+    /// Decrypts every session of one room off the caller's executor.
+    @concurrent private static func decrypt(_ sessions: [JSONKey: KeyBackupData], with key: BackupPrivateKey) async -> [RestoredSession] {
+        sessions.sorted { $0.key.rawValue < $1.key.rawValue }.compactMap { entry in
+            guard let session = try? FabricCore.MegolmSessionId(entry.key.rawValue) else {
+                return nil
+            }
+            return RestoredSession(session: session, outcome: BackupSessionDecryption.decrypt(entry.value, filedAs: session, with: key))
+        }
+    }
+}
+
+/// What one restore chunk does.
+package enum BackupRestorePlan: Sendable {
+    /// Create the pending rows for the restore against this version.
+    case seed(BackupVersion)
+    /// Restore one room.
+    case room(RestoreRoomPlan)
+}
+
+/// One room to restore. Unloggable: it holds the backup key.
+package struct RestoreRoomPlan: Sendable, CustomReflectable {
+    /// The version.
+    package let version: BackupVersion
+    /// The generation it was read under.
+    package let generation: BackupGeneration
+    /// The room.
+    package let room: PendingRestoreRoom
+    /// The key that opens the version.
+    package let key: BackupPrivateKey
+
+    /// An empty mirror: reflection shows only the type name (backbone 7.3).
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// What one restore chunk produced.
+package enum BackupRestoreOutput: Sendable {
+    /// Seed the rows of this version.
+    case seed(BackupVersion)
+    /// Merge these sessions.
+    case room(RestoreRoomBatch)
+    /// The server refused the room's fetch for good.
+    case roomRefused(RestoreRoomPlan)
+    /// The server's current version is not this one.
+    case wrongVersion(BackupVersion)
+}
+
+/// Decrypted sessions of one room for one transaction.
+package struct RestoreRoomBatch: Sendable {
+    /// The room's plan.
+    package let plan: RestoreRoomPlan
+    /// The sessions.
+    package let sessions: [RestoredSession]
+    /// Whether these are the room's last sessions.
+    package let finished: Bool
+}
+
+/// One backed-up session after decryption.
+package struct RestoredSession: Sendable {
+    /// The session it is filed under.
+    package let session: FabricCore.MegolmSessionId
+    /// Its copy, or why it has none.
+    package let outcome: BackupSessionOutcome
+}
+
+/// What fetching one room answered.
+private enum RoomFetch {
+    /// The room's decrypted sessions.
+    case sessions([RestoredSession])
+    /// The server refused for good.
+    case refused
+    /// The version is no longer current.
+    case wrongVersion
+}
