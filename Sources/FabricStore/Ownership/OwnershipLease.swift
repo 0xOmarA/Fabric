@@ -83,6 +83,20 @@ final class LockDescriptor: Sendable {
         }
     }
 
+    /// Moves the open lock into a new descriptor without unlocking it, leaving this one closed, so its later
+    /// `release()` (and the lease's deinit) do nothing; absent when this descriptor was already released (change
+    /// record of W9.1: `FencedWriter.releaseRetainingLock()`).
+    func transferred() -> LockDescriptor? {
+        let handle: FileHandle? = state.withLock { state in
+            guard case .open(let handle) = state else {
+                return nil
+            }
+            state = .closed
+            return handle
+        }
+        return handle.map(LockDescriptor.init)
+    }
+
     /// Unlocks and closes the file if nobody released it.
     deinit {
         release()

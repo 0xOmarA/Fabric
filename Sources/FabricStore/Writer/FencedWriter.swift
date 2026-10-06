@@ -159,6 +159,25 @@ package actor FencedWriter {
         Log.ownership.notice("released store ownership: generation \(self.generation.value, privacy: .public)")
     }
 
+    /// Closes the writer like `release()` but keeps `owner.lock` held and hands it to the caller (change record of
+    /// W9.1, backbone 10.5): the logout journal's wipe takes the lease of an account this process still owns from
+    /// its own ownership coordinator (`acquireForWipe`, EI 1.11, PN 1.3.2), and a second open of the lock file in
+    /// the same process would conflict with this descriptor (F1), so the held lock moves instead. Every later
+    /// `write` throws `fenced`; a writer already released or fenced holds no lock and answers `alreadyReleased`.
+    package func releaseRetainingLock() -> LockRetention {
+        guard case .active = state else {
+            return .alreadyReleased
+        }
+        state = .revoked(found: generation)
+        checkpointer.stop()
+        connection.close()
+        guard let moved = lease.lock.transferred() else {
+            return .alreadyReleased
+        }
+        Log.ownership.notice("closed the writer and kept the lock: generation \(self.generation.value, privacy: .public)")
+        return .retained(RetainedOwnerLock(store: store, generation: generation, lock: moved))
+    }
+
     /// The fence check: the stored generation must equal the lease's (backbone 3.2).
     private func checkFence() throws(StoreFailure) {
         let raw = try CoreQueries.single(StatementRunner.rows(CoreWriterQuery.generation, NoBindings(), on: connection))
@@ -201,6 +220,38 @@ package actor FencedWriter {
         } catch {
             Log.store.error("rollback failed: \(String(describing: error), privacy: .public)")
         }
+    }
+}
+
+/// What `releaseRetainingLock()` handed over.
+package enum LockRetention: Sendable {
+    /// The writer was active: its lock, still held.
+    case retained(RetainedOwnerLock)
+    /// The writer was already released or fenced: no lock is held.
+    case alreadyReleased
+}
+
+/// `owner.lock` held after its writer closed (change record of W9.1): proof that no writer of the store exists in
+/// this process, released exactly once by `release()` or when the last reference goes.
+package final class RetainedOwnerLock: Sendable {
+    /// The store the lock covers.
+    package let store: StoreLocation
+    /// The generation of the writer that held it.
+    package let generation: OwnershipGeneration
+    /// The open, locked `owner.lock`.
+    private let lock: LockDescriptor
+
+    /// A held lock.
+    init(store: StoreLocation, generation: OwnershipGeneration, lock: LockDescriptor) {
+        self.store = store
+        self.generation = generation
+        self.lock = lock
+    }
+
+    /// Unlocks and closes the lock file; later calls do nothing.
+    package func release() {
+        lock.release()
+        Log.ownership.notice("released a retained store lock: generation \(self.generation.value, privacy: .public)")
     }
 }
 

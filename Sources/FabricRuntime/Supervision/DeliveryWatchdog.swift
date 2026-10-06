@@ -82,6 +82,16 @@ package final class DeliveryWatchdog: Sendable {
         await restarts.wait(since: generation)
     }
 
+    /// The number of reports so far (bytes, commits, completions, activity).
+    package var reportGeneration: Int {
+        reported.generation
+    }
+
+    /// Returns once a report beyond `generation` arrived, or the calling task is cancelled.
+    package func waitForReport(since generation: Int) async {
+        await reported.wait(since: generation)
+    }
+
     /// The path changed.
     package func pathChanged(_ availability: PathAvailability) {
         let now = awake.elapsed()
@@ -193,15 +203,19 @@ package struct WatchedSender: RequestSender {
     private let base: any RequestSender
     /// The watchdog.
     private let watchdog: DeliveryWatchdog
+    /// Runs before every request (the agent's check of `app.lock`, backbone 3.3).
+    private let beforeRequest: @Sendable () -> Void
 
-    /// A sender over `base` reporting to `watchdog`.
-    package init(base: any RequestSender, watchdog: DeliveryWatchdog) {
+    /// A sender over `base` reporting to `watchdog`, calling `beforeRequest` before each request.
+    package init(base: any RequestSender, watchdog: DeliveryWatchdog, beforeRequest: @escaping @Sendable () -> Void = {}) {
         self.base = base
         self.watchdog = watchdog
+        self.beforeRequest = beforeRequest
     }
 
     /// Reports the start, then sends.
     package func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        beforeRequest()
         let profile = endpoint.timeout
         watchdog.record { state, now in state.model.requestStarted(profile, at: now) }
         return try await base.send(endpoint, scope: scope, options: options)
@@ -209,6 +223,7 @@ package struct WatchedSender: RequestSender {
 
     /// Reports the start, then reads.
     package func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        beforeRequest()
         let profile = endpoint.timeout
         watchdog.record { state, now in state.model.requestStarted(profile, at: now) }
         return try await base.read(endpoint, scope: scope, options: options)

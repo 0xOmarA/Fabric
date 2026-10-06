@@ -36,6 +36,11 @@ package final class AttentionSource: Sendable {
         changes.notify()
     }
 
+    /// The system-wide input idle time the facts are refreshed from.
+    package var idleSource: any InputIdleSource {
+        idle
+    }
+
     /// The facts as published.
     package var published: AttentionFacts {
         facts.withLock { $0 }

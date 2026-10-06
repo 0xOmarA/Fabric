@@ -1,7 +1,5 @@
 package import FabricCore
 package import FabricNotify
-internal import Foundation
-internal import Synchronization
 internal import os
 
 /// The process's delivery-health model (PN 1.10): every source reports into it, and it publishes one
@@ -26,7 +24,7 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
     /// Catch-up progress by account.
     private var progress: [AccountKey: CatchUpProgress] = [:]
     /// Where changes go.
-    private let broadcast = HealthBroadcast()
+    private let broadcast = RuntimeBroadcast<HealthSnapshot>()
 
     /// An empty board.
     package init() {}
@@ -162,33 +160,4 @@ private enum PermissionReading: Sendable, Equatable {
     case notRead
     /// The last read value.
     case read(PresenterAuthorization)
-}
-
-/// The board's subscribers: a mutex-guarded set of continuations, so a subscriber that stops iterating is
-/// removed synchronously by its termination handler.
-private final class HealthBroadcast: Sendable {
-    /// Continuations by subscriber.
-    private let subscribers = Mutex<[UUID: AsyncStream<HealthSnapshot>.Continuation]>([:])
-
-    /// A broadcast with no subscriber.
-    init() {}
-
-    /// A new subscription.
-    func subscribe() -> AsyncStream<HealthSnapshot> {
-        let (stream, continuation) = AsyncStream<HealthSnapshot>.makeStream(bufferingPolicy: .bufferingNewest(64))
-        let id = UUID()
-        subscribers.withLock { $0[id] = continuation }
-        continuation.onTermination = { [weak self] _ in
-            _ = self?.subscribers.withLock { $0.removeValue(forKey: id) }
-        }
-        return stream
-    }
-
-    /// Sends `snapshot` to every subscriber.
-    func publish(_ snapshot: HealthSnapshot) {
-        let continuations = subscribers.withLock { Array($0.values) }
-        for continuation in continuations {
-            continuation.yield(snapshot)
-        }
-    }
 }
