@@ -1,0 +1,190 @@
+package import FabricAPI
+package import FabricCore
+package import FabricE2EE
+package import FabricJSON
+package import FabricStore
+package import FabricWork
+
+/// `sync.redact` (DC 12.1, 12.7): redacts an event on the room's lane, in queue order with the room's sends.
+///
+/// `prepare` resolves a target that was still an outgoing item when the user redacted it (the intent waited for
+/// that item's `record`, `mustSucceedFirst`); `redact` issues `PUT /rooms/{roomId}/redact/{eventId}/{txnId}`,
+/// deduplicated by its transaction ID (backbone 4.5). The redaction's own row shows it as outgoing until sync
+/// places the redaction event (DC 12.6).
+///
+/// ```swift
+/// try kinds.register(RedactKind(device: own, sender: coordinator))
+/// ```
+package struct RedactKind: IntentKind {
+    /// `sync.redact`.
+    package static let id = IntentKindID("sync.redact")
+    /// The user sees it.
+    package static let profile = RetryProfile.userVisible
+    /// The first step.
+    package static let initialStep = RedactStep.prepare
+    /// Nothing waits for the user.
+    package static let userParking = UserParking.never
+    /// The room's lane.
+    package static let permittedLanes: Set<LaneKind> = [.room]
+    /// One payload encoding so far.
+    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+
+    /// The device the request is sent for.
+    private let device: OwnDevice
+    /// The request coordinator.
+    private let sender: any RequestSender
+
+    /// A kind sending for `device` through `sender`.
+    package init(device: OwnDevice, sender: any RequestSender) {
+        self.device = device
+        self.sender = sender
+    }
+
+    /// `prepare` is local; `redact` is the idempotent `PUT`.
+    package func placement(of step: RedactStep) -> StepPlacement {
+        switch step {
+        case .prepare: .local(.ordinary)
+        case .redact: .remote(.idempotent, .response)
+        }
+    }
+
+    /// The room's lane.
+    package func lane(for payload: RedactPayload) -> Lane {
+        .serial(.room(payload.room))
+    }
+
+    /// Resolves a pending target; a target cancelled meanwhile needs no redaction.
+    package func runLocal(_ step: RedactStep, _ payload: RedactPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<RedactStep, RedactPayload>
+    {
+        guard case .prepare = step else {
+            return .failed(.localFault)
+        }
+        switch payload.target {
+        case .event:
+            return .next(.redact, payload)
+        case .none:
+            return .failed(.localFault)
+        case .pending(let pending):
+            switch try TargetResolution.resolve(pending, in: txn) {
+            case .event(let event):
+                try OutgoingRows.resolvePendingTargets(of: pending, to: event, room: payload.room, in: &txn)
+                return .next(.redact, payload.targeting(event))
+            case .notSentYet:
+                return .failed(.localFault)
+            case .gone:
+                if case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) {
+                    try OutgoingRows.delete(record, in: &txn)
+                }
+                return .succeeded
+            }
+        }
+    }
+
+    /// `PUT /rooms/{roomId}/redact/{eventId}/{txnId}`.
+    package func runRemote(_ step: RedactStep, _ payload: RedactPayload, trace: TraceID) async throws(RemoteFailure) -> EventId {
+        guard case .redact = step, case .event(let event) = payload.target else {
+            throw .classified(.localFault)
+        }
+        let received: Received<RedactEventResponse>
+        do {
+            received = try await sender.send(
+                RedactEvent(roomId: payload.room, eventId: event, txnId: payload.transaction, request: RedactEventRequest(reason: payload.reason.text)),
+                scope: device.scope, options: SendOptions(trace: trace))
+        } catch {
+            throw RemoteFailure(error)
+        }
+        guard let redaction = received.value.eventId else {
+            throw .classified(.protocolViolation)
+        }
+        return redaction
+    }
+
+    /// The row shows the redaction as sent until sync places it.
+    package func record(_ step: RedactStep, _ response: EventId, _ payload: RedactPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<RedactStep, RedactPayload>
+    {
+        let nid = try txn.intern(payload.room)
+        let eventNid = try txn.intern(response, receivedIn: nid).nid
+        try txn.execute(EventTransactionInsert.link, Parameters(payload.transaction.rawValue, eventNid, [UInt8]?.none), effect: .bookkeeping)
+        guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
+            return .succeeded
+        }
+        if try OutgoingReconciliation.isStored(eventNid, in: txn) {
+            try OutgoingRows.delete(record, in: &txn)
+        } else {
+            try OutgoingRows.setPhase(.sent(response), of: record, in: &txn)
+        }
+        return .succeeded
+    }
+
+    /// A definitive rejection is a failure the user sees.
+    package func interpret(_ rejection: ErrorCode, at step: RedactStep) -> RejectionMeaning {
+        .failure
+    }
+
+    /// Never asked: the response proves the effect.
+    package func verify(_ step: RedactStep, _ payload: RedactPayload, trace: TraceID) async -> VerificationOutcome<EventId> {
+        .absent
+    }
+
+    /// Not an observation kind.
+    package func isObserved(_ step: RedactStep, _ payload: RedactPayload, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> ObservationState
+    {
+        .notYet
+    }
+
+    /// The same bytes and transaction ID again.
+    package func resumption(of step: RedactStep) -> Resumption<RedactStep> {
+        .resendCommittedBytes
+    }
+}
+
+/// The steps of `sync.redact`.
+package enum RedactStep: String, IntentStep {
+    /// Resolves a pending target.
+    case prepare
+    /// The `PUT`.
+    case redact
+}
+
+/// The persisted state of one `sync.redact`.
+///
+/// JSON form `{"room", "txn", "target", "reason"}`.
+package struct RedactPayload: IntentPayload {
+    /// The room.
+    package let room: RoomId
+    /// The `txnId` of the `PUT` and the row's identity.
+    package let transaction: TransactionId
+    /// The event, or the pending item it waits for.
+    package let target: SendTarget
+    /// The reason.
+    package let reason: StatedReason
+
+    /// A payload from its parts.
+    package init(room: RoomId, transaction: TransactionId, target: SendTarget, reason: StatedReason) {
+        self.room = room
+        self.transaction = transaction
+        self.target = target
+        self.reason = reason
+    }
+
+    /// Decodes the JSON form.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        room = try json.decode(RoomId.self, at: "room")
+        transaction = try json.decode(TransactionId.self, at: "txn")
+        target = try json.decode(SendTarget.self, at: "target")
+        reason = try json.decode(StatedReason.self, at: "reason")
+    }
+
+    /// Encodes the JSON form.
+    package func jsonValue() -> JSONValue {
+        ["room": room.jsonValue(), "txn": transaction.jsonValue(), "target": target.jsonValue(), "reason": reason.jsonValue()]
+    }
+
+    /// The same redaction of a resolved event.
+    func targeting(_ event: EventId) -> RedactPayload {
+        RedactPayload(room: room, transaction: transaction, target: .event(event), reason: reason)
+    }
+}

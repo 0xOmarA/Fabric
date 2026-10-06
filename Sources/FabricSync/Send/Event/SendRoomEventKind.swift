@@ -1,0 +1,182 @@
+package import FabricAPI
+package import FabricCore
+package import FabricStore
+package import FabricWork
+
+/// `sync.sendRoomEvent` (DC 12.1, 12.4, 12.5): every room event Fabric sends, in queue order on the room's lane
+/// (or a call's signalling lane), with its media uploads as steps of the same item.
+///
+/// | Step | Placement | Does |
+/// |------|-----------|------|
+/// | `prepare` | local | size check (content plus envelope under 65,536 bytes), resolves a pending target's event |
+/// | `awaitPrerequisites` | local, readiness-gated | own join observed, encryption known, members complete and custody mirror writable for an encrypted room, through `RoomFactsSource`; waits without writing until a commit can change the answer |
+/// | `fetchEncryptionState` | remote read | `GET /state/m.room.encryption/` (C86) |
+/// | `fetchMembers` | remote read | `GET /members?at=` (C17) |
+/// | `checkLimits` | local | `m.upload.size` before any byte moves (C91) |
+/// | `createMedia`, `uploadThumbnail`, `uploadFile` | remote | the staged ciphertext as-is for an encrypted room, decrypted into a 0600 temporary file for one confirmed unencrypted (C94) |
+/// | `prepareShares` | local, readiness-gated | EI's `prepareShares`; waits as EI's recheck says |
+/// | `encrypt` / `freeze` | local, `.freezesRequest` | runs only when the `PUT` can go out at once (custody mirror writable, key shares settled); commits the exact bytes and, for ciphertext, the custody watermark (C34) |
+/// | `transmit` | remote | waits for `CustodyMirror.ensure(atLeast:)`, then `PUT /send/{type}/{txnId}` with the committed bytes; its recording is DC's `record` step |
+///
+/// The two readiness-gated local steps are declared `.freezesRequest` so the engine runs the kind's readiness
+/// wait before them (backbone 4.4: a readiness wait writes nothing and parks nothing); they freeze nothing, and
+/// `editability` keeps every step before `transmit` editable in place: an item is frozen exactly when `encrypt`
+/// or `freeze` committed (DC 12.7, attack R2-INTEGRITY-09).
+///
+/// ```swift
+/// try kinds.register(SendRoomEventKind(context: context))
+/// ```
+package struct SendRoomEventKind: IntentKind {
+    /// `sync.sendRoomEvent`.
+    package static let id = IntentKindID("sync.sendRoomEvent")
+    /// The user sees it; never given up on transient failures.
+    package static let profile = RetryProfile.userVisible
+    /// The first step.
+    package static let initialStep = SendRoomEventStep.prepare
+    /// A trust-policy block parks in order (C69).
+    package static let userParking = UserParking.mayPark
+    /// Room and call lanes.
+    package static let permittedLanes: Set<LaneKind> = [.room, .call]
+    /// One payload encoding so far.
+    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+
+    /// The steps' dependencies.
+    let context: SendContext
+    /// Creates the staged-media holds of a sent message; its registry holds `StagedMediaKind`.
+    let creator: IntentCreator
+
+    /// A kind over `context`, creating holds through `creator`.
+    package init(context: SendContext, creator: IntentCreator) {
+        self.context = context
+        self.creator = creator
+    }
+
+    /// Placement of each step (see the table above).
+    package func placement(of step: SendRoomEventStep) -> StepPlacement {
+        switch step {
+        case .prepare, .checkLimits: .local(.ordinary)
+        case .awaitPrerequisites, .prepareShares, .encrypt, .freeze: .local(.freezesRequest)
+        case .fetchEncryptionState, .fetchMembers, .createMedia, .uploadThumbnail, .uploadFile, .transmit: .remote(.idempotent, .response)
+        }
+    }
+
+    /// The room's lane or the call's.
+    package func lane(for payload: SendRoomEventPayload) -> Lane {
+        payload.lane.lane(in: payload.room)
+    }
+
+    /// Runs a local step.
+    package func runLocal(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<SendRoomEventStep, SendRoomEventPayload>
+    {
+        let steps = SendSteps(context: context)
+        switch step {
+        case .prepare: return try steps.prepare(payload, in: &txn)
+        case .awaitPrerequisites: return try steps.prerequisites(payload, in: &txn)
+        case .checkLimits: return try steps.checkLimits(payload, in: &txn)
+        case .prepareShares: return try steps.prepareShares(payload, in: &txn)
+        case .encrypt: return try steps.encrypt(payload, in: &txn)
+        case .freeze: return try steps.freeze(payload, in: &txn)
+        case .fetchEncryptionState, .fetchMembers, .createMedia, .uploadThumbnail, .uploadFile, .transmit: return .failed(.localFault)
+        }
+    }
+
+    /// Performs a remote step from the committed payload.
+    package func runRemote(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure)
+        -> SendResponse
+    {
+        try await SendRequests(context: context).perform(step, payload, trace: trace)
+    }
+
+    /// Records a remote step's response.
+    package func record(
+        _ step: SendRoomEventStep, _ response: SendResponse, _ payload: SendRoomEventPayload, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> StepResult<SendRoomEventStep, SendRoomEventPayload> {
+        try SendRecording(context: context, creator: creator).record(step, response, payload, in: &txn)
+    }
+
+    /// A definitive rejection is a failure: the item stays in the queue with the server's reason (C54).
+    package func interpret(_ rejection: ErrorCode, at step: SendRoomEventStep) -> RejectionMeaning {
+        .failure
+    }
+
+    /// Never asked: every remote step is idempotent and confirmed by its response.
+    package func verify(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload, trace: TraceID) async
+        -> VerificationOutcome<SendResponse>
+    {
+        .absent
+    }
+
+    /// Not an observation kind.
+    package func isObserved(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> ObservationState
+    {
+        .notYet
+    }
+
+    /// The same bytes and transaction ID again (backbone 4.5): reads are read again, an upload goes to the same
+    /// media ID, and the `PUT` is deduplicated by its transaction ID.
+    package func resumption(of step: SendRoomEventStep) -> Resumption<SendRoomEventStep> {
+        .resendCommittedBytes
+    }
+
+    /// Waits until the step can make progress (backbone 4.4 readiness waits).
+    package func awaitReadiness(for step: SendRoomEventStep, _ payload: SendRoomEventPayload) async {
+        await SendReadiness(context: context).await(step, payload)
+    }
+
+    /// Frozen exactly from `transmit` on: every earlier step, remote reads and uploads included, carries no
+    /// bytes of the event, so an edit rewrites the content and a cancel deletes the item (DC 12.7).
+    package func editability(at step: SendRoomEventStep) -> Editability {
+        switch step {
+        case .transmit: .bytesFrozen
+        case .prepare, .awaitPrerequisites, .fetchEncryptionState, .fetchMembers, .checkLimits, .createMedia, .uploadThumbnail, .uploadFile,
+            .prepareShares, .encrypt, .freeze:
+            .inPlace
+        }
+    }
+}
+
+/// The steps of `sync.sendRoomEvent` (DC 12.4, 12.5).
+package enum SendRoomEventStep: String, IntentStep, CaseIterable {
+    /// Size check and target resolution.
+    case prepare
+    /// Own join, encryption state, members and the custody mirror.
+    case awaitPrerequisites
+    /// `GET /rooms/{roomId}/state/m.room.encryption/`.
+    case fetchEncryptionState
+    /// `GET /rooms/{roomId}/members?at=`.
+    case fetchMembers
+    /// The server's upload limit.
+    case checkLimits
+    /// `POST /_matrix/media/v1/create` for the next file without a media ID.
+    case createMedia
+    /// `PUT /upload/{server}/{mediaId}` of the thumbnail.
+    case uploadThumbnail
+    /// `PUT /upload/{server}/{mediaId}` of the file.
+    case uploadFile
+    /// EI's `prepareShares`.
+    case prepareShares
+    /// Megolm encryption of the committed plaintext (freezes).
+    case encrypt
+    /// The plaintext request bytes of a room confirmed unencrypted (freezes).
+    case freeze
+    /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}`.
+    case transmit
+}
+
+/// What a remote step of a send returned.
+package enum SendResponse: Sendable {
+    /// The state endpoint's answer for `m.room.encryption`.
+    case encryptionState(EncryptionStateAnswer)
+    /// The room's member events.
+    case members([ReceivedEvent])
+    /// A media ID reserved for the next file.
+    case created(MxcUri)
+    /// The file or thumbnail now lives at this URI.
+    case uploaded(MxcUri)
+    /// The thumbnail upload was refused; the message goes out without it (C91).
+    case thumbnailSkipped
+    /// The server's event ID for the `PUT`.
+    case sent(EventId)
+}

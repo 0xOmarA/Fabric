@@ -1,0 +1,229 @@
+package import FabricCore
+package import FabricJSON
+internal import FabricStore
+
+/// The send state of an outgoing item, persisted in `outgoing.phase` with its detail (DC 12.3, sending mode 6).
+///
+/// The phase is what the timeline and the "not sent" list render; the queue mechanics (lane order, retry,
+/// parking) live on the intent row. `phase` stores the case's code, `failure` the case's detail as compact
+/// JSON (the prerequisite, the upload total, the block or the failure) and `progress` the uploaded bytes.
+///
+/// ```swift
+/// switch item.phase {
+/// case .waiting(.custodyMirrorWritable): ...   // "waiting for the keychain"
+/// case .sent(let event): ...                   // awaiting placement
+/// default: ...
+/// }
+/// ```
+package enum OutgoingPhase: Sendable, Equatable {
+    /// Recorded; waiting for its turn in the room's queue.
+    case queued
+    /// Waiting for prerequisites (DC 12.4) with the one currently unmet.
+    case waiting(Prerequisite)
+    /// Uploading media; bytes done of total (coarse: written when a file starts and ends; live progress comes
+    /// from the transfer board).
+    case uploading(done: Int64, total: Int64)
+    /// Encrypted or frozen; request in flight or about to be.
+    case sending
+    /// The server returned this event ID; awaiting placement (DC 12.6).
+    case sent(EventId)
+    /// Needs the user: policy or size (C69, C91).
+    case blocked(SendBlock)
+    /// Definitive failure with the reason; retry offered when meaningful.
+    case failed(SendFailure)
+}
+
+/// What a waiting send needs (DC 12.3).
+package enum Prerequisite: Sendable, Hashable, JSONCodable {
+    /// The user's own join must be observed in the store.
+    case ownJoinObserved
+    /// The room's encryption state must be known (state fetch in progress).
+    case encryptionKnown
+    /// Membership must be complete for recipient computation (member fetch in progress).
+    case completeMembership
+    /// A target outgoing item must be sent first.
+    case targetSent(TransactionId)
+    /// Key shares to recipients must finish (EI).
+    case keyShares
+    /// EI's custody mirror must be writable (EI 1.7): an encrypted send waits here, unfrozen and editable,
+    /// while the login keychain is locked.
+    case custodyMirrorWritable
+
+    /// Decodes `{"need": "<case>"}`, with `"target"` for `targetSent`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        switch try json.decode(String.self, at: "need") {
+        case "ownJoinObserved": self = .ownJoinObserved
+        case "encryptionKnown": self = .encryptionKnown
+        case "completeMembership": self = .completeMembership
+        case "targetSent": self = .targetSent(try json.decode(TransactionId.self, at: "target"))
+        case "keyShares": self = .keyShares
+        case "custodyMirrorWritable": self = .custodyMirrorWritable
+        default: throw SendText.violation("sync.send.prerequisite")
+        }
+    }
+
+    /// Encodes `{"need": "<case>"}`.
+    package func jsonValue() -> JSONValue {
+        switch self {
+        case .ownJoinObserved: ["need": "ownJoinObserved"]
+        case .encryptionKnown: ["need": "encryptionKnown"]
+        case .completeMembership: ["need": "completeMembership"]
+        case .targetSent(let target): ["need": "targetSent", "target": target.jsonValue()]
+        case .keyShares: ["need": "keyShares"]
+        case .custodyMirrorWritable: ["need": "custodyMirrorWritable"]
+        }
+    }
+}
+
+/// Why a send needs the user before it can go out (DC 12.3 `blocked`).
+package enum SendBlock: Sendable, Hashable, JSONCodable {
+    /// The encoded content plus envelope reaches 65,536 bytes (DC 12.4 `prepare`).
+    case contentTooLarge(bytes: Int64)
+    /// A file is larger than the server's `m.upload.size` (C91); nothing was transferred.
+    case fileTooLarge(limit: Int64)
+    /// The trust policy blocks the send until the user acts (C69).
+    case trustPolicy
+
+    /// Decodes `{"block": "<case>", ...}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        switch try json.decode(String.self, at: "block") {
+        case "contentTooLarge": self = .contentTooLarge(bytes: try json.decode(Int64.self, at: "bytes"))
+        case "fileTooLarge": self = .fileTooLarge(limit: try json.decode(Int64.self, at: "limit"))
+        case "trustPolicy": self = .trustPolicy
+        default: throw SendText.violation("sync.send.block")
+        }
+    }
+
+    /// Encodes `{"block": "<case>", ...}`.
+    package func jsonValue() -> JSONValue {
+        switch self {
+        case .contentTooLarge(let bytes): ["block": "contentTooLarge", "bytes": .number(JSONNumber(bytes))]
+        case .fileTooLarge(let limit): ["block": "fileTooLarge", "limit": .number(JSONNumber(limit))]
+        case .trustPolicy: ["block": "trustPolicy"]
+        }
+    }
+}
+
+/// Why a send failed for good (DC 12.3 `failed`).
+package enum SendFailure: Sendable, Hashable, JSONCodable {
+    /// The server rejected the request with this code.
+    case rejected(ErrorCode)
+    /// The room is encrypted with an algorithm Fabric does not implement: never sent in clear (C62).
+    case encryptionUnsupported(algorithm: String)
+    /// The user is not (or no longer) a member who may send in the room.
+    case notJoined
+    /// A staged file of the item is missing or does not match its recorded hash.
+    case attachmentUnreadable
+    /// The outgoing item this one relates to was cancelled before it was sent.
+    case targetGone
+    /// A Fabric bug stopped it.
+    case localFault
+
+    /// Decodes `{"failure": "<case>", ...}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        switch try json.decode(String.self, at: "failure") {
+        case "rejected": self = .rejected(try json.decode(ErrorCode.self, at: "code"))
+        case "encryptionUnsupported": self = .encryptionUnsupported(algorithm: try json.decode(String.self, at: "algorithm"))
+        case "notJoined": self = .notJoined
+        case "attachmentUnreadable": self = .attachmentUnreadable
+        case "targetGone": self = .targetGone
+        case "localFault": self = .localFault
+        default: throw SendText.violation("sync.send.failure")
+        }
+    }
+
+    /// Encodes `{"failure": "<case>", ...}`.
+    package func jsonValue() -> JSONValue {
+        switch self {
+        case .rejected(let code): ["failure": "rejected", "code": code.jsonValue()]
+        case .encryptionUnsupported(let algorithm): ["failure": "encryptionUnsupported", "algorithm": .string(algorithm)]
+        case .notJoined: ["failure": "notJoined"]
+        case .attachmentUnreadable: ["failure": "attachmentUnreadable"]
+        case .targetGone: ["failure": "targetGone"]
+        case .localFault: ["failure": "localFault"]
+        }
+    }
+}
+
+/// The columns one phase occupies: `phase`, `progress`, `failure` (the detail) and `event_nid`'s event.
+struct PhaseColumns: Sendable, Equatable {
+    /// The code.
+    let code: OutgoingPhaseCode
+    /// Uploaded bytes, present iff uploading.
+    let progress: Int64?
+    /// The detail as compact JSON text: the prerequisite, the upload total, the block or the failure.
+    let detail: String?
+    /// The event, present iff sent.
+    let event: EventId?
+
+    /// The columns of `phase`.
+    init(_ phase: OutgoingPhase) {
+        switch phase {
+        case .queued:
+            self.init(code: .queued, progress: nil, detail: nil, event: nil)
+        case .waiting(let prerequisite):
+            self.init(code: .waiting, progress: nil, detail: SendText.compact(prerequisite.jsonValue()), event: nil)
+        case .uploading(let done, let total):
+            self.init(code: .uploading, progress: done, detail: SendText.compact(["total": .number(JSONNumber(total))]), event: nil)
+        case .sending:
+            self.init(code: .sending, progress: nil, detail: nil, event: nil)
+        case .sent(let event):
+            self.init(code: .sent, progress: nil, detail: nil, event: event)
+        case .blocked(let block):
+            self.init(code: .blocked, progress: nil, detail: SendText.compact(block.jsonValue()), event: nil)
+        case .failed(let failure):
+            self.init(code: .failed, progress: nil, detail: SendText.compact(failure.jsonValue()), event: nil)
+        }
+    }
+
+    /// Columns from their parts.
+    init(code: OutgoingPhaseCode, progress: Int64?, detail: String?, event: EventId?) {
+        self.code = code
+        self.progress = progress
+        self.detail = detail
+        self.event = event
+    }
+
+    /// The phase these columns hold; a detail that does not decode is a corrupt row.
+    func phase() throws(StoreFailure) -> OutgoingPhase {
+        do throws(JSONDecodingError) {
+            switch code {
+            case .queued: return .queued
+            case .waiting: return .waiting(try Prerequisite(json: try Self.detailView(detail)))
+            case .uploading:
+                return .uploading(done: progress ?? 0, total: try Self.detailView(detail).decode(Int64.self, at: "total"))
+            case .sending: return .sending
+            case .sent:
+                guard let event else {
+                    throw SendText.violation("sync.send.sentWithoutEvent")
+                }
+                return .sent(event)
+            case .blocked: return .blocked(try SendBlock(json: try Self.detailView(detail)))
+            case .failed: return .failed(try SendFailure(json: try Self.detailView(detail)))
+            }
+        } catch {
+            throw .corruptRow(RowLocation(module: .sync, column: "outgoing.failure", defect: .undecodableJSON))
+        }
+    }
+
+    /// The root of a stored detail.
+    private static func detailView(_ text: String?) throws(JSONDecodingError) -> JSONView {
+        guard let text, let document = try? JSONDocument.parse(Array(text.utf8)) else {
+            throw SendText.violation("sync.send.detail")
+        }
+        return document.root
+    }
+}
+
+/// Small JSON helpers shared by the send pipeline's payloads and rows.
+enum SendText {
+    /// A constraint violation with a stable rule name.
+    static func violation(_ rule: String) -> JSONDecodingError {
+        JSONDecodingError(.constraint(JSONConstraintViolation(rule: rule)))
+    }
+
+    /// The compact text of `value`.
+    static func compact(_ value: JSONValue) -> String {
+        String(decoding: value.encoded(), as: UTF8.self)
+    }
+}

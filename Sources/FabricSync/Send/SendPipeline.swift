@@ -1,0 +1,50 @@
+package import FabricWork
+
+/// Registers the send pipeline with an account's runtime (DC 12, backbone 10.3): the kinds `sync.stagedMedia`,
+/// `sync.sendRoomEvent`, `sync.redact`, `sync.setState`, `sync.membership`, `sync.createRoom` and `sync.openDM`, and
+/// the handlers of their commands and of the queue commands (edit, cancel, retry).
+///
+/// The registry passed to `register(into:)` must already hold EI's kinds the encryption service creates
+/// (`SendToDeviceKind`, `ClaimKeysKind`, `QueryKeysKind`, `CompleteSharesKind`) and the shared-document edit kinds
+/// `sync.openDM` queues its `m.direct` edit through; the handler registration takes the finished registry.
+///
+/// ```swift
+/// let pipeline = SendPipeline(context: context)
+/// try pipeline.register(into: &kinds)
+/// try pipeline.register(into: &handlers, kinds: kinds)
+/// ```
+package struct SendPipeline: Sendable {
+    /// The kinds' dependencies.
+    private let context: SendContext
+
+    /// A pipeline over `context`.
+    package init(context: SendContext) {
+        self.context = context
+    }
+
+    /// Registers the kinds; `sync.stagedMedia` first, so the send's recording can create its holds.
+    package func register(into kinds: inout IntentKindRegistry) throws(IntentRegistrationError) {
+        try kinds.register(StagedMediaKind(staging: context.staging))
+        try kinds.register(SendRoomEventKind(context: context, creator: IntentCreator(kinds: kinds)))
+        try kinds.register(RedactKind(device: context.device, sender: context.sender))
+        try kinds.register(SetStateKind(device: context.device, sender: context.sender))
+        try kinds.register(MembershipKind(device: context.device, sender: context.sender))
+        try kinds.register(CreateRoomKind(device: context.device, sender: context.sender, documents: SharedDocumentImport(kinds: kinds)))
+        try kinds.register(OpenDMKind(device: context.device, sender: context.sender, documents: SharedDocumentImport(kinds: kinds)))
+    }
+
+    /// Registers the command handlers over the finished `kinds`.
+    package func register(into handlers: inout CommandHandlerRegistry, kinds: IntentKindRegistry) throws(CommandRegistrationError) {
+        let creator = IntentCreator(kinds: kinds)
+        let queue = QueueEditing(creator: creator, control: IntentControl(kinds: kinds))
+        try handlers.register(SendRoomEventHandler(creator: creator))
+        try handlers.register(EditOutgoingHandler(queue: queue))
+        try handlers.register(CancelOutgoingHandler(queue: queue))
+        try handlers.register(RetryOutgoingHandler(queue: queue))
+        try handlers.register(RedactHandler(queue: queue))
+        try handlers.register(SetStateHandler(creator: creator))
+        try handlers.register(MembershipHandler(creator: creator))
+        try handlers.register(CreateRoomHandler(creator: creator))
+        try handlers.register(OpenDMHandler(creator: creator))
+    }
+}
