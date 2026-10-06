@@ -1161,8 +1161,15 @@ package enum SessionPresentation: Sendable, Equatable {
     /// "Sign in again" creates a new device whose store salvages the old inbound sessions (EI 1.11); removal
     /// only through the explicit flow (DestructiveConsent).
     case deviceRevoked
+    /// EI retired the store for another reason (`retired(let reason)` other than `.deviceRevoked`); kept for
+    /// history like `deviceRevoked`, removed only through the explicit flow.
+    case retired(RetirementReason)
     /// The logout journal is running (EI); local steps complete without the network.
     case signingOut(LogoutProgress)
+    /// Login is still creating the store (EI 1.8).
+    case signingIn(CreationStep)
+    /// A newer build wrote a stage this build cannot read; this build leaves the account alone (backbone 3.8).
+    case unsupportedStage
 }
 ```
 
@@ -2330,7 +2337,11 @@ in one of the two forms above. LaunchServices never passes the agent-role
 argument, so a cold launch from a click always starts the UI role. A destination that arrives
 before the UI is ready is queued and applied after the first frame
 (DESKTOP-10). Links Fabric does not handle open through `NSWorkspace` (http,
-https, mailto only), with failures shown.
+https, mailto only), with failures shown. Link parsing returns a
+`LinkResolution`: `destination(Destination)`, `aliasedEvent(AccountKey,
+RoomAlias, EventId, via:)` (a permalink to an event in a room named by alias:
+the alias is resolved by a server query before the event opens, because
+`Destination.event` holds a `RoomId`), `external(LinkURL)` or `unsupported`.
 
 #### 1.8.3 View models and per-frame application
 
