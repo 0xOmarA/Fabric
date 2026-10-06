@@ -1,0 +1,245 @@
+package import FabricStore
+
+/// The repository of `identity_operation` (EI 1.5, 1.28): one row per identity operation, keyed by its intent
+/// ID, holding the operation's kind, the journal step it stands at and its sealed material.
+///
+/// The row is written in the transaction that creates the intent, so the material exists before any request;
+/// every step change is mirrored into `step` in the step's own transaction, so a reader (the settings sheet,
+/// the configuration verdict's `publicKeysNotPublished`) sees where the operation stands. When the operation
+/// ends, its material is replaced by an empty sealed value and `step` records the end, which the sheet shows
+/// until the user dismisses it. Every write marks `trust` at the account, the input of the verdict.
+///
+/// ```swift
+/// try IdentityJournal.insert(id, kind: .resetIdentity, material: .reset(seeds, key), in: &txn)
+/// let material = try IdentityJournal.material(of: id, in: txn)
+/// try IdentityJournal.end(id, .succeeded, in: &txn)
+/// ```
+enum IdentityJournal {
+    /// Writes a new operation's row at its first step.
+    static func insert(_ operation: IntentID, kind: IdentityOperationKind, material: OperationMaterial, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        let sealed = try CryptoStateCodec.seal(material, at: location(of: operation), in: txn)
+        try txn.execute(
+            JournalInsert.insert, Parameters(operation.bytes, kind.code, JournalStepCode.running(.first).rawValue, sealed),
+            effect: Self.effect)
+    }
+
+    /// The operation's material; a row that is gone is a Fabric bug for the caller to fail on.
+    static func material<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
+        throws(StoreFailure) -> OperationMaterial
+    {
+        guard let bytes = try source.query(JournalMaterialRead.one, operation.bytes).first else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "identity operation without a journal row"))
+        }
+        return try CryptoStateCodec.open(SealedBlob(bytes: bytes), as: OperationMaterial.self, at: location(of: operation), in: source)
+    }
+
+    /// Mirrors the operation's journal step.
+    static func record(_ step: JournalStepCode, of operation: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(JournalStepUpdate.step, Parameters(step.rawValue, operation.bytes), effect: Self.effect)
+    }
+
+    /// Ends the operation: drops the material (EI 1.28 step 13) and records how it ended.
+    static func end(_ operation: IntentID, _ end: IdentityOperationEnd, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let sealed = try CryptoStateCodec.seal(OperationMaterial.empty, at: location(of: operation), in: txn)
+        try txn.execute(
+            JournalEndUpdate.ended, Parameters(JournalStepCode.ended(end).rawValue, sealed, operation.bytes), effect: Self.effect)
+    }
+
+    /// Deletes the operation's row (the user dismissed its end, or it was cancelled before it changed anything).
+    static func delete(_ operation: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(JournalDeleteOne.one, operation.bytes, effect: Self.effect)
+    }
+
+    /// Where the operation stands, when it has a row.
+    static func status<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
+        throws(StoreFailure) -> JournalStatus
+    {
+        guard let row = try source.query(JournalHeaderRead.one, operation.bytes).first else {
+            return .noRow
+        }
+        return .row(row.kind, try JournalStepCode(stored: row.step))
+    }
+
+    /// The first running operation whose generated cross-signing keys are not confirmed published yet
+    /// (EI 1.26 `publicKeysNotPublished`).
+    static func unpublishedIdentity<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+        -> UnpublishedIdentity
+    {
+        for row in try source.query(JournalAllRead.all, NoBindings()) where row.kind.publishesIdentity {
+            guard case .running(let step) = try JournalStepCode(stored: row.step), step <= JournalStepNumber.confirmation,
+                let id = try? IntentID(bytes: row.operation)
+            else {
+                continue
+            }
+            return .pending(id)
+        }
+        return .nothingPending
+    }
+
+    /// Removes the rows of running operations whose intent no longer exists (cancelled before their first
+    /// request), so no material outlives its operation.
+    static func sweepOrphans(in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(JournalDeleteOrphans.orphans, NoBindings(), effect: Self.effect)
+    }
+
+    /// The sealed location of an operation's material.
+    static func location(of operation: IntentID) -> SealedLocation {
+        SealedLocation(table: "identity_operation", column: "material", rowKey: operation.bytes)
+    }
+
+    /// Journal writes change the configuration verdict's input.
+    private static var effect: StatementEffect { .changes([.trust: [.account]]) }
+}
+
+/// Where an operation stands as its journal row says.
+enum JournalStatus: Sendable, Equatable {
+    /// No row: never started, or dismissed.
+    case noRow
+    /// The row's kind and step.
+    case row(IdentityOperationCode, JournalStepCode)
+}
+
+/// Whether an operation holds generated cross-signing keys that are not confirmed published.
+package enum UnpublishedIdentity: Sendable, Equatable {
+    /// None.
+    case nothingPending
+    /// This operation does; resuming it finishes the publication.
+    case pending(IntentID)
+}
+
+/// One `identity_operation` row's public columns.
+private struct JournalHeaderRow: SQLRowDecodable, Sendable {
+    /// `operation_id`.
+    let operation: [UInt8]
+    /// `kind`.
+    let kind: IdentityOperationCode
+    /// `step`.
+    let step: Int64
+
+    /// Decodes `operation_id, kind, step`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        operation = try row.blob(0)
+        kind = try row.code(IdentityOperationCode.self, 1)
+        step = try row.int64(2)
+    }
+}
+
+/// Reads one row's sealed material.
+private enum JournalMaterialRead: StoreQuery {
+    /// By operation ID.
+    case one
+
+    /// The operation ID.
+    typealias Bindings = [UInt8]
+    /// The sealed material.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT material FROM identity_operation WHERE operation_id = ?1" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Reads one row's public columns.
+private enum JournalHeaderRead: StoreQuery {
+    /// By operation ID.
+    case one
+
+    /// The operation ID.
+    typealias Bindings = [UInt8]
+    /// The header.
+    typealias Row = JournalHeaderRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT operation_id, kind, step FROM identity_operation WHERE operation_id = ?1" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Reads every row's public columns.
+private enum JournalAllRead: StoreQuery {
+    /// Every row.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The header.
+    typealias Row = JournalHeaderRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT operation_id, kind, step FROM identity_operation ORDER BY operation_id" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Inserts a row.
+private enum JournalInsert: StoreStatement {
+    /// The insert.
+    case insert
+
+    /// ID, kind, step, sealed material.
+    typealias Bindings = Parameters<[UInt8], IdentityOperationCode, Int64, SealedBlob>
+
+    /// The SQL.
+    var sql: StaticString { "INSERT INTO identity_operation (operation_id, kind, step, material) VALUES (?1, ?2, ?3, ?4)" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Updates a row's step.
+private enum JournalStepUpdate: StoreStatement {
+    /// The step.
+    case step
+
+    /// Step and ID.
+    typealias Bindings = Parameters<Int64, [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE identity_operation SET step = ?1 WHERE operation_id = ?2" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Records a row's end.
+private enum JournalEndUpdate: StoreStatement {
+    /// Step and emptied material.
+    case ended
+
+    /// Step, material and ID.
+    typealias Bindings = Parameters<Int64, SealedBlob, [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE identity_operation SET step = ?1, material = ?2 WHERE operation_id = ?3" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Deletes one row.
+private enum JournalDeleteOne: StoreStatement {
+    /// By operation ID.
+    case one
+
+    /// The operation ID.
+    typealias Bindings = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM identity_operation WHERE operation_id = ?1" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Deletes running rows whose intent is gone.
+private enum JournalDeleteOrphans: StoreStatement {
+    /// Every orphan.
+    case orphans
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM identity_operation WHERE step < 1000 AND operation_id NOT IN (SELECT intent_id FROM intent)" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}

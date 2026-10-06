@@ -1,0 +1,281 @@
+internal import FabricAPI
+internal import FabricCore
+internal import FabricCrypto
+internal import FabricJSON
+internal import FabricProtocol
+internal import FabricStore
+internal import FabricWork
+internal import os
+
+/// The reads and decisions of the check phases (EI 1.28 steps 1, 3, 5, 8, 10, 12; EI 1.27's version reads):
+/// every precondition of an identity operation is decided here, in the recording transaction of the check's
+/// last read, from latest server copies only.
+struct OperationChecks {
+    /// The kind's context.
+    let context: IdentityOperationContext
+
+    /// The reads of `kind`, in order; the own-keys read, when there is one, is always last, so its full answer
+    /// is at hand when the check decides.
+    static func reads(of kind: CheckKind) -> [CheckRead] {
+        switch kind {
+        case .seenDefault: [.document(.defaultKey)]
+        case .publication, .masterStillOurs: [.ownKeys]
+        case .switchConfirmed: [.document(.defaultKey)] + SecretName.held.map { .document(.secret($0)) } + [.ownKeys]
+        case .carryDecision, .backupBefore, .backupAfterCreate: [.version]
+        case .unlockSecrets: SecretName.held.map { .document(.secret($0)) } + [.ownKeys]
+        case .winnerKey: [.document(.secret(.megolmBackupV1))]
+        case .backupKeyStaleSet: [.document(.defaultKey), .document(.secret(.megolmBackupV1))]
+        }
+    }
+
+    /// Whether the check has nothing to read for `payload` and is skipped.
+    static func isSkipped(_ kind: CheckKind, for payload: IdentityOperationPayload) -> Bool {
+        switch kind {
+        case .winnerKey:
+            if case .some(.ours) = payload.facts.backup.winner {
+                return true
+            }
+            return false
+        case .backupKeyStaleSet:
+            return payload.facts.target == nil
+        case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .backupBefore, .backupAfterCreate:
+            return false
+        }
+    }
+
+    /// The decision after the last read; `keys` is the own-keys answer when the check reads one.
+    func decide(
+        _ kind: CheckKind, results: [CheckResult], keys: DeviceKeysQueryResult?, _ payload: IdentityOperationPayload,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload> {
+        let flow = OperationFlow(context: context)
+        switch kind {
+        case .seenDefault:
+            return try seenDefault(document(results, 0), payload, in: &txn)
+        case .publication:
+            return try publication(keys, payload, in: &txn)
+        case .masterStillOurs(let failure):
+            guard publishedMaster(in: keys) == payload.facts.identity?.master else {
+                Log.identity.notice("identity operation found another identity published after ours")
+                switch failure {
+                case .endWithoutCompensation: return try flow.end(payload, .concurrentReset, in: &txn)
+                case .compensate: return try flow.compensate(payload, then: .concurrentReset, in: &txn)
+                }
+            }
+            return try flow.advance(payload, in: &txn)
+        case .switchConfirmed(let retryFrom):
+            return try switchConfirmed(results, keys: keys, retryFrom: retryFrom, payload, in: &txn)
+        case .carryDecision:
+            return try carryDecision(version(results, 0), payload, in: &txn)
+        case .unlockSecrets:
+            return try OperationUnlock(context: context).decide(results, keys: keys, payload, in: &txn)
+        case .backupBefore:
+            let before = version(results, 0)
+            let next = payload.updatingFacts { facts in
+                facts.backup.before = before
+                if case .enableBackup = payload.kind, case .version(let existing) = before {
+                    facts.backup.winner = .existing(existing)
+                }
+            }
+            return try flow.advance(next, in: &txn)
+        case .backupAfterCreate:
+            return try backupAfterCreate(version(results, 0), payload, in: &txn)
+        case .winnerKey:
+            return try OperationUnlock(context: context).winnerKey(document(results, 0), payload, in: &txn)
+        case .backupKeyStaleSet:
+            guard let target = payload.facts.target, DefaultKeyRead(content: content(document(results, 0))) == .key(target) else {
+                return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)
+            }
+            let stale = SecretEntries(content: content(document(results, 1))).keyIds.filter { $0 != target }
+            return try flow.advance(payload.updatingFacts { $0.staleSets[.megolmBackupV1] = stale }, in: &txn)
+        }
+    }
+
+    /// EI 1.28 step 1's O, and the preconditions some operations put on it.
+    private func seenDefault(_ copy: DocumentCopy, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        let flow = OperationFlow(context: context)
+        let seen: DefaultKeyName =
+            switch DefaultKeyRead(content: content(copy)) {
+            case .key(let id): .key(id)
+            case .none, .undecodable: .none
+            }
+        switch (payload.kind, seen) {
+        case (.setupRecovery, .key):
+            return try flow.end(payload, .recoveryCreatedElsewhere, in: &txn)
+        case (.changeRecoveryKey(.currentDefault), _), (.enableBackup, _), (.resetBackup, _):
+            if let target = payload.facts.target, seen != .key(target) {
+                return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)
+            }
+        case (.setupRecovery, .none), (.changeRecoveryKey(.newKey), _), (.resetIdentity, _), (.bootstrapCrossSigning, _), (.adoptIdentity, _),
+            (.removeOtherCopies, _):
+            break
+        }
+        return try flow.advance(payload.updatingFacts { $0.seenDefault = seen }, in: &txn)
+    }
+
+    /// EI 1.28 step 3: the published master is the generated one; the new keys become this device's (stored with
+    /// their public halves, the own identity pinned as verified), so the verdict and trust follow at once.
+    private func publication(_ keys: DeviceKeysQueryResult?, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        let flow = OperationFlow(context: context)
+        guard let identity = payload.facts.identity, let keys else {
+            return .failed(.localFault)
+        }
+        guard publishedMaster(in: keys) == identity.master else {
+            Log.identity.notice("published master after our upload is not the generated one")
+            return try flow.end(payload, .resetSuperseded, in: &txn)
+        }
+        let own = context.device.user
+        let seeds: CrossSigningSeeds
+        switch try IdentityJournal.material(of: payload.operation, in: txn) {
+        case .crossSigning(let generated), .reset(let generated, _): seeds = generated
+        case .empty, .secretStorageKey, .backup: return .failed(.localFault)
+        }
+        try CrossSigningKeys.store(
+            ListedCrossSigningKeys(
+                master: keys.masterKeys[own]?.validValue, selfSigning: keys.selfSigningKeys[own]?.validValue,
+                userSigning: keys.userSigningKeys[own]?.validValue),
+            of: own, nid: try txn.intern(own), in: &txn)
+        for role in CrossSigningRole.allCases {
+            guard let publicKey = try? IdentitySigning.key(seeds.seed(role)).publicKey.bytes else {
+                return .failed(.localFault)
+            }
+            try PrivateKeyStore.store(seeds.seed(role), as: role.privateKeyUsage, publicKey: publicKey, source: .generatedHere, in: &txn)
+        }
+        if let master = try? Ed25519PublicKey(base64: identity.master) {
+            try IdentityPins.markVerified(own, master: master, in: &txn)
+        }
+        Log.identity.info("generated cross-signing identity confirmed published")
+        return try flow.advance(payload, in: &txn)
+    }
+
+    /// EI 1.28 step 10: the master is still ours and the default is N; the stale sets are frozen from the copies
+    /// read now. A stale default over ours goes back to step 8, at most five rounds.
+    private func switchConfirmed(
+        _ results: [CheckResult], keys: DeviceKeysQueryResult?, retryFrom: Int64, _ payload: IdentityOperationPayload,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload> {
+        let flow = OperationFlow(context: context)
+        guard let target = payload.facts.target else {
+            return .failed(.localFault)
+        }
+        guard publishedMaster(in: keys) == payload.facts.identity?.master else {
+            return try flow.compensate(payload, then: .concurrentReset, in: &txn)
+        }
+        guard DefaultKeyRead(content: content(document(results, 0))) == .key(target) else {
+            let rounds = payload.facts.switchRounds + 1
+            guard rounds <= Self.switchRoundLimit, let index = OperationFlow.checkIndex(numbered: retryFrom, in: payload.kind) else {
+                return try flow.end(payload, .concurrentEditing, in: &txn)
+            }
+            Log.identity.notice("a stale default key was written over ours; checking again")
+            return try flow.jump(to: index, payload.updatingFacts { $0.switchRounds = rounds }, in: &txn)
+        }
+        var stale: [SecretName: [SecretStorageKeyId]] = [:]
+        for (offset, secret) in SecretName.held.enumerated() {
+            let others = SecretEntries(content: content(document(results, offset + 1))).keyIds.filter { $0 != target }
+            if !others.isEmpty {
+                stale[secret] = others
+            }
+        }
+        return try flow.advance(payload.updatingFacts { $0.staleSets = stale }, in: &txn)
+    }
+
+    /// EI 1.28 step 12: (a) carry, (b) nothing, (c) leave `m.megolm_backup.v1` as it is.
+    private func carryDecision(_ read: VersionRead, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        let decision: CarryDecision
+        switch read {
+        case .none:
+            decision = .noVersion
+        case .version(let version):
+            if case .found(let held) = try PrivateKeyStore.key(.backupDecryption, in: txn), let key = version.publicKey,
+                let published = try? Curve25519PublicKey(base64: key), published.bytes == held.publicKey
+            {
+                decision = .carry(version.version)
+            } else {
+                Log.backup.notice("reset leaves the backup key where it is: no held key opens the current version")
+                decision = .keyNotHeld
+            }
+        }
+        let next = payload.updatingFacts { facts in
+            facts.backup.carry = decision
+            if case .carry(let version) = decision {
+                facts.backup.signTarget = version
+            }
+        }
+        return try OperationFlow(context: context).advance(next, in: &txn)
+    }
+
+    /// EI 1.27: after the create, the current version is ours or a concurrent device's.
+    private func backupAfterCreate(_ read: VersionRead, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        guard let created = payload.facts.backup.created else {
+            return .failed(.localFault)
+        }
+        switch read {
+        case .version(let current) where current.version == created:
+            return try OperationFlow(context: context).advance(payload.updatingFacts { $0.backup.winner = .ours(created) }, in: &txn)
+        case .version(let current):
+            Log.backup.notice("a concurrent backup version won; ours is deleted")
+            return try OperationFlow(context: context).advance(payload.updatingFacts { $0.backup.winner = .theirs(current) }, in: &txn)
+        case .none:
+            return try OperationFlow(context: context).end(payload, .backupVersionChanged, in: &txn)
+        }
+    }
+
+    /// The master key `/keys/query` publishes for this account, unpadded Base64.
+    func publishedMaster(in keys: DeviceKeysQueryResult?) -> String? {
+        keys?.masterKeys[context.device.user]?.validValue?.keys.entries.first { $0.id.algorithm == .ed25519 }?.value
+    }
+
+    /// The document read at `index`, absent when the read is missing (a Fabric bug the decision treats as absent).
+    private func document(_ results: [CheckResult], _ index: Int) -> DocumentCopy {
+        guard results.indices.contains(index), case .document(let copy) = results[index] else {
+            return .absent
+        }
+        return copy
+    }
+
+    /// The version read at `index`.
+    private func version(_ results: [CheckResult], _ index: Int) -> VersionRead {
+        guard results.indices.contains(index), case .version(let read) = results[index] else {
+            return .none
+        }
+        return read
+    }
+
+    /// A copy's content, `nil` for an absent document.
+    private func content(_ copy: DocumentCopy) -> JSONObject? {
+        switch copy {
+        case .absent: nil
+        case .present(let object): object
+        }
+    }
+
+    /// The step-10 rounds after which a reset stops (EI 1.28).
+    static let switchRoundLimit: Int64 = 5
+}
+
+/// One read of a check.
+enum CheckRead: Sendable, Equatable {
+    /// `POST /keys/query` for the own keys.
+    case ownKeys
+    /// `GET` a secret-storage document.
+    case document(SecretStorageDocument)
+    /// `GET /room_keys/version`.
+    case version
+
+    /// The remote step that issues the read.
+    var step: IdentityOperationStep {
+        switch self {
+        case .ownKeys: .query
+        case .document: .fetch
+        case .version: .backupRead
+        }
+    }
+}
