@@ -40,3 +40,7 @@ Sources/FabricE2EE/Encryption/Shares/RoomKeyContentBuilder.swift
 Sources/FabricSearch/Tokens/SearchTextAccess.swift
 # FabricCallMedia: the one file where the call engine reads SDP, candidates and TURN passwords into WebRTC (W8.4, ES 1.11).
 Sources/FabricCallMedia/Signalling/EngineSignalling.swift
+# FabricE2EE: the one file that seals a verification flow's ephemeral key and QR secret with its phase, and the
+# one that puts a held private key into an m.secret.send answer (W7.3, EI 1.24).
+Sources/FabricE2EE/Verification/Store/FlowSealing.swift
+Sources/FabricE2EE/Verification/Secrets/SecretSendBuilder.swift

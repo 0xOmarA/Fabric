@@ -1,0 +1,338 @@
+package import FabricCore
+package import FabricCrypto
+package import FabricProtocol
+
+/// One verification flow's phase (EI 1.24), persisted sealed in `verification_flow.phase`; the ephemeral SAS key
+/// and the QR secret are kept beside it in the same sealed blob (`FlowSecrets`), so a flow resumed by another
+/// process after a handover computes the same values.
+package enum VerificationPhase: Sendable, Equatable {
+    /// A request was sent or received; the user has not accepted.
+    case requested(RequestInfo)
+    /// Both sides are ready; common methods are known.
+    case ready(ReadyInfo)
+    /// SAS started; the accept commitment is pending or held.
+    case sasNegotiating(SasNegotiation)
+    /// Both ephemeral keys exchanged; the SAS is shown.
+    case sasComparing(SasDisplay)
+    /// The user confirmed; our MAC was sent; the peer MAC is pending.
+    case sasConfirmed(SasConfirmation)
+    /// QR shown and scanned by the peer; the user's confirmation of the scan is pending.
+    case qrExchanging(QRExchange)
+    /// MACs or the QR check passed; signature uploads are being confirmed by read-back.
+    case confirmingSignatures(PendingSignatures)
+    /// Self-verification: secrets were requested from the verified device.
+    case awaitingSecrets(PendingSecrets)
+    /// Terminal.
+    case done(VerificationResult)
+
+    /// Whether the flow can still change by a peer message or a deadline (`done` cannot, except the retry of a
+    /// secret transfer, which is a user action).
+    package var isOpen: Bool {
+        if case .done = self {
+            return false
+        }
+        return true
+    }
+}
+
+/// A requested flow: what was offered and by whom.
+package struct RequestInfo: Sendable, Equatable {
+    /// The methods this device supports and advertised (or will advertise in its ready).
+    package let ourMethods: [VerificationMethod]
+    /// The methods the requester advertised; empty while this device is the initiator.
+    package let theirMethods: [VerificationMethod]
+    /// The devices a to-device fan-out asked (initiator); empty otherwise.
+    package let targets: [DeviceId]
+    /// How the request came about.
+    package let origin: RequestOrigin
+    /// Peer messages of an in-room flow that arrived before this device recorded its own request event (the
+    /// fan-out race of the transition table), replayed when the request is recorded.
+    package let buffered: [PeerMessage]
+
+    /// Request information from its parts.
+    package init(
+        ourMethods: [VerificationMethod], theirMethods: [VerificationMethod], targets: [DeviceId], origin: RequestOrigin,
+        buffered: [PeerMessage]
+    ) {
+        self.ourMethods = ourMethods
+        self.theirMethods = theirMethods
+        self.targets = targets
+        self.origin = origin
+        self.buffered = buffered
+    }
+}
+
+/// How a requested flow came about.
+package enum RequestOrigin: Sendable, Equatable {
+    /// This device sent the request (or a legacy start).
+    case sentByUs
+    /// The peer requested, at its own `timestamp` (milliseconds since the epoch on the sender's clock).
+    case received(requestedAt: Int64)
+    /// The peer sent a request-less `m.key.verification.start` (deprecated, accepted from nio, N1); accepting
+    /// the flow answers that start.
+    case legacyStart(ReceivedStart)
+    /// A placeholder for an in-room request this device sent whose event ID is not recorded yet.
+    case awaitingOwnRequest
+}
+
+/// A received SAS start that still waits for the user.
+package struct ReceivedStart: Sendable, Equatable {
+    /// The device that sent it.
+    package let fromDevice: DeviceId
+    /// The offer.
+    package let offer: SasStart
+    /// The canonical JSON of the start content exactly as received, which the commitment covers.
+    package let canonicalContent: [UInt8]
+
+    /// A received start from its parts.
+    package init(fromDevice: DeviceId, offer: SasStart, canonicalContent: [UInt8]) {
+        self.fromDevice = fromDevice
+        self.offer = offer
+        self.canonicalContent = canonicalContent
+    }
+}
+
+/// A ready flow.
+package struct ReadyInfo: Sendable, Equatable {
+    /// The methods this device advertised.
+    package let ourMethods: [VerificationMethod]
+    /// The methods the peer advertised.
+    package let theirMethods: [VerificationMethod]
+    /// The QR code this device shows, when both sides support showing to a scanner.
+    package let shownCode: VerificationQRCode?
+
+    /// Ready information from its parts.
+    package init(ourMethods: [VerificationMethod], theirMethods: [VerificationMethod], shownCode: VerificationQRCode?) {
+        self.ourMethods = ourMethods
+        self.theirMethods = theirMethods
+        self.shownCode = shownCode
+    }
+
+    /// Whether both sides advertised `method`.
+    func common(_ method: VerificationMethod) -> Bool {
+        ourMethods.contains(method) && theirMethods.contains(method)
+    }
+}
+
+/// The SAS key-agreement phase.
+package enum SasNegotiation: Sendable, Equatable {
+    /// This device sent the start and waits for the accept.
+    case startSent(SentStart)
+    /// This device accepted the peer's start and waits for the starter's key.
+    case acceptSent(SasAgreement)
+    /// This device started, received the accept (holding its commitment) and sent its key; it waits for the
+    /// accepter's key.
+    case keySent(SasAgreement)
+}
+
+/// A start this device sent.
+package struct SentStart: Sendable, Equatable {
+    /// The offer.
+    package let offer: SasStart
+    /// The canonical JSON of the start content as sent, which the accepter's commitment covers.
+    package let canonicalContent: [UInt8]
+
+    /// A sent start from its parts.
+    package init(offer: SasStart, canonicalContent: [UInt8]) {
+        self.offer = offer
+        self.canonicalContent = canonicalContent
+    }
+}
+
+/// The SAS parameters both sides agreed on, with what each side still needs.
+package struct SasAgreement: Sendable, Equatable {
+    /// Which side this device is.
+    package let side: SasSide
+    /// The key agreement protocol.
+    package let keyAgreement: SasKeyAgreement
+    /// The MAC method.
+    package let mac: SasMacChoice
+    /// The ways of showing the SAS both support.
+    package let shortCodes: [SasShortAuthenticationString]
+    /// The canonical start content the commitment covers.
+    package let canonicalStart: [UInt8]
+    /// The accepter's commitment (held by the starter until the accepter's key arrives); empty for the
+    /// accepter, which computed and sent it.
+    package let commitment: String
+
+    /// An agreement from its parts.
+    package init(
+        side: SasSide, keyAgreement: SasKeyAgreement, mac: SasMacChoice, shortCodes: [SasShortAuthenticationString],
+        canonicalStart: [UInt8], commitment: String
+    ) {
+        self.side = side
+        self.keyAgreement = keyAgreement
+        self.mac = mac
+        self.shortCodes = shortCodes
+        self.canonicalStart = canonicalStart
+        self.commitment = commitment
+    }
+}
+
+/// Which side of a SAS exchange this device is.
+package enum SasSide: Sendable, Equatable {
+    /// It sent `m.key.verification.start`.
+    case starter
+    /// It sent `m.key.verification.accept`.
+    case accepter
+}
+
+/// The MAC method agreed in the accept message.
+package enum SasMacChoice: Sendable, Equatable {
+    /// `hkdf-hmac-sha256.v2`, used whenever both offer it.
+    case v2
+    /// `hkdf-hmac-sha256`, only with a peer that offers nothing else (nio, N1).
+    case legacy
+
+    /// The wire value.
+    var wire: SasMessageAuthenticationCode {
+        switch self {
+        case .v2: .hkdfHmacSha256V2
+        case .legacy: .hkdfHmacSha256
+        }
+    }
+}
+
+/// The SAS on screen.
+package struct SasDisplay: Sendable, Equatable {
+    /// The agreement.
+    package let agreement: SasAgreement
+    /// The peer's ephemeral key.
+    package let theirKey: Curve25519PublicKey
+    /// The codes to compare.
+    package let codes: SasCodes
+    /// A peer MAC that arrived before the user confirmed, checked at the confirmation.
+    package let earlyMac: SasMac?
+
+    /// A display from its parts.
+    package init(agreement: SasAgreement, theirKey: Curve25519PublicKey, codes: SasCodes, earlyMac: SasMac?) {
+        self.agreement = agreement
+        self.theirKey = theirKey
+        self.codes = codes
+        self.earlyMac = earlyMac
+    }
+}
+
+/// The short authentication strings of one exchange: the methods both sides offered.
+package struct SasCodes: Sendable, Equatable {
+    /// The seven emoji, when both offered `emoji`.
+    package let emoji: SasEmojiCode?
+    /// The three numbers, when both offered `decimal`.
+    package let decimals: SasDecimalCode?
+
+    /// Codes from their parts.
+    package init(emoji: SasEmojiCode?, decimals: SasDecimalCode?) {
+        self.emoji = emoji
+        self.decimals = decimals
+    }
+}
+
+/// The user confirmed the SAS; our MAC was sent.
+package struct SasConfirmation: Sendable, Equatable {
+    /// The agreement.
+    package let agreement: SasAgreement
+    /// The peer's ephemeral key.
+    package let theirKey: Curve25519PublicKey
+
+    /// A confirmation from its parts.
+    package init(agreement: SasAgreement, theirKey: Curve25519PublicKey) {
+        self.agreement = agreement
+        self.theirKey = theirKey
+    }
+}
+
+/// The peer scanned the code this device shows.
+package struct QRExchange: Sendable, Equatable {
+    /// The code that was scanned.
+    package let shownCode: VerificationQRCode
+
+    /// An exchange from its parts.
+    package init(shownCode: VerificationQRCode) {
+        self.shownCode = shownCode
+    }
+}
+
+/// Signature uploads waiting for their read-back.
+package struct PendingSignatures: Sendable, Equatable {
+    /// What was verified.
+    package let subjects: VerifiedSubjects
+    /// The uploads not confirmed yet.
+    package let pending: [SignatureTarget]
+    /// What follows once every upload is confirmed.
+    package let next: AfterSignatures
+
+    /// Pending signatures from their parts.
+    package init(subjects: VerifiedSubjects, pending: [SignatureTarget], next: AfterSignatures) {
+        self.subjects = subjects
+        self.pending = pending
+        self.next = next
+    }
+}
+
+/// One signature this device uploads after a verification.
+package enum SignatureTarget: Sendable, Hashable, CaseIterable {
+    /// The peer own device's key, signed with our self-signing key.
+    case peerDevice
+    /// The peer user's master key, signed with our user-signing key.
+    case peerMaster
+    /// This device's own key, signed with the self-signing key received by secret sharing.
+    case ownDevice
+
+    /// The persisted name.
+    var name: String {
+        switch self {
+        case .peerDevice: "peerDevice"
+        case .peerMaster: "peerMaster"
+        case .ownDevice: "ownDevice"
+        }
+    }
+
+    /// The target with `name`.
+    init?(name: String) {
+        guard let match = Self.allCases.first(where: { $0.name == name }) else {
+            return nil
+        }
+        self = match
+    }
+}
+
+/// What a flow does once its signature uploads are confirmed.
+package enum AfterSignatures: Sendable, Equatable {
+    /// It is verified.
+    case finish
+    /// This device is new: it requests the secrets from the verified device (self-verification).
+    case requestSecrets
+}
+
+/// Self-verification waiting for the secrets and this device's self-signature.
+package struct PendingSecrets: Sendable, Equatable {
+    /// What was verified.
+    package let subjects: VerifiedSubjects
+    /// The secrets asked for.
+    package let requested: [SecretName]
+    /// The secrets received, validated and stored.
+    package let received: [SecretName]
+    /// Where this device's own signature stands.
+    package let selfSignature: SelfSignature
+
+    /// Pending secrets from their parts.
+    package init(subjects: VerifiedSubjects, requested: [SecretName], received: [SecretName], selfSignature: SelfSignature) {
+        self.subjects = subjects
+        self.requested = requested
+        self.received = received
+        self.selfSignature = selfSignature
+    }
+
+    /// The requested secrets not received yet.
+    var missing: Set<SecretName> {
+        Set(requested).subtracting(received)
+    }
+}
+
+/// This device's self-signature during self-verification.
+package enum SelfSignature: Sendable, Equatable {
+    /// The self-signing key has not arrived.
+    case waitingForKey
+    /// The signature is being uploaded and read back.
+    case uploading
+}

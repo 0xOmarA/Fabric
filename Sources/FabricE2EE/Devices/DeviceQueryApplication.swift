@@ -10,8 +10,9 @@ internal import os
 /// Per user: a server named in `failures` makes the user `failing` (unless a newer dirty mark wants another
 /// query); otherwise every listed device is validated and stored (a malformed or badly signed device is
 /// refused alone and logged), devices the server no longer lists are marked deleted, the cross-signing keys
-/// are checked and stored, and the user becomes `fresh` at this commit only if its dirty generation did not
-/// move since the query was issued. Sessions and decrypted events of the answered users that recorded a
+/// are checked and stored, the user's master key is compared with its pin (`IdentityPins.observe`, EI 1.23:
+/// the previous key survives only in the pin), and the user becomes `fresh` at this commit only if its dirty
+/// generation did not move since the query was issued. Sessions and decrypted events of the answered users that recorded a
 /// pending sender evidence are upgraded to the device the list now names (`PendingEvidence`, EI 1.16 step 4).
 ///
 /// ```swift
@@ -42,6 +43,7 @@ package enum DeviceQueryApplication {
                     master: result.masterKeys[query.user]?.validValue, selfSigning: result.selfSigningKeys[query.user]?.validValue,
                     userSigning: result.userSigningKeys[query.user]?.validValue),
                 of: query.user, nid: query.nid, in: &txn)
+            try IdentityPins.observe(query.user, nid: query.nid, in: &txn)
             switch try TrackedUserStore.recordQueried(query, validation: validation, in: &txn) {
             case .fresh: summary.fresh += 1
             case .stillDirty: summary.stillDirty += 1
