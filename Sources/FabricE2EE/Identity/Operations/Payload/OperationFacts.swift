@@ -20,8 +20,13 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
     var seenDefault: DefaultKeyName?
     /// Per secret, the key IDs other than N frozen at step 10 (or `resetBackup`'s check), never re-read.
     var staleSets: [SecretName: [SecretStorageKeyId]] = [:]
-    /// The secret-storage patches whose effect was confirmed, in order: what compensation undoes.
-    var applied: [SecretStoragePatch] = []
+    /// Every secret-storage patch a program phase planned, in order, recorded when the phase is entered and so
+    /// before any of its writes can leave: a superset of the patches that may have landed, including a write
+    /// whose response was lost and which the operation went back to a check without confirming. Compensation
+    /// undoes all of them (EI 1.28): the operations that compensate write only under the new key N they
+    /// generated, which no one else uses, and every inverse checks the latest copy first (an entry under N, N's
+    /// description as written, a default that still names N), so undoing a patch that never landed is a no-op.
+    var planned: [SecretStoragePatch] = []
     /// Rounds of EI 1.28 step 10 that found a stale default written over ours (at most five).
     var switchRounds: Int64 = 0
     /// Writes of check-guarded patches that a read-back found overwritten, each sending the operation back to
@@ -48,7 +53,7 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
             stale[SecretName(wireValue: member.key.rawValue)] = try [SecretStorageKeyId](json: member.value)
         }
         staleSets = stale
-        applied = try json.member("applied").elements().map { view throws(JSONDecodingError) in try SecretStoragePatch(json: view) }
+        planned = try json.member("planned").elements().map { view throws(JSONDecodingError) in try SecretStoragePatch(json: view) }
         switchRounds = try json.decode(Int64.self, at: "switchRounds")
         overwriteRounds = try json.decode(Int64.self, at: "overwriteRounds")
         backup = try json.decode(BackupFacts.self, at: "backup")
@@ -69,7 +74,7 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
         return [
             "identity": identity?.jsonValue() ?? .null, "newKey": newKey?.jsonValue() ?? .null, "target": target?.jsonValue() ?? .null,
             "seenDefault": seenDefault.map { .array([$0.jsonValue()]) } ?? .null, "staleSets": .object(stale),
-            "applied": .array(applied.map { $0.jsonValue() }), "switchRounds": .number(JSONNumber(switchRounds)),
+            "planned": .array(planned.map { $0.jsonValue() }), "switchRounds": .number(JSONNumber(switchRounds)),
             "overwriteRounds": .number(JSONNumber(overwriteRounds)),
             "backup": backup.jsonValue(), "pendingEnd": pendingEnd.map { .number(JSONNumber($0.rawValue)) } ?? .null,
         ]

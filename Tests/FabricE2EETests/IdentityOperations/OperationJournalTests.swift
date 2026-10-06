@@ -8,7 +8,7 @@ import FabricStore
 import Testing
 
 /// The identity operations' journal as data (EI 1.28, C67): the reset's thirteen steps and their resume points,
-/// compensation built from confirmed patches only, and the persisted payload, material and step codes.
+/// compensation built from every planned patch, and the persisted payload, material and step codes.
 struct OperationJournalTests {
     /// The reset's program numbers its phases 1 to 13 without going back, and every write that resumes from a
     /// check resumes from an earlier check phase: steps 6 and 7 from step 5, step 9 from step 8.
@@ -39,18 +39,22 @@ struct OperationJournalTests {
         #expect(program.last?.phase == .finish)
     }
 
-    /// Compensation undoes only the patches whose effect was confirmed, newest first: the reset's unconditional
-    /// switch by a compare-and-set back to the O it saw, then our entries, then our key description.
-    @Test func compensationUndoesConfirmedPatchesNewestFirst() throws {
+    /// Compensation undoes every patch the program planned, confirmed or not (a write whose response was lost may
+    /// have landed), newest first and each once: the reset's unconditional switch by a compare-and-set back to
+    /// the O it saw, then our entries (step 7 planned twice, with fresh ciphertexts, after going back to step 5),
+    /// then our key description.
+    @Test func compensationUndoesEveryPlannedPatchNewestFirstOnce() throws {
         // Arrange
         let new = try SecretStorageKeyId("N")
         let old = try SecretStorageKeyId("O")
         let description = JSONObject(members: [JSONObject.Member(key: "algorithm", value: "m.secret_storage.v1.aes-hmac-sha2")])
-        let master = SecretEntryCopy(keyId: new, encrypted: JSONObject())
+        let first = SecretEntryCopy(keyId: new, encrypted: JSONObject(members: [JSONObject.Member(key: "iv", value: "first")]))
+        let second = SecretEntryCopy(keyId: new, encrypted: JSONObject(members: [JSONObject.Member(key: "iv", value: "second")]))
         var payload = IdentityOperationPayload(operation: try IntentID(bytes: Array(repeating: 3, count: 16)), kind: .resetIdentity)
         payload.facts.seenDefault = .key(old)
-        payload.facts.applied = [
-            .describeKey(new, description), .secret(.crossSigningMaster, .adding(master)), .secret(.crossSigningSelfSigning, .adding(master)),
+        payload.facts.planned = [
+            .describeKey(new, description), .secret(.crossSigningMaster, .adding(first)), .secret(.crossSigningSelfSigning, .adding(first)),
+            .secret(.crossSigningMaster, .adding(second)), .secret(.crossSigningSelfSigning, .adding(second)),
             .defaultKey(.unconditional(to: new)),
         ]
 
@@ -68,6 +72,27 @@ struct OperationJournalTests {
         #expect(steps.last?.patches == [.clearKey(new, written: description)])
     }
 
+    /// A reset stopped by step 5 before its first secret-storage phase was planned has nothing to compensate,
+    /// so the check ends it at once; one that planned step 6 clears N's description even though no write of it
+    /// was confirmed.
+    @Test func compensationAtStepFiveCoversExactlyWhatWasPlanned() throws {
+        // Arrange
+        let new = try SecretStorageKeyId("N")
+        let description = JSONObject(members: [JSONObject.Member(key: "algorithm", value: "m.secret_storage.v1.aes-hmac-sha2")])
+        var untouched = IdentityOperationPayload(operation: try IntentID(bytes: Array(repeating: 4, count: 16)), kind: .resetIdentity)
+        untouched.facts.seenDefault = .key(try SecretStorageKeyId("O"))
+        var described = untouched
+        described.facts.planned = [.describeKey(new, description)]
+
+        // Act
+        let none = OperationFlow.compensation(of: untouched)
+        let clearing = OperationFlow.compensation(of: described)
+
+        // Assert
+        #expect(none == [])
+        #expect(clearing == [CompensationStep(number: 3, patches: [.clearKey(new, written: description)])])
+    }
+
     /// The payload survives its persisted form at every stage, with every fact recorded, including the
     /// difference between "not seen" and "seen: no default".
     @Test func payloadRoundTripsEveryStageAndFact() throws {
@@ -79,6 +104,7 @@ struct OperationJournalTests {
         base.facts.seenDefault = DefaultKeyName.none
         base.facts.target = id
         base.facts.staleSets = [.megolmBackupV1: [id]]
+        base.facts.planned = [.keyBackup(.enabled), .defaultKey(.unconditional(to: id))]
         base.facts.backup.before = VersionRead.none
         base.facts.backup.winner = .theirs(server)
         base.facts.backup.carry = .carry(version)

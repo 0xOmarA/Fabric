@@ -54,13 +54,10 @@ struct OperationChecks {
             return try seenDefault(document(results, 0), payload, in: &txn)
         case .publication:
             return try publication(keys, payload, in: &txn)
-        case .masterStillOurs(let failure):
+        case .masterStillOurs:
             guard publishedMaster(in: keys) == payload.facts.identity?.master else {
                 Log.identity.notice("identity operation found another identity published after ours")
-                switch failure {
-                case .endWithoutCompensation: return try flow.end(payload, .concurrentReset, in: &txn)
-                case .compensate: return try flow.compensate(payload, then: .concurrentReset, in: &txn)
-                }
+                return try flow.compensate(payload, then: .concurrentReset, in: &txn)
             }
             return try flow.advance(payload, in: &txn)
         case .switchConfirmed(let retryFrom):

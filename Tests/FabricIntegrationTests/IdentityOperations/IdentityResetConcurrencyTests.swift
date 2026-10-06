@@ -162,6 +162,80 @@ extension IdentityOperationTests {
         }
     }
 
+    /// Fabric's step 9 lands but its answer is lost, and the other device publishes a new identity without
+    /// touching secret storage: the write resumes from step 8, which finds the other master, and compensation,
+    /// although the switch was never confirmed, first moves the default from N back to O, then removes our N
+    /// entries and clears N's description; the default never names a key without a description (EI 1.28).
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func lostDefaultKeyResponseThenOtherDevicePublishesSwitchesDefaultBackToOldKey() async throws {
+        try await IdentityScenario.with { scenario in
+            // Arrange
+            let identity = try await scenario.establishIdentity()
+            let old = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
+            let other = Recorded<String>()
+            scenario.device.sender.afterLosingResponse(RequestMatch(.setAccountData, targetContains: "m.secret_storage.default_key")) {
+                other.record(try await scenario.driver.send("bootstrap_identity").member("public").decode(String.self, at: "master"))
+            }
+            let mark = scenario.device.sender.requests.count
+
+            // Act
+            let run = try await scenario.device.perform(try PreparedIdentityOperation.resetIdentity())
+            let outcome = try await scenario.settled(run)
+
+            // Assert
+            let master = try #require(other.first)
+            let newKey = try #require(scenario.fabricDescribedKeyId())
+            let report = try await scenario.checker.check(keys: [identity.keyBase64])
+            let pointer = try await scenario.accountData("m.secret_storage.default_key")
+            #expect(outcome == .failed(.preconditionFailed))
+            #expect(try await scenario.device.status(run.id) == .ended(.concurrentReset))
+            #expect(scenario.fabricWrites(to: "m.secret_storage.default_key", since: mark).count == 2)
+            #expect(pointer?["key"] == .string(old))
+            #expect(report.master == master)
+            #expect(report.keyIds.count == 3)
+            #expect(report.keyIds.values.allSatisfy { $0 == [old] })
+            #expect(try await scenario.accountData("m.secret_storage.key.\(newKey)")?.members.isEmpty ?? true)
+            #expect(scenario.device.sender.hookFailures == [])
+        }
+    }
+
+    /// A step-7 write of `m.cross_signing.self_signing` lands but its answer is lost, and the other device
+    /// publishes a new identity: the write resumes from step 5, which finds the other master and compensates
+    /// rather than ending, so the two N entries written (master, self-signing) and N's description, confirmed
+    /// at step 6, are removed with two more writes, and the default was never written (EI 1.28).
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func lostSecretWriteResponseThenOtherDevicePublishesRemovesOurEntriesAtStepFive() async throws {
+        try await IdentityScenario.with { scenario in
+            // Arrange
+            let identity = try await scenario.establishIdentity()
+            let old = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
+            let other = Recorded<String>()
+            scenario.device.sender.afterLosingResponse(RequestMatch(.setAccountData, targetContains: "m.cross_signing.self_signing")) {
+                other.record(try await scenario.driver.send("bootstrap_identity").member("public").decode(String.self, at: "master"))
+            }
+            let mark = scenario.device.sender.requests.count
+
+            // Act
+            let run = try await scenario.device.perform(try PreparedIdentityOperation.resetIdentity())
+            let outcome = try await scenario.settled(run)
+
+            // Assert
+            let master = try #require(other.first)
+            let newKey = try #require(scenario.fabricDescribedKeyId())
+            let report = try await scenario.checker.check(keys: [identity.keyBase64])
+            #expect(outcome == .failed(.preconditionFailed))
+            #expect(try await scenario.device.status(run.id) == .ended(.concurrentReset))
+            #expect(scenario.fabricWrites(to: "m.cross_signing.", since: mark).count == 4)
+            #expect(scenario.fabricWrites(to: "m.secret_storage.default_key", since: mark).count == 0)
+            #expect(report.defaultKey == old)
+            #expect(report.master == master)
+            #expect(report.keyIds.count == 3)
+            #expect(report.keyIds.values.allSatisfy { $0 == [old] })
+            #expect(try await scenario.accountData("m.secret_storage.key.\(newKey)")?.members.isEmpty ?? true)
+            #expect(scenario.device.sender.hookFailures == [])
+        }
+    }
+
     /// `changeRecoveryKey` while another device switches the default to its own key D after Fabric stored its
     /// secrets under N: the compare-and-set switch fails, Fabric removes the N entries it added and clears N's
     /// description, and ends `concurrentRecoveryKeyChange`; the default stays D and every secret keeps its

@@ -42,7 +42,8 @@ enum PatchPlanner {
             guard case .key(let old) = facts.seenDefault, let target = facts.target, old != target else {
                 return .patches([])
             }
-            let added = facts.applied.compactMap { patch -> SecretName? in
+            // Step 3's patches all landed: the compare-and-set switch runs only after its phase confirmed every one.
+            let added = facts.planned.compactMap { patch -> SecretName? in
                 guard case .secret(let name, let change) = patch, change.addition?.keyId == target else {
                     return nil
                 }

@@ -5,10 +5,11 @@ internal import FabricWork
 /// DC 13.2's decisions for the patch in progress (EI 1.25, 1.28): what a fetched copy, a merge and a
 /// read-back mean, shared by the kind's `merge` step and its recording of `fetch` and `verify`.
 ///
-/// A patch whose effect is present is confirmed and, in a program phase, remembered in `facts.applied` (what
-/// compensation undoes); compensation's own patches are never remembered, so its step list cannot shift under
-/// it. A precondition that fails in compensation is a no-op inverse (the other device's state stands); in a
-/// program phase the phase's policy decides.
+/// A patch whose effect is present is confirmed and the phase moves on. What compensation undoes is not decided
+/// here: a program phase records its patches in `facts.planned` when it is entered, before any write leaves,
+/// because a write whose response is lost may have landed without ever being confirmed (EI 1.28). A
+/// precondition that fails in compensation is a no-op inverse (the other device's state stands); in a program
+/// phase the phase's policy decides.
 struct PatchSteps {
     /// The kind's context.
     let context: IdentityOperationContext
@@ -25,7 +26,7 @@ struct PatchSteps {
         case .write:
             return .next(.merge, payload.at(.patching(progress.at(.fetched(copy)))))
         case .alreadyApplied:
-            return try confirmed(patch, progress, payload, in: &txn)
+            return try confirmed(progress, payload, in: &txn)
         case .needsAttention:
             return park(patch)
         case .preconditionFailed:
@@ -47,7 +48,7 @@ struct PatchSteps {
         case .write(let write):
             return .next(.put, payload.at(.patching(progress.at(.frozen(write)))))
         case .alreadyApplied:
-            return try confirmed(patch, progress, payload, in: &txn)
+            return try confirmed(progress, payload, in: &txn)
         case .needsAttention:
             return .next(.fetch, payload.at(.patching(progress.at(.unfetched))))
         case .preconditionFailed:
@@ -66,7 +67,7 @@ struct PatchSteps {
             return .failed(.localFault)
         }
         if context.editing.isApplied(patch, in: copy) {
-            return try confirmed(patch, progress, payload, in: &txn)
+            return try confirmed(progress, payload, in: &txn)
         }
         if case .main(let step) = OperationFlow.phase(of: payload), case .patches(_, .check(let number), _) = step.phase {
             let overwrites = payload.facts.overwriteRounds + 1
@@ -85,17 +86,13 @@ struct PatchSteps {
 
     /// The current patch's effect is present: the next patch, or the next phase.
     private func confirmed(
-        _ patch: SecretStoragePatch, _ progress: PatchProgress, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction
+        _ progress: PatchProgress, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload> {
-        var next = payload
-        if case .main = payload.position, !payload.facts.applied.contains(patch) {
-            next.facts.applied.append(patch)
-        }
         let advanced = progress.advanced()
         guard advanced.current != nil else {
-            return try OperationFlow(context: context).advance(next, in: &txn)
+            return try OperationFlow(context: context).advance(payload, in: &txn)
         }
-        return .next(.fetch, next.at(.patching(advanced)))
+        return .next(.fetch, payload.at(.patching(advanced)))
     }
 
     /// The current patch's precondition does not hold.
