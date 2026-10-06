@@ -615,7 +615,7 @@ LONG_SUITES='LongTests$'
 # the Budget suites of their targets for the same reason: a debug build cannot meet a release budget.
 UNIT_SKIPS=(
     --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests
-    --skip Keychain --skip Platform --skip Gui --skip "$LONG_SUITES" --skip Calls --skip WireBytes --skip Budget
+    --skip Keychain --skip FabricPlatformChecks --skip Gui --skip "$LONG_SUITES" --skip Calls --skip WireBytes --skip Budget
 )
 
 run_suite() {
@@ -630,7 +630,7 @@ run_suite() {
         keychain) swift_test keychain --filter Keychain ;;
         platform)
             local status=0 restore=complete
-            swift_test platform --filter Platform --xunit-output "$FABRIC_RUN_DIR/platform-xunit.xml" || status=1
+            swift_test platform --filter FabricPlatformChecks --xunit-output "$FABRIC_RUN_DIR/platform-xunit.xml" || status=1
             driver_stop || { status=1; restore=incomplete; }
             scratch_sweep_run || status=1
             platform_summary "$status" "$restore" || status=1
