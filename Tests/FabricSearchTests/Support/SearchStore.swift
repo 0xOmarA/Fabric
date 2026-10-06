@@ -273,17 +273,19 @@ struct SearchStore {
 
     /// Drains every FabricSearch job until a pass commits nothing (a job settled early in a pass, such as the
     /// index job before a rebuild queued work for it, runs again in the next pass, as the runtime's next wakeup
-    /// would run it); returns every pass's chunks.
-    func drain() async throws -> [JobName] {
+    /// would run it); returns every pass's chunks. Throws `drainDidNotSettle` after `passLimit` passes that all
+    /// committed work, so a job that keeps re-creating its own work fails the test instead of hanging it.
+    func drain(passLimit: Int = 1_000) async throws -> [JobName] {
         let drain = JobDrain(writer: writer, readers: readers, jobs: try jobs(), role: .app)
         var chunks: [JobName] = []
-        while true {
+        for _ in 0..<passLimit {
             let pass = try await drain.drainAvailable()
             guard !pass.chunks.isEmpty else {
                 return chunks
             }
             chunks += pass.chunks
         }
+        throw SearchStoreError.drainDidNotSettle
     }
 
     /// The audit of `rooms`: stored rows against the digest of a rebuild.
@@ -354,6 +356,8 @@ struct TestMember: Sendable {
 enum SearchStoreError: Error {
     /// A query the fixture ran alone was superseded.
     case superseded
+    /// The jobs still committed work after the drain's pass limit.
+    case drainDidNotSettle
 }
 
 /// Decrypted payloads a test sets, keyed by event.
