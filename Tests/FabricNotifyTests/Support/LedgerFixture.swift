@@ -43,15 +43,35 @@ struct LedgerFixture: Sendable {
     /// Every registered projection.
     let projections: [any Projection]
 
+    /// The policy the ledger was built with.
+    let policy: CatchUpPolicy
+
     /// A fresh store.
     static func make(policy: CatchUpPolicy = .standard) async throws -> LedgerFixture {
         let root = try TestScratch.newFolder(named: "ledger")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
-        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [VoIPModule.self, NotifyModule.self])
-        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
+        return try await open(store, plaintext: ControlledPlaintext(), homeserver: ControlledHomeserverClock(), policy: policy)
+    }
+
+    /// The same store owned again by a new owner (a new writer and ledger with fresh memory), after this one released
+    /// it: a kill or a handover.
+    func reopened() async throws -> LedgerFixture {
+        await writer.release()
+        return try await Self.open(store, plaintext: plaintext, homeserver: homeserver, policy: policy)
+    }
+
+    /// The account store's modules.
+    static func modules() throws -> SchemaModuleSet {
+        try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [VoIPModule.self, NotifyModule.self])
+    }
+
+    /// Acquires `store` and builds its writer, readers, projections and kinds.
+    private static func open(_ store: StoreLocation, plaintext: ControlledPlaintext, homeserver: ControlledHomeserverClock, policy: CatchUpPolicy)
+        async throws -> LedgerFixture
+    {
+        let modules = try modules()
         let keys = FixtureKeys()
-        let plaintext = ControlledPlaintext()
-        let homeserver = ControlledHomeserverClock()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
@@ -70,7 +90,7 @@ struct LedgerFixture: Sendable {
         try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
         return LedgerFixture(
             store: store, writer: writer, readers: readers, ledger: ledger, plaintext: plaintext, homeserver: homeserver, kinds: kinds,
-            projections: projections)
+            projections: projections, policy: policy)
     }
 
     /// Runs `body` in one fenced write with `origin`, the attention facts, and the receipt instant.
