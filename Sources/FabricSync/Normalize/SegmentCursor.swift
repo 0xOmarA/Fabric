@@ -5,19 +5,24 @@ package import FabricProtocol
 /// Pass 2 of one sync response: its units in application order, one transaction each (backbone 2.1, 2.2; DC 6.4).
 ///
 /// The head comes first, whatever its position in the bytes: to-device events in portions of at most 500, the last
-/// portion with the key metadata and the account data. Then rooms, whole, up to 100 rooms, 2,000 events or 2 MiB per
-/// unit; a room that exceeds the budget on its own is split by `StatePartEmitter`, its state parts each their own
-/// unit before the unit holding its final part. The last head portion shares the first room unit when both fit one
-/// budget, so a typical incremental response is one transaction. The cursor looks one unit ahead, so the last unit
-/// it yields is the only one marked `final`, the one that advances the position (Law 1).
+/// portion with the key metadata and the account data. Then rooms, whole, within the room bounds of `SegmentBudget`
+/// per unit; a room that exceeds the budget on its own is split by `StatePartEmitter`, its state parts each their
+/// own unit before the unit holding its final part. The last head portion shares the first room unit when both fit
+/// one budget, so a typical incremental response is one transaction. Only the last unit is marked `final`, the one
+/// that advances the position (Law 1).
 ///
 /// Memory is bounded by one unit: the reader materialises one room view (partitioned state arrays read as `[]`) or
-/// one part of a partitioned array at a time, and only the non-member state of an oversized room is held across
-/// its parts. A cursor is single-use and not `Sendable`; the engine drives it on its own executor between
-/// transactions.
+/// one part of a partitioned array at a time, a head portion's to-device events are decoded only when the portion
+/// is produced (`HeadPortions`), and only the non-member state of an oversized room is held across its parts. The
+/// cursor does not read the next unit ahead to learn whether the current one is the last (BB-A22: a unit read ahead
+/// doubled the parse working set while the current unit committed): it knows from what is left to read (head
+/// portions, the room being split, the room read ahead, catalogued rooms), since filling a unit reads every room
+/// that cannot join it. Should nothing come of what was left after an intermediate unit, the cursor closes the
+/// response with an empty final unit, so a response always ends with the unit that advances the position. A cursor
+/// is single-use and not `Sendable`; the engine drives it on its own executor between transactions.
 ///
 /// ```swift
-/// var cursor = try SegmentCursor(reader: reader, frame: frame, head: .apply)
+/// var cursor = try SegmentCursor(reader: reader, frame: frame, head: .apply(body))
 /// while let unit = try cursor.next() { ... }
 /// ```
 package struct SegmentCursor {
@@ -27,8 +32,8 @@ package struct SegmentCursor {
     private let reader: JSONStreamReader
     /// The request the response answers.
     private let frame: ResponseFrame
-    /// Head portions not yet emitted.
-    private var headUnits: [HeadUnit]
+    /// Head portions not yet emitted; `nil` for a discarded head.
+    private var headPortions: HeadPortions?
     /// Whether the cursor must close with a unit even when it has nothing to apply.
     private let handling: HeadHandling
     /// The rooms in application order.
@@ -39,8 +44,8 @@ package struct SegmentCursor {
     private var emitter: StatePartEmitter?
     /// One room item read ahead.
     private var pendingItem: RoomItem?
-    /// One unit read ahead, so the last one is known.
-    private var lookahead = Lookahead.notStarted
+    /// Whether the final unit was yielded.
+    private var closed = false
     /// The index of the next unit.
     private var nextIndex = 0
     /// Whether any room unit was produced (a discarding cursor closes with an empty one otherwise).
@@ -53,7 +58,7 @@ package struct SegmentCursor {
     /// A cursor over `reader`'s body, answering the request of `frame`.
     package init(reader: JSONStreamReader, frame: ResponseFrame, head handling: HeadHandling) throws(NormalizeError) {
         do {
-            head = try ResponseHead.read(reader)
+            head = try ResponseHead.read(reader, handling: handling, budget: frame.budget)
         } catch {
             throw .head(error)
         }
@@ -61,8 +66,8 @@ package struct SegmentCursor {
         self.frame = frame
         self.handling = handling
         switch handling {
-        case .apply: headUnits = head.units(budget: frame.budget)
-        case .discard: headUnits = []
+        case .apply: headPortions = head.portions(budget: frame.budget)
+        case .discard: headPortions = nil
         }
         catalogue = RoomCatalogue.of(reader, ordering: frame.ordering)
     }
@@ -77,33 +82,36 @@ package struct SegmentCursor {
         Set(catalogue.rooms.compactMap { try? RoomId($0.key.rawValue) })
     }
 
-    /// The next unit, or `nil` after the last.
+    /// The next unit, or `nil` after the final one. The unit is final when nothing is left to read; an empty room
+    /// unit stands in when what was left produced nothing.
     package mutating func next() throws(NormalizeError) -> SyncUnit? {
-        let current: SyncUnitContent
-        switch lookahead {
-        case .exhausted:
+        guard !closed else {
             return nil
-        case .notStarted:
-            guard let first = try produce() else {
-                lookahead = .exhausted
-                return nil
-            }
-            current = first
-        case .holding(let held):
-            current = held
         }
-        let following = try produce()
-        lookahead = following.map(Lookahead.holding) ?? .exhausted
+        let content = try produce() ?? .rooms(nil, [])
+        let finality: SegmentFinality = hasMore ? .intermediate : .final
+        if case .final = finality {
+            closed = true
+        }
         defer { nextIndex += 1 }
-        return SyncUnit(index: nextIndex, finality: following == nil ? .final : .intermediate, content: current)
+        return SyncUnit(index: nextIndex, finality: finality, content: content)
+    }
+
+    /// Whether anything is left to read that may produce another unit.
+    private var hasMore: Bool {
+        (headPortions?.hasMore ?? false) || emitter != nil || pendingItem != nil || catalogue.rooms.indices.contains(nextRoom)
     }
 
     /// The next unit's content in application order.
     private mutating func produce() throws(NormalizeError) -> SyncUnitContent? {
-        if headUnits.count > 1 {
-            return .head(headUnits.removeFirst())
+        var carried: HeadUnit?
+        if var portions = headPortions, let portion = try portions.next() {
+            headPortions = portions
+            if case .toDeviceOnly = portion.portion {
+                return .head(portion)
+            }
+            carried = portion
         }
-        let carried = headUnits.popLast()
         let budget = frame.budget
         var rooms: [UnitRoom] = []
         var events = carried?.segment.toDevice.count ?? 0
@@ -249,9 +257,10 @@ package struct SegmentCursor {
 }
 
 /// Whether a response's head is applied.
-package enum HeadHandling: Sendable, Equatable {
-    /// The acknowledging stream: head sections are applied first.
-    case apply
+package enum HeadHandling: Sendable {
+    /// The acknowledging stream: head sections are applied first, the to-device events read in parts from the body
+    /// the reader indexed.
+    case apply(JSONBody)
     /// A bootstrap chunk: its to-device, device-list and global account-data sections are ignored (D1), and the
     /// cursor still yields one closing unit when the response holds no room.
     case discard
@@ -264,16 +273,6 @@ package enum NormalizeError: Error, Sendable, Equatable {
     /// The body's bytes could not be read back: the spill file changed or vanished. The response is dropped and
     /// requested again (backbone 2.1: a missing spill file means "not fetched yet").
     case unreadable(JSONStreamError)
-}
-
-/// One unit read ahead.
-private enum Lookahead {
-    /// Nothing read yet.
-    case notStarted
-    /// The next unit's content.
-    case holding(SyncUnitContent)
-    /// The response is finished.
-    case exhausted
 }
 
 /// One item of the room stream.
