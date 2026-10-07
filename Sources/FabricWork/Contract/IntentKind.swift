@@ -10,8 +10,9 @@ package import FabricStore
 ///
 /// Besides the requirements of backbone 4.3, a kind declares the lanes it may use (`permittedLanes`, for the
 /// L13 registration check), its payload versions with a decoder for each (attack R3-INTEGRITY-10), and
-/// optionally a readiness wait, the store changes that can satisfy an observation, and whether a step's
-/// payload may still be edited in place; those three have defaults below.
+/// optionally a readiness wait, the store changes that can satisfy an observation, whether a step's payload
+/// may still be edited in place, and the order its due intents start in when they compete for remote slots;
+/// those four have defaults below.
 ///
 /// ```swift
 /// struct PingKind: IntentKind {
@@ -78,6 +79,11 @@ package protocol IntentKind: Sendable {
     func watchedChanges(for step: Step, _ payload: Payload) -> ObservationWatch
     /// Whether the payload of an intent at `step` may still be edited or cancelled in place (backbone 4.4).
     func editability(at step: Step) -> Editability
+    /// The order in which this kind's due intents start when they compete for remote slots (DC 5.2, CR-W0-12),
+    /// read in the engine's scheduling snapshot whenever the kind has live intents. A kind whose urgency lives
+    /// outside its intent rows ranks them here (`sync.notificationGapFill` by `GapPriority`, DC 7.4), so the
+    /// engine's slot limits never decide which of its intents run first by creation order.
+    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder
 }
 
 extension IntentKind {
@@ -94,6 +100,9 @@ extension IntentKind {
 
     /// Without a narrower declaration, every commit re-checks the observation.
     package func watchedChanges(for step: Step, _ payload: Payload) -> ObservationWatch { .everyCommit }
+
+    /// Creation order, the engine's own.
+    package func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder { .creation }
 
     /// By placement: an intent whose current step is local has no committed bytes of its next request yet and
     /// is edited in place; one whose current step is remote has frozen bytes that count as possibly
@@ -227,6 +236,18 @@ package enum Editability: Sendable, Hashable {
     /// Committed request bytes exist and count as possibly delivered: the kind decides the compensating
     /// action (an `m.replace`, a redaction with consent) after the step records.
     case bytesFrozen
+}
+
+/// How the engine orders one kind's due intents among themselves (DC 5.2, CR-W0-12). It never moves an intent
+/// ahead of another kind's: the kind's intents keep the places they hold in creation order among all live
+/// intents, and only which of them takes each place changes.
+package enum IntentStartOrder: Sendable, Hashable {
+    /// Creation order (`created_commit`, then intent ID).
+    case creation
+    /// These intents in this order, most urgent first. A live intent of the kind that the list leaves out has
+    /// nothing the kind ranks it by (a gap fill whose work row is gone ends without a request), so it keeps
+    /// creation order ahead of the listed ones; an ID listed twice counts at its first place.
+    case ranked([IntentID])
 }
 
 /// What happens to a row when its intent succeeds (backbone 4.2).

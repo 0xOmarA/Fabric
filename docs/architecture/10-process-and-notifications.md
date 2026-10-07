@@ -1443,7 +1443,10 @@ state is final (N13, U6).
    DC's intent `sync.notificationGapFill` at the next drain (CR-W7-6)
    (DC 7.4: `mustSucceed`, lane `.independent`, executed by whichever process
    owns the account, the agent included, ordered by `priority`, at most 2 in
-   flight per account). Both commit with the gap, so a crash, handover or yield
+   flight per account). The order decides which fills start, not only which
+   started fill pages next: FabricNotify's `GapFillWorkSource.fillOrder(in:)`
+   lists the rows by `priority`, then `origin_commit`, then `intent_id`, and the
+   intent engine starts the fill intents in that order (DC 5.2, 7.4; PN-S48). Both commit with the gap, so a crash, handover or yield
    cannot lose the work (the row and the mark commit with the gap; critic gap of v1), and the agent executes it (attack
    R1-B1). The intent's payload holds only the room: before each page it asks
    `GapFillWorkSource.assignment(for: intentID)` (DC 7.4, implemented by

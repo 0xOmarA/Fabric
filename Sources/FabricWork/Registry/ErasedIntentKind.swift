@@ -49,6 +49,8 @@ protocol ErasedIntentKind: Sendable {
     func awaitReadiness(for step: String, _ payload: ErasedPayload) async
     /// The store changes that re-check an observation.
     func watchedChanges(for step: String, _ payload: ErasedPayload) -> ObservationWatch
+    /// The order the kind's due intents start in.
+    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder
 }
 
 /// A decoded payload of some kind.
@@ -219,6 +221,11 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
             return .everyCommit
         }
         return kind.watchedChanges(for: known, typedPayload)
+    }
+
+    /// The kind's start order.
+    func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder {
+        try kind.startOrder(in: snapshot)
     }
 
     /// The step result with raw steps and the payload encoded at the current version.

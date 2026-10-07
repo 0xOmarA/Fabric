@@ -229,6 +229,24 @@ struct NotificationGapFillTests {
         #expect(fresh.placed == 21)
         #expect(afterApply.shape.main == [.boundary(.roomStart)] + (0...30).map(ShapeItem.event))
     }
+
+    /// PN-S48 (unit part): the fills start in PN's work-row order, not creation order: the engine reads the kind's
+    /// start order, which ranks a two-member room's fill created last ahead of two `other` fills created before it,
+    /// and those two oldest first.
+    @Test func fillsStartInTheWorkRowsPriorityOrder() async throws {
+        // Arrange
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "so", head: 5))
+        let first = try await fixture.createGapFill(try GapID(11), priority: .other)
+        let second = try await fixture.createGapFill(try GapID(12), priority: .other)
+        let pair = try await fixture.createGapFill(try GapID(13), priority: .twoMemberRoom)
+        let kind = fixture.gapFill
+
+        // Act
+        let order = try await fixture.read { snapshot throws(StoreFailure) in try kind.startOrder(in: snapshot) }
+
+        // Assert
+        #expect(order == .ranked([pair, first, second]))
+    }
 }
 
 /// Room deltas for quarantine tests.
