@@ -266,8 +266,9 @@ private struct CrashFixture {
         let adds = try journal.adds()
         for entry in timeline where sent.contains(where: { $0.rawValue == entry.event }) {
             let body = entry.body ?? entry.event
-            alerts.append(try journal.alertingAdds(mentioning: body).count)
-            presentations.append(adds.filter { $0.content.body.contains(body) }.count)
+            let matching = adds.filter { $0.content.body.contains(body) }
+            alerts.append(matching.filter(NotificationJournal.alerts).count)
+            presentations.append(matching.count)
         }
         return CrashOutcome(
             missing: missing, duplicatePlacements: duplicates, alertCounts: alerts, presentations: presentations,

@@ -54,8 +54,11 @@ struct NotificationJournal {
     /// The adds whose body contains `text` and that alert the user (a sound, or an active interruption): a re-alert
     /// shows as a second one.
     func alertingAdds(mentioning text: String) throws -> [PresenterRequest] {
-        try adds().filter { request in
-            request.content.body.contains(text) && (request.sound != .none || request.interruption == .active)
-        }
+        try adds().filter { request in request.content.body.contains(text) && Self.alerts(request) }
+    }
+
+    /// Whether an add alerts the user: a sound, or an active interruption.
+    static func alerts(_ request: PresenterRequest) -> Bool {
+        request.sound != .none || request.interruption == .active
     }
 }
