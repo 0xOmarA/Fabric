@@ -100,4 +100,7 @@ package struct UnitOutcome: Sendable {
     package let quarantined: [RoomId]
     /// What the to-device step did, when the unit carried head sections.
     package let toDevice: ToDeviceSummary?
+    /// The malformed timeline items of the unit's applied rooms (a quarantined room's are in its quarantine row),
+    /// which the unit logged at `error` (PN-S15).
+    package let malformedTimeline: MalformedTimelineItems
 }
