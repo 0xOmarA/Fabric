@@ -64,8 +64,10 @@ struct LargeCatchUpBudgetTests {
     /// first continuation carries the join, which the proxy inflates to 40,000 members. (a) That response's first byte
     /// is held for 90 s: an app launch makes the agent cancel it, the app owns within 300 ms of its start and asks for
     /// the join itself (its own continuation, inflated again, gives it the 40,000 members). (b) In a second join the
-    /// response flows at 1 MB/s: the agent finishes and applies it, the app owns within 300 ms of its completion, and
-    /// the inflated response was delivered in full once. The inflation stays armed for a second continuation, so an app
+    /// response flows at 1 MB/s: the agent finishes and applies it, the app owns within 300 ms of its completion (the
+    /// download and every segment, the 80 state parts included: backbone 9.1 and PN 1.3.3 count the budget from there,
+    /// because the yielding agent applies the response through its final position before it releases), and the
+    /// inflated response was delivered in full once. The inflation stays armed for a second continuation, so an app
     /// that asked for that `since` again would receive the join inflated a second time; it receives only what followed.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(20)))
     func appLaunchDuringTheFortyThousandMemberJoinOwnsWithinTheConditionalBudget() async throws {
@@ -104,12 +106,12 @@ struct LargeCatchUpBudgetTests {
             let flowingMark = try await scenario.logMark()
             try await CatchUpRooms.inflateJoin(flowing, members: 40_000, scenario: scenario, times: 2)
             try await scenario.proxy.addRule(SystemSync.continuation, .throttle(bytesPerSecond: 1_000_000), times: 1)
-            _ = try await scenario.launch(.agent)
+            let applying = try await scenario.launch(.agent)
             let response = try await eventuallyFinds("the join response flows", timeout: .seconds(60)) {
                 try await scenario.syncLog(since: flowingMark).first { $0.faults.contains("throttle") && $0.bytesOut > 0 && $0.progress == .inFlight }?.index
             }
             let finishing = try await scenario.launch(.app)
-            let handover = try await HandoverTiming.measure(response: response, scenario: scenario, app: finishing, account: account.key)
+            let handover = try await HandoverTiming.measure(response: response, from: applying, scenario: scenario, app: finishing, account: account.key)
             try await finishing.waitForOwning(account.key)
             try await eventually("the app has synced after the handover", timeout: .seconds(120)) {
                 try await scenario.syncLog(since: flowingMark).contains { $0.index > response && $0.status == 200 && $0.progress == .finished }
