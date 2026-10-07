@@ -80,7 +80,7 @@ package final class AppComposition {
 
     /// Composes the process over `system`, draws the first frame from the store, then runs the runtime until the app
     /// quits; returns how the run ended.
-    package func run(_ system: AppSystem) async -> RunEnd {
+    package func run(_ system: AppSystem) async -> AppRunEnd {
         let window = prepareWindow()
         let process: AppProcess
         do {
@@ -260,7 +260,7 @@ nonisolated package enum CompositionPhase: Sendable, Equatable {
 }
 
 /// How `AppComposition.run(_:)` ended.
-nonisolated package enum RunEnd: Sendable, Equatable {
+nonisolated package enum AppRunEnd: Sendable, Equatable {
     /// The runtime ended after a quit: the app terminates.
     case quit
     /// The process could not be composed: the window shows why and stays until the user quits.

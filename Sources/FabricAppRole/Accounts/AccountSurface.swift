@@ -43,16 +43,24 @@ nonisolated package struct AccountSurface: Sendable {
     }
 
     /// Opens the surface of `account` over `process`, or says why its store cannot be read.
+    ///
+    /// The store's sealing key is read first, off the main actor, within the launch path's 50 ms Keychain bound
+    /// (backbone 6.2, `KeychainDeadline.launch`) and through EI's custody check, which publishes the key only for the
+    /// store it is bound to; a key that answers later reaches the window through the relay, which then has every model
+    /// read again, so rows that needed it stop showing placeholders.
     package static func open(_ account: RegisteredAccount, process: AppProcess) async -> AccountSurfaceOpening {
+        let environment = process.environment
+        let custody = StoreCustody(custodian: environment.custodian, host: environment.host, bindings: environment.bindings, root: environment.paths)
+        let verdict = await custody.check(account.key, deadline: .launch)
+        Log.launch.info("launch custody check: \(String(describing: verdict), privacy: .public)")
         let accounts = process.runtime.accounts
         guard case .readers(let readers) = await accounts.readers(for: account.key) else {
             return .unavailable
         }
         let feed = ChangeFeed()
-        let environment = process.environment
         let relay = AccountFeedRelay(
             account: account.key, coordinator: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,
-            clock: environment.time.continuous)
+            sealing: environment.custodian.sealingKey(for: account.key), clock: environment.time.continuous)
         let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
         let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender)
         let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)

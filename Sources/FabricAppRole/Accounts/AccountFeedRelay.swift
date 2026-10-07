@@ -1,3 +1,4 @@
+package import FabricAccount
 package import FabricCore
 package import FabricRuntime
 package import FabricStore
@@ -33,6 +34,8 @@ package actor AccountFeedRelay {
     private let feed: ChangeFeed
     /// The cross-process wakeups.
     private let signals: any ProcessSignals
+    /// The store's sealing key, whose late arrival refreshes the window.
+    private let sealing: AccountSealingKey
     /// The watcher's safety-net clock.
     private let clock: any Clock<Duration>
     /// Records republished from owners (tests and diagnostics).
@@ -43,18 +46,35 @@ package actor AccountFeedRelay {
     /// A relay of `account` into `feed`.
     package init(
         account: AccountKey, coordinator: OwnershipCoordinator, readers: ReaderPool, feed: ChangeFeed, signals: any ProcessSignals,
-        clock: any Clock<Duration>
+        sealing: AccountSealingKey, clock: any Clock<Duration>
     ) {
         self.account = account
         self.coordinator = coordinator
         self.readers = readers
         self.feed = feed
         self.signals = signals
+        self.sealing = sealing
         self.clock = clock
     }
 
-    /// Follows the account's ownership until the calling task is cancelled.
+    /// Follows the account's ownership and its sealing key until the calling task is cancelled.
     package func run() async {
+        let keys = sealing.availabilityChanges()
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.followOwnership() }
+            group.addTask {
+                for await change in keys {
+                    if case .available = change {
+                        await self.refreshAll()
+                    }
+                }
+            }
+            await group.waitForAll()
+        }
+    }
+
+    /// Follows the account's ownership until the calling task is cancelled.
+    private func followOwnership() async {
         var seen = await currentVersion()
         while !Task.isCancelled {
             /* A fresh subscription each round, taken before the ownership is read, so no change between the read and
@@ -131,6 +151,15 @@ package actor AccountFeedRelay {
     /// Publishes one coarse record when the store moved past `seen`.
     private func catchUp(since seen: StoreVersion?) async {
         guard let now = await currentVersion(), now != seen else {
+            return
+        }
+        feed.publish(CommitRecord(commitSeq: now.commitSeq, generation: now.generation, origin: .otherProcess, changes: .everything))
+        catchUps += 1
+    }
+
+    /// Publishes one coarse record at the store's current version, so every model reads again.
+    private func refreshAll() async {
+        guard let now = await currentVersion() else {
             return
         }
         feed.publish(CommitRecord(commitSeq: now.commitSeq, generation: now.generation, origin: .otherProcess, changes: .everything))

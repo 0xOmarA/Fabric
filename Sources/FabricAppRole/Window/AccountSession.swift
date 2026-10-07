@@ -62,16 +62,28 @@ package final class AccountSession {
         }
     }
 
-    /// Whether the window shows the account's launch content: the first page of rooms applied to the list, or the
-    /// account's empty or unreadable list.
+    /// Whether the window shows the account's launch content (ES 1.9 steps 3 and 4): the first page of rooms applied to
+    /// the list (or the account's empty or unreadable list) and, when a room was selected at launch, its cached window
+    /// applied to the timeline.
     package var firstFrameReadiness: FirstFrameReadiness {
+        let rooms: Int
         if !list.displayed.isEmpty {
-            return .shown(rooms: list.displayed.count)
+            rooms = list.displayed.count
+        } else {
+            switch listModel.content {
+            case .loaded(let loaded) where loaded.output.items.isEmpty: rooms = 0
+            case .failed: rooms = 0
+            case .loading, .loaded, .failedKeeping: return .waiting
+            }
         }
-        switch listModel.content {
-        case .loaded(let loaded) where loaded.output.items.isEmpty: return .shown(rooms: 0)
-        case .failed: return .shown(rooms: 0)
-        case .loading, .loaded, .failedKeeping: return .waiting
+        guard case .room(_, let model, _) = shown else {
+            return .shown(rooms: rooms)
+        }
+        switch model.content {
+        case .loading:
+            return .waiting
+        case .loaded, .failedKeeping, .failed:
+            return services.timeline.displayed.isEmpty && !model.rows.isEmpty ? .waiting : .shown(rooms: rooms)
         }
     }
 
