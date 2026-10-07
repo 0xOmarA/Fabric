@@ -13,8 +13,12 @@ package import FabricWork
 /// that document (DC 13.2) and shows its pending value at once.
 ///
 /// `awaitSuccessor` waits, without a request and without parking, for the store to show the user joined to the
-/// successor. A wait that ends by its bound runs the step again, which looks again; a banned user ends the
-/// intent. Submit the command the moment the user starts the join (the upgrade intent and the "join the new
+/// successor; only a commit that changed membership wakes it. A wait that ends by its bound runs the step
+/// again, which looks again, and every look is counted in the payload: after `SuccessorWait.looks` looks the
+/// intent ends as `TerminalReason.gaveUp`, so a join that never happens (a refused "join the new room", a user
+/// who left the successor, an upgrade another admin made while this user is not in the new room) cannot keep a
+/// timer and a snapshot read alive for ever, across restarts. A banned user ends the intent the same way, at
+/// once. Submit the command the moment the user starts the join (the upgrade intent and the "join the new
 /// room" action both do), because the intent is what waits for it.
 ///
 /// ```swift
@@ -34,18 +38,19 @@ package struct MigrateRoomSettingsKind: IntentKind {
     /// One payload encoding so far.
     package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
-    /// The longest one wait for the join lasts before the step looks again.
-    static let waitBound = Duration.seconds(30)
-
     /// Where the join is awaited.
     private let context: RoomAdminContext
     /// Queues the document edits.
     private let documents: SharedDocumentImport
+    /// How long and how often the wait looks before it gives up.
+    private let wait: SuccessorWait
 
-    /// A kind reading and waiting through `context` and queuing its edits through `documents`.
-    package init(context: RoomAdminContext, documents: SharedDocumentImport) {
+    /// A kind reading and waiting through `context` and queuing its edits through `documents`, giving up after
+    /// `wait`.
+    package init(context: RoomAdminContext, documents: SharedDocumentImport, wait: SuccessorWait = .standard) {
         self.context = context
         self.documents = documents
+        self.wait = wait
     }
 
     /// The key of the migration from `predecessor` to `successor`: one live migration per pair.
@@ -75,8 +80,12 @@ package struct MigrateRoomSettingsKind: IntentKind {
         case .awaitSuccessor:
             switch try SuccessorJoin.state(of: payload.successor, in: txn) {
             case .joined: return .next(.copy, payload)
-            case .banned: return .failed(.localFault)
-            case .notYet: return .next(.awaitSuccessor, payload.waiting(since: try PendingCommit.read(in: txn)))
+            case .banned: return .failed(.gaveUp)
+            case .notYet:
+                guard let next = payload.looking(within: wait, at: try PendingCommit.read(in: txn)) else {
+                    return .failed(.gaveUp)
+                }
+                return .next(.awaitSuccessor, next)
             }
         case .copy:
             let edits = try RoomSettingsToCarry.read(from: payload.predecessor, to: payload.successor, in: txn)
@@ -125,12 +134,12 @@ package struct MigrateRoomSettingsKind: IntentKind {
         .resendCommittedBytes
     }
 
-    /// Waits until a commit shows the user joined to the successor, or the bound.
+    /// Waits until a commit that changed membership shows the user joined to the successor, or the bound.
     package func awaitReadiness(for step: MigrateRoomSettingsStep, _ payload: MigrateRoomSettingsPayload) async {
         guard case .awaitSuccessor = step else {
             return
         }
-        let subscription = context.feed.subscribeToEveryCommit()
+        let subscription = context.feed.subscribe([.membership])
         let readers = context.readers
         let successor = payload.successor
         let joined: @Sendable () async -> Bool = {
@@ -140,7 +149,7 @@ package struct MigrateRoomSettingsKind: IntentKind {
         guard await !joined() else {
             return
         }
-        await SendRace.first(within: Self.waitBound, clock: context.time.continuous) {
+        await SendRace.first(within: wait.bound, clock: context.time.continuous) {
             for await _ in subscription.wakeups {
                 _ = subscription.drain()
                 if await joined() {
@@ -164,17 +173,44 @@ package enum MigrateRoomSettingsStep: String, IntentStep {
 /// The migration has no remote step, so it has no response.
 package struct MigrateRoomSettingsAnswer: Sendable, Equatable {}
 
+/// How long one wait for the join lasts and how many looks the intent makes before it gives up.
+///
+/// The bound is counted in looks, never in clock instants, because persisted state never holds a local clock
+/// instant (BB 3.7); a look is made once per `bound` of running time, so `looks` looks are `looks * bound` of
+/// the app running, and a restart does not restart the count.
+///
+/// ```swift
+/// let kind = MigrateRoomSettingsKind(context: context, documents: documents, wait: SuccessorWait(bound: .seconds(1), looks: 3))
+/// ```
+package struct SuccessorWait: Sendable, Hashable {
+    /// Five minutes a look, 288 looks: a day of running time. A membership change wakes the wait at once, so
+    /// the bound only paces the looks that find nothing.
+    package static let standard = SuccessorWait(bound: .seconds(300), looks: 288)
+
+    /// The longest one wait for the join lasts before the step looks again.
+    package let bound: Duration
+    /// The looks made before the intent gives up; at least one.
+    package let looks: Int
+
+    /// A wait of `looks` looks, `bound` apart; fewer than one look is read as one.
+    package init(bound: Duration, looks: Int) {
+        self.bound = bound
+        self.looks = max(1, looks)
+    }
+}
+
 /// Whether the wait for the join has looked yet.
 package enum MigrateRoomSettingsStage: Sendable, Hashable {
     /// Nothing looked yet.
     case fresh
-    /// The wait looked in this commit and waits for a later one.
-    case waiting(since: CommitSeq)
+    /// The wait looked in this commit, finding the join missing, and waits for a later one; after `looksLeft`
+    /// more looks that find nothing it gives up.
+    case waiting(since: CommitSeq, looksLeft: Int)
 }
 
 /// The persisted state of one migration: the two rooms and the wait's state.
 ///
-/// JSON form `{"predecessor", "successor", "since": null | commit}`.
+/// JSON form `{"predecessor", "successor", "since": null | commit, "looksLeft": null | count}`.
 package struct MigrateRoomSettingsPayload: IntentPayload {
     /// The room that was replaced.
     package let predecessor: RoomId
@@ -195,7 +231,7 @@ package struct MigrateRoomSettingsPayload: IntentPayload {
         predecessor = try json.decode(RoomId.self, at: "predecessor")
         successor = try json.decode(RoomId.self, at: "successor")
         if let since = json["since"], !since.isNull {
-            stage = .waiting(since: try SendCommits.decode(json, at: "since"))
+            stage = .waiting(since: try SendCommits.decode(json, at: "since"), looksLeft: try json.decode(Int.self, at: "looksLeft"))
         } else {
             stage = .fresh
         }
@@ -203,17 +239,32 @@ package struct MigrateRoomSettingsPayload: IntentPayload {
 
     /// Encodes the JSON form.
     package func jsonValue() -> JSONValue {
-        let since: JSONValue =
-            switch stage {
-            case .fresh: .null
-            case .waiting(let commit): SendCommits.json(commit)
-            }
-        return ["predecessor": predecessor.jsonValue(), "successor": successor.jsonValue(), "since": since]
+        let since: JSONValue
+        let looksLeft: JSONValue
+        switch stage {
+        case .fresh:
+            since = .null
+            looksLeft = .null
+        case .waiting(let commit, let left):
+            since = SendCommits.json(commit)
+            looksLeft = left.jsonValue()
+        }
+        return ["predecessor": predecessor.jsonValue(), "successor": successor.jsonValue(), "since": since, "looksLeft": looksLeft]
     }
 
-    /// The same migration, having waited in commit `since`.
-    func waiting(since: CommitSeq) -> MigrateRoomSettingsPayload {
-        MigrateRoomSettingsPayload(predecessor: predecessor, successor: successor, stage: .waiting(since: since))
+    /// The same migration after one more look that found the join missing, in commit `commit`; `nil` when the
+    /// looks `wait` allows are used up.
+    package func looking(within wait: SuccessorWait, at commit: CommitSeq) -> MigrateRoomSettingsPayload? {
+        let left: Int
+        switch stage {
+        case .fresh: left = wait.looks - 1
+        case .waiting(_, let looksLeft):
+            guard looksLeft > 0 else {
+                return nil
+            }
+            left = looksLeft - 1
+        }
+        return MigrateRoomSettingsPayload(predecessor: predecessor, successor: successor, stage: .waiting(since: commit, looksLeft: left))
     }
 }
 

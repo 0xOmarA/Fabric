@@ -41,8 +41,8 @@ struct AdminHarness {
     /// The inbox.
     let inbox: InboxWriter
 
-    /// A harness over an empty account store.
-    static func make() async throws -> AdminHarness {
+    /// A harness over an empty account store; the settings migration waits for a join as `successorWait` says.
+    static func make(successorWait: SuccessorWait = .standard) async throws -> AdminHarness {
         let schema = try SchemaFixture.fresh()
         let registry = try ProjectionRegistry([RelationsIndex(ownUser: me, plaintext: TestPlaintexts())])
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber).acquire(schema.store, as: .app, wait: .immediate)
@@ -55,7 +55,8 @@ struct AdminHarness {
         let editor = SharedDocumentEditor(account: me, accountKey: schema.store.account, sender: server)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
-        let pipeline = RoomAdminPipeline(context: RoomAdminContext(device: own, sender: server, readers: readers, feed: feed))
+        let pipeline = RoomAdminPipeline(
+            context: RoomAdminContext(device: own, sender: server, readers: readers, feed: feed), successorWait: successorWait)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
