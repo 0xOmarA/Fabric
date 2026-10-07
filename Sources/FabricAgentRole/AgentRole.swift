@@ -74,24 +74,22 @@ enum AgentMain {
         await process.presenter.registerCategories(vocabulary: .base)
         await process.presenter.install(NotificationResponseDelegate(router: router))
         let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes))
-        let exit = await withTaskGroup(of: AgentExit?.self) { group in
+        await withTaskGroup(of: AgentExit?.self) { group in
             group.addTask { await relay.run(); return nil }
             group.addTask { await forwardActivations(activations, to: relay); return nil }
             group.addTask { await forwardSignals(process.platformSignals.incoming(), to: events); return nil }
             group.addTask { await forwardSignals(process.signals.incoming(), to: events); return nil }
             group.addTask { await forwardDiskChanges(process.builds.changes(), to: events); return nil }
             group.addTask { await lifecycle.run(events.events) }
-            var ended = AgentExit.terminated
             while let finished = await group.next() {
-                if let finished {
-                    ended = finished
-                    break
+                if let exit = finished {
+                    Log.launch.notice("the headless role ends: \(String(describing: exit), privacy: .public)")
+                    /* The relay and the forwarders wait on streams and timers that need not end promptly, so the
+                       process ends here rather than waiting for the group to drain. */
+                    _exit(EXIT_SUCCESS)
                 }
             }
-            group.cancelAll()
-            return ended
         }
-        Log.launch.notice("the headless role ends: \(String(describing: exit), privacy: .public)")
         return EXIT_SUCCESS
     }
 

@@ -73,12 +73,18 @@ package final class TerminationSignal: Sendable {
             autoreleasepool {
                 Log.launch.notice("SIGTERM received; the agent stops")
                 feed.send(.terminate)
-                queue.asyncAfter(deadline: .now() + Self.stopBound) {
-                    Log.launch.error("the agent's stop exceeded 5 s; exiting now")
-                    _exit(EXIT_SUCCESS)
-                }
+                Self.armStopBound(on: queue)
             }
         }
         source.resume()
+    }
+
+    /// Ends the process `stopBound` from now, whatever the stop is still doing then (also armed by AppKit's own
+    /// termination request).
+    package static func armStopBound(on queue: DispatchQueue = .global()) {
+        queue.asyncAfter(deadline: .now() + stopBound) {
+            Log.launch.error("the agent's stop exceeded 5 s; exiting now")
+            _exit(EXIT_SUCCESS)
+        }
     }
 }

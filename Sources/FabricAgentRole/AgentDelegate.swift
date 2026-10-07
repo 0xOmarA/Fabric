@@ -44,6 +44,7 @@ package final class AgentDelegate: NSObject, NSApplicationDelegate {
     package func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         autoreleasepool {
             events.send(.terminate)
+            TerminationSignal.armStopBound()
         }
         return .terminateCancel
     }
