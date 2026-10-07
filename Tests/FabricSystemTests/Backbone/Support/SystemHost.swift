@@ -183,15 +183,34 @@ final class SystemHost: Sendable {
     /// Writes a text message to `room` into `account`'s inbox; returns its transaction ID.
     @discardableResult
     func submitText(_ body: String, to room: RoomId, account: AccountKey, transaction: String? = nil) async throws -> String {
+        try await submitSend(body, to: room, account: account, transaction: transaction).transaction
+    }
+
+    /// Writes a text message to `room` into `account`'s inbox, under `commandKind` when given (the payload stays a
+    /// `sync.sendRoomEvent` command's); returns the command and its transaction ID.
+    func submitSend(_ body: String, to room: RoomId, account: AccountKey, transaction: String? = nil, commandKind: String? = nil)
+        async throws -> SubmittedSend
+    {
         var send: [JSONObject.Member] = [
             JSONObject.Member(key: "room", value: .string(room.rawValue)), JSONObject.Member(key: "body", value: .string(body)),
         ]
         if let transaction {
             send.append(JSONObject.Member(key: "transaction", value: .string(transaction)))
         }
+        if let commandKind {
+            send.append(JSONObject.Member(key: "commandKind", value: .string(commandKind)))
+        }
         let result = try await command("submit", ["account": .string(account.rawValue), "send": .object(JSONObject(members: send))])
-        return try result.decode(String.self, at: "transaction")
+        return SubmittedSend(command: try result.decode(String.self, at: "command"), transaction: try result.decode(String.self, at: "transaction"))
     }
+}
+
+/// A send written to an inbox through a host.
+struct SubmittedSend: Sendable, Equatable {
+    /// The command's ID, 32 hex digits.
+    let command: String
+    /// The send's transaction ID.
+    let transaction: String
 }
 
 /// The `--host-role` of a host.
@@ -258,19 +277,27 @@ struct TimelineEntry: Sendable, Equatable {
     let body: String?
 }
 
-/// Where the built `FabricHost` is: `FABRIC_HOST_BIN` (set by `scripts/test.sh`), else beside the test bundle.
+/// Where the built `FabricHost` is: `FABRIC_HOST_BIN` (set by `scripts/test.sh` for every suite but `bench`), else the
+/// build products folder that holds this test bundle, where SwiftPM puts every executable it built with the tests.
+///
+/// The bundle is found through `Bundle(for:)` on a class of this target, which names the image the class was loaded
+/// from: under `swiftpm-testing-helper` the test bundle is not among `Bundle.allBundles`, so the release Budget build
+/// that `scripts/test.sh bench` runs without `FABRIC_HOST_BIN` would otherwise find no host at all.
 enum HostExecutable {
-    /// The executable's URL.
+    /// The executable's URL in this process's environment.
     static func url() throws -> URL {
-        if let path = ProcessInfo.processInfo.environment["FABRIC_HOST_BIN"] {
+        try url(environment: ProcessInfo.processInfo.environment)
+    }
+
+    /// The executable's URL in `environment`: its `FABRIC_HOST_BIN`, else `FabricHost` beside the test bundle.
+    static func url(environment: [String: String]) throws -> URL {
+        if let path = environment["FABRIC_HOST_BIN"] {
             return URL(filePath: path, directoryHint: .notDirectory)
         }
-        for bundle in Bundle.allBundles where bundle.bundlePath.hasSuffix(".xctest") {
-            let candidate = bundle.bundleURL.deletingLastPathComponent().appending(path: "FabricHost", directoryHint: .notDirectory)
-            if FileManager.default.isExecutableFile(atPath: candidate.path(percentEncoded: false)) {
-                return candidate
-            }
+        let candidate = Bundle(for: SystemHost.self).bundleURL.deletingLastPathComponent().appending(path: "FabricHost", directoryHint: .notDirectory)
+        guard FileManager.default.isExecutableFile(atPath: candidate.path(percentEncoded: false)) else {
+            throw HarnessFailure.toolMissing(name: "FabricHost", path: "FABRIC_HOST_BIN or \(candidate.path(percentEncoded: false))")
         }
-        throw HarnessFailure.toolMissing(name: "FabricHost", path: "FABRIC_HOST_BIN or beside the test bundle")
+        return candidate
     }
 }
