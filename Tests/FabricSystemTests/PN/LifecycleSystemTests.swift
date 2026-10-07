@@ -69,9 +69,12 @@ struct LifecycleSystemTests {
 
     /// PN-S41. `wipe`: notifications posted by both roles; logout (the host's `logout` line) with the agent owning, nio
     /// sending throughout and the network blocked: after the wipe none of the account's identifiers is delivered and none
-    /// appears afterwards. `softLoggedOut`: every request answered `M_UNKNOWN_TOKEN` with `soft_logout`; the account's
-    /// three delivered notifications survive ten agent restarts and an app launch, still delivered, never removed, and
-    /// none recorded dismissed.
+    /// appears afterwards. `wipeKilledBeforeDeletion`: the same logout, the agent killed at the crash point
+    /// `notify.afterNotificationWipeBeforeDelete` (the account directory still in place); one of the account's notifications
+    /// is shown again meanwhile (a platform removal the kill lost), and the next agent repeats the removal at resume:
+    /// the directory goes and nothing of the account is delivered. `softLoggedOut`: every request answered
+    /// `M_UNKNOWN_TOKEN` with `soft_logout`; the account's three delivered notifications survive ten agent restarts and
+    /// an app launch, still delivered, never removed, and none recorded dismissed.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)), arguments: LogoutCase.allCases)
     func logoutRemovesEveryNotificationOfTheAccount(logout: LogoutCase) async throws {
         try await SystemScenario.with { scenario in
@@ -94,6 +97,53 @@ struct LifecycleSystemTests {
             #expect(outcome.deliveredAfter == logout.expectedDelivered)
             #expect(outcome.addsAfter == 0)
             #expect(outcome.dismissedRows == 0)
+            #expect(outcome.killedBeforeDeletion == logout.killsBeforeDeletion)
+        }
+    }
+
+    /// PN-S41, the prefix sweep: two accounts with delivered notifications, every host stopped. One account's store is
+    /// deleted as a crash would leave it (its directory gone; the next agent's custody check retires it); the other's
+    /// registry stage is rewritten to a code a newer build would write, which this build reads as `unknown`. At the
+    /// next start (the app's) the sweep removes every notification of the deleted store, and neither that start nor the
+    /// agent's sweeps the account in the unknown stage: its notifications stay delivered, none recorded dismissed, and
+    /// no process owns it.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    func prefixSweepCleansADeletedStoreAndNeverAnUnknownStage() async throws {
+        try await SystemScenario.with { scenario in
+            // Arrange
+            let agent = try await scenario.launch(.agent)
+            let deleted = try await scenario.signedIn("deletedstore", through: agent)
+            let newer = try await scenario.signedIn("newerstage", through: agent)
+            let bob = try await scenario.peer("bob")
+            let deletedRoom = try await scenario.sharedRoom(deleted, with: bob, encryption: .plain)
+            let newerRoom = try await scenario.sharedRoom(newer, with: bob, encryption: .plain)
+            let center = CenterRecords(file: scenario.center)
+            try await bob.sendText("deleted-store-s41", to: deletedRoom)
+            try await bob.sendText("newer-stage-s41", to: newerRoom)
+            let posted = try await center.waitForEvents(["deleted-store-s41", "newer-stage-s41"])
+            try await agent.quit()
+            try FileManager.default.removeItem(at: scenario.root.appending(path: "accounts/\(deleted.key.rawValue)", directoryHint: .isDirectory))
+            try RegistryRows.setStage(RegistryRows.newerBuildStage, of: newer.key, in: scenario)
+
+            // Act
+            let retiring = try await scenario.launch(.agent)
+            _ = try await eventuallyFinds("the account without a store is retired", timeout: .seconds(60), interval: .milliseconds(200)) {
+                try await retiring.stage(of: deleted.key).flatMap { $0.hasPrefix("retired") ? $0 : nil }
+            }
+            let agentOwnedNewer = retiring.ownership(of: newer.key).contains { $0.state == "owning" }
+            let app = try await scenario.launch(.app)
+            try await center.waitUntilGone(containing: "deleted-store-s41")
+            let state = try center.state()
+            let newerIdentifiers = try #require(posted["newer-stage-s41"]).identifiers
+            let appOwnedNewer = app.ownership(of: newer.key).contains { $0.state == "owning" }
+
+            // Assert
+            #expect(!newerIdentifiers.isEmpty)
+            #expect(newerIdentifiers.allSatisfy { state.isDelivered($0) })
+            #expect(try newerIdentifiers.allSatisfy { try !center.wasDismissed($0) })
+            #expect(!state.delivered.contains { $0.request.identifier.rawValue.hasPrefix(NotificationIdentifier.accountPrefix(deleted.key)) })
+            #expect(!agentOwnedNewer)
+            #expect(!appOwnedNewer)
         }
     }
 
@@ -305,6 +355,8 @@ struct StoppedOutcome: Sendable {
 enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// A logout and its wipe.
     case wipe
+    /// A logout whose journal is killed between the notifications' removal and the directory's deletion.
+    case wipeKilledBeforeDeletion
     /// A soft logout that keeps everything.
     case softLoggedOut
 
@@ -316,8 +368,16 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// The account's notifications delivered at the end.
     var expectedDelivered: Int {
         switch self {
-        case .wipe: 0
+        case .wipe, .wipeKilledBeforeDeletion: 0
         case .softLoggedOut: 3
+        }
+    }
+
+    /// Whether the case kills the journal after the removal, with the account directory still in place.
+    var killsBeforeDeletion: Bool {
+        switch self {
+        case .wipe, .softLoggedOut: false
+        case .wipeKilledBeforeDeletion: true
         }
     }
 
@@ -330,12 +390,7 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
         let prefix = NotificationIdentifier.accountPrefix(account.key)
         switch self {
         case .wipe:
-            let app = try await scenario.launch(.app)
-            try await app.waitForOwning(account.key)
-            try await bob.sendText("app-posted-s41", to: room)
-            try await center.waitForEvents(["app-posted-s41"])
-            try await app.quit()
-            try await agent.waitForOwning(account.key)
+            try await Self.postFromTheApp(scenario: scenario, account: account, agent: agent, bob: bob, room: room)
             let blocked = try await scenario.proxy.addRule(.any, .blackHole)
             let addsBefore = try center.adds().count
             try await agent.command("logout", ["account": .string(account.key.rawValue)])
@@ -349,7 +404,31 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
             let state = try center.state()
             return LogoutOutcome(
                 deliveredAfter: state.delivered.filter { $0.request.identifier.rawValue.hasPrefix(prefix) }.count,
-                addsAfter: try center.adds().dropFirst(addsBefore).filter { $0.request.identifier.rawValue.hasPrefix(prefix) }.count, dismissedRows: 0)
+                addsAfter: try center.adds().dropFirst(addsBefore).filter { $0.request.identifier.rawValue.hasPrefix(prefix) }.count, dismissedRows: 0,
+                killedBeforeDeletion: false)
+        case .wipeKilledBeforeDeletion:
+            try await Self.postFromTheApp(scenario: scenario, account: account, agent: agent, bob: bob, room: room)
+            let blocked = try await scenario.proxy.addRule(.any, .blackHole)
+            let addsBefore = try center.adds().count
+            try await agent.command("crashAt", ["rule": "notify.afterNotificationWipeBeforeDelete=terminate"])
+            _ = try? await agent.command("logout", ["account": .string(account.key.rawValue)])
+            let killed = try await agent.waitForCrashPoint()
+            let directory = scenario.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
+            let directoryKept = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
+            let lost = try #require(posted.values.flatMap { $0 }.first)
+            try SharedNotificationCenter(file: scenario.center).append(.add(lost.request, build: lost.build, presenter: Self.platform))
+            _ = try await scenario.launch(.agent)
+            try await eventually("the resumed wipe completes", timeout: .seconds(120), interval: .milliseconds(200)) {
+                !FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
+            }
+            try await bob.sendText("after-wipe-s41", to: room)
+            try await scenario.proxy.removeRule(blocked)
+            try await Task.sleep(for: .seconds(5))
+            let state = try center.state()
+            return LogoutOutcome(
+                deliveredAfter: state.delivered.filter { $0.request.identifier.rawValue.hasPrefix(prefix) }.count,
+                addsAfter: try center.adds().dropFirst(addsBefore).filter { $0.request.identifier.rawValue.hasPrefix(prefix) && $0.presenter != Self.platform }
+                    .count, dismissedRows: 0, killedBeforeDeletion: killed && directoryKept)
         case .softLoggedOut:
             try await scenario.proxy.addRule(
                 .any,
@@ -373,8 +452,21 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
             return LogoutOutcome(
                 deliveredAfter: identifiers.filter { state.isDelivered($0) }.count,
                 addsAfter: try center.adds().dropFirst(addsBefore).filter { $0.request.identifier.rawValue.hasPrefix(prefix) && $0.alerts }.count,
-                dismissedRows: dismissed.count)
+                dismissedRows: dismissed.count, killedBeforeDeletion: false)
         }
+    }
+
+    /// The label of adds the test journals itself, standing for what the platform still shows.
+    private static let platform = "platform"
+
+    /// The app posts one notification while it owns, then quits, and the agent owns again: notifications of both roles.
+    private static func postFromTheApp(scenario: SystemScenario, account: SystemAccount, agent: SystemHost, bob: NioPeer, room: RoomId) async throws {
+        let app = try await scenario.launch(.app)
+        try await app.waitForOwning(account.key)
+        try await bob.sendText("app-posted-s41", to: room)
+        try await CenterRecords(file: scenario.center).waitForEvents(["app-posted-s41"])
+        try await app.quit()
+        try await agent.waitForOwning(account.key)
     }
 }
 
@@ -386,6 +478,8 @@ struct LogoutOutcome: Sendable {
     let addsAfter: Int
     /// Presented rows of the three notifications recorded dismissed.
     let dismissedRows: Int
+    /// The journal was killed after the removal with the account directory still in place.
+    let killedBeforeDeletion: Bool
 }
 
 /// Where PN-S57's responses are delivered.
