@@ -8,10 +8,11 @@ internal import Synchronization
 /// `RecordingPresenter` over it, as both roles of the one bundle share them (PN 4.4; F-PN12, F-PN21).
 ///
 /// In memory it serves the presenters of one process; over a file it serves several `FabricHost` processes, which
-/// append JSON lines under an exclusive `flock` and fold the whole journal on every read. Either way the state is
-/// the fold of the journal: adds replace by identifier, removals and dismissals take identifiers out, and the
-/// permission is the last one set (initially `authorized`). The journal also answers what tests assert: every add
-/// with its sound and interruption, every removal, which presenter did it.
+/// append JSON lines under an exclusive `flock`. Either way the state is the fold of the journal: adds replace by
+/// identifier, removals and dismissals take identifiers out, and the permission is the last one set (initially
+/// `authorized`). The journal also answers what tests assert (`state()` folds all of it): every add with its sound
+/// and interruption, every removal, which presenter did it. Presenters read `listing()` instead, which each center
+/// instance folds incrementally from the entries appended since its last read.
 ///
 /// ```swift
 /// let center = SharedNotificationCenter()                       // one process
@@ -21,6 +22,8 @@ internal import Synchronization
 package final class SharedNotificationCenter: Sendable {
     /// Where the journal lives.
     private let storage: CenterStorage
+    /// The listing folded so far and how much of the journal it covers.
+    private let cache = Mutex(ListingCache())
 
     /// A center in memory.
     package init() {
@@ -30,6 +33,27 @@ package final class SharedNotificationCenter: Sendable {
     /// A center over the journal file at `file`, created on first write.
     package init(file: URL) {
         storage = .file(file)
+    }
+
+    /// The delivered list and the permission now, folding only the entries appended since this instance's last
+    /// listing (a journal file that became shorter, so was replaced, is folded again from its start).
+    package func listing() throws(CenterJournalError) -> CenterListing {
+        try cache.withLock { cache throws(CenterJournalError) in
+            switch storage {
+            case .memory(let journal):
+                let fresh = journal.entries.withLock { Array($0.dropFirst(cache.consumed)) }
+                fresh.forEach { cache.fold.apply(ListingEntry($0)) }
+                cache.consumed += fresh.count
+            case .file(let url):
+                let tail = try CenterFile.locked(url) { handle throws(CenterJournalError) in try CenterFile.tail(of: handle, after: cache.consumed) }
+                if case .restarted = tail.start {
+                    cache = ListingCache()
+                }
+                tail.entries.forEach { cache.fold.apply($0) }
+                cache.consumed = tail.end
+            }
+            return cache.fold.listing
+        }
     }
 
     /// Appends `entry`.
@@ -77,7 +101,7 @@ package final class SharedNotificationCenter: Sendable {
 
 /// The fold of a journal.
 package struct CenterState: Sendable, Equatable {
-    /// The delivered notifications, in the order they were first added.
+    /// The delivered notifications, in the order they were first added since they were last taken out.
     package let delivered: [CenterNotification]
     /// The permission.
     package let authorization: PresenterAuthorization
@@ -90,8 +114,7 @@ package struct CenterState: Sendable, Equatable {
 
     /// Folds `journal`.
     init(journal: [CenterEntry]) {
-        var delivered: [NotificationIdentifier: CenterNotification] = [:]
-        var order: [NotificationIdentifier] = []
+        var delivered = OrderedDelivery<CenterNotification>()
         var authorization = PresenterAuthorization.authorized
         var adds: [CenterAdd] = []
         var removals: [NotificationIdentifier] = []
@@ -99,23 +122,20 @@ package struct CenterState: Sendable, Equatable {
         for entry in journal {
             switch entry {
             case .add(let request, let build, let presenter):
-                if delivered[request.identifier] == nil {
-                    order.append(request.identifier)
-                }
-                delivered[request.identifier] = CenterNotification(request: request, build: build)
+                delivered.add(CenterNotification(request: request, build: build), for: request.identifier)
                 adds.append(CenterAdd(request: request, build: build, presenter: presenter))
             case .remove(let identifiers, _):
                 removals += identifiers
-                identifiers.forEach { delivered[$0] = nil }
+                identifiers.forEach { delivered.take($0) }
             case .dismiss(let identifier):
-                delivered[identifier] = nil
+                delivered.take(identifier)
             case .authorization(let value):
                 authorization = value
             case .request:
                 requests += 1
             }
         }
-        self.delivered = order.compactMap { delivered[$0] }
+        self.delivered = delivered.values
         self.authorization = authorization
         self.adds = adds
         self.removals = removals
@@ -159,6 +179,32 @@ private enum CenterStorage: Sendable {
     case file(URL)
 }
 
+/// What `listing()` folded so far.
+private struct ListingCache: Sendable {
+    /// The entries (in memory) or bytes (in a file) of the journal already folded.
+    var consumed = 0
+    /// Their fold.
+    var fold = ListingFold()
+}
+
+/// The journal lines appended after a known length, reduced to what the listing needs.
+private struct JournalTail: Sendable {
+    /// Whether the lines follow the folded ones or the file was replaced and is read from its start.
+    let start: TailStart
+    /// The entries of the complete lines read.
+    let entries: [ListingEntry]
+    /// The journal length the fold covers after them.
+    let end: Int
+}
+
+/// Where a journal tail starts.
+private enum TailStart: Sendable {
+    /// After the bytes already folded.
+    case continued
+    /// At the start of a file shorter than what was folded.
+    case restarted
+}
+
 /// A journal held in this process.
 private final class MemoryJournal: Sendable {
     /// The entries, oldest first.
@@ -186,6 +232,36 @@ private enum CenterFile {
         }
         defer { flock(handle.fileDescriptor, LOCK_UN) }
         return try body(handle)
+    }
+
+    /// The complete lines of the open journal after its first `consumed` bytes (all of them when the file is
+    /// shorter than that), with the length they end at.
+    static func tail(of handle: FileHandle, after consumed: Int) throws(CenterJournalError) -> JournalTail {
+        let bytes: [UInt8]
+        let start: TailStart
+        let offset: Int
+        do {
+            let length = Int(clamping: try handle.seekToEnd())
+            start = length < consumed ? .restarted : .continued
+            offset = length < consumed ? 0 : consumed
+            try handle.seek(toOffset: UInt64(offset))
+            bytes = Array(try handle.readToEnd() ?? Data())
+        } catch {
+            throw .fileUnavailable
+        }
+        guard let lastNewline = bytes.lastIndex(of: UInt8(ascii: "\n")) else {
+            return JournalTail(start: start, entries: [], end: offset)
+        }
+        let entries = try bytes[...lastNewline].split(separator: UInt8(ascii: "\n")).map { line throws(CenterJournalError) in
+            do {
+                return try ListingEntry(json: try JSONDocument.parse(Array(line)).root)
+            } catch let error as CenterJournalError {
+                throw error
+            } catch {
+                throw .malformedLine
+            }
+        }
+        return JournalTail(start: start, entries: entries, end: offset + lastNewline + 1)
     }
 
     /// The entries of the open journal.

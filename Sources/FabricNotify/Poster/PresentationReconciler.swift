@@ -9,10 +9,11 @@ internal import os
 /// One pass:
 ///
 /// 1. `D` := the delivered list, filtered to the account's prefix;
-/// 2. after (1) returned, the live rows `L` in one snapshot;
+/// 2. after (1) returned, the live rows `L` in one snapshot (headers, no payloads);
 /// 3. remove `D − L`;
 /// 4. delivered rows of `L` that `D` lacks are dismissals;
-/// 5. pending rows, ring lane first, at most 64 adds (see `ReconcilerPlan`);
+/// 5. pending rows, ring lane first, at most 64 adds (see `ReconcilerPlan`), whose payloads alone are opened, each
+///    only at the revision `L` read (see `PresentedSnapshot`);
 /// 6. one write transaction records the adds, dismissals and rejections.
 ///
 /// Because it lists before it reads and adds only rows that were in `L`, a removal of step 3 can never remove a
@@ -79,8 +80,7 @@ package actor PresentationReconciler {
         guard case .unprepared = preparation else {
             return
         }
-        let list = parts.list
-        let rows = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(list: list, in: snapshot) }.value
+        let rows = try await liveRows()
         preparation = .prepared(PendingSightings(inherited: PresentedSnapshot.pendingFirstPresents(rows)))
     }
 
@@ -150,14 +150,12 @@ package actor PresentationReconciler {
         do throws(PresenterFailure) {
             delivered = try await parts.presenter.delivered()
         } catch {
-            let list = parts.list
-            let rows = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(list: list, in: snapshot) }.value
-            return await presenterFailed(rows.contains { $0.row.state == .pending } ? .pending : .nonePending)
+            let rows = try await liveRows()
+            return await presenterFailed(rows.contains { $0.state == .pending } ? .pending : .nonePending)
         }
         let prefix = NotificationIdentifier.accountPrefix(parts.account)
         let listed = Set(delivered.map(\.identifier).filter { $0.rawValue.hasPrefix(prefix) })
-        let list = parts.list
-        let live = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(list: list, in: snapshot) }.value
+        let live = try await liveRows()
         let now = awake.elapsed()
         var sightings = sightingsNow()
         sightings.observe(PresentedSnapshot.pendingFirstPresents(live), at: now)
@@ -165,18 +163,19 @@ package actor PresentationReconciler {
         let posting = await posting(live: live, listed: listed)
         let observed = sightings
         let plan = ReconcilerPlan(
-            delivered: listed, live: live, posting: posting, sightings: { observed.state(of: $0, at: now) }, list: list, build: parts.build)
+            delivered: listed, live: live, posting: posting, sightings: { observed.state(of: $0, at: now) }, list: parts.list)
+        let opened = try await open(plan.adds)
         if !plan.removals.isEmpty {
             await parts.presenter.remove(plan.removals)
         }
         if CrashPoint("notify.afterRemoveBeforePassEnd").reach() == .fail {
             return PassOutcome(plan: plan, added: [], recorded: 0, next: .onSignal)
         }
-        let adds = await perform(plan.adds, kind: kind)
+        let adds = await perform(opened.ready, kind: kind)
         var record = ReconcilerRecord()
         record.adds = plan.recordedWithoutAdd.map { CompletedAdd(revision: $0, record: .pendingRow) } + adds.completed
-        record.dismissals = plan.dismissals
-        record.rejections = plan.rejections + adds.refused
+        record.dismissals = plan.dismissals + opened.dismissals
+        record.rejections = plan.rejections + opened.rejections + adds.refused
         guard adds.stop != .abandoned, !Task.isCancelled else {
             return PassOutcome(plan: plan, added: adds.requests, recorded: 0, next: .onSignal)
         }
@@ -186,12 +185,26 @@ package actor PresentationReconciler {
             return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: failed.next)
         }
         await progressed()
-        return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: next(after: plan, sightings: sightings))
+        return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: next(after: plan, opened: opened, sightings: sightings))
+    }
+
+    /// The live rows' headers, read in one snapshot.
+    private func liveRows() async throws(StoreFailure) -> [LiveRow] {
+        let build = parts.build
+        return try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(build: build, in: snapshot) }.value
+    }
+
+    /// The planned adds with their payloads, read in one snapshot (none when nothing is planned).
+    private func open(_ adds: [PlannedAdd]) async throws(StoreFailure) -> OpenedAdds {
+        guard !adds.isEmpty else {
+            return OpenedAdds()
+        }
+        return try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.open(adds, in: snapshot) }.value
     }
 
     /// The permission for a pass: read (at most once a second) only when a first present waits to be added.
     private func posting(live: [LiveRow], listed: Set<NotificationIdentifier>) async -> PostingPermission {
-        let needsPermission = live.contains { $0.row.state == .pending && $0.row.added == nil && !listed.contains($0.row.identifier) }
+        let needsPermission = live.contains { $0.state == .pending && $0.addition == .never && !listed.contains($0.identifier) }
         guard needsPermission else {
             return .allowed
         }
@@ -200,7 +213,7 @@ package actor PresentationReconciler {
 
     /// Gives the presenter the planned adds in order; a refused request is rejected and the lane continues, an
     /// unavailable presenter stops the adds for a retry.
-    private func perform(_ planned: [PlannedAdd], kind: PassKind) async -> AddResults {
+    private func perform(_ planned: [OpenedAdd], kind: PassKind) async -> AddResults {
         var results = AddResults()
         for (index, add) in planned.enumerated() {
             guard !Task.isCancelled else {
@@ -249,9 +262,10 @@ package actor PresentationReconciler {
     }
 
     /// What follows a pass that completed.
-    private func next(after plan: ReconcilerPlan, sightings: PendingSightings) -> NextPass {
-        if case .more = plan.remainder {
-            return .immediately
+    private func next(after plan: ReconcilerPlan, opened: OpenedAdds, sightings: PendingSightings) -> NextPass {
+        switch (plan.remainder, opened.remainder) {
+        case (.more, _), (_, .more): return .immediately
+        case (.none, .none): break
         }
         if let stale = sightings.nextStaleness(of: plan.waiting) {
             return .at(stale)

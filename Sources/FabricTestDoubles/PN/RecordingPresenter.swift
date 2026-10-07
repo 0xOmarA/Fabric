@@ -13,6 +13,7 @@ package import FabricNotify
 /// | `SharedNotificationCenter.setAuthorization` | the permission in System Settings, with time spent in each state |
 /// | `answerRequests(with:)` | the user's answer to the prompt |
 /// | `holdNextListing()` | a delay between the delivered list and the store read, with decisions committing in it |
+/// | `holdNextAuthorizationRead()` | a delay between the reconciler's store read and its payload read, with decisions committing in it |
 /// | `failAdds(_:)`, `refuse(_:)`, `failListings(_:)` | presenter rejection and a long presenter failure |
 /// | `listing: .codeIdentityBoundList` | a rebuilt app that lists nothing of the previous build (W0-6, other outcome) |
 ///
@@ -32,6 +33,8 @@ package actor RecordingPresenter: NotificationPresenter {
     private let listing: DeliveredListMode
     /// The hold the next listing waits on.
     private var nextHold: ListingHold?
+    /// The hold the next permission read waits on.
+    private var authorizationHold: ListingHold?
     /// Adds still to fail, oldest first.
     private var addFailures: [PresenterFailure] = []
     /// Listings still to fail.
@@ -55,9 +58,14 @@ package actor RecordingPresenter: NotificationPresenter {
         self.listing = listing
     }
 
-    /// The center's permission.
+    /// The center's permission; waits on a hold, after reading it, when one is set.
     package func authorization() async -> PresenterAuthorization {
-        (try? center.state().authorization) ?? .notDetermined
+        let value = (try? center.listing().authorization) ?? .notDetermined
+        if let hold = authorizationHold {
+            authorizationHold = nil
+            await hold.pause()
+        }
+        return value
     }
 
     /// Records the request and applies the configured answer while the permission is `notDetermined`.
@@ -65,7 +73,7 @@ package actor RecordingPresenter: NotificationPresenter {
         requests += 1
         do {
             try center.append(.request(presenter: label))
-            let current = try center.state().authorization
+            let current = try center.listing().authorization
             guard case .notDetermined = current else {
                 return current == .authorized ? .granted : .notGranted
             }
@@ -89,14 +97,14 @@ package actor RecordingPresenter: NotificationPresenter {
         if !listingFailures.isEmpty {
             throw listingFailures.removeFirst()
         }
-        let state: CenterState
+        let listing: CenterListing
         do {
-            state = try center.state()
+            listing = try center.listing()
         } catch {
             throw .unavailable(.centerError)
         }
-        let list = state.delivered.filter(isListed).map { notification in
-            DeliveredNotification(identifier: notification.request.identifier, marker: notification.request.marker)
+        let list = listing.delivered.filter(isListed).map { notification in
+            DeliveredNotification(identifier: notification.identifier, marker: notification.marker)
         }
         if let hold = nextHold {
             nextHold = nil
@@ -135,10 +143,10 @@ package actor RecordingPresenter: NotificationPresenter {
 
     /// Records the removal of the listed identifiers among `identifiers`.
     package func remove(_ identifiers: [NotificationIdentifier]) async {
-        guard let state = try? center.state() else {
+        guard let listing = try? center.listing() else {
             return
         }
-        let listed = Set(state.delivered.filter(isListed).map(\.request.identifier))
+        let listed = Set(listing.delivered.filter(isListed).map(\.identifier))
         let removable = identifiers.filter { listed.contains($0) }
         guard !removable.isEmpty else {
             return
@@ -150,6 +158,15 @@ package actor RecordingPresenter: NotificationPresenter {
     package func holdNextListing() -> ListingHold {
         let hold = ListingHold()
         nextHold = hold
+        return hold
+    }
+
+    /// Makes the next `authorization()` wait, after it read the permission and before it returns, until the hold is
+    /// released: the reconciler reads the permission between its live-row snapshot and the read of its adds'
+    /// payloads, so a test can commit decisions in that window.
+    package func holdNextAuthorizationRead() -> ListingHold {
+        let hold = ListingHold()
+        authorizationHold = hold
         return hold
     }
 
@@ -179,7 +196,7 @@ package actor RecordingPresenter: NotificationPresenter {
     }
 
     /// Whether this presenter lists a delivered notification.
-    private func isListed(_ notification: CenterNotification) -> Bool {
+    private func isListed(_ notification: ListedNotification) -> Bool {
         switch listing {
         case .shared: true
         case .codeIdentityBoundList: notification.build == build
@@ -205,8 +222,8 @@ package enum PromptAnswer: Sendable, Equatable {
     case fail
 }
 
-/// A pause of one `delivered()` call between its read of the list and its return, so a test can commit decisions
-/// between the reconciler's two reads (PN-T13).
+/// A pause of one `delivered()` or `authorization()` call between its read and its return, so a test can commit
+/// decisions between two reads of the reconciler (PN-T13).
 package final class ListingHold: Sendable {
     /// Signalled when the listing pauses.
     private let reachedStream: AsyncStream<Void>
