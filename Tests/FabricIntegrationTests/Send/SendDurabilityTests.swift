@@ -16,7 +16,9 @@ import Testing
 @Suite(.scratchDirectory)
 struct SendDurabilityTests {
     /// BB-A15: the proxy forwards the `PUT` and drops its response; after a restart the send goes out again with the
-    /// same transaction ID and the same bytes, and the server holds exactly one event.
+    /// same transaction ID and the same bytes, and the server holds exactly one event. The first owner runs without
+    /// sync and every response it gets is dropped, so neither the remote echo nor a retry can record the send before
+    /// the restart: only the second owner's `PUT` can learn the outcome.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
     func sendResumesWithSameTransactionId() async throws {
         try await EngineFixture.with(suite: "w71-resume") { fixture in
@@ -25,17 +27,19 @@ struct SendDurabilityTests {
             let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
             let first = try await SendOwner.acquire(fixture, setup: setup)
             try await first.awaitJoin(room)
-            _ = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "/send/m\\.room\\.message/"), .dropAfterForward, times: 1)
+            let lostResponses = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "/send/m\\.room\\.message/"), .dropAfterForward)
             let send = try SendRoomEventCommand.text("exactly once", in: room)
 
             // Act
-            try await first.running { _ in
+            try await first.running(sync: .off) { _ in
                 try await first.submit(send)
                 try await eventually("the dropped PUT reached the server", timeout: .seconds(30)) {
                     try await fixture.sent("m.room.message", in: room).count == 1
                 }
             }
+            let beforeRestart = try await first.phase(send.transaction)
             await first.release()
+            try await fixture.net.proxy.removeRule(lostResponses)
             let second = try await SendOwner.acquire(fixture, setup: setup)
             try await second.running { _ in
                 try await second.waitForPhase(send.transaction, "the send is recorded") { isSent($0) || $0 == nil }
@@ -45,6 +49,7 @@ struct SendDurabilityTests {
             await second.release()
 
             // Assert
+            #expect(beforeRestart == .sending)
             #expect(events.map(\.body) == ["exactly once"])
             #expect(events.map(\.transaction) == [send.transaction.rawValue])
             #expect(puts.count >= 2)
