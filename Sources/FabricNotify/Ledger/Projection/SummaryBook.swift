@@ -19,9 +19,10 @@ struct SummaryBook {
     /// Rooms whose summary should say "More messages" (an unfilled gap, PN 1.7.7 rule 6).
     private var more: [RoomNid: RoomId] = [:]
 
-    /// Adds a candidate to its room's summary.
-    mutating func join(_ row: CandidateRow, roomId: RoomId, highlight: HighlightTweak) {
-        joins[row.room, default: []].append(SummaryJoin(row: row, roomId: roomId, highlight: highlight))
+    /// Adds candidate `key` to its room's summary; only its subject and highlight are kept until the flush, so a
+    /// final segment that summarises a whole catch-up holds a few bytes per candidate.
+    mutating func join(_ key: CandidateKey, roomId: RoomId, highlight: HighlightTweak) {
+        joins[key.room, default: []].append(SummaryJoin(subject: key.subject, roomId: roomId, highlight: highlight))
     }
 
     /// Notes that a generation of `room` lost a candidate.
@@ -101,7 +102,9 @@ struct SummaryBook {
             return
         }
         for join in joining {
-            try CandidateStore.update(join.row.with(state: .summarised, summary: SummaryMembership(generation: generation, revision: revision)), roomId: roomId, in: &txn)
+            try CandidateStore.summarise(
+                CandidateKey(room: room, subject: join.subject), membership: SummaryMembership(generation: generation, revision: revision), roomId: roomId,
+                in: &txn)
         }
         try write(
             SummaryRow(room: room, generation: generation, counted: Int64(counted), highlights: Int64(highlights), more: more, state: .shown),
@@ -132,8 +135,8 @@ struct SummaryBook {
 
 /// A candidate joining a summary.
 private struct SummaryJoin {
-    /// Its row, in the state it had before joining.
-    let row: CandidateRow
+    /// The candidate's subject in the room it joins.
+    let subject: Int64
     /// The room.
     let roomId: RoomId
     /// Whether it highlights.

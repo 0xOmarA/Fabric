@@ -7,10 +7,13 @@ internal import FabricSync
 /// Re-evaluation of open candidates (PN 1.7.6), the reductions and the withdrawal and update rules (PN 1.7.8).
 extension LedgerPass {
     /// Re-evaluates the room's open candidates whose events decrypted, and those waiting for context when the
-    /// room's state changed.
+    /// room's state changed; a room marked for anything else (a receipt, a read marker) reads no candidate here.
     mutating func reevaluate(room: RoomNid, roomId: RoomId, decrypted: Set<EventId>, context: Bool, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
+        guard !decrypted.isEmpty || context else {
+            return
+        }
         var subjects = Set<Int64>()
         for event in decrypted {
             if case .interned(let reference) = try txn.lookup(event) {
@@ -105,7 +108,7 @@ extension LedgerPass {
             if presentation.highlight == .highlight, let granted = try lateHighlightSlot(late, in: &txn) {
                 return granted
             }
-            summaries.join(row, roomId: roomId, highlight: presentation.highlight)
+            summaries.join(row.key, roomId: roomId, highlight: presentation.highlight)
             return row.state
         }
         let decided = try decide(row, event: event, sender: sender, evaluation: evaluation, roomId: roomId, facts: facts, in: &txn)
@@ -121,9 +124,14 @@ extension LedgerPass {
     }
 
     /// Applies the reductions to the room's open candidates (PN 1.7.4 step 5, 1.7.8): membership ended, redaction,
-    /// an ignored sender, and coverage by a read position or the read marker.
+    /// an ignored sender, and coverage by a read position or the read marker. The candidates and their events'
+    /// sender and redaction come from one statement (`ReducibleCandidatesQuery`), since every marked room is reduced.
     mutating func reduce(room: RoomNid, roomId: RoomId, reduction: inout RoomReduction, in txn: inout WriteTransaction) throws(StoreFailure) {
-        for row in try txn.query(OpenCandidatesQuery.ofRoom, room) where row.arrivalCommit != commit || row.state == .pendingCatchUp {
+        for open in try txn.query(ReducibleCandidatesQuery.ofRoom, room) {
+            let row = open.candidate
+            guard row.arrivalCommit != commit || row.state == .pendingCatchUp else {
+                continue
+            }
             if case .shown(.ring) = row.state {
                 continue
             }
@@ -133,14 +141,14 @@ extension LedgerPass {
                 }
                 continue
             }
-            guard let event = row.event, let stored = try EventReads.event(event, in: txn) else {
+            guard let event = open.event else {
                 continue
             }
             if reduction.membership != .joined {
                 try end(row, roomId: roomId, withdrawal: .membershipEnded, suppression: .notApplicable, in: &txn)
-            } else if stored.redaction == .redacted {
+            } else if event.redaction == .redacted {
                 try end(row, roomId: roomId, withdrawal: .redacted, suppression: .redactedBeforeShown, in: &txn)
-            } else if account.ignoredNids.contains(stored.sender) {
+            } else if account.ignoredNids.contains(event.sender) {
                 try end(row, roomId: roomId, withdrawal: .senderIgnored, suppression: .notApplicable, in: &txn)
             } else if let coverage = try reduction.coverage(order: row.order, thread: row.threadRoot, in: txn) {
                 try end(row, roomId: roomId, withdrawal: coverage.withdrawal, suppression: .readBeforeShown, in: &txn)
