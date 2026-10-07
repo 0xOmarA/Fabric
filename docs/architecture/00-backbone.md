@@ -460,6 +460,7 @@ keychain` suite, which deletes what it creates.
 | `Sources/FabricTextLayout/CoreTextBridge.swift` | Core Text out-pointer and buffer APIs. |
 | `Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift` | `CVPixelBufferCreate` out-pointer and pixel writes for test frames (ES E4), and the unsafe read of `dataY` that reads the frame-counter picture back from received I420 frames (CR-W8-1). |
 | `Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift` | `AXUIElementCopyAttributeValue`, `AXUIElementCopyActionNames`, `AXUIElementCopyAttributeNames` and `AXUIElementCopyElementAtPosition` out-pointers, and the narrowing of a `CFTypeRef` to `AXUIElement`, which a checked cast cannot express (test-only driver, ES 1.13.7; CR-W0-10). |
+| `Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift` | `NSAccessibility.post(element:notification:)` re-posts `focusedUIElementChanged` for a replaced row view (ES 1.8.5, R1-P16); the SDK marks the `NSAccessibility` namespace unsafe, its C functions are obsoleted in Swift, and the safe `AccessibilityNotification` has no focus-changed notification (CR-W11-8). |
 
 ### 1.7 Lint rules
 
@@ -3057,6 +3058,8 @@ reflected in the code's doc comments.
 | CR-W11-5 | W11.5 | ES 1.6.7 call window: the screen share control exists, is labelled and is always disabled with `UnavailableReason.chosenBeforeTheCall`; the device menu lists cameras and pins `CameraChoice` for the next call. ES 1.6.7 updated. | ES 1.6.6 gives `CallUserAction` no screen-share action, and the engine fixes the camera when media is prepared and has no swap operation. |
 | CR-W11-6 | W11.3 | BB 1.1 and the `Package.swift` node row for `FabricUI` (level 9): direct dependencies also gain `FabricWork` (CR-W11-1 added `FabricStore` and `FabricStrings`). Level 9 is above all three and G3 is unaffected. BB 1.1 updated. | `DraftStore` over `ui.sqlite`, the restore notice and the localised menus use the store, work and string tables. |
 | CR-W11-7 | W11.3 | ES 1.8.7 `FocusOwner` gains `case roomList`, not a `.roomFilter` case reuse; it is not a composer, so typing in the timeline does not forward to it. ES 1.8.7 updated. | A room opened from the keyboard keeps focus in the list, which needs an owner distinct from `.roomFilter`. |
+| CR-W11-8 | W11.2 | BB 1.6 gains the island row `Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift` (one call, `NSAccessibility.post(element:notification:)`; lint L2 allowlist entry in `scripts/lint.sh`). Announcements use the safe `AccessibilityNotification.Announcement`. | Re-posting `focusedUIElementChanged` after a replaced row view (ES 1.8.5, R1-P16) has no safe API under strict memory safety. |
+| CR-W11-9 | W11.2 | `TableUpdatePlan.init(from:to:diff:replacing:)` gains a defaulted `replacing: IndexSet`: kept rows at those new positions are removed and inserted again after the other operations and are left out of `updates`. The timeline passes the rows whose cell kind changed (a redacted message, an undecryptable message that decrypted) so they get a view of their new kind (ES 1.8.5, cells are reused by kind). Other callers (room list, member list, spaces rail) are unchanged. ES 1.8.5 updated. Not a frozen API (BB 10.5 does not apply). | A reused cell of the old kind cannot show the new kind. |
 
 ---
 

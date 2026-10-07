@@ -2408,7 +2408,9 @@ the alias is resolved by a server query before the event opens, because
   anchored update.
 - Anchored update: before a diff, record the first fully visible item and its
   offset from the visible top, and the item that holds keyboard or accessibility
-  focus; apply inserts, removes and height changes; in the same run-loop pass,
+  focus; apply inserts, removes and height changes (a kept row whose cell kind
+  changed is removed and inserted again, so it gets a view of its new kind,
+  CR-W11-9); in the same run-loop pass,
   scroll so the item keeps its offset, and if the focused item's row view was
   replaced, move focus to the new row view of the same `TimelineItemID` and post
   `focusedUIElementChanged` for it (attack R1-P16). Prepends,
