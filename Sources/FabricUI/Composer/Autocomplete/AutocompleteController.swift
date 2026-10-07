@@ -1,0 +1,155 @@
+internal import AppKit
+internal import FabricPresentation
+
+/// The composer's autocomplete (ES 1.8.6 rule 4, I18N-03): finds the query at the caret after each committed change,
+/// asks the source off the main actor for at most 50 suggestions, cancelling the previous request, and shows them in
+/// a popup that never takes key status. While the popup shows, the composer's key rules hand it the arrows, Tab,
+/// Return and Escape through `doCommand(by:)`.
+///
+/// ```swift
+/// autocomplete.textChanged(in: textView)          // after a committed change, never while text is marked
+/// autocomplete.handle(.accept, in: textView)      // a key the popup owns
+/// ```
+final class AutocompleteController {
+    /// The most suggestions one query returns.
+    static let limit = 50
+
+    /// Where suggestions come from.
+    private let source: any AutocompleteSource
+    /// The popup.
+    let popup = AutocompletePopup()
+    /// The running request; replaced, and so cancelled, by each change.
+    private var request = ModelTasks()
+    /// The query being completed.
+    private(set) var query: AutocompleteQuery?
+    /// The suggestions shown.
+    private(set) var suggestions: [AutocompleteSuggestion] = []
+    /// The selected suggestion's index.
+    private(set) var selection = 0
+    /// The number of the latest query, so a late answer to an earlier one is dropped.
+    private var generation: UInt64 = 0
+    /// The screen rectangle the popup hangs below (the caret's line), supplied by the window's owner.
+    var anchor: () -> NSRect? = { nil }
+    /// Requests whose answer has not been applied or dropped yet.
+    private var requestsInFlight = 0
+    /// Waiters for every request to settle.
+    private var settleWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// A controller over `source`.
+    init(source: any AutocompleteSource) {
+        self.source = source
+    }
+
+    /// Whether the popup shows.
+    var visibility: PopupVisibility {
+        suggestions.isEmpty ? .hidden : .visible
+    }
+
+    /// Reads the query at the caret and starts a request for it, cancelling the previous one.
+    func textChanged(in view: ComposerTextView) {
+        request.cancelAll()
+        request = ModelTasks()
+        generation &+= 1
+        let current = generation
+        let caret = view.selectedRange()
+        guard caret.length == 0, let found = Self.query(in: view, at: caret.location) else {
+            dismiss()
+            return
+        }
+        query = found
+        let source = self.source
+        requestsInFlight += 1
+        request.spawn { [weak self, weak view] in
+            let results = await source.suggestions(for: found, limit: Self.limit)
+            guard let self else {
+                return
+            }
+            defer { self.requestSettled() }
+            guard let view, self.generation == current, !Task.isCancelled else {
+                return
+            }
+            self.show(Array(results.prefix(Self.limit)), for: view)
+        }
+    }
+
+    /// Waits until every request has been answered and applied or dropped (tests wait on this real signal).
+    func requestsSettled() async {
+        guard requestsInFlight > 0 else {
+            return
+        }
+        await withCheckedContinuation { continuation in
+            settleWaiters.append(continuation)
+        }
+    }
+
+    /// One request settled.
+    private func requestSettled() {
+        requestsInFlight -= 1
+        guard requestsInFlight == 0 else {
+            return
+        }
+        let waiters = settleWaiters
+        settleWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+    }
+
+    /// Carries out a key the popup owns.
+    func handle(_ command: AutocompleteCommand, in view: ComposerTextView) {
+        switch command {
+        case .previous: select(selection - 1)
+        case .next: select(selection + 1)
+        case .accept: accept(in: view)
+        case .dismiss: dismiss()
+        }
+    }
+
+    /// Replaces the query with the selected suggestion.
+    func accept(in view: ComposerTextView) {
+        guard let query, suggestions.indices.contains(selection) else {
+            dismiss()
+            return
+        }
+        let suggestion = suggestions[selection]
+        dismiss()
+        switch suggestion.insertion {
+        case .pill(let target, let display): view.insertPill(target, displayText: display, replacing: query.range)
+        case .text(let text): view.replace(query.range, withPlain: text + " ")
+        }
+    }
+
+    /// Hides the popup and forgets the query; a pending request is cancelled.
+    func dismiss() {
+        request.cancelAll()
+        query = nil
+        suggestions = []
+        selection = 0
+        popup.close()
+    }
+
+    /// Shows `results` for the current query.
+    private func show(_ results: [AutocompleteSuggestion], for view: ComposerTextView) {
+        suggestions = results
+        selection = 0
+        guard !results.isEmpty else {
+            popup.close()
+            return
+        }
+        popup.show(results.map(\.title), selected: selection, below: anchor())
+    }
+
+    /// Moves the selection, wrapping around.
+    private func select(_ index: Int) {
+        guard !suggestions.isEmpty else {
+            return
+        }
+        selection = (index % suggestions.count + suggestions.count) % suggestions.count
+        popup.select(selection)
+    }
+
+    /// The query at `caret` in `view`.
+    private static func query(in view: ComposerTextView, at caret: Int) -> AutocompleteQuery? {
+        let paragraph = view.paragraphRange(at: caret)
+        let line = (view.string as NSString).substring(with: NSRange(location: paragraph.location, length: caret - paragraph.location))
+        return AutocompleteTrigger.query(inLine: line, lineStart: paragraph.location, isFirstLine: paragraph.location == 0)
+    }
+}

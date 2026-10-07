@@ -1,0 +1,95 @@
+package import AppKit
+internal import FabricRichText
+internal import FabricStrings
+
+/// The composer's questions as sheets on its window (ES 1.8.6 rules 7 and 10): whether to send an unknown command as
+/// text, whether to send long pasted text as a file, and a link's address.
+///
+/// While a sheet shows, the window's focus coordinator holds `.transient(.composerPrompt)`, and the composer gets
+/// focus back when it closes.
+///
+/// ```swift
+/// let alerts = ComposerAlerts(window: window, focus: focus)
+/// composer.prompts = alerts
+/// ```
+package final class ComposerAlerts: ComposerPrompting {
+    /// The window the sheets attach to.
+    private weak var window: NSWindow?
+    /// The window's focus coordinator.
+    private weak var focus: FocusCoordinator?
+
+    /// Sheets on `window`, with focus kept by `focus`.
+    package init(window: NSWindow, focus: FocusCoordinator) {
+        self.window = window
+        self.focus = focus
+    }
+
+    /// "/name isn't a command. Send it as text?"
+    package func composerAsksToSendUnknownCommand(_ name: String, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        present(Self.unknownCommandAlert(name)) { response in
+            answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled)
+        }
+    }
+
+    /// "This text is too long to paste. Send it as a file?"
+    package func composerAsksToSendAsFile(byteCount: Int, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        present(Self.sendAsFileAlert()) { response in
+            answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled)
+        }
+    }
+
+    /// The address of a link; an address without an allowlisted scheme counts as cancelled.
+    package func composerAsksForLink(answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.placeholderString = "https://"
+        let alert = Self.linkAlert(field: field)
+        present(alert) { response in
+            guard response == .alertFirstButtonReturn, let url = try? LinkURL(field.stringValue) else {
+                answer(.cancelled)
+                return
+            }
+            answer(.link(url))
+        }
+    }
+
+    /// The unknown-command question.
+    package static func unknownCommandAlert(_ name: String) -> NSAlert {
+        alert(title: L10n.composerUnknownCommandTitle(command: name), confirm: L10n.composerSendAsText())
+    }
+
+    /// The send-as-file question.
+    package static func sendAsFileAlert() -> NSAlert {
+        alert(title: L10n.composerSendAsFileTitle(), confirm: L10n.composerSendAsFile())
+    }
+
+    /// The link question with `field` for the address.
+    package static func linkAlert(field: NSTextField) -> NSAlert {
+        let alert = alert(title: L10n.composerLinkTitle(), confirm: L10n.composerLinkApply())
+        alert.accessoryView = field
+        return alert
+    }
+
+    /// An alert with a confirming and a cancelling button.
+    private static func alert(title: String, confirm: String) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.addButton(withTitle: confirm)
+        alert.addButton(withTitle: L10n.composerCancel())
+        return alert
+    }
+
+    /// Shows `alert` as a sheet, holding focus for it, and hands its response to `completion`.
+    private func present(_ alert: NSAlert, completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+        guard let window else {
+            completion(.alertSecondButtonReturn)
+            return
+        }
+        focus?.register(alert.window.contentView ?? NSView(), as: .transient(.composerPrompt), in: alert.window)
+        focus?.push(.transient(.composerPrompt))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            self?.focus?.returnToPrevious()
+            self?.focus?.unregister(.transient(.composerPrompt))
+            completion(response)
+        }
+    }
+}

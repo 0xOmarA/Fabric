@@ -1,0 +1,386 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+import FabricRichText
+import FabricStore
+import FabricSync
+import FabricUI
+import FabricWork
+import Synchronization
+
+/// Identifiers the composer tests share.
+enum ComposerFixture {
+    /// The account.
+    static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
+    /// The room.
+    static let room = try! RoomId("!composer:example.org")
+    /// Alice.
+    static let alice = try! UserId("@alice:example.org")
+    /// The draft key of the room's main timeline.
+    static let draftKey = DraftKey(account: account, room: room, thread: .main)
+}
+
+/// A gate tasks wait at until the test opens it; the test can wait, on a real signal, until a number of tasks wait.
+final class ComposerGate: Sendable {
+    /// Waiting continuations, the gate's state and the test's own waiters.
+    private let state = Mutex(ComposerGateState())
+
+    /// A closed gate.
+    init() {}
+
+    /// Waits until the gate opens (at once when it is open).
+    func pass() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let resume = state.withLock { state -> Bool in
+                if state.isOpen {
+                    return true
+                }
+                state.waiting.append(continuation)
+                let ready = state.watchers.filter { state.waiting.count >= $0.count }
+                state.watchers.removeAll { state.waiting.count >= $0.count }
+                ready.forEach { $0.continuation.resume() }
+                return false
+            }
+            if resume {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Lets every waiting task through, and every later one.
+    func open() {
+        let waiting = state.withLock { state in
+            state.isOpen = true
+            defer { state.waiting.removeAll() }
+            return state.waiting
+        }
+        waiting.forEach { $0.resume() }
+    }
+
+    /// Lets the waiting tasks through and stays closed for later ones.
+    func releaseWaiting() {
+        let waiting = state.withLock { state in
+            defer { state.waiting.removeAll() }
+            return state.waiting
+        }
+        waiting.forEach { $0.resume() }
+    }
+
+    /// The number of tasks waiting now.
+    var waitingCount: Int {
+        state.withLock { $0.waiting.count }
+    }
+
+    /// Suspends until at least `count` tasks wait.
+    func untilWaiting(_ count: Int) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let ready = state.withLock { state -> Bool in
+                if state.waiting.count >= count {
+                    return true
+                }
+                state.watchers.append(ComposerGateWatcher(count: count, continuation: continuation))
+                return false
+            }
+            if ready {
+                continuation.resume()
+            }
+        }
+    }
+}
+
+/// The gate's state.
+private struct ComposerGateState {
+    /// Whether the gate is open.
+    var isOpen = false
+    /// Tasks waiting to pass.
+    var waiting: [CheckedContinuation<Void, Never>] = []
+    /// Tests waiting for a number of waiting tasks.
+    var watchers: [ComposerGateWatcher] = []
+}
+
+/// A test waiting until `count` tasks wait.
+private struct ComposerGateWatcher {
+    /// The number awaited.
+    let count: Int
+    /// The test's continuation.
+    let continuation: CheckedContinuation<Void, Never>
+}
+
+/// A message sender that records each send, waits at a gate, then fails with a chosen failure or succeeds.
+final class GatedSender: MessageSending {
+    /// The failure every send ends with, if any.
+    private let failure: CommandSubmitFailure?
+    /// Where sends wait, if anywhere.
+    let gate: ComposerGate
+    /// The sends received.
+    private let received = Mutex<[SendRoomEventCommand]>([])
+
+    /// A sender failing with `failure` (or succeeding when nil) once `gate` opens.
+    init(failing failure: CommandSubmitFailure?, gate: ComposerGate) {
+        self.failure = failure
+        self.gate = gate
+    }
+
+    /// The sends received, in order.
+    var sent: [SendRoomEventCommand] {
+        received.withLock { $0 }
+    }
+
+    /// Records `send`, waits at the gate, then fails or succeeds.
+    func submit(_ send: SendRoomEventCommand) async throws(CommandSubmitFailure) {
+        received.withLock { $0.append(send) }
+        await gate.pass()
+        if let failure {
+            throw failure
+        }
+    }
+}
+
+/// Drafts in memory, recording every save and delete; a test can wait for a number of saves.
+final class RecordingDrafts: DraftStoring {
+    /// The drafts, the records and the tests waiting for saves.
+    private let state: Mutex<RecordedDrafts>
+
+    /// Drafts holding `initial`.
+    init(initial: [DraftKey: RichDocument] = [:]) {
+        state = Mutex(RecordedDrafts(stored: initial))
+    }
+
+    /// Every save, in order.
+    var saves: [RichDocument] {
+        state.withLock { $0.saves }
+    }
+
+    /// Every delete, in order.
+    var deletes: [DraftKey] {
+        state.withLock { $0.deletes }
+    }
+
+    /// Records and keeps the save.
+    func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure) {
+        let reached = state.withLock { state in
+            state.saves.append(document)
+            state.stored[key] = document
+            let count = state.saves.count
+            let reached = state.watchers.filter { count >= $0.count }
+            state.watchers.removeAll { count >= $0.count }
+            return reached
+        }
+        reached.forEach { $0.continuation.resume() }
+    }
+
+    /// The kept draft.
+    func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
+        state.withLock { $0.stored[key] }.map(DraftRead.saved) ?? .none
+    }
+
+    /// Records and forgets.
+    func delete(_ key: DraftKey) async throws(StoreFailure) {
+        state.withLock { state in
+            state.deletes.append(key)
+            state.stored[key] = nil
+        }
+    }
+
+    /// Suspends until at least `count` saves happened.
+    func untilSaved(_ count: Int) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let reached = state.withLock { state in
+                guard state.saves.count < count else {
+                    return true
+                }
+                state.watchers.append(SaveWatcher(count: count, continuation: continuation))
+                return false
+            }
+            if reached {
+                continuation.resume()
+            }
+        }
+    }
+}
+
+/// What the recording drafts hold.
+private struct RecordedDrafts {
+    /// The drafts.
+    var stored: [DraftKey: RichDocument]
+    /// Every save, in order.
+    var saves: [RichDocument] = []
+    /// Every delete, in order.
+    var deletes: [DraftKey] = []
+    /// Tests waiting for a number of saves.
+    var watchers: [SaveWatcher] = []
+}
+
+/// A test waiting for a number of saves.
+private struct SaveWatcher {
+    /// The number awaited.
+    let count: Int
+    /// The test's continuation.
+    let continuation: CheckedContinuation<Void, Never>
+}
+
+/// Suggestions from a fixed list, filtered by prefix, recording the thread each request ran on.
+final class ListSuggestions: AutocompleteSource {
+    /// The names offered.
+    private let names: [String]
+    /// Whether any request ran on the main thread.
+    private let ranOnMain = Mutex(false)
+    /// The number of requests.
+    private let requests = Mutex(0)
+
+    /// Suggestions of `names`.
+    init(names: [String]) {
+        self.names = names
+    }
+
+    /// Whether any request ran on the main thread.
+    var anyRequestOnMain: Bool {
+        ranOnMain.withLock { $0 }
+    }
+
+    /// The number of requests made.
+    var requestCount: Int {
+        requests.withLock { $0 }
+    }
+
+    /// Whether the calling thread is the main thread (read in a synchronous function, where Foundation allows it).
+    nonisolated static func isOnMainThread() -> Bool {
+        Thread.isMainThread
+    }
+
+    /// The names starting with the query, as user pills, at most `limit`.
+    @concurrent func suggestions(for query: AutocompleteQuery, limit: Int) async -> [AutocompleteSuggestion] {
+        let onMain = Self.isOnMainThread()
+        ranOnMain.withLock { $0 = $0 || onMain }
+        requests.withLock { $0 += 1 }
+        let lowered = query.text.lowercased()
+        return names.lazy.filter { $0.lowercased().hasPrefix(lowered) }.prefix(limit).compactMap { name in
+            (try? UserId("@\(name.lowercased()):example.org")).map {
+                AutocompleteSuggestion(title: name, insertion: .pill(.user($0), displayText: name))
+            }
+        }
+    }
+}
+
+/// A host recording what the composer asked of it.
+@MainActor
+final class RecordingComposerHost: ComposerHost {
+    /// The message Up edits.
+    var lastOwnMessage = EditableMessageLookup.none
+    /// Actions performed.
+    private(set) var actions: [SlashAction] = []
+    /// Other requests by name.
+    private(set) var requests: [String] = []
+
+    /// The message Up edits.
+    func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
+        lastOwnMessage
+    }
+
+    /// Records the action.
+    func composer(_ composer: ComposerController, perform action: SlashAction) {
+        actions.append(action)
+    }
+
+    /// Records the request.
+    func composerReturnFocus(_ composer: ComposerController) {
+        requests.append("returnFocus")
+    }
+
+    /// Records the request.
+    func composer(_ composer: ComposerController, moveFocus direction: FocusDirection) {
+        requests.append("moveFocus")
+    }
+
+    /// Records the request.
+    func composer(_ composer: ComposerController, sendAsFile text: String) {
+        requests.append("sendAsFile")
+    }
+
+    /// Records the request.
+    func composerAttachmentsChanged(_ composer: ComposerController) {
+        requests.append("attachments")
+    }
+}
+
+/// Prompts answering as scripted and recording what was asked.
+@MainActor
+final class ScriptedComposerPrompts: ComposerPrompting {
+    /// The answer to yes-or-no questions.
+    var answer = PromptAnswer.confirmed
+    /// Questions asked.
+    private(set) var asked: [String] = []
+
+    /// Answers at once.
+    func composerAsksToSendUnknownCommand(_ name: String, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        asked.append("unknown:\(name)")
+        answer(self.answer)
+    }
+
+    /// Answers at once.
+    func composerAsksToSendAsFile(byteCount: Int, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        asked.append("file:\(byteCount)")
+        answer(self.answer)
+    }
+
+    /// Cancels.
+    func composerAsksForLink(answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        asked.append("link")
+        answer(.cancelled)
+    }
+}
+
+/// A composer controller over doubles, with the pieces a test inspects.
+@MainActor
+struct ComposerControllerFixture {
+    /// The controller.
+    let controller: ComposerController
+    /// The sender.
+    let sender: GatedSender
+    /// The drafts.
+    let drafts: RecordingDrafts
+    /// Where draft saves wait.
+    let draftWait: ComposerGate
+    /// The host.
+    let host = RecordingComposerHost()
+    /// The prompts.
+    let prompts = ScriptedComposerPrompts()
+
+    /// A controller whose sends end with `failure` once `sendGate` opens (open by default).
+    init(
+        failing failure: CommandSubmitFailure? = nil, sendGate: ComposerGate = ComposerGate(), openSends: Bool = true, drafts: RecordingDrafts = RecordingDrafts(),
+        suggestions: ListSuggestions = ListSuggestions(names: [])
+    ) {
+        if openSends {
+            sendGate.open()
+        }
+        let sender = GatedSender(failing: failure, gate: sendGate)
+        let draftWait = ComposerGate()
+        let model = ComposerModel(room: ComposerFixture.room, sender: sender)
+        controller = ComposerController(
+            configuration: ComposerConfiguration(
+                model: model, draftKey: ComposerFixture.draftKey, drafts: drafts, suggestions: suggestions,
+                wait: { _ in await draftWait.pass() }))
+        self.sender = sender
+        self.drafts = drafts
+        self.draftWait = draftWait
+        controller.host = host
+        controller.prompts = prompts
+    }
+
+    /// Types `text` into the composer one committed character at a time; a newline is Option-Return.
+    func type(_ text: String) {
+        for character in text {
+            if character == "\n" {
+                controller.textView.doCommand(by: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)))
+            } else {
+                controller.textView.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+            }
+        }
+    }
+
+    /// Presses Return.
+    func pressReturn() {
+        controller.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+    }
+}

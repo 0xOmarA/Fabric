@@ -1,0 +1,250 @@
+package import AppKit
+package import FabricPresentation
+package import FabricRichText
+package import FabricCore
+
+/// One composer (main, thread or edit; ES 1.8.6): the text view, its model, its draft, its autocomplete and its
+/// composing signals, tied together.
+///
+/// The text view's storage is the message being written; the controller reacts to its committed changes (never
+/// while text is marked): autocomplete queries, typing notifications and a draft save 2 s after the last change.
+/// Sending serialises the storage, clears the composer at once and hands the document to the model, which keeps it in
+/// memory until the power-safe inbox commit returns; on any failure the document comes back into the composer with a
+/// notice (C54). Slash commands that are not messages go to the host; an unknown command is sent as text only when
+/// the user confirms.
+///
+/// ```swift
+/// let composer = ComposerController(configuration: ComposerConfiguration(model: model, draftKey: key, drafts: drafts, suggestions: index))
+/// composer.host = roomView
+/// composer.prompts = sheets
+/// await composer.restoreDraft()
+/// ```
+package final class ComposerController: NSObject {
+    /// The text view.
+    package let textView: ComposerTextView
+    /// The model.
+    package let model: ComposerModel
+    /// The notice line shown above the composer.
+    package let noticeLabel = NSTextField(wrappingLabelWithString: "")
+    /// The room view hosting the composer.
+    package weak var host: (any ComposerHost)?
+    /// Asks the user questions.
+    package weak var prompts: (any ComposerPrompting)?
+    /// Hears composing signals.
+    package weak var signalSink: (any ComposingSignalSink)?
+    /// The window the composer is in, which places the autocomplete popup under the caret.
+    package weak var window: NSWindow?
+    /// The notice shown, if any.
+    package private(set) var notice: ComposerNotice?
+    /// The attachment chips waiting to be sent.
+    package private(set) var attachments: [ComposerAttachment] = []
+
+    /// Which draft this composer keeps.
+    let draftKey: DraftKey
+    /// Where drafts are kept.
+    let drafts: any DraftStoring
+    /// The composer's tasks: sends, draft saves and loads.
+    let tasks = ModelTasks()
+    /// Saves the draft after the last change.
+    let draftSaver: DraftSaveScheduler
+    /// The autocomplete.
+    let autocomplete: AutocompleteController
+    /// The composing signals' rules.
+    var signals = ComposingSignals()
+    /// The clock.
+    let now: @MainActor () -> ContinuousClock.Instant
+    /// The composer's own undo stack.
+    private let undo = UndoManager()
+    /// Pasteboard change counts already pasted as attachments.
+    private var pastedChangeCounts: Set<Int> = []
+    /// A document to put back once the input method finishes its composition.
+    var pendingRestore: PendingRestore = .none
+    /// Sends whose inbox write has not returned yet.
+    var sendsInFlight = 0
+    /// Waiters for every send to settle.
+    var settleWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// A composer built from `configuration`.
+    package init(configuration: ComposerConfiguration) {
+        model = configuration.model
+        draftKey = configuration.draftKey
+        drafts = configuration.drafts
+        now = configuration.now
+        draftSaver = DraftSaveScheduler(wait: configuration.wait)
+        autocomplete = AutocompleteController(source: configuration.suggestions)
+        textView = ComposerTextView(typography: configuration.typography)
+        super.init()
+        textView.actions = self
+        textView.delegate = self
+        autocomplete.anchor = { [weak self] in self?.caretOnScreen() }
+        noticeLabel.isHidden = true
+        noticeLabel.textColor = .secondaryLabelColor
+    }
+
+    /// Starts a reply to `event`, in the main timeline or a thread.
+    package func beginReply(to event: EventId, thread: ThreadSelection) {
+        model.setMode(.reply(to: event, thread))
+    }
+
+    /// Loads `message` for editing.
+    package func beginEdit(of message: EditableMessage) {
+        model.setMode(.edit(message.event))
+        textView.setDocument(message.document)
+    }
+
+    /// The suggestions the autocomplete popup shows.
+    package var suggestions: [AutocompleteSuggestion] {
+        autocomplete.suggestions
+    }
+
+    /// The autocomplete popup's panel, which never becomes key.
+    package var autocompletePanel: NSPanel {
+        autocomplete.popup.panel
+    }
+
+    /// Waits until every autocomplete request has been answered and applied or dropped.
+    package func autocompleteSettled() async {
+        await autocomplete.requestsSettled()
+    }
+
+    /// The caret's rectangle on screen, below which the autocomplete popup hangs.
+    private func caretOnScreen() -> NSRect? {
+        guard let window, let caret = textView.caretRect() else {
+            return nil
+        }
+        return window.convertToScreen(textView.convert(caret, to: nil))
+    }
+
+    /// Shows or hides the notice.
+    func setNotice(_ newNotice: ComposerNotice?) {
+        notice = newNotice
+        noticeLabel.stringValue = newNotice?.text ?? ""
+        noticeLabel.isHidden = newNotice == nil
+    }
+
+    /// Delivers composing signals for the room.
+    func deliver(_ signals: [ComposingSignal]) {
+        for signal in signals {
+            signalSink?.deliver(signal, in: model.room)
+        }
+    }
+}
+
+/// The text view's requests.
+extension ComposerController: ComposerTextViewActions {
+    /// Whether the autocomplete popup shows.
+    package var popupVisibility: PopupVisibility {
+        autocomplete.visibility
+    }
+
+    /// Whether a reply or edit is active.
+    package var replyState: ReplyState {
+        switch model.mode {
+        case .reply, .edit: .replyingOrEditing
+        case .new, .thread: .none
+        }
+    }
+
+    /// Sends.
+    package func composerShouldSend(_ view: ComposerTextView) {
+        send()
+    }
+
+    /// Up in an empty composer: loads the host's last own message for editing.
+    package func composerShouldEditLastMessage(_ view: ComposerTextView) {
+        guard case .message(let message) = host?.composerLastOwnMessage(self) ?? .none else {
+            return
+        }
+        beginEdit(of: message)
+    }
+
+    /// Escape: cancels a reply or an edit; an edit's text leaves the composer with it.
+    package func composerShouldCancelReplyOrEdit(_ view: ComposerTextView) {
+        if case .edit = model.mode {
+            textView.clear()
+        }
+        model.cancelReplyOrEdit()
+    }
+
+    /// Escape with nothing to cancel.
+    package func composerShouldReturnFocus(_ view: ComposerTextView) {
+        host?.composerReturnFocus(self)
+    }
+
+    /// Tab outside a code block.
+    package func composer(_ view: ComposerTextView, moveFocus direction: FocusDirection) {
+        host?.composer(self, moveFocus: direction)
+    }
+
+    /// A key the popup owns.
+    package func composer(_ view: ComposerTextView, popupCommand command: AutocompleteCommand) {
+        autocomplete.handle(command, in: view)
+    }
+
+    /// A committed change: a waiting restore, autocomplete, composing signals and the draft save.
+    package func composerDidCommitChange(_ view: ComposerTextView) {
+        applyPendingRestore()
+        autocomplete.textChanged(in: view)
+        if view.string.isEmpty {
+            deliver(signals.ended(at: now()))
+        } else {
+            deliver(signals.keystroke(at: now()))
+        }
+        draftSaver.changed(on: tasks) { [weak self] in
+            await self?.saveDraft()
+        }
+    }
+
+    /// Files or images pasted: each pasteboard content becomes chips once.
+    package func composer(_ view: ComposerTextView, didPasteAttachments pasted: [ComposerAttachment], changeCount: Int) {
+        guard pastedChangeCounts.insert(changeCount).inserted else {
+            return
+        }
+        attachments += pasted
+        host?.composerAttachmentsChanged(self)
+    }
+
+    /// Long text pasted: asks whether to send it as a file.
+    package func composer(_ view: ComposerTextView, offersToSendAsFile text: String) {
+        prompts?.composerAsksToSendAsFile(byteCount: text.utf8.count) { [weak self] answer in
+            guard let self, case .confirmed = answer else {
+                return
+            }
+            self.host?.composer(self, sendAsFile: text)
+        }
+    }
+
+    /// HTML pasted: parsed off the main actor, then inserted at the selection.
+    package func composer(_ view: ComposerTextView, needsParsing html: String) {
+        tasks.spawn { [weak self] in
+            let document = await RichContent.parseDocument(html: html)
+            self?.textView.insert(document)
+        }
+    }
+
+    /// The Format menu's Link: asks for the address, then links the range.
+    package func composer(_ view: ComposerTextView, requestsLinkFor range: NSRange) {
+        prompts?.composerAsksForLink { [weak self] answer in
+            guard let self, case .link(let url) = answer, range.length > 0 else {
+                return
+            }
+            self.textView.applyLink(url, to: range)
+        }
+    }
+}
+
+/// The text view's undo manager.
+extension ComposerController: NSTextViewDelegate {
+    /// The composer's own undo stack, so undo in one room's composer never reaches another's.
+    package func undoManager(for view: NSTextView) -> UndoManager? {
+        undo
+    }
+}
+
+/// A document waiting to be put back into the composer.
+enum PendingRestore {
+    /// Nothing waits.
+    case none
+    /// This document waits for the composition to end.
+    case document(RichDocument)
+}

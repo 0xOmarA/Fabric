@@ -1,0 +1,168 @@
+internal import AppKit
+internal import FabricCore
+internal import FabricPresentation
+internal import FabricRichText
+internal import os
+
+/// Sending, restoring and drafts (ES 1.8.6 rules 8 and 9, C54).
+///
+/// The text exists at every instant in the composer, in the model's in-memory submission awaiting its inbox commit,
+/// or in a power-safe inbox row: the composer clears only when the model holds the document, and a failed commit
+/// puts it back.
+extension ComposerController {
+    /// Sends what the composer shows: clears the composer at once and hands the document to the model; a send still
+    /// being recorded keeps the text where it is.
+    package func send() {
+        guard case .editing = model.phase, !textView.hasMarkedText() else {
+            return
+        }
+        let document = textView.document
+        guard !document.blocks.isEmpty else {
+            return
+        }
+        clearForSend()
+        submit(document) { model in await model.send(document) }
+    }
+
+    /// Waits until every send has its outcome (tests and the quit path wait on this real signal).
+    package func sendsSettled() async {
+        guard sendsInFlight > 0 else {
+            return
+        }
+        await withCheckedContinuation { continuation in
+            settleWaiters.append(continuation)
+        }
+    }
+
+    /// Puts the saved draft into an empty composer; a composer the user already typed into, or one with marked text,
+    /// keeps what it has (draft restore is suspended during a composition, C103).
+    package func restoreDraft() async {
+        let read: DraftRead
+        do {
+            read = try await drafts.draft(for: draftKey)
+        } catch {
+            Log.ui.error("draft not read: \(String(describing: error), privacy: .public)")
+            return
+        }
+        guard case .saved(let document) = read, textView.string.isEmpty, !textView.hasMarkedText() else {
+            return
+        }
+        textView.setDocument(document)
+    }
+
+    /// Saves the composer's document as the draft (2 s after the last change).
+    func saveDraft() async {
+        guard !textView.hasMarkedText() else {
+            return
+        }
+        let document = textView.document
+        do {
+            try await drafts.save(document, for: draftKey)
+        } catch {
+            Log.ui.error("draft not saved: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Puts back a document that waited for the input method's composition to end.
+    func applyPendingRestore() {
+        guard case .document(let document) = pendingRestore, !textView.hasMarkedText() else {
+            return
+        }
+        pendingRestore = .none
+        restore(document)
+    }
+
+    /// Empties the composer for a send: no pending draft save, no notice, typing stopped.
+    private func clearForSend() {
+        draftSaver.cancel()
+        autocomplete.dismiss()
+        setNotice(nil)
+        textView.clear()
+        deliver(signals.ended(at: now()))
+    }
+
+    /// Runs `operation` on the model as one tracked send and handles its outcome; `document` is what the user wrote.
+    /// A recorded send deletes the draft before the send counts as settled.
+    private func submit(_ document: RichDocument, _ operation: @escaping @MainActor (ComposerModel) async -> ComposerOutcome) {
+        sendsInFlight += 1
+        let model = self.model
+        tasks.spawn { [weak self] in
+            let outcome = await operation(model)
+            guard let self else {
+                return
+            }
+            if case .sent = outcome {
+                await self.deleteDraft()
+            }
+            self.handle(outcome, written: document)
+            self.sendSettled()
+        }
+    }
+
+    /// Deletes the draft of a sent message.
+    private func deleteDraft() async {
+        do {
+            try await drafts.delete(draftKey)
+        } catch {
+            Log.ui.error("sent draft not deleted: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// One send finished.
+    private func sendSettled() {
+        sendsInFlight -= 1
+        guard sendsInFlight == 0 else {
+            return
+        }
+        let waiters = settleWaiters
+        settleWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+    }
+
+    /// What follows a send.
+    private func handle(_ outcome: ComposerOutcome, written: RichDocument) {
+        switch outcome {
+        case .sent:
+            break
+        case .restored(let document, let failure):
+            restore(document)
+            setNotice(.sendFailed(failure))
+        case .action(.invalidArgument(let name)):
+            restore(written)
+            setNotice(.invalidCommand(name))
+        case .action(let action):
+            host?.composer(self, perform: action)
+        case .confirmSendAsText(let name):
+            restore(written)
+            prompts?.composerAsksToSendUnknownCommand(name) { [weak self] answer in
+                guard let self, case .confirmed = answer else {
+                    return
+                }
+                self.sendAsText()
+            }
+        case .busy:
+            restore(written)
+        }
+    }
+
+    /// Sends the composer's text as typed, the user having confirmed an unknown command is text.
+    private func sendAsText() {
+        let document = textView.document
+        guard !document.blocks.isEmpty, !textView.hasMarkedText() else {
+            return
+        }
+        clearForSend()
+        submit(document) { model in await model.sendAsText(document) }
+    }
+
+    /// Puts `document` back: into an empty composer as it was, before anything typed since, and after a composition
+    /// ends when text is marked.
+    private func restore(_ document: RichDocument) {
+        guard !textView.hasMarkedText() else {
+            pendingRestore = .document(document)
+            return
+        }
+        let typedSince = textView.document
+        textView.setDocument(RichDocument(blocks: document.blocks + typedSince.blocks))
+    }
+}

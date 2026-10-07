@@ -1,0 +1,149 @@
+package import AppKit
+package import FabricCore
+
+/// Keyboard focus in one window (ES 1.8.7, DESKTOP-05): which field owns it, and where it goes back to.
+///
+/// Views register under their `FocusOwner`. Focusing an owner makes its view first responder synchronously, inside
+/// the call, so a panel opened by a shortcut receives every following key event in order without any timing.
+/// Transient surfaces (sheets, popovers, the quick switcher) push themselves and give focus back to the previous owner
+/// when they are dismissed; Escape does the same. Typing while the timeline has focus is forwarded, first character
+/// included, to the active composer. Opening a room by pointer, quick switcher or link focuses its composer; opening
+/// it from the keyboard inside the list keeps focus in the list.
+///
+/// ```swift
+/// focus.register(composer.textView, as: .mainComposer(room), in: window)
+/// focus.roomOpened(room, by: .pointerInList)       // the composer is first responder when this returns
+/// ```
+package final class FocusCoordinator {
+    /// The registered views, held weakly.
+    private var registrations: [FocusOwner: FocusRegistration] = [:]
+    /// Owners in the order they took focus; the last one holds it.
+    private(set) var stack: [FocusOwner] = []
+    /// The room whose composer typing goes to.
+    private var activeRoom: RoomId?
+
+    /// A coordinator with nothing registered.
+    package init() {}
+
+    /// The owner holding focus.
+    package var current: FocusOwner? {
+        stack.last
+    }
+
+    /// Registers `view` in `window` as `owner`'s field.
+    package func register(_ view: NSView, as owner: FocusOwner, in window: NSWindow) {
+        registrations[owner] = FocusRegistration(view: view, window: window)
+    }
+
+    /// Forgets `owner`'s field (its room closed, its sheet went away).
+    package func unregister(_ owner: FocusOwner) {
+        registrations[owner] = nil
+        stack.removeAll { $0 == owner }
+    }
+
+    /// Gives focus to `owner`, replacing the current owner unless that is a transient surface still showing.
+    @discardableResult
+    package func focus(_ owner: FocusOwner) -> FocusOutcome {
+        guard makeFirstResponder(owner) else {
+            return .notRegistered
+        }
+        stack.removeAll { $0 == owner }
+        stack.append(owner)
+        if case .mainComposer(let room) = owner {
+            activeRoom = room
+        }
+        return .focused
+    }
+
+    /// Opens a transient surface: it takes focus and the previous owner is remembered.
+    @discardableResult
+    package func push(_ owner: FocusOwner) -> FocusOutcome {
+        guard makeFirstResponder(owner) else {
+            return .notRegistered
+        }
+        stack.append(owner)
+        return .focused
+    }
+
+    /// Escape or a dismissed surface: focus returns to the owner before the current one.
+    @discardableResult
+    package func returnToPrevious() -> FocusOutcome {
+        guard stack.count > 1 else {
+            return .notRegistered
+        }
+        stack.removeLast()
+        while let previous = stack.last {
+            if makeFirstResponder(previous) {
+                return .focused
+            }
+            stack.removeLast()
+        }
+        return .notRegistered
+    }
+
+    /// A room was opened: its composer takes focus unless the room was opened from the keyboard inside the list.
+    package func roomOpened(_ room: RoomId, by opening: RoomOpening) {
+        activeRoom = room
+        switch opening {
+        case .pointerInList, .quickSwitcher, .link: focus(.mainComposer(room))
+        case .keyboardInList: focus(.roomList)
+        }
+    }
+
+    /// Typing while the timeline has focus: the active composer takes focus and receives `event`, so no character
+    /// is lost. Returns whether the event was forwarded; keys with Command or Control, function keys and keys
+    /// without text are not typing.
+    @discardableResult
+    package func forwardTyping(_ event: NSEvent) -> TypingForward {
+        guard TypingForward.isTyping(event), let room = activeRoom, case .focused = focus(.mainComposer(room)),
+            let composer = registrations[.mainComposer(room)]?.view
+        else {
+            return .notForwarded
+        }
+        composer.keyDown(with: event)
+        return .forwarded
+    }
+
+    /// Makes `owner`'s view first responder of its window, at once.
+    private func makeFirstResponder(_ owner: FocusOwner) -> Bool {
+        guard let registration = registrations[owner], let view = registration.view, let window = registration.window else {
+            return false
+        }
+        return window.makeFirstResponder(view)
+    }
+}
+
+/// Whether focusing worked.
+nonisolated package enum FocusOutcome: Sendable, Equatable {
+    /// The owner's view is first responder.
+    case focused
+    /// The owner has no registered view (or its window refused).
+    case notRegistered
+}
+
+/// Whether a key typed in the timeline went to the composer.
+package enum TypingForward: Equatable {
+    /// The composer took focus and the key.
+    case forwarded
+    /// The key was not typing, or no composer is active.
+    case notForwarded
+
+    /// Whether `event` types text: a key-down with characters, no Command or Control, not a function key.
+    static func isTyping(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, !event.modifierFlags.contains(.command), !event.modifierFlags.contains(.control),
+            let characters = event.characters, let first = characters.unicodeScalars.first
+        else {
+            return false
+        }
+        let functionKeys: ClosedRange<UInt32> = 0xF700...0xF8FF
+        return !functionKeys.contains(first.value) && first.properties.generalCategory != .control
+    }
+}
+
+/// One registered field, held weakly with its window.
+private struct FocusRegistration {
+    /// The field.
+    weak var view: NSView?
+    /// The window it lives in.
+    weak var window: NSWindow?
+}

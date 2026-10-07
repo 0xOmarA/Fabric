@@ -1,0 +1,118 @@
+import AppKit
+import FabricCore
+import FabricRichText
+import FabricUI
+import Testing
+
+/// Copy, paste and pills (ES 1.8.6 rules 5 and 7, RENDER-10, DESKTOP-07), on private pasteboards so the user's
+/// clipboard is never touched.
+@MainActor
+@Suite(.serialized)
+struct ComposerPasteboardTests {
+    /// A pasteboard of the test's own, released when the test ends.
+    final class TestPasteboard {
+        /// The pasteboard.
+        let board = NSPasteboard(name: NSPasteboard.Name("app.fabric.test.composer.\(UUID().uuidString)"))
+
+        /// Releases the pasteboard.
+        deinit {
+            board.releaseGlobally()
+        }
+    }
+
+    /// A pill copied out of the composer is its display name in plain text (what Services and other apps receive) and
+    /// a mention in Fabric's private type, which pastes back as the same pill.
+    @Test func pillSurvivesServicesAndPasteboardRoundTrip() throws {
+        // Arrange
+        let pasteboard = TestPasteboard()
+        let source = ComposerHarness()
+        source.type("ask ")
+        source.view.insertPill(.user(ComposerFixture.alice), displayText: "Alice", replacing: NSRange(location: 4, length: 0))
+        source.view.setSelectedRange(NSRange(location: 0, length: 5))
+        let target = ComposerHarness()
+
+        // Act
+        pasteboard.board.clearContents()
+        _ = source.view.writeSelection(to: pasteboard.board, types: source.view.writablePasteboardTypes)
+        let plain = pasteboard.board.string(forType: .string)
+        let content = ComposerPasteboard.content(of: pasteboard.board)
+        target.view.paste(content, changeCount: pasteboard.board.changeCount)
+        let html = try #require(target.actions.htmlToParse.first)
+        target.view.insert(RichContent.document(html: html))
+
+        // Assert
+        #expect(plain == "ask Alice")
+        #expect(target.view.document == RichDocument(blocks: [.paragraph([.text("ask "), .mention(.user(ComposerFixture.alice), [.text("Alice")])])]))
+    }
+
+    /// A pill archives and unarchives with secure coding, target and display text intact.
+    @Test func pillArchivesWithSecureCoding() throws {
+        // Arrange
+        let room = try RoomId("!room:example.org")
+        let target = MentionTarget.event(.id(room), try EventId("$e"), via: [try ServerName("example.org")])
+        let document = RichDocument(blocks: [.paragraph([.mention(target, [.text("that")])])])
+        let pill = ComposerSerializer.attributedString(from: document, typography: .standard)
+        let classes: [AnyClass] = [NSAttributedString.self, NSTextAttachment.self, NSFont.self, NSColor.self, NSParagraphStyle.self]
+
+        // Act
+        let data = try NSKeyedArchiver.archivedData(withRootObject: pill, requiringSecureCoding: true)
+        let restored = try #require(try NSKeyedUnarchiver.unarchivedObject(ofClasses: classes, from: data) as? NSAttributedString)
+
+        // Assert
+        #expect(ComposerSerializer.document(from: restored) == document)
+    }
+
+    /// Plain text is pasted literally (Markdown stays as typed); text above 64 KiB is offered as a file instead.
+    @Test func plainTextIsLiteralAndLongTextIsOfferedAsAFile() {
+        // Arrange
+        let harness = ComposerHarness()
+        let long = String(repeating: "x", count: ComposerLimits.pasteAsFileThreshold + 1)
+
+        // Act
+        harness.view.paste(.plain("**not bold** - no list"), changeCount: 1)
+        harness.view.paste(.plain(long), changeCount: 2)
+
+        // Assert
+        #expect(harness.text == "**not bold** - no list")
+        #expect(harness.actions.offeredFiles == [long])
+    }
+
+    /// RTF is mapped onto the composer's subset: bold stays bold, fonts and colours go.
+    @Test func rtfIsMappedOntoTheSubset() throws {
+        // Arrange
+        let harness = ComposerHarness()
+        let rich = NSMutableAttributedString(string: "plain ", attributes: [.font: NSFont(name: "Helvetica", size: 30) ?? NSFont.systemFont(ofSize: 30), .foregroundColor: NSColor.red])
+        rich.append(NSAttributedString(string: "strong", attributes: [.font: NSFont.boldSystemFont(ofSize: 9)]))
+        let rtf = try #require(rich.rtf(from: NSRange(location: 0, length: rich.length)))
+
+        // Act
+        harness.view.paste(.rtf(rtf), changeCount: 1)
+
+        // Assert
+        #expect(harness.view.document == RichDocument(blocks: [.paragraph([.text("plain "), .styled(.bold, [.text("strong")])])]))
+    }
+
+    /// Files pasted become attachments, reported with the pasteboard's change count; HTML is handed over for parsing.
+    @Test func filesBecomeAttachmentsAndHTMLIsParsedOffMain() {
+        // Arrange
+        let pasteboard = TestPasteboard()
+        let harness = ComposerHarness()
+        let file = URL(filePath: "/Users/Shared/report.pdf")
+        pasteboard.board.clearContents()
+        pasteboard.board.writeObjects([file as NSURL])
+        let files = ComposerPasteboard.content(of: pasteboard.board)
+        pasteboard.board.clearContents()
+        pasteboard.board.setString("<b>hi</b>", forType: .html)
+        pasteboard.board.setString("hi", forType: .string)
+        let html = ComposerPasteboard.content(of: pasteboard.board)
+
+        // Act
+        harness.view.paste(files, changeCount: 7)
+        harness.view.paste(html, changeCount: 8)
+
+        // Assert
+        #expect(harness.actions.attachmentPastes == [AttachmentPaste(attachments: [.file(file)], changeCount: 7)])
+        #expect(harness.actions.htmlToParse == ["<b>hi</b>"])
+        #expect(harness.text.isEmpty)
+    }
+}

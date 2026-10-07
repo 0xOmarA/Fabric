@@ -1,0 +1,173 @@
+import AppKit
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricRichText
+import FabricSync
+import FabricUI
+import FabricWork
+import Testing
+
+/// The composer controller (ES 1.8.6 rules 8 to 11, C54): in-memory submission and restore on failure, slash
+/// commands, drafts and composing signals.
+@MainActor
+@Suite
+struct ComposerControllerTests {
+    /// The composer empties the moment Return is pressed, while the inbox write is still running; when the inbox
+    /// reports a full disk, the exact document comes back (formatting included) with the disk-full notice.
+    @Test func composerKeepsTextWhenInboxReportsDiskFull() async {
+        // Arrange
+        let gate = ComposerGate()
+        let fixture = ComposerControllerFixture(failing: .diskFull, sendGate: gate, openSends: false)
+        fixture.type("hello **there**")
+        let written = fixture.controller.textView.document
+
+        // Act
+        fixture.pressReturn()
+        await gate.untilWaiting(1)
+        let whileRecording = fixture.controller.textView.string
+        gate.open()
+        await fixture.controller.sendsSettled()
+
+        // Assert
+        #expect(written == RichDocument(blocks: [.paragraph([.text("hello "), .styled(.bold, [.text("there")])])]))
+        #expect(whileRecording.isEmpty)
+        #expect(fixture.controller.textView.document == written)
+        #expect(fixture.controller.notice == .sendFailed(.diskFull))
+        #expect(fixture.sender.sent.count == 1)
+    }
+
+    /// A recorded send leaves the composer empty, clears the notice of an earlier failure and deletes the draft.
+    @Test func recordedSendClearsTheComposerAndDeletesTheDraft() async {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        fixture.type("ship it")
+
+        // Act
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+
+        // Assert
+        #expect(fixture.controller.textView.string.isEmpty)
+        #expect(fixture.controller.notice == nil)
+        #expect(fixture.sender.sent.map { $0.content["body"] } == ["ship it"])
+        #expect(fixture.drafts.deletes == [ComposerFixture.draftKey])
+    }
+
+    /// An unknown slash command is not sent until the user confirms; confirmed, it is sent as the literal text.
+    @Test func unknownCommandIsSentAsTextOnlyAfterConfirmation() async {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        fixture.type("/frobnicate now")
+
+        // Act
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+
+        // Assert
+        #expect(fixture.prompts.asked == ["unknown:frobnicate"])
+        #expect(fixture.sender.sent.map { $0.content["body"] } == ["/frobnicate now"])
+        #expect(fixture.controller.textView.string.isEmpty)
+    }
+
+    /// A command with an invalid argument keeps its text in the composer and says why; a valid room action goes to the
+    /// host.
+    @Test func invalidCommandIsRestoredAndRoomActionGoesToTheHost() async {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        fixture.type("/invite nobody")
+
+        // Act
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        let restored = fixture.controller.textView.string
+        let notice = fixture.controller.notice
+        fixture.controller.textView.setDocument(RichDocument(blocks: [.paragraph([.text("/leave")])]))
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+
+        // Assert
+        #expect(restored == "/invite nobody")
+        #expect(notice == .invalidCommand("invite"))
+        #expect(fixture.host.actions == [.leave])
+        #expect(fixture.sender.sent.isEmpty)
+    }
+
+    /// A burst of changes saves the draft once, after the last change, with the composer's document at that moment.
+    @Test func burstOfChangesSavesTheDraftOnceAfterTheLast() async {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        fixture.type("draft")
+        await fixture.draftWait.untilWaiting(5)
+
+        // Act
+        fixture.draftWait.releaseWaiting()
+        await fixture.drafts.untilSaved(1)
+
+        // Assert
+        #expect(fixture.drafts.saves == [RichDocument(blocks: [.paragraph([.text("draft")])])])
+    }
+
+    /// A saved draft fills an empty composer; a composer the user already typed into keeps its text.
+    @Test func draftRestoresOnlyIntoAnEmptyComposer() async {
+        // Arrange
+        let saved = RichDocument(blocks: [.paragraph([.styled(.italic, [.text("later")])])])
+        let empty = ComposerControllerFixture(drafts: RecordingDrafts(initial: [ComposerFixture.draftKey: saved]))
+        let typed = ComposerControllerFixture(drafts: RecordingDrafts(initial: [ComposerFixture.draftKey: saved]))
+        typed.type("now")
+
+        // Act
+        await empty.controller.restoreDraft()
+        await typed.controller.restoreDraft()
+
+        // Assert
+        #expect(empty.controller.textView.document == saved)
+        #expect(typed.controller.textView.string == "now")
+    }
+
+    /// A send that fails while an input method composes is put back only after the composition is committed, before
+    /// the committed text.
+    @Test func failedSendWaitsForTheCompositionToEnd() async {
+        // Arrange
+        let gate = ComposerGate()
+        let fixture = ComposerControllerFixture(failing: .diskFull, sendGate: gate, openSends: false)
+        fixture.type("first")
+        fixture.pressReturn()
+        await gate.untilWaiting(1)
+        fixture.controller.textView.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        // Act
+        gate.open()
+        await fixture.controller.sendsSettled()
+        let whileComposing = fixture.controller.textView.string
+        fixture.controller.textView.insertText("日", replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        // Assert
+        #expect(whileComposing == "に")
+        #expect(fixture.controller.textView.string == "first\n日")
+    }
+}
+
+/// Composing signals (ES 1.8.6 rule 11).
+@Suite
+struct ComposingSignalsTests {
+    /// The first keystroke announces typing and composing; keystrokes within 20 s announce nothing; after 30 s the
+    /// composing hint repeats; ending stops typing.
+    @Test func signalsFollowTheirSpacing() {
+        // Arrange
+        var signals = ComposingSignals()
+        let start = ContinuousClock.now
+
+        // Act
+        let first = signals.keystroke(at: start)
+        let soon = signals.keystroke(at: start + .seconds(5))
+        let later = signals.keystroke(at: start + .seconds(31))
+        let ended = signals.ended(at: start + .seconds(40))
+
+        // Assert
+        #expect(first == [.typing(.typing), .startedComposing])
+        #expect(soon.isEmpty)
+        #expect(later == [.typing(.typing), .startedComposing])
+        #expect(ended == [.typing(.stopped)])
+    }
+}

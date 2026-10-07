@@ -1,0 +1,110 @@
+import AppKit
+import FabricCore
+import FabricRichText
+import FabricUI
+import Testing
+
+/// Autocomplete (ES 1.8.6 rule 4, I18N-03): the query at the caret, off-main suggestions, keys through
+/// `doCommand(by:)`, a popup that never becomes key.
+@MainActor
+@Suite
+struct AutocompleteTests {
+    /// One trigger case: a line up to the caret and the query it gives.
+    struct TriggerCase: Sendable, CustomTestStringConvertible {
+        /// The line up to the caret.
+        let line: String
+        /// Whether it is the message's first line.
+        let firstLine: Bool
+        /// The expected query, if any.
+        let query: AutocompleteQuery?
+
+        /// The line in test output.
+        var testDescription: String { line }
+    }
+
+    /// Triggers at word starts only; `/` only at the message start; `:` needs two characters.
+    nonisolated static let triggers: [TriggerCase] = [
+        TriggerCase(line: "hi @al", firstLine: true, query: AutocompleteQuery(kind: .member, text: "al", range: NSRange(location: 3, length: 3))),
+        TriggerCase(line: "#roo", firstLine: false, query: AutocompleteQuery(kind: .room, text: "roo", range: NSRange(location: 0, length: 4))),
+        TriggerCase(line: "/me", firstLine: true, query: AutocompleteQuery(kind: .command, text: "me", range: NSRange(location: 0, length: 3))),
+        TriggerCase(line: "/me", firstLine: false, query: nil),
+        TriggerCase(line: "x :sm", firstLine: true, query: AutocompleteQuery(kind: .emoji, text: "sm", range: NSRange(location: 2, length: 3))),
+        TriggerCase(line: "x :s", firstLine: true, query: nil),
+        TriggerCase(line: "mail@example", firstLine: true, query: nil),
+        TriggerCase(line: "@alice done", firstLine: true, query: nil),
+    ]
+
+    /// Each line gives its query.
+    @Test(arguments: triggers)
+    func triggerGivesItsQuery(_ trigger: TriggerCase) {
+        // Arrange
+        let line = trigger.line
+
+        // Act
+        let query = AutocompleteTrigger.query(inLine: line, lineStart: 0, isFirstLine: trigger.firstLine)
+
+        // Assert
+        #expect(query == trigger.query)
+    }
+
+    /// Typing `@al` asks the source off the main actor and shows its matches; Return accepts the first as a pill
+    /// followed by a space and sends nothing.
+    @Test func memberSuggestionIsAcceptedAsAPill() async {
+        // Arrange
+        let source = ListSuggestions(names: ["Alice", "Alfred", "Bob"])
+        let fixture = ComposerControllerFixture(suggestions: source)
+        fixture.type("hi @al")
+        await fixture.controller.autocompleteSettled()
+        let shown = fixture.controller.suggestions.map(\.title)
+
+        // Act
+        fixture.pressReturn()
+
+        // Assert
+        #expect(shown == ["Alice", "Alfred"])
+        #expect(!source.anyRequestOnMain)
+        #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.text("hi "), .mention(.user(ComposerFixture.alice), [.text("Alice")]), .text(" ")])]))
+        #expect(fixture.controller.textView.string == "hi \u{FFFC} ")
+        #expect(fixture.sender.sent.isEmpty)
+    }
+
+    /// Down then Tab accepts the second suggestion; Escape closes the popup without changing the text; the popup's
+    /// panel can never become key.
+    @Test func popupKeysMoveAcceptAndDismiss() async throws {
+        // Arrange
+        let alfred = try UserId("@alfred:example.org")
+        let source = ListSuggestions(names: ["Alice", "Alfred"])
+        let fixture = ComposerControllerFixture(suggestions: source)
+        fixture.type("@al")
+        await fixture.controller.autocompleteSettled()
+
+        // Act
+        fixture.controller.textView.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        fixture.controller.textView.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        let accepted = fixture.controller.textView.document
+        fixture.type("@b")
+        await fixture.controller.autocompleteSettled()
+        fixture.controller.textView.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+
+        // Assert
+        #expect(accepted == RichDocument(blocks: [.paragraph([.mention(.user(alfred), [.text("Alfred")]), .text(" ")])]))
+        #expect(fixture.controller.popupVisibility == .hidden)
+        #expect(!fixture.controller.autocompletePanel.canBecomeKey)
+        #expect(fixture.controller.textView.string.hasSuffix(" @b"))
+    }
+
+    /// Nothing is completed while text is marked: an input method's `@` composition starts no request.
+    @Test func markedTextStartsNoRequest() async {
+        // Arrange
+        let source = ListSuggestions(names: ["Alice"])
+        let fixture = ComposerControllerFixture(suggestions: source)
+
+        // Act
+        fixture.controller.textView.setMarkedText("@al", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        await fixture.controller.autocompleteSettled()
+
+        // Assert
+        #expect(source.requestCount == 0)
+        #expect(fixture.controller.popupVisibility == .hidden)
+    }
+}

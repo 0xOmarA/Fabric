@@ -1,0 +1,235 @@
+package import AppKit
+package import FabricRichText
+
+/// The composer's own edits of its storage: each goes through `shouldChangeText`, `replaceCharacters` and
+/// `didChangeText`, so the text system registers its undo, and each is its own undo group (ES 1.8.6 rule 3).
+extension ComposerTextView {
+    /// The text storage, reached through TextKit 2's content storage: `NSTextView.textStorage` is declared
+    /// `unowned(unsafe)`, which strict memory safety refuses.
+    var storage: NSTextStorage? {
+        textContentStorage?.textStorage
+    }
+
+    /// The document the composer shows.
+    package var document: RichDocument {
+        ComposerSerializer.document(from: attributedString())
+    }
+
+    /// Replaces the whole text with `document`, as one undoable edit, with the caret at the end.
+    package func setDocument(_ document: RichDocument) {
+        let text = ComposerSerializer.attributedString(from: document, typography: typography)
+        asUndoGroup {
+            replace(NSRange(location: 0, length: (string as NSString).length), with: text)
+        }
+        setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
+        typingAttributes = typography.plainAttributes
+    }
+
+    /// Empties the composer without an undo step: a sent message is gone from the composer, not undoable into it.
+    package func clear() {
+        isApplyingEdit = true
+        defer { isApplyingEdit = false }
+        storage?.setAttributedString(NSAttributedString())
+        undoManager?.removeAllActions()
+        typingAttributes = typography.plainAttributes
+        didChangeText()
+    }
+
+    /// Inserts `document` at the selection, as one undoable edit (pasted HTML, pasted Markdown).
+    package func insert(_ document: RichDocument) {
+        let text = ComposerSerializer.attributedString(from: document, typography: typography)
+        let range = selectedRange()
+        asUndoGroup {
+            replace(range, with: text)
+        }
+        setSelectedRange(NSRange(location: range.location + text.length, length: 0))
+    }
+
+    /// Inserts a pill for `target` over `range` (an autocomplete query), followed by a space.
+    package func insertPill(_ target: MentionTarget, displayText: String, replacing range: NSRange) {
+        let block = paragraphBlock(at: range.location)
+        let pill = NSMutableAttributedString(attributedString: NSAttributedString(attachment: PillAttachment(target: target, displayText: displayText)))
+        pill.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: pill.length))
+        pill.append(NSAttributedString(string: " ", attributes: typography.attributes(for: .plain, in: block)))
+        asUndoGroup {
+            replace(range, with: pill)
+        }
+        setSelectedRange(NSRange(location: range.location + pill.length, length: 0))
+    }
+
+    /// Replaces `range` with plain `text` in the paragraph's block, as one undoable edit.
+    package func replace(_ range: NSRange, withPlain text: String) {
+        let inserted = NSAttributedString(string: text, attributes: typography.attributes(for: .plain, in: paragraphBlock(at: range.location)))
+        asUndoGroup {
+            replace(range, with: inserted)
+        }
+        setSelectedRange(NSRange(location: range.location + inserted.length, length: 0))
+    }
+
+    /// Runs `body` as one undo group of its own, separate from the typing before it, so one Undo reverts exactly it
+    /// (I18N-06). The text system's typing undo is one coalesced action registered when typing starts, so a later
+    /// keystroke's event has no open group and the shortcut's group is a step of its own. When a shortcut completes
+    /// on the very first keystroke after a coalescing break, that keystroke's event group is already open and the
+    /// shortcut joins it: Undo then removes the keystroke with the shortcut. Closing the event's group early is not an
+    /// option: an explicitly reopened group stays as an empty undo step, and leaving it closed makes the run loop's
+    /// own closing unbalanced.
+    func asUndoGroup(_ body: () -> Void) {
+        breakUndoCoalescing()
+        guard let undo = undoManager else {
+            body()
+            return
+        }
+        undo.beginUndoGrouping()
+        body()
+        breakUndoCoalescing()
+        undo.endUndoGrouping()
+    }
+
+    /// Replaces `range` with `text` and registers its undo itself, so it lands in the enclosing undo group: the text
+    /// system's own registration coalesces edits and registers them late, which would split one shortcut into two
+    /// undo steps. Delegates and text checking still hear of the change through `shouldChangeText`; nothing of the
+    /// composer reacts to it.
+    func replace(_ range: NSRange, with text: NSAttributedString) {
+        guard let storage else {
+            return
+        }
+        let undoing = allowsUndo
+        allowsUndo = false
+        let allowed = shouldChangeText(in: range, replacementString: text.string)
+        allowsUndo = undoing
+        guard allowed else {
+            return
+        }
+        let previous = storage.attributedSubstring(from: range)
+        isApplyingEdit = true
+        defer { isApplyingEdit = false }
+        storage.replaceCharacters(in: range, with: text)
+        let inserted = NSRange(location: range.location, length: text.length)
+        undoManager?.registerUndo(withTarget: self) { view in
+            view.replace(inserted, with: previous)
+            view.setSelectedRange(NSRange(location: inserted.location + previous.length, length: 0))
+        }
+        didChangeText()
+    }
+
+    /// Sets the attributes of `range` from `transform` of each run's format, as a replacement of the range by the
+    /// same characters: the text system registers a replacement's undo at once, so it lands in the enclosing undo
+    /// group, where an attribute-only change would be registered later and fall into the next one.
+    func reformat(_ range: NSRange, block: ComposerBlock?, _ transform: (InlineFormat) -> InlineFormat) {
+        guard let storage, range.length > 0 else {
+            return
+        }
+        replace(range, with: reformatted(storage.attributedSubstring(from: range), block: block, transform))
+    }
+
+    /// `text` with each text run's attributes set from `transform` of its format; pills keep theirs.
+    func reformatted(_ text: NSAttributedString, block: ComposerBlock?, _ transform: (InlineFormat) -> InlineFormat) -> NSAttributedString {
+        let copy = NSMutableAttributedString(attributedString: text)
+        for run in ComposerRuns.runs(of: text) {
+            if case .none = run.attachment {
+                copy.setAttributes(typography.attributes(for: transform(run.format), in: block), range: run.range)
+            } else {
+                copy.addAttributes(typography.attributes(for: .plain, in: block), range: run.range)
+            }
+        }
+        return copy
+    }
+
+    /// The range of the paragraph holding `location`, without its terminating separator.
+    func paragraphRange(at location: Int) -> NSRange {
+        let text = string as NSString
+        let full = text.paragraphRange(for: NSRange(location: min(location, text.length), length: 0))
+        var length = full.length
+        while length > 0, ComposerLineReader.isLineSeparator(text.character(at: full.location + length - 1)) {
+            length -= 1
+        }
+        return NSRange(location: full.location, length: length)
+    }
+
+    /// The block of the paragraph holding `location`.
+    func paragraphBlock(at location: Int) -> ComposerBlock? {
+        let paragraph = paragraphRange(at: location)
+        let text = string as NSString
+        let probe = paragraph.length > 0 ? paragraph.location : min(paragraph.location, text.length - 1)
+        guard probe >= 0, probe < text.length, let storage else {
+            return (typingAttributes[.composerBlock] as? ComposerBlockMarker)?.block
+        }
+        return ComposerRuns.block(of: storage, at: probe)
+    }
+
+    /// Gives the paragraph holding `location` a block (or none), keeping each run's inline format.
+    func setBlock(_ block: ComposerBlock?, ofParagraphAt location: Int) {
+        let paragraph = paragraphRange(at: location)
+        let text = string as NSString
+        let withSeparator = NSRange(location: paragraph.location, length: min(paragraph.length + 1, text.length - paragraph.location))
+        reformat(withSeparator, block: block) { $0 }
+        typingAttributes = typography.attributes(for: InlineFormat(attributes: typingAttributes), in: block)
+    }
+
+    /// The caret's rectangle in the view's coordinates, from TextKit 2's selection segments; `nil` before layout.
+    package func caretRect() -> NSRect? {
+        guard let layout = textLayoutManager, let content = textContentStorage,
+            let location = content.location(content.documentRange.location, offsetBy: selectedRange().location),
+            let range = NSTextRange(location: location, end: location)
+        else {
+            return nil
+        }
+        var caret: NSRect?
+        layout.enumerateTextSegments(in: range, type: .selection, options: []) { _, frame, _, _ in
+            caret = frame
+            return false
+        }
+        let origin = textContainerOrigin
+        return caret.map { $0.offsetBy(dx: origin.x, dy: origin.y) }
+    }
+
+    /// What the caret's line is, for the Return rules.
+    func caretLine() -> CaretLine {
+        let paragraph = paragraphRange(at: selectedRange().location)
+        let line = (string as NSString).substring(with: paragraph)
+        switch paragraphBlock(at: paragraph.location) {
+        case .codeBlock: return line == "```" ? .insideCodeBlock(.closingFence) : .insideCodeBlock(.code)
+        case .bulletedItem, .numberedItem, .quote, .heading: return .ordinary
+        case .none:
+            guard case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: line, typed: "\n", settings: shortcutSettings),
+                case .codeBlock(let language) = shortcut.block
+            else {
+                return .ordinary
+            }
+            return .codeFence(language)
+        }
+    }
+
+    /// Inserts a newline. Inside a code block the new line stays code; any other new line starts plain, so a list
+    /// item or quote line takes its marker as the shortcut typist reads it (ES 1.7.7).
+    func insertComposerNewline() {
+        let block = paragraphBlock(at: selectedRange().location)
+        super.insertNewline(nil)
+        if case .codeBlock = block {
+            return
+        }
+        if block != nil {
+            setBlock(nil, ofParagraphAt: selectedRange().location)
+        }
+    }
+
+    /// Return on a fence line: the line becomes an empty code block in `language`.
+    func openCodeBlock(_ language: CodeLanguage) {
+        let paragraph = paragraphRange(at: selectedRange().location)
+        asUndoGroup {
+            replace(paragraph, with: NSAttributedString(string: "", attributes: typography.attributes(for: .plain, in: .codeBlock(language))))
+            setSelectedRange(NSRange(location: paragraph.location, length: 0))
+            setBlock(.codeBlock(language), ofParagraphAt: paragraph.location)
+        }
+    }
+
+    /// Return on a closing fence: the fence goes and the line continues as plain text.
+    func closeCodeBlock() {
+        let paragraph = paragraphRange(at: selectedRange().location)
+        asUndoGroup {
+            replace(paragraph, with: NSAttributedString(string: "", attributes: typography.plainAttributes))
+            setSelectedRange(NSRange(location: paragraph.location, length: 0))
+            setBlock(nil, ofParagraphAt: paragraph.location)
+        }
+    }
+}

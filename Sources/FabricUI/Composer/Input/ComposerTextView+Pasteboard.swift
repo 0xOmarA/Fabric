@@ -1,0 +1,153 @@
+package import AppKit
+internal import FabricRichText
+
+/// Copy and paste (ES 1.8.6 rules 5 and 7, ES 1.7.7, DESKTOP-07).
+///
+/// Copying writes Fabric's private type (the selection's HTML, which keeps pills as mentions), HTML for other
+/// applications, and plain text in which each pill is its display text, which is also what Services receive.
+/// Pasting reads the richest supported type: files and images become attachment chips, Fabric's own type and HTML
+/// go through the sanitiser off the main actor, RTF is mapped onto the composer's subset, and plain text is pasted
+/// literally unless it is larger than 64 KiB, which offers "Send as file?" instead.
+extension ComposerTextView {
+    /// What the composer writes when copying or serving a selection.
+    override package var writablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        [.composerDocument, .html, .string]
+    }
+
+    /// What the composer accepts.
+    override package var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        [.composerDocument, .html, .rtf, .string, .fileURL, .png, .tiff]
+    }
+
+    /// Writes the selection as one type.
+    override package func writeSelection(to pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        let selected = attributedString().attributedSubstring(from: selectedRange())
+        switch type {
+        case .composerDocument, .html:
+            return pboard.setString(HTMLSerializer.html(ComposerSerializer.document(from: selected)), forType: type)
+        case .string:
+            return pboard.setString(Self.plainText(of: selected), forType: .string)
+        default:
+            return super.writeSelection(to: pboard, type: type)
+        }
+    }
+
+    /// Pastes the richest supported type.
+    override package func paste(_ sender: Any?) {
+        paste(ComposerPasteboard.content(of: .general), changeCount: NSPasteboard.general.changeCount)
+    }
+
+    /// Paste and Match Style: the plain text, literally.
+    override package func pasteAsPlainText(_ sender: Any?) {
+        guard let text = NSPasteboard.general.string(forType: .string) else {
+            return
+        }
+        paste(.plain(text), changeCount: NSPasteboard.general.changeCount)
+    }
+
+    /// Rich paste is the composer's ordinary paste.
+    override package func pasteAsRichText(_ sender: Any?) {
+        paste(sender)
+    }
+
+    /// Paste as Formatted Markdown (Edit menu): the plain text typed through the shortcut subset, inserted visibly
+    /// so the user sees the result before sending.
+    @objc package func pasteAsFormattedMarkdown(_ sender: Any?) {
+        guard let text = NSPasteboard.general.string(forType: .string) else {
+            return
+        }
+        insert(MarkdownShortcuts.document(typing: text, settings: .standard))
+    }
+
+    /// Pastes `content` read from a pasteboard whose contents have `changeCount`.
+    package func paste(_ content: PasteContent, changeCount: Int) {
+        switch content {
+        case .attachments(let attachments):
+            actions?.composer(self, didPasteAttachments: attachments, changeCount: changeCount)
+        case .html(let html):
+            actions?.composer(self, needsParsing: html)
+        case .rtf(let rtf):
+            insert(ComposerSerializer.document(from: Self.attributedText(rtf: rtf)))
+        case .plain(let text) where text.utf8.count > ComposerLimits.pasteAsFileThreshold:
+            actions?.composer(self, offersToSendAsFile: text)
+        case .plain(let text):
+            replace(selectedRange(), withPlain: text)
+        case .nothing:
+            break
+        }
+    }
+
+    /// RTF as attributed text, read by a scratch text object: the text system's RTF reader is the only one without
+    /// an out-pointer for document attributes.
+    static func attributedText(rtf: Data) -> NSAttributedString {
+        let reader = NSTextView(frame: .zero)
+        reader.isRichText = true
+        reader.replaceCharacters(in: NSRange(location: 0, length: 0), withRTF: rtf)
+        return reader.attributedString()
+    }
+
+    /// The plain text of composer text: each pill is its display text.
+    static func plainText(of text: NSAttributedString) -> String {
+        var plain = ""
+        for run in ComposerRuns.runs(of: text) {
+            switch run.attachment {
+            case .none: plain += run.text
+            case .pill(let pill): plain += String(repeating: pill.displayText, count: run.range.length)
+            case .other: break
+            }
+        }
+        return plain
+    }
+}
+
+/// Fabric's private pasteboard type: the HTML of a composer selection, read back with its pills.
+extension NSPasteboard.PasteboardType {
+    /// `app.fabric.composer.document`.
+    package static let composerDocument = NSPasteboard.PasteboardType("app.fabric.composer.document")
+}
+
+/// What a paste carries, richest first.
+nonisolated package enum PasteContent: Equatable {
+    /// Files or images, which become attachment chips.
+    case attachments([ComposerAttachment])
+    /// HTML (Fabric's own copy or another application's), sanitised before insertion.
+    case html(String)
+    /// RTF, mapped onto the composer's subset.
+    case rtf(Data)
+    /// Plain text, pasted literally.
+    case plain(String)
+    /// Nothing the composer reads.
+    case nothing
+}
+
+/// Reading a pasteboard's richest supported content.
+package enum ComposerPasteboard {
+    /// The richest content of `pasteboard`: files, then images without text, then Fabric's type, HTML, RTF, text.
+    package static func content(of pasteboard: NSPasteboard) -> PasteContent {
+        let files = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        if !files.isEmpty {
+            return .attachments(files.map(ComposerAttachment.file))
+        }
+        let types = pasteboard.types ?? []
+        if !types.contains(.string), let image = image(on: pasteboard, types: types) {
+            return .attachments([image])
+        }
+        if let html = pasteboard.string(forType: .composerDocument) ?? pasteboard.string(forType: .html) {
+            return .html(html)
+        }
+        if let rtf = pasteboard.data(forType: .rtf) {
+            return .rtf(rtf)
+        }
+        return pasteboard.string(forType: .string).map(PasteContent.plain) ?? .nothing
+    }
+
+    /// Image data on the pasteboard, PNG preferred.
+    private static func image(on pasteboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> ComposerAttachment? {
+        for type in [NSPasteboard.PasteboardType.png, .tiff] where types.contains(type) {
+            if let data = pasteboard.data(forType: type) {
+                return .image(data, typeIdentifier: type.rawValue)
+            }
+        }
+        return nil
+    }
+}
