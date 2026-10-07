@@ -41,8 +41,9 @@ extension TimelineViewController {
             .showing(VisibleTimeline(account: model.account, room: model.room, thread: model.thread, liveEdge: edge, rows: facts)))
     }
 
-    /// Asks the model for older history when the viewport's top comes within 1.5 screens of the window's top, and for
-    /// newer rows near the bottom of a window that does not reach the live end; once per update each.
+    /// Asks the model for older history when the viewport's top comes within 1.5 screens of the window's top, for newer
+    /// rows near the bottom of a window that does not reach the live end (once per update each), and fills a gap
+    /// inside the window that comes within 1.5 screens of the viewport (ES 1.8.5).
     private func askForHistory() {
         guard let model, !displayed.isEmpty else {
             return
@@ -58,6 +59,43 @@ extension TimelineViewController {
             newerAsked = .revision(revision)
             model.loadNewer()
         }
+        let near = viewport.insetBy(dx: 0, dy: -distance)
+        for frame in rowFrames(in: near) {
+            guard case .gap(let gap) = frame.item.content, frame.item.id != displayed.first?.id else {
+                continue
+            }
+            requestGap(gap.gap)
+            return
+        }
+    }
+
+    /// Fills `gap`, a gap inside the window, through the account's pagination controller, one request at a time; the
+    /// pages arrive as commits and the window updates through the model like any other change.
+    func requestGap(_ gap: GapID) {
+        guard let history, !gapRequests.values.contains(where: { if case .loading = $0 { true } else { false } }),
+            gapRequests[gap] == nil, let target = try? VisibleItemTarget(TimelineModel.pageTarget)
+        else {
+            return
+        }
+        gapRequests[gap] = .loading(gap)
+        statistics.gapRequests += 1
+        requestFrame()
+        tasks.spawn { [weak self] in
+            let result = await history.paginate(.visibleGap(gap, targetVisibleItems: target))
+            self?.gapFinished(gap, result)
+        }
+    }
+
+    /// Takes the end of a gap request: a gap the server cannot fill or a failing one keeps its state on the row; any
+    /// other end clears it, so a gap that remains near the viewport is asked for again.
+    private func gapFinished(_ gap: GapID, _ result: PaginationResult) {
+        switch result {
+        case .paged, .nothingToFill, .focused: gapRequests[gap] = nil
+        case .unavailable(let unavailable): gapRequests[gap] = .unavailable(unavailable)
+        case .failing(let failing, let failure): gapRequests[gap] = .failing(failing, failure)
+        case .storeFailed: gapRequests[gap] = .failing(gap, .storageTransient)
+        }
+        requestFrame()
     }
 
     /// Typesets the rows within a screen of the viewport whose lines are missing, off the main actor, and hands the
@@ -133,7 +171,14 @@ extension TimelineViewController: TimelineRowHandling {
         }
         switch action {
         case .loadMissing:
-            model.loadOlder()
+            guard case .gap(let gap) = item.content, item.id != displayed.first?.id else {
+                model.loadOlder()
+                return
+            }
+            if case .failing = gapRequests[gap.gap] {
+                gapRequests[gap.gap] = nil
+            }
+            requestGap(gap.gap)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .delete, .viewSource:
             environment.actions.perform(action, on: item, in: model.key)
         }

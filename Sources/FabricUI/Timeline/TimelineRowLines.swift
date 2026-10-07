@@ -27,7 +27,7 @@ nonisolated package enum TimelineRowLines {
             }
             return headerLines(sender: L10n.timelineYou(), detail: phaseText(echo.phase), textWidth: textWidth)
         case .compact:
-            let summary = TimelineText.summary(of: item.content, backward: context.backward, freshness: context.freshness)
+            let summary = TimelineText.summary(of: item.content, context: context)
             let time = TimelineRowHeader.header(of: item.content)?.time ?? ""
             let frame = NSRect(x: inset, y: 4, width: max(textWidth - timeWidth, 0), height: 18)
             return [
@@ -35,10 +35,10 @@ nonisolated package enum TimelineRowLines {
                 RowLine(text: time, frame: NSRect(x: inset + textWidth - timeWidth, y: 4, width: timeWidth, height: 18), style: .secondary, alignment: .trailing),
             ]
         case .gap:
-            let summary = TimelineText.summary(of: item.content, backward: context.backward, freshness: context.freshness)
+            let summary = TimelineText.summary(of: item.content, context: context)
             return [RowLine(text: summary, frame: NSRect(x: inset, y: 11, width: textWidth, height: 18), style: .separator, alignment: .center)]
         case .daySeparator:
-            let summary = TimelineText.summary(of: item.content, backward: context.backward, freshness: context.freshness)
+            let summary = TimelineText.summary(of: item.content, context: context)
             return [RowLine(text: summary, frame: NSRect(x: inset, y: 7, width: textWidth, height: 16), style: .separator, alignment: .center)]
         case .readMarker:
             return [RowLine(text: L10n.timelineReadMarker(), frame: NSRect(x: inset, y: 1, width: textWidth, height: 14), style: .marker, alignment: .trailing)]

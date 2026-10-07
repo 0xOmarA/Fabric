@@ -286,7 +286,8 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         let context = configuration.context
-        switch (context.backward, context.freshness, gap.fill) {
+        let activity = context.activity(of: gap.gap)
+        switch (activity, context.freshness, gap.fill) {
         case (.loading(let loading), _, _) where loading == gap.gap:
             gapButton.isHidden = true
             spinner.startAnimation(nil)
@@ -295,7 +296,7 @@ package final class TimelineRowView: NSTableRowView {
             spinner.stopAnimation(nil)
         default:
             gapButton.isHidden = false
-            gapButton.title = TimelineText.gapSummary(gap, backward: context.backward, freshness: context.freshness)
+            gapButton.title = TimelineText.gapSummary(gap, activity: activity, freshness: context.freshness)
             gapButton.setAccessibilityLabel(gapButton.title)
             spinner.stopAnimation(nil)
         }

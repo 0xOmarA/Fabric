@@ -23,7 +23,7 @@ extension TimelineViewController {
             }
             nextHeights[item.id] = height(of: item, width: width, key: model.key)
         }
-        let contextChanged = context.backward != rowContext.backward || context.freshness != rowContext.freshness
+        let contextChanged = context != rowContext
         displayed = target
         heights = nextHeights
         heightsWidth = .width(width)
@@ -48,7 +48,7 @@ extension TimelineViewController {
 
     /// Applies a changed history state or freshness to the gap rows only.
     func refreshContext(_ context: TimelineRowContext) {
-        guard context.backward != rowContext.backward || context.freshness != rowContext.freshness else {
+        guard context != rowContext else {
             return
         }
         rowContext = context
@@ -106,8 +106,8 @@ extension TimelineViewController {
         scrollView.reflectScrolledClipView(clip)
     }
 
-    /// Records what the user reads before an update: the live-edge pin, the first fully visible row with its offset,
-    /// and the focused row's view.
+    /// Records what the user reads before an update: the live-edge pin, the visible rows with their offsets from the
+    /// viewport's top (fully visible ones first), and the focused row's view.
     private func captureAnchor(model: TimelineModel) -> AnchorCapture {
         let visible = scrollView.contentView.documentVisibleRect
         let focusedView = focus.row.flatMap(index(of:)).flatMap { table.rowView(atRow: $0, makeIfNecessary: false) }
@@ -121,36 +121,37 @@ extension TimelineViewController {
                 isPinnedToLiveEdge ? .pinned : .unpinned
             }
         let range = table.rows(in: visible)
-        var anchor = ReadingAnchor.none
-        for index in range.lowerBound..<range.upperBound where displayed.indices.contains(index) {
-            let rect = table.rect(ofRow: index)
-            if rect.minY >= visible.minY || index == range.upperBound - 1 {
-                anchor = .row(displayed[index].id, offset: rect.minY - visible.minY)
-                break
+        let candidates = (range.lowerBound..<range.upperBound).compactMap { index -> ReadingAnchor? in
+            guard displayed.indices.contains(index) else {
+                return nil
             }
+            return ReadingAnchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY)
         }
-        return AnchorCapture(edge: edge, anchor: anchor, focusedView: focusedView)
+        let anchors = candidates.filter { $0.offset >= 0 } + candidates.filter { $0.offset < 0 }
+        return AnchorCapture(edge: edge, anchors: anchors, focusedView: focusedView)
     }
 
-    /// Scrolls so the anchor keeps its offset (or stays pinned, or centres a focused event), in the same run-loop pass
-    /// as the update, and re-posts focus.
+    /// Scrolls so the first anchor still shown keeps its offset (or stays pinned, or centres a focused event), in the
+    /// same run-loop pass as the update, and re-posts focus. A derived row whose identity the update changed (a day
+    /// separator whose first event moved when older rows of its day arrived) is skipped for the next visible row.
     private func restore(_ before: AnchorCapture) {
-        switch (before.edge, before.anchor) {
-        case (.pinned, _):
+        switch before.edge {
+        case .pinned:
             scrollToLiveEdge()
-        case (.centering(let event), _):
+        case .centering(let event):
             if let index = index(of: .item(.event(event))) {
                 let rect = table.rect(ofRow: index)
                 scroll(toY: rect.midY - scrollView.contentView.bounds.height / 2)
             } else {
                 scrollToLiveEdge()
             }
-        case (.unpinned, .row(let id, let offset)):
-            if let index = index(of: id) {
-                scroll(toY: table.rect(ofRow: index).minY - offset)
+        case .unpinned:
+            for anchor in before.anchors {
+                if let index = index(of: anchor.row) {
+                    scroll(toY: table.rect(ofRow: index).minY - anchor.offset)
+                    break
+                }
             }
-        case (.unpinned, .none):
-            break
         }
         repostFocus(previousView: before.focusedView)
     }
@@ -240,8 +241,8 @@ extension TimelineViewController {
 nonisolated private struct AnchorCapture {
     /// Whether the view was pinned to the live edge.
     let edge: LiveEdgePin
-    /// The first fully visible row with its offset from the viewport's top.
-    let anchor: ReadingAnchor
+    /// The visible rows with their offsets from the viewport's top, fully visible ones first.
+    let anchors: [ReadingAnchor]
     /// The focused row's view before the update.
     let focusedView: NSTableRowView?
 }
@@ -256,10 +257,10 @@ nonisolated private enum LiveEdgePin {
     case centering(EventId)
 }
 
-/// The row the user reads.
-nonisolated private enum ReadingAnchor {
-    /// No row is visible.
-    case none
-    /// This row, this far below the viewport's top (negative when it starts above).
-    case row(TimelineRowID, offset: CGFloat)
+/// A row the user reads, with its offset from the viewport's top (negative when it starts above).
+nonisolated private struct ReadingAnchor {
+    /// The row.
+    let row: TimelineRowID
+    /// Its offset.
+    let offset: CGFloat
 }

@@ -80,7 +80,7 @@ final class TimelineWindow {
     /// Shows `room`'s timeline and runs frames until its rows are on the table.
     func show(_ room: RoomId) async -> TimelineModel {
         let model = model(of: room)
-        timeline.show(model)
+        timeline.show(model, history: pagination)
         await frames.run { !timeline.displayed.isEmpty }
         layout()
         return model

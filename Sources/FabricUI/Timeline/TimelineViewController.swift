@@ -64,6 +64,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var olderAsked = AskedAt.never
     /// The update at which newer rows were last asked for.
     var newerAsked = AskedAt.never
+    /// Where gaps inside the window are filled from: the account's pagination controller.
+    var history: (any PaginationRequesting)?
+    /// The timeline's own requests for gaps inside the window, by gap.
+    var gapRequests: [GapID: PaginationActivity] = [:]
     /// The custom rotors, retained for the table.
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.
@@ -131,11 +135,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
         widthMayHaveChanged()
     }
 
-    /// Shows `model`'s timeline, replacing the one shown; a warm room's rows show at the next frame.
-    package func show(_ model: TimelineModel) {
+    /// Shows `model`'s timeline, replacing the one shown; a warm room's rows show at the next frame. Gaps inside the
+    /// window (the model itself fills the one at its top) are filled through `history`, the account's pagination
+    /// controller.
+    package func show(_ model: TimelineModel, history: any PaginationRequesting) {
         let replaced = self.model !== model
         self.model = model
+        self.history = history
         if replaced {
+            gapRequests = [:]
             displayed = []
             heights = [:]
             visibility.reset()
@@ -155,6 +163,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         visibility.reset()
         table.reloadData()
         environment.publisher.timelineChanged(.none)
+    }
+
+    /// The number of the timeline's own gap requests in flight (tests and diagnostics).
+    package var gapRequestsInFlight: Int {
+        gapRequests.values.filter { if case .loading = $0 { true } else { false } }.count
     }
 
     /// The column width text is laid out at, once the scroll view has been given a size; nil before, so nothing is
@@ -180,7 +193,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         let target = observedRows(of: model)
         let context = TimelineRowContext(
-            backward: model.backward, freshness: model.freshness, names: environment.textLayout.mentionNames, locale: environment.locale)
+            backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
+            locale: environment.locale)
         guard let width = layoutWidth else {
             return
         }
@@ -446,6 +460,8 @@ nonisolated package struct TimelineViewStatistics: Sendable, Equatable {
     package var focusReposts = 0
     /// History requests made by scrolling.
     package var olderRequests = 0
+    /// Requests for gaps inside the window.
+    package var gapRequests = 0
 }
 
 /// Whether the controller asked for a frame that has not run.

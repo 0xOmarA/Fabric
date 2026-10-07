@@ -39,7 +39,7 @@ package struct TimelineRowDescription {
     /// The label of `item`.
     private static func label(of item: TimelineItem, context: TimelineRowContext) -> String {
         guard let header = TimelineRowHeader.header(of: item.content) else {
-            return TimelineText.summary(of: item.content, backward: context.backward, freshness: context.freshness)
+            return TimelineText.summary(of: item.content, context: context)
         }
         var parts = [SenderText.text(of: header.senderLabel).revealForDisplay(), header.time]
         parts.append(text(of: item.content, context: context))
@@ -60,7 +60,7 @@ package struct TimelineRowDescription {
     /// The text part of a row with a header: a message's accessibility projection, otherwise its summary.
     private static func text(of content: TimelineItemContent, context: TimelineRowContext) -> String {
         guard case .message(let message) = content else {
-            return TimelineText.summary(of: content, backward: context.backward, freshness: context.freshness)
+            return TimelineText.summary(of: content, context: context)
         }
         return PlainProjection.text(of: message.document, for: .accessibility(vocabulary), names: context.names).revealForDisplay()
     }
@@ -76,9 +76,11 @@ extension ThreadReplyCount {
 }
 
 /// What a row's description depends on besides the item: history-request state, freshness, names and locale.
-nonisolated package struct TimelineRowContext {
-    /// The backward history request (gap rows).
+nonisolated package struct TimelineRowContext: Equatable {
+    /// The model's backward history request, which fills the gap at the window's top.
     package let backward: PaginationActivity
+    /// The timeline's own requests for gaps inside the window, by gap.
+    package let gaps: [GapID: PaginationActivity]
     /// The account's stream freshness (gap rows offline).
     package let freshness: StreamFreshness
     /// The names pills read as.
@@ -87,11 +89,41 @@ nonisolated package struct TimelineRowContext {
     package let locale: Locale
 
     /// A context from its parts.
-    package init(backward: PaginationActivity, freshness: StreamFreshness, names: any MentionNameLookup, locale: Locale) {
+    package init(
+        backward: PaginationActivity, gaps: [GapID: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
+        locale: Locale
+    ) {
         self.backward = backward
+        self.gaps = gaps
         self.freshness = freshness
         self.names = names
         self.locale = locale
+    }
+
+    /// The history request that concerns `gap`: the timeline's own for a gap inside the window, else the model's.
+    package func activity(of gap: GapID) -> PaginationActivity {
+        gaps[gap] ?? backward
+    }
+
+    /// Two contexts are equal when what gap rows show is: requests and freshness (names and locale are fixed per
+    /// window).
+    package static func == (lhs: TimelineRowContext, rhs: TimelineRowContext) -> Bool {
+        guard lhs.freshness == rhs.freshness, same(lhs.backward, rhs.backward), lhs.gaps.count == rhs.gaps.count else {
+            return false
+        }
+        return lhs.gaps.allSatisfy { gap, activity in rhs.gaps[gap].map { same(activity, $0) } ?? false }
+    }
+
+    /// Whether two history requests show the same, compared case by case (presentation's own conformance is main-actor
+    /// isolated, and a context is compared wherever rows are described).
+    private static func same(_ lhs: PaginationActivity, _ rhs: PaginationActivity) -> Bool {
+        switch (lhs, rhs) {
+        case (.idle, .idle): true
+        case (.loading(let left), .loading(let right)): left == right
+        case (.failing(let left, let leftFailure), .failing(let right, let rightFailure)): left == right && leftFailure == rightFailure
+        case (.unavailable(let left), .unavailable(let right)): left == right
+        case (.idle, _), (.loading, _), (.failing, _), (.unavailable, _): false
+        }
     }
 }
 

@@ -18,7 +18,7 @@ nonisolated package enum TimelineText {
     }
 
     /// The one-line text of a row that shows no rich document: state changes, media, calls, placeholders, gaps.
-    package static func summary(of content: TimelineItemContent, backward: PaginationActivity, freshness: StreamFreshness) -> String {
+    package static func summary(of content: TimelineItemContent, context: TimelineRowContext) -> String {
         switch content {
         case .message(let message): VisibleText.of(message.document)
         case .media(let media): mediaSummary(media)
@@ -32,7 +32,7 @@ nonisolated package enum TimelineText {
         case .awaitingDecryption: L10n.timelineAwaitingDecryption()
         case .undecryptable: L10n.timelineUndecryptable()
         case .unsupported: L10n.timelineUnsupported()
-        case .gap(let gap): gapSummary(gap, backward: backward, freshness: freshness)
+        case .gap(let gap): gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
         case .boundary(.roomStart): L10n.timelineRoomStart()
         case .boundary(.visibilityLimit): L10n.timelineHistoryHidden()
         case .daySeparator(let separator): separator.text
@@ -42,8 +42,8 @@ nonisolated package enum TimelineText {
     }
 
     /// The gap row's line: loading, offline, unavailable, failing, or the offer to load (ES 1.8.5).
-    package static func gapSummary(_ gap: GapItem, backward: PaginationActivity, freshness: StreamFreshness) -> String {
-        switch (backward, freshness, gap.fill) {
+    package static func gapSummary(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> String {
+        switch (activity, freshness, gap.fill) {
         case (.loading(let loading), _, _) where loading == gap.gap: L10n.timelineGapLoading()
         case (.unavailable(let unavailable), _, _) where unavailable == gap.gap: L10n.timelineGapUnavailable()
         case (_, _, .unavailable): L10n.timelineGapUnavailable()
