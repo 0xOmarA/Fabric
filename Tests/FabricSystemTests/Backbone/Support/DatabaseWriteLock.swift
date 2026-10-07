@@ -39,20 +39,26 @@ final class DatabaseWriteLock: Sendable {
     /// The number of rows of `table` in the database at `file`, read by the system's `sqlite3` (only unsealed columns
     /// are touched).
     static func rowCount(of table: String, in file: URL) throws -> Int {
+        let lines = try values(of: "SELECT COUNT(*) FROM \(table)", in: file)
+        guard let last = lines.last, let count = Int(last) else {
+            throw HarnessFailure.malformed(what: "sqlite3 count of \(table)", reason: lines.joined(separator: "\n"))
+        }
+        return count
+    }
+
+    /// The single-column rows `query` selects from the database at `file`, read by the system's `sqlite3` opened read-only,
+    /// as text.
+    static func values(of query: String, in file: URL) throws -> [String] {
         let probe = Process()
         probe.executableURL = URL(filePath: "/usr/bin/sqlite3")
-        probe.arguments = [file.path(percentEncoded: false), "PRAGMA busy_timeout = 5000; SELECT COUNT(*) FROM \(table);"]
+        probe.arguments = ["-readonly", "-cmd", ".timeout 5000", file.path(percentEncoded: false), "\(query);"]
         let pipe = Pipe()
         probe.standardOutput = pipe
         probe.standardError = FileHandle.nullDevice
         try probe.run()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         probe.waitUntilExit()
-        let lines = String(decoding: data, as: UTF8.self).split(separator: "\n")
-        guard let last = lines.last, let count = Int(last.trimmingCharacters(in: .whitespaces)) else {
-            throw HarnessFailure.malformed(what: "sqlite3 count of \(table)", reason: String(decoding: data, as: UTF8.self))
-        }
-        return count
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
     /// A lock over a started process.

@@ -28,9 +28,10 @@ extension HostController {
     }
 
     /// Writes one command to the account's inbox (backbone 4.3: any process submits; the owner imports): `send` (a
-    /// text message, `{"room", "body", "transaction"}`), `createRoom` (`{"name", "invite"}`) or `raw` (any kind, for
-    /// commands this build does not know: `{"kind", "payloadVersion", "room", "payload"}`). Answers the command's id,
-    /// the send's transaction ID and where the inbox put it.
+    /// text message, `{"room", "body", "transaction", "commandKind"}`, where `commandKind` writes the same payload under
+    /// another command kind, such as the one only `--registrations next` knows, BB-A30), `createRoom` (`{"name",
+    /// "invite"}`) or `raw` (any kind, for commands this build does not know: `{"kind", "payloadVersion", "room",
+    /// "payload"}`). Answers the command's id, the send's transaction ID and where the inbox put it.
     func submit(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let account = try arguments.required(AccountKey.self, "account", of: "submit")
         let built = try SubmittedCommand(arguments: arguments)
@@ -124,7 +125,12 @@ private struct SubmittedCommand {
                 room: room, transaction: transaction, eventType: messageType, content: JSONObject(members: [
                     JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body)),
                 ]))
-            command = try Self.command(payload, lane: payload.queue)
+            let typed = try Self.command(payload, lane: payload.queue)
+            command = try send.optional(String.self, "commandKind", of: "submit send").map { kind in
+                Command(
+                    id: typed.id, kind: CommandKindID(kind), payloadVersion: typed.payloadVersion, lane: typed.lane, origin: typed.origin,
+                    payload: typed.payload, trace: typed.trace)
+            } ?? typed
             self.transaction = transaction
         } else if let create = arguments[JSONKey("createRoom")] {
             let request = CreateRoomRequest(

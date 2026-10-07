@@ -127,7 +127,7 @@ struct HostEnvironment: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: paths.root.appending(path: "host-plaintext", directoryHint: .isDirectory)),
-            uploadLimit: UnknownUploadLimit(), deliveredList: options.deliveredList, probe: NoHolderProbe())
+            uploadLimit: UnknownUploadLimit(), deliveredList: options.deliveredList, probe: NoHolderProbe(), registrations: options.registrations)
         return HostEnvironment(
             options: options, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals, registry: registry,
             logouts: logouts, coordinator: coordinator, center: center, presenter: presenter, time: time, idle: idle, events: events,

@@ -52,6 +52,27 @@ package struct IntentKindRegistry: Sendable {
     /// The identifiers of every registered kind.
     package var registeredKinds: Set<IntentKindID> { Set(kinds.keys) }
 
+    /// This registry with the registered kind `id` declaring `versions` instead of its own (CR-W10-3-1), for a
+    /// composition that stands in for another release of the same kinds (`FabricRuntime.RegistrationRelease`, BB-A30):
+    /// rows of the kind are then written at `versions.current` and every version of the range is decoded with the
+    /// kind's own decoder, so a build of the kind's declared versions treats those rows as foreign
+    /// (`ForeignRowReason.unknownPayloadVersion`) and leaves them and their lane waiting, as a released older build
+    /// would. Production compositions never call it.
+    package func redeclaring(_ id: IntentKindID, versions: DeclaredPayloadVersions) throws(RegistryVariantError) -> IntentKindRegistry {
+        guard let registered = kinds[id] else {
+            throw .intentKindNotRegistered(id)
+        }
+        let range: PayloadVersionRange
+        do {
+            range = try PayloadVersionRange(versions)
+        } catch {
+            throw .invalidPayloadVersions(id, error)
+        }
+        var copy = self
+        copy.kinds[id] = RegisteredKind(behaviour: registered.behaviour, versions: range)
+        return copy
+    }
+
     /// Decodes a payload of a released kind and version the way the engine would, for `IntentFixtureTests`:
     /// every released kind and version must still decode in CI (backbone 4.2, DC 5.6).
     package func decodeFixture(kind id: IntentKindID, version: PayloadVersion, payload: [UInt8]) -> FixtureDecoding {

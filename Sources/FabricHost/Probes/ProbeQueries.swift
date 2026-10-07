@@ -146,16 +146,16 @@ enum OutgoingProbe: StoreQuery {
 
 /// The import tombstones.
 enum ImportedProbe: StoreQuery {
-    /// Their count.
-    case count
+    /// Their command IDs.
+    case ids
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The count.
-    typealias Row = Int64
+    /// One command ID.
+    typealias Row = [UInt8]
 
     /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM imported_command" }
+    var sql: StaticString { "SELECT command_id FROM imported_command ORDER BY imported_commit, command_id" }
     /// `work`.
     var module: SchemaModuleID { SchemaModuleID("work") }
 }
