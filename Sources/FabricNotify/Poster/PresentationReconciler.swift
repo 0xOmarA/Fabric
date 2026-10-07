@@ -337,13 +337,15 @@ package actor PresentationReconciler {
     /// Passes and waits until cancelled or the store fails.
     private func loop() async -> LoopEnd {
         var next = NextPass.immediately
+        var generation = signal.generation
         while !Task.isCancelled {
-            let generation = signal.generation
             await wait(for: next, since: generation)
             guard !Task.isCancelled else {
                 break
             }
             do {
+                // Read before the pass so a commit signalled while it runs wakes the next wait.
+                generation = signal.generation
                 next = try await pass().next
             } catch {
                 Log.notifications.error("reconciler stopped: \(String(describing: error), privacy: .public)")
