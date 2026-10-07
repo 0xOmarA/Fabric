@@ -1,0 +1,57 @@
+internal import SwiftUI
+
+/// A line of progress: a spinner, what is going on, and the button that stops it.
+///
+/// Every spinner of a form has one of these with a cancel button or a deadline behind it, so no form spins without a
+/// way out (ES 1.8.11, EI E7).
+struct BusyRow: View {
+    /// What is going on.
+    let text: String
+    /// The label of the button that stops it, when the user may stop it.
+    let cancelLabel: String?
+    /// Stops it.
+    let cancel: () -> Void
+
+    /// The row.
+    var body: some View {
+        HStack(spacing: 12) {
+            ProgressView()
+                .controlSize(.small)
+                .accessibilityHidden(true)
+            Text(text)
+            Spacer()
+            if let cancelLabel {
+                Button {
+                    cancel()
+                } label: {
+                    Text(cancelLabel)
+                }
+            }
+        }
+    }
+}
+
+/// A sentence that tells the user why something did not work, with an icon.
+struct NoticeRow: View {
+    /// The sentence.
+    let text: String
+
+    /// The row.
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A sentence that confirms something went well, with an icon.
+struct SuccessRow: View {
+    /// The sentence.
+    let text: String
+
+    /// The row.
+    var body: some View {
+        Label(text, systemImage: "checkmark.circle")
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}

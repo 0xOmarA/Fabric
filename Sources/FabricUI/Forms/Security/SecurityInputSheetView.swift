@@ -1,0 +1,159 @@
+internal import FabricCore
+internal import Foundation
+internal import SwiftUI
+
+/// The sheets of the security pane that collect input before an action starts.
+enum SecurityInputSheet: Identifiable {
+    /// Choose how a new recovery key is made.
+    case setUpRecovery
+    /// Choose how the replacement recovery key is made.
+    case changeRecoveryKey
+    /// Type the recovery key or passphrase.
+    case enterRecovery
+    /// Choose a file and a passphrase to write the room keys to.
+    case exportKeys
+    /// Choose a file and the passphrase to read the room keys from.
+    case importKeys
+
+    /// One sheet per case.
+    var id: String {
+        switch self {
+        case .setUpRecovery: "setUpRecovery"
+        case .changeRecoveryKey: "changeRecoveryKey"
+        case .enterRecovery: "enterRecovery"
+        case .exportKeys: "exportKeys"
+        case .importKeys: "importKeys"
+        }
+    }
+}
+
+/// The input sheet of one security action: it collects what the action needs, starts it through the model and
+/// closes, so the typed progress and result appear in the pane's status strip, never in the sheet.
+///
+/// ```swift
+/// SecurityInputSheetView(sheet: .enterRecovery, actions: actions, chooser: chooser) { dismiss() }
+/// ```
+struct SecurityInputSheetView: View {
+    /// Which sheet this is.
+    let sheet: SecurityInputSheet
+    /// The model that runs the action.
+    let actions: SecurityActionModel
+    /// Picks files.
+    let chooser: any FileChoosing
+    /// Closes the sheet.
+    let close: () -> Void
+    /// The secret typed or the recovery key pasted.
+    @State private var secret = ""
+    /// Whether a random key is wanted instead of a passphrase.
+    @State private var randomKey = true
+    /// The file chosen for a key export or import.
+    @State private var file: URL?
+
+    /// The fields of the sheet.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            switch sheet {
+            case .setUpRecovery, .changeRecoveryKey: recoveryChoice
+            case .enterRecovery: recoveryEntry
+            case .exportKeys, .importKeys: transfer
+            }
+            HStack {
+                Button {
+                    close()
+                } label: {
+                    Text(SecurityCopy.decline)
+                }
+                Spacer()
+                Button {
+                    start()
+                } label: {
+                    Text(SecurityCopy.confirm)
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canStart)
+            }
+        }
+        .padding(24)
+        .frame(width: 420)
+    }
+
+    /// Random key or passphrase.
+    private var recoveryChoice: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker(selection: $randomKey) {
+                Text(SecurityCopy.randomKeyChoice).tag(true)
+                Text(SecurityCopy.passphraseChoice).tag(false)
+            } label: {
+                Text(SecurityCopy.setUpRecovery)
+            }
+            .pickerStyle(.radioGroup)
+            if !randomKey {
+                SecureField(SecurityCopy.passphraseField, text: $secret)
+                    .accessibilityLabel(SecurityCopy.passphraseField)
+            }
+        }
+    }
+
+    /// The recovery key or passphrase field.
+    private var recoveryEntry: some View {
+        SecureField(SecurityCopy.recoveryKeyField, text: $secret)
+            .accessibilityLabel(SecurityCopy.recoveryKeyField)
+    }
+
+    /// The file and passphrase of a key transfer.
+    private var transfer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                file = pickFile()
+            } label: {
+                Text(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile)
+            }
+            SecureField(SecurityCopy.passphraseField, text: $secret)
+                .accessibilityLabel(SecurityCopy.passphraseField)
+        }
+    }
+
+    /// Whether the sheet has what its action needs.
+    private var canStart: Bool {
+        switch sheet {
+        case .setUpRecovery, .changeRecoveryKey: randomKey || !secret.isEmpty
+        case .enterRecovery: !secret.isEmpty
+        case .exportKeys, .importKeys: file != nil && !secret.isEmpty
+        }
+    }
+
+    /// Asks for the file the sheet's action uses.
+    private func pickFile() -> URL? {
+        switch sheet {
+        case .exportKeys: chooser.chooseExportDestination(suggestedName: SecurityPaneCopy.exportFileName)
+        case .importKeys: chooser.chooseImportSource()
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery: nil
+        }
+    }
+
+    /// Starts the sheet's action and closes the sheet.
+    private func start() {
+        let choice: RecoverySecretChoice = randomKey ? .randomKey : .passphrase(Passphrase(secret))
+        switch sheet {
+        case .setUpRecovery: actions.begin(.setUpRecovery(choice))
+        case .changeRecoveryKey: actions.begin(.changeRecoveryKey(choice))
+        case .enterRecovery: actions.begin(.enterRecovery(Self.entry(secret)))
+        case .exportKeys:
+            if let file {
+                actions.begin(.exportKeys(destination: file, passphrase: Passphrase(secret)))
+            }
+        case .importKeys:
+            if let file {
+                actions.begin(.importKeys(source: file, passphrase: Passphrase(secret)))
+            }
+        }
+        close()
+    }
+
+    /// A recovery key when the text looks like one (groups of letters and digits), otherwise a passphrase.
+    private static func entry(_ text: String) -> RecoveryEntry {
+        let compact = text.filter { !$0.isWhitespace }
+        let looksLikeKey = compact.count >= 48 && compact.allSatisfy { $0.isLetter || $0.isNumber }
+        return looksLikeKey ? .recoveryKey(RecoveryKeyText(text)) : .passphrase(Passphrase(text))
+    }
+}

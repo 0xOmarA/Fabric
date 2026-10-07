@@ -1,0 +1,160 @@
+package import FabricCore
+package import FabricE2EE
+internal import FabricPresentation
+
+/// Records a verification action for the owner to apply (EI 1.34): the UI writes the command into the inbox from
+/// any process, and the owner's import changes the flow, so the sheet sees the effect as a new phase.
+nonisolated package protocol VerificationActing: Sendable {
+    /// Submits `action` for `flow`.
+    func submit(_ action: VerificationAction, to flow: FlowID) async -> VerificationSubmission
+}
+
+/// Whether a submitted action reached the inbox.
+nonisolated package enum VerificationSubmission: Sendable, Equatable {
+    /// The command is in the inbox; the owner applies it.
+    case accepted
+    /// It could not be recorded, for this reason.
+    case failed(VerificationSubmissionFailure)
+}
+
+/// Why an action could not be recorded.
+nonisolated package enum VerificationSubmissionFailure: Sendable, Equatable {
+    /// The inbox could not be written.
+    case storage(StoreUnavailability)
+    /// A fault inside Fabric.
+    case internalFault
+}
+
+/// The two facts of a flow the sheet needs: which flow it is and which phase it is in.
+nonisolated package struct VerificationFlowSnapshot: Sendable, Equatable {
+    /// The flow.
+    package let id: FlowID
+    /// Its phase.
+    package let phase: VerificationPhase
+
+    /// A snapshot of `id` in `phase`.
+    package init(id: FlowID, phase: VerificationPhase) {
+        self.id = id
+        self.phase = phase
+    }
+
+    /// The snapshot of a flow as the live query reads it.
+    package init(_ summary: FlowSummary) {
+        self.init(id: summary.id, phase: summary.phase)
+    }
+}
+
+/// What the sheet says beside the screen of the flow's phase.
+nonisolated package enum VerificationNotice: Sendable, Equatable {
+    /// The last action could not be recorded.
+    case submissionFailed(VerificationSubmissionFailure)
+    /// The last action was recorded, but the flow did not move for a while: the other side may be slow or gone.
+    case noResponse
+}
+
+/// What the verification sheet shows.
+nonisolated package struct VerificationSheetState: Sendable, Equatable {
+    /// The screen of the flow's phase.
+    package let step: VerificationStep
+    /// The action recorded and not yet reflected by the flow, while its buttons wait.
+    package let pending: VerificationAction?
+    /// What went wrong with the last action, if anything.
+    package let notice: VerificationNotice?
+}
+
+/// The model of one verification sheet (ES 1.8.11, EI 1.24): shows the screen of the flow's phase, records the user's
+/// actions, and keeps every wait bounded.
+///
+/// The flow's own deadlines end the flow itself (the owner's `VerificationDeadlines` write a typed result), and this
+/// model bounds the one wait they do not cover: an action that was recorded but that the flow never reacted to ends as
+/// `noResponse` after `responseWait`, so a button never spins forever.
+///
+/// ```swift
+/// let sheet = VerificationSheetModel(flow: VerificationFlowSnapshot(summary), gateway: gateway, languages: Locale.preferredLanguages)
+/// sheet.update(VerificationFlowSnapshot(newerSummary))   // from the live query
+/// sheet.perform(.confirmSas)
+/// ```
+package final class VerificationSheetModel: StateModel<VerificationSheetState> {
+    /// How long an action may wait for the flow to react.
+    package static let responseWait = Duration.seconds(15)
+
+    /// The flow shown.
+    private var flow: VerificationFlowSnapshot
+    /// Records the actions.
+    private let gateway: any VerificationActing
+    /// The user's languages, for the names of the emoji.
+    private let languages: [String]
+    /// Measures the response wait.
+    private let clock: any Clock<Duration>
+    /// The task root.
+    private let tasks = ModelTasks()
+    /// The number of the action whose wait may still end in `noResponse`.
+    private var attempt = 0
+
+    /// A sheet for `flow`.
+    package init(flow: VerificationFlowSnapshot, gateway: any VerificationActing, languages: [String], clock: any Clock<Duration> = ContinuousClock()) {
+        self.flow = flow
+        self.gateway = gateway
+        self.languages = languages
+        self.clock = clock
+        super.init(VerificationSheetState(step: VerificationStep(phase: flow.phase, languages: languages), pending: nil, notice: nil))
+    }
+
+    /// The flow the sheet shows.
+    package var flowID: FlowID {
+        flow.id
+    }
+
+    /// The number of tasks still running (tests and diagnostics).
+    package var runningTasks: Int {
+        tasks.count
+    }
+
+    /// Shows the newer state of the flow. A changed phase ends the wait of the pending action and clears the notice.
+    package func update(_ newer: VerificationFlowSnapshot) {
+        let step = VerificationStep(phase: newer.phase, languages: languages)
+        let moved = step != state.step
+        flow = newer
+        if moved {
+            attempt += 1
+            tasks.cancelAll()
+        }
+        move(
+            to: VerificationSheetState(
+                step: step, pending: moved ? nil : state.pending, notice: moved ? nil : state.notice))
+    }
+
+    /// Records `action`; its buttons wait until the flow moves, the recording fails or `responseWait` passes.
+    package func perform(_ action: VerificationAction) {
+        guard state.pending == nil else {
+            return
+        }
+        attempt += 1
+        let mine = attempt
+        move(to: VerificationSheetState(step: state.step, pending: action, notice: nil))
+        let gateway = gateway
+        let id = flow.id
+        let clock = clock
+        tasks.spawn { [weak self] in
+            switch await gateway.submit(action, to: id) {
+            case .failed(let failure):
+                self?.settle(.submissionFailed(failure), attempt: mine)
+            case .accepted:
+                do {
+                    try await clock.sleep(for: Self.responseWait)
+                } catch {
+                    return
+                }
+                self?.settle(.noResponse, attempt: mine)
+            }
+        }
+    }
+
+    /// Ends the wait of the action `mine` with `notice` when it is still pending.
+    private func settle(_ notice: VerificationNotice, attempt mine: Int) {
+        guard mine == attempt, state.pending != nil else {
+            return
+        }
+        move(to: VerificationSheetState(step: state.step, pending: nil, notice: notice))
+    }
+}

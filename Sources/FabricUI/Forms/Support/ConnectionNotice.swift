@@ -1,0 +1,45 @@
+package import FabricAPI
+
+/// Why a request a form made did not complete, reduced to what the user can act on (ES 1.2.2).
+///
+/// Forms keep these typed values in their state and the view turns them into one sentence each; no form ever
+/// shows a raw error description or keeps a spinner after the request ended.
+///
+/// ```swift
+/// do { try await gateway.rename(name) } catch { state = .failed(ConnectionNotice(error)) }
+/// ```
+nonisolated package enum ConnectionNotice: Sendable, Equatable {
+    /// No network path, DNS, TLS or connect failure: nothing reached the server.
+    case offline
+    /// The request may have been processed but no answer arrived.
+    case noAnswer
+    /// The server asked the client to wait.
+    case rateLimited(retryAfter: Duration?)
+    /// The server answered with a server error.
+    case serverUnavailable
+    /// The server answered with something Fabric cannot read.
+    case unreadableAnswer
+    /// The server refused the request with this definitive answer.
+    case refused(MatrixErrorKind)
+    /// The session ended or needs the user before this request can be made.
+    case sessionNeedsAttention
+    /// The request was cancelled.
+    case cancelled
+    /// A fault inside Fabric.
+    case internalFault
+
+    /// The notice a classified failure stands for.
+    package init(_ failure: NetworkFailure) {
+        switch failure {
+        case .connectivity: self = .offline
+        case .outcomeUnknown: self = .noAnswer
+        case .rateLimited(let retryAfter): self = .rateLimited(retryAfter: retryAfter)
+        case .serverUnavailable: self = .serverUnavailable
+        case .authentication, .interactiveAuthRequired: self = .sessionNeedsAttention
+        case .rejected(let kind, _): self = .refused(kind)
+        case .protocolViolation: self = .unreadableAnswer
+        case .cancelled: self = .cancelled
+        case .localFault: self = .internalFault
+        }
+    }
+}

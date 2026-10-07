@@ -1,0 +1,173 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import Synchronization
+
+@testable import FabricUI
+
+/// A gate a scripted call waits at until the test opens it, so a test controls when a request ends.
+actor Gate {
+    /// Whether the gate was opened.
+    private var isOpen = false
+    /// The callers waiting for it.
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    /// Returns once the gate is open.
+    func wait() async {
+        if isOpen {
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    /// Opens the gate and releases every waiter.
+    func open() {
+        isOpen = true
+        let released = waiters
+        waiters = []
+        for waiter in released {
+            waiter.resume()
+        }
+    }
+}
+
+/// What a scripted backend was asked.
+enum BackendCall: Equatable {
+    /// Discovery of this input.
+    case discover(DiscoveryInput)
+    /// A password sign-in of this user.
+    case password(String)
+    /// A single sign-on sign-in with this provider.
+    case singleSignOn(SSOProvider)
+    /// An OAuth authorisation with this intent.
+    case oauth(AuthorizationIntent)
+    /// A device grant.
+    case deviceGrant
+    /// A registration of this name.
+    case register(String)
+    /// An availability check of this name.
+    case availability(String)
+}
+
+/// A sign-in backend whose every answer the test scripts, and which records what it was asked.
+final class ScriptedSignInBackend: SignInBackend, Sendable {
+    /// The scripted answers.
+    struct Script: Sendable {
+        /// Discovery's answer.
+        var discovery: @Sendable (DiscoveryInput) async -> DiscoveryOutcome = { _ in .failed(.cancelled) }
+        /// The password sign-in.
+        var password: @Sendable () async throws(SignInFailure) -> SignedInSession = { throw .wrongCredentials }
+        /// The single sign-on sign-in.
+        var singleSignOn: @Sendable () async throws(SignInFailure) -> SignedInSession = { throw .cancelled }
+        /// The OAuth authorisation.
+        var oauth: @Sendable () async throws(OAuthFailure) -> SignedInSession = { throw .cancelled }
+        /// The device grant, with the presenter it shows its prompt through.
+        var deviceGrant: @Sendable (any DeviceGrantPresenter) async throws(OAuthFailure) -> SignedInSession = { _ in throw .cancelled }
+        /// The registration, with the responder that answers its stages.
+        var register: @Sendable (any UIAResponder) async throws(SignInFailure) -> SignedInSession = { _ in throw .cancelled }
+        /// The availability check.
+        var availability: @Sendable () async throws(NetworkFailure) -> Bool = { true }
+
+        /// A script that answers every call with a failure.
+        init() {}
+    }
+
+    /// The scripted answers.
+    private let script: Script
+    /// The calls so far.
+    private let log = Mutex<[BackendCall]>([])
+
+    /// A backend answering by `script`.
+    init(_ script: Script) {
+        self.script = script
+    }
+
+    /// The calls so far, in order.
+    var calls: [BackendCall] {
+        log.withLock { $0 }
+    }
+
+    /// Records and answers discovery.
+    func discover(_ input: DiscoveryInput) async -> DiscoveryOutcome {
+        log.withLock { $0.append(.discover(input)) }
+        return await script.discovery(input)
+    }
+
+    /// Records and answers a password sign-in.
+    func signIn(user: UserIdentifier, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure)
+        -> SignedInSession
+    {
+        log.withLock { $0.append(.password(Self.name(of: user))) }
+        return try await script.password()
+    }
+
+    /// Records and answers a single sign-on sign-in.
+    func signInWithSSO(on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent, deviceName: String?) async throws(SignInFailure)
+        -> SignedInSession
+    {
+        log.withLock { $0.append(.singleSignOn(provider)) }
+        return try await script.singleSignOn()
+    }
+
+    /// Records and answers an OAuth authorisation.
+    func signInWithOAuth(metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent) async throws(OAuthFailure)
+        -> SignedInSession
+    {
+        log.withLock { $0.append(.oauth(intent)) }
+        return try await script.oauth()
+    }
+
+    /// Records and answers a device grant.
+    func signInWithDeviceGrant(metadata: AuthServerMetadata, on homeserver: HomeserverURL, presenter: any DeviceGrantPresenter) async throws(OAuthFailure)
+        -> SignedInSession
+    {
+        log.withLock { $0.append(.deviceGrant) }
+        return try await script.deviceGrant(presenter)
+    }
+
+    /// Records and answers a registration.
+    func register(username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
+        async throws(SignInFailure) -> SignedInSession
+    {
+        log.withLock { $0.append(.register(username)) }
+        return try await script.register(responder)
+    }
+
+    /// Records and answers an availability check.
+    func usernameIsAvailable(_ username: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
+        log.withLock { $0.append(.availability(username)) }
+        return try await script.availability()
+    }
+
+    /// The text of a user identifier.
+    private static func name(of user: UserIdentifier) -> String {
+        if case .user(let name) = user {
+            return name
+        }
+        return ""
+    }
+}
+
+/// Account completion that answers with a scripted account or failure and records the sessions it was given.
+final class ScriptedAccountCompletion: AccountCompleting, Sendable {
+    /// What completion answers.
+    private let result: Result<AccountKey, AccountCreationFailure>
+    /// The sessions completed so far.
+    private let completed = Mutex<[SignedInSession]>([])
+
+    /// A completion answering `result`.
+    init(_ result: Result<AccountKey, AccountCreationFailure>) {
+        self.result = result
+    }
+
+    /// The sessions completed so far.
+    var sessions: [SignedInSession] {
+        completed.withLock { $0 }
+    }
+
+    /// Records the session and answers.
+    func complete(_ session: SignedInSession) async throws(AccountCreationFailure) -> AccountKey {
+        completed.withLock { $0.append(session) }
+        return try result.get()
+    }
+}

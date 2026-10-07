@@ -1,0 +1,169 @@
+internal import FabricE2EE
+internal import FabricCore
+
+/// The sentences of the security pane and its confirmations (ES 1.8.11, EI E7): one exhaustive function per kind of
+/// fact, so a new terminal state of an identity operation cannot appear without a sentence for it.
+///
+/// ```swift
+/// Text(SecurityCopy.result(result))
+/// ```
+nonisolated package enum SecurityCopy {
+    /// Title of the security pane.
+    package static let title = "Security"
+    /// The button that sets recovery up.
+    package static let setUpRecovery = "Set Up Recovery…"
+    /// The button that changes the recovery key.
+    package static let changeRecoveryKey = "Change Recovery Key…"
+    /// The button that unlocks with the recovery key.
+    package static let enterRecovery = "Enter Recovery Key…"
+    /// The button that turns on the key backup.
+    package static let enableBackup = "Turn On Key Backup"
+    /// The button that resets the key backup.
+    package static let resetBackup = "Reset Key Backup…"
+    /// The button that resets the identity.
+    package static let resetIdentity = "Reset Identity…"
+    /// The button that verifies this device.
+    package static let verifyThisDevice = "Verify This Device"
+    /// The button that exports keys.
+    package static let exportKeys = "Export Room Keys…"
+    /// The button that imports keys.
+    package static let importKeys = "Import Room Keys…"
+    /// The button that dismisses a result.
+    package static let done = "Done"
+    /// The button that confirms a destructive action.
+    package static let confirm = "Continue"
+    /// The button that declines a destructive action.
+    package static let decline = "Cancel"
+    /// Progress text while an action runs.
+    package static let working = "Working…"
+    /// Label of the passphrase field.
+    package static let passphraseField = "Passphrase"
+    /// Label of the recovery key field.
+    package static let recoveryKeyField = "Recovery key"
+    /// Label of the choice of a random recovery key.
+    package static let randomKeyChoice = "Make a recovery key for me"
+    /// Label of the choice of a passphrase.
+    package static let passphraseChoice = "Use a passphrase"
+    /// Explanation shown with a recovery key that is shown once.
+    package static let recoveryKeyOnce = "Keep this recovery key somewhere safe. It is shown only now, and it is the only way to recover your encrypted messages if you lose all your devices."
+
+    /// What the user loses, named on the confirmation.
+    package static func consequence(_ consequence: SecurityConsequence) -> String {
+        switch consequence {
+        case .otherDevicesMustVerifyAgain: "Every other device of your account has to be verified again."
+        case .recoveryKeyReplaced: "Your current recovery key stops working; you get a new one."
+        case .contactsSeeNewIdentity: "People who verified you will see that your identity changed."
+        case .oldBackupUnusable: "Keys backed up so far can no longer be restored from the old backup."
+        case .userBecomesUnverified: "This person is no longer marked as verified."
+        }
+    }
+
+    /// The title of a confirmation.
+    package static func confirmationTitle(_ action: SecurityAction) -> String {
+        switch action {
+        case .resetIdentity: "Reset your identity?"
+        case .resetBackup: "Reset the key backup?"
+        case .withdrawVerification: "Withdraw verification?"
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .exportKeys, .importKeys,
+            .startVerification, .acknowledgeIdentityChange:
+            "Continue?"
+        }
+    }
+
+    /// How an action ended, in words.
+    package static func result(_ result: SecurityResult) -> String {
+        switch result {
+        case .completed(let completion): completed(completion)
+        case .identityOperationEnded(let end): ended(end)
+        case .cancelledByUser: "Cancelled. Nothing was changed."
+        case .refused(let refusal): refused(refusal)
+        case .failed(let failure): failed(failure)
+        case .timedOut: "This is taking longer than expected. Fabric keeps working on it in the background; look again in a moment."
+        }
+    }
+
+    /// What a successful action says.
+    private static func completed(_ completion: SecurityCompletion) -> String {
+        switch completion {
+        case .done: "Done."
+        case .recoveryKeyCreated(.some): "Recovery is set up."
+        case .recoveryKeyCreated(.none): "Recovery is set up with your passphrase."
+        case .recoveryUnlocked: "Your recovery key was accepted."
+        case .exported(let count): "Exported \(count) room keys."
+        case .imported(let count): "Imported \(count) room keys."
+        case .verificationStarted: "Verification started. Continue on the other device."
+        case .verificationWithdrawn: "Verification withdrawn."
+        }
+    }
+
+    /// What each terminal state of an identity operation says.
+    private static func ended(_ end: IdentityOperationEnd) -> String {
+        switch end {
+        case .succeeded: "Done."
+        case .concurrentReset: "Another of your devices changed your identity at the same time. Its identity stands; verify this device to continue."
+        case .resetSuperseded: "Your identity was changed elsewhere before this finished. Nothing of yours was lost; try again."
+        case .concurrentEditing: "Another app keeps changing your recovery settings. Close it and try again."
+        case .recoveryCreatedElsewhere: "Recovery was already set up on another device. Enter that recovery key instead."
+        case .concurrentRecoveryKeyChange: "Your recovery key was changed on another device meanwhile. Your new key was not used."
+        case .crossSigningKeysNotHeld: "This device does not hold the keys this needs. Verify it or enter your recovery key first."
+        case .secretsDoNotMatchIdentity: "That recovery key does not open your account's secrets."
+        case .backupKeyUnavailable: "A key backup was created elsewhere and its key is not available here. Enter your recovery key."
+        case .noIdentity: "Your account has no identity yet."
+        case .backupVersionChanged: "The key backup changed while this ran. Look at the backup and try again."
+        case .deviceSignatureNotVisible: "The server did not show this device as verified yet. Try again in a moment."
+        }
+    }
+
+    /// Why an action was refused.
+    private static func refused(_ refusal: SecurityRefusal) -> String {
+        switch refusal {
+        case .recoveryNotLoaded: "Fabric has not loaded your recovery settings yet. Try again in a moment."
+        case .recoveryKeyMalformed: "That is not a recovery key. Check for typing mistakes."
+        case .recoveryInputWrong: "That does not open your account's recovery."
+        case .recoverySecretsUseOtherKey: "That key is valid, but your secrets are protected by another key."
+        case .noVerifierAvailable: "None of your devices can verify this one. Use your recovery key instead."
+        case .peerUnknown: "Fabric does not know that device yet. Try again in a moment."
+        case .keyFileRejected: "That file is not a key export, or the passphrase is wrong."
+        case .noIdentity: "Your account has no identity yet."
+        }
+    }
+
+    /// Why an action failed.
+    private static func failed(_ failure: SecurityFailure) -> String {
+        switch failure {
+        case .connection(let notice): AuthCopy.connection(notice)
+        case .storage(.full): "Your disk is full."
+        case .storage: "Fabric could not use its storage for this."
+        case .file: "The file could not be read or written."
+        case .internalFault: "Something went wrong inside Fabric."
+        }
+    }
+}
+
+/// The sentences of the security pane's status lines.
+nonisolated package enum SecurityPaneCopy {
+    /// While the first read runs.
+    package static let loading = "Checking your account's security…"
+    /// An account with no identity.
+    package static let noIdentity = "Your account has no cross-signing identity yet."
+    /// The button that creates it.
+    package static let createIdentity = "Create Identity"
+    /// A device that is not verified.
+    package static let unverified = "This device is not verified."
+    /// A verified device.
+    package static let verified = "This device is verified."
+    /// An identity that changed elsewhere.
+    package static let identityChanged = "Your account's identity changed. If you did not do this, do not trust new devices."
+    /// The button that accepts the changed identity.
+    package static let acknowledge = "Accept the New Identity"
+    /// Recovery settings are not loaded yet.
+    package static let recoveryLoading = "Loading your recovery settings…"
+    /// Recovery is set up.
+    package static let recoveryConfigured = "Recovery is set up."
+    /// Recovery is not set up.
+    package static let recoveryMissing = "Recovery is not set up. Without it, losing all your devices loses your encrypted messages."
+    /// The button that picks a file.
+    package static let chooseFile = "Choose File…"
+    /// The suggested name of an export.
+    package static let exportFileName = "fabric-room-keys.txt"
+}

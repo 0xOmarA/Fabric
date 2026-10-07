@@ -1,0 +1,85 @@
+package import FabricCore
+package import FabricE2EE
+
+/// What a security action produced when it succeeded.
+nonisolated package enum SecurityCompletion: Sendable, Equatable {
+    /// The action is done and has nothing to show.
+    case done
+    /// Recovery is set up; a random key is shown once, a passphrase-derived key shows nothing.
+    case recoveryKeyCreated(RecoveryKeyText?)
+    /// The recovery input unlocked the secrets.
+    case recoveryUnlocked
+    /// Room keys were written to the file.
+    case exported(sessions: Int)
+    /// Room keys were read from the file.
+    case imported(sessions: Int)
+    /// A verification flow was started.
+    case verificationStarted(FlowID)
+    /// The user is no longer marked verified.
+    case verificationWithdrawn
+}
+
+/// Why an action was refused before it changed anything: the input or the state does not allow it.
+nonisolated package enum SecurityRefusal: Sendable, Equatable {
+    /// Secret storage has not been loaded from the server yet; the pane waits instead of judging.
+    case recoveryNotLoaded
+    /// The recovery key is not a well-formed key.
+    case recoveryKeyMalformed
+    /// The recovery key or passphrase opens no key of the account.
+    case recoveryInputWrong
+    /// The input opens a key, but the account's secrets use another one.
+    case recoverySecretsUseOtherKey
+    /// No device can verify this one.
+    case noVerifierAvailable
+    /// The device or user to verify is not known yet.
+    case peerUnknown
+    /// The file is not a key export, or the passphrase does not open it.
+    case keyFileRejected
+    /// The account has no cross-signing identity, which the action needs.
+    case noIdentity
+}
+
+/// Why an action failed after it was accepted.
+nonisolated package enum SecurityFailure: Sendable, Equatable {
+    /// A request failed.
+    case connection(ConnectionNotice)
+    /// The account's store could not be written or read.
+    case storage(StoreUnavailability)
+    /// The file could not be read or written.
+    case file
+    /// A fault inside Fabric.
+    case internalFault
+}
+
+/// How a security action ended: every action ends in exactly one of these, each typed (EI E7).
+nonisolated package enum SecurityResult: Sendable, Equatable {
+    /// It worked.
+    case completed(SecurityCompletion)
+    /// An identity operation ended in one of EI's terminal states other than success (concurrent reset, another
+    /// client kept writing, missing keys, ...).
+    case identityOperationEnded(IdentityOperationEnd)
+    /// The user cancelled an authentication prompt before anything changed.
+    case cancelledByUser
+    /// Refused before anything changed.
+    case refused(SecurityRefusal)
+    /// Failed after it was accepted.
+    case failed(SecurityFailure)
+    /// No answer within the action's deadline; whatever was started continues in the background.
+    case timedOut
+
+    /// The result in its normal form: a successful identity operation is a completed `done`.
+    package var normalised: SecurityResult {
+        if case .identityOperationEnded(.succeeded) = self {
+            return .completed(.done)
+        }
+        return self
+    }
+
+    /// Whether the action changed what it was asked to change.
+    package var succeeded: Bool {
+        if case .completed = normalised {
+            return true
+        }
+        return false
+    }
+}

@@ -1,0 +1,208 @@
+package import FabricAPI
+package import FabricAccount
+internal import FabricCore
+
+/// The sentences of the sign-in, registration, interactive-authentication and re-authentication sheets.
+///
+/// Every sentence is chosen by a typed value from a model's state, so a new failure case cannot be added to a model
+/// without the compiler asking for its sentence here. The text is English and lives in this one place until
+/// FabricStrings carries these keys (a package request of W11.4); no view writes a sentence of its own, and user
+/// text (provider names) is only ever an argument.
+///
+/// ```swift
+/// Text(AuthCopy.notice(.wrongCredentials))
+/// ```
+nonisolated package enum AuthCopy {
+    /// Title of the server step.
+    package static let serverTitle = "Sign in to Matrix"
+    /// Label of the server field.
+    package static let serverField = "Server or Matrix ID"
+    /// The button that looks the server up.
+    package static let continueButton = "Continue"
+    /// The button that stops what runs.
+    package static let cancelButton = "Cancel"
+    /// Progress text while the server is looked up.
+    package static let discovering = "Looking up the server…"
+    /// Progress text while a sign-in runs.
+    package static let signingIn = "Signing in…"
+    /// Progress text while the account is created locally.
+    package static let creatingAccount = "Setting up your account…"
+    /// Label of the user name field.
+    package static let userField = "User name"
+    /// Label of the password field.
+    package static let passwordField = "Password"
+    /// The password sign-in button.
+    package static let signInButton = "Sign In"
+    /// The OAuth button.
+    package static let browserButton = "Continue in Browser"
+    /// The OAuth account creation button.
+    package static let createAccountButton = "Create Account"
+    /// The device grant button.
+    package static let anotherDeviceButton = "Sign In with Another Device"
+    /// The back button of the methods screen.
+    package static let chooseAnotherServer = "Use a Different Server"
+    /// Warning about a plain http server on the local network.
+    package static let insecureWarning = "This server is on your local network and does not use an encrypted connection."
+    /// Title of the device grant step.
+    package static let deviceGrantTitle = "Approve on Another Device"
+    /// Instruction of the device grant step.
+    package static let deviceGrantInstruction = "Open the address below on a device where you are signed in and enter this code."
+    /// What a screen reader says about the device grant's QR image.
+    package static let deviceGrantQRLabel = "QR code of the approval address"
+    /// Progress text while the grant waits for approval.
+    package static let deviceGrantWaiting = "Waiting for approval…"
+    /// Label of the registration token field.
+    package static let tokenField = "Registration token"
+    /// Label of the email field.
+    package static let emailField = "Email address"
+    /// Title of the confirm-address step.
+    package static let confirmTitle = "Check the Server Address"
+    /// Title of the registration form.
+    package static let registrationTitle = "Create an Account"
+    /// Label of the confirmation field.
+    package static let confirmationField = "Confirm password"
+    /// The registration button.
+    package static let registerButton = "Register"
+    /// Progress text while the name is checked.
+    package static let checkingName = "Checking the name…"
+    /// Progress text while the registration runs.
+    package static let registering = "Creating the account…"
+
+    /// The button label of a single sign-on choice; the provider's name is user text and only an argument.
+    package static func singleSignOnButton(_ choice: SingleSignOnChoice) -> String {
+        switch choice {
+        case .homeserverChoice: "Continue with Single Sign-On"
+        case .provider(_, let name): "Continue with \(name.revealForDisplay())"
+        }
+    }
+
+    /// What to tell the user about an unusable server entry or discovery result.
+    package static func serverProblem(_ problem: ServerProblem) -> String {
+        switch problem {
+        case .entry(.empty): "Enter a server name, a Matrix ID or an address."
+        case .entry(.invalidURL(.insecurePublicHost)): "Only servers on your local network may be used without encryption."
+        case .entry(.invalidURL): "That is not a usable server address."
+        case .entry(.invalidUserId): "That is not a valid Matrix ID."
+        case .entry(.invalidServerName): "That is not a valid server name."
+        case .discovery(let problem): discovery(problem)
+        }
+    }
+
+    /// What discovery found wrong.
+    package static func discovery(_ problem: DiscoveryProblem) -> String {
+        switch problem {
+        case .wellKnownInvalid: "The server published unusable settings. Check the address, or enter the server's address directly."
+        case .baseURLInvalid: "The server published an address that is not valid."
+        case .versionsUnreachable(let failure): "The server did not answer. \(connection(ConnectionNotice(failure)))"
+        case .unsupportedVersions: "This server is too old for Fabric."
+        case .signInMethodsUnreachable(let failure): "The server's sign-in methods could not be read. \(connection(ConnectionNotice(failure)))"
+        case .noSignInMethods: "This server offers no way to sign in that Fabric supports."
+        case .insecurePublicHost: "Only servers on your local network may be used without encryption."
+        case .cancelled: "The lookup was cancelled."
+        }
+    }
+
+    /// What to tell the user about a failed attempt.
+    package static func notice(_ notice: SignInNotice) -> String {
+        switch notice {
+        case .wrongCredentials: "The user name or password is not right."
+        case .accountDeactivated: "This account has been deactivated."
+        case .accountRestricted(.locked): "This account is locked. Ask the server's administrator."
+        case .accountRestricted(.suspended): "This account is suspended. Ask the server's administrator."
+        case .methodNotOffered: "The server does not offer this way of signing in."
+        case .browserUnavailable: "The sign-in window could not be opened."
+        case .browserFailed(let code): "The sign-in window failed (code \(code))."
+        case .callbackInvalid: "The browser returned something Fabric could not use. Try again."
+        case .denied: "The sign-in was not allowed."
+        case .deviceMismatch: "The server created a different device than the one Fabric asked for."
+        case .codeExpired: "The code expired before it was approved. Start again."
+        case .accountCreationNotOffered: "This server does not let you create an account here."
+        case .connection(let notice): connection(notice)
+        case .accountNotCreated: "You are signed in, but Fabric could not set up the account on this Mac. Try again."
+        case .registrationAbandoned(.unsupported): "Fabric cannot complete the steps this server asks for."
+        case .registrationAbandoned(.browser): "The registration page could not be shown."
+        case .registrationAbandoned(.failed(let failure)): connection(ConnectionNotice(failure))
+        case .registrationAbandoned: "The registration did not finish."
+        case .internalFault: "Something went wrong inside Fabric."
+        }
+    }
+
+    /// What to tell the user about a failed request.
+    package static func connection(_ notice: ConnectionNotice) -> String {
+        switch notice {
+        case .offline: "Fabric could not reach the server. Check your connection."
+        case .noAnswer: "The server did not answer in time."
+        case .rateLimited(.some(let delay)): "The server asks you to wait \(Self.seconds(delay)) seconds."
+        case .rateLimited(.none): "The server asks you to wait a moment."
+        case .serverUnavailable: "The server is having trouble. Try again later."
+        case .unreadableAnswer: "The server answered with something Fabric cannot read."
+        case .refused: "The server refused the request."
+        case .sessionNeedsAttention: "Your session needs attention before this can be done."
+        case .cancelled: "The request was cancelled."
+        case .internalFault: "Something went wrong inside Fabric."
+        }
+    }
+
+    /// What to tell the user about the registration form.
+    package static func registrationProblem(_ problem: RegistrationProblem) -> String {
+        switch problem {
+        case .nameEmpty: "Enter a user name."
+        case .passwordEmpty: "Enter a password."
+        case .passwordsDiffer: "The two passwords differ."
+        case .nameTaken: "That name is taken."
+        case .nameInvalid: "That name is not allowed."
+        case .connection(let notice): connection(notice)
+        case .failed(let notice): Self.notice(notice)
+        }
+    }
+
+    /// Title and instruction of one interactive stage.
+    package static func stage(_ request: UIAStageRequest) -> String {
+        switch request.step {
+        case .collectPassword: "Enter your password to continue."
+        case .acceptTerms: "Read and accept the terms to continue."
+        case .collectRegistrationToken: "Enter the registration token the server's administrator gave you."
+        case .collectEmailAddress: "Enter the email address to verify."
+        case .awaitEmailValidation: "Follow the link in the email, then continue."
+        case .completeInBrowser, .submitDummy, .unsupported: "Continue in the browser."
+        }
+    }
+
+    /// Why the previous attempt of a stage was refused, or nothing when it was not.
+    package static func stageRejection(_ request: UIAStageRequest) -> String? {
+        switch request.previousAttempt {
+        case .none: nil
+        case .rejected: "The server did not accept that. Try again."
+        }
+    }
+
+    /// What to tell the user about a re-authentication that did not resume the session.
+    package static func reauthNotice(_ notice: ReauthNotice) -> String {
+        switch notice {
+        case .signIn(let notice): Self.notice(notice)
+        case .differentUser: "That was a different account. Sign in as the account you were using."
+        case .continuityUnchecked(let notice): "Fabric could not check that this is still your device. \(connection(notice))"
+        case .storeFailed: "The new session could not be saved on this Mac."
+        case .registryFailed: "The account's state could not be saved on this Mac."
+        case .stageChanged: "The account changed meanwhile. Close this window and look again."
+        }
+    }
+
+    /// Title of the re-authentication sheet.
+    package static let reauthTitle = "Sign In Again"
+    /// Explanation on the re-authentication sheet.
+    package static let reauthExplanation = "The server ended this session. Your messages and keys stay on this Mac; sign in again as the same user."
+    /// Result when the session resumed.
+    package static let reauthResumed = "You are signed in again."
+    /// Result when the device was replaced.
+    package static let reauthReplaced = "The server no longer knows this device. Your old messages stay readable; sign in with a new device."
+    /// Result when nothing is needed.
+    package static let reauthNotNeeded = "This account does not need to sign in again."
+
+    /// Whole seconds of a delay, rounded up.
+    private static func seconds(_ delay: Duration) -> Int {
+        let parts = delay.components
+        let whole = min(parts.seconds, Int64.max - 1)
+        return Int(clamping: parts.attoseconds > 0 ? whole + 1 : whole)
+    }
+}

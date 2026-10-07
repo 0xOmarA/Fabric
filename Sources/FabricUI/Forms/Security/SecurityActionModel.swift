@@ -1,0 +1,201 @@
+package import FabricAccount
+package import FabricCore
+internal import FabricPresentation
+
+/// Where the security pane's one running action stands.
+nonisolated package enum SecurityActionState: Sendable, Equatable {
+    /// Nothing runs.
+    case idle
+    /// A destructive action waits for the user to confirm, with what it loses named.
+    case confirming(SecurityAction)
+    /// An action runs; it ends in `finished` at the latest when its deadline passes.
+    case running(SecurityAction)
+    /// The action ended, with its typed result, until the user dismisses it.
+    case finished(SecurityAction, SecurityResult)
+}
+
+/// The model behind every button of the security pane (ES 1.8.11, EI E7): runs one action at a time to a typed
+/// terminal state.
+///
+/// * An action that loses something first shows its consequences (`confirming`) and runs only after `confirm()`;
+///   declining changes nothing. Resetting the backup constructs the `DestructiveConsent` at that confirmation and
+///   nowhere else (this file is on `scripts/consent-allowlist.txt`).
+/// * A running action has a deadline (`SecurityAction.deadline`) that does not count the time the user spends on an
+///   authentication prompt; when it passes, the model cancels the wait and finishes with `timedOut`, and an answer that
+///   arrives later is discarded, so the state never changes again behind the user's back.
+/// * Whatever the gateway reports, the model ends in `finished`: a spinner without an end is not representable.
+///
+/// ```swift
+/// let model = SecurityActionModel(account: key, gateway: gateway, stages: stages)
+/// model.begin(.resetBackup)   // .confirming
+/// model.confirm()             // .running, then .finished(.resetBackup, result)
+/// ```
+package final class SecurityActionModel: StateModel<SecurityActionState> {
+    /// The account the actions change.
+    private let account: AccountKey
+    /// Runs the actions.
+    private let gateway: any SecurityOperating
+    /// The sheet that answers authentication prompts.
+    package let stages: UIAStageModel
+    /// Measures the deadlines.
+    private let clock: any Clock<Duration>
+    /// Owns the running action.
+    private let tasks = ModelTasks()
+    /// Owns the deadline of the running action.
+    private let deadlines = ModelTasks()
+    /// The number of the action that may still change the state.
+    private var attempt = 0
+
+    /// A model running actions of `account` through `gateway`, with `stages` for authentication prompts.
+    package init(account: AccountKey, gateway: any SecurityOperating, stages: UIAStageModel, clock: any Clock<Duration> = ContinuousClock()) {
+        self.account = account
+        self.gateway = gateway
+        self.stages = stages
+        self.clock = clock
+        super.init(.idle)
+    }
+
+    /// The number of tasks still running (tests and diagnostics): the action's and its deadline's.
+    package var runningTasks: Int {
+        tasks.count + deadlines.count
+    }
+
+    /// Starts `action`, or asks for confirmation first when it loses something. Ignored while another action runs or
+    /// waits for confirmation.
+    package func begin(_ action: SecurityAction) {
+        switch state {
+        case .idle, .finished:
+            break
+        case .confirming, .running:
+            return
+        }
+        if action.needsConfirmation {
+            move(to: .confirming(action))
+        } else {
+            run(action, consent: nil)
+        }
+    }
+
+    /// The user confirmed the action named by the confirmation.
+    package func confirm() {
+        guard case .confirming(let action) = state else {
+            return
+        }
+        switch action {
+        case .resetBackup: run(action, consent: DestructiveConsent(confirming: .keyBackup(account)))
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .resetIdentity, .enableBackup, .exportKeys, .importKeys,
+            .startVerification, .withdrawVerification, .acknowledgeIdentityChange:
+            run(action, consent: nil)
+        }
+    }
+
+    /// The user declined the confirmation: nothing runs and nothing changes.
+    package func decline() {
+        guard case .confirming = state else {
+            return
+        }
+        move(to: .idle)
+    }
+
+    /// The user saw how the action ended.
+    package func dismiss() {
+        guard case .finished = state else {
+            return
+        }
+        move(to: .idle)
+    }
+
+    /// Runs `action` with its deadline.
+    private func run(_ action: SecurityAction, consent: DestructiveConsent?) {
+        attempt += 1
+        let mine = attempt
+        move(to: .running(action))
+        startDeadline(of: action, attempt: mine)
+        let gateway = gateway
+        let responder = PausingResponder(model: self, action: action, attempt: mine, stages: stages)
+        tasks.spawn { [weak self] in
+            let result = await gateway.perform(action, consent: consent, responder: responder)
+            self?.finish(action, with: result, attempt: mine)
+        }
+    }
+
+    /// Ends the action with `result` when it is still the current one.
+    private func finish(_ action: SecurityAction, with result: SecurityResult, attempt mine: Int) {
+        guard mine == attempt else {
+            return
+        }
+        deadlines.cancelAll()
+        move(to: .finished(action, result.normalised))
+    }
+
+    /// Starts counting `action`'s deadline.
+    fileprivate func startDeadline(of action: SecurityAction, attempt mine: Int) {
+        deadlines.cancelAll()
+        guard mine == attempt, case .running = state else {
+            return
+        }
+        let limit = action.deadline
+        let clock = clock
+        deadlines.spawn { [weak self] in
+            do {
+                try await clock.sleep(for: limit)
+            } catch {
+                return
+            }
+            self?.expire(action, attempt: mine)
+        }
+    }
+
+    /// Stops counting while the user answers a prompt.
+    fileprivate func pauseDeadline(attempt mine: Int) {
+        if mine == attempt {
+            deadlines.cancelAll()
+        }
+    }
+
+    /// Ends a running action whose deadline passed.
+    private func expire(_ action: SecurityAction, attempt mine: Int) {
+        guard mine == attempt, case .running = state else {
+            return
+        }
+        attempt += 1
+        tasks.cancelAll()
+        stages.cancel()
+        move(to: .finished(action, .timedOut))
+    }
+}
+
+/// The responder the gateway asks: the stage sheet, with the action's deadline paused while the user answers.
+@MainActor
+private final class PausingResponder: UIAResponder {
+    /// The model whose deadline pauses; weak so a closed pane frees it.
+    private weak let model: SecurityActionModel?
+    /// The action the prompt belongs to.
+    private let action: SecurityAction
+    /// The action's attempt number.
+    private let attempt: Int
+    /// The sheet that shows the prompt.
+    private let stages: UIAStageModel
+
+    /// A responder for the action's attempt.
+    init(model: SecurityActionModel, action: SecurityAction, attempt: Int, stages: UIAStageModel) {
+        self.model = model
+        self.action = action
+        self.attempt = attempt
+        self.stages = stages
+    }
+
+    /// Shows the prompt and returns the user's answer, with the deadline paused meanwhile and restarted after.
+    nonisolated func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        await ask(request)
+    }
+
+    /// Pauses, asks, restarts.
+    @MainActor
+    private func ask(_ request: UIAStageRequest) async -> UIAAnswer {
+        model?.pauseDeadline(attempt: attempt)
+        let answer = await stages.respond(to: request)
+        model?.startDeadline(of: action, attempt: attempt)
+        return answer
+    }
+}
