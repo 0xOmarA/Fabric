@@ -10,15 +10,20 @@ package import FabricProtocol
 /// other section is optional; a section of the wrong shape is kept out of the batch and counted, never thrown,
 /// and an absent device-list or key-count section stays `unknown` (backbone 5.5).
 ///
+/// To-device events are not decoded here: the head records where each `to_device.events` array is and its length
+/// (`ToDeviceEvents`), and `portions(budget:)` decodes one head unit's events at a time, so a catch-up with thousands
+/// of queued room keys never holds them all while its rooms are applied (BB-A22). A bootstrap chunk, whose head is
+/// discarded (D1), does not read its to-device section at all.
+///
 /// ```swift
-/// let head = try ResponseHead.read(reader)
-/// let segments = head.segments(budget: .standard)   // to-device in portions of at most 500
+/// let head = try ResponseHead.read(reader, handling: .apply(body), budget: .standard)
+/// var portions = head.portions(budget: .standard)   // to-device in portions of at most 500
 /// ```
 package struct ResponseHead: Sendable {
     /// `next_batch`.
     package let nextBatch: SyncToken
-    /// `to_device.events`, in server order.
-    package let toDevice: [Decoded<ToDeviceEvent>]
+    /// Where `to_device.events` are read from, in server order.
+    let toDevice: ToDeviceEvents
     /// The key-related sections.
     package let keyMetadata: KeyMetadata
     /// Global account data, push rules first (backbone 2.2 step 4).
@@ -28,10 +33,29 @@ package struct ResponseHead: Sendable {
     /// Sections that could not be read, by path.
     package let defects: [HeadDefect]
 
-    /// Reads the head sections of `reader`.
-    package static func read(_ reader: JSONStreamReader) throws(ResponseHeadError) -> ResponseHead {
+    /// Reads the head sections of `reader`. With `.apply(body)` each `to_device` section is indexed for reading in
+    /// parts from `body` (the bytes `reader` indexed), one head segment per part (`SegmentBudget.toDevicePart`);
+    /// with `.discard` it is skipped.
+    package static func read(_ reader: JSONStreamReader, handling: HeadHandling, budget: SegmentBudget) throws(ResponseHeadError) -> ResponseHead {
         var collector = HeadCollector()
         for section in reader.sections {
+            if section.path == ["to_device"] {
+                switch handling {
+                case .discard:
+                    continue
+                case .apply(let body):
+                    let streamed: StreamedToDevice?
+                    do {
+                        streamed = try StreamedToDevice.of(range: section.range, in: body, partBudget: budget.toDevicePart)
+                    } catch {
+                        throw .unreadable(error)
+                    }
+                    if let streamed {
+                        collector.toDevice.append(.streamed(streamed))
+                        continue
+                    }
+                }
+            }
             let view: JSONView
             do {
                 view = try reader.view(of: section)
@@ -44,37 +68,24 @@ package struct ResponseHead: Sendable {
             throw .missingNextBatch
         }
         return ResponseHead(
-            nextBatch: nextBatch, toDevice: collector.toDevice,
+            nextBatch: nextBatch, toDevice: ToDeviceEvents(sources: collector.toDevice, count: collector.toDevice.reduce(0) { $0 + $1.count }),
             keyMetadata: KeyMetadata(
                 deviceLists: collector.deviceLists, oneTimeKeyCounts: collector.oneTimeKeyCounts,
                 unusedFallbackKeyTypes: collector.fallbackKeyTypes),
             accountData: Self.pushRulesFirst(collector.accountData), presence: collector.presence, defects: collector.defects)
     }
 
-    /// The head as head segments: to-device events in portions of at most `budget.toDeviceEvents`, the last
-    /// portion carrying the key metadata and the account data. A head without to-device events is one portion.
-    package func units(budget: SegmentBudget) -> [HeadUnit] {
-        var portions: [[Decoded<ToDeviceEvent>]] = stride(from: 0, to: toDevice.count, by: budget.toDeviceEvents).map { start in
-            Array(toDevice[start..<min(start + budget.toDeviceEvents, toDevice.count)])
-        }
-        if portions.isEmpty {
-            portions = [[]]
-        }
-        let unknown = KeyMetadata(
-            deviceLists: .unknown(.notReportedByServer), oneTimeKeyCounts: .unknown(.notReportedByServer),
-            unusedFallbackKeyTypes: .unknown(.notReportedByServer))
-        return portions.enumerated().map { index, events in
-            let last = index == portions.count - 1
-            return HeadUnit(
-                segment: HeadSegment(toDevice: events, keyMetadata: last ? keyMetadata : unknown, accountData: last ? accountData : []),
-                portion: last ? .complete : .toDeviceOnly, responseToDeviceCount: toDevice.count)
-        }
+    /// The head as head units, produced one at a time: to-device events in portions of at most
+    /// `budget.toDeviceEvents`, the last portion carrying the key metadata and the account data. A head without
+    /// to-device events is one portion.
+    func portions(budget: SegmentBudget) -> HeadPortions {
+        HeadPortions(toDevice: toDevice, keyMetadata: keyMetadata, accountData: accountData, budget: budget)
     }
 
     /// Whether the head carries anything to apply besides the position: a head of nothing shares its transaction
     /// with the first room unit.
     package var isEmpty: Bool {
-        toDevice.isEmpty && accountData.isEmpty && !keyMetadata.isReported
+        toDevice.count == 0 && accountData.isEmpty && !keyMetadata.isReported
     }
 
     /// `m.push_rules` first, every other type in server order, so this batch's events are evaluated against the
@@ -110,8 +121,8 @@ package enum ResponseHeadError: Error, Sendable, Equatable {
 private struct HeadCollector {
     /// `next_batch`.
     var nextBatch: SyncToken?
-    /// To-device events.
-    var toDevice: [Decoded<ToDeviceEvent>] = []
+    /// To-device sources in server order.
+    var toDevice: [ToDeviceSource] = []
     /// Global account data.
     var accountData: [Decoded<AccountDataEvent>] = []
     /// Presence.
@@ -131,7 +142,7 @@ private struct HeadCollector {
         case .nextBatch(let token): nextBatch = token
         case .accountData(let events): accountData += events
         case .presence(let events): presence += events
-        case .toDevice(let events): toDevice += events
+        case .toDevice(let events): toDevice.append(.decoded(events))
         case .deviceLists(let lists): deviceLists = .known(lists)
         case .oneTimeKeyCounts(let counts): oneTimeKeyCounts = .known(counts)
         case .unusedFallbackKeyTypes(let types): fallbackKeyTypes = .known(types)

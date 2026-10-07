@@ -65,9 +65,10 @@ enum SyncBodies {
         ["timeline": ["events": .array(timeline), "limited": false]]
     }
 
-    /// A whole response.
+    /// A whole response; `toDeviceSection`, when given, replaces the `to_device` object built from `toDevice`.
     static func response(
-        rooms: [RoomEntry], toDevice: [JSONValue] = [], accountData: [JSONValue] = [], roomsFirst: Bool = false, nextBatch: String = "s2"
+        rooms: [RoomEntry], toDevice: [JSONValue] = [], toDeviceSection: JSONValue? = nil, accountData: [JSONValue] = [], roomsFirst: Bool = false,
+        nextBatch: String = "s2"
     ) -> [UInt8] {
         var groups: [String: [JSONObject.Member]] = [:]
         var order: [String] = []
@@ -80,7 +81,7 @@ enum SyncBodies {
         let roomsValue = JSONValue.object(JSONObject(members: order.map { JSONObject.Member(key: JSONKey($0), value: .object(JSONObject(members: groups[$0] ?? []))) }))
         let head: [JSONObject.Member] = [
             JSONObject.Member(key: "next_batch", value: .string(nextBatch)),
-            JSONObject.Member(key: "to_device", value: ["events": .array(toDevice)]),
+            JSONObject.Member(key: "to_device", value: toDeviceSection ?? ["events": .array(toDevice)]),
             JSONObject.Member(key: "account_data", value: ["events": .array(accountData)]),
         ]
         let roomsMember = JSONObject.Member(key: "rooms", value: roomsValue)
@@ -112,15 +113,28 @@ enum SyncBodies {
     }
 
     /// Every unit of `body` in `frame`.
-    static func units(_ body: [UInt8], frame: ResponseFrame, head: HeadHandling = .apply) throws -> [SyncUnit] {
+    static func units(_ body: [UInt8], frame: ResponseFrame, head: HeadUse = .apply) throws -> [SyncUnit] {
         let reader = try JSONStreamReader(body: .memory(body), layout: frame.budget.streamLayout)
-        var cursor = try SegmentCursor(reader: reader, frame: frame, head: head)
+        let handling: HeadHandling =
+            switch head {
+            case .apply: .apply(.memory(body))
+            case .discard: .discard
+            }
+        var cursor = try SegmentCursor(reader: reader, frame: frame, head: handling)
         var units: [SyncUnit] = []
         while let unit = try cursor.next() {
             units.append(unit)
         }
         return units
     }
+}
+
+/// Whether a test cursor applies the head (reading to-device events from the test body) or discards it.
+enum HeadUse {
+    /// The acknowledging stream's handling.
+    case apply
+    /// A bootstrap chunk's handling.
+    case discard
 }
 
 /// One room of a response.

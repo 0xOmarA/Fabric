@@ -30,7 +30,8 @@ struct SegmentCursorTests {
         #expect(units.map(\.index) == [0, 1])
     }
 
-    /// 250 small rooms make room units of at most 100 rooms; 50 rooms of 50 events make units of at most 2,000 events.
+    /// 250 small rooms make room units of at most 100 rooms; 50 rooms of 50 events make units of at most 250 events, the
+    /// bound that keeps an agent's catch-up unit near 50 ms (BB-A22: 2,000 events took 270 to 340 ms).
     @Test func roomUnitsStayWithinRoomAndEventBounds() throws {
         // Arrange
         let small = (0..<250).map { index in
@@ -48,7 +49,7 @@ struct SegmentCursorTests {
 
         // Assert
         #expect(byRooms.map(\.shape) == ["rooms+head0:100", "rooms:100", "rooms:50!"])
-        #expect(byEvents.map(\.shape) == ["rooms+head0:40", "rooms:10!"])
+        #expect(byEvents.map(\.shape) == ["rooms+head0:5"] + Array(repeating: "rooms:5", count: 8) + ["rooms:5!"])
         #expect(byEvents.flatMap(\.deltas).count == 50)
     }
 
@@ -148,8 +149,9 @@ struct SegmentCursorTests {
         let room = RoomEntry(
             group: "join", id: "!r:example.org",
             value: SyncBodies.joined(stateAfter: [], timeline: [SyncBodies.event("$a"), SyncBodies.event("$b")], receipts: receipts, typing: [SyncBodies.alice]))
-        let reader = try JSONStreamReader(body: .memory(SyncBodies.response(rooms: [room])), layout: .syncResponse)
-        var cursor = try SegmentCursor(reader: reader, frame: try SyncBodies.incremental(), head: .apply)
+        let body = SyncBodies.response(rooms: [room])
+        let reader = try JSONStreamReader(body: .memory(body), layout: .syncResponse)
+        var cursor = try SegmentCursor(reader: reader, frame: try SyncBodies.incremental(), head: .apply(.memory(body)))
 
         // Act
         let unit = try #require(try cursor.next())
@@ -230,7 +232,7 @@ struct SegmentCursorTests {
         let reader = try JSONStreamReader(body: .memory(body), layout: .syncResponse)
 
         // Act
-        let outcome = Result { () throws(NormalizeError) -> SegmentCursor in try SegmentCursor(reader: reader, frame: try! SyncBodies.incremental(), head: .apply) }
+        let outcome = Result { () throws(NormalizeError) -> SegmentCursor in try SegmentCursor(reader: reader, frame: try! SyncBodies.incremental(), head: .apply(.memory(body))) }
 
         // Assert
         guard case .failure(let failure) = outcome else {
