@@ -165,7 +165,9 @@ struct RoomAdminRequests: Sendable {
         return served == wanted ? .present(.done) : .absent
     }
 
-    /// Reads the room's tombstone: the room that replaced it, when it has been replaced.
+    /// Reads the room's tombstone event: the room that replaced it, when it has been replaced, and whether the
+    /// user sent it. Only the user's own tombstone leads to the user's join of the replacement; one that another
+    /// user sent (or whose sender is not stated) is answered as `replacedByOther`.
     private func tombstone(of room: RoomId, options: ReadOptions) async -> VerificationOutcome<RoomAdminAnswer> {
         guard let type = try? EventType("m.room.tombstone") else {
             return .indeterminate(.localFault)
@@ -173,14 +175,19 @@ struct RoomAdminRequests: Sendable {
         let received: Received<JSONValue>
         do {
             received = try await sender.read(
-                GetRoomStateWithKey(roomId: room, eventType: type, stateKey: StateKey(""), format: nil), scope: device.scope, options: options)
+                GetRoomStateWithKey(roomId: room, eventType: type, stateKey: StateKey(""), format: .event), scope: device.scope, options: options)
         } catch .rejected(_, status: 404) {
             return .absent
         } catch {
             return .indeterminate(error.failureClass ?? .outcomeUnknown)
         }
-        guard case .object(let content) = received.value, case .string(let text) = content["replacement_room"], let replacement = try? RoomId(text) else {
+        guard case .object(let event) = received.value, case .object(let content)? = event["content"],
+            case .string(let text)? = content["replacement_room"], let replacement = try? RoomId(text)
+        else {
             return .absent
+        }
+        guard case .string(let sender)? = event["sender"], sender == device.user.rawValue else {
+            return .present(.replacedByOther(replacement))
         }
         return .present(.upgraded(replacement))
     }

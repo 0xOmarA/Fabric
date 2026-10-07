@@ -135,7 +135,7 @@ struct RoomAdminKindTests {
         harness.server.script(UpgradeRoom.self, always: .failure(.outcomeUnknown(.timedOutAfterSend)))
         harness.server.script(
             GetRoomStateWithKey.self, first: [.failure(.rejected(.notFound, status: 404))],
-            then: .json(#"{"body":"upgraded","replacement_room":"\#(AdminHarness.other.rawValue)"}"#))
+            then: .json(Self.tombstone(of: AdminHarness.room, replacedBy: AdminHarness.other, sender: AdminHarness.me)))
         let intent = try await harness.submit(RoomAdminCommand(.upgradeRoom(AdminHarness.room, version: "11", additionalCreators: [])))
 
         // Act
@@ -149,6 +149,80 @@ struct RoomAdminKindTests {
         #expect(harness.server.count(of: UpgradeRoom.self) == 1)
         #expect(intents.filter { $0.hasPrefix("sync.sharedDocumentEdit:") }.count == 1)
         #expect(!intents.contains { $0.hasPrefix("sync.migrateRoomSettings:") })
+    }
+
+    /// A room another admin already upgraded, whose replacement the user is not in (the server joins nobody else to
+    /// it), ends the intent with that replacement instead of waiting for a join that never comes: no upgrade is
+    /// sent, the intent succeeds and keeps the replacement, and the settings migration is queued to bound its own wait.
+    @Test func upgradeOfARoomAnotherAdminUpgradedSucceedsWithoutJoiningTheReplacement() async throws {
+        // Arrange
+        let harness = try await AdminHarness.make()
+        try await harness.join(AdminHarness.room)
+        let admin = try UserId("@admin:example.org")
+        harness.server.script(UpgradeRoom.self, always: .failure(.rejected(.notFound, status: 404)))
+        harness.server.script(GetRoomStateWithKey.self, always: .json(Self.tombstone(of: AdminHarness.room, replacedBy: AdminHarness.other, sender: admin)))
+        let intent = try await harness.submit(RoomAdminCommand(.upgradeRoom(AdminHarness.room, version: "11", additionalCreators: [])))
+
+        // Act
+        try await harness.runEngine(until: "the intent ends") { try await harness.state(of: intent) == .succeeded }
+        let payload = try await harness.read { snapshot throws(StoreFailure) in try IntentRecords.payload(of: intent, as: RoomAdminKind.self, in: snapshot) }
+        let intents = try await harness.intents()
+
+        // Assert
+        #expect(try await harness.state(of: intent) == .succeeded)
+        guard case .found(let kept) = payload else {
+            Issue.record("the intent kept no payload: \(payload)")
+            return
+        }
+        #expect(kept.stage == .replacedByOther(AdminHarness.other))
+        #expect(harness.server.count(of: UpgradeRoom.self) == 0)
+        #expect(intents.filter { $0.hasPrefix("sync.migrateRoomSettings:") }.count == 1)
+    }
+
+    /// An upgrade this user made whose replacement the user then left (or was banned from) ends too: no join is
+    /// coming, so the observation counts the room as settled.
+    @Test func upgradeOfTheUsersOwnWhoseReplacementWasLeftSucceeds() async throws {
+        // Arrange
+        let harness = try await AdminHarness.make()
+        try await harness.join(AdminHarness.room)
+        try await harness.write { txn throws(StoreFailure) in
+            _ = try RoomStateIngest(account: AdminHarness.me).applyOwnMembership(.left, room: AdminHarness.other, in: &txn)
+        }
+        harness.server.script(UpgradeRoom.self, always: .json(#"{"replacement_room":"\#(AdminHarness.other.rawValue)"}"#))
+        harness.server.script(
+            GetRoomStateWithKey.self, always: .failure(.rejected(.notFound, status: 404)))
+        let intent = try await harness.submit(RoomAdminCommand(.upgradeRoom(AdminHarness.room, version: "11", additionalCreators: [])))
+
+        // Act
+        try await harness.runEngine(until: "the intent ends") { try await harness.state(of: intent) == .succeeded }
+
+        // Assert
+        #expect(try await harness.state(of: intent) == .succeeded)
+        #expect(harness.server.count(of: UpgradeRoom.self) == 1)
+    }
+
+    /// The payload of an upgrade found already done by another user survives its JSON form, and a stored upgrader
+    /// with no replacement is refused rather than guessed at.
+    @Test func replacementNamedByAnotherUsersTombstoneRoundTripsThroughItsJsonForm() throws {
+        // Arrange
+        let command = RoomAdminCommand(.upgradeRoom(AdminHarness.room, version: "11", additionalCreators: []))
+        let stages: [RoomAdminStage] = [.requested, .upgraded(AdminHarness.other), .replacedByOther(AdminHarness.other)]
+
+        // Act
+        let decoded = try stages.map { stage in
+            try RoomAdminPayload(json: JSONDocument.parse(RoomAdminPayload(command: command, stage: stage).jsonValue().encoded()).root).stage
+        }
+
+        // Assert
+        #expect(decoded == stages)
+    }
+
+    /// The tombstone state event as the server answers `format=event`.
+    private static func tombstone(of room: RoomId, replacedBy replacement: RoomId, sender: UserId) -> String {
+        """
+        {"type":"m.room.tombstone","state_key":"","sender":"\(sender.rawValue)","room_id":"\(room.rawValue)","event_id":"$tomb:example.org",\
+        "origin_server_ts":1,"content":{"body":"upgraded","replacement_room":"\(replacement.rawValue)"}}
+        """
     }
 
     /// A third-party invitation carries the identity server, its token, the medium and the address in the request.

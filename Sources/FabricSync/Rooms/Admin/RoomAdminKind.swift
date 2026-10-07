@@ -19,8 +19,11 @@ package import FabricWork
 /// actions with nothing to read back the read-back answers "absent", so a lost report is sent again, which can only
 /// deliver the same complaint twice.
 ///
-/// An upgrade then settles: the kind queues `sync.migrateRoomSettings` for the new room and waits until sync
-/// has placed the user's join of it, so the handle resolves when the new room is in the room list.
+/// An upgrade then settles: the kind queues `sync.migrateRoomSettings` for the new room and, for an upgrade this
+/// intent made, waits until sync has placed the user's join of it (the server joins the upgrader), so the handle
+/// resolves when the new room is in the room list. A tombstone the read-back finds that another user sent is not
+/// this intent's upgrade: the server joins nobody else to that replacement, so the intent resolves with the
+/// replacement at once (joining it is the user's own action, and the queued migration bounds its own wait for it).
 ///
 /// ```swift
 /// try kinds.register(MigrateRoomSettingsKind(context: context, documents: SharedDocumentImport(kinds: kinds)))
@@ -66,11 +69,12 @@ package struct RoomAdminKind: IntentKind {
         .independent
     }
 
-    /// `settle`: queues the settings migration of the upgraded room, then waits for the user's join of it.
+    /// `settle`: queues the settings migration of the upgraded room, then waits for the user's join of it when this
+    /// intent made the upgrade and is done when another user did.
     package func runLocal(_ step: RoomAdminStep, _ payload: RoomAdminPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<RoomAdminStep, RoomAdminPayload>
     {
-        guard case .settle = step, case .upgraded(let replacement) = payload.stage, let predecessor = payload.command.action.upgradedRoom else {
+        guard case .settle = step, let replacement = payload.stage.replacement, let predecessor = payload.command.action.upgradedRoom else {
             return .failed(.localFault)
         }
         let migration = MigrateRoomSettingsPayload(predecessor: predecessor, successor: replacement, stage: .fresh)
@@ -79,7 +83,11 @@ package struct RoomAdminKind: IntentKind {
                 id: IntentID.random(), payload: migration, key: MigrateRoomSettingsKind.key(for: migration), source: .internalWork, dependencies: [],
                 trace: TraceID.random()),
             in: &txn)
-        return .awaitObservation(.settle, payload)
+        switch payload.stage {
+        case .upgraded: return .awaitObservation(.settle, payload)
+        case .replacedByOther: return .succeeded
+        case .requested: return .failed(.localFault)
+        }
     }
 
     /// The request.
@@ -94,6 +102,7 @@ package struct RoomAdminKind: IntentKind {
         switch response {
         case .done: .succeeded
         case .upgraded(let replacement): .next(.settle, RoomAdminPayload(command: payload.command, stage: .upgraded(replacement)))
+        case .replacedByOther(let replacement): .next(.settle, RoomAdminPayload(command: payload.command, stage: .replacedByOther(replacement)))
         }
     }
 
@@ -108,16 +117,20 @@ package struct RoomAdminKind: IntentKind {
         await requests.readBack(payload.command.action, trace: trace)
     }
 
-    /// Observed once the store shows the user joined to the replacement room.
+    /// Observed once the store shows the user joined to the replacement room, or past it (left or banned), where
+    /// no join is coming and waiting would never end.
     package func isObserved(_ step: RoomAdminStep, _ payload: RoomAdminPayload, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ObservationState
     {
         guard case .upgraded(let replacement) = payload.stage, case .interned(let nid) = try snapshot.lookup(replacement),
-            case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot), meta.ownMembership == .joined
+            case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot)
         else {
             return .notYet
         }
-        return .observed
+        switch meta.ownMembership {
+        case .joined, .left, .banned: return .observed
+        case .invited, .knocked: return .notYet
+        }
     }
 
     /// The same request again, after the read-back found no effect.
@@ -127,7 +140,7 @@ package struct RoomAdminKind: IntentKind {
 
     /// Membership changes of the replacement room re-check the observation.
     package func watchedChanges(for step: RoomAdminStep, _ payload: RoomAdminPayload) -> ObservationWatch {
-        guard case .upgraded(let replacement) = payload.stage else {
+        guard let replacement = payload.stage.replacement else {
             return .everyCommit
         }
         return .changes([WatchedChange(kind: .membership, scope: .room(replacement))])
@@ -146,21 +159,55 @@ package enum RoomAdminStep: String, IntentStep {
 package enum RoomAdminAnswer: Sendable, Equatable {
     /// The request took effect and has nothing to report.
     case done
-    /// The room was replaced by this one.
+    /// The request replaced the room by this one.
     case upgraded(RoomId)
+    /// The room already carried the tombstone of another user, naming this replacement; no request was needed.
+    case replacedByOther(RoomId)
 }
 
 /// Whether an upgrade has been answered yet.
 package enum RoomAdminStage: Sendable, Hashable {
     /// Not answered, or not an upgrade.
     case requested
-    /// The upgrade was answered with this replacement room.
+    /// This intent's upgrade was answered with this replacement room, which the server joins the user to.
     case upgraded(RoomId)
+    /// Another user's tombstone names this replacement room; the server does not join this user to it.
+    case replacedByOther(RoomId)
+}
+
+extension RoomAdminStage {
+    /// The replacement room, whoever upgraded.
+    var replacement: RoomId? {
+        switch self {
+        case .requested: nil
+        case .upgraded(let room), .replacedByOther(let room): room
+        }
+    }
+}
+
+/// Who sent the tombstone a payload keeps, as its JSON form spells it.
+private enum StoredUpgrader: String, JSONCodable {
+    /// Another user's tombstone.
+    case other
+
+    /// Decodes `"other"`.
+    init(json: JSONView) throws(JSONDecodingError) {
+        guard let upgrader = StoredUpgrader(rawValue: try json.string()) else {
+            throw SendText.violation("sync.roomAdmin.upgrader")
+        }
+        self = upgrader
+    }
+
+    /// The JSON string.
+    func jsonValue() -> JSONValue {
+        .string(rawValue)
+    }
 }
 
 /// The persisted state of one `sync.roomAdmin`: the command and, for an upgrade, the replacement once known.
 ///
-/// JSON form `{"command", "replacement": null | room id}`.
+/// JSON form `{"command", "replacement": null | room id, "upgrader": "other"}`; `upgrader` is present only for a
+/// replacement named by another user's tombstone.
 package struct RoomAdminPayload: IntentPayload {
     /// What to do.
     package let command: RoomAdminCommand
@@ -176,17 +223,24 @@ package struct RoomAdminPayload: IntentPayload {
     /// Decodes the JSON form.
     package init(json: JSONView) throws(JSONDecodingError) {
         command = try json.decode(RoomAdminCommand.self, at: "command")
-        stage = try SendText.nullable(RoomId.self, at: "replacement", of: json).map(RoomAdminStage.upgraded) ?? .requested
+        let replacement = try SendText.nullable(RoomId.self, at: "replacement", of: json)
+        let upgrader = try SendText.nullable(StoredUpgrader.self, at: "upgrader", of: json)
+        switch (replacement, upgrader) {
+        case (nil, nil): stage = .requested
+        case (let room?, nil): stage = .upgraded(room)
+        case (let room?, .other?): stage = .replacedByOther(room)
+        case (nil, .other?): throw SendText.violation("sync.roomAdmin.upgrader")
+        }
     }
 
     /// Encodes the JSON form.
     package func jsonValue() -> JSONValue {
-        let replacement: JSONValue =
-            switch stage {
-            case .requested: .null
-            case .upgraded(let room): room.jsonValue()
-            }
-        return ["command": command.jsonValue(), "replacement": replacement]
+        let replacement: JSONValue = stage.replacement?.jsonValue() ?? .null
+        switch stage {
+        case .requested, .upgraded: return ["command": command.jsonValue(), "replacement": replacement]
+        case .replacedByOther:
+            return ["command": command.jsonValue(), "replacement": replacement, "upgrader": StoredUpgrader.other.jsonValue()]
+        }
     }
 }
 
