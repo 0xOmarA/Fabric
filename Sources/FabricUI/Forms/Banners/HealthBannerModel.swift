@@ -38,6 +38,8 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
     private var latest: BannerFacts?
     /// The number of the update that may still schedule or apply a re-selection.
     private var generation = 0
+    /// How many re-selections were thrown away because newer facts had arrived (tests and diagnostics).
+    package private(set) var discardedResults = 0
 
     /// A model with no banner, waiting out grace periods with `waiter`.
     package init(waiter: any BannerWaiting = ContinuousBannerWaiter()) {
@@ -78,6 +80,7 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
     /// Re-selects at the instant the offline grace period ended, unless newer facts arrived.
     private func graceEnded(after elapsed: Duration, generation mine: Int) {
         guard mine == generation, let facts = latest else {
+            discardedResults += 1
             return
         }
         move(

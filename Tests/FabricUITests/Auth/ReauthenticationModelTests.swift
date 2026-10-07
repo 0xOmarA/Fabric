@@ -132,7 +132,7 @@ struct ReauthenticationModelTests {
         // Act
         model.cancel()
         await release.open()
-        while model.runningTasks > 0 {
+        while model.discardedResults < 1 {
             await Task.yield()
         }
 

@@ -39,6 +39,8 @@ nonisolated package enum NotificationCopy {
     package static let everythingOff = "Notifications are switched off for your whole account, possibly from another app."
     /// The button that opens Login Items.
     package static let openLoginItems = "Open Login Items"
+    /// Title of the rooms section.
+    package static let rooms = "Rooms with their own setting"
     /// Label of the status line.
     package static let helper = "Background helper"
 
@@ -70,6 +72,16 @@ nonisolated package enum NotificationCopy {
         case .full: "Sender and message"
         case .senderOnly: "Sender only"
         case .hidden: "Nothing"
+        }
+    }
+
+    /// The label of a room's setting.
+    package static func roomSetting(_ setting: RoomNotificationSetting) -> String {
+        switch setting {
+        case .allMessages: "Every message"
+        case .mentionsAndKeywords: "Mentions and keywords only"
+        case .mute: "Nothing"
+        case .defaultSetting: "Account default"
         }
     }
 

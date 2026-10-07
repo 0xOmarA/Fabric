@@ -121,7 +121,7 @@ struct HealthBannerModelTests {
 
         // Act
         await waiter.release()
-        while model.runningTasks > 0 {
+        while model.discardedResults < 1 {
             await Task.yield()
         }
 

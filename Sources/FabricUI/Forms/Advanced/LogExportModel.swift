@@ -83,6 +83,11 @@ package final class LogExportModel: StateModel<LogExportState> {
         runner.runningTasks
     }
 
+    /// How many late results were thrown away as stale (tests and diagnostics).
+    package var discardedResults: Int {
+        runner.discarded
+    }
+
     /// Asks for the file and starts the export; a cancelled panel changes nothing.
     package func begin(chooser: any FileChoosing) {
         switch state {

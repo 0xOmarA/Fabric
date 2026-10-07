@@ -45,6 +45,9 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     private let deadlines = ModelTasks()
     /// The number of the action that may still change the state.
     private var attempt = 0
+    /// How many results were thrown away because their action ended already (tests and diagnostics): the late answer
+    /// of an action that timed out.
+    package private(set) var discardedResults = 0
 
     /// A model running actions of `account` through `gateway`, with `stages` for authentication prompts.
     package init(account: AccountKey, gateway: any SecurityOperating, stages: UIAStageModel, clock: any Clock<Duration> = ContinuousClock()) {
@@ -122,6 +125,7 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     /// Ends the action with `result` when it is still the current one.
     private func finish(_ action: SecurityAction, with result: SecurityResult, attempt mine: Int) {
         guard mine == attempt else {
+            discardedResults += 1
             return
         }
         deadlines.cancelAll()

@@ -23,6 +23,8 @@ package final class SignInModel: StateModel<SignInState> {
     private let tasks = ModelTasks()
     /// The number of the attempt that may still change the state; older attempts are stale.
     private var attempt = 0
+    /// How many results were thrown away because their attempt was stale (tests and diagnostics).
+    package private(set) var discardedResults = 0
 
     /// A sheet signing in through `backend`, creating accounts through `accounts`.
     package init(backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?) {
@@ -161,6 +163,7 @@ package final class SignInModel: StateModel<SignInState> {
     /// Applies discovery's answer when its attempt is current.
     private func discovered(_ outcome: DiscoveryOutcome, attempt mine: Int) {
         guard mine == attempt else {
+            discardedResults += 1
             return
         }
         switch outcome {
@@ -187,6 +190,7 @@ package final class SignInModel: StateModel<SignInState> {
     /// Applies the end of an attempt: a notice on the methods screen, or the account's creation.
     private func finished(_ result: SessionResult, options: SignInOptions, attempt mine: Int) async {
         guard mine == attempt else {
+            discardedResults += 1
             return
         }
         switch result {
@@ -197,11 +201,13 @@ package final class SignInModel: StateModel<SignInState> {
             do throws(AccountCreationFailure) {
                 let account = try await accounts.complete(session)
                 guard mine == attempt else {
+                    discardedResults += 1
                     return
                 }
                 move(to: .signedIn(account))
             } catch {
                 guard mine == attempt else {
+                    discardedResults += 1
                     return
                 }
                 move(to: .choosing(options, .accountNotCreated(error)))

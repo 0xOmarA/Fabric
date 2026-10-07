@@ -76,6 +76,11 @@ package final class ReportModel: StateModel<ReportState> {
         runner.runningTasks
     }
 
+    /// How many late results were thrown away as stale (tests and diagnostics).
+    package var discardedResults: Int {
+        runner.discarded
+    }
+
     /// Sends the report with `reason`.
     package func send(reason: String) {
         guard case .editing = state else {

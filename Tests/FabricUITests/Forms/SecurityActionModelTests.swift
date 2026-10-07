@@ -108,7 +108,7 @@ struct SecurityActionModelTests {
             clock.advance(by: .seconds(1))
             ended.append(await Self.settle(model))
             await release.open()
-            while model.runningTasks > 0 {
+            while model.discardedResults < 1 {
                 await Task.yield()
             }
             afterLateAnswer.append(model.state)

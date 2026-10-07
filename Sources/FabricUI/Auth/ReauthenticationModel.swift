@@ -86,6 +86,8 @@ package final class ReauthenticationModel: StateModel<ReauthState> {
     private let tasks = ModelTasks()
     /// The attempt that may still change the state.
     private var attempt = 0
+    /// How many results were thrown away because their attempt was stale (tests and diagnostics).
+    package private(set) var discardedResults = 0
 
     /// A sheet offering `options` through `backend`.
     package init(backend: any ReauthenticationBackend, options: SignInOptions) {
@@ -166,6 +168,7 @@ package final class ReauthenticationModel: StateModel<ReauthState> {
     /// Applies the end of an attempt when it is still current.
     private func finished(_ next: ReauthState, attempt mine: Int) {
         guard mine == attempt else {
+            discardedResults += 1
             return
         }
         move(to: next)

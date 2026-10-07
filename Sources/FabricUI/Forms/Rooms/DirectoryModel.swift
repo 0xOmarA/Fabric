@@ -151,6 +151,11 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         searches.runningTasks + joins.runningTasks
     }
 
+    /// How many late results were thrown away as stale (tests and diagnostics).
+    package var discardedResults: Int {
+        searches.discarded + joins.discarded
+    }
+
     /// Starts a search; whatever ran before is stale.
     package func search(text: String, server: ServerName?) {
         let query = DirectoryQuery(text: text.trimmingCharacters(in: .whitespacesAndNewlines), server: server)

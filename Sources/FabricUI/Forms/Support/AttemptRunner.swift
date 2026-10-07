@@ -27,6 +27,9 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
     private let timer = ModelTasks()
     /// The number of the attempt that may still end.
     private var attempt = 0
+    /// How many ends were thrown away because their attempt was stale (tests and diagnostics): a late value after a
+    /// timeout, a cancel or a newer attempt.
+    package private(set) var discarded = 0
 
     /// A runner whose deadlines are measured on `clock`.
     package init(clock: any Clock<Duration> = ContinuousClock()) {
@@ -71,6 +74,7 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
     /// Ends the attempt `mine` once.
     private func end(_ end: RunEnd<Value>, attempt mine: Int, _ ended: @MainActor (RunEnd<Value>) -> Void) {
         guard mine == attempt else {
+            discarded += 1
             return
         }
         attempt += 1

@@ -100,7 +100,7 @@ struct NotificationSettingsModelTests {
         clock.advance(by: NotificationSettingsModel.limit)
         let timedOut = await awaitState(of: model) { $0.notice != nil }
         await release.open()
-        while model.runningTasks > 0 {
+        while model.discardedResults < 1 {
             await Task.yield()
         }
 

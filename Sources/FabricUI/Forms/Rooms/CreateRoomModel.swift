@@ -105,6 +105,11 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
         runner.runningTasks
     }
 
+    /// How many late results were thrown away as stale (tests and diagnostics).
+    package var discardedResults: Int {
+        runner.discarded
+    }
+
     /// The spec of the fields, or everything that is wrong with them.
     package static func spec(
         name: String, topic: String, visibility: RoomVisibility, encrypted: Bool, address: String, invitees: String, isSpace: Bool

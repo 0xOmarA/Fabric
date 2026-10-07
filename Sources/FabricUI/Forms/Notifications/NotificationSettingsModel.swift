@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricNotify
 package import FabricRuntime
 
@@ -63,6 +64,23 @@ nonisolated package enum AgentStatusLine: Sendable, Equatable {
     }
 }
 
+/// One room that has a notification setting of its own.
+nonisolated package struct RoomRuleEntry: Sendable, Equatable {
+    /// The room.
+    package let room: RoomId
+    /// Its name, when it has one.
+    package let name: UserText?
+    /// Its setting.
+    package let setting: RoomNotificationSetting
+
+    /// An entry of its parts.
+    package init(room: RoomId, name: UserText?, setting: RoomNotificationSetting) {
+        self.room = room
+        self.name = name
+        self.setting = setting
+    }
+}
+
 /// Everything the notification pane shows for the account, read by the app role from the ledger, the push rules, the
 /// registry and the runtime.
 nonisolated package struct NotificationSettingsSnapshot: Sendable, Equatable {
@@ -88,6 +106,8 @@ nonisolated package struct NotificationSettingsSnapshot: Sendable, Equatable {
     package let invites: SettingSwitch
     /// The keywords the account notifies for.
     package let keywords: [String]
+    /// The rooms with a setting of their own.
+    package let roomRules: [RoomRuleEntry]
     /// Whether another client switched every notification off (`.m.rule.master`).
     package let everythingOff: Bool
 
@@ -95,7 +115,7 @@ nonisolated package struct NotificationSettingsSnapshot: Sendable, Equatable {
     package init(
         effective: EffectiveNotificationState, deviceDelivery: DeviceDelivery, privacy: NotificationPrivacy, receipts: ReceiptVisibility,
         background: BackgroundDeliveryPreference, agent: AgentStatusLine, groupRooms: GroupRoomsSetting, directChats: SettingSwitch,
-        calls: SettingSwitch, invites: SettingSwitch, keywords: [String], everythingOff: Bool
+        calls: SettingSwitch, invites: SettingSwitch, keywords: [String], roomRules: [RoomRuleEntry] = [], everythingOff: Bool
     ) {
         self.effective = effective
         self.deviceDelivery = deviceDelivery
@@ -108,6 +128,7 @@ nonisolated package struct NotificationSettingsSnapshot: Sendable, Equatable {
         self.calls = calls
         self.invites = invites
         self.keywords = keywords
+        self.roomRules = roomRules
         self.everythingOff = everythingOff
     }
 }
@@ -157,6 +178,11 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
     /// The number of tasks still running (tests and diagnostics).
     package var runningTasks: Int {
         runner.runningTasks
+    }
+
+    /// How many late results were thrown away as stale (tests and diagnostics).
+    package var discardedResults: Int {
+        runner.discarded
     }
 
     /// Shows the newer settings the app read back.

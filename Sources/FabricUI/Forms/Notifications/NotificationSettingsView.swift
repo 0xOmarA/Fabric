@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import FabricNotify
 internal import FabricRuntime
 internal import SwiftUI
@@ -52,12 +53,34 @@ struct NotificationSettingsView: View {
             } header: {
                 Text(NotificationCopy.keywords)
             }
+            if !snapshot.roomRules.isEmpty {
+                Section {
+                    ForEach(snapshot.roomRules, id: \.room) { entry in
+                        roomRow(entry)
+                    }
+                } header: {
+                    Text(NotificationCopy.rooms)
+                }
+            }
             if let notice = model.state.notice {
                 NoticeRow(text: NotificationCopy.notice(notice))
             }
         }
         .formStyle(.grouped)
         .disabled(model.state.pending != nil)
+    }
+
+    /// One room with its own setting and the picker that changes it.
+    private func roomRow(_ entry: RoomRuleEntry) -> some View {
+        Picker(
+            selection: Binding(get: { entry.setting }, set: { model.apply(.rule(.room(entry.room, $0))) })
+        ) {
+            ForEach([RoomNotificationSetting.allMessages, .mentionsAndKeywords, .mute, .defaultSetting], id: \.self) { setting in
+                Text(NotificationCopy.roomSetting(setting)).tag(setting)
+            }
+        } label: {
+            Text(entry.name?.revealForDisplay() ?? entry.room.rawValue)
+        }
     }
 
     /// The privacy picker.
