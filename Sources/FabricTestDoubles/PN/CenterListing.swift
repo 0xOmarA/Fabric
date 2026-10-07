@@ -32,6 +32,9 @@ struct ListingFold: Sendable {
     private var delivered = OrderedDelivery<ListedNotification>()
     /// The permission (initially `authorized`).
     private var authorization = PresenterAuthorization.authorized
+    /// The adding builds seen so far (one or two in practice), so thousands of delivered notifications share one
+    /// copy of each build's bytes instead of one decoded per line.
+    private var builds: [BuildStamp] = []
 
     /// An empty center's fold.
     init() {}
@@ -40,7 +43,9 @@ struct ListingFold: Sendable {
     mutating func apply(_ entry: ListingEntry) {
         switch entry {
         case .add(let notification):
-            delivered.add(notification, for: notification.identifier)
+            let build = shared(notification.build)
+            delivered.add(
+                ListedNotification(identifier: notification.identifier, marker: notification.marker, build: build), for: notification.identifier)
         case .remove(let identifiers):
             identifiers.forEach { delivered.take($0) }
         case .authorization(let value):
@@ -53,6 +58,15 @@ struct ListingFold: Sendable {
     /// The listing now.
     var listing: CenterListing {
         CenterListing(delivered: delivered.values, authorization: authorization)
+    }
+
+    /// The stored copy of `build`, keeping the first one seen.
+    private mutating func shared(_ build: BuildStamp) -> BuildStamp {
+        if let known = builds.first(where: { $0 == build }) {
+            return known
+        }
+        builds.append(build)
+        return build
     }
 }
 
