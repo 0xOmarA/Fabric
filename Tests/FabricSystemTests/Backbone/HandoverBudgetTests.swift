@@ -39,7 +39,8 @@ struct HandoverBudgetTests {
     /// BB-A33. (a) While the agent's long poll is black-holed, and in a second run while its first request (`timeout=0`)
     /// waits 90 s for its first byte, an app launch makes the agent cancel the request at once: the app owns within
     /// 300 ms of its start. (b) While a 5 MB response throttled to 1 MB/s flows to the agent, the agent finishes and
-    /// applies it, and the app owns within 300 ms of the response's completion; the 5 MB are delivered once (the proxy
+    /// applies it, and the app owns within 300 ms of the response's completion (its download and every segment,
+    /// backbone 9.1, PN 1.3.3); the 5 MB are delivered once (the proxy
     /// counts only the body bytes it handed to the connection, so a response cut by Fabric and asked for again would
     /// show as a short entry and a second one), so the server was asked for that `since` once (the app's first request
     /// starts from the position the agent committed).
@@ -76,12 +77,12 @@ struct HandoverBudgetTests {
             try await scenario.join(heavy, as: account)
             let flowingMark = try await scenario.logMark()
             try await scenario.proxy.addRule(SystemSync.continuation, .throttle(bytesPerSecond: 1_000_000), times: 1)
-            _ = try await scenario.launch(.agent)
+            let finishingAgent = try await scenario.launch(.agent)
             let flowing = try await eventuallyFinds("the throttled response flows", timeout: .seconds(30)) {
                 try await scenario.syncLog(since: flowingMark).first { $0.faults.contains("throttle") && $0.bytesOut > 0 && $0.progress == .inFlight }?.index
             }
             let finishing = try await scenario.launch(.app)
-            let handover = try await HandoverTiming.measure(response: flowing, scenario: scenario, app: finishing, account: account.key)
+            let handover = try await HandoverTiming.measure(response: flowing, from: finishingAgent, scenario: scenario, app: finishing, account: account.key)
             try await finishing.waitForOwning(account.key)
             try await eventually("the app has synced after the handover", timeout: .seconds(60)) {
                 try await scenario.syncLog(since: flowingMark).contains { $0.index > flowing && $0.status == 200 && $0.progress == .finished }
