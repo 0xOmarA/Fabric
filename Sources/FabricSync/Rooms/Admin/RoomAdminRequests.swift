@@ -1,0 +1,195 @@
+package import FabricAPI
+package import FabricCore
+package import FabricE2EE
+internal import FabricJSON
+package import FabricStore
+internal import FabricWork
+
+/// What the room-administration kinds read and call outside their payloads: the account's device, the request
+/// coordinator, and the store's readers, change feed and clock for the one readiness wait of the settings
+/// migration.
+///
+/// ```swift
+/// let context = RoomAdminContext(device: own, sender: coordinator, readers: readers, feed: feed)
+/// ```
+package struct RoomAdminContext: Sendable {
+    /// The device the requests are sent for.
+    package let device: OwnDevice
+    /// The request coordinator.
+    package let sender: any RequestSender
+    /// Snapshots for readiness waits.
+    package let readers: ReaderPool
+    /// The in-process change feed the readiness wait follows.
+    package let feed: ChangeFeed
+    /// The clock of readiness bounds.
+    package let time: TimeSource
+
+    /// A context from its parts.
+    package init(device: OwnDevice, sender: any RequestSender, readers: ReaderPool, feed: ChangeFeed, time: TimeSource = .system) {
+        self.device = device
+        self.sender = sender
+        self.readers = readers
+        self.feed = feed
+        self.time = time
+    }
+}
+
+/// The requests of `sync.roomAdmin` and the reads that confirm their effects.
+///
+/// Where the server may refuse with the code that also means "already so" (an alias that already points at the
+/// room, an alias that is already gone), `send` reads the effect back before it reports the refusal, the way
+/// `MembershipKind` settles a membership: the effect existing means the request is done, whatever code said
+/// otherwise. Every other refusal is the failure it says.
+struct RoomAdminRequests: Sendable {
+    /// The device the requests are sent for.
+    let device: OwnDevice
+    /// The request coordinator.
+    let sender: any RequestSender
+
+    /// Sends the request of `action`.
+    func send(_ action: RoomAdminAction, trace: TraceID) async throws(RemoteFailure) -> RoomAdminAnswer {
+        let reply: RoomAdminReply
+        do {
+            reply = try await issue(action, trace: trace)
+        } catch {
+            return try await settle(rejection: error, of: action, trace: trace)
+        }
+        switch reply {
+        case .accepted:
+            return .done
+        case .replacement(let text):
+            guard let room = try? RoomId(text) else {
+                throw .classified(.protocolViolation)
+            }
+            return .upgraded(room)
+        }
+    }
+
+    /// The one request of `action`.
+    private func issue(_ action: RoomAdminAction, trace: TraceID) async throws(NetworkFailure) -> RoomAdminReply {
+        let scope = device.scope
+        let options = SendOptions(trace: trace)
+        switch action {
+        case .publishAlias(let alias, let room):
+            _ = try await sender.send(SetRoomAlias(roomAlias: alias, request: SetRoomAliasRequest(roomId: room)), scope: scope, options: options)
+        case .removeAlias(let alias, _):
+            _ = try await sender.send(DeleteRoomAlias(roomAlias: alias), scope: scope, options: options)
+        case .setDirectoryVisibility(let room, let visibility):
+            let wire: SetRoomVisibilityOnDirectoryRequestVisibility =
+                switch visibility {
+                case .listed: .public
+                case .unlisted: .private
+                }
+            _ = try await sender.send(
+                SetRoomVisibilityOnDirectory(roomId: room, request: SetRoomVisibilityOnDirectoryRequest(visibility: wire)), scope: scope, options: options)
+        case .reportEvent(let room, let event, let reason):
+            _ = try await sender.send(
+                ReportEvent(roomId: room, eventId: event, request: ReportEventRequest(reason: reason.text)), scope: scope, options: options)
+        case .reportRoom(let room, let reason):
+            _ = try await sender.send(ReportRoom(roomId: room, request: ReportRoomRequest(reason: reason)), scope: scope, options: options)
+        case .reportUser(let user, let reason):
+            _ = try await sender.send(ReportUser(userId: user, request: ReportUserRequest(reason: reason)), scope: scope, options: options)
+        case .upgradeRoom(let room, let version, let creators):
+            let request = UpgradeRoomRequest(newVersion: version, additionalCreators: creators.isEmpty ? nil : creators.map(\.rawValue))
+            return .replacement(try await sender.send(UpgradeRoom(roomId: room, request: request), scope: scope, options: options).value.replacementRoom)
+        case .inviteByThirdParty(let room, let invitee):
+            _ = try await sender.send(InviteBy3PID(roomId: room, request: invitee.request), scope: scope, options: options)
+        }
+        return .accepted
+    }
+
+    /// Settles a failed request: a definitive rejection of an alias request whose effect already holds is done;
+    /// anything else is the failure it was.
+    private func settle(rejection failure: NetworkFailure, of action: RoomAdminAction, trace: TraceID) async throws(RemoteFailure) -> RoomAdminAnswer {
+        guard case .rejected = failure else {
+            throw RemoteFailure(failure)
+        }
+        switch action {
+        case .publishAlias, .removeAlias:
+            switch await readBack(action, trace: trace) {
+            case .present(let answer): return answer
+            case .absent, .indeterminate(.permanent): throw RemoteFailure(failure)
+            case .indeterminate(let readBack): throw .classified(readBack)
+            }
+        case .setDirectoryVisibility, .reportEvent, .reportRoom, .reportUser, .upgradeRoom, .inviteByThirdParty:
+            throw RemoteFailure(failure)
+        }
+    }
+
+    /// Reads the effect of `action` back. A report and an invitation leave nothing a client can read, so their
+    /// read-back says "absent" and a lost one is sent again. Removing an alias is done once the alias no longer points
+    /// at the room, including when it was given to another room meanwhile, whose alias must stay.
+    func readBack(_ action: RoomAdminAction, trace: TraceID) async -> VerificationOutcome<RoomAdminAnswer> {
+        let options = ReadOptions(base: SendOptions(trace: trace))
+        switch action {
+        case .publishAlias(let alias, let room):
+            return await aliasTarget(alias, options: options, judging: { $0 == room ? .present(.done) : .absent }, ifMissing: { .absent })
+        case .removeAlias(let alias, let room):
+            return await aliasTarget(alias, options: options, judging: { $0 == room ? .absent : .present(.done) }, ifMissing: { .present(.done) })
+        case .setDirectoryVisibility(let room, let visibility):
+            return await listing(of: room, visibility, options: options)
+        case .upgradeRoom(let room, _, _):
+            return await tombstone(of: room, options: options)
+        case .reportEvent, .reportRoom, .reportUser, .inviteByThirdParty:
+            return .absent
+        }
+    }
+
+    /// Reads where `alias` points and judges it.
+    private func aliasTarget(
+        _ alias: RoomAlias, options: ReadOptions, judging judge: (RoomId?) -> VerificationOutcome<RoomAdminAnswer>,
+        ifMissing missing: () -> VerificationOutcome<RoomAdminAnswer>
+    ) async -> VerificationOutcome<RoomAdminAnswer> {
+        do {
+            return judge(try await sender.read(GetRoomIdByAlias(roomAlias: alias), scope: device.scope, options: options).value.roomId)
+        } catch .rejected(_, status: 404) {
+            return missing()
+        } catch {
+            return .indeterminate(error.failureClass ?? .outcomeUnknown)
+        }
+    }
+
+    /// Reads the room's directory visibility.
+    private func listing(of room: RoomId, _ wanted: DirectoryVisibility, options: ReadOptions) async -> VerificationOutcome<RoomAdminAnswer> {
+        let served: DirectoryVisibility?
+        do {
+            let response = try await sender.read(GetRoomVisibilityOnDirectory(roomId: room), scope: device.scope, options: options).value
+            switch response.visibility {
+            case .public?: served = .listed
+            case .private?: served = .unlisted
+            case .unknown?, nil: served = nil
+            }
+        } catch {
+            return .indeterminate(error.failureClass ?? .outcomeUnknown)
+        }
+        return served == wanted ? .present(.done) : .absent
+    }
+
+    /// Reads the room's tombstone: the room that replaced it, when it has been replaced.
+    private func tombstone(of room: RoomId, options: ReadOptions) async -> VerificationOutcome<RoomAdminAnswer> {
+        guard let type = try? EventType("m.room.tombstone") else {
+            return .indeterminate(.localFault)
+        }
+        let received: Received<JSONValue>
+        do {
+            received = try await sender.read(
+                GetRoomStateWithKey(roomId: room, eventType: type, stateKey: StateKey(""), format: nil), scope: device.scope, options: options)
+        } catch .rejected(_, status: 404) {
+            return .absent
+        } catch {
+            return .indeterminate(error.failureClass ?? .outcomeUnknown)
+        }
+        guard case .object(let content) = received.value, case .string(let text) = content["replacement_room"], let replacement = try? RoomId(text) else {
+            return .absent
+        }
+        return .present(.upgraded(replacement))
+    }
+}
+
+/// What the request of an action answered, before it is checked.
+private enum RoomAdminReply {
+    /// The server accepted the request.
+    case accepted
+    /// The server named the room that replaced the upgraded one, as text.
+    case replacement(String)
+}

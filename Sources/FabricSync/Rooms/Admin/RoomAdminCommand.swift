@@ -1,0 +1,173 @@
+internal import FabricAPI
+package import FabricCore
+package import FabricJSON
+package import FabricWork
+
+/// One room-administration request the user made (DC 12.1 `sync.roomAdmin`): publish or remove an alias, list a
+/// room in the public directory or take it out, report an event, a room or a user, upgrade a room, or invite
+/// someone by an email address or phone number.
+///
+/// Each runs once as an intent that is independent of every lane, because none of them is part of the room's
+/// send order. The command carries everything the request needs, so a restart or a handover issues the same
+/// request.
+///
+/// ```swift
+/// let command = try Command(RoomAdminCommand(.publishAlias(alias, room: room)), lane: .independent, origin: .ui)
+/// ```
+package struct RoomAdminCommand: CommandPayload {
+    /// `sync.roomAdmin`.
+    package static let kind = CommandKindID("sync.roomAdmin")
+    /// One encoding so far.
+    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+
+    /// What to do.
+    package let action: RoomAdminAction
+
+    /// A command for `action`.
+    package init(_ action: RoomAdminAction) {
+        self.action = action
+    }
+
+    /// Decodes `{"action"}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        action = try RoomAdminAction(json: try json.member("action"))
+    }
+
+    /// Encodes `{"action"}`.
+    package func jsonValue() -> JSONValue {
+        ["action": action.jsonValue()]
+    }
+}
+
+/// The request of a `RoomAdminCommand`.
+///
+/// JSON form `{"do": "<case>", ...}`; the members follow the case.
+package enum RoomAdminAction: Sendable, Hashable, JSONCodable {
+    /// Points `alias` at `room` (`PUT /directory/room/{alias}`).
+    case publishAlias(RoomAlias, room: RoomId)
+    /// Removes `alias`, which points at `room` (`DELETE /directory/room/{alias}`).
+    case removeAlias(RoomAlias, room: RoomId)
+    /// Lists `room` in the server's public directory, or takes it out (`PUT /directory/list/room/{roomId}`).
+    case setDirectoryVisibility(RoomId, DirectoryVisibility)
+    /// Reports one event to the server's administrators; the reason is optional for events.
+    case reportEvent(RoomId, EventId, reason: StatedReason)
+    /// Reports a whole room; the specification requires a reason text.
+    case reportRoom(RoomId, reason: String)
+    /// Reports a user; the specification requires a reason text.
+    case reportUser(UserId, reason: String)
+    /// Replaces `room` by a new one of room version `version`, with these additional creators when the version
+    /// has any (`POST /rooms/{roomId}/upgrade`).
+    case upgradeRoom(RoomId, version: String, additionalCreators: [UserId])
+    /// Invites the person behind a third-party identifier to `room` (`POST /rooms/{roomId}/invite`).
+    case inviteByThirdParty(RoomId, ThirdPartyInvitee)
+
+    /// Decodes the JSON form.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        switch try json.decode(String.self, at: "do") {
+        case "publishAlias": self = .publishAlias(try json.decode(RoomAlias.self, at: "alias"), room: try json.decode(RoomId.self, at: "room"))
+        case "removeAlias": self = .removeAlias(try json.decode(RoomAlias.self, at: "alias"), room: try json.decode(RoomId.self, at: "room"))
+        case "setDirectoryVisibility":
+            self = .setDirectoryVisibility(try json.decode(RoomId.self, at: "room"), try json.decode(DirectoryVisibility.self, at: "visibility"))
+        case "reportEvent":
+            self = .reportEvent(
+                try json.decode(RoomId.self, at: "room"), try json.decode(EventId.self, at: "event"),
+                reason: try json.decode(StatedReason.self, at: "reason"))
+        case "reportRoom": self = .reportRoom(try json.decode(RoomId.self, at: "room"), reason: try json.decode(String.self, at: "reason"))
+        case "reportUser": self = .reportUser(try json.decode(UserId.self, at: "user"), reason: try json.decode(String.self, at: "reason"))
+        case "upgradeRoom":
+            self = .upgradeRoom(
+                try json.decode(RoomId.self, at: "room"), version: try json.decode(String.self, at: "version"),
+                additionalCreators: try json.decode([UserId].self, at: "creators"))
+        case "inviteByThirdParty":
+            self = .inviteByThirdParty(try json.decode(RoomId.self, at: "room"), try json.decode(ThirdPartyInvitee.self, at: "invitee"))
+        default: throw SendText.violation("sync.roomAdmin.do")
+        }
+    }
+
+    /// Encodes the JSON form.
+    package func jsonValue() -> JSONValue {
+        switch self {
+        case .publishAlias(let alias, let room): ["do": "publishAlias", "alias": alias.jsonValue(), "room": room.jsonValue()]
+        case .removeAlias(let alias, let room): ["do": "removeAlias", "alias": alias.jsonValue(), "room": room.jsonValue()]
+        case .setDirectoryVisibility(let room, let visibility):
+            ["do": "setDirectoryVisibility", "room": room.jsonValue(), "visibility": visibility.jsonValue()]
+        case .reportEvent(let room, let event, let reason):
+            ["do": "reportEvent", "room": room.jsonValue(), "event": event.jsonValue(), "reason": reason.jsonValue()]
+        case .reportRoom(let room, let reason): ["do": "reportRoom", "room": room.jsonValue(), "reason": .string(reason)]
+        case .reportUser(let user, let reason): ["do": "reportUser", "user": user.jsonValue(), "reason": .string(reason)]
+        case .upgradeRoom(let room, let version, let creators):
+            ["do": "upgradeRoom", "room": room.jsonValue(), "version": .string(version), "creators": .array(creators.map { $0.jsonValue() })]
+        case .inviteByThirdParty(let room, let invitee): ["do": "inviteByThirdParty", "room": room.jsonValue(), "invitee": invitee.jsonValue()]
+        }
+    }
+
+    /// The room whose upgrade is asked for, `nil` for every other action.
+    var upgradedRoom: RoomId? {
+        switch self {
+        case .upgradeRoom(let room, _, _): room
+        case .publishAlias, .removeAlias, .setDirectoryVisibility, .reportEvent, .reportRoom, .reportUser, .inviteByThirdParty: nil
+        }
+    }
+}
+
+/// Whether a room is listed in its server's public directory.
+package enum DirectoryVisibility: String, Sendable, Hashable, JSONCodable {
+    /// Listed.
+    case listed = "public"
+    /// Not listed.
+    case unlisted = "private"
+
+    /// Decodes `"public"` or `"private"`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        guard let visibility = DirectoryVisibility(rawValue: try json.string()) else {
+            throw SendText.violation("sync.roomAdmin.visibility")
+        }
+        self = visibility
+    }
+
+    /// Encodes the wire word.
+    package func jsonValue() -> JSONValue {
+        .string(rawValue)
+    }
+}
+
+/// The person a third-party invitation is for, and the identity server that vouches for the address.
+///
+/// The access token is part of the invitation's request body, so it lives in the sealed intent payload and
+/// nowhere else.
+package struct ThirdPartyInvitee: Sendable, Hashable, JSONCodable {
+    /// The identity server's host name and port.
+    package let identityServer: String
+    /// The token registered with that identity server.
+    package let identityToken: String
+    /// What the address is, such as `email` or `msisdn`.
+    package let medium: String
+    /// The address.
+    package let address: String
+
+    /// An invitee from its parts.
+    package init(identityServer: String, identityToken: String, medium: String, address: String) {
+        self.identityServer = identityServer
+        self.identityToken = identityToken
+        self.medium = medium
+        self.address = address
+    }
+
+    /// Decodes `{"server", "token", "medium", "address"}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        identityServer = try json.decode(String.self, at: "server")
+        identityToken = try json.decode(String.self, at: "token")
+        medium = try json.decode(String.self, at: "medium")
+        address = try json.decode(String.self, at: "address")
+    }
+
+    /// Encodes `{"server", "token", "medium", "address"}`.
+    package func jsonValue() -> JSONValue {
+        ["server": .string(identityServer), "token": .string(identityToken), "medium": .string(medium), "address": .string(address)]
+    }
+
+    /// The request body of the invitation.
+    var request: Invite3pid {
+        Invite3pid(idServer: identityServer, idAccessToken: identityToken, medium: medium, address: address)
+    }
+}

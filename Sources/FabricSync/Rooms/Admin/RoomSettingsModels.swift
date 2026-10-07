@@ -1,0 +1,197 @@
+package import FabricCore
+internal import FabricJSON
+package import FabricProtocol
+package import FabricStore
+
+/// What the account's `m.invite_permission_config` says about invitations (`invite_permission.md`).
+///
+/// The server enforces it (an invitation of a blocking user is refused with `M_INVITE_BLOCKED`); the client only
+/// shows and edits it, so the settings form needs the setting and `SharedDocumentEdit.invitePermission` to change it.
+package enum InvitePermissionSetting: Sendable, Equatable {
+    /// No `default_action`: invitations are allowed (other rules, such as ignoring users, still apply).
+    case allowAll
+    /// `default_action: block`: every invitation is rejected.
+    case blockAll
+    /// An action this build does not know, as written; shown as it is and never rewritten by a read.
+    case unrecognised(String)
+
+    /// The setting the account stores; an account without the document allows invitations.
+    package static func read<Store: RoomStateQuerying & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> InvitePermissionSetting {
+        guard let document = try RoomSettingsReading.globalContent("m.invite_permission_config", in: store),
+            let content = try? InvitePermissionConfigContent(json: document.root)
+        else {
+            return .allowAll
+        }
+        return InvitePermissionSetting(content)
+    }
+
+    /// The setting a document states.
+    package init(_ content: InvitePermissionConfigContent) {
+        switch content.defaultAction {
+        case nil: self = .allowAll
+        case .block?: self = .blockAll
+        case .unknown(let text)?: self = .unrecognised(text)
+        }
+    }
+}
+
+/// The emoji picker's two orders (`recent_emoji.md`): the last-used order the document keeps, and the order of
+/// how often each was used.
+///
+/// Entries the specification tells a client to drop (a negative or zero count) never appear; entries whose emoji a
+/// picker does not know still do, because the picker decides what it can show and the document keeps them.
+package struct RecentEmojiOrder: Sendable, Equatable {
+    /// The emoji from the most recently used to the least, as the document lists them.
+    package let recent: [String]
+    /// The emoji from the most used to the least; equal counts keep their recency order.
+    package let frequent: [String]
+
+    /// The orders of `content`.
+    package init(_ content: RecentEmojiContent) {
+        let valid = content.recentEmoji.filter { $0.total > 0 }
+        recent = valid.map(\.emoji)
+        frequent = valid.enumerated().sorted { $0.element.total != $1.element.total ? $0.element.total > $1.element.total : $0.offset < $1.offset }
+            .map(\.element.emoji)
+    }
+
+    /// The orders the account's document gives; without one both are empty.
+    package static func read<Store: RoomStateQuerying & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> RecentEmojiOrder {
+        guard let document = try RoomSettingsReading.globalContent("m.recent_emoji", in: store), let content = try? RecentEmojiContent(json: document.root) else {
+            return RecentEmojiOrder(RecentEmojiContent(recentEmoji: []))
+        }
+        return RecentEmojiOrder(content)
+    }
+}
+
+/// Whether guests may join a room (`guest_access.md`): only an `m.room.guest_access` event with `can_join` lets
+/// them, and a room without the event keeps them out.
+package enum RoomGuestAccess: Sendable, Equatable {
+    /// Guests may join.
+    case canJoin
+    /// Guests may not join: `forbidden`, or no event.
+    case forbidden
+    /// A value this build does not know, as written.
+    case unrecognised(String)
+
+    /// The room's setting in a snapshot. A room without the event forbids guests, but only a room whose state the
+    /// store holds completely can say so: while only the skeleton's types are loaded the answer is unknown, and the
+    /// settings form first asks for the room's full state (`RefreshRoomStateKind`).
+    package static func read<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
+        -> Knowledge<RoomGuestAccess>
+    {
+        guard case .interned(let nid) = try store.lookup(room) else {
+            return .unknown(.notYetLoaded)
+        }
+        if let view = try RoomSettingsReading.stateContent(room: nid, type: "m.room.guest_access", stateKey: "", in: store),
+            let content = try? GuestAccessContent(json: view)
+        {
+            switch content.guestAccess {
+            case .canJoin: return .known(.canJoin)
+            case .forbidden: return .known(.forbidden)
+            case .unknown(let text): return .known(.unrecognised(text))
+            }
+        }
+        switch try RoomSettingsReading.absence(of: "m.room.guest_access", in: nid, in: store) {
+        case .confirmed: return .known(.forbidden)
+        case .unknown(let reason): return .unknown(reason)
+        }
+    }
+}
+
+/// Setting a room's guest access is an ordinary state command on the room's lane.
+extension RoomGuestAccess {
+    /// The command that makes the room's guest access this value. A value this build does not know is written as it
+    /// was read, so changing nothing else never rewrites it.
+    package func command(in room: RoomId) throws(IdentifierError) -> SetStateCommand {
+        let word: String =
+            switch self {
+            case .canJoin: "can_join"
+            case .forbidden: "forbidden"
+            case .unrecognised(let text): text
+            }
+        return SetStateCommand(
+            room: room, eventType: try EventType("m.room.guest_access"), stateKey: StateKey(""),
+            content: JSONObject(members: [JSONObject.Member(key: "guest_access", value: .string(word))]))
+    }
+}
+
+/// A room's server ACL as the room settings show it and as the server judges a server name against it
+/// (`server_acls.md`).
+///
+/// The judgement follows the federation rules: a server name is judged without its port; an IP literal is denied
+/// when `allow_ip_literals` is false; a name matching `deny` is denied; a name matching `allow` is allowed;
+/// anything else is denied. A room without the event allows every server.
+package struct ServerACLDisplay: Sendable, Equatable {
+    /// The patterns that allow a server; `*` matches any run of characters and `?` any one.
+    package let allow: [String]
+    /// The patterns that deny a server.
+    package let deny: [String]
+    /// Whether IP literals may take part.
+    package let allowsIPLiterals: Bool
+
+    /// An ACL from its parts.
+    package init(allow: [String], deny: [String], allowsIPLiterals: Bool) {
+        self.allow = allow
+        self.deny = deny
+        self.allowsIPLiterals = allowsIPLiterals
+    }
+
+    /// The ACL an event states: absent lists are empty, an absent `allow_ip_literals` is true.
+    package init(_ content: ServerACLContent) {
+        self.init(allow: content.allow ?? [], deny: content.deny ?? [], allowsIPLiterals: content.allowIPLiterals ?? true)
+    }
+
+    /// The room's ACL in a snapshot: confirmed absent for a room without one (which is not an ACL that allows nothing),
+    /// unknown while the room's state coverage cannot tell.
+    package static func read<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
+        -> Knowledge<ServerACLDisplay>
+    {
+        guard case .interned(let nid) = try store.lookup(room) else {
+            return .unknown(.notYetLoaded)
+        }
+        if let view = try RoomSettingsReading.stateContent(room: nid, type: "m.room.server_acl", stateKey: "", in: store),
+            let content = try? ServerACLContent(json: view)
+        {
+            return .known(ServerACLDisplay(content))
+        }
+        switch try RoomSettingsReading.absence(of: "m.room.server_acl", in: nid, in: store) {
+        case .confirmed: return .confirmedAbsent
+        case .unknown(let reason): return .unknown(reason)
+        }
+    }
+
+    /// Whether the ACL lets `server` take part in the room.
+    package func permits(_ server: ServerName) -> Bool {
+        let host = Self.host(of: server.rawValue)
+        if !allowsIPLiterals && Self.isIPLiteral(host) {
+            return false
+        }
+        if deny.contains(where: { GlobPattern.matches($0, host) }) {
+            return false
+        }
+        return allow.contains { GlobPattern.matches($0, host) }
+    }
+
+    /// The server name without its port; an IPv6 literal keeps its brackets.
+    static func host(of name: String) -> String {
+        if name.hasPrefix("[") {
+            guard let close = name.firstIndex(of: "]") else {
+                return name
+            }
+            return String(name[...close])
+        }
+        guard let colon = name.lastIndex(of: ":") else {
+            return name
+        }
+        return String(name[..<colon])
+    }
+
+    /// Whether `host` is an IPv4 or IPv6 literal.
+    static func isIPLiteral(_ host: String) -> Bool {
+        if host.hasPrefix("[") {
+            return true
+        }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 4 && parts.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }
+    }
+}
