@@ -163,7 +163,8 @@ package enum BodyStart: Sendable, Hashable {
 
 /// Where a large body spills.
 package struct SpillPlan: Sendable, Hashable {
-    /// The size above which the body moves to the file.
+    /// The size above which the body moves to the file; a body whose head declares a larger length goes to the
+    /// file from its first byte.
     package let threshold: Int
     /// The file written while the body arrives.
     package let partial: URL

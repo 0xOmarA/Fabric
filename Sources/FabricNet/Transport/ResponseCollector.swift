@@ -7,7 +7,9 @@ internal import Synchronization
 /// Collects one URLSession task's response and reports it to the exchange's observer.
 ///
 /// The body goes to memory, to a spill file once it passes the plan's threshold (backbone 2.1), or, for a
-/// 2xx download, straight to the caller's file, so memory stays O(chunk) for large bodies (MEM-05). Error
+/// 2xx download, straight to the caller's file, so memory stays O(chunk) for large bodies (MEM-05). A body whose
+/// head declares a length above the threshold spills from its first byte; any other body is held as `HeldBody`
+/// describes, so passing the threshold neither grows a buffer by doubling nor copies it before the write. Error
 /// bodies of downloads stay in memory because the classifier reads them. A download file keeps the bytes it
 /// received when the exchange fails, so the coordinator can continue it with a range request (`FileBodyPlan`).
 final class ResponseCollector: Sendable {
@@ -24,7 +26,7 @@ final class ResponseCollector: Sendable {
         self.destination = destination
     }
 
-    /// The response head arrived.
+    /// The response head arrived: it decides where the body goes, and how memory holds it when it goes there.
     func received(head response: HTTPURLResponse) {
         let fields = response.allHeaderFields.compactMap { key, value -> ResponseHeaders.Field? in
             guard let name = key as? String, let text = value as? String else {
@@ -33,14 +35,18 @@ final class ResponseCollector: Sendable {
             return ResponseHeaders.Field(name: name, value: text)
         }
         let head = ResponseHead(status: response.statusCode, headers: ResponseHeaders(fields: fields))
+        let declared = DeclaredLength(head: head)
         let sink: BodySink =
             switch destination {
-            case .memory, .spill: .memory
+            case .memory: .memory
+            case .spill(let plan): declared.exceeds(plan.threshold) ? Self.openFile(plan.partial) : .memory
             case .file(let plan): Self.fileSink(for: head, plan: plan)
             }
+        let held = HeldBody(declared: declared, limit: SpillLocation.threshold)
         state.withLock { state in
             state.head = head
             state.sink = sink
+            state.held = held
         }
         observer.transportReceivedHead()
     }
@@ -79,6 +85,7 @@ final class ResponseCollector: Sendable {
             case .memory, .spill: closeAndRemove(state.sink)
             }
             state.sink = .memory
+            state.held = .empty
             switch (error as? URLError)?.code {
             case .some(.cancelled):
                 return .cancelled(state.start)
@@ -91,7 +98,9 @@ final class ResponseCollector: Sendable {
         guard let head = state.head else {
             return .failed(.badServerResponse, state.start)
         }
-        switch finishBody(state.sink, memory: state.memory, destination: destination) {
+        let held = state.held
+        state.held = .empty
+        switch finishBody(state.sink, held: held, destination: destination) {
         case .some(let body):
             return .response(TransportResponse(status: head.status, headers: head.headers, body: body))
         case .none:
@@ -99,17 +108,18 @@ final class ResponseCollector: Sendable {
         }
     }
 
-    /// Appends `data` to the body, moving a memory body to its spill file when it passes the threshold.
+    /// Appends `data` to the body, moving a memory body to its spill file when it passes the threshold. The held
+    /// bytes are taken out of the state before they are written, so they are freed as soon as the write ends.
     private static func append(_ data: Data, to state: inout CollectorState, destination: BodyDestination) {
         switch state.sink {
         case .memory:
-            state.memory.append(contentsOf: data)
-            guard case .spill(let plan) = destination, state.memory.count > plan.threshold else {
+            state.held.append(data)
+            guard case .spill(let plan) = destination, state.held.byteCount > plan.threshold else {
                 return
             }
-            let opened = openFile(plan.partial)
-            state.sink = write(Data(state.memory), to: opened)
-            state.memory = []
+            let held = state.held
+            state.held = .empty
+            state.sink = spill(held, to: openFile(plan.partial))
         case .file, .unwritable:
             state.sink = write(data, to: state.sink)
         case .discarding:
@@ -133,11 +143,28 @@ final class ResponseCollector: Sendable {
         }
     }
 
+    /// Writes the bytes held in memory to a newly opened spill file, chunk by chunk; a failed write closes the file
+    /// and makes the sink unwritable.
+    private static func spill(_ held: consuming HeldBody, to sink: BodySink) -> BodySink {
+        switch sink {
+        case .file(let handle, let url):
+            do {
+                try held.write(to: handle)
+                return .file(handle, url)
+            } catch {
+                try? handle.close()
+                return .unwritable
+            }
+        case .memory, .unwritable, .discarding:
+            return sink
+        }
+    }
+
     /// The finished body, or `nil` when its file failed. A spill file is renamed to its complete name.
-    private static func finishBody(_ sink: BodySink, memory: [UInt8], destination: BodyDestination) -> JSONBody? {
+    private static func finishBody(_ sink: BodySink, held: consuming HeldBody, destination: BodyDestination) -> JSONBody? {
         switch sink {
         case .memory:
-            return .memory(memory)
+            return .memory(held.joined())
         case .file(let handle, let url):
             do {
                 try handle.close()
@@ -234,8 +261,8 @@ private struct CollectorState {
     var head: ResponseHead?
     /// Where body bytes go now.
     var sink: BodySink = .memory
-    /// The body bytes held in memory.
-    var memory: [UInt8] = []
+    /// The body bytes held in memory while the sink is `memory`.
+    var held = HeldBody.empty
     /// Whether the request started, from the metrics.
     var start: RequestStart = .notStarted
 }
