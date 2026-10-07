@@ -41,12 +41,15 @@ package struct SyncEngineParts: Sendable {
     package let ephemeral: EphemeralState
     /// Backoff jitter (backbone 4.6).
     package let jitter: SyncJitter
+    /// The assertion held while a response is applied, so the agent is not napped inside a batch (PN 1.2.4).
+    package let activity: any ActivityAssertions
 
-    /// Parts from their values.
+    /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions.
     package init(
         store: StoreLocation, writer: FencedWriter, readers: ReaderPool, sender: any RequestSender, bytes: any ResponseByteSource,
         crypto: CryptoIngest, kinds: IntentKindRegistry, user: UserId, role: SyncRole, time: TimeSource, observer: any SyncObserver,
-        contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(), jitter: SyncJitter = .random
+        contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(), jitter: SyncJitter = .random,
+        activity: any ActivityAssertions = NoActivityAssertions()
     ) {
         self.store = store
         self.writer = writer
@@ -62,6 +65,7 @@ package struct SyncEngineParts: Sendable {
         self.contexts = contexts
         self.ephemeral = ephemeral
         self.jitter = jitter
+        self.activity = activity
     }
 }
 

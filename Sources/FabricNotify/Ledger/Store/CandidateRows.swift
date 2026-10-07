@@ -91,6 +91,11 @@ struct CandidateRow: Sendable, Equatable, SQLRowDecodable {
         return EventAge.atReceipt(reportedMilliseconds: ageMilliseconds, window: .unobserved)
     }
 
+    /// The candidate's key.
+    var key: CandidateKey {
+        CandidateKey(room: room, subject: subject)
+    }
+
     /// The event nid of a timeline candidate.
     var event: EventNid? {
         guard case .timeline = source else {
@@ -121,12 +126,12 @@ struct SummaryMembership: Sendable, Equatable {
 enum CandidateQuery: StoreQuery {
     /// One candidate by room (as its integer value) and subject.
     case bySubject
-    /// The candidates of an episode in a state code.
-    case ofEpisodeInState
+    /// The `pendingCatchUp` candidates of one room of an episode (a final segment reads its response room by room).
+    case pendingOfEpisodeRoom
     /// The summarised candidates of a room's generation.
     case ofSummaryGeneration
 
-    /// Two integers, by case: room and subject, episode and state code, room and generation.
+    /// Two integers, by case: room and subject, episode and room, room and generation.
     typealias Bindings = Parameters<Int64, Int64>
     /// The row.
     typealias Row = CandidateRow
@@ -140,11 +145,11 @@ enum CandidateQuery: StoreQuery {
                    age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
             FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2
             """
-        case .ofEpisodeInState:
+        case .pendingOfEpisodeRoom:
             """
             SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,
                    age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
-            FROM notify_candidate WHERE episode = ?1 AND state = ?2
+            FROM notify_candidate WHERE episode = ?1 AND room_nid = ?2 AND state = 3
             """
         case .ofSummaryGeneration:
             """
@@ -270,22 +275,6 @@ enum CandidateStateWrite: StoreStatement {
     var heat: StatementHeat { .hot }
 }
 
-/// Moves a candidate to another episode (a stranded episode's candidates ranked into the current one).
-enum CandidateEpisodeWrite: StoreStatement {
-    /// The episode of one candidate.
-    case update
-
-    /// Episode, room, subject.
-    typealias Bindings = Parameters<Int64, RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "UPDATE notify_candidate SET episode = ?1 WHERE room_nid = ?2 AND subject_nid = ?3" }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-    /// Runs per stranded candidate.
-    var heat: StatementHeat { .hot }
-}
-
 /// Stores a candidate row with the effect every ledger write has.
 enum CandidateStore {
     /// The effect of every ledger write: `notificationLedger` at the room.
@@ -302,6 +291,15 @@ enum CandidateStore {
                 row.room, row.subject, row.source, row.placement, row.threadRoot == nil ? ThreadKind.main : .thread, row.threadRoot?.value, row.order,
                 row.arrivalCommit, row.arrival, row.episode, age, row.ageMilliseconds, row.state.code, row.state.presentationColumn?.rawValue,
                 row.summary?.generation, row.summary?.revision, row.state.reasonColumn),
+            effect: effect(roomId))
+    }
+
+    /// Records that candidate `key` joined a summary generation: its state becomes `summarised` with `membership`.
+    static func summarise(_ key: CandidateKey, membership: SummaryMembership, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let state = CandidateState.summarised
+        try txn.execute(
+            CandidateStateWrite.update,
+            Parameters(state.code, state.presentationColumn?.rawValue, membership.generation, membership.revision, state.reasonColumn, key.room, key.subject),
             effect: effect(roomId))
     }
 

@@ -101,6 +101,9 @@ package enum AgentEvent: Sendable, Equatable {
     case standingMayHaveChanged
     /// The bundle's `Info.plist` on disk changed (an update may be installed).
     case diskChanged
+    /// The runtime's 5-minute safety pass ran: the build on disk is read again, which finds what the vnode watch cannot
+    /// hear (a bundle moved aside or swapped by rename, a plist missing past the watch's wait; PN 1.4).
+    case safetyPassRan
     /// `SIGTERM`, or AppKit asked the process to terminate.
     case terminate
 }

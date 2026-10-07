@@ -92,7 +92,7 @@ struct OwnerParts: Sendable {
             parts: ReconcilerParts(
                 account: context.key, presenter: environment.presenter, authorization: environment.authorization, ledger: composition.ledger,
                 writer: writer, readers: readers, feed: feed, renderer: environment.renderer, build: environment.build, list: environment.deliveredList,
-                health: environment.board),
+                health: environment.board, activity: environment.activity),
             time: environment.time)
         let inbox: InboxWriter
         do {
@@ -198,7 +198,8 @@ struct OwnerParts: Sendable {
             store: context.store, writer: writer, readers: readers,
             sender: WatchedSender(base: context.sender, watchdog: watchdog, beforeRequest: teardownCheck), bytes: context.bytes,
             crypto: assembly.services.ingest, kinds: assembly.kinds, user: context.user, role: context.role.syncRole, time: environment.time,
-            observer: SyncWatch(watchdog: watchdog, liveness: liveness), contexts: environment.attention.syncContexts)
+            observer: SyncWatch(watchdog: watchdog, liveness: liveness), contexts: environment.attention.syncContexts,
+            activity: environment.activity)
     }
 
     /// The owner's other supervised loops, each returning when stopped or fenced.

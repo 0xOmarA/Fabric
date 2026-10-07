@@ -8,11 +8,14 @@ package struct LedgerGapFillWorkSource: GapFillWorkSource {
     /// The source.
     package init() {}
 
-    /// The work row whose `intent_id` is `intent`.
+    /// The work row whose `intent_id` is `intent`. An assignment reaches `notify.afterGapWorkBeforeFill` (PN 4.3,
+    /// PN-S7): the work is committed and the page it asks for is not yet requested; an armed `fail` rule fails the
+    /// read, so the intent retries its page as after any transient store failure.
     package func assignment(for intent: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GapFillAssignment {
         guard let row = try snapshot.query(GapWorkByIntentQuery.byIntent, intent.bytes).first else {
             return .ended
         }
+        try NotifyCrashPoints.reach(NotifyCrashPoints.afterGapWorkBeforeFill)
         return .assigned(gap: row.gap, priority: row.priority)
     }
 }

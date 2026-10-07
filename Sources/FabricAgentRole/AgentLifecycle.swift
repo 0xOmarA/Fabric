@@ -23,7 +23,9 @@ internal import os
 /// `SIGTERM` moves to `stopping`: the runtime yields every account like a quit (owner engines stop at the next commit
 /// boundary, writers close and release `owner.lock`), and `run` returns; the role then calls `_exit(0)`, at most 5 s
 /// after the signal (backbone 3.3). A build on disk other than the running one (PN 1.4, `restartOnUpdate`, the primary
-/// branch of F-PN22) stops the same way and returns `updated`, so launchd starts the new executable.
+/// branch of F-PN22) stops the same way and returns `updated`, so launchd starts the new executable. The disk is read on
+/// every change the vnode watch hears and after every safety pass of the running episode's runtime, which needs no
+/// wakeup of its own and finds the updates the watch cannot hear (a bundle swapped by rename).
 ///
 /// Events are handled one at a time, in order, so a test that feeds the stream sees every transition deterministically.
 ///
@@ -57,7 +59,7 @@ package actor AgentLifecycle {
                 switch event {
                 case .standingMayHaveChanged:
                     episode = await apply(await parts.standing.read(), to: episode, in: &group)
-                case .diskChanged:
+                case .diskChanged, .safetyPassRan:
                     if case .updated = await checkDisk() {
                         await stop(episode, in: &group)
                         return .updated

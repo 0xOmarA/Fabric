@@ -54,6 +54,19 @@ struct LedgerFixture: Sendable {
         return try await open(store, plaintext: ControlledPlaintext(), homeserver: ControlledHomeserverClock(), policy: policy)
     }
 
+    /// A fresh store under `root`, for a test that hands the store to a child process.
+    static func create(at root: URL) async throws -> LedgerFixture {
+        let store = StoreLocation(root: FabricPaths(root: root), account: account)
+        _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
+        return try await adopt(root)
+    }
+
+    /// A new owner of the existing store under `root` with fresh memory: a child process taking over the store its
+    /// parent created and released.
+    static func adopt(_ root: URL) async throws -> LedgerFixture {
+        try await open(StoreLocation(root: FabricPaths(root: root), account: account), plaintext: ControlledPlaintext(), homeserver: ControlledHomeserverClock(), policy: .standard)
+    }
+
     /// The same store owned again by a new owner (a new writer and ledger with fresh memory), after this one released
     /// it: a kill or a handover.
     func reopened() async throws -> LedgerFixture {

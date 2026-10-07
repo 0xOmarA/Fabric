@@ -59,14 +59,29 @@ struct PosterFixture: Sendable {
     /// A fresh store and center.
     static func make(
         build: BuildStamp = BuildStamp(bytes: [1]), list: DeliveredListMode = .shared, center: SharedNotificationCenter = SharedNotificationCenter(),
-        role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil
+        role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil, activity: any ActivityAssertions = NoActivityAssertions()
     ) async throws -> PosterFixture {
         let root = try TestScratch.newFolder(named: "poster")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
         return try await open(
             store, center: center, build: build, list: list, role: role, health: health, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(),
-            time: TestTimeSource())
+            time: TestTimeSource(), activity: activity)
+    }
+
+    /// A fresh store under `root`, for a test that hands the store to a child process.
+    static func create(at root: URL, center: SharedNotificationCenter) async throws -> PosterFixture {
+        let store = StoreLocation(root: FabricPaths(root: root), account: account)
+        _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
+        return try await adopt(root, center: center)
+    }
+
+    /// A new owner of the existing store under `root` with fresh memory: a child process taking over the store its
+    /// parent created and released.
+    static func adopt(_ root: URL, center: SharedNotificationCenter) async throws -> PosterFixture {
+        try await open(
+            StoreLocation(root: FabricPaths(root: root), account: account), center: center, build: BuildStamp(bytes: [1]), list: .shared, role: .headless,
+            health: nil, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(), time: TestTimeSource())
     }
 
     /// A new owner of the same store and center after this one released it.
@@ -85,7 +100,8 @@ struct PosterFixture: Sendable {
     /// Acquires `store` and builds the owner and its poster.
     private static func open(
         _ store: StoreLocation, center: SharedNotificationCenter, build: BuildStamp, list: DeliveredListMode, role: AuthorizationRole,
-        health: (any PosterHealthSink)?, plaintext: PosterPlaintext, homeserver: PosterHomeserverClock, time: TestTimeSource
+        health: (any PosterHealthSink)?, plaintext: PosterPlaintext, homeserver: PosterHomeserverClock, time: TestTimeSource,
+        activity: any ActivityAssertions = NoActivityAssertions()
     ) async throws -> PosterFixture {
         let modules = try modules()
         let keys = PosterKeys()
@@ -106,7 +122,7 @@ struct PosterFixture: Sendable {
         let authorization = AuthorizationMonitor(presenter: presenter, role: role, presence: idle, time: time.timeSource, sink: nil)
         let parts = ReconcilerParts(
             account: account, presenter: presenter, authorization: authorization, ledger: ledger, writer: writer, readers: readers, feed: feed,
-            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: health)
+            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: health, activity: activity)
         return PosterFixture(
             store: store, writer: writer, readers: readers, readerKeys: readerKeys, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,
             presenter: presenter, time: time, idle: idle, authorization: authorization,

@@ -33,47 +33,52 @@ extension LedgerPass {
     /// The final segment (PN 1.7.5): every `pendingCatchUp` candidate of the response's episode, plus those of any
     /// other `applying` episode a continuity loss replaced, ranked at once; the stranded episodes are marked applied
     /// (and deleted once they have no gap work), so no pending candidate is stranded and no row leaks.
+    ///
+    /// A stranded episode's pending candidates move to the current episode in one statement, so the ranking reads
+    /// them with the current episode's own.
     private mutating func rankFinalSegment(in txn: inout WriteTransaction) throws(StoreFailure) {
         let stranded = try txn.query(EpisodeByIdQuery.applyingExcept, episode?.id ?? 0)
         guard var current = episode else {
             for row in stranded {
                 var strandedEpisode = EpisodeContext(row: row)
-                let pending = try txn.query(CandidateQuery.ofEpisodeInState, Parameters(row.id, CandidateState.pendingCatchUp.code))
-                try rank(pending, episode: &strandedEpisode, in: &txn)
+                try rankPending(of: row.id, into: &strandedEpisode, in: &txn)
                 strandedEpisode.applied()
                 try strandedEpisode.store(in: &txn)
             }
             return
         }
-        var pending = try txn.query(CandidateQuery.ofEpisodeInState, Parameters(current.id, CandidateState.pendingCatchUp.code))
         for row in stranded {
-            for moved in try txn.query(CandidateQuery.ofEpisodeInState, Parameters(row.id, CandidateState.pendingCatchUp.code)) {
-                try txn.execute(CandidateEpisodeWrite.update, Parameters(current.id, moved.room, moved.subject), effect: .changes([.notificationLedger: [.account]]))
-                pending.append(moved)
-            }
+            try txn.execute(PendingEpisodeWrite.adopt, Parameters(current.id, row.id), effect: .changes([.notificationLedger: [.account]]))
             var strandedEpisode = EpisodeContext(row: row)
             strandedEpisode.applied()
             try strandedEpisode.store(in: &txn)
         }
-        try rank(pending, episode: &current, in: &txn)
+        try rankPending(of: current.id, into: &current, in: &txn)
         current.applied()
         episode = current
     }
 
-    /// Ranks `rows` into `episode` with the final segment's rules.
-    private mutating func rank(_ rows: [CandidateRow], episode: inout EpisodeContext, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Ranks every pending candidate of episode `episodeId` into `episode` with the final segment's rules.
+    ///
+    /// The whole response is ranked at once, but only its ranking views are held: the candidates are read room by
+    /// room and each is evaluated, kept as its small view and dropped, so a catch-up of 30,000 candidates holds
+    /// 30,000 views rather than 30,000 evaluated events with their content (BB-A22's 40 MB agent footprint). The
+    /// few candidates granted an individual present are evaluated again when it is drafted (`apply`).
+    private mutating func rankPending(of episodeId: Int64, into episode: inout EpisodeContext, in txn: inout WriteTransaction) throws(StoreFailure) {
         var views: [CatchUpCandidate] = []
-        var byKey: [CandidateKey: RankedRow] = [:]
-        for row in rows {
-            guard let ranked = try rankable(row, in: &txn) else {
-                continue
+        var rooms: [RoomNid: RoomId] = [:]
+        for room in try txn.query(PendingRoomsQuery.ofEpisode, episodeId) {
+            for row in try txn.query(CandidateQuery.pendingOfEpisodeRoom, Parameters(episodeId, room.value)) {
+                guard let ranked = try rankable(row.key, in: &txn) else {
+                    continue
+                }
+                views.append(ranked.view)
+                rooms[row.room] = ranked.roomId
             }
-            views.append(ranked.view)
-            byKey[CandidateKey(room: row.room, subject: row.subject)] = ranked
         }
-        let budget = try budget(of: episode, rooms: Set(views.map(\.room)), in: txn)
+        let budget = try budget(of: episode, rooms: Set(rooms.keys), in: txn)
         let ranking = configuration.policy.rankFinalSegment(views, budget: budget)
-        try apply(ranking, rows: byKey, in: &txn)
+        try apply(ranking, rooms: rooms, in: &txn)
         episode.record(ranking.budget)
     }
 
@@ -85,31 +90,32 @@ extension LedgerPass {
         fetchedCatchUp = []
         let grouped = Dictionary(grouping: collected) { pageEpisodes[$0.row.room] }
         for (episodeId, members) in grouped.sorted(by: { ($0.key ?? 0) < ($1.key ?? 0) }) {
-            var byKey: [CandidateKey: RankedRow] = [:]
+            var views: [CatchUpCandidate] = []
+            var rooms: [RoomNid: RoomId] = [:]
             for member in members {
-                guard let ranked = try rankable(member.row, in: &txn) else {
+                guard let ranked = try rankable(member.row.key, in: &txn) else {
                     continue
                 }
-                byKey[CandidateKey(room: member.row.room, subject: member.row.subject)] = ranked
+                views.append(ranked.view)
+                rooms[member.row.room] = ranked.roomId
             }
-            let views = members.compactMap { byKey[CandidateKey(room: $0.row.room, subject: $0.row.subject)]?.view }
             if let episodeId, let stored = try txn.query(EpisodeByIdQuery.byId, episodeId).first {
                 var pageEpisode = EpisodeContext(row: stored)
-                let ranking = configuration.policy.rankGapPage(views, budget: try budget(of: pageEpisode, rooms: Set(views.map(\.room)), in: txn))
-                try apply(ranking, rows: byKey, in: &txn)
+                let ranking = configuration.policy.rankGapPage(views, budget: try budget(of: pageEpisode, rooms: Set(rooms.keys), in: txn))
+                try apply(ranking, rooms: rooms, in: &txn)
                 pageEpisode.record(ranking.budget)
                 try pageEpisode.store(in: &txn)
             } else {
-                try apply(configuration.policy.rankFetched(views), rows: byKey, in: &txn)
+                try apply(configuration.policy.rankFetched(views), rooms: rooms, in: &txn)
             }
         }
     }
 
-    /// The ranking view of a pending candidate, or `nil` after deciding it outside the ranking: too old, silent
-    /// (an undecryptable silent envelope waits for its key), or ended by a reduction meanwhile.
-    private mutating func rankable(_ row: CandidateRow, in txn: inout WriteTransaction) throws(StoreFailure) -> RankedRow? {
-        guard let current = try txn.query(CandidateQuery.bySubject, Parameters(row.room.value, row.subject)).first, current.state == .pendingCatchUp,
-            case .interned(let roomId) = try txn.identifier(of: row.room), let event = row.event, let stored = try EventReads.event(event, in: txn),
+    /// The pending candidate `key` evaluated for ranking, or `nil` after deciding it outside the ranking: too old,
+    /// silent (an undecryptable silent envelope waits for its key), or ended by a reduction meanwhile.
+    private mutating func rankable(_ key: CandidateKey, in txn: inout WriteTransaction) throws(StoreFailure) -> RankedRow? {
+        guard let current = try txn.query(CandidateQuery.bySubject, Parameters(key.room.value, key.subject)).first, current.state == .pendingCatchUp,
+            case .interned(let roomId) = try txn.identifier(of: current.room), let event = current.event, let stored = try EventReads.event(event, in: txn),
             case .interned(let sender) = try txn.identifier(of: stored.sender)
         else {
             return nil
@@ -118,7 +124,7 @@ extension LedgerPass {
             try settle(current.with(state: .suppressed(.tooOld)), roomId: roomId, in: &txn)
             return nil
         }
-        let facts = try facts(of: row.room, in: txn)
+        let facts = try facts(of: current.room, in: txn)
         guard
             let evaluation = try LedgerEvaluation.evaluate(
                 stored, roomId: roomId, sender: sender, account: account, roomFacts: facts, plaintext: configuration.plaintext,
@@ -139,7 +145,7 @@ extension LedgerPass {
             return nil
         }
         let view = CatchUpCandidate(
-            room: row.room, subject: row.subject, order: row.order, highlight: presentation.highlight, sound: presentation.sound,
+            room: current.room, subject: current.subject, order: current.order, highlight: presentation.highlight, sound: presentation.sound,
             roomSize: facts.roomSize, age: current.age)
         return RankedRow(row: current, roomId: roomId, event: stored, sender: sender, evaluation: evaluation, presentation: presentation, view: view, facts: facts)
     }
@@ -194,21 +200,28 @@ extension LedgerPass {
     }
 
     /// Writes a ranking's grants: individual grants are presented (a placeholder for an undecryptable event) with the
-    /// episode's sound when granted; the rest join their room's summary.
-    private mutating func apply(_ ranking: CatchUpRanking, rows: [CandidateKey: RankedRow], in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// episode's sound when granted; the rest join their room's summary with the highlight their view ranked by.
+    ///
+    /// An individual grant's candidate is evaluated again here, in the same transaction and so with the same result
+    /// as when it was ranked, because the ranking keeps only views (`rankPending`).
+    private mutating func apply(_ ranking: CatchUpRanking, rooms: [RoomNid: RoomId], in txn: inout WriteTransaction) throws(StoreFailure) {
         for grant in ranking.grants {
-            guard let ranked = rows[CandidateKey(room: grant.candidate.room, subject: grant.candidate.subject)] else {
-                continue
-            }
+            let key = CandidateKey(room: grant.candidate.room, subject: grant.candidate.subject)
             switch grant.presentation {
             case .individual, .placeholder, .ring:
+                guard let ranked = try rankable(key, in: &txn) else {
+                    continue
+                }
                 try draftPresent(
                     ranked.row, event: ranked.event, sender: ranked.sender, evaluation: ranked.evaluation, presentation: ranked.presentation,
                     facts: ranked.facts, claim: .catchUp(grant.sound, ranked.presentation.sound), in: &txn)
                 let state: CandidateState = ranked.evaluation.form == .undecryptable ? .placeholderShown : .shown(.individual)
                 try settle(ranked.row.with(state: state), roomId: ranked.roomId, in: &txn)
             case .summarised:
-                summaries.join(ranked.row, roomId: ranked.roomId, highlight: ranked.presentation.highlight)
+                guard let roomId = rooms[key.room] else {
+                    continue
+                }
+                summaries.join(key, roomId: roomId, highlight: grant.candidate.highlight)
             }
         }
     }
@@ -230,7 +243,8 @@ struct LateCatchUp {
     let facts: RoomPushFacts
 }
 
-/// A pending candidate ready to rank, with what its present needs.
+/// A pending candidate evaluated for ranking, with what its present needs; held only while one candidate is
+/// ranked or presented, never for a whole response.
 private struct RankedRow {
     /// The candidate.
     let row: CandidateRow

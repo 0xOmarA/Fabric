@@ -102,7 +102,7 @@ package struct BatchApplier: Sendable {
         switch room {
         case .malformed(let malformed):
             let failure = StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "malformed room section: \(malformed.error.failure)"))
-            return try isolate(failure, delta: malformed.emptyDelta, raw: malformed.raw.bytes, delivery: delivery, in: &txn)
+            return try isolate(failure, delta: malformed.quarantinedDelta, raw: malformed.raw.bytes, delivery: delivery, in: &txn)
         case .delta(let unit):
             if let failure = ledger.failedRooms[unit.delta.room] {
                 return try isolate(failure, delta: unit.delta, raw: unit.raw.bytes, delivery: delivery, in: &txn)
@@ -200,23 +200,5 @@ enum QuarantineSealing {
             return .plain(raw)
         }
         return .sealed(raw)
-    }
-}
-
-/// An empty delta of a malformed room, for the quarantine's residue (nothing to apply but the seal and gap).
-extension MalformedRoom {
-    /// The delta.
-    var emptyDelta: RoomDelta {
-        let section: MembershipSection =
-            switch group {
-            case .join: .join
-            case .leave: .leave
-            case .invite: .invite(StrippedRoomState(events: []))
-            case .knock: .knock(StrippedRoomState(events: []))
-            }
-        return RoomDelta(
-            room: room, section: section, state: .after(StateBlock(events: []), scope: .delta),
-            timeline: TimelineBatch(events: [], limited: .limited, prevBatch: nil, requestedLimit: limit), receipts: [], accountData: [],
-            hints: .none)
     }
 }

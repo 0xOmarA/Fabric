@@ -1,0 +1,86 @@
+import FabricCore
+import FabricNotify
+import FabricStore
+import FabricSync
+import Foundation
+
+/// 1,500 rooms of 20 live, individually shown candidates, and a segment that marks every room at once, as a response
+/// whose device-list or receipt changes touch every room does (PN 1.7.4 step 5; backbone 9.1; BB-A22): each marked
+/// room's open candidates are reduced in that one transaction.
+enum ReductionWorkload {
+    /// Rooms in the account.
+    static let rooms = 1_500
+    /// Live messages per room, each shown individually.
+    static let eventsPerRoom = 20
+    /// Rooms placed per segment while preparing.
+    static let roomsPerSegment = 50
+    /// The sender of every message.
+    static let alice = try! UserId("@alice:example.org")
+    /// The third member of every room.
+    static let bob = try! UserId("@bob:example.org")
+
+    /// Creates the rooms and places their live messages; returns the rooms.
+    static func prepare(_ fixture: LedgerFixture) async throws -> [RoomId] {
+        let roomIds = try (0..<rooms).map { index in try RoomId("!reduced\(index):example.org") }
+        for room in roomIds {
+            try await fixture.createRoom(room, members: [alice, bob])
+        }
+        for start in stride(from: 0, to: rooms, by: roomsPerSegment) {
+            let timelines = roomIds[start..<min(start + roomsPerSegment, rooms)].map { room in
+                RoomTimeline(room: room, events: (0..<eventsPerRoom).map { TestEvent.text(eventId(room, $0), from: alice, "message \($0)") }, limited: false)
+            }
+            try await fixture.syncMany(timelines, origin: LedgerOrigins.live())
+        }
+        return roomIds
+    }
+
+    /// One segment that marks every room's trust (a device-list change of a member every room shares) and moves the
+    /// user's read receipt in the first room to its `covered`-th message; returns how long its projections took.
+    static func markEveryRoom(_ roomIds: [RoomId], coveringInFirstRoom covered: Int, in fixture: LedgerFixture) async throws -> Duration {
+        let receiptAt = try EventId(eventId(roomIds[0], covered - 1))
+        return try await fixture.write(LedgerOrigins.live(since: "s2")) { txn throws(StoreFailure) in
+            for room in roomIds {
+                let nid = try txn.intern(room)
+                try txn.execute(TestMemberCountWrite.present, Parameters(nid, Int64(3)), effect: .changes([.trust: [.room(room)]]))
+            }
+            let first = try txn.intern(roomIds[0])
+            let user = try txn.intern(LedgerFixture.me)
+            guard case .interned(let reference) = try txn.lookup(receiptAt), let key = try txn.query(TestItemKeyQuery.ofEvent, reference.nid).first else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "receipt at an unplaced event"))
+            }
+            try txn.execute(TestReceiptWrite.unthreaded, Parameters(first, user, reference.nid, key), effect: .changes([.receipts: [.room(roomIds[0])]]))
+            let start = ContinuousClock.now
+            try txn.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
+            return ContinuousClock.now - start
+        }
+    }
+
+    /// How the candidates of every room stand.
+    static func outcome(_ roomIds: [RoomId], in fixture: LedgerFixture) async throws -> ReductionOutcome {
+        var shown = 0
+        var withdrawnByReceipt = 0
+        for room in roomIds {
+            for candidate in try await fixture.candidates(room) {
+                switch candidate.state {
+                case .shown(.individual): shown += 1
+                case .withdrawn(.receipt): withdrawnByReceipt += 1
+                default: break
+                }
+            }
+        }
+        return ReductionOutcome(shown: shown, withdrawnByReceipt: withdrawnByReceipt)
+    }
+
+    /// The ID of message `index` of `room`.
+    private static func eventId(_ room: RoomId, _ index: Int) -> String {
+        "$\(room.rawValue.dropFirst())_\(index)"
+    }
+}
+
+/// How the workload's candidates stand after the marking segment.
+struct ReductionOutcome: Sendable, Equatable {
+    /// Candidates still shown individually.
+    let shown: Int
+    /// Candidates withdrawn because the user's receipt covers them.
+    let withdrawnByReceipt: Int
+}
