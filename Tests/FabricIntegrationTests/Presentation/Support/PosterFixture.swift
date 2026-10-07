@@ -69,6 +69,21 @@ struct PosterFixture: Sendable {
             time: TestTimeSource())
     }
 
+    /// A fresh store under `root`, for a test that hands the store to a child process.
+    static func create(at root: URL, center: SharedNotificationCenter) async throws -> PosterFixture {
+        let store = StoreLocation(root: FabricPaths(root: root), account: account)
+        _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
+        return try await adopt(root, center: center)
+    }
+
+    /// A new owner of the existing store under `root` with fresh memory: a child process taking over the store its
+    /// parent created and released.
+    static func adopt(_ root: URL, center: SharedNotificationCenter) async throws -> PosterFixture {
+        try await open(
+            StoreLocation(root: FabricPaths(root: root), account: account), center: center, build: BuildStamp(bytes: [1]), list: .shared, role: .headless,
+            health: nil, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(), time: TestTimeSource())
+    }
+
     /// A new owner of the same store and center after this one released it.
     func reopened(build: BuildStamp? = nil, list: DeliveredListMode = .shared, role: AuthorizationRole = .headless) async throws -> PosterFixture {
         await writer.release()

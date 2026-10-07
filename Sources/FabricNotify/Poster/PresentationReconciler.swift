@@ -168,7 +168,7 @@ package actor PresentationReconciler {
         if !plan.removals.isEmpty {
             await parts.presenter.remove(plan.removals)
         }
-        if CrashPoint("notify.afterRemoveBeforePassEnd").reach() == .fail {
+        if NotifyCrashPoints.afterRemoveBeforePassEnd.reach() == .fail {
             return PassOutcome(plan: plan, added: [], recorded: 0, next: .onSignal)
         }
         let adds = await perform(opened.ready, kind: kind)
@@ -212,9 +212,15 @@ package actor PresentationReconciler {
     }
 
     /// Gives the presenter the planned adds in order; a refused request is rejected and the lane continues, an
-    /// unavailable presenter stops the adds for a retry.
+    /// unavailable presenter stops the adds for a retry. A pass with adds reaches `notify.afterDecisionBeforeAdd`
+    /// first: its rows are committed decisions no add has shown yet, and an armed `fail` rule abandons the pass
+    /// unrecorded, as a kill there would.
     private func perform(_ planned: [OpenedAdd], kind: PassKind) async -> AddResults {
         var results = AddResults()
+        if !planned.isEmpty, NotifyCrashPoints.afterDecisionBeforeAdd.reach() == .fail {
+            results.stop = .abandoned
+            return results
+        }
         for (index, add) in planned.enumerated() {
             guard !Task.isCancelled else {
                 results.stop = .cancelled
@@ -236,11 +242,11 @@ package actor PresentationReconciler {
                     return results
                 }
             }
-            if CrashPoint("notify.afterAddBeforeRecord", index: index).reach() == .fail {
+            if NotifyCrashPoints.afterAddBeforeRecord(index).reach() == .fail {
                 results.stop = .abandoned
                 return results
             }
-            if case .last = kind, index == 0, CrashPoint("notify.midLastPass").reach() == .fail {
+            if case .last = kind, index == 0, NotifyCrashPoints.midLastPass.reach() == .fail {
                 results.stop = .abandoned
                 return results
             }
