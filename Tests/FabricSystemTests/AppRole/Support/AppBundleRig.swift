@@ -1,0 +1,237 @@
+import AppKit
+import CryptoKit
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricE2EE
+import FabricJSON
+import FabricProtocol
+import FabricRichText
+import FabricRuntime
+import FabricStore
+import FabricSync
+import FabricTestHarness
+import FabricTestScratch
+import FabricWork
+import Foundation
+
+/// The app role of the real bundle in the `gui` suite (ES 4.3; PN-S40, C100): `Fabric.app` assembled by `scripts/bundle.sh
+/// --suite gui` (or `--suite bench` for the `app.*` scenarios) and launched through LaunchServices on a scratch data
+/// root and a test-run Keychain namespace, with the registrar off (`--no-agent-registration`) and its launch milestones
+/// in a suite report (`FABRIC_APP_REPORT`), all honoured only by suite bundles (backbone 1.4.1).
+///
+/// The suite needs the owner at the Mac (`scripts/test.sh gui --opt-in`): the app's windows come on screen, the bundle is
+/// signed with the owner's identity and sealing items are placed in the login keychain (deleted at teardown).
+enum AppBundleRig {
+    /// Assembles the suite bundle `suite` into a folder of the running test's scratch scope.
+    static func assemble(suite: String) throws -> GuiAgentBundle {
+        guard suite != "gui" else {
+            return try GuiAgentBundle.assemble()
+        }
+        let output = try TestScratch.newFolder(named: "\(suite)-bundle")
+        let script = HarnessEnvironment.current.repositoryRoot.appending(path: "scripts/bundle.sh")
+        let outcome = try ToolRun.run(
+            script.path(percentEncoded: false),
+            ["--suite", suite, "--output", output.path(percentEncoded: false), "--scratch-path", GuiSuite.buildFolder.path(percentEncoded: false)])
+        guard outcome.status == 0 else {
+            throw AgentRigError.tool("bundle.sh --suite \(suite) exited \(outcome.status): \(outcome.standardError)")
+        }
+        let app = output.appending(path: "Fabric.app", directoryHint: .isDirectory)
+        return GuiAgentBundle(app: app, build: try GuiAgentBundle.build(of: app))
+    }
+
+    /// Launches a new instance of `bundle` through LaunchServices on `root`, opening `urls`, reporting to `report`.
+    @MainActor
+    static func open(
+        _ bundle: GuiAgentBundle, root: URL, keychainRun: String, report: URL, urls: [URL] = [], arguments: [String] = []
+    ) async throws -> NSRunningApplication {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.activates = true
+        configuration.arguments = ["--no-agent-registration"] + arguments
+        configuration.environment = [
+            "FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": keychainRun, "FABRIC_APP_REPORT": report.path(percentEncoded: false),
+        ]
+        if urls.isEmpty {
+            return try await NSWorkspace.shared.openApplication(at: bundle.app, configuration: configuration)
+        }
+        return try await NSWorkspace.shared.open(urls, withApplicationAt: bundle.app, configuration: configuration)
+    }
+
+    /// Asks `application` to quit and waits until it has, then forces it.
+    @MainActor
+    static func quit(_ application: NSRunningApplication) async {
+        application.terminate()
+        do {
+            try await eventually("the app quits", timeout: .seconds(30), interval: .milliseconds(100)) { application.isTerminated }
+        } catch {
+            application.forceTerminate()
+        }
+    }
+
+    /// Removes the scratch bundle from the LaunchServices database, so LaunchServices never launches a stale copy.
+    static func unregister(_ bundle: GuiAgentBundle) {
+        let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+        _ = try? ToolRun.run(lsregister, ["-u", bundle.app.path(percentEncoded: false)])
+    }
+}
+
+/// The suite report of one launch (`FABRIC_APP_REPORT`): one JSON object per line, as `SuiteReportFile` writes it.
+struct AppReport: Sendable {
+    /// The file.
+    let file: URL
+
+    /// A report file of the running test's scratch scope.
+    static func make(named name: String) throws -> AppReport {
+        AppReport(file: try TestScratch.newFolder(named: "app-report").appending(path: "\(name).jsonl"))
+    }
+
+    /// The report's lines so far.
+    func lines() -> [JSONView] {
+        guard let data = try? Data(contentsOf: file) else {
+            return []
+        }
+        return data.split(separator: UInt8(ascii: "\n")).compactMap { try? JSONDocument.parse(Array($0)).root }
+    }
+
+    /// The first line whose `event` is `event` and that `matches`, waiting up to `timeout`.
+    func waitFor(_ event: String, timeout: Duration = .seconds(60), matching matches: @escaping (JSONView) -> Bool = { _ in true }) async throws -> JSONView {
+        try await eventuallyFinds("the app reports \(event)", timeout: timeout, interval: .milliseconds(100)) {
+            lines().first { (try? $0.decode(String.self, at: "event")) == event && matches($0) }
+        }
+    }
+
+    /// The `event` members of every line, in order.
+    var events: [String] {
+        lines().compactMap { try? $0.decode(String.self, at: "event") }
+    }
+}
+
+/// A data root seeded directly through DC's production writers for the `app.*` scenarios: one account whose store is
+/// bound to this Mac and to a sealing item placed in the login keychain under a test-run namespace, with `rooms` rooms
+/// each holding one message.
+struct SeededAppRoot: Sendable {
+    /// The data root.
+    let root: URL
+    /// The Keychain run of the root's sealing item.
+    let keychainRun: String
+    /// The placed login-keychain item, deleted by `cleanUp()`.
+    let item: KeychainCopy
+
+    /// Seeds a root with one account of `rooms` rooms.
+    static func make(rooms count: Int) async throws -> SeededAppRoot {
+        let root = try TestScratch.newFolder(named: "seeded-root")
+        let paths = FabricPaths(root: root)
+        let run = "w121-\(UUID().uuidString.prefix(8).lowercased())"
+        let namespace = KeychainNamespace.testRun(run)
+        let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+        let user = try UserId("@seeded:fabric.test")
+        let device = try DeviceId("SEEDEDDEV")
+        let store = StoreLocation(root: paths, account: account)
+        let modules = try AccountComposition.accountModules()
+        let storeID = try AccountStoreFile.create(store, modules: modules, creator: .host)
+        let key = (0..<32).map { _ in UInt8.random(in: .min ... .max) }
+        let itemBytes = [1] + storeID.bytes + key + Array(repeating: 0, count: 8)
+        let item = KeychainCopy(
+            service: namespace.sealingKeyItem(account).service, account: account.rawValue, hex: itemBytes.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined())
+        try item.place()
+        let custodian = KeyCustodian(backend: SystemKeychain(), namespace: namespace, time: .system)
+        let host = HostIdentity()
+        let check = Array(HMAC<SHA256>.authenticationCode(for: Array("fabric.sealing.check".utf8) + storeID.bytes, using: SymmetricKey(data: key)))
+        let binding = NewIdentityBinding(
+            storeID: storeID, userId: user, deviceId: device, hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: check),
+            bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
+        try await write(store, custodian: custodian, account: account, projections: false) { txn throws(StoreFailure) in
+            try IdentityBindingRecord.create(binding, in: &txn)
+        }
+        guard case .usable = await StoreCustody(custodian: custodian, host: host, bindings: StoreBindingReader(profile: .host), root: paths).check(account, deadline: .background)
+        else {
+            item.remove()
+            throw AgentRigError.tool("the seeded store's custody check failed")
+        }
+        let tokens = IssuedTokens(access: AccessToken("seeded-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        try await write(store, custodian: custodian, account: account, projections: false) { txn throws(StoreFailure) in
+            try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
+            try txn.setLifecycle(.initialized)
+        }
+        for start in stride(from: 0, to: count, by: 500) {
+            let rooms = try (start..<min(start + 500, count)).map { try RoomId("!seeded\($0):fabric.test") }
+            let deltas = try rooms.map { try delta(for: $0, user: user) }
+            let ingest = RoomStateIngest(account: user)
+            try await write(store, custodian: custodian, account: account, projections: true, user: user) { txn throws(StoreFailure) in
+                for delta in deltas {
+                    _ = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
+                        try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                    }
+                }
+            }
+        }
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
+        let row = try await registry.create(
+            NewRegistration(key: account, userId: user, deviceId: device, homeserver: try HomeserverURL(validating: "https://offline.invalid")))
+        guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
+            case .applied = try await registry.transition(account, from: creating.sequence, to: .active)
+        else {
+            item.remove()
+            throw AgentRigError.tool("the seeded account's registry row was refused")
+        }
+        return SeededAppRoot(root: root, keychainRun: run, item: item)
+    }
+
+    /// Deletes the login-keychain item.
+    func cleanUp() {
+        item.remove()
+    }
+
+    /// One fenced write of the store with the room-list projections when `projections` says so.
+    private static func write(
+        _ store: StoreLocation, custodian: KeyCustodian, account: AccountKey, projections: Bool, user: UserId? = nil,
+        _ body: @escaping @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void
+    ) async throws {
+        let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .host, wait: .immediate)
+        let registry: ProjectionRegistry =
+            if projections, let user {
+                try ProjectionRegistry([RoomSummary(ownUser: user, plaintext: SeededNoPlaintext(), previewWords: words), RoomListOrder(), UnreadCounts(account: user, plaintext: SeededNoPlaintext())])
+            } else {
+                .empty
+            }
+        let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: custodian.sealingKey(for: account), feed: ChangeFeed())
+        let now = ContinuousClock.now
+        _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body)
+        await writer.release()
+    }
+
+    /// Preview words.
+    private static let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
+
+    /// The state delta that joins `room` with `user`.
+    private static func delta(for room: RoomId, user: UserId) throws -> RoomDelta {
+        let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
+        let events = [
+            #"{"event_id":"$\#(local)-create","type":"m.room.create","state_key":"","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"room_version":"11"}}"#,
+            #"{"event_id":"$\#(local)-name","type":"m.room.name","state_key":"","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"name":"Room \#(local)"}}"#,
+            #"{"event_id":"$\#(local)-member","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"membership":"join"}}"#,
+        ]
+        let state = try events.map { TimelineEvent.decode(try JSONDocument.parse(Array($0.utf8)).root, room: .container(room)) }
+        return RoomDelta(
+            room: room, section: .join, state: .after(StateBlock(events: state), scope: .complete(types: StateTypeSelection(types: .all, members: .complete))),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [], accountData: [],
+            hints: .none)
+    }
+}
+
+/// No decrypted payloads: the seeded rooms hold only state.
+final class SeededNoPlaintext: RelationPlaintextSource {
+    /// None.
+    init() {}
+
+    /// Not decrypted.
+    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
+        .notDecrypted
+    }
+
+    /// Not decrypted.
+    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
+        .notDecrypted
+    }
+}
