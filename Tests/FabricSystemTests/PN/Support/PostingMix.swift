@@ -80,9 +80,10 @@ struct MixTexts: Sendable {
 }
 
 /// One posted notification reduced to what both roles must agree on whatever the batching: which message, its
-/// category and relevance, and how often it was added. Sounds and interruption levels are left out: one sound per
-/// transaction (PN 1.7.4 step 9) and a silent sender-name update committed before the first add (PN 1.7.10) depend on
-/// how the server batched the messages, which differs between two runs.
+/// category and relevance, and how many identifiers it has. Sounds, interruption levels and add counts are left out:
+/// one sound per transaction (PN 1.7.4 step 9) and the silent sender-name update of a group-room message whose sender
+/// was not known yet (PN 1.7.10, before or after the first add) depend on how the server batched the messages and when
+/// the name lookup committed, which differ between two runs.
 struct PostedShape: Sendable, Hashable {
     /// The message's role in the mix (`plain`, `encrypted`, ...).
     let message: String
@@ -90,19 +91,17 @@ struct PostedShape: Sendable, Hashable {
     let category: NotificationCategory
     /// The relevance hint.
     let relevance: NotificationRelevanceScore
-    /// How many adds the notification had.
-    let adds: Int
+    /// How many notification identifiers the message has.
+    let identifiers: Int
 
     /// The shapes of the mix's notifications in `center`, one per notifying text.
     static func of(_ texts: MixTexts, in center: CenterRecords) throws -> Set<PostedShape> {
         let names = [texts.plain: "plain", texts.encrypted: "encrypted", texts.mention: "mention", texts.keyword: "keyword"]
         var shapes: Set<PostedShape> = []
         for (text, name) in names {
-            for add in try center.eventAdds(containing: text) {
-                let count = try center.eventAdds(containing: text).filter { $0.request.identifier == add.request.identifier }.count
-                shapes.insert(
-                    PostedShape(
-                        message: name, category: add.request.category, relevance: add.request.relevance, adds: count))
+            let adds = try center.eventAdds(containing: text)
+            for add in adds {
+                shapes.insert(PostedShape(message: name, category: add.request.category, relevance: add.request.relevance, identifiers: adds.identifiers.count))
             }
         }
         return shapes

@@ -85,6 +85,7 @@ struct ReadElsewhereSystemTests {
             try center.dismiss(dismissed)
             try await app.quit()
             try await agent.command("keychain", ["state": "unlocked"])
+            try await agent.command("unlock")
             try await agent.waitForOwning(account.key)
 
             // Act
@@ -171,18 +172,22 @@ struct ReadElsewhereSystemTests {
 
             // Act
             try await app.respond(to: reply, action: "reply", text: "answer-s23")
-            try await center.waitUntilGone(containing: "reply-s23")
-            let sent = try await scenario.serverMessages(in: room, as: bob.account).first { event in
-                (try? event.member("content").decode(String.self, at: "body")) == "answer-s23"
+            let sent = try await eventuallyFinds("the reply reaches the server", timeout: .seconds(60), interval: .milliseconds(300)) {
+                try await scenario.serverMessages(in: room, as: bob.account).first { event in
+                    (try? event.member("content").decode(String.self, at: "body")) == "answer-s23"
+                }
             }
-            let relation = try #require(sent).member("content").member("m.relates_to")
+            let relation = sent[JSONKey("content")]?[JSONKey("m.relates_to")]
+            try? await center.waitUntilGone(containing: "reply-s23", timeout: .seconds(30))
+            let stillDelivered = try center.isDelivered(containing: "reply-s23")
 
             // Assert
             #expect(replyPost["reply-s23"]?.count == 1)
             #expect(reply.request.threadIdentifier != rootPost["root-s23"]?.first?.request.threadIdentifier)
             #expect(reply.request.threadIdentifier.hasPrefix(rootPost["root-s23"]?.first?.request.threadIdentifier ?? "-"))
-            #expect(try relation.decode(String.self, at: "rel_type") == "m.thread")
-            #expect(try relation.decode(EventId.self, at: "event_id") == root)
+            #expect(relation.flatMap { try? $0.decode(String.self, at: "rel_type") } == "m.thread")
+            #expect(relation.flatMap { try? $0.decode(EventId.self, at: "event_id") } == root)
+            #expect(!stillDelivered)
         }
     }
 

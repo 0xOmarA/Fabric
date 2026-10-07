@@ -50,6 +50,7 @@ struct AlertSystemTests {
             let bob = try await scenario.peer("bob")
             _ = try await bob.peer.send("ext_ei_xsign_bootstrap", ["password": .string(bob.account.password)])
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
+            _ = try await bob.peer.send("start_sync", ["timeout_ms": 1_000])
             let center = CenterRecords(file: scenario.center)
             try await bob.sendText("before-change-s50", to: room)
             try await center.waitForEvents(["before-change-s50"])
@@ -90,6 +91,7 @@ struct AlertSystemTests {
             let account = try await scenario.signedIn("visible", through: agent)
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
+            _ = try await bob.peer.send("start_sync", ["timeout_ms": 1_000])
             let center = CenterRecords(file: scenario.center)
             let secret = try await bob.sendText("secret-ei13", to: room)
             let posted = try await center.waitForEvents(["secret-ei13"])
@@ -160,6 +162,7 @@ enum VerificationCase: String, Sendable, CaseIterable, CustomTestStringConvertib
                     alerts: try center.adds(of: .verificationAlert).identifiers.count, withdrawn: true, eventNotifications: 0, activated: activated)
             }
         case .inRoom:
+            _ = try await bob.peer.send("ext_ei_verify_identity", ["password": .string(bob.account.password)])
             let request = try await bob.send(
                 "m.room.message",
                 [
@@ -194,18 +197,23 @@ struct VerificationOutcome: Sendable {
 }
 
 /// A nio peer logged in as Fabric's user on a second device (another Fabric device's stand-in), with EI's verification
-/// driver, started and stopped around a body so it never outlives it.
+/// driver: it publishes the user's cross-signing identity and signs itself with it (as the W8.5 integration variant's
+/// driver does), and the body runs once Fabric has queried the user's keys again (or after 20 s); started and stopped
+/// around the body so it never outlives it.
 struct SecondDevicePeer: Sendable {
     /// The peer.
     let peer: NioPeer
 
     /// Runs `body` with a second device of `account`'s user.
     static func with<Result: Sendable>(_ account: SystemAccount, in scenario: SystemScenario, _ body: (SecondDevicePeer) async throws -> Result) async throws -> Result {
+        let mark = try await scenario.logMark()
         let session = try await SecondSession.login(account.user, in: scenario)
         let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
         let peer = try await NioPeer.start(account: session.account, homeserver: scenario.instance.baseURL, extensions: [extensions])
         do {
             try await peer.syncOnce()
+            _ = try await peer.peer.send("ext_ei_verify_identity", ["password": .string(account.user.password)])
+            try? await scenario.waitForKeyQuery(since: mark, timeout: .seconds(20))
             let result = try await body(SecondDevicePeer(peer: peer))
             await peer.stop()
             return result
@@ -241,6 +249,13 @@ struct SecondDevicePeer: Sendable {
 }
 
 extension SystemScenario {
+    /// Waits until a host queried device keys (`/keys/query`) after log position `mark`: it learned of a key change.
+    func waitForKeyQuery(since mark: Int, timeout: Duration = .seconds(60)) async throws {
+        try await eventually("a host queries the changed keys", timeout: timeout, interval: .milliseconds(200)) {
+            try await proxy.log(since: mark).contains { $0.path == "/_matrix/client/v3/keys/query" && $0.progress == .finished }
+        }
+    }
+
     /// Waits until `account`'s timeline of `room`, read through `host`, holds an event whose body is `body`.
     func waitForOwnEvent(_ body: String, in room: RoomId, account: SystemAccount, through host: SystemHost) async throws {
         try await eventually("\(body) is in the timeline", timeout: .seconds(90), interval: .milliseconds(200)) {

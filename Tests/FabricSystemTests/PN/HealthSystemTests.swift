@@ -56,6 +56,7 @@ struct HealthSystemTests {
                 try await scenario.proxy.addRule(SystemSync.continuation, .dropAfterForward, times: 3),
                 try await scenario.proxy.addRule(SystemSync.continuation, .blackHole),
             ]
+            try await agent.command("path", ["interface": "en0"])
             try await agent.command("wake")
 
             // Act
@@ -65,7 +66,8 @@ struct HealthSystemTests {
                 try await bob.sendText(text, to: room)
                 sent.append(text)
             }
-            try await agent.advanceAwake(by: .seconds(660))
+            try await agent.advanceAwake(by: .seconds(700))
+            try await agent.waitForHealth("syncStalled", of: account.key)
             let notice = try await center.waitForHealthNotice("syncStalled")
             for rule in faults {
                 try await scenario.proxy.removeRule(rule)
@@ -113,6 +115,7 @@ struct HealthSystemTests {
             let keychainAfter = try RootFiles.digests(of: ["host-keychain.json"], in: scenario.root)
             let ownedWhileLocked = agent.ownership(of: account.key).contains { $0.state == "owning" }
             try await agent.command("keychain", ["state": "unlocked"])
+            try await agent.command("unlock")
             try await agent.waitForOwning(account.key)
             try await scenario.waitForPlaced([unowned], account: account, through: agent)
             let resumed = try await center.waitForEvents(["unowned-s38"])
@@ -209,8 +212,9 @@ struct HealthSystemTests {
         }
     }
 
-    /// PN-S59: only the agent runs; a large catch-up waits for the account and a crash point in its apply fires in every
-    /// agent instance (each relaunched at once, as launchd would): after the third death at that position the next agent
+    /// PN-S59: only the agent runs; a large catch-up (360 messages in 12 rooms, more than one segment) waits for the
+    /// account and a crash point after its first room segment fires in every agent instance (each relaunched at once, as
+    /// launchd would): after the third death at that position the next agent
     /// stays observing, shows one `catchUpKeepsFailing` notice, and the proxy saw exactly three `/sync` requests from
     /// that position; an app (without the crash point) then syncs past it, and after it quits the agent owns again. Ten
     /// quick app launches and quits with no new events never block the agent.
@@ -219,14 +223,16 @@ struct HealthSystemTests {
         try await SystemScenario.with { scenario in
             // Arrange
             let first = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("dying", through: first)
+            let user = try await scenario.registerUser("dying")
             let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
+            let carol = try await scenario.registerUser("carol")
+            let rooms = try await scenario.groupRooms(12, named: "Dying", by: bob.account, members: [user, carol])
+            let account = try await scenario.provision(user, through: first)
             try await first.quit()
-            _ = try await bob.sendBurst(30, prefix: "dying-s59", to: room)
+            let night = try await NightSends.send(perRoom: 30, rooms: rooms, mentions: [:], prefix: "dying-s59", account: account, bob: bob, scenario: scenario)
             let center = CenterRecords(file: scenario.center)
             let mark = try await scenario.logMark()
-            let doomedRule = CrashPointRule(name: "sync.afterSegment", index: .any, action: .terminate)
+            let doomedRule = CrashPointRule(name: "sync.afterSegment", index: .exactly(0), action: .terminate)
 
             // Act
             var deaths = 0
@@ -239,7 +245,7 @@ struct HealthSystemTests {
             let attempts = try await scenario.syncLog(since: mark).count
             let app = try await scenario.launch(.app)
             try await app.waitForOwning(account.key)
-            try await center.waitForEvents((0..<30).map { BurstText.text("dying-s59", $0) })
+            try await scenario.waitForPlaced(night.events.flatMap { $0 }, account: account, through: app, timeout: .seconds(180))
             try await app.quit()
             try await blocked.command("disarm", ["name": "sync.afterSegment"])
             try await blocked.waitForOwning(account.key)
@@ -272,11 +278,12 @@ struct HealthSystemTests {
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
             let center = CenterRecords(file: scenario.center)
             let swallow = try await scenario.proxy.addRule(SystemSync.continuation, .blackHole)
+            try await agent.command("path", ["interface": "en0"])
             try await agent.command("wake")
             let mark = try await scenario.logMark()
 
             // Act
-            try await agent.advanceAwake(by: .seconds(600))
+            try await agent.advanceAwake(by: .seconds(700))
             try await agent.waitForHealth("syncStalled", of: account.key)
             let restartsDuringStall = try await scenario.syncLog(since: mark).count
             try await scenario.proxy.removeRule(swallow)

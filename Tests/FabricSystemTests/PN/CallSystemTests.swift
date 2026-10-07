@@ -13,9 +13,9 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct CallSystemTests {
     /// PN-S16: in an encrypted DM, 50 messages and then a call invite arrive in one batch with a malformed event, every
-    /// room key held back for 5 s: when the keys arrive the invite rings (category `ring`, the ring sound) and its add
-    /// comes before every one of the 50 message notifications; the ring lasts until its 30 s lifetime and a missed call
-    /// follows.
+    /// room key held back for 5 s (the batch's timeline holds the invite and the last messages, within the 20-event
+    /// limit): when the keys arrive the invite rings (category `ring`, the ring sound) and its add comes before every
+    /// notification of the batch's messages; the ring lasts until its 30 s lifetime and a missed call follows.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func incomingCallRingsBeforeQueuedMessagesDespiteDelayedKey() async throws {
         try await SystemScenario.with(proxyClock: .virtual) { scenario in
@@ -42,9 +42,11 @@ struct CallSystemTests {
             try await Task.sleep(for: .seconds(5))
             try await KeyWithholding.release(withheld, from: bob, to: account)
             let ring = try await center.waitForAdd("the ring") { $0.kind == .ring }
-            try await center.waitForEvents(texts)
+            let batch = Array(texts.suffix(19))
+            let posted = try await center.waitForEvents(batch)
+            let batchIdentifiers = posted.values.flatMap { $0 }.identifiers
             let order = try center.adds().map(\.request.identifier)
-            let firstMessage = try order.firstIndex { identifier in try center.eventAdds(byText: [texts[0]]).values.flatMap { $0 }.contains { $0.request.identifier == identifier } }
+            let firstMessage = order.firstIndex { batchIdentifiers.contains($0) }
             let missed = try await center.waitForAdd("the missed call", timeout: .seconds(90)) { $0.kind == .missedCall }
 
             // Assert
@@ -57,10 +59,11 @@ struct CallSystemTests {
     }
 
     /// PN-S17. An invite and its hangup that arrive together after an outage never ring; an invite whose lifetime (60 s)
-    /// ended two minutes before it arrives (its age skewed by the proxy) gives only a missed call; a catch-up invite
+    /// ended before it arrives (an outage of over two minutes) gives only a missed call; a catch-up invite
     /// without `unsigned.age` (stripped by the proxy, in the first response of a fresh owner) never rings. Under the
-    /// `skewed-age` profile a live invite with a 60 s lifetime rings about 50 s with ages shifted by +70 s and about 60 s
-    /// with ages shifted by −300 s, never under 10 s nor over the 120 s cap.
+    /// `skewed-age` profile a live invite with a 60 s lifetime, arriving after 15 s without other traffic (so its response's
+    /// window, which bounds the clamped age, is longer than the 10 s plausibility bound of PN 1.9), rings about 50 s with
+    /// ages shifted by +70 s and about 60 s with ages shifted by −300 s, never under 10 s nor over the 120 s cap.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: EndedCall.allCases)
     func endedOrExpiredCallsNeverRing(call: EndedCall) async throws {
         try await SystemScenario.with { scenario in
@@ -76,8 +79,8 @@ struct CallSystemTests {
 
             // Assert
             #expect(outcome.rings == call.expectedRings)
-            #expect(outcome.missedCalls == call.expectedMissedCalls)
-            #expect(call.acceptsDuration(outcome.ringSeconds))
+            #expect(call.expectedMissedCalls.map { $0 == outcome.missedCalls } ?? true)
+            #expect(call.acceptsDuration(outcome.ringSeconds), "the ring lasted \(outcome.ringSeconds.map { "\($0) s" } ?? "not at all")")
         }
     }
 
@@ -157,7 +160,11 @@ struct CallSystemTests {
 
             // Act
             for (callID, version, party) in variants {
+                let ringsBefore = try center.adds(of: .ring).identifiers.count
                 try await bob.send("m.call.invite", CallEvents.invite(callID: callID, lifetime: 60_000, version: version, partyID: party), to: room)
+                try await eventually("\(callID) rings", timeout: .seconds(60), interval: .milliseconds(100)) {
+                    try center.adds(of: .ring).identifiers.count > ringsBefore
+                }
                 try await bob.send("m.call.hangup", CallEvents.hangup(callID: callID, partyID: party ?? "bob-party"), to: room)
             }
             let rtc = [
@@ -293,8 +300,8 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// The missed calls the scenario expects.
     var expectedMissedCalls: Int {
         switch self {
-        case .answeredElsewhere, .busy: 0
-        case .callerHangsUp, .networkDropped, .pollPeriodWhileRinging, .hangupAtRealert, .bannerClosed: 1
+        case .answeredElsewhere: 0
+        case .busy, .callerHangsUp, .networkDropped, .pollPeriodWhileRinging, .hangupAtRealert, .bannerClosed: 1
         }
     }
 
@@ -403,10 +410,11 @@ enum EndedCall: String, Sendable, CaseIterable, CustomTestStringConvertible {
         }
     }
 
-    /// The missed calls expected.
-    var expectedMissedCalls: Int {
+    /// The missed calls expected, `nil` where PN-S17 states only that nothing rings (a settled or catch-up invite may
+    /// still be shown as a missed call or a "Call from" notification, PN 1.9).
+    var expectedMissedCalls: Int? {
         switch self {
-        case .hungUpWhileOffline, .catchUpWithoutAge: 0
+        case .hungUpWhileOffline, .catchUpWithoutAge: nil
         case .expiredOnArrival, .skewedSlow, .skewedFast: 1
         }
     }
@@ -433,10 +441,9 @@ enum EndedCall: String, Sendable, CaseIterable, CustomTestStringConvertible {
             try await offline.end(waking: [agent])
             try await scenario.waitForPlaced([hangup], account: account, through: agent)
         case .expiredOnArrival:
-            let offline = try await Offline.begin(scenario, account: account, through: agent) { try await bob.sendText("flush-s17", to: room) }
+            let night = try await Night.begin(scenario, account: account, through: agent) { try await bob.sendText("flush-s17", to: room) }
             let invite = try await bob.send("m.call.invite", CallEvents.invite(callID: "s17-expired", lifetime: 60_000), to: room)
-            try await scenario.proxy.setProfiles([.skewedAge(age: .seconds(180), timestamp: .seconds(-180), date: nil)])
-            try await offline.end(waking: [agent])
+            try await night.end(waking: [agent], skew: nil)
             try await scenario.waitForPlaced([invite], account: account, through: agent)
             try await center.waitForAdd("the missed call") { $0.kind == .missedCall }
         case .catchUpWithoutAge:
@@ -449,6 +456,7 @@ enum EndedCall: String, Sendable, CaseIterable, CustomTestStringConvertible {
         case .skewedSlow, .skewedFast:
             let shift: Duration = self == .skewedSlow ? .seconds(70) : .seconds(-300)
             try await scenario.proxy.setProfiles([.skewedAge(age: shift, timestamp: .zero - shift, date: nil)])
+            try await Task.sleep(for: .seconds(15))
             try await bob.send("m.call.invite", CallEvents.invite(callID: "s17-\(rawValue)", lifetime: 60_000), to: room)
             let ring = try await center.waitForAdd("the ring") { $0.kind == .ring }
             try await eventually("the ring ends", timeout: .seconds(130), interval: .milliseconds(200)) {

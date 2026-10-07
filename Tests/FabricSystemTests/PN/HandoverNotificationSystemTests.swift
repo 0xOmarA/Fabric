@@ -263,17 +263,16 @@ enum PipelineCrash: String, Sendable, CaseIterable, CustomTestStringConvertible 
         try await agent.command("crashAt", ["rule": .string(rule)])
     }
 
-    /// What makes the armed point reachable once the messages are sent: for the last pass, the permission comes back
-    /// and, once the authorization monitor's one-second reading interval has passed (PN 1.8.1, so the yield's last pass
-    /// reads the new value; nothing else triggers a pass meanwhile), an app launches, so the agent yields with its rows
-    /// pending.
+    /// What makes the armed point reachable once the messages are sent: for the last pass, the messages' rows wait
+    /// (more than the authorization monitor's one-second reading interval, PN 1.8.1, so the next read is fresh), then
+    /// the permission comes back and an app launches at once, so the agent yields with its rows pending and its last
+    /// pass reads the new permission.
     func trigger(scenario: SystemScenario, center: CenterRecords) async throws {
         guard case .midLastPass = self else {
             return
         }
         try await Task.sleep(for: .seconds(3))
         try center.setAuthorization(.authorized)
-        try await Task.sleep(for: .seconds(2))
         let app = try await scenario.launch(.app)
         try await app.quit()
     }
@@ -383,13 +382,14 @@ struct StormOutcome: Sendable {
     /// Adds for the muted room's messages.
     let mutedAdds: Int
 
-    /// Waits until every sent message is placed (and each encrypted one decrypted) and every notifying one has a
-    /// notification, then collects the outcome.
+    /// Waits until every sent message is placed, each encrypted one decrypted (up to two minutes: a key still missing
+    /// then is an undecryptable message) and every notifying one has a notification, then collects the outcome.
     static func collect(_ sent: [SentMessage], account: SystemAccount, through owner: SystemHost, scenario: SystemScenario) async throws -> StormOutcome {
         let center = CenterRecords(file: scenario.center)
         let notifying = sent.filter { $0.kind != .muted }
         try await scenario.waitForPlaced(sent.map(\.event), account: account, through: owner, timeout: .seconds(180))
         let encrypted = sent.filter { $0.kind == .encrypted }
+        try? await scenario.waitForDecrypted(encrypted.map(\.event), account: account, through: owner, timeout: .seconds(120))
         let states = try await owner.eventStates(encrypted.map(\.event), account: account.key)
         _ = try? await center.waitForEvents(notifying.map(\.text), timeout: .seconds(180))
         let byText = try center.eventAdds(byText: sent.map(\.text))

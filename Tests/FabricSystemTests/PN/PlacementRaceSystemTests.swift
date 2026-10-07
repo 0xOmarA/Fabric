@@ -27,9 +27,16 @@ struct PlacementRaceSystemTests {
             let rooms = try await scenario.groupRooms(60, named: "Chunk", by: bob.account, members: [user, carol])
             let chunks = try await scenario.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .delay(.seconds(3_600), at: .request))
             let account = try await app.provision(user, homeserver: scenario.homeserver)
-            try await scenario.proxy.advanceClock(by: .seconds(3_600))
             try await app.waitForOwning(account.key)
-            try await scenario.waitForFirstBatch(of: account, through: app)
+            try await eventually("the skeleton is committed", timeout: .seconds(90), interval: .milliseconds(50)) {
+                if (try? await app.syncToken(of: account.key)) != nil {
+                    return true
+                }
+                if !(try await scenario.proxy.pending().waitingMilliseconds.isEmpty) {
+                    try await scenario.proxy.advanceClock(by: .seconds(3_600))
+                }
+                return false
+            }
             try await eventually("a bootstrap chunk is held", timeout: .seconds(60), interval: .milliseconds(50)) {
                 !(try await scenario.proxy.pending().waitingMilliseconds.isEmpty)
             }
@@ -144,7 +151,8 @@ enum QuarantineRun: String, Sendable, CaseIterable, CustomTestStringConvertible 
         let store = StoreRows(account, in: scenario)
         switch self {
         case .quarantinedMention, .noFurtherBatch:
-            let fault = try await Quarantine.inject(into: room, in: scenario)
+            let flushRoom = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
+            let fault = try await Quarantine.inject(into: room, in: scenario) { try await bob.sendText("flush-s46", to: flushRoom) }
             let mention = try await bob.sendMention("quarantined-s46", of: account.user.userID, to: room)
             try await center.waitForAdd("the quarantine alert") { $0.kind == .quarantineAlert }
             try await fault.stop()

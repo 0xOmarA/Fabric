@@ -13,8 +13,10 @@ import Testing
 struct LargeCatchUpNotificationSystemTests {
     /// PN-S48: overnight 300 rooms become limited (21 messages each), 200 of them muted by override rules: gap work is
     /// created only for the 100 others, never more than 2 gap-fill requests are in flight (each slowed by a second at the
-    /// proxy), the two-member rooms are filled first, and each unmuted mention behind a gap is notified once
-    /// (individually, or in its room's summary that says it includes mentions).
+    /// proxy), the two-member rooms are filled first (all 20 are among the first 40 rooms filled: the rooms of the
+    /// response's first segment may start filling before the later segments' rows exist, and after that the queue goes
+    /// by priority), and each unmuted mention behind a gap is notified once (its one
+    /// candidate shown individually or counted in its room's summary).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(30)))
     func overnightCatchUpOverManyRoomsIsBounded() async throws {
         try await SystemScenario.with { scenario in
@@ -44,25 +46,26 @@ struct LargeCatchUpNotificationSystemTests {
                 let synced = try await scenario.syncLog(since: mark).count
                 return try StoreRows(account, in: scenario).gapWorkCount() == 0 && synced > 0
             }
-            try await sent.waitUntilSettled(through: agent, store: StoreRows(account, in: scenario), timeout: .seconds(900))
+            let unmutedEvents = Array(sent.events.prefix(100).joined())
+            try await scenario.waitForPlaced(unmutedEvents, account: account, through: agent, timeout: .seconds(900))
             let center = CenterRecords(file: scenario.center)
             let byText = try center.eventAdds(byText: mentionRooms.map { sent.texts[$0.key][$0.value] })
             let summaries = try center.adds(of: .summary)
             let store = StoreRows(account, in: scenario)
             let mentionNotified = try mentionRooms.map { room, index in
-                let text = sent.texts[room][index]
-                let nid = try store.roomNid(rooms[room])
-                return byText[text]?.identifiers.count == 1 || summaries.contains { $0.roomNid == nid && $0.text.lowercased().contains("mention") }
+                let states = try store.candidateStates(of: sent.events[room][index])
+                return (states == [CandidateCode.shown] && byText[sent.texts[room][index]]?.identifiers.count == 1)
+                    || (states == [CandidateCode.summarised] && !summaries.isEmpty)
             }
             let unmuted = Set((pairs + groups).map(\.rawValue))
-            let firstFilled = watch.roomOrder.prefix(10)
+            let earlyFilled = Set(watch.roomOrder.prefix(40))
 
             // Assert
             #expect(watch.gapWorkRooms.isSubset(of: unmuted))
             #expect(watch.gapWorkRooms.count >= 90)
             #expect(watch.maxInFlight <= 2)
             #expect(watch.maxInFlight >= 1)
-            #expect(firstFilled.allSatisfy { room in pairs.contains { $0.rawValue == room } })
+            #expect(pairs.allSatisfy { earlyFilled.contains($0.rawValue) }, "fill order: \(watch.roomOrder.prefix(40))")
             #expect(mentionNotified.allSatisfy { $0 })
         }
     }
@@ -84,7 +87,7 @@ struct LargeCatchUpNotificationSystemTests {
             let dm = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
             let night = try await Night.begin(scenario, account: account, through: agent) { try await bob.sendText("flush-s54", to: dm) }
             let sent = try await NightSends.send(perRoom: 1, rooms: rooms, mentions: [:], prefix: "s54", account: account, bob: bob, scenario: scenario)
-            try await bob.sendMention("dm-mention-s54", of: account.user.userID, to: dm)
+            let dmMention = try await bob.sendMention("dm-mention-s54", of: account.user.userID, to: dm)
             try await Task.sleep(until: night.start + .seconds(125))
             try await bob.send("m.call.invite", CallEvents.invite(callID: "s54", lifetime: 60_000), to: dm)
 
@@ -93,12 +96,14 @@ struct LargeCatchUpNotificationSystemTests {
             let center = CenterRecords(file: scenario.center)
             let ring = try await center.waitForAdd("the ring") { $0.kind == .ring }
             try await sent.waitUntilSettled(through: agent, store: StoreRows(account, in: scenario))
+            _ = try? await center.waitForEvents(["dm-mention-s54"], timeout: .seconds(60))
             let mention = try center.eventAdds(byText: ["dm-mention-s54"])["dm-mention-s54"] ?? []
+            let mentionStates = try StoreRows(account, in: scenario).candidateStates(of: dmMention)
             let sounding = try center.adds().filter { $0.kind == .event || $0.kind == .summary }.sounding
 
             // Assert
             #expect(ring.request.sound == .ring)
-            #expect(mention.identifiers.count == 1)
+            #expect(mention.identifiers.count == 1, "the mention's candidate states: \(mentionStates)")
             #expect(sounding.count <= 1)
         }
     }

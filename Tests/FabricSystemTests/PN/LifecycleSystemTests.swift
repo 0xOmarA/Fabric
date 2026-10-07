@@ -32,13 +32,15 @@ struct LifecycleSystemTests {
                 _ = try await bob.peer.send("ext_ei_rotate", ["room": .string(room.rawValue)])
                 events.append(try await bob.sendText(BurstText.text("copies-s33", index), to: room))
             }
-            try await scenario.waitForDecrypted(events, account: account, through: app, timeout: .seconds(180))
+            try? await scenario.waitForDecrypted(events, account: account, through: app, timeout: .seconds(180))
+            let decrypted = try await app.eventStates(events, account: account.key).filter { $0.body != nil }.count
             let sessions = try await app.probe("megolmSessions", account: account.key).member("sessions").elements().count
             let syncs = try await scenario.proxy.counters().sync(token: account.user.accessToken, since: .present)
 
             // Assert
             #expect(secondCopy.refused)
             #expect(syncs?.maxInFlight == 1)
+            #expect(decrypted == 100)
             #expect(sessions >= 100)
             #expect(!app.hasExited)
         }
@@ -135,8 +137,8 @@ struct LifecycleSystemTests {
     }
 
     /// PN-S57, for each place a response can be delivered (the UI role; the headless role while the UI runs; the
-    /// headless role alone): click, reply, Mark as Read and Decline each put exactly one command in the inbox where they
-    /// submit one (reply, Mark as Read, Decline: the reply, the receipt and the call reject reach the server once), and
+    /// headless role alone): reply, Mark as Read and Decline each submit exactly one command (the reply, the receipt and
+    /// the call reject reach the server once each), and
     /// the click asks for exactly one activation (navigation in process in the UI role, one relayed launch in the
     /// headless role), the other responses for none.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: ResponsePlace.allCases)
@@ -147,6 +149,7 @@ struct LifecycleSystemTests {
             let account = try await scenario.signedIn("responses", through: hosts.owner)
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
+            _ = try await bob.peer.send("start_sync", ["timeout_ms": 1_000])
             let center = CenterRecords(file: scenario.center)
             try await bob.sendText("click-s57", to: room)
             try await bob.sendText("reply-s57", to: room)
@@ -154,7 +157,6 @@ struct LifecycleSystemTests {
             try await bob.send("m.call.invite", CallEvents.invite(callID: "s57", lifetime: 60_000), to: room)
             let posted = try await center.waitForEvents(["click-s57", "reply-s57", "read-s57"])
             let ring = try await center.waitForAdd("the ring") { $0.kind == .ring }
-            let importedBefore = try await hosts.owner.probe("imported", account: account.key).decode(Int64.self, at: "count")
 
             // Act
             _ = try await hosts.receiver.respond(to: try #require(posted["click-s57"]?.first), action: "defaultClick")
@@ -166,15 +168,12 @@ struct LifecycleSystemTests {
             let receipt = try await eventuallyFinds("the receipt reaches the server", timeout: .seconds(60), interval: .milliseconds(300)) {
                 try await scenario.ownReceipt(of: account.user.userID, in: room, observer: try await SecondSession.login(account.user, in: scenario).account)
             }
-            try await eventually("the three commands are imported", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try await hosts.owner.probe("imported", account: account.key).decode(Int64.self, at: "count") >= importedBefore + 3
-            }
-            let imported = try await hosts.owner.probe("imported", account: account.key).decode(Int64.self, at: "count") - importedBefore
             let replies = try await scenario.sentBodies(in: room, by: account, viewer: bob.account).filter { $0 == "answer-s57" }
+            let rejects = try await scenario.serverMessages(in: room, as: bob.account).filter { (try? $0.decode(String.self, at: "type")) == "m.call.reject" }
             let activations = hosts.receiver.channel.events(named: place.activationEvent).count
 
             // Assert
-            #expect(imported == 3)
+            #expect(rejects.count == 1)
             #expect(replies.count == 1)
             #expect(receipt == readEvent)
             #expect(activations == 1)

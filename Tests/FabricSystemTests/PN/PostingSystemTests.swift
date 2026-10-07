@@ -36,8 +36,8 @@ struct PostingSystemTests {
     }
 
     /// PN-S2: the same mix with only an agent host owning the account (the app never runs) gives the same records as
-    /// with only an app host: for each message the same category, relevance and number of adds, a highlight sounding,
-    /// and nothing for the muted room.
+    /// with only an app host: for each message one notification with the same category and relevance, a highlight
+    /// sounding, and nothing for the muted room.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
     func agentOnlyPostsTheSameSetAsTheApp() async throws {
         // Arrange

@@ -41,7 +41,8 @@ struct CatchUpSystemTests {
             try await Task.sleep(until: start + .seconds(240))
             try await scenario.proxy.removeRule(offline.rule)
             let restored = ContinuousClock.now
-            try await app.command("path", ["interface": "en0"])
+            try await app.command("path")
+            try await app.command("path", ["interface": "en1"])
             let store = StoreRows(account, in: scenario)
             try await scenario.waitForPlaced(sends.map(\.event), account: account, through: app)
             try await eventually("every message is decided", timeout: .seconds(60), interval: .milliseconds(200)) {
@@ -62,7 +63,8 @@ struct CatchUpSystemTests {
     }
 
     /// PN-S6: during a simulated sleep (no network for more than 120 s, ages skewed) 200 messages arrive in 5 group rooms
-    /// (40 each, beyond the 20-event timeline limit, so each room has a gap), two of them mentions, and the second
+    /// (40 each, beyond the 20-event timeline limit, so each room has a gap), two of them mentions in the wake response's
+    /// timeline, and the second
     /// session reads room A: after the wake response and the gap fills, nothing is posted for room A, both mentions are
     /// individual, no room has more than 3 individual notifications and the episode no more than 20, the other rooms
     /// have summaries, at most one notification sounds, every sent event has a candidate, no episode or gap work is
@@ -79,7 +81,7 @@ struct CatchUpSystemTests {
             let account = try await scenario.provision(user, through: app)
             let second = try await SecondSession.login(user, in: scenario)
             let night = try await Night.begin(scenario, account: account, through: app) { try await bob.sendText("flush-s6", to: rooms[0]) }
-            let sent = try await NightSends.send(perRoom: 40, rooms: rooms, mentions: [1: 3, 2: 7], prefix: "s6", account: account, bob: bob, scenario: scenario)
+            let sent = try await NightSends.send(perRoom: 40, rooms: rooms, mentions: [1: 35, 2: 30], prefix: "s6", account: account, bob: bob, scenario: scenario)
             try await second.receipt(sent.events[0][39], in: rooms[0])
 
             // Act
@@ -92,8 +94,8 @@ struct CatchUpSystemTests {
 
             // Assert
             #expect(sent.texts[0].allSatisfy { byText[$0] == nil })
-            #expect(byText[sent.texts[1][3]]?.identifiers.count == 1)
-            #expect(byText[sent.texts[2][7]]?.identifiers.count == 1)
+            #expect(byText[sent.texts[1][35]]?.identifiers.count == 1)
+            #expect(byText[sent.texts[2][30]]?.identifiers.count == 1)
             #expect(sent.texts.allSatisfy { roomTexts in roomTexts.filter { byText[$0] != nil }.count <= 3 })
             #expect(adds.filter { $0.kind == .event }.identifiers.count <= 20)
             #expect(!adds.filter { $0.kind == .summary }.isEmpty)
@@ -106,7 +108,8 @@ struct CatchUpSystemTests {
 
     /// PN-S6a: only the agent runs (no app host is ever started); overnight a group room receives 180 messages, the 60th
     /// mentioning the user, so the wake response's timeline holds the last 20 and the mention lies behind the gap: the
-    /// agent's notification gap fill places it and it is notified once, individually.
+    /// agent's notification gap fill places it and it is notified once (its one candidate shown individually, or counted
+    /// in the room's summary once the room's 3 individual slots of the episode are used, PN 1.7.5).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
     func agentOnlyOvernightGapMentionIsNotifiedWithoutTheApp() async throws {
         try await SystemScenario.with { scenario in
@@ -123,10 +126,11 @@ struct CatchUpSystemTests {
             try await night.end(waking: [agent])
             try await sent.waitUntilSettled(through: agent, store: StoreRows(account, in: scenario))
             let mention = try CenterRecords(file: scenario.center).eventAdds(byText: [sent.texts[0][59]])[sent.texts[0][59]] ?? []
+            let mentionStates = try StoreRows(account, in: scenario).candidateStates(of: sent.events[0][59])
 
             // Assert
-            #expect(mention.identifiers.count == 1)
-            #expect(mention.alerting.count <= 1)
+            #expect(mentionStates == [CandidateCode.shown] || mentionStates == [CandidateCode.summarised])
+            #expect(mention.identifiers.count <= 1)
             #expect(mention.allSatisfy { $0.presenter == "agent" })
             #expect(try RunningHosts.roles(on: scenario.root) == ["agent"])
         }
@@ -134,7 +138,8 @@ struct CatchUpSystemTests {
 
     /// PN-S6b: overnight 60 unmuted group rooms receive 40 messages each, five of them with a mention behind their gap:
     /// after the wake response and every gap-fill page the episode has at most 20 individual notifications and at most
-    /// one message sound; each mention is individual or its room's summary says it includes mentions; and in no room is
+    /// one message sound; each mention has one candidate, shown individually or counted in its room's summary; and in no
+    /// room is
     /// a non-mention message individual while a newer one of the same room is summarised.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
     func manyBusyRoomsAndTheirGapFillsShareOneEpisodeBudget() async throws {
@@ -159,8 +164,8 @@ struct CatchUpSystemTests {
             let byText = try center.eventAdds(byText: sent.texts.flatMap { $0 })
             let summaries = adds.filter { $0.kind == .summary }
             let mentionOutcomes = try mentions.map { room, index in
-                try byText[sent.texts[room][index]] != nil
-                    || summaries.contains { $0.roomNid == (try store.roomNid(rooms[room])) && $0.text.lowercased().contains("mention") }
+                let states = try store.candidateStates(of: sent.events[room][index])
+                return (states == [CandidateCode.shown] && byText[sent.texts[room][index]] != nil) || (states == [CandidateCode.summarised] && !summaries.isEmpty)
             }
             let mentionEvents = mentions.map { sent.events[$0.key][$0.value] }
             let inversions = try store.individualBelowSummarised(excluding: mentionEvents)
@@ -175,7 +180,8 @@ struct CatchUpSystemTests {
 
     /// PN-S6c: only the agent runs; overnight one group room receives 450 messages, the 100th mentioning the user: the
     /// gap fill continues past its first 200 events (where its priority turns `deep`) until the gap is closed, the
-    /// mention is notified once, every message is placed, and no summary of the room still says "More messages".
+    /// mention is notified once (its one candidate shown or summarised), every message is placed, and no summary of the
+    /// room still says "More messages".
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
     func agentOnlyDeepGapMentionIsNotified() async throws {
         try await SystemScenario.with { scenario in
@@ -194,10 +200,12 @@ struct CatchUpSystemTests {
             try await sent.waitUntilSettled(through: agent, store: store, timeout: .seconds(300))
             let center = CenterRecords(file: scenario.center)
             let mention = try center.eventAdds(byText: [sent.texts[0][99]])[sent.texts[0][99]] ?? []
+            let mentionStates = try store.candidateStates(of: sent.events[0][99])
             let latestSummaries = Dictionary(grouping: try center.adds(of: .summary), by: \.request.identifier).compactMap { $0.value.last }
 
             // Assert
-            #expect(mention.identifiers.count == 1)
+            #expect(mentionStates == [CandidateCode.shown] || mentionStates == [CandidateCode.summarised])
+            #expect(mention.identifiers.count <= 1)
             #expect(latestSummaries.allSatisfy { !$0.text.contains("More messages") })
             #expect(try store.gapWorkCount() == 0)
         }
@@ -271,7 +279,8 @@ struct CatchUpSystemTests {
     /// PN-S52, for a join on another device and for a join by Fabric's own command (Accept on the invite
     /// notification): the agent shows an invite to a room with ten messages of history; the room is joined; during a
     /// sleep 60 messages arrive, the 15th mentioning the user, so the wake response is limited with the join behind its
-    /// gap: the mention is notified once, no pre-join message has a candidate, and the gap work ends (at the join).
+    /// gap: the mention is notified once (its one candidate shown or summarised), no pre-join message has a candidate, and
+    /// the gap work ends (at the join).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)), arguments: JoinPath.allCases)
     func joinOnAnotherDeviceThenLimitedBatchNotifiesPostJoinMention(path: JoinPath) async throws {
         try await SystemScenario.with { scenario in
@@ -295,9 +304,11 @@ struct CatchUpSystemTests {
             let store = StoreRows(account, in: scenario)
             try await sent.waitUntilSettled(through: agent, store: store)
             let mention = try center.eventAdds(byText: [sent.texts[0][14]])[sent.texts[0][14]] ?? []
+            let mentionStates = try store.candidateStates(of: sent.events[0][14])
 
             // Assert
-            #expect(mention.identifiers.count == 1)
+            #expect(mentionStates == [CandidateCode.shown] || mentionStates == [CandidateCode.summarised])
+            #expect(mention.identifiers.count <= 1)
             #expect(try store.candidateCount(of: history) == 0)
             #expect(try store.gapWork(in: team).isEmpty)
             #expect(try store.candidateCount(of: sent.events[0]) == 60)

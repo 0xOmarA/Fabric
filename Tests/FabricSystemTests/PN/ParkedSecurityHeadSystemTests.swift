@@ -10,9 +10,9 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct ParkedSecurityHeadSystemTests {
     /// BB-A26: the app submits `account.deleteDevices` for the user's other device, which parks on interactive
-    /// authentication; the app quits; the agent acquires after a reboot (another boot session): the identity gate
-    /// confirms, an encrypted reply the agent sends reaches nio decrypted, and a one-time-key upload completes, while
-    /// the deletion stays parked. (The registration check of a `.mayPark` kind on an automatic lane, L13, is a lint and
+    /// authentication; the app quits and bob claims the device's one-time keys; the agent acquires after a reboot
+    /// (another boot session): the identity gate confirms, an encrypted reply the agent sends reaches nio decrypted, and
+    /// a one-time-key upload completes, while the deletion stays parked. (The registration check of a `.mayPark` kind on an automatic lane, L13, is a lint and
     /// unit check of W0.4; a system test cannot register kinds.)
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
     func parkedAccountSecurityHeadNeverBlocksOutboundCrypto() async throws {
@@ -34,6 +34,7 @@ struct ParkedSecurityHeadSystemTests {
                 try await app.probe("intents", account: account.key).member("intents").elements().contains { (try? $0.decode(String.self, at: "kind")) == "account.deleteDevices" }
             }
             try await app.quit()
+            try await scenario.claimOneTimeKeys(of: account, as: bob.account, count: 60)
             let mark = try await scenario.logMark()
 
             // Act
@@ -54,6 +55,16 @@ struct ParkedSecurityHeadSystemTests {
 }
 
 extension SystemScenario {
+    /// Claims `count` one-time keys of `account`'s device as `claimer`, emptying the server's supply so the owner must
+    /// upload more.
+    func claimOneTimeKeys(of account: SystemAccount, as claimer: TestAccount, count: Int) async throws {
+        let request: JSONValue = ["one_time_keys": [JSONKey(account.user.userID.rawValue): [JSONKey(account.user.deviceID.rawValue): "signed_curve25519"]]]
+        for _ in 0..<count {
+            _ = try await instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/keys/claim", body: request), as: claimer)
+                .requiring(status: 200..<300, path: "keys/claim")
+        }
+    }
+
     /// Whether the server still lists `device`'s device for its user.
     func deviceExists(_ device: TestAccount) async throws -> Bool {
         let response = try await instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/devices"), as: device)

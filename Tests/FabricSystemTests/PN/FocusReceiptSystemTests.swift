@@ -9,7 +9,9 @@ import Testing
 
 /// Focus suppression and the receipt gate in the app role (PN 1.7.9, 1.11.3; PN-S11, PN-S29, PN-S44, PN-S44b; N18,
 /// R1-B2): attention facts published through the app host's `attention` line, system input idle through `idle`, and
-/// the receipts the gate sends observed as host events and at the proxy.
+/// the receipts the gate sends observed as host events and at the proxy. A locked session or sleeping displays are
+/// both delivered as the operating-system event and published as an inactive session, which is what ES's attention
+/// publisher does with them in the UI role (PN 1.3.6); the host has no publisher of its own.
 @Suite(.serialized, .scratchDirectory)
 struct FocusReceiptSystemTests {
     /// PN-S11: a message in the room an attentive user shows at its live edge in the key window is not posted; with the
@@ -200,6 +202,7 @@ enum FocusVariant: String, Sendable, CaseIterable, Hashable {
         var input: Int64 = -1_000
         var liveEdge = "visible"
         var thread: JSONValue = .null
+        var session: JSONValue = "active"
         switch self {
         case .focused: break
         case .notKey: window = "notAttended"
@@ -207,13 +210,15 @@ enum FocusVariant: String, Sendable, CaseIterable, Hashable {
         case .idle:
             input = -400_000
             try await app.command("idle", ["seconds": 400])
-        case .displaysAsleep: try await app.command("displaysAsleep")
+        case .displaysAsleep:
+            session = "inactive"
+            try await app.command("displaysAsleep")
         case .otherThread: thread = .string(root.rawValue)
         }
         try await app.command(
             "attention",
             [
-                "window": window, "session": "active", "lastInputMilliseconds": .number(JSONNumber(input)),
+                "window": window, "session": session, "lastInputMilliseconds": .number(JSONNumber(input)),
                 "timeline": [
                     "account": .string(account.key.rawValue), "room": .string(room.rawValue), "liveEdge": .string(liveEdge), "thread": thread,
                     "rows": [],
@@ -261,12 +266,17 @@ struct GateWindow: Sendable {
         var window: JSONValue = "keyAndVisible"
         var input: Int64 = -1_000
         var visible: Int64 = -2_000
+        var session: JSONValue = "active"
         switch variant {
         case .notKey:
             window = "notAttended"
             visible = -120_000
-        case .locked: try await app.command("lock")
-        case .displaysAsleep: try await app.command("displaysAsleep")
+        case .locked:
+            session = "inactive"
+            try await app.command("lock")
+        case .displaysAsleep:
+            session = "inactive"
+            try await app.command("displaysAsleep")
         case .idle:
             input = -200_000
             try await app.command("idle", ["seconds": 200])
@@ -274,7 +284,7 @@ struct GateWindow: Sendable {
         try await app.command(
             "attention",
             [
-                "window": window, "session": "active", "lastInputMilliseconds": .number(JSONNumber(input)),
+                "window": window, "session": session, "lastInputMilliseconds": .number(JSONNumber(input)),
                 "timeline": [
                     "account": .string(account.key.rawValue), "room": .string(room.rawValue), "liveEdge": "visible",
                     "rows": [["event": .string(row.rawValue), "visibleSinceMilliseconds": .number(JSONNumber(visible))]],

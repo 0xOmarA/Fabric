@@ -195,7 +195,7 @@ struct DismissalWorld: Sendable {
         if let dateShift {
             try await scenario.proxy.setProfiles([.skewedAge(age: .zero, timestamp: .zero, date: dateShift)])
         }
-        let fault = try await Quarantine.inject(into: quarantined, in: scenario)
+        let fault = try await Quarantine.inject(into: quarantined, in: scenario) { try await bob.sendText("\(prefix) flush", to: markers) }
         try await bob.sendText("\(prefix) message", to: quarantined)
         try await eventually("a new quarantine alert", timeout: .seconds(120), interval: .milliseconds(200)) {
             try center.adds(of: .quarantineAlert).identifiers.count > before

@@ -79,6 +79,7 @@ struct OvernightRooms: Sendable {
                 (try? store.pendingCatchUpCount()) ?? 0 > 0
             }
             try await agent.command("keychain", ["state": "unlocked"])
+            try await agent.command("unlock")
             try await app.quit()
             try await scenario.proxy.removeRule(throttle)
             return agent
