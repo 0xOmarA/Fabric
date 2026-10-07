@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricStore
+package import FabricSync
 
 /// What a reconciler works with: the owner's store, the presenter and the permission monitor of its process
 /// (PN 1.3.5: built from the owner's `FencedWriter` when the lease is granted).
@@ -31,12 +32,14 @@ package struct ReconcilerParts: Sendable {
     package let list: DeliveredListMode
     /// Where a stall is reported.
     package let health: (any PosterHealthSink)?
+    /// The assertion held for each pass, so the agent is not napped inside one (PN 1.2.4).
+    package let activity: any ActivityAssertions
 
-    /// Parts from their values.
+    /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions.
     package init(
         account: AccountKey, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, ledger: NotificationLedger, writer: FencedWriter,
         readers: ReaderPool, feed: ChangeFeed, renderer: NotificationTextRenderer, build: BuildStamp, list: DeliveredListMode,
-        health: (any PosterHealthSink)?
+        health: (any PosterHealthSink)?, activity: any ActivityAssertions = NoActivityAssertions()
     ) {
         self.account = account
         self.presenter = presenter
@@ -49,6 +52,7 @@ package struct ReconcilerParts: Sendable {
         self.build = build
         self.list = list
         self.health = health
+        self.activity = activity
     }
 }
 

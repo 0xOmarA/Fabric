@@ -14,9 +14,10 @@ internal import os
 /// loop. Its one task root composes the process (stores, presenter, signals; nothing creates an account or logs in),
 /// installs the notification response router as the presenter's delegate (responses route through `ActivationRelay`),
 /// and runs the lifecycle with its event sources as children: the platform's and this process's signals
-/// (`accountsChanged`, `agentStatusChanged`), the bundle's `Info.plist` on disk, and the relay. When the lifecycle
-/// ends (a stray second instance, `SIGTERM`, an update on disk) the process calls `_exit(0)`; launchd's `KeepAlive`
-/// restarts it when it should. A process outside an assembled bundle (no `FabricBuildID`) logs a fault and exits with
+/// (`accountsChanged`, `agentStatusChanged`), the bundle's `Info.plist` on disk, and the relay; each episode's runtime
+/// reports its safety passes to the same event feed, which reads the disk build again on that wakeup (PN 1.4). When
+/// the lifecycle ends (a stray second instance, `SIGTERM`, an update on disk) the process calls `_exit(0)`; launchd's
+/// `KeepAlive` restarts it when it should. A process outside an assembled bundle (no `FabricBuildID`) logs a fault and exits with
 /// `EX_CONFIG` before touching any data root.
 ///
 /// The closure of this library excludes every UI, media and WebRTC target (backbone G3), so no code reachable from
@@ -63,7 +64,7 @@ enum AgentMain {
         let runtimes: AgentRuntimes
         do {
             process = try await AgentProcess.compose(options: options, bundle: .main)
-            runtimes = try AgentRuntimes(process: process)
+            runtimes = try AgentRuntimes(process: process, safetyPasses: events)
         } catch {
             Log.launch.fault("the headless role could not be composed: \(String(describing: error), privacy: .public)")
             return EX_CONFIG

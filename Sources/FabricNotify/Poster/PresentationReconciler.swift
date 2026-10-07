@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricStore
+internal import FabricSync
 internal import os
 
 /// The owner's poster of one account (PN 1.8.3; backbone 3.6): makes the operating system's delivered notifications
@@ -15,6 +16,8 @@ internal import os
 /// 5. pending rows, ring lane first, at most 64 adds (see `ReconcilerPlan`), whose payloads alone are opened, each
 ///    only at the revision `L` read (see `PresentedSnapshot`);
 /// 6. one write transaction records the adds, dismissals and rejections.
+///
+/// Each pass runs under the parts' activity assertion (PN 1.2.4: the agent is never napped inside a pass).
 ///
 /// Because it lists before it reads and adds only rows that were in `L`, a removal of step 3 can never remove a
 /// notification it just posted (attack R1-IC-04), and a ring re-alert, a decision of the ledger, is added by the
@@ -144,7 +147,11 @@ package actor PresentationReconciler {
     /// One pass of `kind`.
     private func pass(kind: PassKind) async throws(StoreFailure) -> PassOutcome {
         await enterPass()
-        defer { leavePass() }
+        let held = parts.activity.begin(.reconcilerPass)
+        defer {
+            held.end()
+            leavePass()
+        }
         try await prepare()
         let delivered: [DeliveredNotification]
         do throws(PresenterFailure) {

@@ -12,7 +12,8 @@ package import Foundation
 ///
 /// ```swift
 /// let process = try await AgentProcess.compose(options: options, bundle: .main)
-/// let exit = await AgentLifecycle(parts: process.lifecycleParts(runtimes: try AgentRuntimes(process: process))).run(events)
+/// let runtimes = try AgentRuntimes(process: process, safetyPasses: events)
+/// let exit = await AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes)).run(events.events)
 /// ```
 package struct AgentProcess: Sendable {
     /// The test-suite settings (production for every production bundle).

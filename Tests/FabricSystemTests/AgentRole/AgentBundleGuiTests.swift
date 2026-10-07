@@ -10,8 +10,9 @@ import Foundation
 import Testing
 
 /// The bundled agent role on the single production bundle, started by launchd (ES-S6 of ES 4.3; PN-P7, BB-A28, PN-S35,
-/// PN-S36): footprint and dirty memory of the shared executable's headless role, no app-only state, the role refusals
-/// of the dispatcher, the replacement of an old agent and the restart on an update installed in place.
+/// PN-S36, DC `agentRunsDataJobWithinFootprint`): footprint and dirty memory of the shared executable's headless role,
+/// no app-only state, the role refusals of the dispatcher, the replacement of an old agent, the restart on an update
+/// installed in place and a data job run within the footprint budget.
 ///
 /// The `gui` suite runs them (`scripts/test.sh gui --opt-in`, the owner at the Mac); everywhere else they are skipped.
 @Suite(.scratchDirectory, .serialized, .timeLimit(.minutes(60)), .enabled(if: GuiSuite.isOptedIn))
@@ -160,6 +161,73 @@ struct AgentBundleGuiTests {
         #expect(observed.calls == ["unregister", "register"])
         #expect(!observed.oldAlive)
     }
+
+    /// DC `agentRunsDataJobWithinFootprint` (DC 2.6, 5.5; R3-PERFORMANCE-09): the bundled agent, started with
+    /// `FABRIC_DATA_JOB=footprint` so its accounts register the suite fixture migration (this build releases none),
+    /// owns a store holding a 10,000-event catch-up whose fixture job was started as a schema step starts one; it runs
+    /// the `anyOwner` job in bounded chunks to the end while it owns the account, and its footprint, sampled every
+    /// half second while the job runs, stays under the agent's 40 MB budget. Weaker oracle: the job is a fixture that
+    /// reads each chunk's events and writes only its cursor, the shape of a released transform's reads.
+    @Test func agentRunsDataJobWithinFootprint() async throws {
+        // Arrange
+        let megabyte: Int64 = 1_024 * 1_024
+
+        // Act
+        let observed = try await BundledAgentScenario.with(environment: ["FABRIC_DATA_JOB": "footprint"]) { context in
+            let creator = try await context.scenario.instance.registerUser(prefix: "datajob")
+            let rooms = try await CatchUpRooms.create(10, scenario: context.scenario, creator: creator, user: context.account.user)
+            try await CatchUpRooms.send(1_000, to: rooms, scenario: context.scenario, creator: creator)
+            try await context.waitUntilCaughtUp()
+            context.job.stop()
+            let store = StoreLocation(root: FabricPaths(root: context.root.root), account: context.account.key).paths.store.path(percentEncoded: false)
+            _ = try ToolRun.require(
+                "/usr/bin/sqlite3",
+                [store, "INSERT INTO migration_job (job_id, cursor, processed, total) SELECT 'suite.footprint', x'', 0, count(*) FROM event"])
+            let total = try DataJobProbe.total(store)
+            try context.job.start()
+            let pid = try await context.root.waitForPhase(.running, build: context.bundle.build)
+            var peak = try AgentFootprint.measure(pid).bytes
+            let end = ContinuousClock.now + .seconds(600)
+            while try DataJobProbe.isRunning(store), ContinuousClock.now < end {
+                peak = max(peak, try AgentFootprint.measure(pid).bytes)
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            return DataJobRun(total: total, finished: try !DataJobProbe.isRunning(store), peak: peak)
+        }
+
+        // Assert
+        #expect(observed.total >= 10_000)
+        #expect(observed.finished)
+        #expect(observed.peak < 40 * megabyte)
+    }
+}
+
+/// Reads the fixture job's `migration_job` row of an account store with `sqlite3`, read-only.
+enum DataJobProbe {
+    /// The job's estimate.
+    static func total(_ store: String) throws -> Int64 {
+        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", store, "SELECT total FROM migration_job WHERE job_id = 'suite.footprint'"])
+        guard let total = Int64(outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw AgentRigError.tool("the fixture job has no row: \(outcome.standardOutput)")
+        }
+        return total
+    }
+
+    /// Whether the job still has its row (the chunk that finishes it deletes it).
+    static func isRunning(_ store: String) throws -> Bool {
+        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", store, "SELECT count(*) FROM migration_job WHERE job_id = 'suite.footprint'"])
+        return outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines) != "0"
+    }
+}
+
+/// What `agentRunsDataJobWithinFootprint` observed.
+struct DataJobRun: Sendable {
+    /// The job's estimate: the stored events.
+    let total: Int64
+    /// Whether the job's row was gone when sampling ended.
+    let finished: Bool
+    /// The largest footprint sample.
+    let peak: Int64
 }
 
 /// What PN-P7 measured.

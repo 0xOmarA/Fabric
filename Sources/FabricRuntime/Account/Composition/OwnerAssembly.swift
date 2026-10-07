@@ -165,7 +165,8 @@ package struct OwnerAssembly: Sendable {
         return try context.registrations.handlers(handlers)
     }
 
-    /// Every deferred job with its drain policy (backbone 10.3, DC 5.5, EI 1.34, PN 1.15).
+    /// Every deferred job with its drain policy (backbone 10.3, DC 5.5, EI 1.34, PN 1.15), the context's data migrations
+    /// last (DC 2.6).
     private static func jobs(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices, creator: IntentCreator)
         throws(CompositionFailure) -> DeferredJobRegistry
     {
@@ -191,6 +192,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
             try jobs.register(AnswerSecretRequestsJob(device: context.own, creator: creator))
             try jobs.register(E2EEPruneJob(own: context.user, clock: context.homeserverClock))
+            try context.migrations.register(into: &jobs)
         } catch {
             throw .jobs(error)
         }

@@ -96,6 +96,47 @@ struct AgentRolePartsTests {
         #expect(matrixTarget == .lastState)
     }
 
+    /// `FABRIC_DATA_JOB=footprint` registers the fixture migration only in a suite bundle; a production bundle, or a
+    /// suite bundle without the value, registers this build's migrations (none).
+    @Test func onlyATestSuiteBundleRegistersTheFootprintFixtureMigration() throws {
+        // Arrange
+        let production = try Self.bundle(named: "ProductionJob", suite: .none)
+        let suite = try Self.bundle(named: "SuiteJob", suite: "gui")
+        let environment = ["FABRIC_DATA_JOB": "footprint"]
+
+        // Act
+        let productionJob = AgentLaunchOptions.read(bundle: production, environment: environment).dataJob
+        let suiteJob = AgentLaunchOptions.read(bundle: suite, environment: environment).dataJob
+        let suiteDefault = AgentLaunchOptions.read(bundle: suite, environment: [:]).dataJob
+
+        // Assert
+        #expect(productionJob == .released)
+        #expect(suiteJob == .footprintFixture)
+        #expect(suiteDefault == .released)
+        #expect(try AgentRuntimes.migrations(for: suiteJob).identifiers == [SuiteFootprintMigration.id])
+        #expect(try AgentRuntimes.migrations(for: productionJob).identifiers.isEmpty)
+    }
+
+    /// The runtime's safety pass reaches the lifecycle's stream as `safetyPassRan`, after the events already queued.
+    @Test func safetyPassOfTheRuntimeReachesTheLifecycleStream() async {
+        // Arrange
+        let feed = AgentEventFeed()
+        feed.send(.standingMayHaveChanged)
+
+        // Act
+        await feed.safetyPassRan()
+        var received: [AgentEvent] = []
+        for await event in feed.events {
+            received.append(event)
+            if received.count == 2 {
+                break
+            }
+        }
+
+        // Assert
+        #expect(received == [.standingMayHaveChanged, .safetyPassRan])
+    }
+
     /// A bundle folder with an `Info.plist` that carries `FabricTestSuite` when `suite` is given.
     private static func bundle(named name: String, suite: String?) throws -> Bundle {
         let folder = try TestScratch.newFolder(named: name).appending(path: "\(name).app", directoryHint: .isDirectory)

@@ -49,6 +49,8 @@ package struct AccountContext: Sendable {
     package let imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>
     /// Which release's kinds and handlers the owner registers (`current` outside `FabricHost`).
     package let registrations: RegistrationRelease
+    /// The data migrations the owner registers as jobs (`current` outside suite bundles and tests).
+    package let migrations: DataMigrationSet
 
     /// The context of `account` in a process of `role`.
     package init(account: RegisteredAccount, role: RuntimeRole, environment: RuntimeEnvironment) {
@@ -70,6 +72,7 @@ package struct AccountContext: Sendable {
         exports = KeyTransfers()
         imports = KeyTransfers()
         registrations = environment.registrations
+        migrations = environment.migrations
     }
 
     /// The account's key.
