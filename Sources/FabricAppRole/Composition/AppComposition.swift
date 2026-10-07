@@ -170,14 +170,18 @@ package final class AppComposition {
     }
 
     /// The session of `account`, opened once: its surface over the process, its relay started in the running group.
+    /// The session is about to be shown, so drafts are sealed with its account's key from now on.
     private func session(for account: AccountKey) async -> AccountSession? {
-        if let open = sessions[account] {
-            return open
-        }
-        guard let process, let window, let row = await process.ownableAccounts().first(where: { $0.key == account }) else {
+        guard let process else {
             return nil
         }
         process.sealing.show(process.environment.custodian.sealingKey(for: account))
+        if let open = sessions[account] {
+            return open
+        }
+        guard let window, let row = await process.ownableAccounts().first(where: { $0.key == account }) else {
+            return nil
+        }
         guard case .opened(let surface) = await AccountSurface.open(row, process: process) else {
             return nil
         }
