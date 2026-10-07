@@ -8,7 +8,9 @@ package import FabricPresentation
 /// replays the diff on the old identities: removals from the end first, then a walk over the new list that inserts
 /// new items and moves kept ones into place. A moved row keeps its row view (selection and keyboard focus follow it,
 /// attack R1-P16); updated rows are reported separately so the caller reconfigures their views in place instead of
-/// replacing them.
+/// replacing them. A kept row the caller names as replaced (its cell kind changed, and cells are reused by kind) is
+/// removed and inserted again at its new position after everything else, so the table builds it a view of its new
+/// kind; the caller then gives focus back to that view.
 ///
 /// ```swift
 /// let plan = TableUpdatePlan(from: shown.map(\.id), to: next.map(\.id), diff: diff)
@@ -17,11 +19,13 @@ package import FabricPresentation
 nonisolated package struct TableUpdatePlan: Equatable {
     /// The operations in application order.
     package let operations: [TableOperation]
-    /// Positions in the new list of kept rows whose content changed.
+    /// Positions in the new list of kept rows whose content changed and whose views are reconfigured in place.
     package let updates: [Int]
 
-    /// The plan from the identities `old` to `new` whose diff is `diff` (computed between the same two lists).
-    package init<ID: Hashable>(from old: [ID], to new: [ID], diff: ListDiff) {
+    /// The plan from the identities `old` to `new` whose diff is `diff` (computed between the same two lists); the kept
+    /// rows at the new positions `replaced` get new views instead of being reconfigured, and are left out of
+    /// `updates`. Positions that are not kept rows of `new` are ignored.
+    package init<ID: Hashable>(from old: [ID], to new: [ID], diff: ListDiff, replacing replaced: IndexSet = IndexSet()) {
         var current = old
         var operations: [TableOperation] = []
         for index in diff.removals.sorted(by: >) where current.indices.contains(index) {
@@ -47,8 +51,11 @@ nonisolated package struct TableUpdatePlan: Equatable {
             current.insert(id, at: index)
             operations.append(.move(from: from, to: index))
         }
+        let replacements = replaced.filter { new.indices.contains($0) && !inserted.contains($0) }
+        operations += replacements.reversed().map { TableOperation.remove($0) }
+        operations += replacements.map { TableOperation.insert($0) }
         self.operations = operations
-        updates = diff.updates
+        updates = diff.updates.filter { !replacements.contains($0) }
     }
 
     /// Whether the plan changes nothing.

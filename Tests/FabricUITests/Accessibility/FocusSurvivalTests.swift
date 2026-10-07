@@ -18,42 +18,85 @@ struct FocusSurvivalTests {
         ListsMessage("$f\(index)", in: room, body: "focus message \(index)", at: 1_700_000_100_000 + Int64(index) * 1_000)
     }
 
+    /// The redaction of the message numbered `index` (room version 11 carries `redacts` in the content).
+    static func redaction(of index: Int) -> ListsMessage {
+        ListsMessage(
+            "$redact\(index)", in: room, from: ListsStore.alice, type: "m.room.redaction", content: #"{"redacts":"$f\#(index)"}"#,
+            at: 1_700_000_900_000 + Int64(index))
+    }
+
     /// Where the focused row stands after an update.
     struct FocusState: Equatable {
         /// Whether the row of the focused item reports accessibility focus.
         let focused: Bool
         /// Its offset from the viewport's top.
         let offset: CGFloat
-        /// Whether its view was replaced without a focus re-post for the new view.
-        let replacedWithoutRepost: Bool
+        /// Whether the update replaced its row view.
+        let viewReplaced: Bool
+        /// The `focusedUIElementChanged` posts for its current view made by the update.
+        let reposts: Int
     }
 
-    /// The focus state of `row` in `window`, compared with its view before the update.
-    static func state(of row: TimelineRowID, in window: TimelineWindow, before view: NSTableRowView?) -> FocusState {
+    /// What one update did to the focused row and to the window.
+    struct UpdateOutcome {
+        /// The focused row after the update.
+        let state: FocusState
+        /// Its row view after the update.
+        let view: NSTableRowView?
+        /// The first row of the window after the update.
+        let firstRow: TimelineRowID?
+    }
+
+    /// Runs `update`, then frames until `done` holds, and reports the focused `row` against its view `before`.
+    static func outcome(
+        of row: TimelineRowID, in window: TimelineWindow, before view: NSTableRowView?, update: () async throws -> Void, until done: () -> Bool
+    ) async throws -> UpdateOutcome {
+        let postsBefore = window.poster.posts.count
+        try await update()
+        await window.run { done() && window.scheduler.state == .paused }
         let table = window.timeline.table
         let clip = window.timeline.view.subviews.compactMap { $0 as? NSScrollView }.first?.contentView
         guard let index = window.timeline.displayed.firstIndex(where: { $0.id == row }), let clip else {
-            return FocusState(focused: false, offset: .nan, replacedWithoutRepost: true)
+            return UpdateOutcome(state: FocusState(focused: false, offset: .nan, viewReplaced: true, reposts: 0), view: nil, firstRow: nil)
         }
         let current = table.rowView(atRow: index, makeIfNecessary: false)
-        let reposted = window.poster.posts.contains { $0.notification == .focusedUIElementChanged && ($0.element as? NSTableRowView) === current }
-        return FocusState(
+        let reposts = window.poster.posts[postsBefore...].filter {
+            $0.notification == .focusedUIElementChanged && ($0.element as? NSTableRowView) === current
+        }.count
+        let state = FocusState(
             focused: current?.isAccessibilityFocused() ?? false, offset: (table.rect(ofRow: index).minY - clip.documentVisibleRect.minY).rounded(),
-            replacedWithoutRepost: current !== view && !reposted)
+            viewReplaced: current !== view, reposts: reposts)
+        return UpdateOutcome(state: state, view: current, firstRow: window.timeline.displayed.first?.id)
     }
 
-    /// A VoiceOver user focuses a row in the middle of a timeline; thirty new messages shift the window at the live
-    /// end and then a hundred older rows are prepended: after each update the same item's row holds accessibility
-    /// focus at the same offset from the viewport's top, and any replaced view got focus re-posted. In the room list,
-    /// a keyboard-focused row keeps its place while a reorder is frozen, and after the user's "Update list" the
-    /// selection follows the room to its new row.
+    /// Whether `row` of `window` is drawn as a redacted message.
+    static func isRedacted(_ row: TimelineRowID, in window: TimelineWindow) -> Bool {
+        window.timeline.displayed.contains { item in
+            guard item.id == row, case .redacted = item.content else {
+                return false
+            }
+            return true
+        }
+    }
+
+    /// A VoiceOver user focuses a row in the middle of a full 400-row window at the live end. Thirty new messages shift
+    /// the window (its oldest rows leave), the focused message is redacted (its row becomes another kind of row, so its
+    /// view is replaced), and then older rows are paged in at the top: after each update the same item's row holds
+    /// accessibility focus at the same offset from the viewport's top, and only the replaced view got focus re-posted,
+    /// once. In the room list, a keyboard-focused row keeps its place while a reorder is frozen, and after the user's
+    /// "Update list" the selection follows the room to its new row.
     @Test func focusedRowSurvivesReorderAndWindowShift() async throws {
         // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Focus", members: [ListsStore.alice])
-        try await store.sync((0..<200).map(Self.message))
+        try await store.sync((0..<500).map(Self.message))
         let window = TimelineWindow(store: store)
         let model = await window.show(Self.room)
+        while model.windowRows != .maximum {
+            let rows = window.timeline.displayed.count
+            model.loadOlder()
+            await window.run { window.timeline.displayed.count > rows && window.scheduler.state == .paused }
+        }
         let table = window.timeline.table
         let clip = try #require(window.timeline.view.subviews.compactMap { $0 as? NSScrollView }.first).contentView
         clip.scroll(to: NSPoint(x: 0, y: table.bounds.height / 2))
@@ -61,26 +104,42 @@ struct FocusSurvivalTests {
         let visible = table.rows(in: clip.documentVisibleRect)
         let focusedIndex = visible.lowerBound + 2
         let focusedRow = window.timeline.displayed[focusedIndex].id
+        guard case .item(.event(let focusedEvent)) = focusedRow, let focusedNumber = Int(focusedEvent.rawValue.dropFirst(2)) else {
+            Issue.record("the focused row is not a message")
+            return
+        }
         let focusedView = table.rowView(atRow: focusedIndex, makeIfNecessary: false)
         focusedView?.setAccessibilityFocused(true)
         let offset = (table.rect(ofRow: focusedIndex).minY - clip.documentVisibleRect.minY).rounded()
+        let firstRowBefore = window.timeline.displayed.first?.id
         let rooms = try await RoomListReorderFixture.make(in: store)
 
         // Act
-        try await store.sync((200..<230).map(Self.message))
-        await window.run { window.timeline.displayed.contains { $0.id == .item(.event(try! EventId("$f229"))) } && window.scheduler.state == .paused }
-        let afterShift = Self.state(of: focusedRow, in: window, before: focusedView)
-        let shiftedView = window.timeline.displayed.firstIndex { $0.id == focusedRow }.flatMap { table.rowView(atRow: $0, makeIfNecessary: false) }
-        let rowsBeforeGrowth = window.timeline.displayed.count
-        model.loadOlder()
-        await window.run { window.timeline.displayed.count > rowsBeforeGrowth && window.scheduler.state == .paused }
-        let afterGrowth = Self.state(of: focusedRow, in: window, before: shiftedView)
+        let shift = try await Self.outcome(of: focusedRow, in: window, before: focusedView) {
+            try await store.sync((500..<530).map(Self.message))
+        } until: {
+            window.timeline.displayed.contains { $0.id == .item(.event(try! EventId("$f529"))) }
+        }
+        let redaction = try await Self.outcome(of: focusedRow, in: window, before: shift.view) {
+            try await store.sync([Self.redaction(of: focusedNumber)])
+        } until: {
+            Self.isRedacted(focusedRow, in: window)
+        }
+        let paging = try await Self.outcome(of: focusedRow, in: window, before: redaction.view) {
+            model.loadOlder()
+        } until: {
+            window.timeline.displayed.first?.id != redaction.firstRow
+        }
         let listOutcome = await rooms.reorderWhileFocused()
 
         // Assert
-        #expect(afterShift == FocusState(focused: true, offset: offset, replacedWithoutRepost: false))
-        #expect(afterGrowth == FocusState(focused: true, offset: offset, replacedWithoutRepost: false))
-        #expect(window.timeline.displayed.count > rowsBeforeGrowth)
+        #expect(shift.state == FocusState(focused: true, offset: offset, viewReplaced: false, reposts: 0))
+        #expect(shift.firstRow != firstRowBefore)
+        #expect(redaction.state == FocusState(focused: true, offset: offset, viewReplaced: true, reposts: 1))
+        #expect(Self.isRedacted(focusedRow, in: window))
+        #expect(paging.state == FocusState(focused: true, offset: offset, viewReplaced: false, reposts: 0))
+        #expect(paging.firstRow != redaction.firstRow)
+        #expect(window.timeline.statistics.focusReposts == 1)
         #expect(listOutcome.frozenRow == listOutcome.focusedRowBefore)
         #expect(listOutcome.selectedRoomAfterUpdate == listOutcome.focusedRoom)
         #expect(listOutcome.orderAfterUpdate == listOutcome.modelOrder)

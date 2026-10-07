@@ -122,4 +122,22 @@ struct TableUpdatePlanTests {
         #expect(plan.operations == [.move(from: 2, to: 0)])
         #expect(plan.updates == [2])
     }
+
+    /// Two changed items named as replaced (their row kind changed) after a removal are removed and inserted again at
+    /// their new positions after the other operations, leave the updates, and the replayed plan still yields the new
+    /// list; a replaced position that is a new item is ignored.
+    @Test func replacedItemsAreRemovedAndInsertedAgainInsteadOfUpdated() {
+        // Arrange
+        let old = (0..<6).map { Item(id: $0, content: 0) }
+        let new = [Item(id: 1, content: 0), Item(id: 2, content: 7), Item(id: 3, content: 7), Item(id: 4, content: 7), Item(id: 9, content: 0), Item(id: 5, content: 0)]
+
+        // Act
+        let plan = TableUpdatePlan(from: old.map(\.id), to: new.map(\.id), diff: ListDiffer.diff(from: old, to: new), replacing: IndexSet([1, 3, 4]))
+
+        // Assert
+        #expect(plan.operations == [.remove(0), .insert(4), .remove(3), .remove(1), .insert(1), .insert(3)])
+        #expect(plan.updates == [2])
+        #expect(Self.replay(plan.operations, on: old.map(\.id), new: new.map(\.id)) == new.map(\.id))
+        #expect(Self.replay(plan.batches, on: old.map(\.id), new: new.map(\.id)) == new.map(\.id))
+    }
 }
