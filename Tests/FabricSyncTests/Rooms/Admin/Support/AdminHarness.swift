@@ -76,6 +76,21 @@ struct AdminHarness {
         }
     }
 
+    /// Joins `room` from the skeleton an initial sync delivers: only the summary types are complete, and the member
+    /// list is partial.
+    func joinSkeleton(_ room: RoomId) async throws {
+        let types = try SummaryStateTypes.types.map { try EventType($0) }
+        let delta = try RoomEvents.join(
+            .after(
+                StateBlock(events: try UnreadFixture.baseState(of: room)),
+                scope: .complete(types: StateTypeSelection(types: .listed(types), members: .lazy))), in: room)
+        try await write { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                _ = try RoomStateIngest(account: Self.me).apply(delta, from: .stream(.skeleton(.initialLogin)), in: &txn)
+            }
+        }
+    }
+
     /// Writes a room account-data document as the sync pipeline stores it.
     func setRoomAccountData(_ room: RoomId, type: String, content: String) async throws {
         try await write { txn throws(StoreFailure) in

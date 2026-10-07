@@ -73,19 +73,45 @@ package enum RoomGuestAccess: Sendable, Equatable {
     /// A value this build does not know, as written.
     case unrecognised(String)
 
-    /// The room's setting in a snapshot; a room whose state the store does not hold forbids guests, as the server does.
-    package static func read<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> RoomGuestAccess {
-        guard case .interned(let nid) = try store.lookup(room),
-            let view = try RoomSettingsReading.stateContent(room: nid, type: "m.room.guest_access", stateKey: "", in: store),
+    /// The room's setting in a snapshot. A room without the event forbids guests, but only a room whose state the
+    /// store holds completely can say so: while only the skeleton's types are loaded the answer is unknown, and the
+    /// settings form first asks for the room's full state (`RefreshRoomStateKind`).
+    package static func read<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
+        -> Knowledge<RoomGuestAccess>
+    {
+        guard case .interned(let nid) = try store.lookup(room) else {
+            return .unknown(.notYetLoaded)
+        }
+        if let view = try RoomSettingsReading.stateContent(room: nid, type: "m.room.guest_access", stateKey: "", in: store),
             let content = try? GuestAccessContent(json: view)
-        else {
-            return .forbidden
+        {
+            switch content.guestAccess {
+            case .canJoin: return .known(.canJoin)
+            case .forbidden: return .known(.forbidden)
+            case .unknown(let text): return .known(.unrecognised(text))
+            }
         }
-        switch content.guestAccess {
-        case .canJoin: return .canJoin
-        case .forbidden: return .forbidden
-        case .unknown(let text): return .unrecognised(text)
+        switch try RoomSettingsReading.absence(of: "m.room.guest_access", in: nid, in: store) {
+        case .confirmed: return .known(.forbidden)
+        case .unknown(let reason): return .unknown(reason)
         }
+    }
+}
+
+/// Setting a room's guest access is an ordinary state command on the room's lane.
+extension RoomGuestAccess {
+    /// The command that makes the room's guest access this value. A value this build does not know is written as it
+    /// was read, so changing nothing else never rewrites it.
+    package func command(in room: RoomId) throws(IdentifierError) -> SetStateCommand {
+        let word: String =
+            switch self {
+            case .canJoin: "can_join"
+            case .forbidden: "forbidden"
+            case .unrecognised(let text): text
+            }
+        return SetStateCommand(
+            room: room, eventType: try EventType("m.room.guest_access"), stateKey: StateKey(""),
+            content: JSONObject(members: [JSONObject.Member(key: "guest_access", value: .string(word))]))
     }
 }
 
@@ -115,15 +141,23 @@ package struct ServerACLDisplay: Sendable, Equatable {
         self.init(allow: content.allow ?? [], deny: content.deny ?? [], allowsIPLiterals: content.allowIPLiterals ?? true)
     }
 
-    /// The room's ACL in a snapshot, `nil` for a room without one (which is not an ACL that allows nothing).
-    package static func read<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> ServerACLDisplay? {
-        guard case .interned(let nid) = try store.lookup(room),
-            let view = try RoomSettingsReading.stateContent(room: nid, type: "m.room.server_acl", stateKey: "", in: store),
-            let content = try? ServerACLContent(json: view)
-        else {
-            return nil
+    /// The room's ACL in a snapshot: confirmed absent for a room without one (which is not an ACL that allows nothing),
+    /// unknown while the room's state coverage cannot tell.
+    package static func read<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
+        -> Knowledge<ServerACLDisplay>
+    {
+        guard case .interned(let nid) = try store.lookup(room) else {
+            return .unknown(.notYetLoaded)
         }
-        return ServerACLDisplay(content)
+        if let view = try RoomSettingsReading.stateContent(room: nid, type: "m.room.server_acl", stateKey: "", in: store),
+            let content = try? ServerACLContent(json: view)
+        {
+            return .known(ServerACLDisplay(content))
+        }
+        switch try RoomSettingsReading.absence(of: "m.room.server_acl", in: nid, in: store) {
+        case .confirmed: return .confirmedAbsent
+        case .unknown(let reason): return .unknown(reason)
+        }
     }
 
     /// Whether the ACL lets `server` take part in the room.

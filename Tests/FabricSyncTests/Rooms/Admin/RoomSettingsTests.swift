@@ -75,8 +75,8 @@ struct RoomSettingsTests {
         let none = try await harness.read { snapshot throws(StoreFailure) in try ServerACLDisplay.read(of: AdminHarness.other, in: snapshot) }
 
         // Assert
-        #expect(read == ServerACLDisplay(allow: ["*.example.org"], deny: ["bad.example.org"], allowsIPLiterals: false))
-        #expect(none == nil)
+        #expect(read == .known(ServerACLDisplay(allow: ["*.example.org"], deny: ["bad.example.org"], allowsIPLiterals: false)))
+        #expect(none == .confirmedAbsent)
     }
 
     /// The invite setting is allow-all without the document or without an action, block-all for `block`, and an
@@ -146,9 +146,10 @@ struct RoomSettingsTests {
             content: #"{"rooms":{"!party:example.org":{"party":{}},"!admin:example.org":{"cats":{}},"!gone:example.org":{"x":{}}}}"#)
 
         // Act
-        let packs = try await harness.read { snapshot throws(StoreFailure) in
+        let set = try await harness.read { snapshot throws(StoreFailure) in
             try ImagePacks.available(in: AdminHarness.room, spaces: [space], in: snapshot)
         }
+        let packs = set.packs
 
         // Assert
         #expect(
@@ -162,6 +163,7 @@ struct RoomSettingsTests {
         #expect(packs[2].offers(.sticker))
         #expect(!packs[2].offers(.emoticon))
         #expect(packs[0].offers(.emoticon) && packs[0].offers(.sticker))
+        #expect(set.incompleteRooms == [try RoomId("!gone:example.org")])
     }
 
     /// Guests may join only with `can_join`: no event, `forbidden`, an unknown value and a room the store does not
@@ -181,7 +183,7 @@ struct RoomSettingsTests {
         // Act
         let unknown = try RoomId("!unknown:example.org")
         let read = try await harness.read { snapshot throws(StoreFailure) in
-            var answers: [RoomGuestAccess] = []
+            var answers: [Knowledge<RoomGuestAccess>] = []
             for room in [open, closed, odd, bare, unknown] {
                 answers.append(try RoomGuestAccess.read(of: room, in: snapshot))
             }
@@ -189,7 +191,55 @@ struct RoomSettingsTests {
         }
 
         // Assert
-        #expect(read == [.canJoin, .forbidden, .unrecognised("maybe"), .forbidden, .forbidden])
+        #expect(read == [.known(.canJoin), .known(.forbidden), .known(.unrecognised("maybe")), .known(.forbidden), .unknown(.notYetLoaded)])
+    }
+
+    /// A room loaded with only the skeleton's types cannot say that guest access or image packs are unset: guest
+    /// access is unknown and the room is named as incomplete for packs, while a summary type such as the server ACL
+    /// is confirmed absent; once the full state arrives the answers are definite.
+    @Test func skeletonCoverageMakesGuestAccessAndPacksUnknownUntilFullState() async throws {
+        // Arrange
+        let harness = try await AdminHarness.make()
+        let room = AdminHarness.room
+        let guest = try Self.state("m.room.guest_access", #"{"guest_access":"can_join"}"#, id: "$guest", in: room)
+        try await harness.joinSkeleton(room)
+
+        // Act
+        let early = try await harness.read { snapshot throws(StoreFailure) in
+            SkeletonAnswers(
+                guests: try RoomGuestAccess.read(of: room, in: snapshot), acl: try ServerACLDisplay.read(of: room, in: snapshot),
+                incomplete: try ImagePacks.available(in: room, spaces: [], in: snapshot).incompleteRooms)
+        }
+        try await harness.join(room, extra: [guest])
+        let late = try await harness.read { snapshot throws(StoreFailure) in
+            SkeletonAnswers(
+                guests: try RoomGuestAccess.read(of: room, in: snapshot), acl: try ServerACLDisplay.read(of: room, in: snapshot),
+                incomplete: try ImagePacks.available(in: room, spaces: [], in: snapshot).incompleteRooms)
+        }
+
+        // Assert
+        #expect(early.guests == .unknown(.partialData))
+        #expect(early.acl == .confirmedAbsent)
+        #expect(early.incomplete == [room])
+        #expect(late.guests == .known(.canJoin))
+        #expect(late.incomplete.isEmpty)
+    }
+
+    /// Setting guest access writes the settings word under `m.room.guest_access` with the empty state key, and a
+    /// value this build does not know is written back as it was read.
+    @Test func guestAccessCommandWritesTheWordOfTheSetting() throws {
+        // Arrange
+        let settings: [RoomGuestAccess] = [.canJoin, .forbidden, .unrecognised("maybe")]
+
+        // Act
+        let commands = try settings.map { try $0.command(in: AdminHarness.room) }
+
+        // Assert
+        #expect(commands.map(\.eventType.rawValue) == ["m.room.guest_access", "m.room.guest_access", "m.room.guest_access"])
+        #expect(commands.map(\.stateKey.rawValue) == ["", "", ""])
+        #expect(
+            commands.map(\.content) == ["can_join", "forbidden", "maybe"].map { JSONObject(members: [JSONObject.Member(key: "guest_access", value: .string($0))]) })
+        #expect(commands.map(\.room) == [AdminHarness.room, AdminHarness.room, AdminHarness.room])
     }
 
     /// Rooms both users are joined to are listed from the store; a room where the other user left is not.
@@ -282,4 +332,14 @@ private struct GlobCase {
         self.text = text
         self.expected = expected
     }
+}
+
+/// What the settings readers said of one room.
+private struct SkeletonAnswers: Sendable {
+    /// Guest access.
+    let guests: Knowledge<RoomGuestAccess>
+    /// The server ACL.
+    let acl: Knowledge<ServerACLDisplay>
+    /// The rooms whose packs may be missing.
+    let incomplete: [RoomId]
 }

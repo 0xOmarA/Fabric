@@ -27,6 +27,18 @@ enum RoomSettingsReading {
         try store.query(StateContentQuery.byKey, Parameters(room, type, stateKey)).first?.validContent()
     }
 
+    /// Whether a state key of `type` without a valid row is confirmed absent from `room` or only unknown, by the room's
+    /// state coverage (DC 6.7): a room loaded with only the skeleton's types knows nothing of a guest-access event or an
+    /// image pack, so their absence there is "not loaded", never "not set".
+    static func absence<Store: RoomStateQuerying & ~Copyable>(of type: String, in room: RoomNid, in store: borrowing Store)
+        throws(StoreFailure) -> StateKeyAbsence
+    {
+        guard let eventType = try? EventType(type), case .known(let meta) = try RoomMetaStore.presence(of: room, in: store) else {
+            return .unknown(.notYetLoaded)
+        }
+        return meta.stateCoverage.absence(of: eventType)
+    }
+
     /// Every state key of `room` that holds an event of `type`, in key order.
     static func stateKeys<Store: RoomStateQuerying & ~Copyable>(room: RoomNid, type: String, in store: borrowing Store) throws(StoreFailure) -> [String] {
         try store.query(StateKeysOfTypeQuery.keys, Parameters(room, type)).map(\.key)

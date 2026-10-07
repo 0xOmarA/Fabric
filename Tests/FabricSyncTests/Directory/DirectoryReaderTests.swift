@@ -188,6 +188,24 @@ struct DirectoryReaderTests {
         #expect(peek.end == nil)
     }
 
+    /// A server that refuses a guest `initialSync` with `M_GUEST_ACCESS_FORBIDDEN` (tuwunel does, although the
+    /// specification lists the endpoint among the guest ones) is read through `/messages` and `/state` too.
+    @Test func peekFallsBackToHistoryWhenInitialSyncRefusesGuests() async throws {
+        // Arrange
+        let server = AdminServer()
+        server.script(RoomInitialSync.self, always: .failure(.rejected(.guestAccessForbidden, status: 403)))
+        server.script(GetRoomEvents.self, always: .json(#"{"start":"s","end":"e","chunk":[\#(Self.message("$only"))]}"#))
+        server.script(GetRoomState.self, always: .json("[]"))
+        let reader = DirectoryReader(device: Self.device, sender: server)
+
+        // Act
+        let peek = try await reader.peek(AdminHarness.swiftRoom)
+
+        // Assert
+        #expect(peek.events.map(Self.eventId) == [try EventId("$only")])
+        #expect(server.count(of: RoomInitialSync.self) == 1)
+    }
+
     /// A room the user may not see is the server's `M_FORBIDDEN`; it is never answered with an empty peek.
     @Test func peekOfARoomTheUserMayNotSeeIsForbidden() async throws {
         // Arrange

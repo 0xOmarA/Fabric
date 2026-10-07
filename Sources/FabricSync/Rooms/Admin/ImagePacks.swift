@@ -76,10 +76,28 @@ package struct ImagePack: Sendable, Equatable {
     }
 }
 
+/// The image packs a room offers its user and the rooms whose packs the store may not hold completely.
+///
+/// A room loaded with only the skeleton's state types has no `m.room.image_pack` events in the store whether or not it
+/// defines packs, so the form that lists packs asks for the full state of every room named in `incompleteRooms`
+/// (`RefreshRoomStateKind`) and reads again.
+package struct ImagePackSet: Sendable, Equatable {
+    /// The packs to offer, in priority order.
+    package let packs: [ImagePack]
+    /// The rooms whose state coverage is not full, so packs may be missing from `packs`.
+    package let incompleteRooms: [RoomId]
+
+    /// A set from its parts.
+    package init(packs: [ImagePack], incompleteRooms: [RoomId]) {
+        self.packs = packs
+        self.incompleteRooms = incompleteRooms
+    }
+}
+
 /// The image packs a room offers its user, from the account store (`image_packs.md`).
 ///
 /// ```swift
-/// let packs = try ImagePacks.available(in: room, spaces: [space], in: snapshot)
+/// let set = try ImagePacks.available(in: room, spaces: [space], in: snapshot)
 /// ```
 package enum ImagePacks {
     /// The packs to offer in `room`, in the specified priority: first the packs the user enabled for every room,
@@ -87,22 +105,34 @@ package enum ImagePacks {
     /// which the caller takes from the space graph with its own depth limit). A pack reachable by several routes
     /// appears once, under the first.
     package static func available<Store: RoomStateQuerying & ~Copyable>(in room: RoomId, spaces: [RoomId], in store: borrowing Store)
-        throws(StoreFailure) -> [ImagePack]
+        throws(StoreFailure) -> ImagePackSet
     {
         var packs: [ImagePack] = []
         var seen: Set<ImagePackID> = []
+        var incomplete: [RoomId] = []
         for id in try enabled(in: store) {
-            try append(id, as: .enabledGlobally, into: &packs, seen: &seen, in: store)
+            try append(id, as: .enabledGlobally, into: &packs, seen: &seen, incomplete: &incomplete, in: store)
         }
-        for id in try defined(by: room, in: store) {
-            try append(id, as: .thisRoom, into: &packs, seen: &seen, in: store)
-        }
-        for space in spaces {
-            for id in try defined(by: space, in: store) {
-                try append(id, as: .space(space), into: &packs, seen: &seen, in: store)
+        let routes = [PackRoute(room: room, source: .thisRoom)] + spaces.map { PackRoute(room: $0, source: .space($0)) }
+        for route in routes {
+            if try !hasFullState(route.room, in: store), !incomplete.contains(route.room) {
+                incomplete.append(route.room)
+            }
+            for id in try defined(by: route.room, in: store) {
+                try append(id, as: route.source, into: &packs, seen: &seen, incomplete: &incomplete, in: store)
             }
         }
-        return packs
+        return ImagePackSet(packs: packs, incompleteRooms: incomplete)
+    }
+
+    /// Whether the store holds the whole current state of `room`.
+    private static func hasFullState<Store: RoomStateQuerying & ~Copyable>(_ room: RoomId, in store: borrowing Store) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try store.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store),
+            case .full = meta.stateCoverage
+        else {
+            return false
+        }
+        return true
     }
 
     /// The packs the account enabled globally, in the document's order.
@@ -130,17 +160,38 @@ package enum ImagePacks {
         return try RoomSettingsReading.stateKeys(room: nid, type: "m.room.image_pack", in: store).map { ImagePackID(room: room, stateKey: $0) }
     }
 
-    /// Adds the pack `id` names unless it was added, or its event is absent or invalid.
+    /// Adds the pack `id` names unless it was added. A pack whose event is absent or invalid is skipped, and its room
+    /// is noted as incomplete when the room's coverage cannot confirm the absence.
     private static func append<Store: RoomStateQuerying & ~Copyable>(
-        _ id: ImagePackID, as source: ImagePackSource, into packs: inout [ImagePack], seen: inout Set<ImagePackID>, in store: borrowing Store
+        _ id: ImagePackID, as source: ImagePackSource, into packs: inout [ImagePack], seen: inout Set<ImagePackID>, incomplete: inout [RoomId],
+        in store: borrowing Store
     ) throws(StoreFailure) {
-        guard !seen.contains(id), case .interned(let nid) = try store.lookup(id.room),
-            let view = try RoomSettingsReading.stateContent(room: nid, type: "m.room.image_pack", stateKey: id.stateKey, in: store),
+        guard !seen.contains(id) else {
+            return
+        }
+        guard case .interned(let nid) = try store.lookup(id.room) else {
+            if !incomplete.contains(id.room) {
+                incomplete.append(id.room)
+            }
+            return
+        }
+        guard let view = try RoomSettingsReading.stateContent(room: nid, type: "m.room.image_pack", stateKey: id.stateKey, in: store),
             let content = try? ImagePackContent(json: view)
         else {
+            if case .unknown = try RoomSettingsReading.absence(of: "m.room.image_pack", in: nid, in: store), !incomplete.contains(id.room) {
+                incomplete.append(id.room)
+            }
             return
         }
         seen.insert(id)
         packs.append(ImagePack(id: id, source: source, content: content))
     }
+}
+
+/// A room whose own packs are offered, and why.
+private struct PackRoute {
+    /// The room that defines the packs.
+    let room: RoomId
+    /// Why its packs are offered.
+    let source: ImagePackSource
 }
