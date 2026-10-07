@@ -8,7 +8,8 @@ internal import Synchronization
 /// `RecordingPresenter` over it, as both roles of the one bundle share them (PN 4.4; F-PN12, F-PN21).
 ///
 /// In memory it serves the presenters of one process; over a file it serves several `FabricHost` processes, which
-/// append JSON lines under an exclusive `flock` and fold the whole journal on every read. Either way the state is
+/// append JSON lines under an exclusive `flock`. `state()` folds the whole journal, for test assertions; the
+/// presenters read `listing()`, which folds only what was appended since its last read (the journal is append-only). Either way the state is
 /// the fold of the journal: adds replace by identifier, removals and dismissals take identifiers out, and the
 /// permission is the last one set (initially `authorized`). The journal also answers what tests assert: every add
 /// with its sound and interruption, every removal, which presenter did it.
@@ -29,7 +30,7 @@ package final class SharedNotificationCenter: Sendable {
 
     /// A center over the journal file at `file`, created on first write.
     package init(file: URL) {
-        storage = .file(file)
+        storage = .file(FileJournal(url: file))
     }
 
     /// Appends `entry`.
@@ -37,8 +38,8 @@ package final class SharedNotificationCenter: Sendable {
         switch storage {
         case .memory(let journal):
             journal.entries.withLock { $0.append(entry) }
-        case .file(let url):
-            try CenterFile.locked(url) { handle throws(CenterJournalError) in
+        case .file(let file):
+            try CenterFile.locked(file.url) { handle throws(CenterJournalError) in
                 do {
                     try handle.seekToEnd()
                     try handle.write(contentsOf: Data(entry.jsonValue.encoded() + [UInt8(ascii: "\n")]))
@@ -54,8 +55,18 @@ package final class SharedNotificationCenter: Sendable {
         switch storage {
         case .memory(let journal):
             return journal.entries.withLock { $0 }
-        case .file(let url):
-            return try CenterFile.locked(url) { handle throws(CenterJournalError) in try CenterFile.entries(of: handle) }
+        case .file(let file):
+            return try CenterFile.locked(file.url) { handle throws(CenterJournalError) in try CenterFile.entries(of: handle) }
+        }
+    }
+
+    /// The delivered notifications and the permission now, folding only the entries appended since the last call.
+    package func listing() throws(CenterJournalError) -> CenterListing {
+        switch storage {
+        case .memory(let journal):
+            return journal.listing()
+        case .file(let file):
+            return try file.listing()
         }
     }
 
@@ -156,13 +167,102 @@ private enum CenterStorage: Sendable {
     /// In this process.
     case memory(MemoryJournal)
     /// In a file shared by processes.
-    case file(URL)
+    case file(FileJournal)
 }
 
 /// A journal held in this process.
 private final class MemoryJournal: Sendable {
     /// The entries, oldest first.
     let entries = Mutex<[CenterEntry]>([])
+    /// The listing's fold and how many entries it has folded.
+    private let fold = Mutex(MemoryFold())
+
+    /// The listing, folding the entries appended since the last call.
+    func listing() -> CenterListing {
+        fold.withLock { fold in
+            let fresh = entries.withLock { entries in Array(entries.dropFirst(fold.folded)) }
+            fresh.forEach { fold.fold.apply($0) }
+            fold.folded += fresh.count
+            return fold.fold.listing
+        }
+    }
+}
+
+/// The listing fold of an in-memory journal.
+private struct MemoryFold: Sendable {
+    /// The fold.
+    var fold = ListingFold()
+    /// How many entries it has folded.
+    var folded = 0
+}
+
+/// A journal in a file shared by processes, with this process's listing fold.
+private final class FileJournal: Sendable {
+    /// The file.
+    let url: URL
+    /// The listing's fold and the bytes of the file it has folded.
+    private let fold = Mutex(FileFold())
+
+    /// A journal over `url`.
+    init(url: URL) {
+        self.url = url
+    }
+
+    /// The listing, folding the lines appended since the last call; a file that became shorter than what was folded
+    /// (a test replaced it) is folded again from its start. The new bytes are read in chunks of `chunkSize`, so a
+    /// first read of a long journal holds one chunk and the fold, never the whole file.
+    func listing() throws(CenterJournalError) -> CenterListing {
+        try fold.withLock { fold throws(CenterJournalError) in
+            try CenterFile.locked(url) { handle throws(CenterJournalError) in
+                do {
+                    if try handle.seekToEnd() < fold.offset {
+                        fold = FileFold()
+                    }
+                    try handle.seek(toOffset: fold.offset)
+                } catch {
+                    throw .fileUnavailable
+                }
+                try Self.foldLines(of: handle, into: &fold)
+            }
+            return fold.fold.listing
+        }
+    }
+
+    /// The most bytes one read of `listing()` takes.
+    static let chunkSize = 1 << 20
+
+    /// Folds every whole line from the handle's position to the end, advancing the fold's offset past each.
+    private static func foldLines(of handle: FileHandle, into fold: inout FileFold) throws(CenterJournalError) {
+        var carried: [UInt8] = []
+        while true {
+            let chunk: Data
+            do {
+                chunk = try handle.read(upToCount: chunkSize) ?? Data()
+            } catch {
+                throw .fileUnavailable
+            }
+            guard !chunk.isEmpty else {
+                return
+            }
+            carried.append(contentsOf: chunk)
+            guard let lastBreak = carried.lastIndex(of: UInt8(ascii: "\n")) else {
+                continue
+            }
+            for entry in try CenterFile.entries(in: carried[...lastBreak]) {
+                fold.fold.apply(entry)
+            }
+            fold.offset += UInt64(lastBreak + 1)
+            carried.removeSubrange(...lastBreak)
+        }
+    }
+}
+
+/// The listing fold of a journal file.
+private struct FileFold: Sendable {
+    /// The fold.
+    var fold = ListingFold()
+    /// How many bytes of the file it has folded.
+    var offset: UInt64 = 0
 }
 
 /// The file journal's locking and reading.
@@ -197,7 +297,17 @@ private enum CenterFile {
         } catch {
             throw .fileUnavailable
         }
-        return try Array(data).split(separator: UInt8(ascii: "\n")).map { line throws(CenterJournalError) in
+        return try entries(in: data)
+    }
+
+    /// The entries of whole journal lines.
+    static func entries(in data: Data) throws(CenterJournalError) -> [CenterEntry] {
+        try entries(in: Array(data)[...])
+    }
+
+    /// The entries of whole journal lines.
+    static func entries(in bytes: ArraySlice<UInt8>) throws(CenterJournalError) -> [CenterEntry] {
+        try bytes.split(separator: UInt8(ascii: "\n")).map { line throws(CenterJournalError) in
             do {
                 return try CenterEntry(json: try JSONDocument.parse(Array(line)).root)
             } catch let error as CenterJournalError {

@@ -1,6 +1,6 @@
 package import FabricCore
 
-/// What one reconciler pass does, decided from the delivered list read first and the store snapshot read second
+/// What one reconciler pass does, decided from the delivered list read first and the live rows' headers read second
 /// (PN 1.8.3 steps 3 to 5). Pure, so every rule of the pass is a table a test can check without a presenter.
 ///
 /// | Row | In the delivered list | Not in it |
@@ -8,14 +8,21 @@ package import FabricCore
 /// | delivered | nothing | dismissed (under `codeIdentityBoundList`, re-added silently when another build added it) |
 /// | pending first present | recorded without a second add (added before a crash) | posting withheld: waits, rejected once stale; stale: added silently; otherwise added as decided |
 /// | pending update or re-alert | added (replaces in place) | dismissed, never re-added (attack R1-B9) |
-/// | pending, payload unreadable | rejected `presenterRejected` | rejected `presenterRejected` |
+/// | to be added, payload unreadable | rejected `presenterRejected` (a delivered row re-added under `codeIdentityBoundList`: dismissed) | same |
 ///
 /// Every identifier of the account's prefix the store does not list as live is removed (`D − L`): withdrawn rows,
 /// leftovers of a crash, notifications of a recreated store (another store tag).
 ///
+/// Payloads are opened only for adds, so a plan is made twice: `candidates` lists the first `addLimit` rows the
+/// rules would add, the pass opens their payloads (`PresentedSnapshot.requests`), and the plan proper adds the
+/// readable ones and rejects the others. A row the rules would add whose payload was not opened (beyond the
+/// candidates, or decided again since the headers were read) is left for the next pass, which follows at once.
+///
 /// ```swift
-/// let plan = ReconcilerPlan(delivered: d, live: rows, posting: .allowed, sightings: { sightings.state(of: $0) },
-///                           list: .shared, build: build)
+/// let wanted = ReconcilerPlan.candidates(delivered: d, live: rows, posting: .allowed, sightings: { sightings.state(of: $0) },
+///                                        list: .shared)
+/// let plan = ReconcilerPlan(delivered: d, live: rows, requests: opened, posting: .allowed,
+///                           sightings: { sightings.state(of: $0) }, list: .shared)
 /// ```
 package struct ReconcilerPlan: Sendable, Equatable {
     /// The most adds one pass gives the presenter; further pending rows wait for the next pass, which follows at once.
@@ -36,41 +43,77 @@ package struct ReconcilerPlan: Sendable, Equatable {
     /// Whether pending rows were left for the next pass by the add limit.
     package let remainder: PlanRemainder
 
-    /// Plans a pass.
+    /// Plans a pass over `live`, adding the rows whose payloads `requests` holds at the revision read.
     package init(
-        delivered: Set<NotificationIdentifier>, live: [LiveRow], posting: PostingPermission,
-        sightings: (NotificationIdentifier) -> PendingSighting, list: DeliveredListMode, build: BuildStamp
+        delivered: Set<NotificationIdentifier>, live: [PresentedHeader], requests: [PresentedRevision: LiveRequest], posting: PostingPermission,
+        sightings: (NotificationIdentifier) -> PendingSighting, list: DeliveredListMode
     ) {
-        let liveIdentifiers = Set(live.map(\.row.identifier))
-        removals = delivered.subtracting(liveIdentifiers).sorted { $0.rawValue < $1.rawValue }
-        var dismissals: [NotificationIdentifier] = []
-        var recorded: [PresentedRevision] = []
-        var adds: [PlannedAdd] = []
-        var rejections: [PresentedRejection] = []
-        var waiting: [NotificationIdentifier] = []
-        var remainder = PlanRemainder.none
-        for live in live {
-            let row = live.row
+        var walk = PlanWalk(delivered: delivered, opening: .opened(requests))
+        walk.visit(live, posting: posting, sightings: sightings, list: list)
+        removals = delivered.subtracting(walk.listedLive).sorted { $0.rawValue < $1.rawValue }
+        dismissals = walk.dismissals
+        recordedWithoutAdd = walk.recorded
+        adds = walk.adds
+        rejections = walk.rejections
+        waiting = walk.waiting
+        remainder = walk.remainder
+    }
+
+    /// The rows whose payloads a pass opens: the first `addLimit` rows the rules would add, in order.
+    package static func candidates(
+        delivered: Set<NotificationIdentifier>, live: [PresentedHeader], posting: PostingPermission,
+        sightings: (NotificationIdentifier) -> PendingSighting, list: DeliveredListMode
+    ) -> [PresentedRevision] {
+        var walk = PlanWalk(delivered: delivered, opening: .collecting)
+        walk.visit(live, posting: posting, sightings: sightings, list: list)
+        return walk.candidates
+    }
+}
+
+/// One walk of the live rows through the rules of `ReconcilerPlan`.
+private struct PlanWalk {
+    /// The delivered list.
+    let delivered: Set<NotificationIdentifier>
+    /// Where the walk's adds get their payloads.
+    let opening: PayloadOpening
+    /// Live identifiers the delivered list holds.
+    var listedLive: Set<NotificationIdentifier> = []
+    /// Rows the user dismissed.
+    var dismissals: [NotificationIdentifier] = []
+    /// Pending first presents already delivered.
+    var recorded: [PresentedRevision] = []
+    /// Adds with their payloads.
+    var adds: [PlannedAdd] = []
+    /// Rows the rules would add, in order, while collecting.
+    var candidates: [PresentedRevision] = []
+    /// Rows to reject.
+    var rejections: [PresentedRejection] = []
+    /// Fresh first presents waiting for permission.
+    var waiting: [NotificationIdentifier] = []
+    /// Whether rows the rules would add were left for the next pass.
+    var remainder = PlanRemainder.none
+
+    /// Applies the rules to every row of `live`.
+    mutating func visit(
+        _ live: [PresentedHeader], posting: PostingPermission, sightings: (NotificationIdentifier) -> PendingSighting, list: DeliveredListMode
+    ) {
+        for row in live {
             let listed = delivered.contains(row.identifier)
-            let revision = PresentedRevision(identifier: row.identifier, revision: row.revision)
-            switch (row.state, row.added, live.request) {
-            case (.delivered, let added?, let request):
+            if listed {
+                listedLive.insert(row.identifier)
+            }
+            switch (row.state, row.added) {
+            case (.delivered, let added?):
                 guard !listed else {
                     continue
                 }
-                switch (list.relists(addedBy: added, running: build), request) {
-                case (.yes, .request(let request)) where adds.count < Self.addLimit:
-                    adds.append(PlannedAdd(revision: revision, request: request, sound: .none, interruption: .passive, record: .deliveredRow))
-                case (.yes, .request):
-                    remainder = .more
-                case (.yes, .unreadable), (.yes, .notNeeded), (.no, _):
-                    dismissals.append(row.identifier)
+                switch list.relists(addedBy: added.by) {
+                case .yes: add(row, style: .quiet, record: .deliveredRow, unreadable: .dismissed)
+                case .no: dismissals.append(row.identifier)
                 }
-            case (.pending, _, .unreadable), (.pending, _, .notNeeded):
-                rejections.append(PresentedRejection(identifier: row.identifier, reason: .presenterRejected))
-            case (.pending, nil, .request(let request)):
+            case (.pending, nil):
                 if listed {
-                    recorded.append(revision)
+                    recorded.append(row.current)
                     continue
                 }
                 switch (posting, sightings(row.identifier)) {
@@ -78,69 +121,83 @@ package struct ReconcilerPlan: Sendable, Equatable {
                     rejections.append(PresentedRejection(identifier: row.identifier, reason: .notAuthorized))
                 case (.withheld, .fresh):
                     waiting.append(row.identifier)
-                case (.allowed, let sighting):
-                    guard adds.count < Self.addLimit else {
-                        remainder = .more
-                        continue
-                    }
-                    switch sighting {
-                    case .stale: adds.append(PlannedAdd(revision: revision, request: request, sound: .none, interruption: .passive, record: .pendingRow))
-                    case .fresh:
-                        adds.append(
-                            PlannedAdd(revision: revision, request: request, sound: request.sound, interruption: request.interruption, record: .pendingRow))
-                    }
+                case (.allowed, .stale):
+                    add(row, style: .quiet, record: .pendingRow, unreadable: .rejected)
+                case (.allowed, .fresh):
+                    add(row, style: .asDecided, record: .pendingRow, unreadable: .rejected)
                 }
-            case (.pending, let added?, .request(let request)):
-                switch (listed, list.relists(addedBy: added, running: build)) {
-                case (true, _), (false, .yes):
-                    guard adds.count < Self.addLimit else {
-                        remainder = .more
-                        continue
-                    }
-                    let quiet = !listed
-                    adds.append(
-                        PlannedAdd(
-                            revision: revision, request: request, sound: quiet ? .none : request.sound,
-                            interruption: quiet ? .passive : request.interruption, record: .pendingRow))
-                case (false, .no):
-                    dismissals.append(row.identifier)
+            case (.pending, let added?):
+                switch (listed, list.relists(addedBy: added.by)) {
+                case (true, _): add(row, style: .asDecided, record: .pendingRow, unreadable: .rejected)
+                case (false, .yes): add(row, style: .quiet, record: .pendingRow, unreadable: .rejected)
+                case (false, .no): dismissals.append(row.identifier)
                 }
-            case (.delivered, nil, _), (.withdrawn, _, _), (.dismissed, _, _), (.rejected, _, _):
+            case (.delivered, nil):
                 continue
             }
         }
-        self.dismissals = dismissals
-        recordedWithoutAdd = recorded
-        self.adds = adds
-        self.rejections = rejections
-        self.waiting = waiting
-        self.remainder = remainder
+    }
+
+    /// Adds `row` when the add limit allows and its payload was opened; collects it while collecting.
+    private mutating func add(_ row: PresentedHeader, style: AddStyle, record: AddRecord, unreadable: UnreadableOutcome) {
+        switch opening {
+        case .collecting:
+            guard candidates.count < ReconcilerPlan.addLimit else {
+                remainder = .more
+                return
+            }
+            candidates.append(row.current)
+        case .opened(let requests):
+            guard adds.count < ReconcilerPlan.addLimit, let opened = requests[row.current] else {
+                remainder = .more
+                return
+            }
+            switch (opened, unreadable) {
+            case (.request(let request), _):
+                let quiet = style == .quiet
+                adds.append(
+                    PlannedAdd(
+                        revision: row.current, request: request, sound: quiet ? .none : request.sound,
+                        interruption: quiet ? .passive : request.interruption, record: record))
+            case (.unreadable, .rejected):
+                rejections.append(PresentedRejection(identifier: row.identifier, reason: .presenterRejected))
+            case (.unreadable, .dismissed):
+                dismissals.append(row.identifier)
+            }
+        }
     }
 }
 
-/// One live row of the snapshot with its decoded request.
-package struct LiveRow: Sendable, Equatable {
-    /// The row.
-    package let row: PresentedRow
-    /// Its request.
-    package let request: LiveRequest
-
-    /// A live row from its parts.
-    package init(row: PresentedRow, request: LiveRequest) {
-        self.row = row
-        self.request = request
-    }
+/// Where a walk's adds get their payloads.
+private enum PayloadOpening {
+    /// Nowhere yet: the walk lists the rows it would add.
+    case collecting
+    /// The payloads opened for the candidates, by the revision read.
+    case opened([PresentedRevision: LiveRequest])
 }
 
-/// A live row's sealed request as the snapshot read it.
+/// How an add sounds.
+private enum AddStyle: Equatable {
+    /// With the payload's sound and interruption.
+    case asDecided
+    /// Passive and silent: a stale first present, a re-add of an unlisted row.
+    case quiet
+}
+
+/// What becomes of a row to be added whose payload does not open.
+private enum UnreadableOutcome {
+    /// Rejected `presenterRejected`.
+    case rejected
+    /// Dismissed: a delivered row of another build is never re-added without its payload.
+    case dismissed
+}
+
+/// A live row's sealed request as the pass opened it.
 package enum LiveRequest: Sendable, Equatable {
     /// The request.
     case request(PresentationRequest)
     /// The payload did not open or decode (`corruptRow`): the row is rejected so one bad row never blocks the lane.
     case unreadable
-    /// Not opened: a delivered row under the shared list is never re-added, so the pass does not pay for its
-    /// payload (pending rows are always opened).
-    case notNeeded
 }
 
 /// One add the pass gives the presenter.
@@ -206,11 +263,11 @@ package enum DeliveredListMode: Sendable, Equatable {
     /// re-added silently instead of being marked dismissed; the old copy becomes a residual orphan.
     case codeIdentityBoundList
 
-    /// Whether a row added by `addedBy` that the list lacks is re-added rather than dismissed.
-    func relists(addedBy added: PresentedAdd, running build: BuildStamp) -> Relisting {
-        switch self {
-        case .shared: .no
-        case .codeIdentityBoundList: added.build == build.bytes ? .no : .yes
+    /// Whether a row that the list lacks, added by `adder`, is re-added rather than dismissed.
+    func relists(addedBy adder: AddingBuild) -> Relisting {
+        switch (self, adder) {
+        case (.shared, _), (.codeIdentityBoundList, .thisBuild): .no
+        case (.codeIdentityBoundList, .anotherBuild): .yes
         }
     }
 }

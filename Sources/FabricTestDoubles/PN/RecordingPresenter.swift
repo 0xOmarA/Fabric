@@ -57,7 +57,7 @@ package actor RecordingPresenter: NotificationPresenter {
 
     /// The center's permission.
     package func authorization() async -> PresenterAuthorization {
-        (try? center.state().authorization) ?? .notDetermined
+        (try? center.listing().authorization) ?? .notDetermined
     }
 
     /// Records the request and applies the configured answer while the permission is `notDetermined`.
@@ -65,7 +65,7 @@ package actor RecordingPresenter: NotificationPresenter {
         requests += 1
         do {
             try center.append(.request(presenter: label))
-            let current = try center.state().authorization
+            let current = try center.listing().authorization
             guard case .notDetermined = current else {
                 return current == .authorized ? .granted : .notGranted
             }
@@ -89,14 +89,14 @@ package actor RecordingPresenter: NotificationPresenter {
         if !listingFailures.isEmpty {
             throw listingFailures.removeFirst()
         }
-        let state: CenterState
+        let current: CenterListing
         do {
-            state = try center.state()
+            current = try center.listing()
         } catch {
             throw .unavailable(.centerError)
         }
-        let list = state.delivered.filter(isListed).map { notification in
-            DeliveredNotification(identifier: notification.request.identifier, marker: notification.request.marker)
+        let list = current.delivered.filter(isListed).map { notification in
+            DeliveredNotification(identifier: notification.identifier, marker: notification.marker)
         }
         if let hold = nextHold {
             nextHold = nil
@@ -135,10 +135,10 @@ package actor RecordingPresenter: NotificationPresenter {
 
     /// Records the removal of the listed identifiers among `identifiers`.
     package func remove(_ identifiers: [NotificationIdentifier]) async {
-        guard let state = try? center.state() else {
+        guard let current = try? center.listing() else {
             return
         }
-        let listed = Set(state.delivered.filter(isListed).map(\.request.identifier))
+        let listed = Set(current.delivered.filter(isListed).map(\.identifier))
         let removable = identifiers.filter { listed.contains($0) }
         guard !removable.isEmpty else {
             return
@@ -179,7 +179,7 @@ package actor RecordingPresenter: NotificationPresenter {
     }
 
     /// Whether this presenter lists a delivered notification.
-    private func isListed(_ notification: CenterNotification) -> Bool {
+    private func isListed(_ notification: ListedNotification) -> Bool {
         switch listing {
         case .shared: true
         case .codeIdentityBoundList: notification.build == build

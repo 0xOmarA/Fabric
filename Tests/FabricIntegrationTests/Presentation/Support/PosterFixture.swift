@@ -33,6 +33,8 @@ struct PosterFixture: Sendable {
     let writer: FencedWriter
     /// The readers.
     let readers: ReaderPool
+    /// The readers' sealing key source, which counts the sealed values they open.
+    let readerKeys: PosterKeys
     /// The writer's change feed.
     let feed: ChangeFeed
     /// The ledger as registered.
@@ -97,7 +99,8 @@ struct PosterFixture: Sendable {
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
-        let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
+        let readerKeys = PosterKeys()
+        let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: readerKeys)
         let presenter = RecordingPresenter(center: center, build: build, label: "owner", listing: list)
         let idle = PosterIdle()
         let authorization = AuthorizationMonitor(presenter: presenter, role: role, presence: idle, time: time.timeSource, sink: nil)
@@ -105,7 +108,7 @@ struct PosterFixture: Sendable {
             account: account, presenter: presenter, authorization: authorization, ledger: ledger, writer: writer, readers: readers, feed: feed,
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: health)
         return PosterFixture(
-            store: store, writer: writer, readers: readers, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,
+            store: store, writer: writer, readers: readers, readerKeys: readerKeys, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,
             presenter: presenter, time: time, idle: idle, authorization: authorization,
             reconciler: PresentationReconciler(parts: parts, time: time.timeSource))
     }
@@ -192,18 +195,27 @@ final class PosterIdle: InputIdleSource {
     }
 }
 
-/// A sealing key source holding one fixed key.
+/// A sealing key source holding one fixed key, counting how often it is asked (once per sealed value opened or
+/// sealed through it).
 final class PosterKeys: SealingKeyProvider {
     /// The key.
     private let key: SealingKey?
+    /// How often the key was asked for.
+    private let reads = Mutex(0)
 
     /// SHA-256 of a constant.
     init() {
         key = try? SealingKey(SecretBytes(Array(SHA256.hash(data: Data("fabric poster tests".utf8)))))
     }
 
+    /// How often the key was asked for so far.
+    var readCount: Int {
+        reads.withLock { $0 }
+    }
+
     /// The key.
     func currentSealingKey() -> SealingKeyRead {
+        reads.withLock { $0 += 1 }
         guard let key else {
             return .unavailable(.locked)
         }

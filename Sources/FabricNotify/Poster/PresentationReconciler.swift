@@ -9,7 +9,8 @@ internal import os
 /// One pass:
 ///
 /// 1. `D` := the delivered list, filtered to the account's prefix;
-/// 2. after (1) returned, the live rows `L` in one snapshot;
+/// 2. after (1) returned, the live rows `L` in one snapshot (headers only; the adds' payloads are opened afterwards
+///    at the revision read, see `PresentedSnapshot`);
 /// 3. remove `D − L`;
 /// 4. delivered rows of `L` that `D` lacks are dismissals;
 /// 5. pending rows, ring lane first, at most 64 adds (see `ReconcilerPlan`);
@@ -79,8 +80,7 @@ package actor PresentationReconciler {
         guard case .unprepared = preparation else {
             return
         }
-        let list = parts.list
-        let rows = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(list: list, in: snapshot) }.value
+        let rows = try await liveRows()
         preparation = .prepared(PendingSightings(inherited: PresentedSnapshot.pendingFirstPresents(rows)))
     }
 
@@ -150,22 +150,26 @@ package actor PresentationReconciler {
         do throws(PresenterFailure) {
             delivered = try await parts.presenter.delivered()
         } catch {
-            let list = parts.list
-            let rows = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(list: list, in: snapshot) }.value
-            return await presenterFailed(rows.contains { $0.row.state == .pending } ? .pending : .nonePending)
+            let rows = try await liveRows()
+            return await presenterFailed(rows.contains { $0.state == .pending } ? .pending : .nonePending)
         }
         let prefix = NotificationIdentifier.accountPrefix(parts.account)
-        let listed = Set(delivered.map(\.identifier).filter { $0.rawValue.hasPrefix(prefix) })
+        let listed = Set(delivered.lazy.map(\.identifier).filter { $0.rawValue.hasPrefix(prefix) })
         let list = parts.list
-        let live = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(list: list, in: snapshot) }.value
+        let live = try await liveRows()
         let now = awake.elapsed()
         var sightings = sightingsNow()
         sightings.observe(PresentedSnapshot.pendingFirstPresents(live), at: now)
         preparation = .prepared(sightings)
         let posting = await posting(live: live, listed: listed)
         let observed = sightings
+        let candidates = ReconcilerPlan.candidates(
+            delivered: listed, live: live, posting: posting, sightings: { observed.state(of: $0, at: now) }, list: list)
+        let requests =
+            candidates.isEmpty
+            ? [:] : try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.requests(for: candidates, in: snapshot) }.value
         let plan = ReconcilerPlan(
-            delivered: listed, live: live, posting: posting, sightings: { observed.state(of: $0, at: now) }, list: list, build: parts.build)
+            delivered: listed, live: live, requests: requests, posting: posting, sightings: { observed.state(of: $0, at: now) }, list: list)
         if !plan.removals.isEmpty {
             await parts.presenter.remove(plan.removals)
         }
@@ -190,12 +194,18 @@ package actor PresentationReconciler {
     }
 
     /// The permission for a pass: read (at most once a second) only when a first present waits to be added.
-    private func posting(live: [LiveRow], listed: Set<NotificationIdentifier>) async -> PostingPermission {
-        let needsPermission = live.contains { $0.row.state == .pending && $0.row.added == nil && !listed.contains($0.row.identifier) }
+    private func posting(live: [PresentedHeader], listed: Set<NotificationIdentifier>) async -> PostingPermission {
+        let needsPermission = live.contains { $0.state == .pending && $0.added == nil && !listed.contains($0.identifier) }
         guard needsPermission else {
             return .allowed
         }
         return await parts.authorization.read(.beforeAdds).posting
+    }
+
+    /// The live rows' headers, in one snapshot.
+    private func liveRows() async throws(StoreFailure) -> [PresentedHeader] {
+        let build = parts.build
+        return try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(build: build, in: snapshot) }.value
     }
 
     /// Gives the presenter the planned adds in order; a refused request is rejected and the lane continues, an

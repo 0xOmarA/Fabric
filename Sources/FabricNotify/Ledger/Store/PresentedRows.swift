@@ -85,27 +85,6 @@ enum PresentedQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// Reads every row the OS should show (`pending` or `delivered`), ring lane first, then by decision.
-enum PresentedLiveQuery: StoreQuery {
-    /// Every live row.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The row.
-    typealias Row = PresentedRow
-
-    /// The SQL.
-    var sql: StaticString {
-        """
-        SELECT identifier, lane, state, decision_seq, revision, added_revision, added_build, payload, reason
-        FROM notify_presented WHERE state IN (1, 2) ORDER BY lane DESC, decision_seq
-        """
-    }
-    /// `notify`.
-    var module: SchemaModuleID { .notify }
-}
-
 /// Writes presented rows.
 enum PresentedWrite: StoreStatement {
     /// A new `pending` row at revision 1.
