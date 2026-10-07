@@ -57,15 +57,24 @@ package struct RuntimeEnvironment: Sendable {
     /// Which release's kinds and handlers every account registers: `current` in every composition root but
     /// `FabricHost`, which can stand in for the next release (BB-A30; CR-W10-3-1).
     package let registrations: RegistrationRelease
+    /// The assertions held around each sync batch and reconciler pass: `ProcessInfo` activities in the agent (PN 1.2.4,
+    /// App Nap), none elsewhere.
+    package let activity: any ActivityAssertions
+    /// Hears each safety pass: the agent's disk-build check (PN 1.4), nobody elsewhere.
+    package let safetyPasses: any SafetyPassObserver
+    /// The data migrations every account registers as jobs: `current` in every production composition root (DC 2.6).
+    package let migrations: DataMigrationSet
 
-    /// An environment from its parts; `registrations` stays `current` unless a test host chooses otherwise.
+    /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
+    /// bundle chooses otherwise, and `activity` and `safetyPasses` do nothing unless the agent's root supplies them.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
         systemEvents: any SystemEvents, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, board: HealthBoard,
         attention: AttentionSource, time: TimeSource, build: BuildStamp, renderer: NotificationTextRenderer, vocabulary: ProjectionVocabulary,
         temporary: TemporaryPlaintextRoot, uploadLimit: any UploadLimitSource, deliveredList: DeliveredListMode, probe: any HolderProbe,
-        registrations: RegistrationRelease = .current
+        registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
+        safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current
     ) {
         self.role = role
         self.paths = paths
@@ -90,6 +99,9 @@ package struct RuntimeEnvironment: Sendable {
         self.deliveredList = deliveredList
         self.probe = probe
         self.registrations = registrations
+        self.activity = activity
+        self.safetyPasses = safetyPasses
+        self.migrations = migrations
     }
 }
 

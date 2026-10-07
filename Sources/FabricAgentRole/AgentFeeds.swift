@@ -23,6 +23,15 @@ package final class AgentEventFeed: Sendable {
     }
 }
 
+/// The runtime's safety pass reaches the lifecycle as `safetyPassRan`, so the disk-build check rides on that wakeup
+/// (PN 1.4).
+extension AgentEventFeed: SafetyPassObserver {
+    /// Adds `safetyPassRan`.
+    package func safetyPassRan() async {
+        send(.safetyPassRan)
+    }
+}
+
 /// Activations the delegate receives (a Finder or Dock open of the bundle, a URL open), handed to the relay's cold path
 /// by a child of the agent's main task (PN 1.8.7).
 package final class ActivationFeed: Sendable {

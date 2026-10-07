@@ -12,6 +12,7 @@ package import Foundation
 /// | `FABRIC_TIMING=accelerated` | the runtime's clocks run 1,000 times faster (PN-S28b: the 5-minute safety pass every 300 ms) |
 /// | `FABRIC_DATA_ROOT=<folder>` | the data root and cache root of the run, so a suite never touches the owner's channel root |
 /// | `FABRIC_KEYCHAIN_RUN=<id>` | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), so a suite's items never mix with the channel's |
+/// | `FABRIC_DATA_JOB=footprint` | every account registers the fixture data migration `SuiteFootprintMigration` (DC `agentRunsDataJobWithinFootprint`) |
 ///
 /// None is role-like, so `LaunchRole.parse` never sees them as a role.
 ///
@@ -29,15 +30,18 @@ package struct AgentLaunchOptions: Sendable, Equatable {
     package let root: AgentDataRoot
     /// Which Keychain items the agent uses.
     package let keychain: AgentKeychainChoice
+    /// Which data migrations the accounts register.
+    package let dataJob: AgentDataJob
 
-    /// The production options: system clocks, the channel's root and namespace.
-    package static let production = AgentLaunchOptions(timing: .production, root: .channel, keychain: .channel)
+    /// The production options: system clocks, the channel's root and namespace, this build's data migrations.
+    package static let production = AgentLaunchOptions(timing: .production, root: .channel, keychain: .channel, dataJob: .released)
 
     /// Options from their parts.
-    package init(timing: AgentTiming, root: AgentDataRoot, keychain: AgentKeychainChoice) {
+    package init(timing: AgentTiming, root: AgentDataRoot, keychain: AgentKeychainChoice, dataJob: AgentDataJob) {
         self.timing = timing
         self.root = root
         self.keychain = keychain
+        self.dataJob = dataJob
     }
 
     /// The options of a process of `bundle` started with `environment`: production unless the bundle was assembled
@@ -57,7 +61,8 @@ package struct AgentLaunchOptions: Sendable, Equatable {
             case .some(let run) where !run.isEmpty: .testRun(run)
             case .some, .none: .channel
             }
-        return AgentLaunchOptions(timing: timing, root: root, keychain: keychain)
+        let dataJob: AgentDataJob = environment["FABRIC_DATA_JOB"] == "footprint" ? .footprintFixture : .released
+        return AgentLaunchOptions(timing: timing, root: root, keychain: keychain, dataJob: dataJob)
     }
 
     /// The data root's paths.
@@ -89,6 +94,14 @@ package struct AgentLaunchOptions: Sendable, Equatable {
                 suspending: AcceleratedClock(base: SuspendingClock(), rate: AcceleratedClock.suiteRate))
         }
     }
+}
+
+/// Which data migrations the agent's accounts register (DC 2.6).
+package enum AgentDataJob: Sendable, Equatable {
+    /// The migrations this build releases (`DataMigrationSet.current`).
+    case released
+    /// The fixture migration `SuiteFootprintMigration` alone (test-suite bundles only).
+    case footprintFixture
 }
 
 /// How the agent's runtime clocks run.

@@ -39,8 +39,12 @@ final class RuntimeUnit: Sendable {
     /// The environment every runtime of the unit is built from.
     let environment: RuntimeEnvironment
 
-    /// A unit for a process of `role`.
-    static func make(role: RuntimeRole = .app) async throws -> RuntimeUnit {
+    /// A unit for a process of `role`, whose runtime measures awake time on `suspending`, holds `activity` around its
+    /// batches and passes, tells `safetyPasses` of each safety pass and registers `migrations`.
+    static func make(
+        role: RuntimeRole = .app, suspending: any Clock<Duration> = SuspendingClock(), activity: any ActivityAssertions = NoActivityAssertions(),
+        safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current
+    ) async throws -> RuntimeUnit {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "runtime"))
         let keychain = GatedKeychain()
         let namespace = KeychainNamespace.testRun("w91-\(UUID().uuidString.prefix(8))")
@@ -57,11 +61,11 @@ final class RuntimeUnit: Sendable {
             registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: FixedHost(),
             bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: presenter,
             authorization: AuthorizationMonitor(presenter: presenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
-            board: board, attention: attention, time: .system, build: BuildStamp(bytes: [9, 1]),
+            board: board, attention: attention, time: TimeSource(continuous: ContinuousClock(), suspending: suspending), build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
-            deliveredList: .shared, probe: NoHolderProbe())
+            deliveredList: .shared, probe: NoHolderProbe(), activity: activity, safetyPasses: safetyPasses, migrations: migrations)
         return RuntimeUnit(
             paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
             logouts: try await PendingServerLogouts.open(paths, profile: .host), platform: platform, server: server, presenter: presenter,

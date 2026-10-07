@@ -11,7 +11,8 @@ internal import os
 /// One iteration: read `sync_position` in a reader snapshot (never cached across commits); build the request (the
 /// skeleton of a new stream, or an incremental request from the stored `since`, a long poll or a computed request);
 /// issue it on the coordinator's sync lane while forwarding its received bytes as liveness; index the body (pass 1)
-/// and apply its units in order, one fenced transaction each, the position only in the final one; then decide what
+/// and apply its units in order, one fenced transaction each, the position only in the final one, under the parts'
+/// activity assertion (PN 1.2.4: the agent is never napped inside a batch); then decide what
 /// follows. A stale response (`positionMoved`) is dropped and the position read again; every failure maps to a
 /// retry, a wait or a continuity loss (DC 6.3 table, `FailurePolicy`); the only exits are typed.
 ///
@@ -90,7 +91,10 @@ package actor SyncEngine {
                 try await follow(failures.network(failure, plan: plan, elapsed: elapsed, receivedBytes: receivedBytes, jitter: parts.jitter.next()), plan: plan)
             case .received(let received, let elapsed):
                 parts.observer.progressed(.requestCompleted)
-                switch await apply(received, plan: plan, elapsed: elapsed, commitAtIssue: snapshot.commit) {
+                let held = parts.activity.begin(.syncBatch)
+                let applied = await apply(received, plan: plan, elapsed: elapsed, commitAtIssue: snapshot.commit)
+                held.end()
+                switch applied {
                 case .applied:
                     failures.succeeded()
                     report(health: .healthy)

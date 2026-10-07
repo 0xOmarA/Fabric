@@ -119,6 +119,27 @@ struct AgentLifecycleTests {
         #expect(rig.runtimes.events == ["started", "stopped", "ran"])
     }
 
+    /// A bundle swapped by rename sends the vnode watch no event; the next safety pass reads the disk anyway and the
+    /// other build stops the agent (PN 1.4, PN-S36), while a safety pass that finds the running build changes nothing.
+    @Test func safetyPassFindsAnUpdateTheWatchNeverReported() async {
+        // Arrange
+        let update = BuildStamp(bytes: Array(repeating: 3, count: 16))
+        let swapped = LifecycleRig([.read(.wanted)], disk: .read(update))
+        let unchanged = LifecycleRig([.read(.wanted)])
+
+        // Act
+        let swappedExit = await swapped.run([.safetyPassRan, .terminate])
+        let unchangedExit = await unchanged.run([.safetyPassRan, .terminate])
+
+        // Assert
+        #expect(swappedExit == .updated)
+        #expect(await swapped.recorder.diskBuilds == [update])
+        #expect(await swapped.recorder.phases == ["launching", "running", "stopping"])
+        #expect(swapped.runtimes.events == ["started", "stopped", "ran"])
+        #expect(unchangedExit == .terminated)
+        #expect(await unchanged.recorder.diskBuilds == [LifecycleRig.running])
+    }
+
     /// A change of `Info.plist` that keeps the running build, or that cannot be read yet, keeps the agent running.
     @Test func unchangedOrUnreadableDiskBuildKeepsTheAgentRunning() async {
         // Arrange
