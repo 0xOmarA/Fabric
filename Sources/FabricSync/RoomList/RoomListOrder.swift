@@ -10,10 +10,10 @@ package import FabricStore
 /// not. The section is invites for an invite or knock, else the first of favourites, low priority and server
 /// notices the room's tags name, else rooms. It runs at the `crossRoom` stage on `summary`, `unreadCounts` and
 /// `membership` and rewrites only the rooms named by dirty scopes, plus the rooms whose entry depends on one of
-/// them: those whose tombstone names it (their exclusion depends on its membership) and the other rooms of an
-/// upgrade loop through it (`UpgradeLinks`). Finding those reads the tombstone links once per commit, a scan
-/// of `room_summary` (one row per room) that returns only tombstoned rooms; the rewrites cost O(k log n) for
-/// k affected rooms.
+/// them: every room whose successor chain reaches it within `chainLimit` links (`UpgradeLinks`), since a
+/// room's exclusion depends on its successor's membership and on the links that close or break a loop.
+/// Finding those reads the tombstone links once per commit, a scan of `room_summary` (one row per room) that
+/// returns only tombstoned rooms; the rewrites cost O(k log n) for k affected rooms.
 ///
 /// ```swift
 /// let registry = try ProjectionRegistry([RoomSummary(...), RoomListOrder(), ...])
@@ -35,8 +35,9 @@ package struct RoomListOrder: Projection {
     package init() {}
 
     /// Rewrites the entries of the rooms named by the dirty scopes and of the rooms that depend on them: a
-    /// tombstone loop whose links arrive in separate commits must re-evaluate the room that is not dirty too,
-    /// else both rooms of the loop stay hidden (DC 9.8).
+    /// tombstone loop whose links arrive in separate commits must re-evaluate the rooms that are not dirty
+    /// too, else every room of the loop stays hidden, and a loop broken at one room must re-evaluate the rest
+    /// of the old loop, else a superseded room keeps its entry (DC 9.8).
     package func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
         var changed: Set<RoomNid> = []
         for roomId in Self.rooms(in: dirty) {
