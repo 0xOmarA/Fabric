@@ -86,6 +86,44 @@ struct NotificationGapFillTests {
         #expect(row.deltas == 1)
     }
 
+    /// R3-INTEGRITY-03 (unit variant, PN-S46's defective delta): a section the normaliser cannot read (its
+    /// `timeline` is a string) carries the user's `m.read` and `m.fully_read` on a quarantined event; the
+    /// quarantine applies that residue at once, so both rows exist unresolved before the fill, and the fill's
+    /// transaction that places the event resolves them, before the ledger evaluates it.
+    @Test func defectiveSectionReceiptResolvesWhenItsGapFillPlacesTheEvent() async throws {
+        // Arrange
+        var room = try ServerRoom(tag: "qm", head: 51)
+        let fixture = try await PaginationFixture.make(room)
+        try await fixture.createRoom()
+        try await fixture.applySync(try room.sync(since: nil, limit: 60, epoch: 1))
+        room.head = 61
+        await fixture.server.setHead(61)
+        let read = try room.eventID(57)
+        let malformed = try QuarantineFixture.defectiveSection(room.room, readUpTo: read)
+        let quarantine = QuarantineWrite(account: PaginationFixture.me, anomalies: fixture.anomalies)
+        let roomID = room.room
+
+        // Act
+        let outcome = try await fixture.write { txn throws(StoreFailure) in
+            try quarantine.write(
+                QuarantinedDelta(
+                    delta: malformed.quarantinedDelta, failure: .constraint(ConstraintName(kind: .storeInvariant, detail: "malformed room section")),
+                    raw: .plain(malformed.raw.bytes), stream: QuarantineStreamEdges(since: try! SyncToken("t51"), nextBatch: try! SyncToken("t61"), epoch: 1),
+                    batch: .incremental(.unobserved)), trace: .random(), in: &txn)
+        }
+        let before = try await fixture.read { snapshot throws(StoreFailure) in try ResidueRows(roomID, user: PaginationFixture.me, in: snapshot) }
+        let gap = try #require(try await fixture.shape().gaps.last?.id)
+        let fill = await fixture.run(try await fixture.createGapFill(gap))
+        let after = try await fixture.read { snapshot throws(StoreFailure) in try ResidueRows(roomID, user: PaginationFixture.me, in: snapshot) }
+        let key = try #require(try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(MainKeyProbe.ofEvent, read.rawValue).first })
+
+        // Assert
+        #expect(outcome.residue == .applied)
+        #expect(before == ResidueRows(receipt: [ResidueRow(event: read.rawValue, resolved: nil)], fullyRead: [ResidueRow(event: read.rawValue, resolved: nil)]))
+        #expect(fill == .removed || fill == .succeeded)
+        #expect(after == ResidueRows(receipt: [ResidueRow(event: read.rawValue, resolved: key)], fullyRead: [ResidueRow(event: read.rawValue, resolved: key)]))
+    }
+
     /// A definitive rejection of the fill's page makes the gap `unavailable` and the intent succeeds: every end
     /// is visible on the gap row, never a terminal failure (attack R3-INTEGRITY-07).
     @Test func definitiveRejectionMakesGapUnavailableAndTheFillSucceeds() async throws {
@@ -201,6 +239,113 @@ enum QuarantineFixture {
             room: room, section: .join, state: .after(StateBlock(events: []), scope: .delta),
             timeline: TimelineBatch(events: [], limited: .limited, prevBatch: nil, requestedLimit: try TimelineLimit(10)), receipts: [],
             accountData: [], hints: .none)
+    }
+
+    /// A joined room's section whose `timeline` is a string, as the normaliser keeps it for quarantine, carrying
+    /// the account's `m.read` receipt and `m.fully_read` marker on `event`.
+    static func defectiveSection(_ room: RoomId, readUpTo event: EventId) throws -> MalformedRoom {
+        let reader = JSONObject(members: [JSONObject.Member(key: JSONKey(PaginationFixture.me.rawValue), value: ["ts": 1])])
+        let receipt: JSONValue = .object(JSONObject(members: [JSONObject.Member(key: JSONKey(event.rawValue), value: ["m.read": .object(reader)])]))
+        let section: JSONValue = [
+            "timeline": "defective",
+            "ephemeral": ["events": [["type": "m.receipt", "content": receipt]]],
+            "account_data": ["events": [["type": "m.fully_read", "content": ["event_id": .string(event.rawValue)]]]],
+        ]
+        let body = SyncBodies.response(rooms: [RoomEntry(group: "join", id: room.rawValue, value: section)])
+        let units = try SyncBodies.units(body, frame: try SyncBodies.incremental())
+        guard case .rooms(_, let rooms) = try #require(units.first).content, case .malformed(let malformed) = try #require(rooms.first) else {
+            throw FixtureFailure.notMalformed
+        }
+        return malformed
+    }
+
+    /// Why a fixture could not be built.
+    enum FixtureFailure: Error {
+        /// The normaliser read the defective section as a delta.
+        case notMalformed
+    }
+}
+
+/// The account's unthreaded `m.read` receipt rows of a room, by event ID and resolved key.
+enum ReadReceiptProbe: StoreQuery {
+    /// By room ID and user ID.
+    case unthreaded
+
+    /// Room ID and user ID.
+    typealias Bindings = Parameters<String, String>
+    /// One row.
+    typealias Row = ResidueRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT e.event_id, r.resolved_key FROM receipt AS r JOIN room_ref AS rr ON rr.room_nid = r.room_nid
+        JOIN user_ref AS u ON u.user_nid = r.user_nid JOIN event_ref AS e ON e.event_nid = r.event_nid
+        WHERE rr.room_id = ?1 AND u.user_id = ?2 AND r.raw_type = 'm.read' AND r.thread = 1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { SyncModule.id }
+}
+
+/// A room's `fully_read` rows, by event ID and resolved key.
+enum FullyReadProbe: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// One row.
+    typealias Row = ResidueRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT e.event_id, f.resolved_key FROM fully_read AS f JOIN room_ref AS rr ON rr.room_nid = f.room_nid
+        JOIN event_ref AS e ON e.event_nid = f.event_nid WHERE rr.room_id = ?1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { SyncModule.id }
+}
+
+/// The residue rows of one room.
+struct ResidueRows: Sendable, Equatable {
+    /// The `m.read` receipt rows.
+    let receipt: [ResidueRow]
+    /// The `fully_read` rows.
+    let fullyRead: [ResidueRow]
+
+    /// Rows from their parts.
+    init(receipt: [ResidueRow], fullyRead: [ResidueRow]) {
+        self.receipt = receipt
+        self.fullyRead = fullyRead
+    }
+
+    /// Both kinds of rows of `room` for `user`.
+    init(_ room: RoomId, user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
+        receipt = try snapshot.query(ReadReceiptProbe.unthreaded, Parameters(room.rawValue, user.rawValue))
+        fullyRead = try snapshot.query(FullyReadProbe.ofRoom, room.rawValue)
+    }
+}
+
+/// One receipt or marker row.
+struct ResidueRow: Sendable, Equatable, SQLRowDecodable {
+    /// The event the row names.
+    let event: String
+    /// Its resolved main-sequence key, when resolved.
+    let resolved: [UInt8]?
+
+    /// A row from its parts.
+    init(event: String, resolved: [UInt8]?) {
+        self.event = event
+        self.resolved = resolved
+    }
+
+    /// Decodes `event_id, resolved_key`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        event = try row.text(0)
+        resolved = try row.optionalBlob(1)
     }
 }
 
