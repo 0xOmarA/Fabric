@@ -82,17 +82,47 @@ package struct RemoteStepLimits: Sendable, Hashable {
     package static let standard = RemoteStepLimits(total: 8, roomLanes: 6, independent: 4, maintenance: 1)
 
     /// Whether one more step of `pool` fits next to the slots in use.
-    func admits(_ pool: RemotePool, inUse: [RemotePool]) -> Bool {
-        guard inUse.count < total else {
+    func admits(_ pool: RemotePool, inUse: SlotUsage) -> Bool {
+        guard inUse.total < total else {
             return false
         }
-        let sharing = inUse.filter { $0 == pool }.count
+        let sharing = inUse.count(of: pool)
         switch pool {
         case .roomLanes: return sharing < roomLanes
         case .independent: return sharing < independent
         case .maintenance: return sharing < maintenance
         case .otherSerialLanes: return true
         }
+    }
+}
+
+/// The remote slots running plans hold, counted once per reconcile and kept current as the reconcile starts
+/// plans, so admitting one more step costs a lookup rather than a walk over every tracked intent (with thousands
+/// of due intents that walk made each reconcile quadratic).
+struct SlotUsage: Sendable, Equatable {
+    /// Slots held per pool.
+    private var byPool: [RemotePool: Int] = [:]
+    /// Slots held in every pool together.
+    private(set) var total = 0
+
+    /// The slots the running plans in `tracking` hold.
+    init<Entries: Sequence<IntentTracking>>(_ tracking: Entries) {
+        for entry in tracking {
+            if case .running(.remote(let pool)) = entry.activity {
+                claim(pool)
+            }
+        }
+    }
+
+    /// Slots held in `pool`.
+    func count(of pool: RemotePool) -> Int {
+        byPool[pool, default: 0]
+    }
+
+    /// Records one more slot held in `pool`.
+    mutating func claim(_ pool: RemotePool) {
+        byPool[pool, default: 0] += 1
+        total += 1
     }
 }
 
@@ -112,12 +142,34 @@ enum EngineEvent: Sendable {
     case poke
 }
 
+/// What an engine's loop has done, counted for tests and diagnostics: the loop reads one snapshot per batch of
+/// events that queued while it was busy, never one per event, and none once it is cancelled (backbone 9.1).
+package struct EngineLoopStatistics: Sendable, Equatable {
+    /// Snapshots read for scheduling, the initial one included.
+    package private(set) var reconciles = 0
+    /// The most events one batch absorbed before its snapshot.
+    package private(set) var largestBatch = 0
+
+    /// Nothing done yet.
+    init() {}
+
+    /// Counts one snapshot read for scheduling.
+    mutating func reconciled() {
+        reconciles += 1
+    }
+
+    /// Records a batch of `count` events absorbed together.
+    mutating func absorbed(batchOf count: Int) {
+        largestBatch = max(largestBatch, count)
+    }
+}
+
 /// Whether the engine's loop runs.
 enum EngineRun: Sendable {
     /// `run()` has not been called.
     case notStarted
-    /// The loop runs; events go to this continuation.
-    case running(AsyncStream<EngineEvent>.Continuation)
+    /// The loop runs; events go to this mailbox.
+    case running(EngineMailbox)
     /// The loop ended.
     case stopped
 }

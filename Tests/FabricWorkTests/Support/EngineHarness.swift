@@ -16,6 +16,11 @@ final class RunningEngine: Sendable {
         task = Task { try await engine.run() }
     }
 
+    /// Cancels the run without waiting for it to end.
+    func cancel() {
+        task.cancel()
+    }
+
     /// Cancels the run and waits for it to end.
     func stop() async {
         task.cancel()
