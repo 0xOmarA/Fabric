@@ -8,7 +8,7 @@ internal import os
 /// One process's runtime, the same code in both roles and in the test host (`ProcessRuntime(role:)`, backbone 1.1;
 /// PN 1.2.5): it runs the ownership of every account the registry lists, the logout journal, the cross-process
 /// signals, the operating-system events, the safety pass, the permission monitor, the launch-time prefix sweep, and
-/// in the agent the status rows of `agent.sqlite`.
+/// in the agent the status rows of `agent.sqlite` and the health notices shown while the app is closed (PN 1.10.3).
 ///
 /// The role decides only priority (the app owns every account while it runs, the agent only while no app holds
 /// `app.lock`), the attention source (the app's facts, none in the agent), presence (`online` or `offline` on
@@ -36,6 +36,8 @@ package actor ProcessRuntime {
     package nonisolated let journal: RegistryJournalRunner
     /// `agent.sqlite`, as this role uses it.
     private let agentStatus: AgentStatusAccess
+    /// The agent's health notices (none in other roles).
+    private let notices: ProcessHealthNotices
     /// Woken when the account set may have changed or the process quits.
     private let accountsChanged = WakeSignal()
     /// Whether the process quits.
@@ -56,6 +58,7 @@ package actor ProcessRuntime {
         coordinator = parts.coordinator
         accounts = parts.accounts
         journal = parts.journal
+        notices = parts.notices
     }
 
     /// Runs until `quit` was called and every account's lease ended.
@@ -115,12 +118,17 @@ package actor ProcessRuntime {
         if case .writing(let store) = agentStatus {
             helpers.append { [self] in await self.writeAgentAccounts(store) }
         }
+        if case .agent(let noticer) = notices {
+            let ownership = coordinator.stateChanges()
+            helpers.append { await noticer.run(ownership: ownership) }
+        }
         return helpers
     }
 
     /// Handles the cross-process signals (backbone 2.5, 3.3; PN 1.3.2).
     private func handleSignals() async {
         for await signal in environment.signals.incoming() {
+            defer { notices.poke() }
             switch signal {
             case .storeCommitted(let account), .ownershipReleased(let account):
                 await coordinator.changed(account)
@@ -162,6 +170,7 @@ package actor ProcessRuntime {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await control.follow(observations) }
             for await event in environment.systemEvents.events() {
+                defer { notices.poke() }
                 conditions.record(event)
                 if let observation = event.networkObservation {
                     continuation.yield(observation)
@@ -198,6 +207,7 @@ package actor ProcessRuntime {
             await coordinator.changedAll()
             _ = await environment.authorization.read(.safetyPass)
             accountsChanged.notify()
+            notices.poke()
             await environment.safetyPasses.safetyPassRan()
         }
     }

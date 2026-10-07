@@ -39,11 +39,13 @@ final class RuntimeUnit: Sendable {
     /// The environment every runtime of the unit is built from.
     let environment: RuntimeEnvironment
 
-    /// A unit for a process of `role`, whose runtime measures awake time on `suspending`, holds `activity` around its
-    /// batches and passes, tells `safetyPasses` of each safety pass and registers `migrations`.
+    /// A unit for a process of `role`, whose environment presents through `presenting`, whose runtime measures awake
+    /// time on `suspending`, holds `activity` around its batches and passes, tells `safetyPasses` of each safety pass and
+    /// registers `migrations`.
     static func make(
-        role: RuntimeRole = .app, suspending: any Clock<Duration> = SuspendingClock(), activity: any ActivityAssertions = NoActivityAssertions(),
-        safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current
+        role: RuntimeRole = .app, presenting: UnitPresenter = .counting, suspending: any Clock<Duration> = SuspendingClock(),
+        activity: any ActivityAssertions = NoActivityAssertions(), safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(),
+        migrations: DataMigrationSet = .current
     ) async throws -> RuntimeUnit {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "runtime"))
         let keychain = GatedKeychain()
@@ -54,13 +56,18 @@ final class RuntimeUnit: Sendable {
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         let server = SilentHomeserver()
         let presenter = CountingPresenter()
+        let environmentPresenter: any NotificationPresenter =
+            switch presenting {
+            case .counting: presenter
+            case .given(let given): given
+            }
         let board = HealthBoard()
         let attention = AttentionSource(idle: RecentInput())
         let environment = RuntimeEnvironment(
             role: role, paths: paths, network: RuntimeNetwork(sender: server, transfers: server, bytes: server, control: server),
             registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: FixedHost(),
-            bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: presenter,
-            authorization: AuthorizationMonitor(presenter: presenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
+            bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
+            authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
             board: board, attention: attention, time: TimeSource(continuous: ContinuousClock(), suspending: suspending), build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
@@ -212,6 +219,14 @@ final class RuntimeUnit: Sendable {
         let now = ContinuousClock.now
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
+}
+
+/// Which presenter a unit's environment uses.
+enum UnitPresenter: Sendable {
+    /// The unit's `CountingPresenter`.
+    case counting
+    /// This one; the unit's `CountingPresenter` then sees nothing.
+    case given(any NotificationPresenter)
 }
 
 /// Why a unit could not be set up.
