@@ -114,11 +114,23 @@ package enum AppRole {
         exit(EXIT_SUCCESS)
     }
 
-    /// The suite report of a suite bundle, or logged milestones.
+    /// The suite report of a suite bundle, or logged milestones; in a bench bundle running a scenario, the scenario's
+    /// result writer over them, which quits the app once the result is written.
     private static func recording(of options: AppLaunchOptions) -> any LaunchRecording {
-        switch options.report {
-        case .file(let url): SuiteReportFile(url: url)
-        case .none: LoggedLaunchRecording()
+        let base: any LaunchRecording =
+            switch options.report {
+            case .file(let url): SuiteReportFile(url: url)
+            case .none: LoggedLaunchRecording()
+            }
+        guard case .scenario(let name, let root) = options.scenario else {
+            return base
+        }
+        return PerfScenarioRecording(base: base, name: name, root: root) {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    NSApplication.shared.terminate(nil)
+                }
+            }
         }
     }
 

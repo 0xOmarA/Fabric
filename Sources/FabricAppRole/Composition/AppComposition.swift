@@ -89,8 +89,9 @@ package final class AppComposition {
             Log.launch.fault("the app role could not be composed: \(String(describing: error), privacy: .public)")
             await deferred.fail()
             window.showStatus(AppCopy.startupFailed)
+            let quitting = phase == .quitting
             phase = .failed
-            return .notComposed
+            return quitting ? .quit : .notComposed
         }
         self.process = process
         await deferred.resolve(process.runtime.accounts)
@@ -104,6 +105,11 @@ package final class AppComposition {
             ActivationServices(
                 navigator: window, requests: AgentActivationRequests(store: process.agentStore),
                 resolver: StoreActivationResolver(readers: process.runtime.accounts), activator: parts.activator))
+        guard case .launching = phase else {
+            Log.launch.notice("the app quit during its launch; the runtime is not started")
+            phase = .ended
+            return .quit
+        }
         phase = .running
         parts.recording.record(.runtimeStarted(.now()))
         await runRuntime(process, receipts: receipts)
@@ -112,14 +118,25 @@ package final class AppComposition {
     }
 
     /// The app is quitting (`applicationShouldTerminate`): every account yields and `run(_:)` returns once every lease
-    /// ended. Returns whether there was a runtime to stop (otherwise the app can terminate at once).
+    /// ended. During the launch the runtime is never started and `run(_:)` returns once the first frame was drawn.
+    /// Returns whether `run(_:)` is still to end (otherwise the app can terminate at once).
     package func quit() async -> QuitProgress {
-        guard case .running = phase, let process else {
+        switch phase {
+        case .launching:
+            phase = .quitting
+            return .stopping
+        case .running:
+            phase = .quitting
+            guard let process else {
+                return .nothingToStop
+            }
+            await process.runtime.quit(.terminating)
+            return .stopping
+        case .quitting:
+            return .stopping
+        case .ended, .failed:
             return .nothingToStop
         }
-        phase = .quitting
-        await process.runtime.quit(.terminating)
-        return .stopping
     }
 
     /// Puts the shown account's content into the window: its room list and the last selected room, the sign-in state
@@ -251,7 +268,7 @@ nonisolated package enum CompositionPhase: Sendable, Equatable {
     case launching
     /// The runtime runs.
     case running
-    /// Every account is yielding.
+    /// The app quits: every account is yielding, or the launch ends without starting the runtime.
     case quitting
     /// The runtime ended.
     case ended

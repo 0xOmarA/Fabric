@@ -273,9 +273,9 @@ final class HandFrames: FrameSourceMaking {
         return source
     }
 
-    /// Runs refreshes of the first window's source until `done` holds.
+    /// Runs refreshes of the newest window's source until `done` holds.
     func run(until done: () -> Bool) async {
-        guard let source = sources.first else {
+        guard let source = sources.last else {
             return
         }
         await source.run(until: done)

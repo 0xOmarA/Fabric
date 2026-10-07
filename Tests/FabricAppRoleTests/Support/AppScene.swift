@@ -83,6 +83,14 @@ final class AppScene {
         AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame))
     }
 
+    /// A composition of the scene whose milestones go to `recording` (one launch of several).
+    func composition(recording: any LaunchRecording) -> AppComposition {
+        let parts = InterfaceParts(
+            frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
+            recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"))
+        return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame))
+    }
+
     /// Prepares `composition`'s window as `applicationWillFinishLaunching` does and starts its run.
     func launch(_ composition: AppComposition) -> Task<AppRunEnd, Never> {
         composition.prepareWindow()
@@ -95,7 +103,7 @@ final class AppScene {
     /// waits for another account's session).
     func settle(until done: () -> Bool) async {
         while !done(), !Task.isCancelled {
-            if let source = frames.sources.first, source.running {
+            if let source = frames.sources.last, source.running {
                 source.refresh()
             }
             await Task.yield()

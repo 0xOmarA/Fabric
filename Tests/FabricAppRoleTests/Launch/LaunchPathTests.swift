@@ -61,6 +61,31 @@ struct LaunchPathTests {
         #expect(end == .quit)
     }
 
+    /// A quit asked for while the app is still launching (Quit from the Dock before the window filled) ends the run once
+    /// the first frame is drawn, without starting the runtime: no request leaves and no account is owned.
+    @Test func quitDuringLaunchEndsTheRunWithoutStartingTheRuntime() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let account = try await scene.signIn()
+        try await scene.join([SceneRoom(room: try RoomId("!quit:fabric.test"), name: "Quit")], in: account.key)
+        let composition = scene.composition()
+
+        // Act
+        let run = scene.launch(composition)
+        let progress = await composition.quit()
+        await scene.runUntilFirstFrame()
+        let end = await run.value
+        let owned = await composition.process?.runtime.coordinator.runtime(of: account.key)
+
+        // Assert
+        #expect(progress == .stopping)
+        #expect(end == .quit)
+        #expect(scene.milestones.index(of: "runtimeStarted") == nil)
+        #expect(scene.transport.count == 0)
+        #expect(owned == nil)
+        #expect(composition.phase == .ended)
+    }
+
     /// Whether `content` is a row awaiting decryption.
     static func isAwaitingDecryption(_ content: TimelineItemContent?) -> Bool {
         guard case .awaitingDecryption = content else {
