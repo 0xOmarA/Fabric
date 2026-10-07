@@ -1931,7 +1931,9 @@ DC keeps it on the intent, and if that intent parks (`blockedByPolicy`,
 `interactiveAuthRequired`, `signedOut`) or fails, the ledger presents a
 `responseNotSent` alert (1.7.3) naming the room and the reason, withdrawn when
 the intent succeeds or is cancelled, so a reply typed into a notification is
-never silently stuck (attack R1-B10). The inbox never refuses a writer of any
+never silently stuck (attack R1-B10). A reply parked `blockedByPolicy` needs no
+retry: acknowledging the identity change or verifying the user reopens it in
+the transaction that settles the pin (EI 1.18), and it goes out. The inbox never refuses a writer of any
 build (backbone 3.8: `min_writer_build` pinned at 0, `payload_version` per
 row), so a response received by an outdated headless process is committed
 like any other and imported exactly once through the inbox tombstone (backbone 4.2);

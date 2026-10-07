@@ -13,7 +13,7 @@ package import FabricStore
 /// first).
 ///
 /// ```swift
-/// let service = VerificationService(device: own, creator: creator, clock: clock, room: dataCore.verificationTransport)
+/// let service = VerificationService(device: own, creator: creator, clock: clock, room: dataCore.verificationTransport, release: release)
 /// ```
 package protocol VerificationRoomTransport: Sendable {
     /// Queues one verification event of a flow in `room`, inside the caller's transaction.
