@@ -1,0 +1,247 @@
+package import FabricAccount
+package import FabricCore
+package import FabricNotify
+internal import os
+
+/// The agent's health notices while the app is closed (PN 1.10.3): one notification per degraded account ("Fabric
+/// can't deliver new messages for @alice:example.org. Open Fabric to fix this."), withdrawn on recovery, re-posted
+/// with an alert only for a different problem, and all removed as soon as a UI role holds `app.lock` (its banner takes
+/// over); those return without an alert once the app quits if their problem is still there.
+///
+/// The noticer only decides what is wanted and when to reconcile; `HealthNotices` does the pass. What is wanted is
+/// each registered account's most important problem on the process's `HealthBoard`, without the shared permission
+/// (a permission that does not allow posting stops every add instead), for accounts whose registry stage still
+/// concerns the user (`active`, `softLoggedOut`, `retired`; never one being created or logged out). `catchingUp` is
+/// progress, not a problem, so it never produces a notice.
+///
+/// A pass runs at start and after every trigger: a health change, an ownership change, a cross-process signal or a
+/// system event the process runtime forwards (`poke()`), the app quitting (a `flock(app.lock, LOCK_SH)` wait on a
+/// dedicated thread while the app runs, abandoned on cancellation), and, only after a pass that could not finish, a
+/// retry after one minute of awake time. Nothing else is time-driven. While the app runs, a pass after the one that
+/// set every notice aside touches neither the presenter nor `agent.sqlite`, so the app's frequent commit signals cost
+/// nothing.
+///
+/// ```swift
+/// let noticer = HealthNoticer(notices: notices, inputs: HealthNoticerInputs(environment: environment))
+/// group.addTask { await noticer.run(ownership: coordinator.stateChanges()) }
+/// noticer.poke()                      // a signal or a system event arrived
+/// ```
+package actor HealthNoticer {
+    /// The awake time after which a pass that could not finish is tried again without a trigger.
+    package static let retryAfter: Duration = .seconds(60)
+
+    /// The reconciliation passes.
+    private let notices: HealthNotices
+    /// What the wanted notices are computed from.
+    private let inputs: HealthNoticerInputs
+    /// Woken by every trigger.
+    private let triggers = WakeSignal()
+    /// Woken when a pass finds `app.lock` held, so the app watcher waits for the app to quit.
+    private let appSeen = WakeSignal()
+    /// What the last pass left, so the passes the app's frequent signals trigger while it runs cost nothing.
+    private var lastPass = LastNoticePass.other
+    /// Whether a pass runs.
+    private var passing = PassTurn.idle
+    /// Passes waiting for the running one, oldest first.
+    private var passWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// A noticer reconciling through `notices` from `inputs`.
+    package init(notices: HealthNotices, inputs: HealthNoticerInputs) {
+        self.notices = notices
+        self.inputs = inputs
+    }
+
+    /// Asks for a pass: something the wanted notices depend on may have changed.
+    package nonisolated func poke() {
+        triggers.notify()
+    }
+
+    /// Reconciles until the calling task is cancelled, re-running on every trigger; `ownership` is the coordinator's
+    /// state changes.
+    package func run(ownership: AsyncStream<OwnershipChange>) async {
+        let triggers = triggers
+        let healthChanges = inputs.board.changes()
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                for await _ in healthChanges {
+                    triggers.notify()
+                }
+            }
+            group.addTask {
+                for await _ in ownership {
+                    triggers.notify()
+                }
+            }
+            group.addTask { [self] in await self.watchApp() }
+            await reconcileUntilCancelled()
+            group.cancelAll()
+        }
+    }
+
+    /// One pass now: the notices wanted at this moment, reconciled (also what `run()` does per trigger). Passes never
+    /// overlap: a pass that starts while another runs waits for it, so no pass adds on the strength of a delivered
+    /// list another pass is changing, and no pass decides on an `app.lock` state another pass has moved past.
+    @discardableResult
+    package func pass() async -> HealthNoticePass {
+        await enterPass()
+        defer { leavePass() }
+        guard case .notRunning = RoleLock.isAppRunning(inputs.paths) else {
+            appSeen.notify()
+            if case .setAsideForApp = lastPass {
+                return HealthNoticePass(added: [], removed: [], recorded: 0, shortfalls: [])
+            }
+            let setAside = await notices.setAside()
+            lastPass = setAside.isComplete ? .setAsideForApp : .other
+            return setAside
+        }
+        lastPass = .other
+        switch await wantedNotices() {
+        case .read(let wanted):
+            return await notices.reconcile(wanted: wanted)
+        case .registryUnreadable(let failure):
+            return HealthNoticePass(added: [], removed: [], recorded: 0, shortfalls: [.registryUnreadable(failure)])
+        }
+    }
+
+    /// How many passes wait for the running one (diagnostics and tests).
+    package var queuedPasses: Int {
+        passWaiters.count
+    }
+
+    /// Waits until no other pass runs, then marks this one running.
+    private func enterPass() async {
+        guard case .running = passing else {
+            passing = .running
+            return
+        }
+        await withCheckedContinuation { passWaiters.append($0) }
+    }
+
+    /// Hands the turn to the next waiting pass, or ends it.
+    private func leavePass() {
+        guard !passWaiters.isEmpty else {
+            passing = .idle
+            return
+        }
+        passWaiters.removeFirst().resume()
+    }
+
+    /// Runs a pass per trigger until cancelled; after a pass that could not finish, also retries after
+    /// `retryAfter` of awake time.
+    private func reconcileUntilCancelled() async {
+        let awake = MeasuredClock(inputs.time.suspending)
+        let triggers = triggers
+        while !Task.isCancelled {
+            let generation = triggers.generation
+            let complete = await pass().isComplete
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await triggers.wait(since: generation) }
+                if !complete {
+                    group.addTask { try? await awake.sleep(for: Self.retryAfter) }
+                }
+                await group.next()
+                group.cancelAll()
+            }
+        }
+    }
+
+    /// Triggers a pass whenever the app quits after a pass found it running; at most one lock wait at a time.
+    private func watchApp() async {
+        let paths = inputs.paths
+        let appSeen = appSeen
+        let triggers = triggers
+        while !Task.isCancelled {
+            let generation = appSeen.generation
+            if case .running = RoleLock.isAppRunning(paths) {
+                switch await AbandonableWork.run({ await RoleLock.waitForAppToQuit(paths) }, disposingLate: { _ in }) {
+                case .finished: triggers.notify()
+                case .abandoned: return
+                }
+                continue
+            }
+            await appSeen.wait(since: generation)
+        }
+    }
+
+    /// The notices wanted now: one per registered account whose own sources report a problem.
+    private func wantedNotices() async -> WantedNotices {
+        let rows: [RegisteredAccount]
+        do {
+            rows = try await inputs.registry.accounts()
+        } catch {
+            return .registryUnreadable(error)
+        }
+        var wanted: [HealthNotice] = []
+        for row in rows where Self.concernsTheUser(row.stage) {
+            guard let problem = await inputs.board.accountProblem(of: row.key) else {
+                continue
+            }
+            guard let code = try? HealthProblemCode(problem.code) else {
+                Log.notifications.fault("health notices: a problem code is not a valid notice code: \(problem.code, privacy: .public)")
+                continue
+            }
+            wanted.append(HealthNotice(scope: .account(row.key), problem: code, text: .accountPaused(AccountLabel(user: row.userId))))
+        }
+        return .read(wanted)
+    }
+
+    /// Whether an account at `stage` gets a notice for its problem: never while it is created or logged out (its
+    /// notifications are being removed), nor at a stage a newer build wrote.
+    private static func concernsTheUser(_ stage: AccountStage) -> Bool {
+        switch stage {
+        case .active, .softLoggedOut, .retired: true
+        case .creating, .loggingOut, .unknown: false
+        }
+    }
+}
+
+/// What the noticer reads: the health model, the registry, the data root (for `app.lock`) and the awake clock of its
+/// retry.
+package struct HealthNoticerInputs: Sendable {
+    /// The process's health model.
+    package let board: HealthBoard
+    /// `registry.sqlite`.
+    package let registry: AccountRegistry
+    /// The data root.
+    package let paths: FabricPaths
+    /// The clocks.
+    package let time: TimeSource
+
+    /// Inputs from their parts.
+    package init(board: HealthBoard, registry: AccountRegistry, paths: FabricPaths, time: TimeSource) {
+        self.board = board
+        self.registry = registry
+        self.paths = paths
+        self.time = time
+    }
+
+    /// The inputs of a process over `environment`.
+    package init(environment: RuntimeEnvironment) {
+        self.init(board: environment.board, registry: environment.registry, paths: environment.paths, time: environment.time)
+    }
+}
+
+/// The wanted notices, or why they could not be computed.
+private enum WantedNotices {
+    /// Computed.
+    case read([HealthNotice])
+    /// The registry could not be read: the pass is retried.
+    case registryUnreadable(RegistryFailure)
+}
+
+/// What the noticer's last pass left.
+private enum LastNoticePass {
+    /// Every notice was set aside because a UI role runs; only this noticer adds health notices and it adds none while
+    /// the app runs, so further passes until the app quits would find nothing to do.
+    case setAsideForApp
+    /// Anything else: the next pass reconciles.
+    case other
+}
+
+/// Whether one of the noticer's passes runs.
+private enum PassTurn {
+    /// None runs.
+    case idle
+    /// One runs; others wait their turn.
+    case running
+}

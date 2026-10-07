@@ -71,6 +71,13 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
         return .healthy
     }
 
+    /// The most important problem `account`'s own sources reported, leaving out the permission both roles share:
+    /// what the agent's health notice for the account says (PN 1.10.3). A permission that does not allow posting
+    /// cannot be announced by a notification, and while it holds no notice is added at all.
+    package func accountProblem(of account: AccountKey) -> DeliveryProblem? {
+        DeliveryProblem.mostImportant(of: (problems[account] ?? [:]).values)
+    }
+
     /// The problem `source` reported for `account`, `.clear` when it reported none.
     package func report(of source: HealthSource, account: AccountKey) -> SourceReport {
         problems[account]?[source].map(SourceReport.problem) ?? .clear
