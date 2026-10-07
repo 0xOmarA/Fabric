@@ -103,6 +103,42 @@ struct VerifierRulesIntegrationTests {
         }
     }
 
+    /// PN-S49's own-device request with no encrypted room anywhere and nothing tracked by the test: Fabric's device
+    /// has synced once when a second device of alice appears and publishes the user's identity, signing itself with
+    /// it; the next batches name alice in `device_lists.changed`, Fabric queries her list on its own, and the second
+    /// device's request then becomes a prompt naming that device.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    func ownCrossSignedDeviceRequestPromptsWithoutAnyEncryptedRoom() async throws {
+        try await VerificationScenario.with { scenario in
+            // Arrange
+            try await scenario.device.sync()
+            try await scenario.device.settle()
+            let driver = try await scenario.driver(try await scenario.anotherDevice(of: scenario.alice))
+            _ = try await driver.identity()
+            let alice = scenario.alice.userID
+            let second = driver.account.deviceID
+            try await scenario.device.syncUntil("the second device is stored") { txn throws(StoreFailure) in
+                guard case .interned(let nid) = try txn.lookup(alice) else { return false }
+                return try DeviceStore.devices(of: nid, in: txn).contains { $0.id == second }
+            }
+
+            // Act
+            try await driver.send(
+                "m.key.verification.request", to: alice, device: scenario.alice.deviceID,
+                content: [
+                    "transaction_id": "own-plain", "from_device": .string(second.rawValue), "methods": ["m.sas.v1"],
+                    "timestamp": .number(JSONNumber(try scenario.device.now().milliseconds)),
+                ])
+            try await scenario.device.syncUntilPlaintext(1)
+            let prompts = try await scenario.device.requestedFlows()
+            await driver.nio.stop()
+
+            // Assert
+            #expect(prompts.map(\.id.rawValue) == ["own-plain"])
+            #expect(prompts.first?.requester == .ownDevice(second))
+        }
+    }
+
     /// Fabric holds the self-signing key. An own device not cross-signed by it asks for the key and gets nothing;
     /// the cross-signed device asks the same and receives, over Olm, the very seed of the published key.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
