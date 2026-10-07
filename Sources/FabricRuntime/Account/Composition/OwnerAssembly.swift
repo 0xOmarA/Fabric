@@ -121,6 +121,7 @@ package struct OwnerAssembly: Sendable {
             try AccountManagement.register(
                 into: &kinds, context: OperationContext(sender: sender, account: context.key, user: me, homeserver: context.account.homeserver))
             try SendPipeline(context: sendContext(context: context, lease: lease, services: services)).register(into: &kinds)
+            try roomAdmin(context: context, lease: lease).register(into: &kinds)
         } catch {
             throw .kinds(error)
         }
@@ -135,6 +136,12 @@ package struct OwnerAssembly: Sendable {
             uploadLimit: context.uploadLimit, time: lease.time)
     }
 
+    /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease.
+    private static func roomAdmin(context: AccountContext, lease: LeaseParts) -> RoomAdminPipeline {
+        RoomAdminPipeline(
+            context: RoomAdminContext(device: context.own, sender: context.sender, readers: lease.readers, feed: lease.feed, time: lease.time))
+    }
+
     /// Every command handler over the complete `kinds`.
     private static func handlers(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices)
         throws(CompositionFailure) -> CommandHandlerRegistry
@@ -142,6 +149,7 @@ package struct OwnerAssembly: Sendable {
         var handlers = CommandHandlerRegistry()
         do throws(CommandRegistrationError) {
             try SendPipeline(context: sendContext(context: context, lease: lease, services: services)).register(into: &handlers, kinds: kinds)
+            try roomAdmin(context: context, lease: lease).register(into: &handlers, kinds: kinds)
             try MarkerImport(account: context.user, kinds: kinds).register(into: &handlers)
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
