@@ -1,0 +1,126 @@
+internal import SwiftUI
+
+/// The room settings form (ES 1.8.1): name, topic, who can join, who can read earlier messages and encryption, saved as
+/// the changes the user made, one result line per change.
+///
+/// ```swift
+/// RoomSettingsView(model: model)
+/// ```
+struct RoomSettingsView: View {
+    /// The model whose state is shown.
+    let model: RoomSettingsModel
+    /// The name field; empty until the settings shown have been copied in.
+    @State private var name = ""
+    /// The topic field.
+    @State private var topic = ""
+    /// Who can join.
+    @State private var joinRule = RoomJoinRule.invite
+    /// What new members can read.
+    @State private var history = RoomHistory.shared
+    /// Whether the room is encrypted.
+    @State private var encrypted = false
+
+    /// One screen per state.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(RoomCopy.settingsTitle)
+                .font(.title2)
+            switch model.state {
+            case .editing(let settings):
+                fields(current: settings)
+                    .onAppear { copy(settings) }
+                    .onChange(of: settings) { _, newer in copy(newer) }
+            case .confirmingEncryption:
+                confirmation
+            case .saving(let done, _):
+                results(done)
+                BusyRow(text: RoomCopy.working, cancelLabel: nil) {}
+            case .saved(let all):
+                results(all)
+                HStack {
+                    Spacer()
+                    TextButton(title: RoomCopy.done) { model.dismiss() }
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 460)
+    }
+
+    /// The settings as the fields hold them now.
+    private var draft: RoomSettings {
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted)
+    }
+
+    /// Copies the settings shown into the fields.
+    private func copy(_ settings: RoomSettings) {
+        name = settings.name
+        topic = settings.topic
+        joinRule = settings.joinRule
+        history = settings.history
+        encrypted = settings.encrypted
+    }
+
+    /// The fields and the save button.
+    private func fields(current: RoomSettings) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField(RoomCopy.nameField, text: $name)
+                .accessibilityLabel(RoomCopy.nameField)
+            TextField(RoomCopy.topicField, text: $topic)
+                .accessibilityLabel(RoomCopy.topicField)
+            Picker(selection: $joinRule) {
+                ForEach([RoomJoinRule.invite, .publicRoom, .knock], id: \.self) { rule in
+                    Text(RoomCopy.joinRule(rule)).tag(rule)
+                }
+            } label: {
+                Text(RoomCopy.joinRuleField)
+            }
+            Picker(selection: $history) {
+                ForEach([RoomHistory.invited, .joined, .shared, .worldReadable], id: \.self) { visibility in
+                    Text(RoomCopy.history(visibility)).tag(visibility)
+                }
+            } label: {
+                Text(RoomCopy.historyField)
+            }
+            Toggle(isOn: $encrypted) {
+                Text(RoomCopy.encryptionField)
+            }
+            .disabled(current.encrypted)
+            HStack {
+                Spacer()
+                TextButton(title: RoomCopy.saveButton) { model.save(draft) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(draft == current)
+            }
+        }
+    }
+
+    /// The confirmation of switching encryption on.
+    private var confirmation: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(RoomCopy.encryptionConfirmTitle)
+                .font(.headline)
+            Text(RoomCopy.encryptionConfirmBody)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                TextButton(title: RoomCopy.cancel) { model.declineEncryption() }
+                Spacer()
+                TextButton(title: RoomCopy.encryptionConfirmButton) { model.confirmEncryption() }
+            }
+        }
+    }
+
+    /// One line per change made so far.
+    private func results(_ results: [RoomSettingResult]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(results.enumerated()), id: \.offset) { _, result in
+                if case .applied? = result.outcome {
+                    SuccessRow(text: RoomCopy.result(result))
+                } else {
+                    NoticeRow(text: RoomCopy.result(result))
+                }
+            }
+        }
+    }
+}

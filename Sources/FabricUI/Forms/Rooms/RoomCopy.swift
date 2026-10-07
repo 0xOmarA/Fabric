@@ -1,0 +1,220 @@
+internal import FabricCore
+internal import Foundation
+
+/// The sentences of the room forms: create room, invite, room settings, directory, space explorer and report
+/// (ES 1.8.1), each chosen by an exhaustive switch over the form's typed state.
+///
+/// ```swift
+/// Text(RoomCopy.problem(.addressMissing))
+/// ```
+nonisolated package enum RoomCopy {
+    /// Common: the cancel button.
+    package static let cancel = "Cancel"
+    /// Common: the done button.
+    package static let done = "Done"
+    /// Common: the try-again button.
+    package static let tryAgain = "Try Again"
+    /// Common: progress while a request runs.
+    package static let working = "Working…"
+    /// Common: no answer in time.
+    package static let timedOut = "That is taking longer than expected. It may still go through; look again in a moment."
+
+    // MARK: Create room
+
+    /// Title of the create-room form.
+    package static let createTitle = "New Room"
+    /// Label of the name field.
+    package static let nameField = "Name"
+    /// Label of the topic field.
+    package static let topicField = "Topic (optional)"
+    /// Label of the visibility picker.
+    package static let visibilityField = "Who can join"
+    /// The private choice.
+    package static let privateRoom = "Invited people only"
+    /// The public choice.
+    package static let publicRoom = "Anyone, listed in the directory"
+    /// Label of the address field.
+    package static let addressField = "Address"
+    /// Label of the encryption switch.
+    package static let encryptionField = "Encrypt messages"
+    /// Explanation of the encryption switch.
+    package static let encryptionNote = "Encryption cannot be switched off later."
+    /// Label of the invitation field.
+    package static let inviteesField = "Invite people (Matrix IDs, separated by commas)"
+    /// Label of the space switch.
+    package static let spaceField = "This is a space"
+    /// The create button.
+    package static let createButton = "Create"
+    /// Progress text while the room is created.
+    package static let creating = "Creating the room…"
+
+    /// What is wrong with the create-room form.
+    package static func problem(_ problem: CreateRoomProblem) -> String {
+        switch problem {
+        case .nameEmpty: "Give the room a name."
+        case .addressMissing: "A public room needs an address."
+        case .addressInvalid: "The address cannot contain spaces, # or :."
+        case .inviteeInvalid(let entry): "\"\(entry)\" is not a Matrix ID."
+        }
+    }
+
+    // MARK: Invite
+
+    /// Title of the invite form.
+    package static let inviteTitle = "Invite People"
+    /// Label of the people field.
+    package static let peopleField = "Matrix IDs, separated by commas or spaces"
+    /// The invite button.
+    package static let inviteButton = "Invite"
+    /// Progress text while inviting.
+    package static func inviting(remaining: Int) -> String {
+        "Inviting… \(remaining) left"
+    }
+
+    /// What is wrong with the invitation list.
+    package static func problem(_ problem: InviteProblem) -> String {
+        switch problem {
+        case .nobody: "Name at least one person."
+        case .invalid(let entry): "\"\(entry)\" is not a Matrix ID."
+        }
+    }
+
+    /// How one invitation ended.
+    package static func result(_ result: InviteResult) -> String {
+        let person = result.user.rawValue
+        switch result.outcome {
+        case .invited?: return "Invited \(person)."
+        case .alreadyMember?: return "\(person) is already in the room."
+        case .failed(let failure)?: return "\(person): " + RoomAdminCopy.failure(failure)
+        case nil: return "\(person): the invitation did not finish in time."
+        }
+    }
+
+    // MARK: Room settings
+
+    /// Title of the room settings form.
+    package static let settingsTitle = "Room Settings"
+    /// Label of the join rule picker.
+    package static let joinRuleField = "Who can join"
+    /// Label of the history picker.
+    package static let historyField = "Who can read earlier messages"
+    /// The save button.
+    package static let saveButton = "Save"
+    /// Title of the encryption confirmation.
+    package static let encryptionConfirmTitle = "Turn on encryption?"
+    /// Body of the encryption confirmation.
+    package static let encryptionConfirmBody = "Once encryption is on, it cannot be turned off for this room. Messages sent before stay readable as they were."
+    /// The confirm button.
+    package static let encryptionConfirmButton = "Turn On Encryption"
+
+    /// The label of a join rule.
+    package static func joinRule(_ rule: RoomJoinRule) -> String {
+        switch rule {
+        case .invite: "Invited people only"
+        case .publicRoom: "Anyone"
+        case .knock: "Anyone who asks and is let in"
+        }
+    }
+
+    /// The label of a history visibility.
+    package static func history(_ history: RoomHistory) -> String {
+        switch history {
+        case .invited: "Members, from when they were invited"
+        case .joined: "Members, from when they joined"
+        case .shared: "Members, all history"
+        case .worldReadable: "Anyone, even without joining"
+        }
+    }
+
+    /// How one change ended.
+    package static func result(_ result: RoomSettingResult) -> String {
+        let what = change(result.change)
+        switch result.outcome {
+        case .applied?: return "\(what): saved."
+        case .failed(let failure)?: return "\(what): " + RoomAdminCopy.failure(failure)
+        case nil: return "\(what): did not finish in time."
+        }
+    }
+
+    /// The name of a change.
+    private static func change(_ change: RoomSettingChange) -> String {
+        switch change {
+        case .name: "Name"
+        case .topic: "Topic"
+        case .joinRule: "Who can join"
+        case .history: "History"
+        case .enableEncryption: "Encryption"
+        }
+    }
+
+    // MARK: Directory and spaces
+
+    /// Title of the directory.
+    package static let directoryTitle = "Room Directory"
+    /// Label of the search field.
+    package static let searchField = "Search public rooms"
+    /// Label of the server field.
+    package static let serverField = "Server (blank for yours)"
+    /// The search button.
+    package static let searchButton = "Search"
+    /// The join button.
+    package static let joinButton = "Join"
+    /// Shown for a room joined from the list.
+    package static let joined = "Joined"
+    /// The more button.
+    package static let moreButton = "Show More"
+    /// Shown when nothing matches.
+    package static let nothingFound = "No public rooms found."
+    /// Title of the space explorer.
+    package static let spaceTitle = "Rooms in This Space"
+    /// The join-all button.
+    package static let joinAllButton = "Join All Rooms of This Space"
+    /// Shown for a space with no children.
+    package static let spaceEmpty = "This space has no rooms you can see."
+
+    /// The member count of a room.
+    package static func members(_ count: Int) -> String {
+        count == 1 ? "1 member" : "\(count) members"
+    }
+
+    /// What a directory or space action ended with.
+    package static func notice(_ notice: DirectoryNotice) -> String {
+        switch notice {
+        case .failed(let failure): RoomAdminCopy.failure(failure)
+        case .timedOut: timedOut
+        }
+    }
+
+    /// What a space action ended with.
+    package static func notice(_ notice: SpaceExplorerNotice) -> String {
+        switch notice {
+        case .failed(let failure): RoomAdminCopy.failure(failure)
+        case .timedOut: timedOut
+        case .joinedAll(let report):
+            "Joined \(report.joined), queued \(report.queued)"
+                + (report.failed.isEmpty ? "" : ", \(report.failed.count) failed")
+                + (report.unfinished == 0 ? "" : ", \(report.unfinished) did not finish")
+                + "."
+        }
+    }
+
+    // MARK: Report
+
+    /// Title of the report form.
+    package static let reportTitle = "Report"
+    /// Label of the reason field.
+    package static let reasonField = "Reason (optional)"
+    /// The send button.
+    package static let sendButton = "Send Report"
+    /// Shown when the report was taken.
+    package static let reported = "Your report was sent to the server's administrators."
+    /// Explanation of what a report does.
+    package static let reportNote = "Your report goes to the administrators of your server. It does not remove anything for others."
+
+    /// What is wrong with the report form.
+    package static func problem(_ problem: ReportProblem) -> String {
+        switch problem {
+        case .reasonTooLong(let limit): "The reason can be at most \(limit) characters."
+        }
+    }
+}

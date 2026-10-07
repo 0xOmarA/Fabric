@@ -1,0 +1,113 @@
+package import FabricPlatform
+package import Foundation
+
+/// How a log export ended.
+nonisolated package enum LogExportOutcome: Sendable, Equatable {
+    /// The file was written.
+    case written(LogExportSummary)
+    /// It was not.
+    case failed(LogExportError)
+}
+
+/// Writes the log file: `PlatformLogExporter` is the production conformance over the unified log.
+nonisolated package protocol LogExporting: Sendable {
+    /// Writes the last 24 hours of Fabric's entries, secrets removed, to `destination`.
+    func export(to destination: URL) async -> LogExportOutcome
+}
+
+/// The production exporter: PN 1.14's `OSLogExporter`, which scans every line for secrets before it is written.
+///
+/// The agent's own entries are merged by the app role's menu command after it asked the agent to write its file
+/// (`logExportRequested`); this exporter writes what the unified log offers this process and, for an administrator,
+/// every process.
+nonisolated package struct PlatformLogExporter: LogExporting {
+    /// An exporter of Fabric's own subsystem.
+    package init() {}
+
+    /// Writes the entries to `destination`.
+    package func export(to destination: URL) async -> LogExportOutcome {
+        do throws(LogExportError) {
+            return .written(try await OSLogExporter().exportRecent(to: destination))
+        } catch {
+            return .failed(error)
+        }
+    }
+}
+
+/// How the export ended, including that it took too long.
+nonisolated package enum LogExportResult: Sendable, Equatable {
+    /// The file was written.
+    case written(LogExportSummary)
+    /// It was not.
+    case failed(LogExportError)
+    /// No answer in time; the file may still be completed.
+    case timedOut
+}
+
+/// Where Export Logs stands.
+nonisolated package enum LogExportState: Sendable, Equatable {
+    /// Nothing runs.
+    case idle
+    /// The file is being written.
+    case exporting(URL)
+    /// It ended; the user dismisses the result.
+    case finished(URL, LogExportResult)
+}
+
+/// The model behind "Export Logs…" in Settings → Advanced and the File menu (ES 1.8.11, PN 1.14): the user picks a file,
+/// the log is written to it, and the export ends in a typed result, never in a spinner.
+///
+/// ```swift
+/// model.begin(chooser: PanelFileChooser())
+/// ```
+package final class LogExportModel: StateModel<LogExportState> {
+    /// How long an export may take before the form says so.
+    package static let limit = Duration.seconds(300)
+    /// The suggested name of the file.
+    package static let suggestedName = "fabric-logs.txt"
+
+    /// Writes the file.
+    private let exporter: any LogExporting
+    /// Bounds the export.
+    private let runner: AttemptRunner<LogExportOutcome>
+
+    /// A model exporting through `exporter`.
+    package init(exporter: any LogExporting, clock: any Clock<Duration> = ContinuousClock()) {
+        self.exporter = exporter
+        runner = AttemptRunner(clock: clock)
+        super.init(.idle)
+    }
+
+    /// The number of tasks still running (tests and diagnostics).
+    package var runningTasks: Int {
+        runner.runningTasks
+    }
+
+    /// Asks for the file and starts the export; a cancelled panel changes nothing.
+    package func begin(chooser: any FileChoosing) {
+        switch state {
+        case .exporting: return
+        case .idle, .finished: break
+        }
+        guard let destination = chooser.chooseExportDestination(suggestedName: Self.suggestedName) else {
+            return
+        }
+        move(to: .exporting(destination))
+        let exporter = exporter
+        runner.start(limit: Self.limit, operation: { await exporter.export(to: destination) }) { [weak self] end in
+            switch end {
+            case .finished(.written(let summary)): self?.move(to: .finished(destination, .written(summary)))
+            case .finished(.failed(let error)): self?.move(to: .finished(destination, .failed(error)))
+            case .timedOut: self?.move(to: .finished(destination, .timedOut))
+            }
+        }
+    }
+
+    /// The user saw the result.
+    package func dismiss() {
+        guard case .finished = state else {
+            return
+        }
+        move(to: .idle)
+    }
+}

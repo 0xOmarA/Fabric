@@ -1,0 +1,125 @@
+package import AppKit
+package import Foundation
+package import FabricPresentation
+internal import SwiftUI
+
+/// Hosts every form of FabricUI in a view controller (ES 1.8.1: forms are SwiftUI inside `NSHostingController`, the
+/// window chrome, sheets and split views stay AppKit).
+///
+/// The app role presents the controller as a sheet, a window's content or a Settings pane. Each function takes the
+/// model of its form, so the view is always a view over one model and nothing else.
+///
+/// ```swift
+/// window.contentViewController = FormHosting.signIn(model)
+/// ```
+@MainActor
+package enum FormHosting {
+    /// The sign-in sheet.
+    package static func signIn(_ model: SignInModel) -> NSViewController {
+        NSHostingController(rootView: SignInView(model: model))
+    }
+
+    /// The registration form.
+    package static func registration(_ model: RegistrationModel) -> NSViewController {
+        NSHostingController(rootView: RegistrationView(model: model))
+    }
+
+    /// The re-authentication sheet of a soft-logged-out account.
+    package static func reauthentication(_ model: ReauthenticationModel) -> NSViewController {
+        NSHostingController(rootView: ReauthenticationView(model: model))
+    }
+
+    /// The interactive-authentication sheet of an operation that parked for the user.
+    package static func authenticationStage(_ model: UIAStageModel) -> NSViewController {
+        NSHostingController(rootView: UIAStageView(model: model).padding(24).frame(width: 440))
+    }
+
+    /// The health banner above the timeline.
+    package static func healthBanner(_ model: HealthBannerModel, actions: any BannerActions) -> NSViewController {
+        NSHostingController(rootView: HealthBannerView(model: model, actions: actions))
+    }
+
+    /// The quit sheet.
+    package static func quitSheet(_ model: QuitSheetModel) -> NSViewController {
+        NSHostingController(rootView: QuitSheetView(model: model))
+    }
+
+    /// The Settings window's content.
+    package static func settings(_ model: SettingsModel, content: @escaping (SettingsPane) -> NSViewController) -> NSViewController {
+        NSHostingController(rootView: SettingsRootView(model: model) { pane in AnyView(ControllerView(controller: content(pane))) })
+    }
+
+    /// Settings → Notifications.
+    package static func notificationSettings(_ model: NotificationSettingsModel, actions: any BannerActions) -> NSViewController {
+        NSHostingController(rootView: NotificationSettingsView(model: model, actions: actions))
+    }
+
+    /// Settings → Security.
+    package static func securitySettings(overview: SecurityModel, actions: SecurityActionModel, chooser: any FileChoosing) -> NSViewController {
+        NSHostingController(rootView: SecuritySettingsView(overview: overview, actions: actions, chooser: chooser))
+    }
+
+    /// The verification sheet.
+    package static func verification(_ model: VerificationSheetModel, close: @escaping () -> Void) -> NSViewController {
+        NSHostingController(rootView: VerificationSheetView(model: model, close: close))
+    }
+
+    /// Settings → Accounts → Sessions.
+    package static func sessions(_ model: SessionsModel, links: AccountManagementLinks?, open: @escaping (URL) -> Void) -> NSViewController {
+        NSHostingController(rootView: SessionsView(model: model, links: links, open: open))
+    }
+
+    /// Settings → Storage.
+    package static func storage(_ model: StorageSettingsModel) -> NSViewController {
+        NSHostingController(rootView: StorageSettingsView(model: model))
+    }
+
+    /// Settings → Advanced.
+    package static func logExport(_ model: LogExportModel, chooser: any FileChoosing) -> NSViewController {
+        NSHostingController(rootView: LogExportView(model: model, chooser: chooser))
+    }
+
+    /// The create-room form.
+    package static func createRoom(_ model: CreateRoomModel) -> NSViewController {
+        NSHostingController(rootView: CreateRoomView(model: model))
+    }
+
+    /// The invite form.
+    package static func invite(_ model: InviteModel, close: @escaping () -> Void) -> NSViewController {
+        NSHostingController(rootView: InviteView(model: model, close: close))
+    }
+
+    /// The room settings form.
+    package static func roomSettings(_ model: RoomSettingsModel) -> NSViewController {
+        NSHostingController(rootView: RoomSettingsView(model: model))
+    }
+
+    /// The room directory.
+    package static func directory(_ model: DirectoryModel) -> NSViewController {
+        NSHostingController(rootView: DirectoryView(model: model))
+    }
+
+    /// The space explorer.
+    package static func spaceExplorer(_ model: SpaceExplorerModel) -> NSViewController {
+        NSHostingController(rootView: SpaceExplorerView(model: model))
+    }
+
+    /// The report form.
+    package static func report(_ model: ReportModel, close: @escaping () -> Void) -> NSViewController {
+        NSHostingController(rootView: ReportView(model: model, close: close))
+    }
+}
+
+/// Shows a view controller inside a SwiftUI hierarchy, for panes the composition root builds as AppKit surfaces.
+private struct ControllerView: NSViewControllerRepresentable {
+    /// The controller shown.
+    let controller: NSViewController
+
+    /// The controller itself.
+    func makeNSViewController(context: Context) -> NSViewController {
+        controller
+    }
+
+    /// Nothing changes while it is shown.
+    func updateNSViewController(_ controller: NSViewController, context: Context) {}
+}

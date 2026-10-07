@@ -55,3 +55,21 @@ struct SuccessRow: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 }
+
+/// A button with a text label: every button of a form is one of these or spells the same `Button` and `Text` pair
+/// out, so each has a label a screen reader can speak (lint L14, ES 1.8.1).
+struct TextButton: View {
+    /// The label.
+    let title: String
+    /// What the button does.
+    let action: () -> Void
+
+    /// The button.
+    var body: some View {
+        Button {
+            action()
+        } label: {
+            Text(title)
+        }
+    }
+}
