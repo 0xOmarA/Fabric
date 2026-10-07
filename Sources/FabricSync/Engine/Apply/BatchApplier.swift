@@ -13,8 +13,9 @@ internal import os
 /// is never ahead of an effect, Law 1); (2, 3) head units: to-device events strictly in server order, then key
 /// metadata; (4) global account data, push rules first; (5) rooms, each inside `txn.isolated(.room(id))` with its
 /// projections (`RoomIngest`); a room whose savepoint throws an isolatable failure is quarantined behind a gap and
-/// its residue kept (DC 6.9), and every other room still commits; (5a) a state part of an oversized room as its own
-/// unit; (7) the final unit writes the new position and, for a new store's skeleton, `initialized`. The writer then
+/// its residue kept (DC 6.9), and every other room still commits; a malformed timeline event never fails its room,
+/// and the unit's malformed events are counted in one `error` line (backbone 7.1, 8.2; PN-S15); (5a) a state part
+/// of an oversized room as its own unit; (7) the final unit writes the new position and, for a new store's skeleton, `initialized`. The writer then
 /// runs the cross-room projections over the unit's dirty set and commits.
 ///
 /// A bootstrap chunk takes the same path without the position: its units mark the chunk's rooms done (DC 6.5).
@@ -55,6 +56,7 @@ package struct BatchApplier: Sendable {
         }
         var ledger = ledger
         var quarantined: [RoomId] = []
+        var malformed = MalformedTimelineItems()
         var toDevice: ToDeviceSummary?
         switch unit.content {
         case .head(let head):
@@ -64,10 +66,13 @@ package struct BatchApplier: Sendable {
                 toDevice = try applyHead(head, delivery: delivery, in: &txn)
             }
             for room in units {
-                if try applyRoom(room, delivery: delivery, ledger: &ledger, prepared: prepared, in: &txn) {
-                    quarantined.append(room.room)
+                switch try applyRoom(room, delivery: delivery, ledger: &ledger, prepared: prepared, in: &txn) {
+                case .applied(let items): malformed.add(items)
+                case .quarantined: quarantined.append(room.room)
+                case .returnedToPending: break
                 }
             }
+            Self.logMalformed(malformed)
         case .statePart(let part):
             try applyPart(part, delivery: delivery, ledger: &ledger, in: &txn)
         }
@@ -77,7 +82,7 @@ package struct BatchApplier: Sendable {
         if case .final = unit.finality, case .stream(let response) = delivery {
             try finish(response, in: &txn)
         }
-        return UnitOutcome(ledger: ledger, quarantined: quarantined, toDevice: toDevice)
+        return UnitOutcome(ledger: ledger, quarantined: quarantined, toDevice: toDevice, malformedTimeline: malformed)
     }
 
     /// Head sections: applied for the stream only; a bootstrap chunk's head acknowledges and applies nothing (D1).
@@ -94,10 +99,10 @@ package struct BatchApplier: Sendable {
         return summary
     }
 
-    /// One room of a room unit; returns whether it was quarantined.
+    /// One room of a room unit.
     private func applyRoom(
         _ room: UnitRoom, delivery: ApplyDelivery, ledger: inout ResponseLedger, prepared: PreparedRooms, in txn: inout WriteTransaction
-    ) throws(StoreFailure) -> Bool {
+    ) throws(StoreFailure) -> RoomApplication {
         defer { ledger.finishedRooms.append(room.room) }
         switch room {
         case .malformed(let malformed):
@@ -115,7 +120,7 @@ package struct BatchApplier: Sendable {
                 if outcome.planned {
                     ledger.plannedRooms += 1
                 }
-                return false
+                return .applied(outcome.malformed)
             } catch {
                 guard case .isolatable = error.scope else {
                     throw error
@@ -145,9 +150,9 @@ package struct BatchApplier: Sendable {
     }
 
     /// Quarantines a stream room (DC 6.9); a bootstrap chunk's room returns to pending instead (the stream is not
-    /// involved, nothing it delivered is lost). Returns whether the room was quarantined.
+    /// involved, nothing it delivered is lost).
     private func isolate(_ failure: StoreFailure, delta: RoomDelta, raw: [UInt8], delivery: ApplyDelivery, in txn: inout WriteTransaction)
-        throws(StoreFailure) -> Bool
+        throws(StoreFailure) -> RoomApplication
     {
         switch delivery {
         case .stream(let response):
@@ -156,12 +161,23 @@ package struct BatchApplier: Sendable {
             let edges = QuarantineStreamEdges(since: response.planned.since, nextBatch: response.nextBatch, epoch: response.planned.epoch.value)
             _ = try quarantine.write(
                 QuarantinedDelta(delta: delta, failure: failure, raw: sealed, stream: edges, batch: response.kind), trace: response.trace, in: &txn)
-            return true
+            return .quarantined
         case .bootstrap:
             Log.sync.error("bootstrap chunk room failed: \(failure.caseName, privacy: .public)")
             try BootstrapPlanStore.markFailed(delta.room, in: &txn)
-            return false
+            return .returnedToPending
         }
+    }
+
+    /// One `error` line for the malformed timeline items of a unit's applied rooms, none when there were none
+    /// (backbone 7.1: a per-unit count, never a line per event; PN-S15). Only counts and reason names are logged.
+    private static func logMalformed(_ items: MalformedTimelineItems) {
+        guard !items.isEmpty else {
+            return
+        }
+        Log.sync.error(
+            "malformed timeline events: \(items.keptInert, privacy: .public) kept inert, \(items.dropped, privacy: .public) dropped (\(items.reasonSummary, privacy: .public))"
+        )
     }
 
     /// The final unit's writes: the new position, and `initialized` for a new store's skeleton (DC 22, row 22.5).
@@ -171,6 +187,16 @@ package struct BatchApplier: Sendable {
             try txn.setLifecycle(.initialized)
         }
     }
+}
+
+/// What became of one room of a room unit.
+enum RoomApplication {
+    /// The room committed; its timeline held these malformed items.
+    case applied(MalformedTimelineItems)
+    /// A stream room was quarantined behind a gap (DC 6.9).
+    case quarantined
+    /// A bootstrap chunk's room failed and returned to pending (DC 6.5).
+    case returnedToPending
 }
 
 /// The prepare stage's pre-decryptions of a unit's rooms (backbone 2.1 `PreparedSegment`).

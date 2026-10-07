@@ -10,7 +10,8 @@ internal import FabricStore
 /// with a placeholder body and `decode = malformed`, so one huge event can never fail its room. A malformed
 /// envelope whose identifying fields still read (event ID, sender, type, timestamp, and no foreign `room_id`) is
 /// kept inert with its bytes and renders as unsupported; one that cannot be identified has no slot to hold it and
-/// is counted. Order is the server's; repeats were removed by the normaliser.
+/// is counted. Every malformed item, kept or not, is also counted in `malformed` for the unit's `error` line (PN-S15).
+/// Order is the server's; repeats were removed by the normaliser.
 struct SyncTimelineEvents {
     /// The events to place, oldest first.
     let events: [BatchEvent]
@@ -18,6 +19,8 @@ struct SyncTimelineEvents {
     let envelopes: [TimelineEvent]
     /// Items that could not be identified.
     let skipped: Int
+    /// The malformed items among the timeline, kept inert or dropped, by reason.
+    let malformed: MalformedTimelineItems
 
     /// The largest event kept verbatim (DC 6.4 "Size").
     static let maximumRawSize = 1_048_576
@@ -28,6 +31,7 @@ struct SyncTimelineEvents {
         var envelopes: [TimelineEvent] = []
         var seen: Set<EventId> = []
         var skipped = 0
+        var malformed = MalformedTimelineItems()
         for decoded in timeline {
             let event: BatchEvent?
             switch decoded {
@@ -36,8 +40,11 @@ struct SyncTimelineEvents {
                 if event != nil, raw.bytes.count <= Self.maximumRawSize {
                     envelopes.append(valid)
                 }
-            case .unrecognized(let raw), .malformed(let raw, _):
+            case .unrecognized(let raw):
                 event = Self.recovered(raw, room: room)
+            case .malformed(let raw, let error):
+                event = Self.recovered(raw, room: room)
+                malformed.record(error.failure, as: event.map { seen.contains($0.id) ? .dropped : .keptInert } ?? .dropped)
             }
             guard let event, seen.insert(event.id).inserted else {
                 skipped += 1
@@ -48,6 +55,7 @@ struct SyncTimelineEvents {
         self.events = events
         self.envelopes = envelopes
         self.skipped = skipped
+        self.malformed = malformed
     }
 
     /// The event IDs, in order.
