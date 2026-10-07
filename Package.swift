@@ -87,7 +87,7 @@ let nodes: [Node] = [
     Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricRuntime", "FabricNotify", "FabricStore", "FabricNet"]),
     Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["FabricRuntime", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricWork", "FabricStore", "FabricProtocol", "FabricAPI", "FabricVoIP", "FabricMedia", "FabricRichText", "FabricTextLayout", "FabricStrings"]),
     Node(name: "FabricTestDoubles", level: 8, kind: .testSupport, deps: ["FabricRuntime", "FabricAPI", "FabricAccount", "FabricNotify", "FabricStore", "FabricVoIP", "FabricE2EE", "FabricPush", "FabricTestScratch"]),
-    Node(name: "FabricUI", level: 9, kind: .mainActorLibrary, deps: ["FabricPresentation", "FabricPlatform", "FabricAccount", "FabricRichText", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "FabricVoIP", "FabricProtocol", "FabricStore", "FabricWork", "FabricSync", "FabricStrings", "FabricAPI"]),
+    Node(name: "FabricUI", level: 9, kind: .mainActorLibrary, deps: ["FabricPresentation", "FabricPlatform", "FabricAccount", "FabricRichText", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "FabricVoIP", "FabricProtocol", "FabricStore", "FabricWork", "FabricSync", "FabricStrings", "FabricAPI", "FabricRuntime", "FabricSearch", "FabricE2EE"]),
     Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime"]),
     Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime"]),
     Node(name: "FabricHost", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricPlatform", "FabricTestDoubles"]),
@@ -203,7 +203,7 @@ let unitTests: [Target] = nodes.filter(hasUnitTests).map {
 let suiteTests: [Target] = [
     testTarget("FabricBenchTests", depending: ["FabricBench"]),
     testTarget("FabricTestDriverTests", depending: ["FabricTestDriver"]),
-    testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricMedia", "FabricPresentation"]),
+    testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricMedia", "FabricPresentation", "FabricUI"]),
     testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricCrypto", "FabricRichText", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricSystemTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),

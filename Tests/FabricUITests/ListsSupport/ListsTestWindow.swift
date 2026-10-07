@@ -34,7 +34,7 @@ final class TimelineWindow {
     /// Recorded accessibility posts.
     let poster = RecordingPoster()
     /// Recorded row actions.
-    let actions = RecordingActions()
+    let actions = RecordingTimelineActions()
     /// The announcer.
     let announcer: NewMessageAnnouncer
     /// The pagination recorder.

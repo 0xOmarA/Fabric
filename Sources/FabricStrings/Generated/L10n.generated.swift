@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "1a76a79a46a88217f1ab99da9c8beb4eafe35dd60118f36e9112554714405569"
+    package static let baseDigest = "5eb7cba6ef34949b440e551575138595db01ad87dd16ba047aba506402422bbf"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -583,6 +583,279 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Title of the prompt shown when the user sends an unknown slash command; the argument is the command name.
     case composerUnknownCommandTitle
+
+    /// Timeline row of a run of collapsed membership changes and hidden events: how many changes it covers.
+    case timelineCollapsedChanges
+
+    /// Timeline row of a message that was deleted.
+    case timelineRedacted
+
+    /// Timeline row of an encrypted message whose key has not arrived yet.
+    case timelineAwaitingDecryption
+
+    /// Timeline row of an encrypted message that cannot be decrypted.
+    case timelineUndecryptable
+
+    /// Timeline row of an event Fabric cannot show.
+    case timelineUnsupported
+
+    /// Timeline row at the start of a room's history.
+    case timelineRoomStart
+
+    /// Timeline row where older history exists but is not visible to the user.
+    case timelineHistoryHidden
+
+    /// Label of the read marker in the timeline: the messages below it are unread.
+    case timelineReadMarker
+
+    /// Send state of the user's own message on its way.
+    case timelineSending
+
+    /// Send state of the user's own message once the server accepted it.
+    case timelineSent
+
+    /// Send state of the user's own message that needs the user's decision before it can be sent.
+    case timelineSendBlocked
+
+    /// Send state of the user's own message that failed.
+    case timelineSendFailed
+
+    /// Sender shown on the user's own message on its way.
+    case timelineYou
+
+    /// Gap row while its missing history is loading.
+    case timelineGapLoading
+
+    /// Gap row whose history the server cannot provide.
+    case timelineGapUnavailable
+
+    /// Gap row while Fabric is offline.
+    case timelineGapOffline
+
+    /// Gap row after loading its history failed; pressing it tries again.
+    case timelineGapFailed
+
+    /// Gap row button that loads the missing history.
+    case timelineGapLoad
+
+    /// Accessibility label of the timeline table.
+    case timelineLabel
+
+    /// Button shown when new messages arrived below the part of the timeline the user reads.
+    case timelineNewMessages
+
+    /// Timeline row of a voice call started by the sender.
+    case timelineCallStarted
+
+    /// Timeline row of a video call started by the sender.
+    case timelineVideoCallStarted
+
+    /// Timeline row of a call answered by the sender.
+    case timelineCallAnswered
+
+    /// Timeline row of a call ended by the sender.
+    case timelineCallEnded
+
+    /// Timeline row of a call declined by the sender.
+    case timelineCallDeclined
+
+    /// Timeline row of a room name change: who changed it and the new name.
+    case stateRoomNamed
+
+    /// Timeline row of a removed room name.
+    case stateRoomNameRemoved
+
+    /// Timeline row of a topic change: who changed it and the new topic.
+    case stateTopicChanged
+
+    /// Timeline row of a removed topic.
+    case stateTopicRemoved
+
+    /// Timeline row of a room avatar change.
+    case stateAvatarChanged
+
+    /// Timeline row of encryption being turned on.
+    case stateEncryptionEnabled
+
+    /// Timeline row of the room's creation.
+    case stateRoomCreated
+
+    /// Timeline row of a change to the room's join rules, history visibility, permissions or address.
+    case stateSettingsChanged
+
+    /// Timeline row of a change to the pinned messages.
+    case statePinsChanged
+
+    /// Timeline row of a room replaced by a new one.
+    case stateRoomReplaced
+
+    /// Timeline row of a member joining.
+    case memberJoinedRoom
+
+    /// Timeline row of a member leaving.
+    case memberLeftRoom
+
+    /// Timeline row of a member being invited.
+    case memberInvited
+
+    /// Timeline row of a member declining an invitation.
+    case memberDeclined
+
+    /// Timeline row of a member's invitation being withdrawn.
+    case memberInviteWithdrawn
+
+    /// Timeline row of a member being removed by someone else.
+    case memberRemoved
+
+    /// Timeline row of a member being banned.
+    case memberBanned
+
+    /// Timeline row of a member being unbanned.
+    case memberUnbanned
+
+    /// Timeline row of someone asking to join.
+    case memberKnocked
+
+    /// Timeline row of a member changing their name or picture.
+    case memberProfileChanged
+
+    /// Timeline row of a membership change Fabric does not know.
+    case memberChanged
+
+    /// VoiceOver announcement of one new message in the focused room.
+    case announceNewMessage
+
+    /// VoiceOver announcement of several new messages from one person in the focused room.
+    case announceNewMessagesFrom
+
+    /// VoiceOver announcement of several new messages from several people in the focused room.
+    case announceNewMessages
+
+    /// Word VoiceOver reads for revealed spoiler text.
+    case a11ySpoiler
+
+    /// Word VoiceOver reads in place of hidden spoiler text.
+    case a11yHiddenSpoiler
+
+    /// Word VoiceOver reads before a quote in a message.
+    case a11yQuote
+
+    /// Word VoiceOver reads before a code block in a message.
+    case a11yCodeBlock
+
+    /// Word VoiceOver reads before a list item in a message.
+    case a11yListItem
+
+    /// Part of a message's VoiceOver label when the message was edited.
+    case a11yEdited
+
+    /// One reaction in a message's VoiceOver label: the reaction and how many reacted with it.
+    case a11yReaction
+
+    /// The reactions part of a message's VoiceOver label: the list of reactions.
+    case a11yReactions
+
+    /// The thread part of a message's label: how many replies its thread has.
+    case a11yThreadReplies
+
+    /// Message action: reply.
+    case actionReply
+
+    /// Message action: add a reaction.
+    case actionReact
+
+    /// Message action: reply in the message's thread.
+    case actionReplyInThread
+
+    /// Message action: edit one's own message.
+    case actionEdit
+
+    /// Message action: copy the message's text.
+    case actionCopy
+
+    /// Message action: copy a link to the message.
+    case actionCopyLink
+
+    /// Message action: delete one's own message.
+    case actionDelete
+
+    /// Message action: show the event's source.
+    case actionViewSource
+
+    /// VoiceOver rotor of the timeline's links.
+    case rotorLinks
+
+    /// VoiceOver rotor of the timeline's mentions.
+    case rotorMentions
+
+    /// VoiceOver rotor of the timeline's unread messages.
+    case rotorUnread
+
+    /// Accessibility label of the room list.
+    case roomListLabel
+
+    /// VoiceOver action on the room list that applies the rooms' new order while the list is focused.
+    case roomListUpdate
+
+    /// VoiceOver announcement when the room list's new order was applied after the user left it.
+    case roomListUpdated
+
+    /// Room list line while the account's rooms are first being loaded.
+    case roomListLoading
+
+    /// List status line while Fabric catches up with what happened while it was away.
+    case listCatchingUp
+
+    /// Room preview of a latest message that is an attachment without text.
+    case roomPreviewAttachment
+
+    /// Part of a room's VoiceOver label: how many mentions are unread.
+    case a11yMentionCount
+
+    /// Part of a room's VoiceOver label: how many messages are unread.
+    case a11yUnreadCount
+
+    /// Part of a room's VoiceOver label when it has unread messages that do not notify.
+    case a11yUnreadQuiet
+
+    /// Part of a room's VoiceOver label when the user marked it unread.
+    case a11yMarkedUnread
+
+    /// Part of a room's VoiceOver label when Fabric is repairing the room's data.
+    case a11yRepairing
+
+    /// Accessibility label of the spaces rail.
+    case spacesRailLabel
+
+    /// The spaces rail's first entry, which shows every room.
+    case spacesRailHome
+
+    /// Accessibility label of a room's member list.
+    case memberListLabel
+
+    /// Line above a member list that does not hold every member yet.
+    case memberListPartial
+
+    /// Detail of an invited member in the member list.
+    case memberListInvited
+
+    /// Accessibility label of the search results.
+    case searchResultsLabel
+
+    /// Line above the search results while a search runs.
+    case searchSearching
+
+    /// Line shown when a search found nothing.
+    case searchNoResults
+
+    /// Line shown when a search failed.
+    case searchFailed
+
+    /// Coverage label of a result whose room's older history is not stored here.
+    case searchPartialHistory
+
+    /// Coverage label of a result whose room still has messages waiting for keys or indexing.
+    case searchStillIndexing
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -1371,6 +1644,409 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("“/"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” isn't a command. Send it as text?"),
+            ])
+        case .timelineCollapsedChanges:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" room changes"),
+            ])
+        case .timelineRedacted:
+            L10nTemplate(segments: [
+                .literal("Message deleted"),
+            ])
+        case .timelineAwaitingDecryption:
+            L10nTemplate(segments: [
+                .literal("Waiting for this message"),
+            ])
+        case .timelineUndecryptable:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt this message"),
+            ])
+        case .timelineUnsupported:
+            L10nTemplate(segments: [
+                .literal("Unsupported or invalid event"),
+            ])
+        case .timelineRoomStart:
+            L10nTemplate(segments: [
+                .literal("Beginning of the conversation"),
+            ])
+        case .timelineHistoryHidden:
+            L10nTemplate(segments: [
+                .literal("Earlier messages are not visible to you"),
+            ])
+        case .timelineReadMarker:
+            L10nTemplate(segments: [
+                .literal("New messages"),
+            ])
+        case .timelineSending:
+            L10nTemplate(segments: [
+                .literal("Sending…"),
+            ])
+        case .timelineSent:
+            L10nTemplate(segments: [
+                .literal("Sent"),
+            ])
+        case .timelineSendBlocked:
+            L10nTemplate(segments: [
+                .literal("Needs your attention"),
+            ])
+        case .timelineSendFailed:
+            L10nTemplate(segments: [
+                .literal("Failed to send"),
+            ])
+        case .timelineYou:
+            L10nTemplate(segments: [
+                .literal("You"),
+            ])
+        case .timelineGapLoading:
+            L10nTemplate(segments: [
+                .literal("Loading messages…"),
+            ])
+        case .timelineGapUnavailable:
+            L10nTemplate(segments: [
+                .literal("History unavailable here"),
+            ])
+        case .timelineGapOffline:
+            L10nTemplate(segments: [
+                .literal("Offline"),
+            ])
+        case .timelineGapFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't load messages. Try again"),
+            ])
+        case .timelineGapLoad:
+            L10nTemplate(segments: [
+                .literal("Load missing messages"),
+            ])
+        case .timelineLabel:
+            L10nTemplate(segments: [
+                .literal("Messages"),
+            ])
+        case .timelineNewMessages:
+            L10nTemplate(segments: [
+                .literal("New messages"),
+            ])
+        case .timelineCallStarted:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" started a call"),
+            ])
+        case .timelineVideoCallStarted:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" started a video call"),
+            ])
+        case .timelineCallAnswered:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" answered the call"),
+            ])
+        case .timelineCallEnded:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ended the call"),
+            ])
+        case .timelineCallDeclined:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" declined the call"),
+            ])
+        case .stateRoomNamed:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" named the room "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .stateRoomNameRemoved:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" removed the room name"),
+            ])
+        case .stateTopicChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed the topic to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .stateTopicRemoved:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" removed the topic"),
+            ])
+        case .stateAvatarChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed the room picture"),
+            ])
+        case .stateEncryptionEnabled:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" turned on encryption"),
+            ])
+        case .stateRoomCreated:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" created the room"),
+            ])
+        case .stateSettingsChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed the room settings"),
+            ])
+        case .statePinsChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed the pinned messages"),
+            ])
+        case .stateRoomReplaced:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" replaced this room with a new one"),
+            ])
+        case .memberJoinedRoom:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" joined"),
+            ])
+        case .memberLeftRoom:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" left"),
+            ])
+        case .memberInvited:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" was invited"),
+            ])
+        case .memberDeclined:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" declined the invitation"),
+            ])
+        case .memberInviteWithdrawn:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s invitation was withdrawn"),
+            ])
+        case .memberRemoved:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" was removed"),
+            ])
+        case .memberBanned:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" was banned"),
+            ])
+        case .memberUnbanned:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" was unbanned"),
+            ])
+        case .memberKnocked:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" asked to join"),
+            ])
+        case .memberProfileChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed their profile"),
+            ])
+        case .memberChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s membership changed"),
+            ])
+        case .announceNewMessage:
+            L10nTemplate(segments: [
+                .literal("New message from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .announceNewMessagesFrom:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" new messages from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .announceNewMessages:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" new messages"),
+            ])
+        case .a11ySpoiler:
+            L10nTemplate(segments: [
+                .literal("spoiler"),
+            ])
+        case .a11yHiddenSpoiler:
+            L10nTemplate(segments: [
+                .literal("hidden spoiler"),
+            ])
+        case .a11yQuote:
+            L10nTemplate(segments: [
+                .literal("quote"),
+            ])
+        case .a11yCodeBlock:
+            L10nTemplate(segments: [
+                .literal("code block"),
+            ])
+        case .a11yListItem:
+            L10nTemplate(segments: [
+                .literal("list item"),
+            ])
+        case .a11yEdited:
+            L10nTemplate(segments: [
+                .literal("edited"),
+            ])
+        case .a11yReaction:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+            ])
+        case .a11yReactions:
+            L10nTemplate(segments: [
+                .literal("reactions: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yThreadReplies:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" replies in thread"),
+            ])
+        case .actionReply:
+            L10nTemplate(segments: [
+                .literal("Reply"),
+            ])
+        case .actionReact:
+            L10nTemplate(segments: [
+                .literal("React"),
+            ])
+        case .actionReplyInThread:
+            L10nTemplate(segments: [
+                .literal("Reply in Thread"),
+            ])
+        case .actionEdit:
+            L10nTemplate(segments: [
+                .literal("Edit"),
+            ])
+        case .actionCopy:
+            L10nTemplate(segments: [
+                .literal("Copy"),
+            ])
+        case .actionCopyLink:
+            L10nTemplate(segments: [
+                .literal("Copy Link"),
+            ])
+        case .actionDelete:
+            L10nTemplate(segments: [
+                .literal("Delete"),
+            ])
+        case .actionViewSource:
+            L10nTemplate(segments: [
+                .literal("View Source"),
+            ])
+        case .rotorLinks:
+            L10nTemplate(segments: [
+                .literal("Links"),
+            ])
+        case .rotorMentions:
+            L10nTemplate(segments: [
+                .literal("Mentions"),
+            ])
+        case .rotorUnread:
+            L10nTemplate(segments: [
+                .literal("Unread messages"),
+            ])
+        case .roomListLabel:
+            L10nTemplate(segments: [
+                .literal("Rooms"),
+            ])
+        case .roomListUpdate:
+            L10nTemplate(segments: [
+                .literal("Update list"),
+            ])
+        case .roomListUpdated:
+            L10nTemplate(segments: [
+                .literal("Room list updated"),
+            ])
+        case .roomListLoading:
+            L10nTemplate(segments: [
+                .literal("Loading rooms…"),
+            ])
+        case .listCatchingUp:
+            L10nTemplate(segments: [
+                .literal("Updating…"),
+            ])
+        case .roomPreviewAttachment:
+            L10nTemplate(segments: [
+                .literal("Attachment"),
+            ])
+        case .a11yMentionCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" mentions"),
+            ])
+        case .a11yUnreadCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" unread"),
+            ])
+        case .a11yUnreadQuiet:
+            L10nTemplate(segments: [
+                .literal("unread messages"),
+            ])
+        case .a11yMarkedUnread:
+            L10nTemplate(segments: [
+                .literal("marked unread"),
+            ])
+        case .a11yRepairing:
+            L10nTemplate(segments: [
+                .literal("being repaired"),
+            ])
+        case .spacesRailLabel:
+            L10nTemplate(segments: [
+                .literal("Spaces"),
+            ])
+        case .spacesRailHome:
+            L10nTemplate(segments: [
+                .literal("Home"),
+            ])
+        case .memberListLabel:
+            L10nTemplate(segments: [
+                .literal("Members"),
+            ])
+        case .memberListPartial:
+            L10nTemplate(segments: [
+                .literal("Loading all members…"),
+            ])
+        case .memberListInvited:
+            L10nTemplate(segments: [
+                .literal("Invited"),
+            ])
+        case .searchResultsLabel:
+            L10nTemplate(segments: [
+                .literal("Search results"),
+            ])
+        case .searchSearching:
+            L10nTemplate(segments: [
+                .literal("Searching…"),
+            ])
+        case .searchNoResults:
+            L10nTemplate(segments: [
+                .literal("No results"),
+            ])
+        case .searchFailed:
+            L10nTemplate(segments: [
+                .literal("Search failed"),
+            ])
+        case .searchPartialHistory:
+            L10nTemplate(segments: [
+                .literal("Older messages not searched"),
+            ])
+        case .searchStillIndexing:
+            L10nTemplate(segments: [
+                .literal("Some messages not searchable yet"),
             ])
         }
     }
@@ -2918,5 +3594,772 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerUnknownCommandTitle(command: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.composerUnknownCommandTitle, arguments: [.plain(command)])
+    }
+
+    /// Timeline row of a run of collapsed membership changes and hidden events: how many changes it covers.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCollapsedChanges(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCollapsedChanges, arguments: [.integer(count)])
+    }
+
+    /// Timeline row of a message that was deleted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRedacted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRedacted, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key has not arrived yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineAwaitingDecryption(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineAwaitingDecryption, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message that cannot be decrypted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptable, arguments: [])
+    }
+
+    /// Timeline row of an event Fabric cannot show.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnsupported, arguments: [])
+    }
+
+    /// Timeline row at the start of a room's history.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRoomStart(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRoomStart, arguments: [])
+    }
+
+    /// Timeline row where older history exists but is not visible to the user.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineHistoryHidden(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineHistoryHidden, arguments: [])
+    }
+
+    /// Label of the read marker in the timeline: the messages below it are unread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReadMarker(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReadMarker, arguments: [])
+    }
+
+    /// Send state of the user's own message on its way.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineSending(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineSending, arguments: [])
+    }
+
+    /// Send state of the user's own message once the server accepted it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineSent, arguments: [])
+    }
+
+    /// Send state of the user's own message that needs the user's decision before it can be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineSendBlocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineSendBlocked, arguments: [])
+    }
+
+    /// Send state of the user's own message that failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineSendFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineSendFailed, arguments: [])
+    }
+
+    /// Sender shown on the user's own message on its way.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineYou, arguments: [])
+    }
+
+    /// Gap row while its missing history is loading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineGapLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineGapLoading, arguments: [])
+    }
+
+    /// Gap row whose history the server cannot provide.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineGapUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineGapUnavailable, arguments: [])
+    }
+
+    /// Gap row while Fabric is offline.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineGapOffline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineGapOffline, arguments: [])
+    }
+
+    /// Gap row after loading its history failed; pressing it tries again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineGapFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineGapFailed, arguments: [])
+    }
+
+    /// Gap row button that loads the missing history.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineGapLoad(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineGapLoad, arguments: [])
+    }
+
+    /// Accessibility label of the timeline table.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineLabel, arguments: [])
+    }
+
+    /// Button shown when new messages arrived below the part of the timeline the user reads.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNewMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNewMessages, arguments: [])
+    }
+
+    /// Timeline row of a voice call started by the sender.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCallStarted(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCallStarted, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a video call started by the sender.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineVideoCallStarted(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineVideoCallStarted, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a call answered by the sender.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCallAnswered(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCallAnswered, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a call ended by the sender.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCallEnded(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCallEnded, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a call declined by the sender.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCallDeclined(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCallDeclined, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a room name change: who changed it and the new name.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - name: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateRoomNamed(sender: UserText, name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateRoomNamed, arguments: [.user(sender), .user(name)])
+    }
+
+    /// Timeline row of a removed room name.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateRoomNameRemoved(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateRoomNameRemoved, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a topic change: who changed it and the new topic.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - topic: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateTopicChanged(sender: UserText, topic: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateTopicChanged, arguments: [.user(sender), .user(topic)])
+    }
+
+    /// Timeline row of a removed topic.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateTopicRemoved(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateTopicRemoved, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a room avatar change.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateAvatarChanged(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateAvatarChanged, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of encryption being turned on.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateEncryptionEnabled(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateEncryptionEnabled, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of the room's creation.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateRoomCreated(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateRoomCreated, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a change to the room's join rules, history visibility, permissions or address.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateSettingsChanged(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateSettingsChanged, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a change to the pinned messages.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statePinsChanged(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.statePinsChanged, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a room replaced by a new one.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateRoomReplaced(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateRoomReplaced, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a member joining.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberJoinedRoom(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberJoinedRoom, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a member leaving.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberLeftRoom(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberLeftRoom, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a member being invited.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberInvited(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberInvited, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a member declining an invitation.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberDeclined(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberDeclined, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a member's invitation being withdrawn.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberInviteWithdrawn(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberInviteWithdrawn, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a member being removed by someone else.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberRemoved(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberRemoved, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a member being banned.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberBanned(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberBanned, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a member being unbanned.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberUnbanned(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberUnbanned, arguments: [.user(member)])
+    }
+
+    /// Timeline row of someone asking to join.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberKnocked(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberKnocked, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a member changing their name or picture.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberProfileChanged(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberProfileChanged, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a membership change Fabric does not know.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberChanged(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberChanged, arguments: [.user(member)])
+    }
+
+    /// VoiceOver announcement of one new message in the focused room.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func announceNewMessage(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.announceNewMessage, arguments: [.user(sender)])
+    }
+
+    /// VoiceOver announcement of several new messages from one person in the focused room.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func announceNewMessagesFrom(sender: UserText, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.announceNewMessagesFrom, arguments: [.user(sender), .integer(count)])
+    }
+
+    /// VoiceOver announcement of several new messages from several people in the focused room.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func announceNewMessages(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.announceNewMessages, arguments: [.integer(count)])
+    }
+
+    /// Word VoiceOver reads for revealed spoiler text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11ySpoiler(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11ySpoiler, arguments: [])
+    }
+
+    /// Word VoiceOver reads in place of hidden spoiler text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yHiddenSpoiler(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yHiddenSpoiler, arguments: [])
+    }
+
+    /// Word VoiceOver reads before a quote in a message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yQuote(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yQuote, arguments: [])
+    }
+
+    /// Word VoiceOver reads before a code block in a message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yCodeBlock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yCodeBlock, arguments: [])
+    }
+
+    /// Word VoiceOver reads before a list item in a message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yListItem(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yListItem, arguments: [])
+    }
+
+    /// Part of a message's VoiceOver label when the message was edited.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yEdited(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yEdited, arguments: [])
+    }
+
+    /// One reaction in a message's VoiceOver label: the reaction and how many reacted with it.
+    ///
+    /// - Parameters:
+    ///   - key: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yReaction(key: String, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yReaction, arguments: [.plain(key), .integer(count)])
+    }
+
+    /// The reactions part of a message's VoiceOver label: the list of reactions.
+    ///
+    /// - Parameters:
+    ///   - list: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yReactions(list: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yReactions, arguments: [.plain(list)])
+    }
+
+    /// The thread part of a message's label: how many replies its thread has.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yThreadReplies(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yThreadReplies, arguments: [.integer(count)])
+    }
+
+    /// Message action: reply.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionReply(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionReply, arguments: [])
+    }
+
+    /// Message action: add a reaction.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionReact(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionReact, arguments: [])
+    }
+
+    /// Message action: reply in the message's thread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionReplyInThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionReplyInThread, arguments: [])
+    }
+
+    /// Message action: edit one's own message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionEdit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionEdit, arguments: [])
+    }
+
+    /// Message action: copy the message's text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionCopy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionCopy, arguments: [])
+    }
+
+    /// Message action: copy a link to the message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionCopyLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionCopyLink, arguments: [])
+    }
+
+    /// Message action: delete one's own message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionDelete(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionDelete, arguments: [])
+    }
+
+    /// Message action: show the event's source.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionViewSource(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionViewSource, arguments: [])
+    }
+
+    /// VoiceOver rotor of the timeline's links.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func rotorLinks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.rotorLinks, arguments: [])
+    }
+
+    /// VoiceOver rotor of the timeline's mentions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func rotorMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.rotorMentions, arguments: [])
+    }
+
+    /// VoiceOver rotor of the timeline's unread messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func rotorUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.rotorUnread, arguments: [])
+    }
+
+    /// Accessibility label of the room list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomListLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomListLabel, arguments: [])
+    }
+
+    /// VoiceOver action on the room list that applies the rooms' new order while the list is focused.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomListUpdate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomListUpdate, arguments: [])
+    }
+
+    /// VoiceOver announcement when the room list's new order was applied after the user left it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomListUpdated(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomListUpdated, arguments: [])
+    }
+
+    /// Room list line while the account's rooms are first being loaded.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomListLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomListLoading, arguments: [])
+    }
+
+    /// List status line while Fabric catches up with what happened while it was away.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listCatchingUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listCatchingUp, arguments: [])
+    }
+
+    /// Room preview of a latest message that is an attachment without text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewAttachment(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewAttachment, arguments: [])
+    }
+
+    /// Part of a room's VoiceOver label: how many mentions are unread.
+    ///
+    /// - Parameters:
+    ///   - count: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yMentionCount(count: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yMentionCount, arguments: [.plain(count)])
+    }
+
+    /// Part of a room's VoiceOver label: how many messages are unread.
+    ///
+    /// - Parameters:
+    ///   - count: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadCount(count: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadCount, arguments: [.plain(count)])
+    }
+
+    /// Part of a room's VoiceOver label when it has unread messages that do not notify.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yUnreadQuiet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yUnreadQuiet, arguments: [])
+    }
+
+    /// Part of a room's VoiceOver label when the user marked it unread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yMarkedUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yMarkedUnread, arguments: [])
+    }
+
+    /// Part of a room's VoiceOver label when Fabric is repairing the room's data.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRepairing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRepairing, arguments: [])
+    }
+
+    /// Accessibility label of the spaces rail.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spacesRailLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.spacesRailLabel, arguments: [])
+    }
+
+    /// The spaces rail's first entry, which shows every room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spacesRailHome(resolver: L10nResolver = .main) -> String {
+        resolver.render(.spacesRailHome, arguments: [])
+    }
+
+    /// Accessibility label of a room's member list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberListLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberListLabel, arguments: [])
+    }
+
+    /// Line above a member list that does not hold every member yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberListPartial(resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberListPartial, arguments: [])
+    }
+
+    /// Detail of an invited member in the member list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberListInvited(resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberListInvited, arguments: [])
+    }
+
+    /// Accessibility label of the search results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchResultsLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchResultsLabel, arguments: [])
+    }
+
+    /// Line above the search results while a search runs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchSearching(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchSearching, arguments: [])
+    }
+
+    /// Line shown when a search found nothing.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNoResults(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNoResults, arguments: [])
+    }
+
+    /// Line shown when a search failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFailed, arguments: [])
+    }
+
+    /// Coverage label of a result whose room's older history is not stored here.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPartialHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPartialHistory, arguments: [])
+    }
+
+    /// Coverage label of a result whose room still has messages waiting for keys or indexing.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchStillIndexing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchStillIndexing, arguments: [])
     }
 }

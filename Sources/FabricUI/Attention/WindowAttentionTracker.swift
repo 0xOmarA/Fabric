@@ -62,16 +62,16 @@ package final class WindowAttentionTracker: NSObject {
 /// The four window facts the attention state is made of, read from AppKit or given by a test.
 nonisolated package struct WindowFacts: Sendable, Equatable {
     /// Whether the application is active.
-    package let application: ApplicationActivity
+    package let application: AttentionApplicationActivity
     /// Whether the window is key.
     package let key: KeyStatus
     /// Whether some part of the window is visible on screen.
-    package let occlusion: WindowVisibility
+    package let occlusion: AttentionWindowVisibility
     /// Whether the window is in the Dock.
     package let miniaturisation: Miniaturisation
 
     /// Facts from their parts.
-    package init(application: ApplicationActivity, key: KeyStatus, occlusion: WindowVisibility, miniaturisation: Miniaturisation) {
+    package init(application: AttentionApplicationActivity, key: KeyStatus, occlusion: AttentionWindowVisibility, miniaturisation: Miniaturisation) {
         self.application = application
         self.key = key
         self.occlusion = occlusion
@@ -99,7 +99,7 @@ extension WindowAttention {
 }
 
 /// Whether the application is the active one.
-nonisolated package enum ApplicationActivity: Sendable, Equatable {
+nonisolated package enum AttentionApplicationActivity: Sendable, Equatable {
     /// Active.
     case active
     /// Another application is active.
@@ -115,7 +115,7 @@ nonisolated package enum KeyStatus: Sendable, Equatable {
 }
 
 /// Whether some part of the window is on screen.
-nonisolated package enum WindowVisibility: Sendable, Equatable {
+nonisolated package enum AttentionWindowVisibility: Sendable, Equatable {
     /// At least part of it is visible.
     case visible
     /// Fully covered, off screen, or on another Space.

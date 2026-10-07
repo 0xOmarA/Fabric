@@ -607,3 +607,311 @@
 /* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
 /* @args command:text */
 "composerUnknownCommandTitle" = "“/%1$@” isn't a command. Send it as text?";
+
+/* Timeline row of a run of collapsed membership changes and hidden events: how many changes it covers. */
+/* @args count:int */
+"timelineCollapsedChanges" = "%1$d room changes";
+
+/* Timeline row of a message that was deleted. */
+"timelineRedacted" = "Message deleted";
+
+/* Timeline row of an encrypted message whose key has not arrived yet. */
+"timelineAwaitingDecryption" = "Waiting for this message";
+
+/* Timeline row of an encrypted message that cannot be decrypted. */
+"timelineUndecryptable" = "Unable to decrypt this message";
+
+/* Timeline row of an event Fabric cannot show. */
+"timelineUnsupported" = "Unsupported or invalid event";
+
+/* Timeline row at the start of a room's history. */
+"timelineRoomStart" = "Beginning of the conversation";
+
+/* Timeline row where older history exists but is not visible to the user. */
+"timelineHistoryHidden" = "Earlier messages are not visible to you";
+
+/* Label of the read marker in the timeline: the messages below it are unread. */
+"timelineReadMarker" = "New messages";
+
+/* Send state of the user's own message on its way. */
+"timelineSending" = "Sending…";
+
+/* Send state of the user's own message once the server accepted it. */
+"timelineSent" = "Sent";
+
+/* Send state of the user's own message that needs the user's decision before it can be sent. */
+"timelineSendBlocked" = "Needs your attention";
+
+/* Send state of the user's own message that failed. */
+"timelineSendFailed" = "Failed to send";
+
+/* Sender shown on the user's own message on its way. */
+"timelineYou" = "You";
+
+/* Gap row while its missing history is loading. */
+"timelineGapLoading" = "Loading messages…";
+
+/* Gap row whose history the server cannot provide. */
+"timelineGapUnavailable" = "History unavailable here";
+
+/* Gap row while Fabric is offline. */
+"timelineGapOffline" = "Offline";
+
+/* Gap row after loading its history failed; pressing it tries again. */
+"timelineGapFailed" = "Couldn't load messages. Try again";
+
+/* Gap row button that loads the missing history. */
+"timelineGapLoad" = "Load missing messages";
+
+/* Accessibility label of the timeline table. */
+"timelineLabel" = "Messages";
+
+/* Button shown when new messages arrived below the part of the timeline the user reads. */
+"timelineNewMessages" = "New messages";
+
+/* Timeline row of a voice call started by the sender. */
+/* @args sender:user */
+"timelineCallStarted" = "%1$@ started a call";
+
+/* Timeline row of a video call started by the sender. */
+/* @args sender:user */
+"timelineVideoCallStarted" = "%1$@ started a video call";
+
+/* Timeline row of a call answered by the sender. */
+/* @args sender:user */
+"timelineCallAnswered" = "%1$@ answered the call";
+
+/* Timeline row of a call ended by the sender. */
+/* @args sender:user */
+"timelineCallEnded" = "%1$@ ended the call";
+
+/* Timeline row of a call declined by the sender. */
+/* @args sender:user */
+"timelineCallDeclined" = "%1$@ declined the call";
+
+/* Timeline row of a room name change: who changed it and the new name. */
+/* @args sender:user, name:user */
+"stateRoomNamed" = "%1$@ named the room %2$@";
+
+/* Timeline row of a removed room name. */
+/* @args sender:user */
+"stateRoomNameRemoved" = "%1$@ removed the room name";
+
+/* Timeline row of a topic change: who changed it and the new topic. */
+/* @args sender:user, topic:user */
+"stateTopicChanged" = "%1$@ changed the topic to %2$@";
+
+/* Timeline row of a removed topic. */
+/* @args sender:user */
+"stateTopicRemoved" = "%1$@ removed the topic";
+
+/* Timeline row of a room avatar change. */
+/* @args sender:user */
+"stateAvatarChanged" = "%1$@ changed the room picture";
+
+/* Timeline row of encryption being turned on. */
+/* @args sender:user */
+"stateEncryptionEnabled" = "%1$@ turned on encryption";
+
+/* Timeline row of the room's creation. */
+/* @args sender:user */
+"stateRoomCreated" = "%1$@ created the room";
+
+/* Timeline row of a change to the room's join rules, history visibility, permissions or address. */
+/* @args sender:user */
+"stateSettingsChanged" = "%1$@ changed the room settings";
+
+/* Timeline row of a change to the pinned messages. */
+/* @args sender:user */
+"statePinsChanged" = "%1$@ changed the pinned messages";
+
+/* Timeline row of a room replaced by a new one. */
+/* @args sender:user */
+"stateRoomReplaced" = "%1$@ replaced this room with a new one";
+
+/* Timeline row of a member joining. */
+/* @args member:user */
+"memberJoinedRoom" = "%1$@ joined";
+
+/* Timeline row of a member leaving. */
+/* @args member:user */
+"memberLeftRoom" = "%1$@ left";
+
+/* Timeline row of a member being invited. */
+/* @args member:user */
+"memberInvited" = "%1$@ was invited";
+
+/* Timeline row of a member declining an invitation. */
+/* @args member:user */
+"memberDeclined" = "%1$@ declined the invitation";
+
+/* Timeline row of a member's invitation being withdrawn. */
+/* @args member:user */
+"memberInviteWithdrawn" = "%1$@'s invitation was withdrawn";
+
+/* Timeline row of a member being removed by someone else. */
+/* @args member:user */
+"memberRemoved" = "%1$@ was removed";
+
+/* Timeline row of a member being banned. */
+/* @args member:user */
+"memberBanned" = "%1$@ was banned";
+
+/* Timeline row of a member being unbanned. */
+/* @args member:user */
+"memberUnbanned" = "%1$@ was unbanned";
+
+/* Timeline row of someone asking to join. */
+/* @args member:user */
+"memberKnocked" = "%1$@ asked to join";
+
+/* Timeline row of a member changing their name or picture. */
+/* @args member:user */
+"memberProfileChanged" = "%1$@ changed their profile";
+
+/* Timeline row of a membership change Fabric does not know. */
+/* @args member:user */
+"memberChanged" = "%1$@'s membership changed";
+
+/* VoiceOver announcement of one new message in the focused room. */
+/* @args sender:user */
+"announceNewMessage" = "New message from %1$@";
+
+/* VoiceOver announcement of several new messages from one person in the focused room. */
+/* @args sender:user, count:int */
+"announceNewMessagesFrom" = "%2$d new messages from %1$@";
+
+/* VoiceOver announcement of several new messages from several people in the focused room. */
+/* @args count:int */
+"announceNewMessages" = "%1$d new messages";
+
+/* Word VoiceOver reads for revealed spoiler text. */
+"a11ySpoiler" = "spoiler";
+
+/* Word VoiceOver reads in place of hidden spoiler text. */
+"a11yHiddenSpoiler" = "hidden spoiler";
+
+/* Word VoiceOver reads before a quote in a message. */
+"a11yQuote" = "quote";
+
+/* Word VoiceOver reads before a code block in a message. */
+"a11yCodeBlock" = "code block";
+
+/* Word VoiceOver reads before a list item in a message. */
+"a11yListItem" = "list item";
+
+/* Part of a message's VoiceOver label when the message was edited. */
+"a11yEdited" = "edited";
+
+/* One reaction in a message's VoiceOver label: the reaction and how many reacted with it. */
+/* @args key:text, count:int */
+"a11yReaction" = "%1$@ %2$d";
+
+/* The reactions part of a message's VoiceOver label: the list of reactions. */
+/* @args list:text */
+"a11yReactions" = "reactions: %1$@";
+
+/* The thread part of a message's label: how many replies its thread has. */
+/* @args count:int */
+"a11yThreadReplies" = "%1$d replies in thread";
+
+/* Message action: reply. */
+"actionReply" = "Reply";
+
+/* Message action: add a reaction. */
+"actionReact" = "React";
+
+/* Message action: reply in the message's thread. */
+"actionReplyInThread" = "Reply in Thread";
+
+/* Message action: edit one's own message. */
+"actionEdit" = "Edit";
+
+/* Message action: copy the message's text. */
+"actionCopy" = "Copy";
+
+/* Message action: copy a link to the message. */
+"actionCopyLink" = "Copy Link";
+
+/* Message action: delete one's own message. */
+"actionDelete" = "Delete";
+
+/* Message action: show the event's source. */
+"actionViewSource" = "View Source";
+
+/* VoiceOver rotor of the timeline's links. */
+"rotorLinks" = "Links";
+
+/* VoiceOver rotor of the timeline's mentions. */
+"rotorMentions" = "Mentions";
+
+/* VoiceOver rotor of the timeline's unread messages. */
+"rotorUnread" = "Unread messages";
+
+/* Accessibility label of the room list. */
+"roomListLabel" = "Rooms";
+
+/* VoiceOver action on the room list that applies the rooms' new order while the list is focused. */
+"roomListUpdate" = "Update list";
+
+/* VoiceOver announcement when the room list's new order was applied after the user left it. */
+"roomListUpdated" = "Room list updated";
+
+/* Room list line while the account's rooms are first being loaded. */
+"roomListLoading" = "Loading rooms…";
+
+/* List status line while Fabric catches up with what happened while it was away. */
+"listCatchingUp" = "Updating…";
+
+/* Room preview of a latest message that is an attachment without text. */
+"roomPreviewAttachment" = "Attachment";
+
+/* Part of a room's VoiceOver label: how many mentions are unread. */
+/* @args count:text */
+"a11yMentionCount" = "%1$@ mentions";
+
+/* Part of a room's VoiceOver label: how many messages are unread. */
+/* @args count:text */
+"a11yUnreadCount" = "%1$@ unread";
+
+/* Part of a room's VoiceOver label when it has unread messages that do not notify. */
+"a11yUnreadQuiet" = "unread messages";
+
+/* Part of a room's VoiceOver label when the user marked it unread. */
+"a11yMarkedUnread" = "marked unread";
+
+/* Part of a room's VoiceOver label when Fabric is repairing the room's data. */
+"a11yRepairing" = "being repaired";
+
+/* Accessibility label of the spaces rail. */
+"spacesRailLabel" = "Spaces";
+
+/* The spaces rail's first entry, which shows every room. */
+"spacesRailHome" = "Home";
+
+/* Accessibility label of a room's member list. */
+"memberListLabel" = "Members";
+
+/* Line above a member list that does not hold every member yet. */
+"memberListPartial" = "Loading all members…";
+
+/* Detail of an invited member in the member list. */
+"memberListInvited" = "Invited";
+
+/* Accessibility label of the search results. */
+"searchResultsLabel" = "Search results";
+
+/* Line above the search results while a search runs. */
+"searchSearching" = "Searching…";
+
+/* Line shown when a search found nothing. */
+"searchNoResults" = "No results";
+
+/* Line shown when a search failed. */
+"searchFailed" = "Search failed";
+
+/* Coverage label of a result whose room's older history is not stored here. */
+"searchPartialHistory" = "Older messages not searched";
+
+/* Coverage label of a result whose room still has messages waiting for keys or indexing. */
+"searchStillIndexing" = "Some messages not searchable yet";

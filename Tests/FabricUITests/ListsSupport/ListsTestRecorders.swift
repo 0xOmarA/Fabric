@@ -75,7 +75,7 @@ final class RunningScreenReader: ScreenReaderStatus {
 
 /// Records the row actions and link activations the timeline hands to the app.
 @MainActor
-final class RecordingActions: TimelineActionHandling {
+final class RecordingTimelineActions: TimelineActionHandling {
     /// Each action with the item it was performed on.
     private(set) var performed: [PerformedAction] = []
 
