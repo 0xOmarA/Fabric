@@ -1,0 +1,94 @@
+import FabricCore
+import FabricProtocol
+import FabricVoIP
+import Synchronization
+
+/// A media engine that answers at once and records which media sessions it prepared and ended, so a test sees
+/// that pressing hang up in the window released the media of the call.
+final class ScriptedEngine: CallMediaEngine {
+    /// The recorded state.
+    private let state = Mutex(ScriptedEngineState())
+
+    /// Sessions prepared and not ended.
+    var live: Set<MediaSessionID> {
+        state.withLock { Set($0.prepared).subtracting($0.ended) }
+    }
+
+    /// Sessions ended, in order.
+    var ended: [MediaSessionID] {
+        state.withLock { $0.ended }
+    }
+
+    /// Creates a session.
+    func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
+        state.withLock { state in
+            state.next += 1
+            let session = MediaSessionID(state.next)
+            state.prepared.append(session)
+            return session
+        }
+    }
+
+    /// An offer with one audio section.
+    func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure)
+        -> SignallingPayload<SessionDescription>
+    {
+        SignallingPayload(SessionDescription(type: .offer, sdp: Self.sdp))
+    }
+
+    /// An answer with one audio section.
+    func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
+        -> SignallingPayload<SessionDescription>
+    {
+        SignallingPayload(SessionDescription(type: .answer, sdp: Self.sdp))
+    }
+
+    /// Accepts any answer.
+    func accept(_ session: MediaSessionID, _ answer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure) {}
+
+    /// Ignores remote candidates.
+    func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
+
+    /// Ignores mute changes.
+    func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+
+    /// A stream that ends with the session.
+    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
+        AsyncStream { $0.finish() }
+    }
+
+    /// Records the end.
+    func end(_ session: MediaSessionID) async {
+        state.withLock { $0.ended.append(session) }
+    }
+
+    /// An SDP with one audio section.
+    private static let sdp = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\n"
+}
+
+/// The engine's recorded state.
+private struct ScriptedEngineState: Sendable {
+    /// The last session number.
+    var next: UInt64 = 0
+    /// Sessions prepared, in order.
+    var prepared: [MediaSessionID] = []
+    /// Sessions ended, in order.
+    var ended: [MediaSessionID] = []
+}
+
+/// A signalling path that accepts every send and reports nothing.
+struct SilentSender: CallSignalSender {
+    /// Accepts the send.
+    func submit(_ signal: OutgoingCallSignal, reporter: CallSignalReporter) async throws(CallSignalFailure) {}
+
+    /// Nothing is pending.
+    func cancelPending(_ call: CallKey) async {}
+}
+
+/// No ICE servers: host and reflexive candidates only.
+struct NoIceServers: IceServerSource {
+    /// None.
+    func iceServers() async -> [IceServer] {
+        []
+    }
+}

@@ -1,0 +1,209 @@
+import AppKit
+import FabricCore
+import FabricUI
+import FabricVoIP
+import QuartzCore
+import Synchronization
+
+/// One request the call surfaces made of the call machinery.
+enum RecordedAction: Equatable, Sendable {
+    /// `answer(in:)`.
+    case answer(RoomId)
+    /// `decline(in:)`.
+    case decline(RoomId)
+    /// `hangUp(in:)`.
+    case hangUp(RoomId)
+    /// `setMute(_:_:in:)`.
+    case setMute(LocalTrackKind, MuteState, RoomId)
+}
+
+/// Call actions that record every request in order and let a test wait for the next ones on a stream, so no
+/// test sleeps for a press to arrive.
+@MainActor
+final class RecordingActions: CallActions {
+    /// The requests, as they arrive.
+    private let requests: AsyncStream<RecordedAction>
+    /// The producing side.
+    private let sink: AsyncStream<RecordedAction>.Continuation
+
+    /// A recorder with nothing recorded.
+    init() {
+        (requests, sink) = AsyncStream.makeStream(of: RecordedAction.self)
+    }
+
+    /// The next `count` requests, waiting for them to arrive.
+    func next(_ count: Int) async -> [RecordedAction] {
+        var received: [RecordedAction] = []
+        guard count > 0 else {
+            return received
+        }
+        for await action in requests {
+            received.append(action)
+            if received.count == count {
+                break
+            }
+        }
+        return received
+    }
+
+    /// Records an answer.
+    func answer(in room: RoomId) async {
+        sink.yield(.answer(room))
+    }
+
+    /// Records a decline.
+    func decline(in room: RoomId) async {
+        sink.yield(.decline(room))
+    }
+
+    /// Records a hang up.
+    func hangUp(in room: RoomId) async {
+        sink.yield(.hangUp(room))
+    }
+
+    /// Records a mute change.
+    func setMute(_ track: LocalTrackKind, _ state: MuteState, in room: RoomId) async {
+        sink.yield(.setMute(track, state, room))
+    }
+}
+
+/// Call surfaces that draw nothing and record what the window told the engine about its visibility.
+@MainActor
+final class QuietSurfaces: CallVideoSurfaces {
+    /// The sampling requests in order.
+    private(set) var sampling: [SamplingRequest] = []
+
+    /// A recorder with nothing recorded.
+    init() {}
+
+    /// No remote picture.
+    func remoteVideo(for session: MediaSessionID) -> NSView? {
+        nil
+    }
+
+    /// No local preview.
+    func localPreview(for session: MediaSessionID) -> CALayer? {
+        nil
+    }
+
+    /// Records the request.
+    func setQualitySampling(_ visibility: WindowVisibility, for session: MediaSessionID) {
+        sampling.append(SamplingRequest(visibility: visibility, session: session))
+    }
+}
+
+/// One sampling request.
+struct SamplingRequest: Equatable {
+    /// Whether the window was visible.
+    let visibility: WindowVisibility
+    /// The session.
+    let session: MediaSessionID
+}
+
+/// A menu presenter that records the menus it was asked to open and opens none.
+@MainActor
+final class RecordingMenus: MenuPresenting {
+    /// The titles of every item of every menu shown, with the item's check state.
+    private(set) var shown: [[MenuEntry]] = []
+
+    /// A recorder with nothing recorded.
+    init() {}
+
+    /// Records the menu.
+    func show(_ menu: NSMenu, below anchor: NSView) {
+        shown.append(menu.items.map { MenuEntry(title: $0.title, isChecked: $0.state == .on, isEnabled: $0.isEnabled) })
+    }
+}
+
+/// One menu item as the recorder read it.
+struct MenuEntry: Equatable {
+    /// The item's title.
+    let title: String
+    /// Whether the item is checked.
+    let isChecked: Bool
+    /// Whether the item can be chosen.
+    let isEnabled: Bool
+}
+
+/// A camera listing that returns what the test gives it.
+struct FixedCameras: CameraListing {
+    /// The cameras.
+    let list: [CameraDescription]
+
+    /// The cameras.
+    func cameras() -> [CameraDescription] {
+        list
+    }
+}
+
+/// An app activity the test flips by hand.
+@MainActor
+final class ManualActivity: AppActivitySource {
+    /// Whether the app counts as frontmost.
+    private(set) var current: AppActivity
+    /// The observer the coordinator registered.
+    private var observer: (@MainActor (AppActivity) -> Void)?
+    /// The observation handed out.
+    private var observation: ActivityObservation?
+
+    /// A source that starts at `current`.
+    init(_ current: AppActivity) {
+        self.current = current
+    }
+
+    /// Remembers the observer.
+    func observe(_ onChange: @escaping @MainActor (AppActivity) -> Void) -> ActivityObservation {
+        observer = onChange
+        return ActivityObservation()
+    }
+
+    /// Changes the activity and tells the observer.
+    func set(_ activity: AppActivity) {
+        current = activity
+        observer?(activity)
+    }
+}
+
+/// Test identifiers; a literal that does not parse is a broken test.
+enum CallIDs {
+    /// The room `!<name>:example.org`.
+    static func room(_ name: String) -> RoomId {
+        do {
+            return try RoomId("!\(name):example.org")
+        } catch {
+            preconditionFailure("test room names are valid: \(name)")
+        }
+    }
+
+    /// The user `@<name>:example.org`.
+    static func user(_ name: String) -> UserId {
+        do {
+            return try UserId("@\(name):example.org")
+        } catch {
+            preconditionFailure("test user names are valid: \(name)")
+        }
+    }
+
+    /// The call `<name>`.
+    static func call(_ name: String) -> CallID {
+        do {
+            return try CallID(name)
+        } catch {
+            preconditionFailure("test call names are valid: \(name)")
+        }
+    }
+}
+
+/// Facts for tests: a call in `room` at `stage` with the other side `alice`.
+extension CallFacts {
+    /// A call of `media` in `room` at `stage`, with the given mute settings.
+    static func test(
+        _ stage: CallStage, media: FabricVoIP.CallMedia = .video, room: String = "room", microphone: MuteState = .unmuted,
+        camera: MuteState = .unmuted, session: UInt64? = 1
+    ) -> CallFacts {
+        CallFacts(
+            room: CallIDs.room(room), call: CallIDs.call("call-\(room)"), stage: stage, media: media,
+            counterpart: .user(CallIDs.user("alice")), microphone: microphone, camera: camera,
+            session: session.map(MediaSessionID.init))
+    }
+}
