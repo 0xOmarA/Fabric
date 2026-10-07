@@ -11,36 +11,35 @@ import Testing
 /// the operation's outcome and, for operations that make one, the new secret-storage key (`key`, unpadded Base64).
 @Suite(.serialized, .scratchDirectory)
 struct IdentityOperationSystemTests {
-    /// C67: an account with recovery and a backup runs `resetIdentity` in an app host killed at the crash point
-    /// `e2ee.afterIdentityStep(k)` of each of the 13 steps; a fresh app host resumes the journal from the store, and the
-    /// checker finds the identity consistent under the reset's new key (published keys, secrets under the new default
-    /// key only, the backup signed by the new master). Step 13's commit ends the journal, so no kill happens there.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: Array(1...13))
-    func identityResetConvergesAfterKillAtEveryStep(step: Int) async throws {
+    /// C67: `resetIdentity` in an app host killed at a crash point; a fresh app host resumes the journal from the store,
+    /// and the checker judges the end with the key that should be the default. At `e2ee.afterIdentityStep(k)` of each
+    /// of the 13 steps (an account with recovery and a backup) the reset converges under its new key: published keys,
+    /// secrets under the new default key only, the backup key moved there and the backup signed by the new master.
+    /// Step 13's commit ends the journal, so no kill happens there. At `e2ee.afterCompensationStep(k)` of each of the
+    /// three compensation steps (another device resets while the answer of our step 9 is held, so step 10 finds its
+    /// master published) the reset ends `concurrentReset` and the other device's identity stands: its key is the
+    /// default and opens every cross-signing secret, and no secret keeps an entry under our key.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: ResetKillPoint.all)
+    func identityResetConvergesAfterKillAtEveryStep(point: ResetKillPoint) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("reset", through: app)
-            try await app.identity("setupRecovery", account: account)
-            try await app.identity("enableBackup", account: account)
+            try await point.prepare(account, through: app)
             try await app.quit()
-            let doomed = try await scenario.launch(.app, crashPoints: [CrashPointRule(name: "e2ee.afterIdentityStep", index: .exactly(step), action: .terminate)])
+            let doomed = try await scenario.launch(.app, crashPoints: [point.rule])
             try await doomed.waitForOwning(account.key)
 
             // Act
-            let answer = try? await doomed.identity("resetIdentity", account: account)
-            let killed = try await doomed.waitForCrashPoint(timeout: .seconds(10))
-            let resumed = try await scenario.launch(.app)
-            try await resumed.waitForOwning(account.key)
-            let status = try await resumed.identity("status", account: account, timeout: .seconds(180))
-            let key = try (answer ?? status).decode(String.self, at: "key")
-            let verdict = try await IdentityChecker.with(account.user, in: scenario) { checker in try await checker.check(keys: [key]) }
+            let run = try await point.run(doomed, account: account, in: scenario)
 
             // Assert
-            #expect(killed == (step < 13))
-            #expect(try status.decode(String.self, at: "outcome") == "succeeded")
-            #expect(verdict.consistent, "\(verdict.problems)")
-            #expect(verdict.backupVersion != nil)
+            #expect(run.killed == point.isReachable)
+            #expect(run.outcome == point.expectedOutcome)
+            #expect(run.verdict.problems.filter { !$0.contains("has copies under other keys") } == [])
+            #expect(run.verdict.keyIds == point.expectedKeyIds(defaultKey: run.verdict.defaultKey, oldKey: run.oldKey))
+            #expect(run.verdict.defaultKey != run.oldKey)
+            #expect((run.verdict.backupVersion != nil) == point.hasBackup)
         }
     }
 
@@ -111,9 +110,10 @@ struct IdentityOperationSystemTests {
         }
     }
 
-    /// C73: the backup holds keys this device does not have (another device of the user uploaded them); `resetBackup`
-    /// either restores them first (the new version then holds every key of the old one) or asks for consent naming how
-    /// many keys would be lost (and replaces nothing until given).
+    /// C73: the backup holds five keys no Fabric device has: another device of the user (a second session that runs no
+    /// Fabric code) uploaded vodozemac sessions into the current version, and the app's own store lists none of them.
+    /// `resetBackup` either restores them first (the new version then holds each of them, and at least every key the
+    /// old one held) or asks for consent naming how many keys would be lost (the server's count) and replaces nothing.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func resetWithServerOnlyKeysRestoresFirstOrNamesCount() async throws {
         try await SystemScenario.with { scenario in
@@ -122,25 +122,29 @@ struct IdentityOperationSystemTests {
             let account = try await scenario.signedIn("serveronly", through: app)
             try await app.identity("setupRecovery", account: account)
             try await app.identity("enableBackup", account: account)
-            let session = try await SecondSession.login(account.user, in: scenario)
-            let other = try await scenario.provision(session.account, through: app)
             let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(other, with: bob, encryption: .encrypted)
-            for index in 0..<5 {
-                _ = try await bob.peer.send("ext_ei_rotate", ["room": .string(room.rawValue)])
-                try await bob.sendText(BurstText.text("server-only-c73", index), to: room)
-            }
+            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
+            let other = try await SecondSession.login(account.user, in: scenario)
+            let serverOnly = try await ServerOnlyKeys.upload(5, in: room, of: account.user, as: other.account, scenario: scenario)
+            let local = Set(try await app.probe("megolmSessions", account: account.key).member("sessions").elements().map { try $0.decode(String.self, at: "session") })
+            let oldVersion = try await BackupVersions.current(of: account.user, in: scenario)
             let before = try await BackupVersions.keyCount(of: account.user, in: scenario)
 
             // Act
             let answer = try await app.identity("resetBackup", account: account, timeout: .seconds(240))
             let outcome = try answer.decode(String.self, at: "outcome")
-            let after = try await BackupVersions.keyCount(of: account.user, in: scenario)
             let named = try? answer.decode(Int64.self, at: "serverOnlyKeys")
+            let newVersion = try await BackupVersions.current(of: account.user, in: scenario)
+            let after = try await BackupVersions.keyCount(of: account.user, in: scenario)
+            let backed = try await BackupVersions.sessions(of: account.user, in: room, scenario: scenario)
+            let restoredFirst = outcome == "succeeded" && newVersion != oldVersion && serverOnly.isSubset(of: backed) && after >= before
+            let namedCount = outcome == "consentRequired" && named == before && newVersion == oldVersion && after == before
 
             // Assert
+            #expect(serverOnly.count == 5)
+            #expect(local.isDisjoint(with: serverOnly))
             #expect(before >= 5)
-            #expect((outcome == "succeeded" && after >= before) || (outcome == "consentRequired" && named == before))
+            #expect(restoredFirst || namedCount, "outcome \(outcome), named \(String(describing: named)), versions \(String(describing: oldVersion)) to \(String(describing: newVersion)), \(before) to \(after) keys")
         }
     }
 

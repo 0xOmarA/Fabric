@@ -162,10 +162,13 @@ struct HealthSystemTests {
 
     /// PN-S42. The account store on a full disk (its directory moved to a small disk image that is then filled): the
     /// account reports `storageUnavailable`, and once space is freed the messages sent meanwhile are posted once each.
-    /// A damaged `agent.sqlite` (bytes flipped while no host ran): the file is recreated, and the health notice shown
-    /// before the damage is neither repeated (no second alerting add) nor lost (still delivered).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
-    func storeFailuresBecomeHealthAndLoseNothing() async throws {
+    /// Then `agent.sqlite` is damaged while no host runs, one case each: `torn` (bytes flipped), recreated; or
+    /// `rolledBack` (returned to its state before the disk-full host ran, as a log restarted over unflushed pages
+    /// leaves it), opened and written again. Either way the health notice shown before the damage is not repeated (no
+    /// second alerting add) and the next message is posted. The account store's corruption and integrity variants are
+    /// `StoreDamageSystemTests`.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)), arguments: AgentFileDamage.allCases)
+    func storeFailuresBecomeHealthAndLoseNothing(damage: AgentFileDamage) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
             let agent = try await scenario.launch(.agent)
@@ -174,6 +177,7 @@ struct HealthSystemTests {
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
             let center = CenterRecords(file: scenario.center)
             try await agent.quit()
+            let copy = try damage.keep(in: scenario.root, at: scenario.folder.appending(path: "agent-file-copy", directoryHint: .isDirectory))
             let image = try DiskImage.create(in: try TestScratch.newFolder(named: "disk"))
             defer { image.detach() }
             let moved = try MovedAccount.move(account, in: scenario, to: image.mountPoint)
@@ -195,9 +199,7 @@ struct HealthSystemTests {
             let notice = try await center.waitForHealthNotice("storageUnavailable")
             try await full.quit()
             try moved.restore()
-            for name in ["agent.sqlite", "agent.sqlite-wal"] {
-                try RootFiles.flipBytes(of: scenario.root.appending(path: name, directoryHint: .notDirectory), in: [0..<100, 4_096..<4_196])
-            }
+            try damage.apply(in: scenario.root, rollingBackTo: copy)
             let recreated = try await scenario.launch(.agent)
             let ready = try await recreated.channel.waitForEvent(named: "ready")
             try await recreated.waitForOwning(account.key)
@@ -207,7 +209,7 @@ struct HealthSystemTests {
 
             // Assert
             #expect(posted.values.allSatisfy { $0.identifiers.count == 1 && $0.alerting.count <= 1 })
-            #expect(try ready.data.decode(String.self, at: "agentStatus") == "recreated")
+            #expect(try ready.data.decode(String.self, at: "agentStatus") == damage.expectedOpening)
             #expect(noticeAdds.alerting.count == 1)
         }
     }
