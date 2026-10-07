@@ -11,7 +11,7 @@ extension TimelineViewController {
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
         let diff = ListDiffer.diff(from: displayed, to: target)
-        let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff)
+        let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
         let arrivals = newArrivals(in: target)
         var nextHeights: [TimelineRowID: CGFloat] = [:]
         nextHeights.reserveCapacity(target.count)
@@ -49,6 +49,20 @@ extension TimelineViewController {
         }
         announce(arrivals)
         viewportChanged()
+    }
+
+    /// The positions among `updated` (new positions of kept rows whose content changed) whose cell kind changed: an
+    /// undecryptable message that decrypted, a message that was redacted. Cells are reused by kind (ES 1.8.5), so these
+    /// rows get a new view of their new kind rather than a reconfigured view of the old one.
+    private func kindChanges(_ updated: [Int], in target: [TimelineItem]) -> IndexSet {
+        let shown = Dictionary(displayed.map { ($0.id, TimelineRowMetrics.kind(of: $0).reuseIdentifier) }) { first, _ in first }
+        return IndexSet(
+            updated.filter { index in
+                guard target.indices.contains(index), let before = shown[target[index].id] else {
+                    return false
+                }
+                return before != TimelineRowMetrics.kind(of: target[index]).reuseIdentifier
+            })
     }
 
     /// Applies a changed history state or freshness to the gap rows only.

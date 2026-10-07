@@ -12,7 +12,8 @@ import Foundation
 
 /// One owned account store with every module of the production composition and DC's room-list projections, written
 /// only through DC's production writers (room state through `RoomStateIngest`, events through `TimelineMerge` in sync
-/// commits), so the views under test read exactly what an owner's store holds.
+/// commits, with redactions settled by `RedactionCascade`), so the views under test read exactly what an owner's store
+/// holds.
 ///
 /// Weaker oracle for what DC computes: the projections are DC's own, checked against tuwunel by DC's suites; these
 /// tests check what the timeline and the lists make of them.
@@ -93,7 +94,8 @@ struct ListsStore: Sendable {
         await writer.release()
     }
 
-    /// Merges `messages` at their rooms' live ends in one sync commit with `edges`.
+    /// Merges `messages` at their rooms' live ends in one sync commit with `edges`, settling redactions in the same
+    /// transaction as the batch pipeline does (DC 8.7).
     private func merge(_ messages: [ListsMessage], edges: SyncTimelineEdges) async throws -> CommitRecord {
         var order: [RoomId] = []
         var byRoom: [RoomId: [ListsMessage]] = [:]
@@ -113,9 +115,11 @@ struct ListsStore: Sendable {
                 try txn.isolated(.room(batch.room)) { txn throws(StoreFailure) in
                     let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: batch.room, in: txn))
                     switch try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn) {
-                    case .applied: return
+                    case .applied: break
                     case .siteGone(let gap): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gap) gone"))
                     }
+                    _ = try RedactionCascade(eraser: NoStoredPayloads()).settle(
+                        stored: batch.events.map(\.id), room: batch.room, rules: KnownRoomVersion.v11.rules, in: &txn)
                 }
             }
         }.record

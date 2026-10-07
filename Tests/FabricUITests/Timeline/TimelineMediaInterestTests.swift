@@ -72,10 +72,17 @@ struct TimelineMediaInterestTests {
         return media.enumerated().map { index, item in RowFrame(item: item, rect: NSRect(x: 0, y: CGFloat(index) * 200, width: 600, height: 200)) }
     }
 
+    /// A photo message from Alice numbered `index`.
+    static func photo(_ index: Int) -> ListsMessage {
+        ListsMessage(
+            "$hide\(index)", in: room, from: ListsStore.alice, type: "m.room.message",
+            content: #"{"msgtype":"m.image","body":"photo \#(index)","url":"mxc://example.org/h\#(index)","info":{"w":800,"h":600}}"#,
+            at: 1_700_000_100_000 + Int64(index))
+    }
+
     /// Scrolling through 400 media rows top to bottom a screen at a time: every image subscribed was within two
     /// screens of the viewport when it was asked for, no interest is held beyond four screens, voice messages are never
-    /// fetched ahead, at most a bounded number of interests is held at once, and hiding the timeline releases every
-    /// interest.
+    /// fetched ahead, at most a bounded number of interests is held at once, and releasing all of them leaves none.
     @Test func interestStaysWithinTwoScreensAndIsReleasedBeyondFour() async throws {
         // Arrange
         let media = RecordingMedia()
@@ -115,5 +122,32 @@ struct TimelineMediaInterestTests {
         #expect(fetchedAudio == 0)
         #expect(mostHeld <= 30)
         #expect(media.held.isEmpty)
+    }
+
+    /// A timeline showing images holds their interest; hiding it through the controller, with no scroll afterwards,
+    /// releases every one at the source and drops them from the timeline's interest (ES 1.8.5, C78).
+    @Test func hidingTheTimelineReleasesEveryImageInterest() async throws {
+        // Arrange
+        let media = RecordingMedia()
+        let interest = TimelineMediaInterest(source: media)
+        let store = try await ListsStore.make(named: "hide")
+        try await store.join(Self.room, name: "Media", members: [ListsStore.alice])
+        try await store.sync((0..<20).map(Self.photo))
+        let window = TimelineWindow(store: store, media: interest)
+        _ = await window.show(Self.room)
+        let heldWhileShown = media.held.count
+        let rowsWhileShown = interest.heldRows.count
+
+        // Act
+        window.timeline.hide()
+
+        // Assert
+        #expect(heldWhileShown > 0)
+        #expect(rowsWhileShown == heldWhileShown)
+        #expect(media.held.isEmpty)
+        #expect(interest.heldRows.isEmpty)
+        #expect(interest.statistics.releases == heldWhileShown)
+        window.close()
+        await store.release()
     }
 }

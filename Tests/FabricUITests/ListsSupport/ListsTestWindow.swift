@@ -44,8 +44,9 @@ final class TimelineWindow {
     /// The timeline controller.
     let timeline: TimelineViewController
 
-    /// A window over `store` whose publisher publishes into `sink`, timed by `clock`.
-    init(store: ListsStore, clock: SteppedClock = SteppedClock(), sink: (any AttentionSink)? = nil) {
+    /// A window over `store` whose publisher publishes into `sink`, timed by `clock`, with media interest registered
+    /// through `media` when given.
+    init(store: ListsStore, clock: SteppedClock = SteppedClock(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil) {
         _ = NSApplication.shared
         self.store = store
         self.clock = clock
@@ -57,7 +58,7 @@ final class TimelineWindow {
         let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
         let environment = TimelineEnvironment(
             scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
-            actions: actions, media: nil, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
+            actions: actions, media: media, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
         timeline = TimelineViewController(environment: environment)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

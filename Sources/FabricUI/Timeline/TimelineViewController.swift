@@ -135,14 +135,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
         widthMayHaveChanged()
     }
 
-    /// Shows `model`'s timeline, replacing the one shown; a warm room's rows show at the next frame. Gaps inside the
-    /// window (the model itself fills the one at its top) are filled through `history`, the account's pagination
-    /// controller.
+    /// Shows `model`'s timeline, replacing the one shown (whose media interest is released at once); a warm room's rows
+    /// show at the next frame. Gaps inside the window (the model itself fills the one at its top) are filled through
+    /// `history`, the account's pagination controller.
     package func show(_ model: TimelineModel, history: any PaginationRequesting) {
         let replaced = self.model !== model
         self.model = model
         self.history = history
         if replaced {
+            environment.media?.releaseAll()
             gapRequests = [:]
             displayed = []
             heights = [:]
@@ -155,12 +156,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         requestFrame()
     }
 
-    /// Stops showing a timeline and tells the attention publisher none is visible.
+    /// Stops showing a timeline: every image interest and decoded image goes (ES 1.8.5, C78; no viewport change would
+    /// release them, since a hidden timeline never scrolls), focus is dropped and the attention publisher is told none
+    /// is visible.
     package func hide() {
         model = nil
         displayed = []
         heights = [:]
         visibility.reset()
+        focus = .none
+        environment.media?.releaseAll()
         table.reloadData()
         environment.publisher.timelineChanged(.none)
     }
