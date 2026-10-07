@@ -56,18 +56,19 @@ package enum AppRole {
         let attempt = BlockingWait.value(within: lockWait, orElse: RoleLockAttempt.failed(errno: ETIMEDOUT)) {
             await RoleLockTaker().takeAppLock(paths)
         }
-        let standing = InstanceGate.standing(of: attempt)
-        InstanceGate.enter(standing, policy: application)
-        switch standing {
+        let start = InstanceStartup.start(
+            InstanceGate.standing(of: attempt), policy: application, yielder: ApplicationLauncher(), signals: DistributedProcessSignals(),
+            recording: recording
+        ) { lock in
+            InterfaceLaunch(lock: lock)
+        }
+        switch start {
         case .activator:
-            recording.record(.activator(ActivatorRun.run(yielder: ApplicationLauncher(), signals: DistributedProcessSignals())))
             exit(EXIT_SUCCESS)
-        case .lockUnavailable(let code):
-            Log.launch.fault("app.lock could not be opened: errno \(code, privacy: .public)")
+        case .lockUnavailable:
             exit(EX_CANTCREAT)
-        case .interface(let lock):
-            recording.record(.interface(pid: ProcessInfo.processInfo.processIdentifier))
-            runInterface(application: application, options: options, arguments: arguments, recording: recording, interval: interval, lock: lock)
+        case .interface(let launch):
+            runInterface(application: application, options: options, arguments: arguments, recording: recording, interval: interval, lock: launch.lock)
         }
     }
 
@@ -133,6 +134,12 @@ package enum AppRole {
             Log.launch.fault("the activation argument was refused: \(String(describing: error), privacy: .public)")
         }
     }
+}
+
+/// The process that holds `app.lock`, before its UI is built: the lock it keeps for its life.
+struct InterfaceLaunch {
+    /// `app.lock`, held until the process ends.
+    let lock: HeldRoleLock
 }
 
 /// The app role's one task: the composition's run beside the delegate's events, until the app terminates.

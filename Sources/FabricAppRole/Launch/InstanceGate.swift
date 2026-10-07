@@ -57,6 +57,54 @@ nonisolated package enum InstanceStanding: Sendable {
     case lockUnavailable(errno: Int32)
 }
 
+/// What a UI-role process becomes after its `instanceLock` phase (PN 1.13, 1.8.7 step 3): the order is fixed here so
+/// nothing of the UI exists before the standing is known.
+///
+/// | Standing | Effect |
+/// |----------|--------|
+/// | `interface` | the policy becomes `.regular`, then `interface` builds the UI |
+/// | `activator` | the policy stays `.accessory`; `ActivatorRun` yields to the running UI and signals it; `interface` is never called, so no window, menu or Dock tile is created |
+/// | `lockUnavailable` | nothing is built |
+///
+/// ```swift
+/// switch InstanceStartup.start(standing, policy: NSApp, yielder: ApplicationLauncher(), signals: signals, recording: recording) { lock in compose(lock) } {
+/// case .interface(let composition): run(composition)
+/// case .activator, .lockUnavailable: exit(...)
+/// }
+/// ```
+@MainActor
+package enum InstanceStartup {
+    /// Enters `standing` and builds the UI only for the process that holds `app.lock`.
+    package static func start<Interface>(
+        _ standing: InstanceStanding, policy: any ActivationPolicyControl, yielder: any InterfaceYielding, signals: any ProcessSignals,
+        recording: any LaunchRecording, interface: (HeldRoleLock) -> Interface
+    ) -> InstanceStart<Interface> {
+        InstanceGate.enter(standing, policy: policy)
+        switch standing {
+        case .interface(let lock):
+            recording.record(.interface(pid: ProcessInfo.processInfo.processIdentifier))
+            return .interface(interface(lock))
+        case .activator:
+            let outcome = ActivatorRun.run(yielder: yielder, signals: signals)
+            recording.record(.activator(outcome))
+            return .activator(outcome)
+        case .lockUnavailable(let code):
+            Log.launch.fault("app.lock could not be opened: errno \(code, privacy: .public)")
+            return .lockUnavailable(errno: code)
+        }
+    }
+}
+
+/// What `InstanceStartup` made of the process.
+package enum InstanceStart<Interface> {
+    /// The UI, built.
+    case interface(Interface)
+    /// An activator that yielded to the running UI; the process exits without a window.
+    case activator(ActivatorOutcome)
+    /// `app.lock` could not be opened; the process exits.
+    case lockUnavailable(errno: Int32)
+}
+
 /// Takes `app.lock` for the UI role.
 nonisolated package protocol AppLockTaking: Sendable {
     /// Takes `app.lock` under `paths`, retrying while another process holds it for `InstanceGate.lockRetry`.
