@@ -32,6 +32,7 @@ extension IntentEngine {
             }
         }
         let reset = eligible.filter { $0.attempts > 0 }.map(\.id)
+        let resetIDs = Set(reset)
         if let first = reset.first {
             do {
                 _ = try await writer.write(.intent(first, TraceID.random()), context: context.context()) {
@@ -50,7 +51,7 @@ extension IntentEngine {
         for header in eligible {
             var entry = tracking[header.id] ?? IntentTracking()
             entry.lastReset = .at(now)
-            if case .retrying(_, let action) = entry.activity, reset.contains(header.id) {
+            if case .retrying(_, let action) = entry.activity, resetIDs.contains(header.id) {
                 entry.activity = .due(action)
             }
             tracking[header.id] = entry

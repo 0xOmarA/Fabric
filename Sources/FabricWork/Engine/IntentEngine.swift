@@ -8,9 +8,11 @@ internal import os
 /// 3.4). `run()` loads every live intent and schedules it: a serial lane runs strictly one intent at a time in
 /// lane order, and a parked or failed head blocks only its own lane (C54); a dependent runs once its
 /// dependencies allow; remote steps respect the per-class limits of DC 5.2 and wait for a satisfied path. The
-/// loop re-evaluates after every commit, step outcome, retry timer and condition change. Retry instants live in
-/// memory and are recomputed from the new process's clock after a restart or handover, with attempts reset
-/// (at most once per 60 s per intent, backbone 4.6).
+/// loop re-evaluates after commits, step outcomes, retry timers and condition changes, reading one snapshot for
+/// every event that arrived while it was busy (`EngineMailbox`), and a cancelled loop returns after the snapshot
+/// in hand without starting anything, so a yielding owner is not held by a queue of events (backbone 3.3,
+/// 9.1). Retry instants live in memory and are recomputed from the new process's clock after a restart or
+/// handover, with attempts reset (at most once per 60 s per intent, backbone 4.6).
 ///
 /// Rows whose kind, step or payload version this build does not know are never run or written; their lane
 /// and their dependents wait in this build only (attack R3-INTEGRITY-10).
@@ -62,6 +64,8 @@ package actor IntentEngine {
     var waiters: [IntentID: [CheckedContinuation<IntentOutcome, Never>]] = [:]
     /// The last timer token handed out.
     var lastToken: UInt64 = 0
+    /// What the loop has done so far (tests and diagnostics).
+    package internal(set) var statistics = EngineLoopStatistics()
 
     /// An engine for one owned account.
     package init(
@@ -90,27 +94,27 @@ package actor IntentEngine {
         guard case .notStarted = runState else {
             return
         }
-        let (events, sink) = AsyncStream<EngineEvent>.makeStream()
-        runState = .running(sink)
+        let mailbox = EngineMailbox()
+        runState = .running(mailbox)
         let subscription = feed.subscribeToEveryCommit()
         let conditionEvents = conditions.events()
         let exit = await withDiscardingTaskGroup(returning: EngineExit.self) { group in
             group.addTask {
                 for await _ in subscription.wakeups {
-                    sink.yield(.storeChanged(subscription.drain()))
+                    mailbox.signal()
                 }
             }
             group.addTask {
                 for await event in conditionEvents {
-                    sink.yield(.condition(event))
+                    mailbox.post(.condition(event))
                 }
             }
-            let exit = await loop(events, sink: sink, group: &group)
+            let exit = await loop(mailbox, commits: subscription, group: &group)
             group.cancelAll()
             return exit
         }
         runState = .stopped
-        sink.finish()
+        mailbox.close()
         let open = waiters
         waiters = [:]
         open.values.joined().forEach { $0.resume(returning: .engineStopped) }
@@ -127,8 +131,8 @@ package actor IntentEngine {
 
     /// Asks the loop to look at the store again (after a control operation wrote outside the loop).
     func poke() {
-        if case .running(let sink) = runState {
-            sink.yield(.poke)
+        if case .running(let mailbox) = runState {
+            mailbox.post(.poke)
         }
     }
 
@@ -160,33 +164,49 @@ package actor IntentEngine {
         }
     }
 
-    /// The loop: an initial attempt reset (acquisition), then one reconcile after every event.
-    func loop(
-        _ events: AsyncStream<EngineEvent>, sink: AsyncStream<EngineEvent>.Continuation,
-        group: inout DiscardingTaskGroup
-    ) async -> EngineExit {
+    /// The loop: an initial attempt reset (acquisition), then one reconcile after every wakeup that brought news,
+    /// absorbing every event and commit that arrived since the last one first. Cancellation ends it before the
+    /// next batch, so the events still queued are dropped with the engine, which keeps nothing in memory that the
+    /// next owner needs (backbone 4.4).
+    func loop(_ mailbox: EngineMailbox, commits: ChangeSubscription, group: inout DiscardingTaskGroup) async
+        -> EngineExit
+    {
         guard case .proceed = await resetAttempts(.acquisition) else {
             return .ownershipLost
         }
-        await reconcile(sink: sink, group: &group)
-        for await event in events {
-            guard case .proceed = await absorb(event, sink: sink, group: &group) else {
-                return .ownershipLost
+        await reconcile(mailbox: mailbox, group: &group)
+        for await _ in mailbox.wakeups {
+            guard !Task.isCancelled else {
+                break
             }
-            await reconcile(sink: sink, group: &group)
+            let records = commits.drain()
+            let events = records.isEmpty ? mailbox.take() : [.storeChanged(records)] + mailbox.take()
+            guard !events.isEmpty else {
+                continue
+            }
+            statistics.absorbed(batchOf: events.count)
+            for event in events {
+                guard case .proceed = await absorb(event, mailbox: mailbox, group: &group) else {
+                    return .ownershipLost
+                }
+            }
+            guard !Task.isCancelled else {
+                break
+            }
+            await reconcile(mailbox: mailbox, group: &group)
         }
         return .cancelled
     }
 
     /// Updates the in-memory state for one event; `.ownershipLost` ends the loop.
-    func absorb(
-        _ event: EngineEvent, sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup
-    ) async -> LoopProgress {
+    func absorb(_ event: EngineEvent, mailbox: EngineMailbox, group: inout DiscardingTaskGroup) async
+        -> LoopProgress
+    {
         switch event {
         case .storeChanged(let records):
             records.forEach { pendingChanges.formUnion($0.changes) }
         case .stepFinished(let id, let completion):
-            return finished(id, completion, sink: sink, group: &group)
+            return finished(id, completion, mailbox: mailbox, group: &group)
         case .observationChecked(let id, let completion):
             checking.remove(id)
             switch completion {
@@ -230,8 +250,7 @@ package actor IntentEngine {
 
     /// Applies a plan's completion; `.ownershipLost` ends the loop.
     func finished(
-        _ id: IntentID, _ completion: StepCompletion, sink: AsyncStream<EngineEvent>.Continuation,
-        group: inout DiscardingTaskGroup
+        _ id: IntentID, _ completion: StepCompletion, mailbox: EngineMailbox, group: inout DiscardingTaskGroup
     ) -> LoopProgress {
         tracking[id]?.origin = completion.remoteOrigin
         switch completion {
@@ -239,11 +258,11 @@ package actor IntentEngine {
             tracking[id]?.activity = .due(.runStep)
             tracking[id]?.localAttempt = .first
         case .retry(let delay, let action):
-            startTimer(id, after: delay, then: action, sink: sink, group: &group)
+            startTimer(id, after: delay, then: action, mailbox: mailbox, group: &group)
         case .localRetry(let delay):
             let next = (tracking[id]?.localAttempt ?? .first).next
             tracking[id]?.localAttempt = next
-            startTimer(id, after: delay, then: .runStep, sink: sink, group: &group)
+            startTimer(id, after: delay, then: .runStep, mailbox: mailbox, group: &group)
         case .waitForPath(let action):
             tracking[id]?.activity = path == .satisfied ? .due(action) : .waitingForPath(then: action)
         case .waitForCredentials(let epoch, let action):

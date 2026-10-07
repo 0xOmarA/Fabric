@@ -5,8 +5,12 @@ internal import os
 /// Scheduling of `IntentEngine`: one snapshot per reconcile decides what starts (DC 5.2, 5.4).
 extension IntentEngine {
     /// Reads a snapshot and starts every plan the lanes, dependencies, path and slots allow; a snapshot that
-    /// cannot be read is logged and the next event tries again.
-    func reconcile(sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup) async {
+    /// cannot be read is logged and the next event tries again. A loop cancelled while the snapshot was read
+    /// starts nothing: the owner is yielding and the next owner schedules from the store. The slots in use are
+    /// counted once and kept current as plans start, so a reconcile costs one pass over the live rows however
+    /// many of them are due (backbone 9.1: a yield must not wait for quadratic scheduling).
+    func reconcile(mailbox: EngineMailbox, group: inout DiscardingTaskGroup) async {
+        statistics.reconciled()
         let waited = Set(waiters.keys)
         let snapshot: EngineSnapshot
         do {
@@ -17,10 +21,14 @@ extension IntentEngine {
             Log.intents.error("intent engine could not read the store: \(String(describing: error), privacy: .public)")
             return
         }
+        guard !Task.isCancelled else {
+            return
+        }
         absorbSnapshot(snapshot)
         let touched = EngineSnapshotReader.touched(snapshot.watches, by: pendingChanges)
         pendingChanges = DirtySet()
         let schedule = LaneSchedule(snapshot)
+        var slots = SlotUsage(tracking.values)
         for header in snapshot.headers {
             guard case .known(let registered, let placement) = kinds.compatibility(of: header) else {
                 continue
@@ -32,9 +40,10 @@ extension IntentEngine {
                 guard schedule.mayRun(header), case .due(let action) = current.activity else {
                     continue
                 }
-                startDue(header, registered, placement, action: action, sink: sink, group: &group)
+                startDue(header, registered, placement, action: action, slots: &slots, mailbox: mailbox, group: &group)
             case .awaitingObservation:
-                observe(header, registered, placement, touched: touched, sink: sink, group: &group)
+                observe(
+                    header, registered, placement, touched: touched, slots: &slots, mailbox: mailbox, group: &group)
             case .parked, .failed, .succeeded, .cancelled:
                 continue
             }
@@ -71,10 +80,11 @@ extension IntentEngine {
         }
     }
 
-    /// Starts the due action of a pending lane head.
+    /// Starts the due action of a pending lane head, claiming a remote slot in `slots` when it starts a remote
+    /// plan.
     func startDue(
         _ header: IntentHeader, _ registered: RegisteredKind, _ placement: StepPlacement, action: RetryAction,
-        sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup
+        slots: inout SlotUsage, mailbox: EngineMailbox, group: inout DiscardingTaskGroup
     ) {
         let planned: PlannedAction =
             switch (placement, action) {
@@ -85,7 +95,7 @@ extension IntentEngine {
                 .remote(tracking[header.id]?.origin ?? .possiblyAttempted)
             }
         if case .local = planned {
-            start(header, registered, .local, slot: .local, sink: sink, group: &group)
+            start(header, registered, .local, slot: .local, mailbox: mailbox, group: &group)
             return
         }
         guard case .satisfied = path else {
@@ -93,17 +103,19 @@ extension IntentEngine {
             return
         }
         let pool = pool(of: header, registered)
-        guard limits.admits(pool, inUse: remoteSlotsInUse()) else {
+        guard limits.admits(pool, inUse: slots) else {
             return
         }
-        start(header, registered, planned, slot: .remote(pool), sink: sink, group: &group)
+        slots.claim(pool)
+        start(header, registered, planned, slot: .remote(pool), mailbox: mailbox, group: &group)
     }
 
     /// Starts watching an awaiting intent, checks it after matching changes (`touched`: the intents whose
-    /// watches the latest commits can satisfy), and reads back at its deadline.
+    /// watches the latest commits can satisfy), and reads back at its deadline, claiming a remote slot in
+    /// `slots` for the read-back.
     func observe(
         _ header: IntentHeader, _ registered: RegisteredKind, _ placement: StepPlacement, touched: Set<IntentID>,
-        sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup
+        slots: inout SlotUsage, mailbox: EngineMailbox, group: inout DiscardingTaskGroup
     ) {
         switch tracking[header.id]?.activity {
         case .due(.readBackObservation):
@@ -112,10 +124,11 @@ extension IntentEngine {
                 return
             }
             let pool = pool(of: header, registered)
-            guard limits.admits(pool, inUse: remoteSlotsInUse()) else {
+            guard limits.admits(pool, inUse: slots) else {
                 return
             }
-            start(header, registered, .observationDeadline, slot: .remote(pool), sink: sink, group: &group)
+            slots.claim(pool)
+            start(header, registered, .observationDeadline, slot: .remote(pool), mailbox: mailbox, group: &group)
         case .due:
             lastToken += 1
             let token = lastToken
@@ -129,12 +142,12 @@ extension IntentEngine {
                     } catch {
                         return
                     }
-                    sink.yield(.timerFired(id, token: token))
+                    mailbox.post(.timerFired(id, token: token))
                 }
             }
-            check(header, registered, sink: sink, group: &group)
+            check(header, registered, mailbox: mailbox, group: &group)
         case .observing where touched.contains(header.id):
-            check(header, registered, sink: sink, group: &group)
+            check(header, registered, mailbox: mailbox, group: &group)
         default:
             return
         }
@@ -142,8 +155,7 @@ extension IntentEngine {
 
     /// Spawns one observation check unless one is in flight.
     func check(
-        _ header: IntentHeader, _ registered: RegisteredKind, sink: AsyncStream<EngineEvent>.Continuation,
-        group: inout DiscardingTaskGroup
+        _ header: IntentHeader, _ registered: RegisteredKind, mailbox: EngineMailbox, group: inout DiscardingTaskGroup
     ) {
         guard checking.insert(header.id).inserted else {
             return
@@ -151,27 +163,27 @@ extension IntentEngine {
         let plan = StepPlan(header: header, kind: registered, action: .checkObservation, localAttempt: .first)
         let runner = runner
         group.addTask {
-            sink.yield(.observationChecked(plan.header.id, await runner.perform(plan)))
+            mailbox.post(.observationChecked(plan.header.id, await runner.perform(plan)))
         }
     }
 
     /// Spawns a plan in a child task.
     func start(
         _ header: IntentHeader, _ registered: RegisteredKind, _ action: PlannedAction, slot: SlotClaim,
-        sink: AsyncStream<EngineEvent>.Continuation, group: inout DiscardingTaskGroup
+        mailbox: EngineMailbox, group: inout DiscardingTaskGroup
     ) {
         tracking[header.id]?.activity = .running(slot)
         let plan = StepPlan(
             header: header, kind: registered, action: action, localAttempt: tracking[header.id]?.localAttempt ?? .first)
         let runner = runner
         group.addTask {
-            sink.yield(.stepFinished(plan.header.id, await runner.perform(plan)))
+            mailbox.post(.stepFinished(plan.header.id, await runner.perform(plan)))
         }
     }
 
     /// Waits `delay`, then makes the intent due for `action` (unless its token was replaced meanwhile).
     func startTimer(
-        _ id: IntentID, after delay: Duration, then action: RetryAction, sink: AsyncStream<EngineEvent>.Continuation,
+        _ id: IntentID, after delay: Duration, then action: RetryAction, mailbox: EngineMailbox,
         group: inout DiscardingTaskGroup
     ) {
         lastToken += 1
@@ -184,15 +196,7 @@ extension IntentEngine {
             } catch {
                 return
             }
-            sink.yield(.timerFired(id, token: token))
-        }
-    }
-
-    /// The remote slots held by running plans.
-    func remoteSlotsInUse() -> [RemotePool] {
-        tracking.values.compactMap { entry in
-            guard case .running(.remote(let pool)) = entry.activity else { return nil }
-            return pool
+            mailbox.post(.timerFired(id, token: token))
         }
     }
 
