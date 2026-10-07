@@ -1,0 +1,308 @@
+import FabricCore
+import FabricJSON
+import FabricNotify
+import FabricRuntime
+import FabricStore
+import FabricTestHarness
+import FabricTestScratch
+import Foundation
+
+/// The bundled agent of the `gui` suite (ES-S6 of ES 4.3; PN-P7, BB-A28, PN-S28, PN-S28b, PN-S35, PN-S36): the real
+/// `Fabric.app` assembled by `scripts/bundle.sh --suite gui`, its executable started by launchd in the agent role from a
+/// plist rendered like the bundle's own (`ProgramArguments` of the checked-in template) under a scratch label, on a
+/// scratch data root and a test-run Keychain namespace (`FABRIC_DATA_ROOT`, `FABRIC_KEYCHAIN_RUN`, honoured only by suite
+/// bundles, backbone 1.4.1).
+///
+/// The account is signed in by an app-role `FabricHost` of the scenario, which writes its sealing item to the root's
+/// host keychain file under `app.fabric.test.host`; the rig copies that item into the login keychain under the same
+/// service (the agent reads the system keychain, EI 1.6) and deletes it at teardown, writes the registration stamp naming
+/// the scratch bundle, and leaves the preference `on`. The suite needs the owner at the Mac (`scripts/test.sh gui
+/// --opt-in`): the agent posts real notifications under the development identifier and its job is loaded into the
+/// owner's launchd session.
+enum GuiSuite {
+    /// True only inside the opted-in `gui` suite.
+    static var isOptedIn: Bool {
+        ProcessInfo.processInfo.environment["FABRIC_OPT_IN_SUITE"] == "gui"
+    }
+
+    /// The SwiftPM build folder of the suite's assemblies, outside the outer `swift test`'s locked folder.
+    static let buildFolder = HarnessEnvironment.current.repositoryRoot.appending(path: "build/gui-swiftpm", directoryHint: .isDirectory)
+}
+
+/// One assembled suite bundle.
+struct GuiAgentBundle: Sendable {
+    /// The bundle.
+    let app: URL
+    /// Its `FabricBuildID`.
+    let build: BuildStamp
+
+    /// Assembles the `gui` suite bundle into a folder of the running test's scratch scope.
+    static func assemble() throws -> GuiAgentBundle {
+        let output = try TestScratch.newFolder(named: "gui-bundle")
+        let script = HarnessEnvironment.current.repositoryRoot.appending(path: "scripts/bundle.sh")
+        let outcome = try ToolRun.run(
+            script.path(percentEncoded: false),
+            ["--suite", "gui", "--output", output.path(percentEncoded: false), "--scratch-path", GuiSuite.buildFolder.path(percentEncoded: false)])
+        guard outcome.status == 0 else {
+            throw AgentRigError.tool("bundle.sh --suite gui exited \(outcome.status): \(outcome.standardError)")
+        }
+        let app = output.appending(path: "Fabric.app", directoryHint: .isDirectory)
+        return GuiAgentBundle(app: app, build: try build(of: app))
+    }
+
+    /// The `FabricBuildID` of the bundle at `app`, read from disk.
+    static func build(of app: URL) throws -> BuildStamp {
+        let outcome = try ToolRun.run("/usr/bin/plutil", ["-extract", "FabricBuildID", "raw", "-o", "-", app.appending(path: "Contents/Info.plist").path()])
+        let text = outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let digits = Array(text.utf8)
+        guard outcome.status == 0, digits.count == 32 else {
+            throw AgentRigError.tool("the bundle has no FabricBuildID")
+        }
+        var bytes: [UInt8] = []
+        for index in stride(from: 0, to: 32, by: 2) {
+            guard let byte = UInt8(String(decoding: digits[index..<index + 2], as: UTF8.self), radix: 16) else {
+                throw AgentRigError.tool("FabricBuildID \(text) is not hex")
+            }
+            bytes.append(byte)
+        }
+        return BuildStamp(bytes: bytes)
+    }
+
+    /// Sets a new random `FabricBuildID` in the bundle on disk and re-signs it through `bundle.sh sign`, as an update
+    /// installed in place would leave it; returns the new build.
+    func installUpdateInPlace() throws -> BuildStamp {
+        let hex = (0..<16).map { _ in UInt8.random(in: .min ... .max) }.map { $0 < 16 ? "0" + String($0, radix: 16) : String($0, radix: 16) }.joined()
+        let plist = app.appending(path: "Contents/Info.plist").path(percentEncoded: false)
+        _ = try ToolRun.require("/usr/bin/plutil", ["-replace", "FabricBuildID", "-string", hex, plist])
+        let script = HarnessEnvironment.current.repositoryRoot.appending(path: "scripts/bundle.sh").path(percentEncoded: false)
+        _ = try ToolRun.require(script, ["sign", app.path(percentEncoded: false)])
+        return try Self.build(of: app)
+    }
+}
+
+/// The agent's launchd job: a plist with the template's `ProgramArguments` (the bundle's executable and
+/// `LaunchRole.agentArgument`) under a scratch label, loaded with `launchctl bootstrap` into the user's GUI domain and
+/// removed with `launchctl bootout`.
+final class AgentJob: Sendable {
+    /// The job's label.
+    let label: String
+    /// The rendered plist.
+    let plist: URL
+
+    /// Renders the job of `bundle` on `root`, Keychain run `keychainRun`, with `environment` added.
+    init(bundle: GuiAgentBundle, root: URL, keychainRun: String, keepAlive: Bool, environment: [String: String] = [:]) throws {
+        label = "app.fabric.mac.dev.guitest." + UUID().uuidString.lowercased()
+        plist = try TestScratch.newFolder(named: "agent-job").appending(path: "\(label).plist")
+        let executable = bundle.app.appending(path: "Contents/MacOS/Fabric").path(percentEncoded: false)
+        let variables = ["FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": keychainRun].merging(environment) { _, new in new }
+        let job: [String: Any] = [
+            "Label": label, "ProgramArguments": [executable, LaunchRole.agentArgument], "EnvironmentVariables": variables,
+            "RunAtLoad": true, "KeepAlive": keepAlive, "ProcessType": "Standard", "LimitLoadToSessionType": "Aqua",
+        ]
+        try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(to: plist)
+    }
+
+    /// The user's GUI domain.
+    private var domain: String {
+        "gui/\(getuid())"
+    }
+
+    /// Loads the job; launchd starts the agent at once (`RunAtLoad`).
+    func start() throws {
+        _ = try ToolRun.require("/bin/launchctl", ["bootstrap", domain, plist.path(percentEncoded: false)])
+    }
+
+    /// Removes the job; launchd sends `SIGTERM` and the agent stops.
+    func stop() {
+        _ = try? ToolRun.run("/bin/launchctl", ["bootout", "\(domain)/\(label)"])
+    }
+
+    /// The job's running pid, if launchd reports one.
+    func pid() throws -> Int32? {
+        let outcome = try ToolRun.run("/bin/launchctl", ["print", "\(domain)/\(label)"])
+        guard outcome.status == 0 else {
+            return nil
+        }
+        for line in outcome.standardOutput.split(separator: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("pid = "), let pid = Int32(trimmed.dropFirst(6)) {
+                return pid
+            }
+        }
+        return nil
+    }
+}
+
+/// The scenario's root prepared for the bundled agent: the account's sealing item copied into the login keychain, the
+/// stamp naming the scratch bundle, and `agent.sqlite` read for the agent's status.
+struct AgentRoot: Sendable {
+    /// The data root.
+    let root: URL
+    /// The items copied into the login keychain, deleted by `cleanUp()`.
+    let copiedItems: [KeychainCopy]
+
+    /// The Keychain run of every host of a root (`FabricHost` writes under `app.fabric.test.host`).
+    static let keychainRun = "host"
+
+    /// Prepares `root` for an agent of `bundle`: copies every item of the host keychain file into the login keychain and
+    /// writes the stamp.
+    static func prepare(_ root: URL, for bundle: GuiAgentBundle) async throws -> AgentRoot {
+        let file = root.appending(path: "host-keychain.json")
+        let document = try JSONDocument.parse(Array(try Data(contentsOf: file)))
+        var copies: [KeychainCopy] = []
+        for entry in try document.root.member("items").elements() {
+            let copy = KeychainCopy(
+                service: try entry.decode(String.self, at: "service"), account: try entry.decode(String.self, at: "account"),
+                hex: try entry.decode(String.self, at: "value"))
+            try copy.place()
+            copies.append(copy)
+        }
+        let paths = FabricPaths(root: root)
+        let preferences = try await DevicePreferences.open(paths, profile: .host, signals: LocalOnlySignals())
+        try await preferences.writeStamp(RegistrationStamp(build: bundle.build, path: BundlePath(bundle.app)))
+        return AgentRoot(root: root, copiedItems: copies)
+    }
+
+    /// The agent's status row, once one is written.
+    func status() async throws -> AgentStatusRead {
+        try await AgentStatusStore.open(FabricPaths(root: root), profile: .host).status()
+    }
+
+    /// Waits until the agent reports `phase` with `build`; returns its pid.
+    func waitForPhase(_ phase: AgentPhaseCode, build: BuildStamp, timeout: Duration = .seconds(60)) async throws -> Int32 {
+        try await eventuallyFinds("the agent reports phase \(phase)", timeout: timeout, interval: .milliseconds(200)) { () async throws -> Int32? in
+            guard case .reported(let row) = try await status(), row.phase == .known(phase), row.build == build else {
+                return nil
+            }
+            return row.pid
+        }
+    }
+
+    /// Deletes the copied login-keychain items.
+    func cleanUp() {
+        for copy in copiedItems {
+            copy.remove()
+        }
+    }
+}
+
+/// One generic-password item copied into the login keychain with `security`, readable by any application (`-A`), so the
+/// agent reads it without a dialog.
+struct KeychainCopy: Sendable {
+    /// `kSecAttrService`.
+    let service: String
+    /// `kSecAttrAccount`.
+    let account: String
+    /// The value, hex.
+    let hex: String
+
+    /// Adds the item.
+    func place() throws {
+        _ = try ToolRun.require("/usr/bin/security", ["add-generic-password", "-U", "-A", "-s", service, "-a", account, "-X", hex])
+    }
+
+    /// Deletes the item.
+    func remove() {
+        _ = try? ToolRun.run("/usr/bin/security", ["delete-generic-password", "-s", service, "-a", account])
+    }
+}
+
+/// What `footprint -j` reports of one process (backbone 9.1's footprint measure; PN 1.2.5's attributed dirty memory).
+struct AgentFootprint: Sendable {
+    /// The images whose dirty memory is attributed to WebRTC and the UI frameworks (AppKit excluded: the headless role
+    /// uses it), the same set as the wave-0 skeleton measurement (W0-11).
+    static let attributedImages = [
+        "/WebRTC.framework/", "/SwiftUI.framework/", "/SwiftUICore.framework/", "/AVKit.framework/", "/AVKitCore.framework/",
+        "/_AVKit_SwiftUI.framework/", "/QuickLookUI.framework/", "/AVFoundation.framework/", "/CoreImage.framework/", "/ScreenCaptureKit.framework/",
+    ]
+
+    /// The physical footprint in bytes.
+    let bytes: Int64
+    /// Dirty plus compressed bytes of the attributed images.
+    let attributedDirtyBytes: Int64
+    /// Whether `WebRTC.framework` was mapped at all, so a small attributed figure cannot come from a process that never
+    /// loaded it.
+    let mapsWebRTC: Bool
+
+    /// Measures `pid`.
+    static func measure(_ pid: Int32) throws -> AgentFootprint {
+        let report = try TestScratch.newFolder(named: "footprint").appending(path: "footprint.json")
+        _ = try ToolRun.require("/usr/bin/footprint", ["-j", report.path(percentEncoded: false), "-v", "-f", "bytes", String(pid)])
+        guard let object = try JSONSerialization.jsonObject(with: Data(contentsOf: report)) as? [String: Any],
+            let process = (object["processes"] as? [[String: Any]])?.first, let footprint = process["footprint"] as? Int64,
+            let categories = process["categories"] as? [String: [String: Any]]
+        else {
+            throw AgentRigError.tool("unexpected footprint report shape")
+        }
+        var attributed: Int64 = 0
+        for (name, values) in categories where attributedImages.contains(where: { name.contains($0) }) {
+            guard let dirty = values["dirty"] as? Int64, let swapped = values["swapped"] as? Int64 else {
+                throw AgentRigError.tool("footprint category \(name) has no numeric dirty and swapped values")
+            }
+            attributed += dirty + swapped
+        }
+        return AgentFootprint(
+            bytes: footprint, attributedDirtyBytes: attributed, mapsWebRTC: categories.keys.contains { $0.contains("/WebRTC.framework/") })
+    }
+}
+
+/// Runs a tool to completion with its output in files of the running test's scratch scope.
+enum ToolRun {
+    /// What a finished tool produced.
+    struct Outcome: Sendable {
+        /// The exit status.
+        let status: Int32
+        /// Standard output.
+        let standardOutput: String
+        /// Standard error.
+        let standardError: String
+    }
+
+    /// Runs `path` with `arguments`.
+    static func run(_ path: String, _ arguments: [String], environment: [String: String] = [:]) throws -> Outcome {
+        let folder = try TestScratch.newFolder(named: "tool-output")
+        let output = folder.appending(path: "stdout")
+        let error = folder.appending(path: "stderr")
+        try Data().write(to: output)
+        try Data().write(to: error)
+        let process = Process()
+        process.executableURL = URL(filePath: path)
+        process.arguments = arguments
+        process.environment = ProcessInfo.processInfo.environment.filter { $0.key != "FABRIC_SCRATCH_PATH" }
+            .merging(["TMPDIR": folder.path(percentEncoded: false)]) { _, new in new }.merging(environment) { _, new in new }
+        let outputHandle = try FileHandle(forWritingTo: output)
+        let errorHandle = try FileHandle(forWritingTo: error)
+        process.standardOutput = outputHandle
+        process.standardError = errorHandle
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        try outputHandle.close()
+        try errorHandle.close()
+        return Outcome(
+            status: process.terminationStatus, standardOutput: try String(contentsOf: output, encoding: .utf8),
+            standardError: try String(contentsOf: error, encoding: .utf8))
+    }
+
+    /// Runs `path` and fails unless it exits 0.
+    static func require(_ path: String, _ arguments: [String]) throws -> Outcome {
+        let outcome = try run(path, arguments)
+        guard outcome.status == 0 else {
+            throw AgentRigError.tool("\(path) \(arguments.joined(separator: " ")) exited \(outcome.status): \(outcome.standardError)")
+        }
+        return outcome
+    }
+}
+
+/// Why the rig failed.
+enum AgentRigError: Error, CustomStringConvertible {
+    /// A tool or script failed.
+    case tool(String)
+
+    /// The failure's text.
+    var description: String {
+        switch self {
+        case .tool(let text): text
+        }
+    }
+}
