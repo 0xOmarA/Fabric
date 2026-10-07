@@ -1,0 +1,424 @@
+package import AppKit
+package import FabricCore
+package import FabricPresentation
+internal import FabricAPI
+internal import FabricRuntime
+internal import FabricRichText
+internal import FabricStore
+internal import FabricTextLayout
+package import FabricUI
+internal import os
+
+/// The main window (ES 1.8.2, 1.8.10, 1.9): created in `applicationWillFinishLaunching` with the effective appearance,
+/// the window background and its autosaved frame, before any content exists, so the first paint is never a white
+/// flash; the account's room list, timeline and composer are put into it once the stores are open.
+///
+/// It owns the window's frame scheduler (one display link, paused while nothing waits), the attention publisher, the
+/// focus coordinator, the timeline controller and the content pane, and it is the window's navigator for the activation
+/// queue and the handler of Fabric's menu commands (installed through `MenuCommandResponder` as the window's delegate,
+/// so every command is reachable whatever has focus).
+///
+/// ```swift
+/// let window = MainWindowController(parts: parts)
+/// window.present()
+/// window.show(session: AccountSession(surface: surface, services: window.services(drafts: drafts, selection: selection)))
+/// ```
+package final class MainWindowController: NSWindowController {
+    /// The autosave name of the window's frame.
+    package static let frameAutosaveName = "FabricMainWindow"
+    /// The window's first content size.
+    package static let initialSize = NSSize(width: 1_100, height: 720)
+
+    /// The AppKit parts of the composition.
+    package let parts: InterfaceParts
+    /// The window's frame scheduler.
+    package let scheduler: FrameScheduler
+    /// The window's attention publisher.
+    package let publisher: AttentionPublisher
+    /// Where the publisher's facts go once the runtime exists.
+    package let attention = AttentionForwarder()
+    /// The window's focus owners.
+    package let focus = FocusCoordinator()
+    /// The timeline controller, shared by every room the window shows.
+    package let timeline: TimelineViewController
+    /// The content pane.
+    package let pane: RoomPaneController
+    /// The sidebar.
+    package let sidebar = SidebarController()
+    /// The split view of sidebar and content.
+    package let split = NSSplitViewController()
+    /// Performs and validates Fabric's menu commands.
+    package private(set) var commands: MenuCommandResponder?
+    /// The shown account's session.
+    package private(set) var session: AccountSession?
+    /// The Export Logs sheet while it is presented.
+    package private(set) var exportSheet: ExportLogsSheet?
+    /// The Settings window, once opened.
+    package private(set) var settings: SettingsWindowController?
+    /// The settings model the Settings window shows.
+    package let settingsModel = SettingsModel()
+    /// Opens the session of another account for a navigation.
+    package var openAccount: (AccountKey) async -> AccountSession? = { _ in nil }
+    /// Window-tracking and input monitors of the attention publisher.
+    private var attentionTracker: WindowAttentionTracker?
+    /// The local input monitor.
+    private let input: InputActivityMonitor
+    /// Navigations waiting for another account's session.
+    private let tasks = ModelTasks()
+    /// Counts for tests and diagnostics.
+    package private(set) var statistics = MainWindowStatistics()
+
+    /// The window shell over `parts`: appearance, background, autosaved frame, an empty sidebar and content.
+    package init(parts: InterfaceParts) {
+        self.parts = parts
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: Self.initialSize), styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered, defer: false)
+        window.title = AppCopy.windowTitle
+        window.backgroundColor = .windowBackgroundColor
+        window.minSize = NSSize(width: 760, height: 480)
+        window.isReleasedWhenClosed = false
+        window.tabbingMode = .disallowed
+        window.setFrameAutosaveName(Self.frameAutosaveName)
+        let content = NSView(frame: NSRect(origin: .zero, size: Self.initialSize))
+        window.contentView = content
+        scheduler = FrameScheduler(source: parts.frames.makeSource(for: content))
+        let forwarder = attention
+        publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder)
+        let poster = SystemAccessibilityPoster()
+        let focusCoordinator = focus
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
+        let actions = TimelineActionRelay()
+        timeline = TimelineViewController(
+            environment: TimelineEnvironment(
+                scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
+                announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
+                actions: actions, media: nil, locale: parts.locale,
+                typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }))
+        pane = RoomPaneController(timeline: timeline)
+        actions.target = pane
+        let publisher = publisher
+        input = InputActivityMonitor { publisher.recordInput() }
+        super.init(window: window)
+        pane.hostWindow = window
+        split.addSplitViewItem(NSSplitViewItem(sidebarWithViewController: sidebar))
+        split.addSplitViewItem(NSSplitViewItem(viewController: pane))
+        split.splitView.autosaveName = "FabricMainSplit"
+        window.contentViewController = split
+        window.setContentSize(Self.initialSize)
+        let responder = MenuCommandResponder(handler: self)
+        commands = responder
+        window.delegate = responder
+        sidebar.showStatus(AppCopy.loadingRooms)
+        pane.showStatus(AppCopy.noRoomSelected)
+        pane.navigate = { [weak self] resolution in
+            self?.open(resolution)
+        }
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Puts the window on screen (unless the composition keeps windows off screen) and starts tracking its attention.
+    package func present() {
+        guard let window else {
+            return
+        }
+        attentionTracker = WindowAttentionTracker(window: window) { [weak self] state in
+            self?.publisher.windowChanged(state)
+        }
+        input.start()
+        switch parts.presentation {
+        case .onScreen:
+            window.makeKeyAndOrderFront(nil)
+        case .offscreen:
+            window.layoutIfNeeded()
+        }
+    }
+
+    /// The parts every account session of this window uses.
+    package func services(drafts: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
+        SessionServices(
+            scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
+            locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording)
+    }
+
+    /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
+    package func show(session: AccountSession) {
+        self.session = session
+        sidebar.show(session.list)
+        if let window {
+            focus.register(session.list.table, as: .roomList, in: window)
+        }
+        pane.showBanner(session.banner)
+        session.showNoRoom()
+        statistics.sessionsShown += 1
+    }
+
+    /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start).
+    package func showStatus(_ text: String) {
+        session = nil
+        sidebar.showStatus(text)
+        pane.showStatus(text)
+    }
+
+    /// Shows `controller` (the sign-in form) in place of an account.
+    package func showForm(_ controller: NSViewController) {
+        session = nil
+        sidebar.showStatus("")
+        sidebar.show(controller)
+        pane.showStatus("")
+    }
+
+    /// Whether the window shows its launch content (`FirstFrameGate`).
+    package var firstFrameReadiness: FirstFrameReadiness {
+        session?.firstFrameReadiness ?? .shown(rooms: 0)
+    }
+
+    /// Presents the Export Logs sheet (Help › Export Logs…, Report a Problem, Settings › Advanced).
+    package func presentExportLogs() {
+        guard exportSheet == nil else {
+            return
+        }
+        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter), chooser: parts.chooser) { [weak self] sheet in
+            self?.dismissExportLogs(sheet)
+        }
+        exportSheet = sheet
+        statistics.exportSheetsPresented += 1
+        guard case .onScreen = parts.presentation, let window else {
+            _ = sheet.view
+            return
+        }
+        window.beginSheet(NSWindow(contentViewController: sheet))
+    }
+
+    /// Opens Settings on `pane`.
+    package func openSettings(_ pane: SettingsPane) {
+        settingsModel.open(pane)
+        let controller = settings ?? SettingsWindowController(model: settingsModel, exporter: parts.exporter, chooser: parts.chooser)
+        settings = controller
+        statistics.settingsOpened += 1
+        if case .onScreen = parts.presentation {
+            controller.showWindow(nil)
+        }
+    }
+
+    /// Ends the Export Logs sheet.
+    private func dismissExportLogs(_ sheet: ExportLogsSheet) {
+        exportSheet = nil
+        guard let window, let attached = window.attachedSheet else {
+            return
+        }
+        window.endSheet(attached)
+    }
+
+    /// Opens what a clicked link leads to: a destination of the window, or a web link in the default browser.
+    private func open(_ resolution: LinkResolution) {
+        switch resolution {
+        case .destination(let destination):
+            navigate(to: destination)
+        case .external(let url):
+            guard let target = URL(string: url.rawValue) else {
+                return
+            }
+            NSWorkspace.shared.open(target)
+        case .aliasedEvent, .unsupported:
+            Log.ui.info("a link this window does not open offline was activated")
+        }
+    }
+}
+
+/// The activation queue's navigator.
+extension MainWindowController: DestinationNavigating {
+    /// Shows `destination` from the store: a room or event of the shown account at once, another account's after its
+    /// session is opened; Settings panes in the Settings window.
+    package func navigate(to destination: Destination) {
+        statistics.navigations += 1
+        switch destination {
+        case .room(let account, .room(let room), _):
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+        case .event(let account, let room, let event, let thread):
+            show(room, of: account, anchor: .around(event), thread: thread, record: .event(account, room, event))
+        case .call(let account, let room, _, _):
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+        case .settings(let pane):
+            openSettings(pane)
+            parts.recording.record(.navigated(.settings(SettingsCopy.title(pane))))
+        case .room(_, .alias(_), _), .user:
+            Log.ui.info("a destination that needs the server was not opened offline")
+            showLastState()
+        }
+    }
+
+    /// Brings the window forward as it was.
+    package func showLastState() {
+        parts.recording.record(.navigated(.lastState))
+        if case .onScreen = parts.presentation {
+            showWindow(nil)
+        }
+    }
+
+    /// Shows `room` of `account`, switching the window's account first when needed.
+    private func show(_ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord) {
+        if let session, session.surface.key == account {
+            session.show(room, anchor: anchor, thread: thread)
+            parts.recording.record(.navigated(record))
+            return
+        }
+        let opener = openAccount
+        tasks.spawn { [weak self] in
+            guard let opened = await opener(account) else {
+                Log.ui.notice("a destination named an account whose store cannot be read")
+                self?.showLastState()
+                return
+            }
+            self?.show(session: opened)
+            opened.show(room, anchor: anchor, thread: thread)
+            self?.parts.recording.record(.navigated(record))
+        }
+    }
+}
+
+/// Fabric's menu commands of the main window.
+extension MainWindowController: MenuCommandHandling {
+    /// Whether `command` applies now.
+    package func canPerform(_ command: MenuCommand) -> Bool {
+        switch command {
+        case .settings, .exportLogs, .reportProblem, .showMainWindow, .toggleSidebar:
+            true
+        case .jumpToLatest:
+            timeline.model != nil
+        case .newMessage, .newRoom, .joinRoom, .searchAllRooms, .toggleInspector, .threads, .members, .bigger, .smaller, .actualSize,
+            .quickSwitcher, .back, .forward, .previousRoom, .nextRoom, .previousUnread, .nextUnread, .jumpToFirstUnread, .space, .reply,
+            .replyInThread, .react, .markAsRead, .roomInfo, .startVoiceCall, .startVideoCall, .leaveRoom, .showCallWindow, .help:
+            false
+        }
+    }
+
+    /// Carries out `command`.
+    package func perform(_ command: MenuCommand) {
+        guard canPerform(command) else {
+            return
+        }
+        switch command {
+        case .settings: openSettings(settingsModel.pane)
+        case .exportLogs, .reportProblem: presentExportLogs()
+        case .showMainWindow: showWindow(nil)
+        case .toggleSidebar: split.toggleSidebar(nil)
+        case .jumpToLatest: timeline.jumpToLatest(nil)
+        default: break
+        }
+    }
+}
+
+/// The sidebar: the shown account's room list, a form, or a status line.
+package final class SidebarController: NSViewController {
+    /// The controller shown, if any.
+    package private(set) var shown: NSViewController?
+    /// The status line.
+    private let status = NSTextField(wrappingLabelWithString: "")
+
+    /// Builds the container and its status line.
+    package override func loadView() {
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
+        status.alignment = .center
+        status.textColor = .secondaryLabelColor
+        status.setAccessibilityRole(.staticText)
+        container.addSubview(status)
+        view = container
+    }
+
+    /// Frames the shown controller or the status line.
+    package override func viewDidLayout() {
+        super.viewDidLayout()
+        shown?.view.frame = view.bounds
+        status.frame = NSRect(x: 12, y: view.bounds.height / 2 - 20, width: max(view.bounds.width - 24, 0), height: 40)
+    }
+
+    /// Shows `controller` in the sidebar.
+    package func show(_ controller: NSViewController) {
+        remove()
+        addChild(controller)
+        view.addSubview(controller.view)
+        shown = controller
+        status.isHidden = true
+        view.needsLayout = true
+    }
+
+    /// Shows `text` instead of a controller.
+    package func showStatus(_ text: String) {
+        remove()
+        status.stringValue = text
+        status.setAccessibilityLabel(text)
+        status.isHidden = false
+        view.needsLayout = true
+    }
+
+    /// Removes the shown controller.
+    private func remove() {
+        shown?.view.removeFromSuperview()
+        shown?.removeFromParent()
+        shown = nil
+    }
+}
+
+/// The attention publisher's sink before and after the runtime exists: facts go to the targets set at composition
+/// (the runtime's attention source and the receipt gate's driver); the latest facts published before then are handed
+/// to them when they are set, so no change is lost to the order of composition.
+package final class AttentionForwarder: AttentionSink {
+    /// The targets, once set.
+    private var targets: [any AttentionSink] = []
+    /// The latest facts published while no target was set.
+    private var pending: AttentionFacts?
+
+    /// A forwarder with no target yet.
+    package init() {}
+
+    /// Hands every later publication to `targets`, starting with the latest one already published.
+    package func connect(_ targets: [any AttentionSink]) {
+        self.targets = targets
+        if let pending {
+            targets.forEach { $0.publish(pending) }
+            self.pending = nil
+        }
+    }
+
+    /// Forwards `facts`, or keeps them for the targets.
+    package func publish(_ facts: AttentionFacts) {
+        guard !targets.isEmpty else {
+            pending = facts
+            return
+        }
+        targets.forEach { $0.publish(facts) }
+    }
+}
+
+/// The timeline's action handler, created before the pane it forwards to.
+private final class TimelineActionRelay: TimelineActionHandling {
+    /// The pane, once built.
+    weak var target: (any TimelineActionHandling)?
+
+    /// Forwards an action.
+    func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
+        target?.perform(action, on: item, in: timeline)
+    }
+
+    /// Forwards an activation.
+    func open(_ target: RegionTarget, in timeline: TimelineKey) {
+        self.target?.open(target, in: timeline)
+    }
+}
+
+/// Counts of the main window, so tests check its behaviour with numbers.
+nonisolated package struct MainWindowStatistics: Sendable, Equatable {
+    /// Account sessions shown.
+    package var sessionsShown = 0
+    /// Navigations handled.
+    package var navigations = 0
+    /// Export Logs sheets presented.
+    package var exportSheetsPresented = 0
+    /// Times Settings was opened.
+    package var settingsOpened = 0
+}

@@ -1,0 +1,133 @@
+package import FabricAccount
+package import FabricCore
+package import FabricNet
+package import FabricNotify
+package import FabricPlatform
+package import FabricRuntime
+package import FabricStore
+package import Foundation
+
+/// The operating-system side of the app role's composition (backbone 10.3): every part whose production value talks to
+/// macOS (Keychain, URL loading, UserNotifications, `DistributedNotificationCenter`, `NSWorkspace`, Service
+/// Management) or to the bundle on disk. `AppSystem.production` fills it from the running bundle; tests fill it with
+/// scratch roots and doubles, so the rest of the composition (stores, runtime, launch path, window) is the production
+/// code in both.
+///
+/// | Part | Production | Tests |
+/// |------|------------|-------|
+/// | data root, Keychain namespace | `AppLaunchOptions` | a scratch folder, a test-run namespace |
+/// | Keychain | `SystemKeychain` | an in-memory backend |
+/// | wire | `systemTransport` | a counting transport |
+/// | presenter | `UserNotificationPresenter` | a recording presenter |
+/// | process signals | `DistributedProcessSignals` | `LocalOnlySignals` |
+/// | system events, input idle | `WorkspaceSystemEvents`, `SystemInputIdle` | none, recent input |
+/// | registrar | `ServiceManagementRegistration` and `RunningProcessProbe` (unless `--no-agent-registration`) | skipped |
+///
+/// ```swift
+/// let system = try AppSystem.production(options: options, bundle: .main)
+/// let process = try await AppProcess.open(system)
+/// ```
+nonisolated package struct AppSystem: Sendable {
+    /// The data root.
+    package let paths: FabricPaths
+    /// The Keychain namespace of the sealing keys.
+    package let namespace: KeychainNamespace
+    /// The Keychain.
+    package let keychain: any KeychainBackend
+    /// The wire under the request coordinator.
+    package let transport: any HTTPTransport
+    /// The bundle's notification presenter.
+    package let presenter: any NotificationPresenter
+    /// The cross-process signals of this user and channel.
+    package let platformSignals: any ProcessSignals
+    /// Sleep, wake, session and path events.
+    package let systemEvents: any SystemEvents
+    /// System-wide input idle time.
+    package let inputIdle: any InputIdleSource
+    /// This Mac's host UUID and boot session.
+    package let host: any HostIdentitySource
+    /// The running build's identity.
+    package let build: BuildStamp
+    /// Confirms a lock holder before escalation (PN 1.3.3).
+    package let probe: any HolderProbe
+    /// The agent registrar's platform side, or none when registration is skipped.
+    package let registration: RegistrationSetup
+    /// The data migrations every account registers (`current` in production, DC 2.6).
+    package let migrations: DataMigrationSet
+    /// The clocks.
+    package let time: TimeSource
+
+    /// Parts from their values.
+    package init(
+        paths: FabricPaths, namespace: KeychainNamespace, keychain: any KeychainBackend, transport: any HTTPTransport,
+        presenter: any NotificationPresenter, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, inputIdle: any InputIdleSource,
+        host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, migrations: DataMigrationSet,
+        time: TimeSource
+    ) {
+        self.paths = paths
+        self.namespace = namespace
+        self.keychain = keychain
+        self.transport = transport
+        self.presenter = presenter
+        self.platformSignals = platformSignals
+        self.systemEvents = systemEvents
+        self.inputIdle = inputIdle
+        self.host = host
+        self.build = build
+        self.probe = probe
+        self.registration = registration
+        self.migrations = migrations
+        self.time = time
+    }
+
+    /// The parts of the running bundle under `options`; `presenter` is the bundle's one notification presenter, created
+    /// by the role's entry point before `finishLaunching` so its response delegate is installed in time.
+    package static func production(
+        options: AppLaunchOptions, bundle: Bundle, presenter: UserNotificationPresenter
+    ) throws(AppCompositionFailure) -> AppSystem {
+        let paths: FabricPaths
+        do {
+            paths = try options.paths()
+        } catch {
+            throw .dataRoot(error)
+        }
+        let build: BuildStamp
+        do {
+            build = try BundleBuildReader(bundle: bundle).runningBuild()
+        } catch {
+            throw .notAnAssembledBundle(error)
+        }
+        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
+        let registration: RegistrationSetup =
+            switch options.registration {
+            case .reconcile: .reconcile(ServiceManagementRegistration(), own: RegistrationStamp(build: build, path: BundlePath(bundle.bundleURL)))
+            case .skipped: .skipped
+            }
+        return AppSystem(
+            paths: paths, namespace: options.namespace, keychain: SystemKeychain(), transport: systemTransport(appVersion: version), presenter: presenter,
+            platformSignals: DistributedProcessSignals(), systemEvents: WorkspaceSystemEvents(), inputIdle: SystemInputIdle(), host: HostIdentity(),
+            build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: .system)
+    }
+}
+
+/// Whether the app runs the agent registrar (PN 1.2.3), and over what.
+nonisolated package enum RegistrationSetup: Sendable {
+    /// It reconciles through this background item for the copy `own`.
+    case reconcile(any AgentRegistration, own: RegistrationStamp)
+    /// It never runs (suite bundles, tests).
+    case skipped
+}
+
+/// Why the app role could not be composed; the process logs a fault and shows what it can.
+nonisolated package enum AppCompositionFailure: Error, Sendable {
+    /// The data root cannot be located.
+    case dataRoot(FabricPathsError)
+    /// The running bundle has no `FabricBuildID`: a process outside a bundle `bundle.sh` assembled.
+    case notAnAssembledBundle(BuildReadError)
+    /// `registry.sqlite` or the pending logouts could not be opened.
+    case registry(RegistryFailure)
+    /// `registry.sqlite`'s preference module, `agent.sqlite` or `ui.sqlite` could not be opened.
+    case store(StoreFailure)
+    /// The process runtime could not be built.
+    case runtime(CompositionFailure)
+}

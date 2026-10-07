@@ -1,0 +1,205 @@
+internal import AppKit
+internal import FabricCore
+internal import FabricPlatform
+internal import FabricRuntime
+internal import Synchronization
+internal import os
+
+/// The app role of the one `Fabric` executable (ES 1.9; PN 1.8.7, 1.13; backbone 1.4.1): `main.swift` calls `run()`
+/// when no role argument is present, and it never returns.
+///
+/// Before `finishLaunching`, in order: the activation policy `.accessory` (no Dock tile, menu bar or switcher entry yet,
+/// able to yield activation); the test-suite settings of a suite bundle; `app.lock` with a 500 ms retry. A process that
+/// finds the lock held is the activator of PN 1.8.7: it yields activation to the running UI, posts
+/// `activationRequested` and exits without creating a window, never having been a regular application. The process
+/// that holds the lock switches to `.regular` (its Dock tile appears exactly once), installs the notification response
+/// router as the notification center's delegate, and runs AppKit's run loop; `applicationWillFinishLaunching` builds
+/// the menu and the window shell, and the role's one task composes the process and draws the first frame from the
+/// store before the runtime starts (`AppComposition`). The `--activation <seq>` argument of a launch by the headless
+/// role's relay names the request row the queue reads at window-ready (PN 1.8.7 step 4).
+///
+/// This file is a task root of backbone 6.4 (lint L8): AppKit's run loop is entered synchronously, so the role's
+/// structured work hangs off the one task started here, and the two waits that must finish before `finishLaunching`
+/// (the lock, the delegate) run on detached tasks this file owns.
+///
+/// ```swift
+/// switch LaunchRole.select(CommandLine.arguments) {
+/// case .agent: AgentRole.run()
+/// case .app: AppRole.run()
+/// }
+/// ```
+package enum AppRole {
+    /// How long the role waits for `app.lock` before `finishLaunching`, beyond the lock's own 500 ms retry.
+    static let lockWait: Duration = .seconds(5)
+    /// How long it waits for the notification delegate to be installed.
+    static let delegateWait: Duration = .seconds(2)
+
+    /// Runs the app role until the process exits.
+    @MainActor
+    package static func run() -> Never {
+        let interval = Signposts.begin(.launchFirstFrame)
+        let application = NSApplication.shared
+        _ = application.setActivationPolicy(.accessory)
+        let arguments = CommandLine.arguments
+        let options = AppLaunchOptions.read(bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment)
+        let recording = recording(of: options)
+        if case .webrtc = options.selfTest {
+            exit(BlockingWait.value(within: .seconds(30), orElse: EXIT_FAILURE) { await SelfTest.webrtc(recording: recording) })
+        }
+        let paths: FabricPaths
+        do {
+            paths = try options.paths()
+        } catch {
+            Log.launch.fault("the app role found no data root: \(String(describing: error), privacy: .public)")
+            exit(EX_CONFIG)
+        }
+        let attempt = BlockingWait.value(within: lockWait, orElse: RoleLockAttempt.failed(errno: ETIMEDOUT)) {
+            await RoleLockTaker().takeAppLock(paths)
+        }
+        let standing = InstanceGate.standing(of: attempt)
+        InstanceGate.enter(standing, policy: application)
+        switch standing {
+        case .activator:
+            recording.record(.activator(ActivatorRun.run(yielder: ApplicationLauncher(), signals: DistributedProcessSignals())))
+            exit(EXIT_SUCCESS)
+        case .lockUnavailable(let code):
+            Log.launch.fault("app.lock could not be opened: errno \(code, privacy: .public)")
+            exit(EX_CANTCREAT)
+        case .interface(let lock):
+            recording.record(.interface(pid: ProcessInfo.processInfo.processIdentifier))
+            runInterface(application: application, options: options, arguments: arguments, recording: recording, interval: interval, lock: lock)
+        }
+    }
+
+    /// Runs the UI of the process that holds `lock`.
+    @MainActor
+    private static func runInterface(
+        application: NSApplication, options: AppLaunchOptions, arguments: [String], recording: any LaunchRecording, interval: ActiveSignpost,
+        lock: HeldRoleLock
+    ) -> Never {
+        logActivation(in: arguments)
+        let presenter: UserNotificationPresenter
+        do {
+            presenter = try UserNotificationPresenter(bundle: .main)
+        } catch {
+            Log.launch.fault("the app role runs outside an application bundle: \(String(describing: error), privacy: .public)")
+            exit(EX_CONFIG)
+        }
+        let composition = AppComposition(parts: .production(recording: recording), interval: interval)
+        let events = AppEvents()
+        let delegate = AppDelegate(composition: composition, events: events)
+        application.delegate = delegate
+        let responses = NotificationResponseDelegate(router: composition.router)
+        BlockingWait.value(within: delegateWait, orElse: ()) {
+            await presenter.registerCategories(vocabulary: .base)
+            await presenter.install(responses)
+        }
+        let system: AppSystem
+        do {
+            system = try AppSystem.production(options: options, bundle: .main, presenter: presenter)
+        } catch {
+            Log.launch.fault("the app role could not be composed: \(String(describing: error), privacy: .public)")
+            composition.prepareWindow().showStatus(AppCopy.startupFailed)
+            application.run()
+            exit(EX_CONFIG)
+        }
+        Task {
+            await AppMain.run(composition: composition, system: system, events: events, application: application)
+            withExtendedLifetime(lock) {}
+        }
+        application.run()
+        withExtendedLifetime(delegate) {}
+        withExtendedLifetime(responses) {}
+        exit(EXIT_SUCCESS)
+    }
+
+    /// The suite report of a suite bundle, or logged milestones.
+    private static func recording(of options: AppLaunchOptions) -> any LaunchRecording {
+        switch options.report {
+        case .file(let url): SuiteReportFile(url: url)
+        case .none: LoggedLaunchRecording()
+        }
+    }
+
+    /// Logs which activation request a launch by the relay names (PN 1.8.7 step 2); a malformed argument is a fault and
+    /// the queue still reads every request row at window-ready.
+    private static func logActivation(in arguments: [String]) {
+        do {
+            switch try ActivationArgument.parse(arguments) {
+            case .request(let sequence): Log.launch.notice("launched for activation request \(sequence.value, privacy: .public)")
+            case .lastState: break
+            }
+        } catch {
+            Log.launch.fault("the activation argument was refused: \(String(describing: error), privacy: .public)")
+        }
+    }
+}
+
+/// The app role's one task: the composition's run beside the delegate's events, until the app terminates.
+enum AppMain {
+    /// Runs the composition and handles the delegate's events.
+    @MainActor
+    static func run(composition: AppComposition, system: AppSystem, events: AppEvents, application: NSApplication) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await runComposition(composition, system: system, application: application) }
+            group.addTask { await handleEvents(events, composition: composition, application: application) }
+            await group.waitForAll()
+        }
+    }
+
+    /// Runs the composition; after a quit, lets AppKit terminate.
+    @MainActor
+    private static func runComposition(_ composition: AppComposition, system: AppSystem, application: NSApplication) async {
+        switch await composition.run(system) {
+        case .quit: application.reply(toApplicationShouldTerminate: true)
+        case .notComposed: break
+        }
+    }
+
+    /// Handles the delegate's events in order.
+    @MainActor
+    private static func handleEvents(_ events: AppEvents, composition: AppComposition, application: NSApplication) async {
+        for await event in events.stream {
+            await handle(event, composition: composition, application: application)
+        }
+    }
+
+    /// Handles one event of the delegate.
+    @MainActor
+    private static func handle(_ event: AppEvent, composition: AppComposition, application: NSApplication) async {
+        switch event {
+        case .open(let urls):
+            await composition.queue.open(urls: urls)
+        case .becameActive:
+            await composition.queue.checkRequests()
+        case .terminate:
+            switch await composition.quit() {
+            case .nothingToStop: application.reply(toApplicationShouldTerminate: true)
+            case .stopping: break
+            }
+        }
+    }
+}
+
+/// The waits that must finish before `finishLaunching`, while the main thread has no run loop yet: the work runs on a
+/// detached task (it never needs the main actor) and the main thread waits for it, up to `within`; a wait that runs
+/// out ends with `orElse`, a value naming that outcome, never with a guess.
+enum BlockingWait {
+    /// The value of `work`, or `fallback` when it did not finish within `limit`.
+    @discardableResult
+    static func value<Value: Sendable>(within limit: Duration, orElse fallback: Value, _ work: @escaping @Sendable () async -> Value) -> Value {
+        let box = Mutex<Value?>(nil)
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            let value = await work()
+            box.withLock { $0 = value }
+            done.signal()
+        }
+        let milliseconds = Int(limit.components.seconds) * 1_000 + Int(limit.components.attoseconds / 1_000_000_000_000_000)
+        guard done.wait(timeout: .now() + .milliseconds(milliseconds)) == .success, let value = box.withLock({ $0 }) else {
+            Log.launch.error("a launch step did not finish within its bound")
+            return fallback
+        }
+        return value
+    }
+}

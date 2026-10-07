@@ -1,0 +1,114 @@
+package import FabricAccount
+package import FabricCore
+internal import FabricE2EE
+package import FabricPresentation
+package import FabricRuntime
+package import FabricStore
+package import FabricSync
+package import FabricWork
+internal import os
+
+/// One account as the window reads and writes it (backbone 3.4: any process reads the stores and submits commands):
+/// the UI's reader pool and change feed, which outlive every handover, the relay that keeps the feed moving, history
+/// through the current lease, echoes from this process's submissions, the inbox and the store, and the send path.
+///
+/// Opening it reads nothing from the network and decrypts nothing (C74, C83): the pool is query-only over the store
+/// the last owner wrote, so the first frame can be drawn from it before the runtime starts.
+///
+/// ```swift
+/// guard case .opened(let surface) = await AccountSurface.open(account, process: process) else { showUnavailable() }
+/// group.addTask { await surface.relay.run() }
+/// ```
+nonisolated package struct AccountSurface: Sendable {
+    /// The registry row.
+    package let account: RegisteredAccount
+    /// The UI's reader pool.
+    package let readers: ReaderPool
+    /// The feed the window's models subscribe to.
+    package let feed: ChangeFeed
+    /// Keeps `feed` moving across ownership changes.
+    package let relay: AccountFeedRelay
+    /// History through the current lease.
+    package let pagination: LeasePagination
+    /// The outgoing items timelines render after their live end.
+    package let echoes: any EchoSource
+    /// The send path of composers: echo first, then the inbox.
+    package let sends: SendSubmitter
+    /// Every other command of the window, through the owner or this process's inbox writer.
+    package let commands: AccountCommandSubmitter
+
+    /// The account's key.
+    package var key: AccountKey {
+        account.key
+    }
+
+    /// Opens the surface of `account` over `process`, or says why its store cannot be read.
+    package static func open(_ account: RegisteredAccount, process: AppProcess) async -> AccountSurfaceOpening {
+        let accounts = process.runtime.accounts
+        guard case .readers(let readers) = await accounts.readers(for: account.key) else {
+            return .unavailable
+        }
+        let feed = ChangeFeed()
+        let environment = process.environment
+        let relay = AccountFeedRelay(
+            account: account.key, coordinator: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,
+            clock: environment.time.continuous)
+        let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
+        let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender)
+        let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)
+        let submissions = OutgoingSubmissions()
+        let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
+        return .opened(
+            AccountSurface(
+                account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, echoes: echoes,
+                sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands))
+    }
+
+    /// The repository of outgoing items: submissions, then the account's inbox, then the store; without the inbox
+    /// (it cannot be opened now) submissions and the store still render.
+    private static func echoes(
+        of account: AccountKey, readers: ReaderPool, submissions: OutgoingSubmissions, environment: RuntimeEnvironment
+    ) async -> OutgoingRepository {
+        let store = StoreLocation(root: environment.paths, account: account)
+        do {
+            let modules = try SchemaModuleSet.inbox
+            let inbox = try await InboxWriter.open(
+                store.paths, profile: .app, sealing: environment.custodian.sealingKey(for: account), modules: modules)
+            return OutgoingRepository(readers: readers, submissions: submissions, inbox: .inbox(inbox))
+        } catch {
+            Log.ui.error("the inbox could not be opened for echoes: \(String(describing: error), privacy: .public)")
+            return OutgoingRepository(readers: readers, submissions: submissions, inbox: .none)
+        }
+    }
+}
+
+/// What opening an account's surface found.
+nonisolated package enum AccountSurfaceOpening: Sendable {
+    /// The surface.
+    case opened(AccountSurface)
+    /// The store cannot be read now (missing, damaged, sealing key unavailable): the window shows that state (C81).
+    case unavailable
+}
+
+/// The window's commands of one account: the owner's submitter while this process owns it, otherwise an inbox writer of
+/// this process (`ProcessAccounts`), looked up at each submit so a handover never strands a command.
+nonisolated package struct AccountCommandSubmitter: CommandSubmitter {
+    /// The account.
+    private let account: AccountKey
+    /// The process's account access.
+    private let accounts: ProcessAccounts
+
+    /// A submitter of `account`'s commands through `accounts`.
+    package init(account: AccountKey, accounts: ProcessAccounts) {
+        self.account = account
+        self.accounts = accounts
+    }
+
+    /// Records `command` in the account's inbox; a missing inbox is a storage failure the producer reports.
+    package func submit(_ command: Command) async throws(CommandSubmitFailure) -> CommandReceipt {
+        guard case .submitter(let submitter) = await accounts.submitter(for: account) else {
+            throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "the account's inbox cannot be opened")))
+        }
+        return try await submitter.submit(command)
+    }
+}

@@ -1,0 +1,287 @@
+internal import FabricCore
+internal import FabricNotify
+package import FabricPresentation
+package import FabricRuntime
+package import FabricStore
+internal import os
+
+/// The UI role's activation queue (PN 1.8.7, ES 1.8.2, DESKTOP-10): every way a destination reaches the UI ends here.
+///
+/// | Source | How it arrives |
+/// |--------|----------------|
+/// | a click macOS delivered to this process | the notification response router's `.ui` routing (`navigate(to:)`) |
+/// | an `x-fabric-open:` URL (cold launch or while running, F-PN5) | `application(_:open:)` (`open(_:)`) |
+/// | a click the headless role received | an `activation_request` row in `agent.sqlite`, read at window-ready, on `activationRequested` and at every activation (`checkRequests()`) |
+///
+/// Destinations that arrive before the store and window are ready are queued and the newest is opened right after the
+/// first frame. Request rows are consumed by position alone (round 3: R3-NOTIFICATIONS-09): the queue keeps the
+/// consumed position (`agent_file.file_id`, `seq`) in memory, reads the rows newer than it, navigates to the newest,
+/// records it and activates the app; a recreated `agent.sqlite` has a new file identity, which resets the position, so
+/// requests of the new file are never skipped as already consumed. The agent deletes every row 30 s after appending it,
+/// so a request older than that can never move a starting UI.
+///
+/// ```swift
+/// let queue = ActivationQueue()
+/// let router = NotificationResponseRouter(routing: .ui(queue), resolver: resolver, submitters: accounts)
+/// queue.windowReady(ActivationServices(navigator: window, requests: requests, resolver: resolver, activator: app))
+/// ```
+@MainActor
+package final class ActivationQueue: ActivationHandler {
+    /// Whether destinations can be opened yet.
+    private var phase = QueuePhase.waiting([])
+    /// The newest request row this process opened.
+    private var consumed = ConsumedPosition.none
+    /// Whether a request check runs, and whether another was asked for meanwhile.
+    private var checking = RequestCheck.idle
+    /// Counts for tests and diagnostics.
+    package private(set) var statistics = ActivationStatistics()
+
+    /// A queue that holds every destination until the window is ready.
+    package init() {}
+
+    /// The consumed position (tests and diagnostics).
+    package var position: ConsumedPosition {
+        consumed
+    }
+
+    /// The router's in-process navigation: opens `target` now, or queues it until the window is ready.
+    package func navigate(to target: ActivationTarget) async {
+        await open(target)
+    }
+
+    /// Opens `target` now, or queues it until the window is ready.
+    package func open(_ target: ActivationTarget) async {
+        switch phase {
+        case .waiting(let queued):
+            phase = .waiting(queued + [target])
+            statistics.queued += 1
+        case .ready(let services):
+            await carryOut(target, with: services)
+        }
+    }
+
+    /// The `x-fabric-open:` URLs handed to `application(_:open:)`; other URLs are ignored here.
+    package func open(urls: [String]) async {
+        for text in urls where text.hasPrefix(ActivationURL.scheme + ":") {
+            do {
+                await open(.url(try ActivationURL(parsing: text)))
+            } catch {
+                Log.launch.error("an activation URL was refused: \(String(describing: error), privacy: .public)")
+                statistics.refusedURLs += 1
+                await open(.lastState)
+            }
+        }
+    }
+
+    /// The store and window are ready (after the first frame): the newest queued destination opens, then the request
+    /// rows are read.
+    package func windowReady(_ services: ActivationServices) async {
+        guard case .waiting(let queued) = phase else {
+            return
+        }
+        phase = .ready(services)
+        if let newest = queued.last(where: { if case .url = $0 { true } else { false } }) ?? queued.last {
+            await carryOut(newest, with: services)
+        }
+        await checkRequests()
+    }
+
+    /// Reads the request rows newer than the consumed position and opens the newest (window-ready,
+    /// `activationRequested`, every activation). A check asked for while one runs runs again afterwards, so no row is
+    /// missed and none is opened twice.
+    package func checkRequests() async {
+        guard case .ready(let services) = phase else {
+            return
+        }
+        switch checking {
+        case .running, .runningAgain:
+            checking = .runningAgain
+            return
+        case .idle:
+            checking = .running
+        }
+        while true {
+            await checkOnce(services)
+            guard case .runningAgain = checking else {
+                checking = .idle
+                return
+            }
+            checking = .running
+        }
+    }
+
+    /// One read of the request rows.
+    private func checkOnce(_ services: ActivationServices) async {
+        let pending: [PendingActivation]
+        let file: AgentFileID
+        do {
+            let all = try await services.requests.requests(after: .start)
+            guard !all.isEmpty else {
+                return
+            }
+            file = try await services.requests.fileIdentity()
+            let start = consumed.readingStart(in: file)
+            pending = all.filter { $0.seq > start }
+        } catch {
+            Log.launch.error("activation requests could not be read: \(String(describing: error), privacy: .public)")
+            return
+        }
+        guard let newest = pending.max(by: { $0.seq < $1.seq }) else {
+            return
+        }
+        consumed = .consumed(file: file, seq: newest.seq)
+        statistics.requestsOpened += 1
+        let target: ActivationTarget
+        do {
+            target = .url(try ActivationURL(parsing: newest.url))
+        } catch {
+            Log.launch.error("an activation request held a URL this build refuses: \(String(describing: error), privacy: .public)")
+            target = .lastState
+        }
+        await carryOut(target, with: services)
+    }
+
+    /// Resolves `target` from the store, navigates, and brings the app forward.
+    private func carryOut(_ target: ActivationTarget, with services: ActivationServices) async {
+        switch target {
+        case .lastState:
+            services.navigator.showLastState()
+        case .url(let url):
+            switch await services.resolver.destination(of: url) {
+            case .destination(let destination): services.navigator.navigate(to: destination)
+            case .lastState: services.navigator.showLastState()
+            }
+        }
+        statistics.opened += 1
+        services.activator.activateForDestination()
+    }
+}
+
+/// What the queue needs once the window is ready.
+@MainActor
+package struct ActivationServices {
+    /// The window that navigates.
+    package let navigator: any DestinationNavigating
+    /// The request rows of `agent.sqlite`.
+    package let requests: any ActivationRequestReading
+    /// Turns URLs into destinations from the store.
+    package let resolver: any ActivationResolving
+    /// Brings the app forward.
+    package let activator: any ApplicationActivating
+
+    /// Services from their parts.
+    package init(
+        navigator: any DestinationNavigating, requests: any ActivationRequestReading, resolver: any ActivationResolving, activator: any ApplicationActivating
+    ) {
+        self.navigator = navigator
+        self.requests = requests
+        self.resolver = resolver
+        self.activator = activator
+    }
+}
+
+/// The window's navigation as the queue drives it.
+@MainActor
+package protocol DestinationNavigating: AnyObject {
+    /// Shows `destination` from the store (no network, N17).
+    func navigate(to destination: Destination)
+    /// Brings the window forward as it was (a click whose destination this build cannot open).
+    func showLastState()
+}
+
+/// Brings the app forward after a navigation (PN 1.8.7 step 4, W0-3 fallbacks).
+@MainActor
+package protocol ApplicationActivating: AnyObject {
+    /// Activates the app; when macOS refuses, asks for the user's attention instead.
+    func activateForDestination()
+}
+
+/// The `activation_request` rows as the UI reads them.
+nonisolated package protocol ActivationRequestReading: Sendable {
+    /// The identity of the current `agent.sqlite`, which changes when the file is recreated.
+    func fileIdentity() async throws(StoreFailure) -> AgentFileID
+    /// The rows newer than `seq`, oldest first.
+    func requests(after seq: ActivationSequence) async throws(StoreFailure) -> [PendingActivation]
+}
+
+/// One activation request row.
+nonisolated package struct PendingActivation: Sendable, Equatable {
+    /// Its sequence number.
+    package let seq: ActivationSequence
+    /// Its `x-fabric-open:` URL text.
+    package let url: String
+
+    /// A row from its parts.
+    package init(seq: ActivationSequence, url: String) {
+        self.seq = seq
+        self.url = url
+    }
+}
+
+/// `agent.sqlite` as the request reader.
+nonisolated package struct AgentActivationRequests: ActivationRequestReading {
+    /// The file.
+    private let store: AgentStatusStore
+
+    /// A reader of `store`.
+    package init(store: AgentStatusStore) {
+        self.store = store
+    }
+
+    /// `agent_file.file_id`, written with the file's first use (PN 1.10.2).
+    package func fileIdentity() async throws(StoreFailure) -> AgentFileID {
+        try await store.fileID()
+    }
+
+    /// The rows after `seq`.
+    package func requests(after seq: ActivationSequence) async throws(StoreFailure) -> [PendingActivation] {
+        try await store.activations(after: seq).map { PendingActivation(seq: $0.seq, url: $0.url) }
+    }
+}
+
+/// The newest request row this process opened (PN 1.8.7 step 4), kept in memory only.
+nonisolated package enum ConsumedPosition: Sendable, Equatable {
+    /// None yet: every row of the file is newer.
+    case none
+    /// The row `seq` of the file `file`.
+    case consumed(file: AgentFileID, seq: ActivationSequence)
+
+    /// The sequence number after which rows of `file` are new: the consumed one in the same file, otherwise the start.
+    package func readingStart(in file: AgentFileID) -> ActivationSequence {
+        switch self {
+        case .consumed(let consumedFile, let seq) where consumedFile == file: seq
+        case .consumed, .none: .start
+        }
+    }
+}
+
+/// Counts of one queue, so tests check its rules with numbers.
+nonisolated package struct ActivationStatistics: Sendable, Equatable {
+    /// Destinations queued before the window was ready.
+    package var queued = 0
+    /// Destinations opened.
+    package var opened = 0
+    /// Request rows opened.
+    package var requestsOpened = 0
+    /// `x-fabric-open:` URLs refused by the codec.
+    package var refusedURLs = 0
+}
+
+/// Whether the queue can open destinations.
+@MainActor
+private enum QueuePhase {
+    /// Not yet: these arrived meanwhile, oldest first.
+    case waiting([ActivationTarget])
+    /// The window is ready.
+    case ready(ActivationServices)
+}
+
+/// Whether a request check runs.
+nonisolated private enum RequestCheck {
+    /// No.
+    case idle
+    /// One runs.
+    case running
+    /// One runs and another was asked for.
+    case runningAgain
+}

@@ -1,0 +1,202 @@
+package import FabricCore
+internal import FabricJSON
+package import FabricPlatform
+package import Foundation
+internal import Synchronization
+internal import os
+
+/// A milestone of the app role's launch path and navigation (ES 1.9, PN 1.8.7), as the suite report and the tests see
+/// it. The order is the point: the first frame comes before the runtime starts (C83), a destination is shown only from
+/// the store, an activator ends without a window.
+nonisolated package enum LaunchMilestone: Sendable, Equatable {
+    /// This launch found `app.lock` held: it yielded to the running UI and exits with no window created.
+    case activator(ActivatorOutcome)
+    /// This process holds `app.lock`; the activation policy is `.regular`.
+    case interface(pid: Int32)
+    /// The window shell exists (`applicationWillFinishLaunching`).
+    case windowShell
+    /// The first display refresh with the room list populated (`launch.firstFrame`), at this uptime, with this many rows.
+    case firstFrame(UptimeInstant, rooms: Int)
+    /// The runtime started (ownership, sync, jobs), at this uptime.
+    case runtimeStarted(UptimeInstant)
+    /// The window navigated to a destination.
+    case navigated(NavigationRecord)
+    /// The timeline shows the row of the event a navigation asked for, read from the store.
+    case eventShown(room: RoomId, event: EventId)
+    /// A suite self-test ended.
+    case selfTest(SelfTestOutcome)
+}
+
+/// What a navigation opened, as the suite report names it.
+nonisolated package enum NavigationRecord: Sendable, Equatable {
+    /// A room of an account at its live end.
+    case room(AccountKey, RoomId)
+    /// An event of a room, in its main timeline or a thread.
+    case event(AccountKey, RoomId, EventId)
+    /// A Settings pane.
+    case settings(String)
+    /// The window as it was (no destination this build can open offline).
+    case lastState
+}
+
+/// How a self-test ended.
+nonisolated package enum SelfTestOutcome: Sendable, Equatable {
+    /// The check passed.
+    case passed
+    /// The check failed for this reason.
+    case failed(String)
+}
+
+/// `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)`: the clock ES 1.10 measures cold launch on, read by the launcher before it
+/// starts the app and by the app at its first frame, so the difference covers process start.
+nonisolated package struct UptimeInstant: Sendable, Hashable, Comparable {
+    /// Nanoseconds of uptime, excluding sleep.
+    package let nanoseconds: UInt64
+
+    /// The instant now.
+    package static func now() -> UptimeInstant {
+        UptimeInstant(nanoseconds: clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
+    }
+
+    /// An instant from its nanoseconds.
+    package init(nanoseconds: UInt64) {
+        self.nanoseconds = nanoseconds
+    }
+
+    /// Orders by time.
+    package static func < (lhs: UptimeInstant, rhs: UptimeInstant) -> Bool { lhs.nanoseconds < rhs.nanoseconds }
+}
+
+/// Where launch milestones go: the suite report file in a suite bundle, nowhere in production, a recorder in tests.
+nonisolated package protocol LaunchRecording: Sendable {
+    /// Records one milestone.
+    func record(_ milestone: LaunchMilestone)
+}
+
+/// Production: milestones are only logged.
+nonisolated package struct LoggedLaunchRecording: LaunchRecording {
+    /// The recording.
+    package init() {}
+
+    /// Logs the milestone's kind (never an identifier, backbone 7.3).
+    package func record(_ milestone: LaunchMilestone) {
+        Log.launch.info("launch milestone: \(milestone.kind, privacy: .public)")
+    }
+}
+
+/// The suite report of a suite bundle (`FABRIC_APP_REPORT`): one JSON object per line, appended as each milestone
+/// happens, so a `gui` test reads what the real app did without attaching to it. It names rooms and events because it
+/// exists only in bundles assembled for a test suite, on a scratch account.
+nonisolated package final class SuiteReportFile: LaunchRecording {
+    /// The file.
+    private let url: URL
+    /// Serialises appends.
+    private let lock = Mutex(())
+
+    /// A report appending to `url`, created empty if missing.
+    package init(url: URL) {
+        self.url = url
+        if !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+            _ = FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: Data())
+        }
+    }
+
+    /// Appends the milestone as one line.
+    package func record(_ milestone: LaunchMilestone) {
+        LoggedLaunchRecording().record(milestone)
+        let line = Data(milestone.json.encoded() + [UInt8(ascii: "\n")])
+        lock.withLock { _ in
+            guard let handle = try? FileHandle(forWritingTo: url) else {
+                Log.launch.error("the suite report could not be opened")
+                return
+            }
+            do {
+                try handle.seekToEnd()
+                try handle.write(contentsOf: line)
+                try handle.close()
+            } catch {
+                Log.launch.error("the suite report could not be written")
+            }
+        }
+    }
+}
+
+nonisolated extension LaunchMilestone {
+    /// The milestone's kind, the `event` member of its report line.
+    package var kind: String {
+        switch self {
+        case .activator: "activator"
+        case .interface: "interface"
+        case .windowShell: "windowShell"
+        case .firstFrame: "firstFrame"
+        case .runtimeStarted: "runtimeStarted"
+        case .navigated: "navigated"
+        case .eventShown: "eventShown"
+        case .selfTest: "selfTest"
+        }
+    }
+
+    /// The report line's object.
+    var json: JSONValue {
+        var object = JSONObject()
+        object["event"] = .string(kind)
+        switch self {
+        case .activator(let outcome):
+            object["outcome"] = .string(Self.name(of: outcome))
+            object["windows"] = .number(JSONNumber(Int64(0)))
+        case .interface(let pid):
+            object["pid"] = .number(JSONNumber(Int64(pid)))
+        case .windowShell:
+            break
+        case .firstFrame(let instant, let rooms):
+            object["uptimeNanoseconds"] = .string(String(instant.nanoseconds))
+            object["rooms"] = .number(JSONNumber(Int64(rooms)))
+        case .runtimeStarted(let instant):
+            object["uptimeNanoseconds"] = .string(String(instant.nanoseconds))
+        case .navigated(let record):
+            object["destination"] = record.json
+        case .eventShown(let room, let event):
+            object["room"] = .string(room.rawValue)
+            object["eventId"] = .string(event.rawValue)
+        case .selfTest(.passed):
+            object["outcome"] = "passed"
+        case .selfTest(.failed(let reason)):
+            object["outcome"] = "failed"
+            object["reason"] = .string(reason)
+        }
+        return .object(object)
+    }
+
+    /// The report name of an activator's outcome.
+    private static func name(of outcome: ActivatorOutcome) -> String {
+        switch outcome {
+        case .handedOver: "handedOver"
+        case .refused: "refused"
+        case .noInterface: "noInterface"
+        }
+    }
+}
+
+nonisolated extension NavigationRecord {
+    /// The report object of a navigation.
+    var json: JSONValue {
+        var object = JSONObject()
+        switch self {
+        case .room(let account, let room):
+            object["kind"] = "room"
+            object["account"] = .string(account.rawValue)
+            object["room"] = .string(room.rawValue)
+        case .event(let account, let room, let event):
+            object["kind"] = "event"
+            object["account"] = .string(account.rawValue)
+            object["room"] = .string(room.rawValue)
+            object["eventId"] = .string(event.rawValue)
+        case .settings(let pane):
+            object["kind"] = "settings"
+            object["pane"] = .string(pane)
+        case .lastState:
+            object["kind"] = "lastState"
+        }
+        return .object(object)
+    }
+}
