@@ -1,0 +1,117 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+import FabricRichText
+import FabricRuntime
+import FabricSync
+import FabricTextLayout
+import FabricUI
+import Foundation
+
+/// A real window holding a timeline controller over a `ListsStore`, with every window service the timeline uses:
+/// a hand-driven frame scheduler, a stepped clock, the attention publisher, the announcer, and recorders for posts
+/// and actions.
+///
+/// The window is never ordered on screen: AppKit lays out its tables and builds their accessibility tree in process
+/// (ES E8) without showing anything or asking the user for anything.
+@MainActor
+final class TimelineWindow {
+    /// The window's content size.
+    static let size = NSSize(width: 800, height: 600)
+
+    /// The store read.
+    let store: ListsStore
+    /// The frame source the test drives.
+    let frames = HandFrameSource()
+    /// The scheduler over it.
+    let scheduler: FrameScheduler
+    /// The stepped clock.
+    let clock: SteppedClock
+    /// Where the publisher's facts go.
+    let sink: any AttentionSink
+    /// The attention publisher.
+    let publisher: AttentionPublisher
+    /// Recorded accessibility posts.
+    let poster = RecordingPoster()
+    /// Recorded row actions.
+    let actions = RecordingActions()
+    /// The announcer.
+    let announcer: NewMessageAnnouncer
+    /// The pagination recorder.
+    let pagination = ListsPagination()
+    /// The window.
+    let window: NSWindow
+    /// The timeline controller.
+    let timeline: TimelineViewController
+
+    /// A window over `store` whose publisher publishes into `sink`, timed by `clock`.
+    init(store: ListsStore, clock: SteppedClock = SteppedClock(), sink: (any AttentionSink)? = nil) {
+        _ = NSApplication.shared
+        self.store = store
+        self.clock = clock
+        let recorder = sink ?? RecordingAttentionSink()
+        self.sink = recorder
+        scheduler = FrameScheduler(source: frames)
+        publisher = AttentionPublisher(scheduler: scheduler, clock: clock, sink: recorder)
+        announcer = NewMessageAnnouncer(clock: clock, screenReader: RunningScreenReader(), poster: poster)
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
+        let environment = TimelineEnvironment(
+            scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
+            actions: actions, media: nil, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
+        timeline = TimelineViewController(environment: environment)
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = timeline
+        window.setContentSize(Self.size)
+        window.layoutIfNeeded()
+    }
+
+    /// A timeline model of `room` over the store, reading at this window's frames.
+    func model(of room: RoomId, warm: WarmTimelines = WarmTimelines()) -> TimelineModel {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
+        let context = TimelineContext(
+            account: ListsStore.account, ownUser: ListsStore.me, reader: store.readers, feed: store.feed, scheduler: scheduler,
+            pagination: pagination, echoes: ListsNoEchoes(), freshness: FreshnessBoard(), warm: warm,
+            formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
+        return TimelineModel(context: context, room: room, thread: .main)
+    }
+
+    /// Shows `room`'s timeline and runs frames until its rows are on the table.
+    func show(_ room: RoomId) async -> TimelineModel {
+        let model = model(of: room)
+        timeline.show(model, history: pagination)
+        await frames.run { !timeline.displayed.isEmpty }
+        layout()
+        return model
+    }
+
+    /// Runs frames until `done` holds.
+    func run(until done: () -> Bool) async {
+        await frames.run(until: done)
+        layout()
+    }
+
+    /// Lays the window's views out, as a display pass would.
+    func layout() {
+        window.layoutIfNeeded()
+        timeline.view.layoutSubtreeIfNeeded()
+    }
+
+    /// The loaded row views of the timeline, by row index.
+    func rowViews() -> [Int: TimelineRowView] {
+        var views: [Int: TimelineRowView] = [:]
+        timeline.table.enumerateAvailableRowViews { view, index in
+            if let row = view as? TimelineRowView {
+                views[index] = row
+            }
+        }
+        return views
+    }
+
+    /// Closes the window.
+    func close() {
+        timeline.hide()
+        window.close()
+    }
+}

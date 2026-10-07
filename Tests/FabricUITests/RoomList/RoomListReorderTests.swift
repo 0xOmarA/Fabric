@@ -1,0 +1,149 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Testing
+
+/// The room list over a real account store (ES 1.8.4): skeleton segments render as they commit, reorders wait for a
+/// focused user but never for a mouse user beyond 2 s, and selection follows the room.
+@MainActor
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+struct RoomListReorderTests {
+    /// The rooms used, in creation order.
+    static let rooms = (0..<10).map { try! RoomId("!room\($0):example.org") }
+
+    /// A message from Alice into `room` at `second` seconds past the base time.
+    static func message(_ id: String, in room: RoomId, at second: Int64) -> ListsMessage {
+        ListsMessage(id, in: room, body: "hello \(id)", at: 1_700_000_100_000 + second * 1_000)
+    }
+
+    /// Ten joined rooms, room n with its last message at n seconds, so the list shows room 9 first.
+    static func tenRooms(in store: ListsStore) async throws {
+        try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)", members: [ListsStore.alice]) })
+        try await store.sync(rooms.enumerated().map { message("$m\($0)", in: $1, at: Int64($0)) })
+    }
+
+    /// A store being created (`awaitingFirstSync`) commits its skeleton in two segments of three rooms, the most
+    /// active first: after each commit the list shows exactly the rooms committed so far, in activity order, under
+    /// the "Loading rooms" line (R2-PERFORMANCE-09).
+    @Test func roomListRendersEachCommittedSkeletonSegment() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let window = RoomListWindow(store: store)
+        await window.run { window.list.statusText != nil && window.scheduler.state == .paused }
+        let first = Array(Self.rooms[0..<3])
+        let second = Array(Self.rooms[3..<6])
+
+        // Act
+        try await store.joinAll(first.enumerated().map { ListsRoom(room: $1, name: "First \($0)") })
+        try await store.sync(first.enumerated().map { Self.message("$f\($0)", in: $1, at: 100 + Int64($0)) })
+        await window.run { Set(window.shownRooms) == Set(first) && window.shownRooms == window.modelRooms && window.scheduler.state == .paused }
+        let afterFirst = window.shownRooms
+        let modelAfterFirst = window.modelRooms
+        let statusAfterFirst = window.list.statusText
+        try await store.joinAll(second.enumerated().map { ListsRoom(room: $1, name: "Second \($0)") })
+        try await store.sync(second.enumerated().map { Self.message("$s\($0)", in: $1, at: Int64($0)) })
+        await window.run { window.shownRooms.count == 6 && window.shownRooms == window.modelRooms && window.scheduler.state == .paused }
+        let afterSecond = window.shownRooms
+        let modelAfterSecond = window.modelRooms
+
+        // Assert
+        #expect(Set(afterFirst) == Set(first))
+        #expect(afterFirst == modelAfterFirst)
+        #expect(statusAfterFirst == "Loading rooms…")
+        #expect(Set(afterSecond) == Set(first + second))
+        #expect(afterSecond == modelAfterSecond)
+        #expect(window.list.table.numberOfRows == 6)
+        window.close()
+        await store.release()
+    }
+
+    /// A mouse user selects a room and keeps the pointer over the list: the list never takes keyboard focus, a
+    /// reorder waits at most 2 s for the pointer and then applies, and the selection follows the selected room to
+    /// its new row (R2-PERFORMANCE-14).
+    @Test func mouseSelectedRoomKeepsListUnfrozenAndReorders() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await Self.tenRooms(in: store)
+        let window = RoomListWindow(store: store)
+        await window.run { window.shownRooms.count == 10 && window.scheduler.state == .paused }
+        let selected = window.shownRooms[3]
+        window.list.pointerMoved(.inside)
+        window.list.table.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
+
+        // Act
+        try await store.sync([Self.message("$bump", in: Self.rooms[0], at: 1_000)])
+        await window.run { window.modelRooms.first == Self.rooms[0] && window.scheduler.state == .paused }
+        let heldOrder = window.shownRooms
+        window.clock.advance(by: .seconds(2))
+        await window.run { window.shownRooms == window.modelRooms && window.scheduler.state == .paused }
+        let appliedOrder = window.shownRooms
+        let selectedRow = window.list.table.selectedRow
+
+        // Assert
+        #expect(window.opened == [OpenedRoom(room: selected, origin: .pointer)])
+        #expect(window.window.firstResponder !== window.list.table)
+        #expect(heldOrder.first == Self.rooms[9])
+        #expect(appliedOrder.first == Self.rooms[0])
+        #expect(appliedOrder == window.modelRooms)
+        #expect(window.list.displayed[selectedRow].id == selected)
+        #expect(window.list.statistics.updateAnnouncements == 0)
+        window.close()
+        await store.release()
+    }
+
+    /// With the pointer outside and no focus in the list, a reorder applies at the next frame.
+    @Test func reorderWithoutPointerOrFocusAppliesAtTheNextFrame() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await Self.tenRooms(in: store)
+        let window = RoomListWindow(store: store)
+        await window.run { window.shownRooms.count == 10 && window.scheduler.state == .paused }
+        let applications = window.list.statistics.applications
+
+        // Act
+        try await store.sync([Self.message("$bump", in: Self.rooms[2], at: 1_000)])
+        await window.run { window.modelRooms.first == Self.rooms[2] && window.scheduler.state == .paused }
+
+        // Assert
+        #expect(window.shownRooms == window.modelRooms)
+        #expect(window.list.statistics.applications == applications + 1)
+        window.close()
+        await store.release()
+    }
+
+    /// While the list holds keyboard focus a reorder is frozen: the focused room keeps its row, a new message's
+    /// badge applies in place, and the moves apply with one "Room list updated" announcement once focus leaves
+    /// (attack R1-P16).
+    @Test func keyboardFocusedListFreezesMovesUntilFocusLeaves() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await Self.tenRooms(in: store)
+        let window = RoomListWindow(store: store)
+        await window.run { window.shownRooms.count == 10 && window.scheduler.state == .paused }
+        _ = window.window.makeFirstResponder(window.list.table)
+        window.list.table.selectRowIndexes(IndexSet(integer: 4), byExtendingSelection: false)
+        let focusedRoom = window.shownRooms[4]
+        let before = window.shownRooms
+
+        // Act
+        try await store.sync([Self.message("$bump", in: Self.rooms[0], at: 1_000)])
+        await window.run { window.modelRooms.first == Self.rooms[0] && window.scheduler.state == .paused }
+        let frozen = window.shownRooms
+        let frozenBadge = window.list.displayed.first { $0.id == Self.rooms[0] }?.badge
+        _ = window.window.makeFirstResponder(nil)
+        await window.run { window.shownRooms == window.modelRooms && window.scheduler.state == .paused }
+
+        // Assert
+        #expect(frozen == before)
+        #expect(window.shownRooms[4] != focusedRoom || before == window.modelRooms)
+        #expect(frozen[4] == focusedRoom)
+        #expect(frozenBadge == window.model.content.items.first { $0.id == Self.rooms[0] }?.badge)
+        #expect(window.shownRooms.first == Self.rooms[0])
+        #expect(window.poster.announcements == ["Room list updated"])
+        window.close()
+        await store.release()
+    }
+}

@@ -1,0 +1,355 @@
+package import AppKit
+package import FabricTextLayout
+internal import FabricRichText
+
+/// Draws one message's prepared Core Text lines and lets the user select, copy and follow what they show (ES 1.8.5,
+/// 1.7.8): text selection within the message, copy as plain text and RTF, Look Up, Services, link and pill clicks,
+/// and spoiler reveal.
+///
+/// The view only draws what `PreparedText` computed off the main actor: lines with `CTLineDraw`, decorations behind
+/// and over them, and selection rectangles; every range it uses comes from that one prepared text and lies on
+/// grapheme boundaries, so no text API ever receives a range that splits a cluster (C97). It is not an accessibility
+/// element of its own: its links and pills are children of the row's element (`regionElements`), so VoiceOver reads
+/// the message once and can still activate each link.
+///
+/// ```swift
+/// textView.show(prepared)
+/// textView.onActivate = { target in handler.open(target) }
+/// ```
+package final class MessageTextView: NSView, NSServicesMenuRequestor {
+    /// What activating a link, pill or disclosure does; spoilers are revealed in place.
+    package var onActivate: (RegionTarget) -> Void = { _ in }
+    /// The lines drawn, once prepared.
+    private var prepared: PreparedText?
+    /// The selected text.
+    private var selection = TextSelection.none
+    /// The spoilers revealed in this message.
+    private var revealed: Set<SpoilerID> = []
+    /// What the current mouse press started.
+    private var press = PressState.idle
+
+    /// An empty view.
+    package override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setAccessibilityElement(false)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Text coordinates grow downwards, as the prepared lines' are.
+    package override var isFlipped: Bool {
+        true
+    }
+
+    /// The view takes key status to copy its selection.
+    package override var acceptsFirstResponder: Bool {
+        true
+    }
+
+    /// The prepared text shown, if any.
+    package var text: PreparedText? {
+        prepared
+    }
+
+    /// The selected range, if any.
+    package var selectedRange: FabricTextLayout.TextRange? {
+        switch selection {
+        case .none: nil
+        case .range(let range): range
+        }
+    }
+
+    /// Shows `text`, or nothing while it is being prepared; a new text clears the selection and the revealed spoilers.
+    package func show(_ text: PreparedText?) {
+        guard text !== prepared else {
+            return
+        }
+        prepared = text
+        selection = .none
+        revealed = []
+        needsDisplay = true
+    }
+
+    /// Selects every character.
+    package override func selectAll(_ sender: Any?) {
+        guard let prepared else {
+            return
+        }
+        select(prepared.fullRange)
+    }
+
+    /// Selects `range`.
+    package func select(_ range: FabricTextLayout.TextRange) {
+        selection = range.isEmpty ? .none : .range(range)
+        needsDisplay = true
+    }
+
+    /// Reveals a spoiler in place.
+    package func reveal(_ spoiler: SpoilerID) {
+        guard revealed.insert(spoiler).inserted else {
+            return
+        }
+        needsDisplay = true
+    }
+
+    /// Whether a spoiler is revealed.
+    package func isRevealed(_ spoiler: SpoilerID) -> Bool {
+        revealed.contains(spoiler)
+    }
+
+    /// Activates the region `target`: reveals a spoiler, hands anything else to `onActivate`.
+    package func activate(_ target: RegionTarget) {
+        if case .spoiler(let spoiler) = target {
+            reveal(spoiler)
+            return
+        }
+        onActivate(target)
+    }
+
+    /// Draws the selection, the decorations behind the text, the lines, and the decorations over them.
+    package override func draw(_ dirtyRect: NSRect) {
+        guard let prepared, let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        if case .range(let range) = selection {
+            NSColor.selectedTextBackgroundColor.setFill()
+            for rect in prepared.selectionRects(for: range) {
+                rect.cgRect.fill()
+            }
+        }
+        for decoration in prepared.decorations where TextDecorationStyle.isBehindText(decoration.kind) {
+            draw(decoration)
+        }
+        context.saveGState()
+        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        for line in prepared.lines where line.bottom >= dirtyRect.minY && line.top <= dirtyRect.maxY {
+            context.textPosition = CGPoint(x: line.origin.x, y: line.origin.y)
+            CTLineDraw(line.line, context)
+        }
+        context.restoreGState()
+        for decoration in prepared.decorations where !TextDecorationStyle.isBehindText(decoration.kind) {
+            draw(decoration)
+        }
+    }
+
+    /// Draws one decoration in its system colour, skipping revealed spoilers.
+    private func draw(_ decoration: TextDecoration) {
+        if case .spoiler(let spoiler) = decoration.kind, revealed.contains(spoiler) {
+            return
+        }
+        TextDecorationStyle.color(of: decoration.kind).setFill()
+        for rect in decoration.rects {
+            switch decoration.kind {
+            case .pill, .inlineCode, .codeBlock, .highlight, .spoiler, .inlineImage:
+                NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
+            case .strikethrough, .quoteBar, .rule:
+                rect.cgRect.fill()
+            }
+        }
+    }
+
+    /// Starts a click on a region or a selection.
+    package override func mouseDown(with event: NSEvent) {
+        guard let prepared else {
+            super.mouseDown(with: event)
+            return
+        }
+        let point = layoutPoint(of: event)
+        if let region = prepared.region(at: point), !isRevealedSpoilerRegion(region) {
+            press = .region(region.target, start: point)
+            return
+        }
+        press = .selecting(start: point)
+        select(prepared.range(from: point, to: point))
+    }
+
+    /// Extends the selection while the mouse is dragged.
+    package override func mouseDragged(with event: NSEvent) {
+        guard let prepared else {
+            return
+        }
+        let point = layoutPoint(of: event)
+        switch press {
+        case .selecting(let start), .region(_, let start):
+            press = .selecting(start: start)
+            select(prepared.range(from: start, to: point))
+        case .idle:
+            return
+        }
+    }
+
+    /// Ends a press: a click on a region activates it.
+    package override func mouseUp(with event: NSEvent) {
+        defer { press = .idle }
+        guard case .region(let target, _) = press else {
+            return
+        }
+        activate(target)
+    }
+
+    /// Copies the selection as plain text and RTF.
+    @objc package func copy(_ sender: Any?) {
+        guard let prepared, case .range(let range) = selection else {
+            return
+        }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        _ = writeSelection(of: prepared, range: range, to: pasteboard)
+    }
+
+    /// Shows the dictionary definition of the selection (Look Up, force click or Control-Command-D).
+    package override func quickLook(with event: NSEvent) {
+        guard let prepared, case .range(let range) = selection, let first = prepared.selectionRects(for: range).first else {
+            return
+        }
+        let substring = prepared.attributedString.attributedSubstring(from: NSRange(range.utf16Range))
+        showDefinition(for: substring, at: CGPoint(x: first.x, y: first.maxY))
+    }
+
+    /// Offers the selection to the Services menu as text.
+    package override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?) -> Any? {
+        if returnType == nil, sendType == .string, case .range = selection {
+            return self
+        }
+        return super.validRequestor(forSendType: sendType, returnType: returnType)
+    }
+
+    /// Writes the selection for a service.
+    package func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        guard let prepared, case .range(let range) = selection else {
+            return false
+        }
+        return writeSelection(of: prepared, range: range, to: pboard)
+    }
+
+    /// The message's text is never replaced by a service.
+    package func readSelection(from pboard: NSPasteboard) -> Bool {
+        false
+    }
+
+    /// Accessibility elements for the message's links and pills, children of `parent` (the row) and framed in it.
+    package func regionElements(parent: NSView) -> [NSAccessibilityElement] {
+        guard let prepared else {
+            return []
+        }
+        return prepared.interactiveRegions.compactMap { region -> NSAccessibilityElement? in
+            switch region.target {
+            case .link, .mention:
+                let label = prepared.text(in: region.range)
+                let bounds = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
+                let frame = convert(bounds, to: parent)
+                return TextRegionElement(label: label, target: region.target, frame: frame, parent: parent, view: self)
+            case .spoiler, .disclosure:
+                return nil
+            }
+        }
+    }
+
+    /// Writes the plain text and RTF of `range` to `pasteboard`.
+    private func writeSelection(of prepared: PreparedText, range: FabricTextLayout.TextRange, to pasteboard: NSPasteboard) -> Bool {
+        let plain = prepared.text(in: range)
+        let rich = prepared.attributedString.attributedSubstring(from: NSRange(range.utf16Range))
+        var written = pasteboard.setString(plain, forType: .string)
+        if let rtf = rich.rtf(from: NSRange(location: 0, length: rich.length), documentAttributes: [:]) {
+            written = pasteboard.setData(rtf, forType: .rtf) || written
+        }
+        return written
+    }
+
+    /// Whether a click lands on a spoiler already revealed, which then selects text instead.
+    private func isRevealedSpoilerRegion(_ region: InteractiveRegion) -> Bool {
+        guard case .spoiler(let spoiler) = region.target else {
+            return false
+        }
+        return revealed.contains(spoiler)
+    }
+
+    /// The event's location in the text's coordinates.
+    private func layoutPoint(of event: NSEvent) -> LayoutPoint {
+        let point = convert(event.locationInWindow, from: nil)
+        return LayoutPoint(x: point.x, y: point.y)
+    }
+}
+
+/// A link or pill of a message as an accessibility element: role link, its visible text as label, and pressing it
+/// activates the target as a click does.
+///
+/// `NSAccessibilityElement` is not main-actor isolated, so neither is this subclass; assistive applications call it
+/// on the main thread, where pressing reaches the view.
+package nonisolated final class TextRegionElement: NSAccessibilityElement {
+    /// The target pressed.
+    package let target: RegionTarget
+    /// The view that activates it.
+    private weak var view: MessageTextView?
+
+    /// An element for `target` showing `label`, framed at `frame` in `parent` (the row).
+    init(label: String, target: RegionTarget, frame: NSRect, parent: NSView, view: MessageTextView) {
+        self.target = target
+        self.view = view
+        super.init()
+        setAccessibilityElement(true)
+        setAccessibilityRole(.link)
+        setAccessibilityLabel(label)
+        setAccessibilityFrameInParentSpace(frame)
+        setAccessibilityParent(parent)
+    }
+
+    /// Activates the link or pill.
+    package override func accessibilityPerformPress() -> Bool {
+        let view = view
+        let target = target
+        return MainActor.assumeIsolated {
+            guard let view else {
+                return false
+            }
+            view.activate(target)
+            return true
+        }
+    }
+}
+
+/// The colours and layering of text decorations.
+private enum TextDecorationStyle {
+    /// Whether a decoration sits behind the lines (backgrounds) rather than over them.
+    static func isBehindText(_ kind: DecorationKind) -> Bool {
+        switch kind {
+        case .pill, .inlineCode, .highlight, .codeBlock, .quoteBar, .rule, .inlineImage: true
+        case .spoiler, .strikethrough: false
+        }
+    }
+
+    /// The system colour of a decoration for the current appearance.
+    static func color(of kind: DecorationKind) -> NSColor {
+        switch kind {
+        case .pill: NSColor.controlAccentColor.withAlphaComponent(0.18)
+        case .spoiler: NSColor.labelColor
+        case .inlineCode, .codeBlock: NSColor.quaternaryLabelColor
+        case .highlight(let color):
+            NSColor(srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255, blue: CGFloat(color.blue) / 255, alpha: 1)
+        case .strikethrough: NSColor.labelColor
+        case .inlineImage: NSColor.tertiaryLabelColor
+        case .quoteBar, .rule: NSColor.separatorColor
+        }
+    }
+}
+
+/// What the text has selected.
+nonisolated private enum TextSelection {
+    /// Nothing.
+    case none
+    /// This range.
+    case range(FabricTextLayout.TextRange)
+}
+
+/// What a mouse press is doing.
+nonisolated private enum PressState {
+    /// No press.
+    case idle
+    /// A press on a region, which activates it if released without dragging.
+    case region(RegionTarget, start: LayoutPoint)
+    /// A drag selection from this point.
+    case selecting(start: LayoutPoint)
+}

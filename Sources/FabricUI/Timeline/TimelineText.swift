@@ -1,0 +1,129 @@
+package import FabricCore
+package import FabricPresentation
+internal import FabricRichText
+internal import FabricStrings
+package import FabricSync
+internal import FabricStore
+internal import FabricProtocol
+
+/// The words a timeline row shows besides a message's own text, from FabricStrings (ES 1.8.5, 1.8.13): sender names,
+/// one-line descriptions of state changes, media, calls and placeholders, and the gap row's state.
+///
+/// Cells and accessibility labels both read these, so what VoiceOver says for a row is what the row shows. User text
+/// is only ever an argument of a string, never a format (C98).
+nonisolated package enum TimelineText {
+    /// The sender as shown: the member's name, or the user ID while no name is known.
+    package static func sender(_ label: SenderLabel) -> UserText {
+        SenderText.text(of: label)
+    }
+
+    /// The one-line text of a row that shows no rich document: state changes, media, calls, placeholders, gaps.
+    package static func summary(of content: TimelineItemContent, context: TimelineRowContext) -> String {
+        switch content {
+        case .message(let message): VisibleText.of(message.document)
+        case .media(let media): mediaSummary(media)
+        case .location: L10n.previewLocation()
+        case .call(let call): callSummary(call)
+        case .verificationRequest(let header): L10n.verificationRequestUser(requester: sender(header.senderLabel))
+        case .poll(let poll): L10n.previewPoll(question: poll.question)
+        case .stateChange(let change): StateChangeText.text(of: change)
+        case .collapsedRun(let run): L10n.timelineCollapsedChanges(count: run.changes.count + run.hiddenEvents)
+        case .redacted: L10n.timelineRedacted()
+        case .awaitingDecryption: L10n.timelineAwaitingDecryption()
+        case .undecryptable: L10n.timelineUndecryptable()
+        case .unsupported: L10n.timelineUnsupported()
+        case .gap(let gap): gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
+        case .boundary(.roomStart): L10n.timelineRoomStart()
+        case .boundary(.visibilityLimit): L10n.timelineHistoryHidden()
+        case .daySeparator(let separator): separator.text
+        case .readMarker: L10n.timelineReadMarker()
+        case .outgoing(let echo): echo.body?.revealForDisplay() ?? L10n.timelineSending()
+        }
+    }
+
+    /// The gap row's line: loading, offline, unavailable, failing, or the offer to load (ES 1.8.5).
+    package static func gapSummary(_ gap: GapItem, activity: PaginationActivity, freshness: StreamFreshness) -> String {
+        switch (activity, freshness, gap.fill) {
+        case (.loading(let loading), _, _) where loading == gap.gap: L10n.timelineGapLoading()
+        case (.unavailable(let unavailable), _, _) where unavailable == gap.gap: L10n.timelineGapUnavailable()
+        case (_, _, .unavailable): L10n.timelineGapUnavailable()
+        case (_, .offline, _): L10n.timelineGapOffline()
+        case (.failing(let failing, _), _, _) where failing == gap.gap: L10n.timelineGapFailed()
+        case (_, _, .retrying): L10n.timelineGapFailed()
+        case (_, _, .idle): L10n.timelineGapLoad()
+        }
+    }
+
+    /// The line of a media row: its kind, and the file name for files.
+    private static func mediaSummary(_ media: MediaItem) -> String {
+        switch media.kind {
+        case .image: L10n.previewImage()
+        case .video: L10n.previewVideo()
+        case .audio: L10n.previewAudio()
+        case .sticker: L10n.previewSticker()
+        case .file: L10n.previewFile(fileName: media.media.filename ?? media.body.revealForDisplay())
+        }
+    }
+
+    /// The line of a call event.
+    private static func callSummary(_ call: CallItem) -> String {
+        let name = sender(call.header.senderLabel)
+        return switch call.event {
+        case .invited(.voice): L10n.timelineCallStarted(sender: name)
+        case .invited(.video): L10n.timelineVideoCallStarted(sender: name)
+        case .answered: L10n.timelineCallAnswered(sender: name)
+        case .ended: L10n.timelineCallEnded(sender: name)
+        case .rejected: L10n.timelineCallDeclined(sender: name)
+        }
+    }
+}
+
+/// A sender label as text.
+nonisolated package enum SenderText {
+    /// The member's name, or the user ID while no name is known.
+    package static func text(of label: SenderLabel) -> UserText {
+        switch label {
+        case .named(let name): name
+        case .userId(let user): UserText(user.rawValue)
+        }
+    }
+}
+
+/// The one-line descriptions of state changes.
+nonisolated private enum StateChangeText {
+    /// The line of `item`: who changed what.
+    static func text(of item: StateChangeItem) -> String {
+        let sender = SenderText.text(of: item.header.senderLabel)
+        switch item.change {
+        case .membership(let change): return membership(change)
+        case .roomName(.some(let name)): return L10n.stateRoomNamed(sender: sender, name: name)
+        case .roomName(.none): return L10n.stateRoomNameRemoved(sender: sender)
+        case .topic(.some(let topic)): return L10n.stateTopicChanged(sender: sender, topic: topic)
+        case .topic(.none): return L10n.stateTopicRemoved(sender: sender)
+        case .avatar: return L10n.stateAvatarChanged(sender: sender)
+        case .encryptionEnabled: return L10n.stateEncryptionEnabled(sender: sender)
+        case .created: return L10n.stateRoomCreated(sender: sender)
+        case .joinRules, .historyVisibility, .powerLevels, .canonicalAlias: return L10n.stateSettingsChanged(sender: sender)
+        case .pinnedEvents: return L10n.statePinsChanged(sender: sender)
+        case .tombstone: return L10n.stateRoomReplaced(sender: sender)
+        }
+    }
+
+    /// The line of one member's change.
+    static func membership(_ change: MembershipChange) -> String {
+        let subject = change.subjectName ?? UserText(change.subject.rawValue)
+        return switch change.kind {
+        case .joined: L10n.memberJoinedRoom(member: subject)
+        case .left: L10n.memberLeftRoom(member: subject)
+        case .invited: L10n.memberInvited(member: subject)
+        case .declinedInvite: L10n.memberDeclined(member: subject)
+        case .inviteWithdrawn: L10n.memberInviteWithdrawn(member: subject)
+        case .kicked: L10n.memberRemoved(member: subject)
+        case .banned: L10n.memberBanned(member: subject)
+        case .unbanned: L10n.memberUnbanned(member: subject)
+        case .knocked: L10n.memberKnocked(member: subject)
+        case .profileChanged: L10n.memberProfileChanged(member: subject)
+        case .other: L10n.memberChanged(member: subject)
+        }
+    }
+}
