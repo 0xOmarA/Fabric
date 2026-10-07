@@ -63,11 +63,13 @@ struct LocalEngine: Sendable {
             crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), server: server)
     }
 
-    /// The engine's parts.
-    func parts(observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system) -> SyncEngineParts {
+    /// The engine's parts, with the attention facts of `contexts`.
+    func parts(
+        observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system, contexts: CommitContextSource = .withoutAttention
+    ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto, kinds: kinds,
-            user: Self.me, role: .app, time: time, observer: observer, jitter: .none)
+            user: Self.me, role: .app, time: time, observer: observer, contexts: contexts, jitter: .none)
     }
 
     /// Runs an engine until `condition` holds on a snapshot, then stops it as a terminating process would.
@@ -242,10 +244,11 @@ struct LocalRelevance: NotificationRelevance {
 extension LocalEngine {
     /// Runs an engine until `condition` holds (or `timeout` passes, which fails), stops it, and returns how it ended.
     func run(
-        observer: LoopObserver, time: TimeSource, timeout: Duration = .seconds(60), until condition: @escaping @Sendable () -> Bool
+        observer: LoopObserver, time: TimeSource, contexts: CommitContextSource = .withoutAttention, timeout: Duration = .seconds(60),
+        until condition: @escaping @Sendable () -> Bool
     ) async throws -> Result<SyncStopReason, SyncEngineFailure> {
         let stop = SyncStopSwitch()
-        let engine = SyncEngine(parts: parts(observer: observer, time: time), stop: stop)
+        let engine = SyncEngine(parts: parts(observer: observer, time: time, contexts: contexts), stop: stop)
         let task = Task { () async throws -> SyncStopReason in try await engine.run() }
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while !condition() {

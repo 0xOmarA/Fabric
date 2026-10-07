@@ -99,11 +99,11 @@ struct HostEnvironment: Sendable {
             throw .agentStore(error)
         }
         let credentials = CredentialStore(registry: registry)
+        let time = HostTime(timing: options.timing)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: HostEndpoints(registry: registry, choice: options.homeserver), credentials: credentials,
-                transport: systemTransport(appVersion: "fabric-host"), time: .system, spill: .accounts(paths)))
-        let time = HostTime(timing: options.timing)
+                transport: systemTransport(appVersion: "fabric-host"), time: .system, receipts: time.source, spill: .accounts(paths)))
         let idle = HostInputIdle(clock: time.suspending)
         let events = HostSystemEvents()
         let center = SharedNotificationCenter(file: options.notificationCenter)
@@ -117,7 +117,7 @@ struct HostEnvironment: Sendable {
             }
         }
         let board = HealthBoard()
-        let attention = AttentionSource(idle: idle)
+        let attention = AttentionSource(idle: idle, time: time.source)
         let runtime = RuntimeEnvironment(
             role: .host(options.role.behaviour), paths: paths, network: RuntimeNetwork(coordinator: coordinator), registry: registry,
             credentials: credentials, custodian: custodian, host: HostMachine(system: HostIdentity(), boot: options.bootSession),

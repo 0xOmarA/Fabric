@@ -32,16 +32,21 @@ package actor ContextLoader {
     private let settlement: FetchedEventSettlement
     /// The `limit` of a context request.
     private let limit: Int64
+    /// The process's clocks: every commit's `now` is their continuous reading (backbone 3.7).
+    private let time: TimeSource
     /// Openings in flight, by room and event.
     private var flights = SingleFlight<FocusKey, FocusResult>()
 
-    /// A loader for `account`'s store.
-    package init(sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement) {
+    /// A loader for `account`'s store, committing on `time`'s continuous clock.
+    package init(
+        sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement, time: TimeSource
+    ) {
         self.sender = sender
         scope = .account(account)
         self.readers = readers
         self.writer = writer
         self.settlement = settlement
+        self.time = time
         limit = 20
     }
 
@@ -104,7 +109,7 @@ package actor ContextLoader {
         let edges = ContextEdges(start: response.start.flatMap { try? PaginationToken($0) }, end: response.end.flatMap { try? PaginationToken($0) })
         let batch = try sorted.batch(edges: .context(edges))
         let settlement = self.settlement
-        let context = CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: received.receivedAt)
+        let context = CommitContext(attention: .none, now: time.continuousNow, receivedAt: received.receivedAt)
         return try await writer.write(.pagination(trace, .focus), context: context) { txn throws(StoreFailure) in
             let outcome = try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                 let outcome = try TimelineMerge.apply(batch, at: .island(focus: focus), evidence: .none, in: &txn)

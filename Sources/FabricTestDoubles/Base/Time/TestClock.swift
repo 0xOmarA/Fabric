@@ -1,3 +1,4 @@
+package import FabricCore
 internal import Synchronization
 
 /// A clock that moves only when a test says so, and wakes the sleepers whose deadline it passes.
@@ -5,8 +6,9 @@ internal import Synchronization
 /// `TimeSource` holds two clocks (backbone 3.7), so a test needs two of these that move independently:
 /// `TestTimeSource` owns the pair. A sleeper parks until `advance(by:)` carries the clock to or past its
 /// deadline, or until its task is cancelled; nothing here reads the system clocks, so a test that sleeps for
-/// an hour finishes at once.
-package final class TestClock: Clock, Sendable {
+/// an hour finishes at once. Its readings are also `ContinuousClock` instants (the system instant when the clock was
+/// made plus its offset), so receipts, commit contexts and attention facts of one test share one timeline.
+package final class TestClock: ContinuousInstantClock, Sendable {
     /// A point on the clock, as the distance from where the clock started.
     package struct Instant: InstantProtocol, Hashable, Sendable {
         /// Time since the clock was created.
@@ -33,6 +35,8 @@ package final class TestClock: Clock, Sendable {
 
     /// The clock's position and its parked sleepers.
     private let state = Mutex(TestClockState())
+    /// The system instant the clock's start stands for.
+    private let anchor = ContinuousClock.now
 
     /// A clock at its starting instant with no sleepers.
     package init() {}
@@ -40,6 +44,11 @@ package final class TestClock: Clock, Sendable {
     /// The current instant.
     package var now: Instant {
         state.withLock { Instant(offset: $0.now) }
+    }
+
+    /// The current instant as a `ContinuousClock` instant: the anchor moved by the clock's offset.
+    package var continuousInstant: ContinuousClock.Instant {
+        anchor.advanced(by: now.offset)
     }
 
     /// Tests do not model timer coalescing, so the resolution is one nanosecond.

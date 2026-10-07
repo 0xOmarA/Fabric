@@ -69,6 +69,21 @@ package struct SyncEngineParts: Sendable {
     }
 }
 
+extension SyncEngineParts {
+    /// The context of a transaction beginning now, on the injected continuous clock, that applies a response received
+    /// at `receivedAt`.
+    func context(receivedAt: ContinuousClock.Instant) -> CommitContext {
+        contexts.context(now: time.continuousNow, receivedAt: receivedAt)
+    }
+
+    /// The context of a transaction beginning now that applies no response (a job of the engine): both instants are
+    /// the injected continuous clock's reading.
+    func currentContext() -> CommitContext {
+        let now = time.continuousNow
+        return contexts.context(now: now, receivedAt: now)
+    }
+}
+
 /// The coordinator's received byte counts by request trace (declared here so FabricSync needs nothing above FabricAPI;
 /// the runtime adapts FabricNet's `TransferProgressBoard`, backbone 6.4).
 package protocol ResponseByteSource: Sendable {
@@ -87,25 +102,27 @@ package struct NoResponseBytes: ResponseByteSource {
     }
 }
 
-/// The `CommitContext` of each unit's transaction, supplied by the runtime (backbone 2.3): the app's attention facts
-/// read at `BEGIN`, none in the agent.
+/// The attention facts of each unit's transaction, supplied by the runtime (backbone 2.3): the app's facts refreshed at
+/// `BEGIN`, none in the agent.
+///
+/// The source never reads a clock: the engine reads `now` from its injected `TimeSource` at `BEGIN` and the receipt
+/// instant comes from the coordinator's process clock, so every instant of a sync transaction is on the clock a host
+/// or a test drives (backbone 3.7, CR-W6-4).
 package struct CommitContextSource: Sendable {
-    /// Produces the context of one transaction from the response's receipt instant.
-    private let make: @Sendable (ContinuousClock.Instant) -> CommitContext
+    /// The facts of a transaction beginning at an instant.
+    private let facts: @Sendable (ContinuousClock.Instant) -> AttentionFacts
 
-    /// A source over the runtime's provider.
-    package init(_ make: @escaping @Sendable (ContinuousClock.Instant) -> CommitContext) {
-        self.make = make
+    /// A source over the runtime's provider of facts at an instant.
+    package init(_ facts: @escaping @Sendable (ContinuousClock.Instant) -> AttentionFacts) {
+        self.facts = facts
     }
 
-    /// No attention facts; `now` read at the call.
-    package static let withoutAttention = CommitContextSource { receivedAt in
-        CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: receivedAt)
-    }
+    /// No attention facts.
+    package static let withoutAttention = CommitContextSource { _ in .none }
 
-    /// The context of a transaction applying a response received at `receivedAt`.
-    func context(receivedAt: ContinuousClock.Instant) -> CommitContext {
-        make(receivedAt)
+    /// The context of a transaction beginning at `now` that applies a response received at `receivedAt`.
+    func context(now: ContinuousClock.Instant, receivedAt: ContinuousClock.Instant) -> CommitContext {
+        CommitContext(attention: facts(now), now: now, receivedAt: receivedAt)
     }
 }
 

@@ -45,7 +45,7 @@ struct JoinedRoomsReconciliation {
         let ingest = RoomStateIngest(account: parts.user)
         do {
             _ = try await parts.writer.write(
-                .job(JobName("sync.joinedRoomsReconciliation"), .random()), context: parts.contexts.context(receivedAt: ContinuousClock.now)
+                .job(JobName("sync.joinedRoomsReconciliation"), .random()), context: parts.currentContext()
             ) { txn throws(StoreFailure) in
                 for room in left {
                     _ = try ingest.applyOwnMembership(.left, room: room, in: &txn)

@@ -40,8 +40,10 @@ struct PaginationFixture {
     let anomalies: RoomAnomalies
     /// The projections, in registration order.
     let projections: [any Projection]
-    /// The controller's clock.
+    /// The process clock of the exchange, the loaders and the controller's retry instants.
     let clock: ManualClock
+    /// The clocks every component of the fixture is given, over `clock`.
+    let time: TimeSource
     /// The registered gap-fill kind, for tests that run its step by hand.
     let gapFill: NotificationGapFillKind
     /// The registered repair kind, for tests that run its steps by hand.
@@ -64,16 +66,18 @@ struct PaginationFixture {
         try kinds.register(repair)
         try kinds.register(RefreshRoomStateKind(steps: steps))
         let anomalies = RoomAnomalies(kinds: kinds)
-        let exchange = PageExchange(sender: server, account: schema.store.account, writer: writer, settlement: settlement, anomalies: anomalies)
+        let clock = ManualClock()
+        let time = clock.timeSource
+        let exchange = PageExchange(
+            sender: server, account: schema.store.account, writer: writer, settlement: settlement, anomalies: anomalies, time: time)
         let work = FakeGapWork()
         let gapFill = NotificationGapFillKind(exchange: exchange, readers: readers, work: work, throttle: GapFillThrottle())
         try kinds.register(gapFill)
-        let focus = ContextLoader(sender: server, account: schema.store.account, readers: readers, writer: writer, settlement: settlement)
-        let clock = ManualClock()
+        let focus = ContextLoader(sender: server, account: schema.store.account, readers: readers, writer: writer, settlement: settlement, time: time)
         return PaginationFixture(
             schema: schema, writer: writer, readers: readers, feed: feed, server: server, room: room, kinds: kinds, exchange: exchange,
-            controller: PaginationController(exchange: exchange, readers: readers, focus: focus, now: { clock.now() }), work: work,
-            anomalies: anomalies, projections: projections, clock: clock, gapFill: gapFill, repair: repair)
+            controller: PaginationController(exchange: exchange, readers: readers, focus: focus), work: work,
+            anomalies: anomalies, projections: projections, clock: clock, time: time, gapFill: gapFill, repair: repair)
     }
 
     /// Runs `body` in one fenced write.
@@ -129,8 +133,9 @@ struct PaginationFixture {
     }
 }
 
-/// A continuous-clock reading the test moves by hand.
-final class ManualClock: Sendable {
+/// A continuous clock the test moves by hand, whose instants are `ContinuousClock` instants starting at the real
+/// current instant, so every component given its `timeSource` shares one timeline.
+final class ManualClock: ContinuousInstantClock, Sendable {
     /// The current reading.
     private let reading = Mutex(ContinuousClock.now)
 
@@ -138,8 +143,27 @@ final class ManualClock: Sendable {
     init() {}
 
     /// The current reading.
-    func now() -> ContinuousClock.Instant {
+    var now: ContinuousClock.Instant {
         reading.withLock { $0 }
+    }
+
+    /// The current reading, which is already a `ContinuousClock` instant.
+    var continuousInstant: ContinuousClock.Instant {
+        now
+    }
+
+    /// One nanosecond.
+    var minimumResolution: Duration { .nanoseconds(1) }
+
+    /// Nothing the fixture runs sleeps on this clock (retries are instants compared with `now`), so a sleep is refused
+    /// as a cancellation rather than waited for in real time.
+    func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration?) async throws {
+        throw CancellationError()
+    }
+
+    /// Both clocks of a time source are this clock.
+    var timeSource: TimeSource {
+        TimeSource(continuous: self, suspending: self)
     }
 
     /// Moves the reading forward.

@@ -29,7 +29,7 @@ struct HierarchyFixture {
             let bob = try await net.instance.registerUser(prefix: "bob")
             let store = try await HierarchyStore.make()
             let cache = SpaceHierarchyCache(
-                sender: net.coordinator, account: net.account, writer: store.writer, readers: store.readers,
+                sender: net.coordinator, account: net.account, writer: store.writer, readers: store.readers, time: .system,
                 pageSize: try SpaceHierarchyPageSize(pageSize))
             try await body(HierarchyFixture(net: net, bob: bob, writer: store.writer, readers: store.readers, cache: cache))
         }

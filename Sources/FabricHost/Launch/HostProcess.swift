@@ -35,7 +35,7 @@ enum HostProcess {
         let relay = relay(of: options, environment: environment, output: output)
         let surface = await HostSurface(
             routing: routing(of: options, relay: relay, output: output), accounts: runtime.accounts, role: options.role, idle: environment.idle,
-            output: output)
+            time: environment.time.source, output: output)
         let started = WakeSignal()
         let quit: @Sendable () async -> Void = {
             await runtime.quit(.terminating)

@@ -37,6 +37,8 @@ package actor VerificationDeadlines {
     private let feed: ChangeFeed
     /// The continuous clock the homeserver clock measures elapsed time on; the timer sleeps on it.
     private let continuous: any Clock<Duration>
+    /// The same clock read as `ContinuousClock` instants: the `now` of the timer's transactions (backbone 3.7).
+    private let instants: ContinuousReading
     /// Wakes the loop when a flow or the homeserver's time may have changed.
     private let signal = DeadlineSignal()
     /// Whether the last pass knew the homeserver's time.
@@ -50,6 +52,7 @@ package actor VerificationDeadlines {
         self.readers = readers
         self.feed = feed
         self.continuous = continuous
+        instants = ContinuousReading(continuous)
     }
 
     /// Runs until the calling task is cancelled (the lease ends); throws when the store fails, `fenced` included,
@@ -118,7 +121,7 @@ package actor VerificationDeadlines {
         }.value
         if plan.anyDue {
             let service = self.service
-            let instant = ContinuousClock.now
+            let instant = instants.now
             _ = try await writer.write(.job(Self.job, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)) {
                 txn throws(StoreFailure) in try service.expireDue(now: now, in: &txn)
             }
