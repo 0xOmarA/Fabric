@@ -17,7 +17,7 @@ package import FabricProtocol
 ///
 /// ```swift
 /// let head = try ResponseHead.read(reader, handling: .apply(body), budget: .standard)
-/// var portions = head.portions(budget: .standard)   // to-device in portions of at most 500
+/// var portions = head.portions(budget: .standard)   // to-device in portions of at most 100
 /// ```
 package struct ResponseHead: Sendable {
     /// `next_batch`.

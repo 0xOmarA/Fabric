@@ -66,14 +66,15 @@ struct SyncEngineKeyDeliveryTests {
     }
 
     /// Attack R2-PERFORMANCE-11 through a real sync response (DC 18.3; W5.1's transaction-level variant runs on
-    /// vodozemac alone): Bob sends 400 messages, each in its own Megolm session whose key nio shares with Alice's
-    /// second device (a nio peer cross-signed by Alice's identity) but not with her Fabric device. Fabric stores the
-    /// 400 events undecryptable and asks its cross-signed own device for each session; nio answers with 400
-    /// `m.forwarded_room_key` events, which arrive in one response and are imported in its head unit: exactly 200
-    /// waiting events decrypt in that transaction, the 100 notification candidates among them first, the other 200
-    /// sessions become `redecrypt_mark` work, and `e2ee.redecrypt` drains them in two chunks of 100.
+    /// vodozemac alone): Bob sends 400 messages in 50 Megolm sessions of 8, whose keys nio shares with Alice's second
+    /// device (a nio peer cross-signed by Alice's identity) but not with her Fabric device. Fabric stores the 400
+    /// events undecryptable and asks its cross-signed own device for each session; nio answers with 50
+    /// `m.forwarded_room_key` events, which arrive in one response and are imported in one head unit (a head unit
+    /// holds at most 100 to-device events, `SegmentBudget`): exactly 200 of the 400 waiting events they unlock decrypt
+    /// in that transaction, the 100 notification candidates among them first, every session with events left over
+    /// becomes `redecrypt_mark` work, and `e2ee.redecrypt` drains the other 200 events in two chunks of 100.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
-    func fourHundredForwardedKeysThroughOneResponseDecryptAtMostTwoHundredInline() async throws {
+    func fourHundredEventsUnlockedByOneResponseDecryptAtMostTwoHundredInline() async throws {
         try await EngineFixture.with(suite: "w61-forwards") { fixture in
             // Arrange
             let bob = try await fixture.keyPeer("bob")
@@ -103,7 +104,7 @@ struct SyncEngineKeyDeliveryTests {
             let candidates = events.enumerated().filter { ForwardedKeyScenario.isCandidate($0.offset) }.map(\.element)
             try await second.syncOnce()
             try await owner.settleIntents(prefix: "e2ee.requestKey", timeout: .seconds(300))
-            let answered = try await second.answerKeyRequests(expecting: 400, timeout: .seconds(180))
+            let answered = try await second.answerKeyRequests(expecting: 50, timeout: .seconds(180))
 
             // Act
             try await owner.syncOnce(timeout: .seconds(120)) { snapshot throws(StoreFailure) in
@@ -117,10 +118,13 @@ struct SyncEngineKeyDeliveryTests {
             await second.stop()
 
             // Assert
-            #expect(answered == 400)
+            let deferred = Set(sent.filter { !inline.contains($0.event) }.map(\.session))
+            #expect(answered == 50)
+            #expect(Set(sent.map(\.session)).count == 50)
             #expect(inline.count == 200)
             #expect(Set(candidates).isSubset(of: Set(inline)))
-            #expect(marked == 200)
+            #expect(!deferred.isEmpty)
+            #expect(marked == Int64(deferred.count))
             #expect(chunks == [100, 100])
             #expect(all.count == 400)
             await owner.release()

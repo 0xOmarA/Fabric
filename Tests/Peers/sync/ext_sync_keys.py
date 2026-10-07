@@ -5,10 +5,11 @@ of every to-device message and the forwarded-key content are nio's own (``Outbou
 ``_encrypt_forwarding_key``), so none of this shares code with Fabric. Commands:
 
 ext_sync_send_withheld   {"room": id, "count": n, "user_id": u, "device_id": d, "bodies": [text]?,
-                          "mentions": [user]?}
-                         send ``count`` text messages into ``room``, each in a Megolm session of its own whose key
-                         nio shares with every device of the room except ``d`` of ``u``; the room key of each
-                         session at index 0 is kept for ``ext_sync_release_held``. Returns
+                          "mentions": [user]?, "per_session": k?}
+                         send ``count`` text messages into ``room``, ``k`` (default 1) in each Megolm session, a new
+                         session every ``k`` messages, whose key nio shares with every device of the room except
+                         ``d`` of ``u``; the room key of each session at index 0 is kept for
+                         ``ext_sync_release_held``. Returns
                          ``{"sent": [{"event_id": e, "session_id": s}]}``.
 ext_sync_release_held    {"session_ids": [s], "user_id": u, "device_id": d}
                          send the kept ``m.room_key`` of each session to ``d`` of ``u`` over nio's Olm session
@@ -70,20 +71,22 @@ async def ext_sync_send_withheld(peer, args):
     withheld = (args["user_id"], args["device_id"])
     bodies = args.get("bodies") or [f"withheld {index}" for index in range(args["count"])]
     mentions = args.get("mentions") or []
+    per_session = args.get("per_session") or 1
     if room not in client.rooms:
         await peer._sync_and_keys(0, None)
     sent = []
     for index in range(args["count"]):
-        client.olm.outbound_group_sessions.pop(room, None)
-        client.olm.create_outbound_group_session(room)
-        session = client.olm.outbound_group_sessions[room]
-        held_keys(peer)[session.id] = {
-            "algorithm": "m.megolm.v1.aes-sha2",
-            "room_id": room,
-            "session_id": session.id,
-            "session_key": session.session_key,
-        }
-        session.users_shared_with.add(withheld)
+        if index % per_session == 0:
+            client.olm.outbound_group_sessions.pop(room, None)
+            client.olm.create_outbound_group_session(room)
+            session = client.olm.outbound_group_sessions[room]
+            held_keys(peer)[session.id] = {
+                "algorithm": "m.megolm.v1.aes-sha2",
+                "room_id": room,
+                "session_id": session.id,
+                "session_key": session.session_key,
+            }
+            session.users_shared_with.add(withheld)
         content = {"msgtype": "m.text", "body": bodies[index]}
         if mentions:
             content["m.mentions"] = {"user_ids": mentions}

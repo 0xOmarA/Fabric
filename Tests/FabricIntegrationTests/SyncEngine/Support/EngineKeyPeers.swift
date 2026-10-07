@@ -58,16 +58,17 @@ struct WithheldMessage: Sendable, Equatable {
 
 /// The key-delivery commands of `ext_sync_keys.py` and the cross-signing commands of `ext_ei_trust.py`.
 extension NioPeer {
-    /// Sends `bodies` into `room`, each in a session of its own whose key nio shares with every device of the room
-    /// except `device` of `user`, mentioning `mentions`.
-    func sendWithheld(_ bodies: [String], mentions: [UserId] = [], to room: RoomId, withholdingFrom device: DeviceId, of user: UserId) async throws
-        -> [WithheldMessage]
-    {
+    /// Sends `bodies` into `room`, `perSession` in each session (a new session every `perSession` bodies), whose key
+    /// nio shares with every device of the room except `device` of `user`, mentioning `mentions`.
+    func sendWithheld(
+        _ bodies: [String], mentions: [UserId] = [], perSession: Int = 1, to room: RoomId, withholdingFrom device: DeviceId, of user: UserId
+    ) async throws -> [WithheldMessage] {
         let result = try await peer.send(
             "ext_sync_send_withheld",
             [
                 "room": .string(room.rawValue), "count": .number(JSONNumber(bodies.count)), "bodies": .array(bodies.map { .string($0) }),
                 "mentions": .array(mentions.map { .string($0.rawValue) }), "user_id": .string(user.rawValue), "device_id": .string(device.rawValue),
+                "per_session": .number(JSONNumber(perSession)),
             ], timeout: .seconds(600))
         return try result.member("sent").elements().map { sent throws in
             WithheldMessage(event: try sent.decode(EventId.self, at: "event_id"), session: try sent.decode(String.self, at: "session_id"))
