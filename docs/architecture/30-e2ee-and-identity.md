@@ -1375,12 +1375,23 @@ package enum DeviceListState: Sendable, Equatable {
 
 | Input (all inside the batch transaction unless stated) | Effect |
 |---------------------------------------------------------|--------|
+| Every batch's step 3 (`CryptoIngest.applyKeyMetadata`), before the rows below: the own user | `tracked` if not yet (`neverQueried`, query intent); a no-op once tracked. The own list is followed whatever rooms the account shares, because the user's other devices must be known to answer their verification and secret requests (1.24, PN-S49) and to request, answer or accept forwarded room keys (1.22) even when no encrypted room tracks the user |
 | A user joins or is invited to a room whose encryption is `encrypted` or `unknown` (DC calls `CryptoIngest.applyMembershipChanges` in step 5, section 5.2) | `tracked`, `neverQueried`, query intent |
-| `device_lists.changed` names a tracked user | `dirty_gen += 1`, state `dirty`, query intent |
-| `device_lists.left` | `untracked`; rows kept for attribution |
+| `device_lists.changed` names a tracked user (the own user always is) | `dirty_gen += 1`, state `dirty`, query intent |
+| `device_lists.left` names a user other than the own user | `untracked`; rows kept for attribution. The own user is never untracked |
 | `NormalizedBatch.continuity == .initial(previous: nil)` (sync without `since`, where the server sends no `device_lists`) | every tracked user `dirty` (continuity-lost path; matrix-js-sdk#4591) |
 | `NormalizedBatch.continuity == .initial(previous: token)` (DC restarted the stream from scratch while an older committed token is known, for example after a filter change) | intent `GET /keys/changes?from=<previous>&to=<next_batch>` marks the listed users `dirty`; if it fails definitively, every tracked user is marked `dirty` |
 | A share needs a user whose `validated_at` is older than 7 days of server time | re-query before sharing (C38) |
+
+The own-user row is checked by `ownListIsFollowedWithoutAnyEncryptedRoom`
+(unit: the first batch tracks the own user with one query intent, `changed`
+keeps it pending, `left` does not untrack it, a re-applied batch adds no
+query) and `ownNewDeviceIsQueriedWithoutAnyEncryptedRoom` (IT; tuwunel, nio:
+a second device of the user logs in with no encrypted room shared, and its
+Ed25519 key as nio published it is stored after the next batch) and
+`ownCrossSignedDeviceRequestPromptsWithoutAnyEncryptedRoom` (IT; tuwunel,
+EI verification driver on nio: with nothing tracked by the test, the second device's
+verification request becomes a prompt, 1.24).
 
 Oversized rooms (attack R3-PERFORMANCE-06). A room whose delta is applied in
 state parts (backbone 2.1, DC 6.4 step 5a) gets one `applyMembershipChanges`
