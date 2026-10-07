@@ -68,7 +68,7 @@ extension VerificationService {
                 return
             }
             let content = VerificationContent(route: .inRoom(requestEventId: event), body: body).jsonValue()
-            if case .unavailable = try room.send(body.type, content: content, in: roomId, in: &txn) {
+            if case .unavailable = try room.send(body.type, content: content, to: flow.peerUser, in: roomId, in: &txn) {
                 Log.verification.notice("in-room verification event not sent: no room transport")
             }
         }

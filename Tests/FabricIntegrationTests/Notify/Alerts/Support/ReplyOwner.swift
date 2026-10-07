@@ -73,9 +73,12 @@ enum ReplyOwner {
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
         let staging = fixture.store.paths.staging
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let verification = VerificationService(device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport())
         let context = SendContext(
             device: own, sender: sender, transfers: net.coordinator, facts: DCRoomFacts(account: me),
-            encryption: EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds)), custody: custody, readers: readers,
+            encryption: EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds)),
+            verification: verification,
+            custody: custody, readers: readers,
             feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit))
         let pipeline = SendPipeline(context: context)
         try pipeline.register(into: &kinds)
@@ -86,7 +89,8 @@ enum ReplyOwner {
         let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: VisibleMembershipAtEvent(), relevance: NotifyingRelevance(), backup: NoKeyBackup())
         return SendOwner(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
-            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), own: own, setup: setup, submitter: submitter,
+            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), verification: verification, own: own,
+            setup: setup, submitter: submitter,
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers), inbox: inbox, staging: staging)
     }
 }

@@ -88,7 +88,9 @@ struct AdminOwner: Sendable {
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         let context = SendContext(
             device: own, sender: sender, transfers: net.coordinator, facts: DCRoomFacts(account: me),
-            encryption: EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds)), custody: custody, readers: readers,
+            encryption: EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds)),
+            verification: VerificationService(device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport()),
+            custody: custody, readers: readers,
             feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit))
         let pipeline = SendPipeline(context: context)
         try pipeline.register(into: &kinds)
@@ -151,8 +153,8 @@ struct AdminOwner: Sendable {
     private func parts() -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: setup.sender, bytes: CoordinatorBytes(coordinator: fixture.net.coordinator),
-            crypto: crypto, kinds: kinds, user: fixture.alice, role: .app, time: .system, observer: SilentSyncObserver(), ephemeral: EphemeralState(),
-            jitter: .none)
+            crypto: crypto, verification: VerificationService(device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport()),
+            kinds: kinds, user: fixture.alice, role: .app, time: .system, observer: SilentSyncObserver(), ephemeral: EphemeralState(), jitter: .none)
     }
 
     /// Submits `send` as the UI does (echo first, then the inbox) and imports it as the owner does.

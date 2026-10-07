@@ -11,7 +11,8 @@ internal import FabricWork
 /// anomaly and refresh it asks for; (c) the timeline merge at the live end, receipts of placed events resolved,
 /// bundled events stored, redactions settled; (d) receipts; (e) room account data; (f) hints; (g) EI's member
 /// tracking and the decryption of the room's encrypted events, with any session the snapshot did not hold looked
-/// up again inside the transaction; then the unknown senders of a partially loaded room are queued for lookup
+/// up again inside the transaction, then the placed in-room verification events handed to EI's flows (EI 1.24);
+/// then the unknown senders of a partially loaded room are queued for lookup
 /// (DC 9.3), and (h) the room's per-event and per-room projections run inside the savepoint, so a throw anywhere
 /// rolls back this room only. A state part applies its state events, its members' tracking and other users'
 /// receipts, and its room's projections.
@@ -23,6 +24,8 @@ struct RoomIngest {
     let account: UserId
     /// EI's ingest.
     let crypto: CryptoIngest
+    /// Hands placed in-room verification events to EI.
+    let verification: InRoomVerificationIngest
     /// Records anomalies and queues repairs.
     let anomalies: RoomAnomalies
     /// Creates the refresh and sender-lookup intents.
@@ -67,6 +70,7 @@ struct RoomIngest {
         if !refs.isEmpty {
             _ = try crypto.decryptRoomEvents(refs, room: room, prepared: prepared, in: &txn)
         }
+        try verification.handOver(events, merge: merge, room: room, delivery: delivery, in: &txn)
         try SenderLookups(creator: creator).queue(senders: events.events.map(\.sender), room: room, trace: delivery.trace, in: &txn)
         let planned = try plan(room, membership: state, delivery: delivery, ledger: ledger, in: &txn)
         try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))

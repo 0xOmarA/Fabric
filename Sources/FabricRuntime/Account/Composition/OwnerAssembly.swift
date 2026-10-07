@@ -51,14 +51,16 @@ package struct OwnerAssembly: Sendable {
         jobs = try Self.jobs(context: context, lease: lease, kinds: kinds, services: services, creator: creator)
     }
 
-    /// EI's services over `creator`.
+    /// EI's services over `creator`; verification with another user goes through DC's send pipeline
+    /// (`VerificationRoomSends`, EI 1.24).
     private static func services(context: AccountContext, lease: LeaseParts, creator: IntentCreator) throws(CompositionFailure) -> CryptoServices {
         let facts = DataCoreRoomFacts(account: context.user)
         let sources = DecryptionSources(
             events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: context.user), relevance: LedgerRelevance(),
             backup: KeyBackupStatus())
         let decryption = DecryptionService(device: context.own, creator: creator, sources: sources)
-        let verification = VerificationService(device: context.own, creator: creator, clock: context.homeserverClock, room: UnavailableRoomTransport())
+        let verification = VerificationService(
+            device: context.own, creator: creator, clock: context.homeserverClock, room: VerificationRoomSends(account: context.user, creator: creator))
         let consumers: [any ToDeviceConsumer] = [
             VerificationToDeviceConsumer(service: verification, receipt: SecretReceipt(device: context.own, creator: creator)),
             RoomKeyBundleConsumer(clock: context.homeserverClock, joins: UnrecordedJoins()),
@@ -135,7 +137,7 @@ package struct OwnerAssembly: Sendable {
     private static func sendContext(context: AccountContext, lease: LeaseParts, services: CryptoServices) -> SendContext {
         SendContext(
             device: context.own, sender: context.sender, transfers: context.transfers, facts: services.facts, encryption: services.encryption,
-            custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
+            verification: services.verification, custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
             uploadLimit: context.uploadLimit, time: lease.time)
     }
 

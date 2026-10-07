@@ -13,9 +13,9 @@ import FabricWork
 import Foundation
 
 /// One ownership of Alice's store with the send pipeline wired as the account runtime will wire it (DC 12,
-/// backbone 10.3): DC's projections, the sync engine's kinds, EI's kinds with the encryption service, the
-/// shared-document edits, the send kinds and their command handlers, and the inbox with its submitter and
-/// importer. The engines run in `running(_:)`; leaving it stops them the way a killed process stops, so whatever
+/// backbone 10.3): DC's projections, the sync engine's kinds, EI's kinds with the encryption service, EI's
+/// verification flows over DC's in-room transport (EI 1.24), the shared-document edits, the send kinds and their
+/// command handlers, and the inbox with its submitter and importer. The engines run in `running(_:)`; leaving it stops them the way a killed process stops, so whatever
 /// step was in flight never records.
 struct SendOwner: Sendable {
     /// The fixture.
@@ -30,6 +30,8 @@ struct SendOwner: Sendable {
     let kinds: IntentKindRegistry
     /// EI's ingest.
     let crypto: CryptoIngest
+    /// EI's verification flows, sending in-room events through `VerificationRoomSends`.
+    let verification: VerificationService
     /// Alice's device.
     let own: OwnDevice
     /// The test's controls, shared by every owner of the test.
@@ -86,11 +88,19 @@ struct SendOwner: Sendable {
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
         let staging = fixture.store.paths.staging
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        let context = SendContext(
-            device: own, sender: sender, transfers: net.coordinator, facts: DCRoomFacts(account: me),
-            encryption: EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds)), custody: custody, readers: readers,
-            feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit))
-        let pipeline = SendPipeline(context: context)
+        let encryption = EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds))
+        let context: (VerificationService) -> SendContext = { verification in
+            SendContext(
+                device: own, sender: sender, transfers: net.coordinator, facts: DCRoomFacts(account: me), encryption: encryption,
+                verification: verification, custody: custody, readers: readers, feed: feed, staging: staging, temporary: setup.temporary,
+                uploadLimit: FixedUploadLimit(limit: setup.uploadLimit))
+        }
+        var complete = kinds
+        try SendPipeline(context: context(Self.unwired(own, kinds: kinds))).register(into: &complete)
+        let creator = IntentCreator(kinds: complete)
+        let verification = VerificationService(
+            device: own, creator: creator, clock: LocalHomeserverClock(), room: VerificationRoomSends(account: me, creator: creator))
+        let pipeline = SendPipeline(context: context(verification))
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
@@ -99,8 +109,15 @@ struct SendOwner: Sendable {
         let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: VisibleMembershipAtEvent(), relevance: NotifyingRelevance(), backup: NoKeyBackup())
         return SendOwner(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
-            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), own: own, setup: setup, submitter: submitter,
+            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), verification: verification, own: own,
+            setup: setup, submitter: submitter,
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers), inbox: inbox, staging: staging)
+    }
+
+    /// The verification flows of the first registration pass, which only completes the registry the real flows'
+    /// creator needs (as the account runtime's assembly does in two passes).
+    private static func unwired(_ own: OwnDevice, kinds: IntentKindRegistry) -> VerificationService {
+        VerificationService(device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport())
     }
 
     /// Writes the identity binding and Alice's Olm account the first time the store is owned.
@@ -147,8 +164,8 @@ struct SendOwner: Sendable {
     private func parts() -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: setup.sender, bytes: CoordinatorBytes(coordinator: fixture.net.coordinator),
-            crypto: crypto, kinds: kinds, user: fixture.alice, role: .app, time: .system, observer: SilentSyncObserver(), ephemeral: EphemeralState(),
-            jitter: .none)
+            crypto: crypto, verification: verification, kinds: kinds, user: fixture.alice, role: .app, time: .system, observer: SilentSyncObserver(),
+            ephemeral: EphemeralState(), jitter: .none)
     }
 
     /// Submits `send` as the UI does (echo first, then the inbox) and imports it as the owner does.

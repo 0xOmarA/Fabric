@@ -87,6 +87,21 @@ struct SendFixtureTests {
         },
     ]
 
+    /// Version 2 payloads of `sync.sendRoomEvent` and `sync.openDM` (CR-W7-8), frozen at release: an in-room
+    /// verification request and flow event on the room's verification lane, and a direct chat created to send a
+    /// verification request.
+    static let releasedVersionTwo: [Fixture] = [
+        Fixture(name: "sendRoomEvent verification request", json: #"{"room":"!r:x.test","lane":{"verification":"request","peer":"@b:x.test"},"txn":"fabV","type":"m.room.message","target":{"target":"none"},"media":{"none":true},"stage":{"stage":"fresh"}}"#) {
+            try SendRoomEventPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "sendRoomEvent verification event", json: #"{"room":"!r:x.test","lane":{"verification":"event","peer":"@b:x.test"},"txn":"fabV","type":"m.key.verification.ready","target":{"target":"none"},"media":{"none":true},"stage":{"stage":"frozen","frozen":{"type":"m.room.encrypted","content":{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"AwgA"},"w":5}}}"#) {
+            try SendRoomEventPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "openDM verification request", json: #"{"request":{"invite":["@b:x.test"],"creation_content":{"app.fabric.idempotency_key":"k"}},"key":"k","purpose":{"direct":"@b:x.test","verificationRequest":{"msgtype":"m.key.verification.request","body":"b","from_device":"D","methods":["m.sas.v1"],"to":"@b:x.test"}},"room":null}"#) {
+            try RoomCreationPayload(json: $0).jsonValue()
+        },
+    ]
+
     /// A staged file's payload form: a leaf name, the size and MIME type, and a 32-byte key, IV and hash.
     private static let staged =
         #"{"name":"0123abcd","size":10,"mimetype":"image/png","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","iv":"AAAAAAAAAAAAAAAAAAAAAA","sha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}"#
@@ -94,6 +109,19 @@ struct SendFixtureTests {
     /// Each released payload decodes at version 1 into the value it encodes back to.
     @Test(arguments: released)
     func releasedPayloadDecodesIntoTheValueItEncodes(_ fixture: Fixture) throws {
+        // Arrange
+        let document = try JSONDocument.parse(Array(fixture.json.utf8))
+
+        // Act
+        let encoded = try fixture.roundTrip(document.root)
+
+        // Assert
+        #expect(encoded == (try document.root.value()))
+    }
+
+    /// Each version 2 payload decodes into the value it encodes back to, its lane or purpose kept.
+    @Test(arguments: releasedVersionTwo)
+    func versionTwoPayloadDecodesIntoTheValueItEncodes(_ fixture: Fixture) throws {
         // Arrange
         let document = try JSONDocument.parse(Array(fixture.json.utf8))
 

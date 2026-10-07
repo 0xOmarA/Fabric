@@ -176,7 +176,7 @@ enum IntentWrites {
             return .account
         }
         switch key {
-        case .room(let room), .call(let room, _): return .room(room)
+        case .room(let room), .call(let room, _), .verification(let room): return .room(room)
         case .sharedDocument, .accountSecurity, .identityGate, .signatureUploads: return .account
         }
     }

@@ -210,7 +210,7 @@ extension IntentEngine {
             return .independent
         case .serial(let text, _):
             switch LaneKind(storedText: text) {
-            case .room, .call: return .roomLanes
+            case .room, .call, .verification: return .roomLanes
             case .independent, .sharedDocument, .accountSecurity, .identityGate, .signatureUploads, .none:
                 return .otherSerialLanes
             }

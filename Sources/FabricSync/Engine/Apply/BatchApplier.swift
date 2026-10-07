@@ -35,14 +35,15 @@ package struct BatchApplier: Sendable {
     private let rooms: RoomIngest
 
     /// An applier for `account`'s store, whose intents (repairs, refreshes, sender lookups, EI's queries) are created
-    /// through `kinds`.
-    package init(account: UserId, crypto: CryptoIngest, kinds: IntentKindRegistry) {
+    /// through `kinds`, and whose in-room verification events go to `verification` (EI 1.24).
+    package init(account: UserId, crypto: CryptoIngest, verification: VerificationService, kinds: IntentKindRegistry) {
         self.account = account
         self.crypto = crypto
         let anomalies = RoomAnomalies(kinds: kinds)
         quarantine = QuarantineWrite(account: account, anomalies: anomalies)
         rooms = RoomIngest(
-            account: account, crypto: crypto, anomalies: anomalies, creator: IntentCreator(kinds: kinds),
+            account: account, crypto: crypto, verification: InRoomVerificationIngest(flows: verification), anomalies: anomalies,
+            creator: IntentCreator(kinds: kinds),
             settlement: SyncRoomSettlement(account: account, cascade: RedactionCascade(eraser: DecryptionPayloadEraser(decryption: crypto.decryption))))
     }
 

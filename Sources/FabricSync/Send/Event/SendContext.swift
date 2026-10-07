@@ -5,16 +5,17 @@ package import FabricStore
 package import Foundation
 
 /// Everything the send kinds read and call outside their payloads (DC 12.4, 12.5): the account, the request
-/// coordinator and its transfers, DC's room facts as EI reads them, EI's encryption service, the custody
-/// mirror, the store's readers and change feed (for readiness waits), the account's staging folder, the root of
-/// decrypt-for-upload's temporary plaintext, and the server's upload limit.
+/// coordinator and its transfers, DC's room facts as EI reads them, EI's encryption service and verification
+/// flows, the custody mirror, the store's readers and change feed (for readiness waits), the account's staging
+/// folder, the root of decrypt-for-upload's temporary plaintext, and the server's upload limit.
 ///
 /// One context serves every send kind of one owned account; the runtime builds it with the account's
 /// `EncryptionService`, so the decision, the shares and the encryption of a send use one wait registry.
 ///
 /// ```swift
 /// let context = SendContext(device: own, sender: coordinator, transfers: coordinator, facts: roomFacts, encryption: service,
-///                           custody: mirror, readers: readers, feed: feed, staging: paths.staging, temporary: .current, uploadLimit: facts)
+///                           verification: flows, custody: mirror, readers: readers, feed: feed, staging: paths.staging,
+///                           temporary: .current, uploadLimit: facts)
 /// try SendPipeline(context: context).register(into: &kinds)
 /// ```
 package struct SendContext: Sendable {
@@ -28,6 +29,8 @@ package struct SendContext: Sendable {
     package let facts: any RoomFactsSource
     /// EI's encryption service.
     package let encryption: EncryptionService
+    /// EI's verification flows: a sent in-room request's event ID becomes its flow's ID (EI 1.24).
+    package let verification: VerificationService
     /// The custody mirror (EI 1.7).
     package let custody: any SendCustody
     /// Snapshots for readiness waits.
@@ -46,7 +49,7 @@ package struct SendContext: Sendable {
     /// A context from its parts.
     package init(
         device: OwnDevice, sender: any RequestSender, transfers: any TransferSender, facts: any RoomFactsSource, encryption: EncryptionService,
-        custody: any SendCustody, readers: ReaderPool, feed: ChangeFeed, staging: URL, temporary: TemporaryPlaintextRoot,
+        verification: VerificationService, custody: any SendCustody, readers: ReaderPool, feed: ChangeFeed, staging: URL, temporary: TemporaryPlaintextRoot,
         uploadLimit: any UploadLimitSource, time: TimeSource = .system
     ) {
         self.device = device
@@ -54,6 +57,7 @@ package struct SendContext: Sendable {
         self.transfers = transfers
         self.facts = facts
         self.encryption = encryption
+        self.verification = verification
         self.custody = custody
         self.readers = readers
         self.feed = feed
