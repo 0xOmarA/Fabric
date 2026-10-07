@@ -300,6 +300,7 @@ nonisolated private enum RuntimeChild: Sendable {
     case helper
 }
 
+/// The app's use of the registrar: reconciliation whose outcome is logged, never thrown into the run.
 extension AgentRegistrar {
     /// Reconciles once, logging the state reached or the failure (PN 1.2.3; its banner is the registrar's state).
     func reconcileLogging() async {
