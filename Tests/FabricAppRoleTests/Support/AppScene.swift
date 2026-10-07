@@ -90,6 +90,18 @@ final class AppScene {
         return Task { await composition.run(system) }
     }
 
+    /// Runs the window's frames whenever the scheduler wants one and lets other main-actor work run otherwise, until
+    /// `done` holds: for conditions that change outside frames too (a banner set by a model's read, a navigation that
+    /// waits for another account's session).
+    func settle(until done: () -> Bool) async {
+        while !done(), !Task.isCancelled {
+            if let source = frames.sources.first, source.running {
+                source.refresh()
+            }
+            await Task.yield()
+        }
+    }
+
     /// Runs frames until the first frame was drawn.
     func runUntilFirstFrame() async {
         await frames.run { milestones.index(of: "firstFrame") != nil }
