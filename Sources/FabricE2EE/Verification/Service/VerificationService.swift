@@ -15,10 +15,11 @@ internal import os
 /// DC), from commands (`VerificationCommandHandler`), from the signature upload kind and the secret receipt, and
 /// from deadlines (`expireDue`, which the owner's lease-scoped `VerificationDeadlines` calls when a deadline
 /// passes and the to-device consumer calls before each event). Every flow write marks `trust` at the own user for PN's alert and ES's flow
-/// views.
+/// views. Verifying another user's identity reopens, in the same transaction, the sends its change blocked (EI 1.18,
+/// C69).
 ///
 /// ```swift
-/// let service = VerificationService(device: own, creator: creator, clock: homeserverClock, room: transport)
+/// let service = VerificationService(device: own, creator: creator, clock: homeserverClock, room: transport, release: release)
 /// let started = try service.start(.ownDevices, in: &txn)
 /// try service.perform(.confirmSas, on: flow, in: &txn)
 /// ```
@@ -38,15 +39,20 @@ package struct VerificationService: Sendable {
     let clock: any HomeserverClock
     /// The in-room transport (DC).
     let room: any VerificationRoomTransport
+    /// Reopens the sends a verified identity no longer blocks.
+    let release: BlockedSendRelease
 
     /// A service for `device` creating intents through `creator` (whose registry holds `SendToDeviceKind`,
-    /// `ClaimKeysKind`, `QueryKeysKind` and `UploadSignaturesKind`), reading deadlines from `clock` and sending
-    /// in-room events through `room`.
-    package init(device: OwnDevice, creator: IntentCreator, clock: any HomeserverClock, room: any VerificationRoomTransport) {
+    /// `ClaimKeysKind`, `QueryKeysKind` and `UploadSignaturesKind`), reading deadlines from `clock`, sending
+    /// in-room events through `room` and releasing the sends a verification unblocks through `release`.
+    package init(
+        device: OwnDevice, creator: IntentCreator, clock: any HomeserverClock, room: any VerificationRoomTransport, release: BlockedSendRelease
+    ) {
         self.device = device
         self.creator = creator
         self.clock = clock
         self.room = room
+        self.release = release
     }
 
     /// Applies a user action to the flow `id`.

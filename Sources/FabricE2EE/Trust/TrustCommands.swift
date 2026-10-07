@@ -7,7 +7,7 @@ internal import os
 /// The trust commands of EI 1.34 that change a pin: `acknowledgeIdentityChange` (the user accepts the identity a
 /// user now publishes, which releases sends the change blocked, C69) and `withdrawVerification` (the user takes
 /// back a verification after confirming what is lost, E7). Both are local: the handler writes the pin in the
-/// import transaction and creates no intent.
+/// import transaction and creates no intent; an acknowledgement reopens the sends it unblocks there too.
 ///
 /// ```swift
 /// let command = try Command(PinCommand(.acknowledgeChange, user: bob), lane: .independent, origin: .ui)
@@ -59,20 +59,36 @@ package enum PinAction: Sendable, Equatable {
     case withdrawVerification
 }
 
-/// Applies a `PinCommand` in the import transaction.
+/// Applies a `PinCommand` in the import transaction; an acknowledged change reopens, in the same transaction, the
+/// sends it alone blocked (EI 1.18, C69), so they go out without a retry.
 package struct PinCommandHandler: CommandHandler {
-    /// A handler.
-    package init() {}
+    /// Reopens the sends the acknowledged pin no longer blocks.
+    private let release: BlockedSendRelease
 
-    /// Writes the pin; a pin not in a state the action applies to is left alone and logged.
+    /// A handler releasing blocked sends through `release`.
+    package init(release: BlockedSendRelease) {
+        self.release = release
+    }
+
+    /// Writes the pin; a pin not in a state the action applies to is left alone and logged. A withdrawn
+    /// verification blocks nothing, so only an acknowledgement releases sends.
     package func handle(_ command: ImportedCommand<PinCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let update: PinUpdate =
-            switch command.payload.action {
-            case .acknowledgeChange: try IdentityPins.acknowledge(command.payload.user, in: &txn)
-            case .withdrawVerification: try IdentityPins.withdraw(command.payload.user, in: &txn)
+        switch command.payload.action {
+        case .acknowledgeChange:
+            guard case .written = try IdentityPins.acknowledge(command.payload.user, in: &txn) else {
+                Self.logRefused()
+                return
             }
-        if case .refused = update {
-            Log.verification.notice("pin command found no pin in a state it applies to; nothing changed")
+            try release.release(in: &txn)
+        case .withdrawVerification:
+            if case .refused = try IdentityPins.withdraw(command.payload.user, in: &txn) {
+                Self.logRefused()
+            }
         }
+    }
+
+    /// Logs a command that found no pin it applies to.
+    private static func logRefused() {
+        Log.verification.notice("pin command found no pin in a state it applies to; nothing changed")
     }
 }

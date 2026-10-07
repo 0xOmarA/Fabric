@@ -1710,7 +1710,19 @@ for users who do publish one, devices they did not cross-sign get
 (C64). A blocked send parks with `ParkReason.blockedByPolicy`, keeps its
 place in the ordered room lane with the users named, and later sends wait
 behind it (C69, element-x-ios#3473); acknowledging the change or verifying
-unparks it. Withheld notices are sent once per (session, device) as
+unparks it. The transaction that settles the pin does the unparking:
+`PinCommandHandler` (`e2ee.pin`, `acknowledgeChange`) after
+`IdentityPins.acknowledge`, and `VerificationService`'s `verifyPeerMaster`
+effect after `IdentityPins.markVerified`, each call
+`BlockedSendRelease.release(in:)`, which reopens (`IntentControl.reopen`) every
+intent parked `blockedByPolicy` on a room or call lane whose room's recipients
+no longer meet a pin block, by the same rule `prepareShares` parks on
+(`SharePrerequisites.pinBlock`). A send another user's change still blocks stays
+parked, so its not-sent alert (PN 1.7.3) is neither withdrawn nor raised again;
+a room whose member list is not known complete proves no block, so its send is
+reopened and decides again in `prepareShares`. Nothing about the block is stored
+besides the park: the lane names the room. Withdrawing a verification blocks
+nothing and releases nothing. Withheld notices are sent once per (session, device) as
 plaintext `m.room_key.withheld` with codes `m.unverified`, `m.blacklisted`,
 `m.no_olm`, `m.unauthorised` and `m.history_not_shared` (S8). A policy change
 re-evaluates every active outbound session: newly allowed devices get
