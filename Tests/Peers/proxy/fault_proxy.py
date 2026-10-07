@@ -212,13 +212,18 @@ class Proxy:
         if plan.body_delay is not None:
             await self.clock.sleep(plan.body_delay)
         data = payload if plan.truncate_at is None else payload[: plan.truncate_at]
-        entry.bytes_out = len(data)
+        # A streamed body counts only the bytes handed to the connection: a client that hangs up mid-body makes the
+        # next write raise, so its entry keeps the bytes it was sent instead of the whole payload (BB-A24, BB-A33).
+        entry.bytes_out = 0
         if plan.bytes_per_second is None:
             await response.write(data)
+            entry.bytes_out = len(data)
         else:
             step = max(1, plan.bytes_per_second // 10)
             for offset in range(0, len(data), step):
-                await response.write(data[offset : offset + step])
+                chunk = data[offset : offset + step]
+                await response.write(chunk)
+                entry.bytes_out += len(chunk)
                 await self.clock.sleep(0.1)
         if plan.truncate_at is not None:
             if plan.deliver_before_close:

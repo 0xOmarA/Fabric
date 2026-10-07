@@ -12,6 +12,11 @@ travel over the JSON-line control protocol:
     {"op": "move_key", "path": "rooms/join/*", "to": "rooms/leave"}
     {"op": "copy_key", "path": "rooms/join/*", "to": "rooms/invite", "value": {...}}
     {"op": "strip_empty"}
+    {"op": "keys_first", "keys": ["rooms"]}
+
+``keys_first`` works on the document itself (it has no path): the named top-level keys move to the front in the
+given order and the others keep theirs, so a reader that streams the body meets ``rooms`` before ``to_device``
+and ``account_data`` (BB-A22). The proxy writes keys in the order the document holds them.
 """
 
 import copy
@@ -31,6 +36,8 @@ def apply_rule(document, rule):
     operation = rule.get("op")
     if operation == "strip_empty":
         return strip_empty(document)
+    if operation == "keys_first":
+        return keys_first(document, rule.get("keys", []))
     path = rule.get("path")
     if not isinstance(path, str):
         raise RewriteError(f"rule {rule!r} has no path")
@@ -99,6 +106,15 @@ def _delete(parent, key):
         parent.pop(key, None)
     elif isinstance(parent, list) and 0 <= key < len(parent):
         parent[key] = None
+
+
+def keys_first(document, keys):
+    """The document with ``keys`` (those it holds) first, in that order, then its other keys in their order."""
+    if not isinstance(document, dict):
+        return document
+    ordered = {key: document[key] for key in keys if key in document}
+    ordered.update((key, value) for key, value in document.items() if key not in ordered)
+    return ordered
 
 
 def strip_empty(node):

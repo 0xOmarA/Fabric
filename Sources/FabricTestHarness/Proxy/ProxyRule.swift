@@ -279,6 +279,9 @@ package enum JSONRewrite: Sendable, Equatable {
     case copyKey(path: String, to: String, value: JSONValue?)
     /// Removes every empty array.
     case stripEmptyArrays
+    /// Moves these top-level keys of the document to its front, in this order (the others keep theirs), so a reader
+    /// that streams the body meets them first: `["rooms"]` puts the rooms before `to_device` and `account_data` (BB-A22).
+    case keysFirst([String])
 
     /// The wire form.
     var json: JSONValue {
@@ -298,6 +301,7 @@ package enum JSONRewrite: Sendable, Equatable {
                         JSONObject.Member(key: "to", value: .string(to)),
                     ] + (value.map { [JSONObject.Member(key: "value", value: $0)] } ?? [])))
         case .stripEmptyArrays: ["op": "strip_empty"]
+        case .keysFirst(let keys): ["op": "keys_first", "keys": .array(keys.map(JSONValue.string))]
         }
     }
 }
