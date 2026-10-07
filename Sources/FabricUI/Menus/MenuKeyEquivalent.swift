@@ -1,0 +1,126 @@
+package import AppKit
+
+/// A menu item's key equivalent: a character and modifiers, normalised so equal shortcuts compare equal (an upper-case
+/// letter means Shift; ES 1.8.8, DESKTOP-04).
+///
+/// Every command is an `NSMenuItem` with a character key equivalent, which AppKit matches by character, so it is
+/// layout independent and shows in the menu; no `keyDown` handler intercepts keys.
+nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, CustomStringConvertible {
+    /// The key: a lower-case character or a function-key character.
+    package let key: String
+    /// The modifiers, Shift included when the key implies it.
+    package let modifiers: MenuModifiers
+
+    /// A key equivalent of `key` with `modifiers`; an upper-case letter adds Shift.
+    package init(_ key: String, _ modifiers: MenuModifiers) {
+        let lowered = key.lowercased()
+        self.key = lowered
+        self.modifiers = lowered == key ? modifiers : modifiers.union(.shift)
+    }
+
+    /// The key equivalent of a built menu item, or `nil` when it has none.
+    package init?(of item: NSMenuItem) {
+        guard !item.keyEquivalent.isEmpty else {
+            return nil
+        }
+        self.init(item.keyEquivalent, MenuModifiers(item.keyEquivalentModifierMask))
+    }
+
+    /// The shortcut as menus print it, for test failures.
+    package var description: String {
+        let glyphs: [(MenuModifiers, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        return glyphs.filter { modifiers.contains($0.0) }.map(\.1).joined() + key
+    }
+
+    /// The up arrow's key character.
+    package static let upArrow = String(UnicodeScalar(UInt32(NSUpArrowFunctionKey)).map(Character.init) ?? " ")
+    /// The down arrow's key character.
+    package static let downArrow = String(UnicodeScalar(UInt32(NSDownArrowFunctionKey)).map(Character.init) ?? " ")
+    /// The Page Up key character.
+    package static let pageUp = String(UnicodeScalar(UInt32(NSPageUpFunctionKey)).map(Character.init) ?? " ")
+}
+
+/// Modifier keys of a key equivalent, a `Sendable` value of AppKit's mask.
+nonisolated package struct MenuModifiers: OptionSet, Sendable, Hashable {
+    /// The bits.
+    package let rawValue: Int
+    /// ⌘.
+    package static let command = MenuModifiers(rawValue: 1)
+    /// ⇧.
+    package static let shift = MenuModifiers(rawValue: 2)
+    /// ⌥.
+    package static let option = MenuModifiers(rawValue: 4)
+    /// ⌃.
+    package static let control = MenuModifiers(rawValue: 8)
+
+    /// Modifiers from their bits.
+    package init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
+
+    /// The modifiers of an AppKit mask.
+    package init(_ mask: NSEvent.ModifierFlags) {
+        var modifiers: MenuModifiers = []
+        if mask.contains(.command) { modifiers.insert(.command) }
+        if mask.contains(.shift) { modifiers.insert(.shift) }
+        if mask.contains(.option) { modifiers.insert(.option) }
+        if mask.contains(.control) { modifiers.insert(.control) }
+        self = modifiers
+    }
+
+    /// The AppKit mask.
+    package var mask: NSEvent.ModifierFlags {
+        var mask: NSEvent.ModifierFlags = []
+        if contains(.command) { mask.insert(.command) }
+        if contains(.shift) { mask.insert(.shift) }
+        if contains(.option) { mask.insert(.option) }
+        if contains(.control) { mask.insert(.control) }
+        return mask
+    }
+}
+
+/// The macOS shortcuts Fabric must not reuse (ES 1.8.8): each is either absent from Fabric's menus or bound to the
+/// one system action it stands for.
+nonisolated package enum ReservedShortcuts {
+    /// A reserved shortcut and the only action it may be bound to, if any.
+    package struct Entry: Sendable {
+        /// The shortcut.
+        package let shortcut: MenuKeyEquivalent
+        /// The system action that may carry it, by selector name; `nil` when no menu item may use it.
+        package let allowedAction: String?
+    }
+
+    /// ⌘`, ⇧⌘`, ⌘Tab, ⌘Space (never in a menu); ⌘Q Quit, ⌘H Hide, ⌥⌘H Hide Others, ⌘M Minimize (only as those).
+    package static let all: [Entry] = [
+        Entry(shortcut: MenuKeyEquivalent("`", [.command]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent("`", [.command, .shift]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent("\t", [.command]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent(" ", [.command]), allowedAction: nil),
+        Entry(shortcut: MenuKeyEquivalent("q", [.command]), allowedAction: "terminate:"),
+        Entry(shortcut: MenuKeyEquivalent("h", [.command]), allowedAction: "hide:"),
+        Entry(shortcut: MenuKeyEquivalent("h", [.command, .option]), allowedAction: "hideOtherApplications:"),
+        Entry(shortcut: MenuKeyEquivalent("m", [.command]), allowedAction: "performMiniaturize:"),
+    ]
+
+    /// The text system's standard shortcuts (⌘B, ⌘I, ⌘U, ⌘E, ⌘F, ⌘G, ⌘Z) and the standard action, with its tag, each
+    /// must be bound to.
+    package static let textSystem: [StandardBinding] = [
+        StandardBinding(shortcut: MenuKeyEquivalent("b", [.command]), action: "addFontTrait:", tag: Int(NSFontTraitMask.boldFontMask.rawValue)),
+        StandardBinding(shortcut: MenuKeyEquivalent("i", [.command]), action: "addFontTrait:", tag: Int(NSFontTraitMask.italicFontMask.rawValue)),
+        StandardBinding(shortcut: MenuKeyEquivalent("u", [.command]), action: "underline:", tag: 0),
+        StandardBinding(shortcut: MenuKeyEquivalent("e", [.command]), action: "performTextFinderAction:", tag: NSTextFinder.Action.setSearchString.rawValue),
+        StandardBinding(shortcut: MenuKeyEquivalent("f", [.command]), action: "performTextFinderAction:", tag: NSTextFinder.Action.showFindInterface.rawValue),
+        StandardBinding(shortcut: MenuKeyEquivalent("g", [.command]), action: "performTextFinderAction:", tag: NSTextFinder.Action.nextMatch.rawValue),
+        StandardBinding(shortcut: MenuKeyEquivalent("z", [.command]), action: "undo:", tag: 0),
+    ]
+
+    /// A standard shortcut and its standard action.
+    package struct StandardBinding: Sendable {
+        /// The shortcut.
+        package let shortcut: MenuKeyEquivalent
+        /// The action's selector name.
+        package let action: String
+        /// The item's tag the action reads (a font trait, a finder action), 0 when it reads none.
+        package let tag: Int
+    }
+}

@@ -1,0 +1,156 @@
+package import AppKit
+package import FabricRichText
+internal import FabricCore
+
+/// The composer's text view (ES 1.8.6): an `NSTextView` whose text storage is the message being written.
+///
+/// It keeps the platform text system in charge of input (input methods, dictation, spell check, autocorrect, text
+/// replacement, Services, Writing Tools, undo; Law 18) and adds the composer's rules on top, each reached through
+/// `NSTextInputClient`:
+///
+/// 1. While `hasMarkedText()` is true it interprets no command and mutates no text: shortcuts, pill conversion and
+///    the controller's reactions are suspended, and Return only commits the composition (C103).
+/// 2. Keys reach `doCommand(by:)` and are decided by `ComposerKeyRules`; no `keyDown` handler intercepts a key.
+/// 3. After a committed insertion, in `didChangeText`, synchronously with the input event, Markdown shortcuts apply
+///    as their own undo group, preserving the selection (ES 1.7.7), then the controller hears of the change.
+/// 4. The keystroke path does no store access, crypto or network: it edits the storage and returns.
+///
+/// ```swift
+/// let view = ComposerTextView(typography: .standard)
+/// view.actions = controller
+/// ```
+package final class ComposerTextView: NSTextView {
+    /// The controller.
+    package weak var actions: (any ComposerTextViewActions)?
+    /// Fonts and paragraph styles.
+    package let typography: ComposerTypography
+    /// Which Markdown shortcuts apply.
+    package var shortcutSettings = ShortcutSettings.standard
+    /// What Return does.
+    package var returnSetting = ReturnKeySetting.returnSends
+    /// The key event being interpreted, whose modifiers decide the Return chord.
+    private var interpretedEvent: NSEvent?
+    /// How deep the view is inside `insertText`, so `didChangeText` leaves insertions to `insertText`.
+    private var insertionDepth = 0
+    /// Set while the composer itself edits the storage, so its own edits trigger no reactions.
+    var isApplyingEdit = false
+    /// The TextKit 2 content storage behind the view, kept alive with it.
+    private let contentStorage: NSTextContentStorage
+
+    /// A composer drawing with `typography`, on a TextKit 2 stack of its own.
+    package init(typography: ComposerTypography) {
+        self.typography = typography
+        let container = NSTextContainer(size: NSSize(width: 400, height: Double.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        let layoutManager = NSTextLayoutManager()
+        layoutManager.textContainer = container
+        contentStorage = NSTextContentStorage()
+        contentStorage.addTextLayoutManager(layoutManager)
+        super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 60), textContainer: container)
+        configureTextSystem()
+    }
+
+    /// Composers are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Records the event whose commands follow, so a Return knows its chord, then lets the text system interpret it.
+    override package func keyDown(with event: NSEvent) {
+        interpretedEvent = event
+        defer { interpretedEvent = nil }
+        super.keyDown(with: event)
+    }
+
+    /// Decides a command with `ComposerKeyRules` and carries it out.
+    override package func doCommand(by selector: Selector) {
+        let modifiers = (interpretedEvent ?? NSApp.currentEvent)?.modifierFlags ?? []
+        let action = ComposerKeyRules.action(for: ComposerKey(selector, modifiers: modifiers), in: keyContext())
+        switch action {
+        case .passToTextSystem: super.doCommand(by: selector)
+        case .commitComposition: commitComposition()
+        case .send: actions?.composerShouldSend(self)
+        case .insertNewline: insertComposerNewline()
+        case .openCodeBlock(let language): openCodeBlock(language)
+        case .closeCodeBlock: closeCodeBlock()
+        case .editLastMessage: actions?.composerShouldEditLastMessage(self)
+        case .cancelReplyOrEdit: actions?.composerShouldCancelReplyOrEdit(self)
+        case .returnFocus: actions?.composerShouldReturnFocus(self)
+        case .moveFocus(let direction): actions?.composer(self, moveFocus: direction)
+        case .popup(let command): actions?.composer(self, popupCommand: command)
+        }
+    }
+
+    /// Inserts text, then, once the text system has finished with the insertion and when nothing is marked, reacts
+    /// to it: shortcuts for the inserted text, then the controller. Reacting after `super` returns keeps the text
+    /// system's own undo bookkeeping for the insertion in the typing's undo group, so a shortcut is exactly one Undo.
+    override package func insertText(_ string: Any, replacementRange: NSRange) {
+        insertionDepth += 1
+        super.insertText(string, replacementRange: replacementRange)
+        insertionDepth -= 1
+        guard !isApplyingEdit, insertionDepth == 0, !hasMarkedText() else {
+            return
+        }
+        react(toInserted: (string as? NSAttributedString)?.string ?? (string as? String) ?? "")
+    }
+
+    /// Reacts to a committed change that is not an insertion (a deletion, an autocorrection, a paste); nothing
+    /// happens while text is marked or while the composer applies its own edit.
+    override package func didChangeText() {
+        super.didChangeText()
+        guard !isApplyingEdit, insertionDepth == 0, !hasMarkedText() else {
+            return
+        }
+        react(toInserted: nil)
+    }
+
+    /// The reactions to a committed change: Markdown shortcuts for inserted text, then the controller.
+    private func react(toInserted inserted: String?) {
+        let interval = Signposts.begin(.uiKeystroke)
+        defer { interval.end() }
+        if let inserted {
+            applyShortcuts(after: inserted)
+        }
+        actions?.composerDidCommitChange(self)
+    }
+
+    /// The state the key rules read.
+    func keyContext() -> ComposerKeyContext {
+        ComposerKeyContext(
+            composition: hasMarkedText() ? .composing : .committed, content: string.isEmpty ? .empty : .hasText,
+            popup: actions?.popupVisibility ?? .hidden, returnSetting: returnSetting, caretLine: caretLine(),
+            reply: actions?.replyState ?? .none)
+    }
+
+    /// Return while text is marked: the marked text becomes permanent, the input method forgets its composition,
+    /// and nothing is sent.
+    private func commitComposition() {
+        unmarkText()
+        inputContext?.discardMarkedText()
+    }
+
+    /// Sets the text system's features (ES 1.8.6 rule 6): spell check, grammar, autocorrect, text replacement,
+    /// dictation and Writing Tools on; smart quotes and dashes off, because they corrupt code; link detection off,
+    /// because what is shown is what is sent.
+    private func configureTextSystem() {
+        isRichText = true
+        importsGraphics = false
+        allowsUndo = true
+        isEditable = true
+        isSelectable = true
+        isContinuousSpellCheckingEnabled = true
+        isGrammarCheckingEnabled = true
+        isAutomaticSpellingCorrectionEnabled = true
+        isAutomaticTextReplacementEnabled = true
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
+        isAutomaticLinkDetectionEnabled = false
+        isAutomaticDataDetectionEnabled = false
+        writingToolsBehavior = .complete
+        isVerticallyResizable = true
+        isHorizontallyResizable = false
+        autoresizingMask = [.width]
+        typingAttributes = typography.plainAttributes
+        setAccessibilityIdentifier("composer")
+    }
+}

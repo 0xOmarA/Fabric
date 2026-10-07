@@ -1,0 +1,139 @@
+package import FabricCore
+package import FabricRichText
+package import FabricStore
+package import Foundation
+
+/// The composer's drafts in `ui.sqlite` (ES 1.8.6 rule 8, 1.8.14): an actor over the crash-safe file, off the main
+/// actor, so saving a draft never touches the keystroke path.
+///
+/// A draft is the composer's document as HTML (Fabric's subset round-trips losslessly, pills as matrix.to links),
+/// sealed with the account's sealing key because it is user text, keyed by account, room and thread. A draft larger
+/// than 256 KiB is not saved (the previous one stays), and saving an empty document deletes the draft. A sealing key
+/// that is not available makes a save fail with nothing written and a read fail rather than report no draft (C29).
+///
+/// ```swift
+/// try await drafts.save(document, for: DraftKey(account: key, room: room, thread: .main))
+/// if case .saved(let document) = try await drafts.draft(for: draftKey) { composer.setDocument(document) }
+/// ```
+package actor DraftStore: DraftStoring {
+    /// `ui.sqlite`, opened by the composition root with every module of the file.
+    private let database: SharedDatabase
+
+    /// A store over the open `ui.sqlite`, whose sealing provider is the account's.
+    package init(database: SharedDatabase) {
+        self.database = database
+    }
+
+    /// Opens `url` with only the drafts module (the composer's tests; the app opens `ui.sqlite` with all its modules).
+    package static func open(_ url: URL, sealing: any SealingKeyProvider) async throws(StoreFailure) -> DraftStore {
+        let modules: SchemaModuleSet
+        do {
+            modules = try SchemaModuleSet.uiDrafts
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "draft module set: \(error)"))
+        }
+        let opening = try await SharedDatabase.open(url, kind: .uiState, modules: modules, profile: .app, sealing: .provider(sealing))
+        return DraftStore(database: opening.database)
+    }
+
+    /// Saves `document` as the draft of `key`; an empty document deletes it.
+    package func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure) {
+        guard !document.blocks.isEmpty else {
+            do {
+                try await delete(key)
+            } catch {
+                throw .storage(error)
+            }
+            return
+        }
+        let html = Array(HTMLSerializer.html(document).utf8)
+        guard html.count <= ComposerLimits.draftCap else {
+            throw .tooLarge(bytes: html.count)
+        }
+        let row = key.row
+        do {
+            try await database.write { txn throws(StoreFailure) in
+                let sealed = try txn.seal(html, column: DraftModule.documentColumn, rowKey: row.sealingKey)
+                try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed)))
+            }
+        } catch {
+            throw .storage(error)
+        }
+    }
+
+    /// The draft of `key`.
+    package func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
+        let row = key.row
+        let html: [UInt8]? = try await database.read { txn throws(StoreFailure) in
+            guard let stored = try txn.query(DraftQuery.document, DraftBindings(key: row, document: .none)).first else {
+                return nil
+            }
+            return try txn.unseal(stored.document, column: DraftModule.documentColumn, rowKey: row.sealingKey)
+        }
+        guard let html else {
+            return .none
+        }
+        return .saved(RichContent.document(html: String(decoding: html, as: UTF8.self)))
+    }
+
+    /// Deletes the draft of `key`.
+    package func delete(_ key: DraftKey) async throws(StoreFailure) {
+        let row = key.row
+        try await database.write { txn throws(StoreFailure) in
+            try txn.execute(DraftStatement.delete, DraftBindings(key: row, document: .none))
+        }
+    }
+}
+
+/// Where the composer keeps drafts; `DraftStore` in the app, a double in tests that need to control timing.
+nonisolated package protocol DraftStoring: Sendable {
+    /// Saves `document` as the draft of `key`; an empty document deletes it.
+    func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure)
+    /// The draft of `key`.
+    func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead
+    /// Deletes the draft of `key`.
+    func delete(_ key: DraftKey) async throws(StoreFailure)
+}
+
+/// Which draft: an account's room and thread.
+nonisolated package struct DraftKey: Sendable, Hashable {
+    /// The account.
+    package let account: AccountKey
+    /// The room.
+    package let room: RoomId
+    /// The main timeline or a thread.
+    package let thread: ThreadSelection
+
+    /// A key from its parts.
+    package init(account: AccountKey, room: RoomId, thread: ThreadSelection) {
+        self.account = account
+        self.room = room
+        self.thread = thread
+    }
+
+    /// The stored columns.
+    var row: DraftRowKey {
+        let thread: String =
+            switch self.thread {
+            case .main: "main"
+            case .thread(let root): "thread:" + root.rawValue
+            }
+        return DraftRowKey(account: Array(account.rawValue.utf8), room: room.rawValue, thread: thread)
+    }
+}
+
+/// A draft read.
+nonisolated package enum DraftRead: Sendable, Equatable {
+    /// No draft is saved.
+    case none
+    /// The saved document.
+    case saved(RichDocument)
+}
+
+/// Why a draft was not saved.
+nonisolated package enum DraftStoreFailure: Error, Sendable, Equatable {
+    /// The draft's HTML is larger than the 256 KiB cap; the previous draft stays.
+    case tooLarge(bytes: Int)
+    /// The file could not be written (disk full, sealing key unavailable, ...); nothing was written.
+    case storage(StoreFailure)
+}

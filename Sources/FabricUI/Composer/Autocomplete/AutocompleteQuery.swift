@@ -1,0 +1,114 @@
+package import FabricRichText
+package import Foundation
+
+/// What the user is completing at the caret (ES 1.8.6 rule 4): `@` members, `#` rooms, `:` emoji and image packs,
+/// `/` commands (only at the start of the message).
+nonisolated package struct AutocompleteQuery: Sendable, Equatable {
+    /// What kind of thing is being completed.
+    package let kind: AutocompleteKind
+    /// The text typed after the trigger.
+    package let text: String
+    /// The UTF-16 range of the trigger and the typed text in the composer, which an accepted suggestion replaces.
+    package let range: NSRange
+
+    /// A query from its parts.
+    package init(kind: AutocompleteKind, text: String, range: NSRange) {
+        self.kind = kind
+        self.text = text
+        self.range = range
+    }
+}
+
+/// The kinds of completion.
+nonisolated package enum AutocompleteKind: Sendable, Equatable {
+    /// `@`: a member of the room.
+    case member
+    /// `#`: a room.
+    case room
+    /// `:`: an emoji or a custom emoji of an image pack (at least two characters typed).
+    case emoji
+    /// `/` at the start of the message: a slash command.
+    case command
+}
+
+/// Finding the query at the caret.
+///
+/// The trigger is the nearest `@`, `#`, `:` or `/` before the caret, at the start of the line or after whitespace,
+/// with no whitespace between it and the caret; at most 64 units are examined, so a keystroke costs a bounded amount
+/// of work whatever the text's length (PERF-04).
+nonisolated package enum AutocompleteTrigger {
+    /// How far back from the caret a trigger is looked for.
+    package static let lookBehind = 64
+
+    /// The query of a line whose text up to the caret is `line`, starting at `lineStart` in the composer.
+    package static func query(inLine line: String, lineStart: Int, isFirstLine: Bool) -> AutocompleteQuery? {
+        let units = Array(line.utf16)
+        let floor = max(0, units.count - lookBehind)
+        var index = units.count - 1
+        while index >= floor {
+            let unit = units[index]
+            if isSpace(unit) {
+                return nil
+            }
+            if let kind = kind(of: unit), index == 0 || isSpace(units[index - 1]) {
+                let typed = String(decoding: units[(index + 1)...], as: UTF16.self)
+                switch kind {
+                case .command where !(isFirstLine && index == 0): return nil
+                case .emoji where typed.utf16.count < 2: return nil
+                case .member, .room, .emoji, .command:
+                    return AutocompleteQuery(kind: kind, text: typed, range: NSRange(location: lineStart + index, length: units.count - index))
+                }
+            }
+            index -= 1
+        }
+        return nil
+    }
+
+    /// The kind a trigger unit starts.
+    private static func kind(of unit: UInt16) -> AutocompleteKind? {
+        switch unit {
+        case UInt16(UInt8(ascii: "@")): .member
+        case UInt16(UInt8(ascii: "#")): .room
+        case UInt16(UInt8(ascii: ":")): .emoji
+        case UInt16(UInt8(ascii: "/")): .command
+        default: nil
+        }
+    }
+
+    /// Whether a unit is whitespace.
+    private static func isSpace(_ unit: UInt16) -> Bool {
+        unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0D || unit == 0xA0 || unit == 0x2028 || unit == 0x2029
+    }
+}
+
+/// One suggestion.
+nonisolated package struct AutocompleteSuggestion: Sendable, Equatable {
+    /// What the popup shows.
+    package let title: String
+    /// What accepting it inserts.
+    package let insertion: AutocompleteInsertion
+
+    /// A suggestion from its parts.
+    package init(title: String, insertion: AutocompleteInsertion) {
+        self.title = title
+        self.insertion = insertion
+    }
+}
+
+/// What an accepted suggestion inserts in place of the query.
+nonisolated package enum AutocompleteInsertion: Sendable, Equatable {
+    /// A pill for a member, room or `@room`, with its display text.
+    case pill(MentionTarget, displayText: String)
+    /// Plain text (an emoji, a command name).
+    case text(String)
+}
+
+/// Where suggestions come from: DC's member name index for `@`, the room list for `#`, the generated emoji table and
+/// image packs for `:`, the command list for `/`, wired by the composition root.
+///
+/// It runs off the main actor, returns at most `limit` results, and should stop early when its task is cancelled:
+/// the next keystroke cancels it (PERF-04).
+nonisolated package protocol AutocompleteSource: Sendable {
+    /// The suggestions for `query`, computed on the concurrent executor.
+    @concurrent func suggestions(for query: AutocompleteQuery, limit: Int) async -> [AutocompleteSuggestion]
+}
