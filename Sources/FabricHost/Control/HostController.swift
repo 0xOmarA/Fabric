@@ -1,0 +1,135 @@
+internal import FabricAccount
+internal import FabricCore
+internal import FabricJSON
+internal import FabricRuntime
+internal import FabricStore
+internal import Foundation
+
+/// Carries out the host's control lines (PN 4.4) against its runtime and environment, and answers each one.
+///
+/// | Command | Arguments | Effect |
+/// |---|---|---|
+/// | `status` | | role, pid and each registered account's ownership state |
+/// | `provision` | `user`, `device`, `accessToken`, `homeserver` | signs a device in as an account of the root |
+/// | `submit` | `account` and one of `send`, `createRoom`, `raw` | writes a command to the account's inbox |
+/// | `probe` | `account`, `probe`, `room` | reads the account's store (`HostProbes`) |
+/// | `respond` | `identifier`, `category`, `action`, `text`, `activation` | a notification response, through the router |
+/// | `attention` | `window`, `session`, `lastInputMilliseconds`, `timeline` | publishes attention facts (instants are offsets from now) |
+/// | `idle` | `seconds`, `growWithClock` | the system-wide input idle time |
+/// | `advanceClock` | `milliseconds`, `asleep` | a jump of the host's clocks (awake time, or machine sleep) |
+/// | `sleep`, `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `path` | | an operating-system event |
+/// | `setAuthorization` | `value` | the shared permission |
+/// | `dismiss` | `identifier` | the user removes a delivered notification |
+/// | `crashAt`, `disarm` | `rule`, `name` | arms or disarms crash points in this process |
+/// | `keychain` | `state` | locks or unlocks this host's view of the shared keychain |
+/// | `yield` | `account` | asks this host's owner of the account to yield, as a `yieldRequested` does |
+/// | `quit` | | yields every account and exits once every lease ended |
+/// | `start` | | starts a runtime held by `--runtime held` |
+struct HostController: Sendable {
+    /// The environment.
+    let environment: HostEnvironment
+    /// The runtime.
+    let runtime: ProcessRuntime
+    /// Where answers and events go.
+    let output: HostOutput
+    /// The role's main-actor parts: the response router and, in the app, the receipt gate.
+    let surface: HostSurface
+    /// Asks the host to quit.
+    let quit: @Sendable () async -> Void
+    /// Starts a held runtime.
+    let start: @Sendable () -> Void
+
+    /// Handles one line: parses it, carries it out, writes its answer.
+    func handle(line: String) async {
+        let request: ControlRequest
+        do {
+            request = try ControlRequest.parse(line)
+        } catch {
+            output.failure(error.id, error.failure)
+            return
+        }
+        do {
+            output.answer(request.id, try await carryOut(request))
+        } catch {
+            output.failure(request.id, error)
+        }
+    }
+
+    /// Carries out `request` and returns its result.
+    private func carryOut(_ request: ControlRequest) async throws(ControlFailure) -> JSONValue {
+        let arguments = request.arguments
+        switch request.command {
+        case "status": return await status()
+        case "provision": return try await provision(arguments)
+        case "submit": return try await submit(arguments)
+        case "probe": return try await probe(arguments)
+        case "respond": return try await respond(arguments)
+        case "attention": return try await attention(arguments)
+        case "idle": return try idle(arguments)
+        case "advanceClock": return try advanceClock(arguments)
+        case "sleep": return deliver(.willSleep)
+        case "wake": return deliver(.didWake)
+        case "displaysAsleep": return deliver(.displaysAsleep)
+        case "displaysAwake": return deliver(.displaysAwake)
+        case "lock": return deliver(.sessionInactive)
+        case "unlock": return deliver(.sessionActive)
+        case "path": return try path(arguments)
+        case "setAuthorization": return try setAuthorization(arguments)
+        case "dismiss": return try dismiss(arguments)
+        case "crashAt": return try crashAt(arguments)
+        case "disarm": return try disarm(arguments)
+        case "keychain": return try keychain(arguments)
+        case "yield": return try await yield(arguments)
+        case "quit":
+            await quit()
+            return [:]
+        case "start":
+            start()
+            return [:]
+        default: throw .unknownCommand(request.command)
+        }
+    }
+
+    /// The host's role, pid and every registered account's ownership state.
+    private func status() async -> JSONValue {
+        let rows = (try? await environment.registry.accounts()) ?? []
+        var accounts: [JSONValue] = []
+        for row in rows {
+            var described = HostReporter.describe(account: row.key, state: await runtime.coordinator.state(of: row.key))
+            described["stage"] = .string(String(describing: row.stage))
+            accounts.append(.object(described))
+        }
+        return [
+            "role": .string(environment.options.role.name), "pid": .number(JSONNumber(Int64(ProcessInfo.processInfo.processIdentifier))),
+            "accounts": .array(accounts),
+        ]
+    }
+
+    /// Arms the crash-point rules of `rule` (the `FABRIC_CRASH_POINTS` format) in this process.
+    private func crashAt(_ arguments: JSONView) throws(ControlFailure) -> JSONValue {
+        let text = try arguments.required(String.self, "rule", of: "crashAt")
+        let rules: [CrashPointRule]
+        do {
+            rules = try CrashPoints.parse(text)
+        } catch {
+            throw .badRequest("crashAt has a malformed rule: \(text)")
+        }
+        for rule in rules {
+            CrashPoints.arm(rule)
+        }
+        return ["armed": .number(JSONNumber(rules.count))]
+    }
+
+    /// Disarms every crash-point rule named `name`.
+    private func disarm(_ arguments: JSONView) throws(ControlFailure) -> JSONValue {
+        CrashPoints.disarm(name: try arguments.required(String.self, "name", of: "disarm"))
+        return [:]
+    }
+
+    /// Asks this host's owner of `account` to yield, as the agent does on `yieldRequested`.
+    private func yield(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
+        let account = try arguments.required(AccountKey.self, "account", of: "yield")
+        await runtime.coordinator.yield(account, reason: .requested)
+        return [:]
+    }
+}

@@ -1,0 +1,274 @@
+internal import FabricStore
+
+// The statements of the host's store probes (`HostProbes`): read-only queries over the tables the backbone tests
+// inspect, each prepared in the reader snapshot of one probe.
+
+/// One main-sequence event.
+struct TimelineRow: SQLRowDecodable, Sendable {
+    /// The event ID.
+    let event: String
+    /// The envelope type.
+    let type: String
+    /// The interned nid.
+    let nid: Int64
+
+    /// Decodes `event_id, type, event_nid`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        event = try row.text(0)
+        type = try row.text(1)
+        nid = try row.int64(2)
+    }
+}
+
+/// A room's main sequence in order.
+enum TimelineProbe: StoreQuery {
+    /// By room ID.
+    case main
+
+    /// The room ID.
+    typealias Bindings = String
+    /// One event.
+    typealias Row = TimelineRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT er.event_id, e.type, ti.event_nid FROM timeline_item AS ti
+        JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
+        JOIN room_ref AS r ON r.room_nid = ts.room_nid
+        JOIN event_ref AS er ON er.event_nid = ti.event_nid
+        JOIN event AS e ON e.event_nid = ti.event_nid
+        WHERE r.room_id = ?1 AND ti.kind = 1
+        ORDER BY ti.order_key
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The ownership row.
+struct OwnershipRow: SQLRowDecodable, Sendable {
+    /// The generation.
+    let generation: Int64
+    /// The holder's role.
+    let role: String
+    /// The holder's pid.
+    let pid: Int64
+
+    /// Decodes `generation, holder_role, holder_pid`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        generation = try row.int64(0)
+        role = try row.text(1)
+        pid = try row.int64(2)
+    }
+}
+
+/// The ownership row's query.
+enum OwnershipProbe: StoreQuery {
+    /// The one row.
+    case row
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The row.
+    typealias Row = OwnershipRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT generation, holder_role, holder_pid FROM ownership WHERE id = 1" }
+    /// `core`.
+    var module: SchemaModuleID { .core }
+}
+
+/// One intent.
+struct IntentRow: SQLRowDecodable, Sendable {
+    /// The kind.
+    let kind: String
+    /// The state code.
+    let state: Int64
+    /// The attempts.
+    let attempts: Int64
+
+    /// Decodes `kind, state, attempts`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        kind = try row.text(0)
+        state = try row.int64(1)
+        attempts = try row.int64(2)
+    }
+}
+
+/// Every intent.
+enum IntentProbe: StoreQuery {
+    /// All rows.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One intent.
+    typealias Row = IntentRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT kind, state, attempts FROM intent ORDER BY created_commit" }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
+}
+
+/// One queued send.
+struct OutgoingRow: SQLRowDecodable, Sendable {
+    /// The transaction ID.
+    let transaction: String
+    /// The phase code.
+    let phase: Int64
+
+    /// Decodes `txn_id, phase`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        transaction = try row.text(0)
+        phase = try row.int64(1)
+    }
+}
+
+/// A room's send queue.
+enum OutgoingProbe: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// One item.
+    typealias Row = OutgoingRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT o.txn_id, o.phase FROM outgoing AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1 ORDER BY o.lane_seq"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The import tombstones.
+enum ImportedProbe: StoreQuery {
+    /// Their count.
+    case count
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT COUNT(*) FROM imported_command" }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
+}
+
+/// One inbound Megolm session.
+struct InboundSessionRow: SQLRowDecodable, Sendable {
+    /// The session ID.
+    let session: String
+    /// The first index EI can decrypt.
+    let firstIndex: Int64
+
+    /// Decodes `session_id, first_index`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        session = try row.text(0)
+        firstIndex = try row.int64(1)
+    }
+}
+
+/// Every inbound Megolm session.
+enum InboundSessionProbe: StoreQuery {
+    /// All rows.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One session.
+    typealias Row = InboundSessionRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT session_id, first_index FROM inbound_megolm ORDER BY session_nid" }
+    /// `e2ee`.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+}
+
+/// Counts and codes of one room.
+enum RoomCountProbe: StoreQuery {
+    /// Every `room_member` row.
+    case members
+    /// The rows with membership `join`.
+    case joined
+    /// The `room_health` state.
+    case health
+
+    /// The room ID.
+    typealias Bindings = String
+    /// A count or a code.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .members: "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+        case .joined:
+            "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1 AND m.membership = 1"
+        case .health: "SELECT h.state FROM room_health AS h JOIN room_ref AS r ON r.room_nid = h.room_nid WHERE r.room_id = ?1"
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// A room's coverage codes.
+enum RoomTextProbe: StoreQuery {
+    /// `member|state`.
+    case coverage
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The codes.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The bootstrap plan.
+enum PlanProbe: StoreQuery {
+    /// Every row.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One state code.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT state FROM bootstrap_plan ORDER BY priority" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The main-sequence items holding one event.
+enum PlacementProbe: StoreQuery {
+    /// Their count.
+    case count
+
+    /// The event nid.
+    typealias Bindings = Int64
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT COUNT(*) FROM timeline_item AS ti
+        JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
+        WHERE ti.event_nid = ?1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
