@@ -17,6 +17,9 @@ nonisolated package enum SignInState: Sendable, Equatable {
     case working(SignInOptions, SignInWork)
     /// A device grant waits for the user to approve it on another device.
     case showingDeviceGrant(SignInOptions, DeviceGrantPrompt)
+    /// The user chose to create an account on a legacy server: the host shows the registration form
+    /// (`RegistrationModel`) for this homeserver, and returns here when the user goes back.
+    case registrationRequested(SignInOptions)
     /// The account exists.
     case signedIn(AccountKey)
 }

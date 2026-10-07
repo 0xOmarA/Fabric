@@ -133,9 +133,25 @@ package final class SignInModel: StateModel<SignInState> {
             move(to: .askingServer(nil))
         case .working(let options, _), .showingDeviceGrant(let options, _):
             move(to: .choosing(options, nil))
-        case .askingServer, .choosing, .signedIn:
+        case .askingServer, .choosing, .registrationRequested, .signedIn:
             break
         }
+    }
+
+    /// Hands over to the registration form of a legacy server that takes passwords.
+    package func requestRegistration() {
+        guard case .choosing(let options, _) = state, options.password else {
+            return
+        }
+        move(to: .registrationRequested(options))
+    }
+
+    /// Returns from the registration form to the methods.
+    package func returnFromRegistration() {
+        guard case .registrationRequested(let options) = state else {
+            return
+        }
+        move(to: .choosing(options, nil))
     }
 
     /// Goes back from the methods to the server field.

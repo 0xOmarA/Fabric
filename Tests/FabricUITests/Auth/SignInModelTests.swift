@@ -352,6 +352,25 @@ struct SignInModelTests {
         #expect(options.singleSignOn == [.homeserverChoice])
         #expect(options.singleSignOn.first?.provider == .homeserverChoice)
     }
+
+    /// A legacy server that takes passwords hands over to the registration form and comes back; one that does not never does.
+    @Test(.timeLimit(.minutes(1))) func registrationIsHandedOverOnlyOnServersThatTakePasswords() async throws {
+        // Arrange
+        let withPassword = await Self.harness(ScriptedSignInBackend.Script(), profile: Self.passwordAndSSO)
+        let ssoOnly = await Self.harness(ScriptedSignInBackend.Script(), profile: AuthFixtures.legacyProfile([LoginFlow(type: .sso)]))
+
+        // Act
+        withPassword.model.requestRegistration()
+        let handedOver = withPassword.model.state
+        withPassword.model.returnFromRegistration()
+        let back = withPassword.model.state
+        ssoOnly.model.requestRegistration()
+
+        // Assert
+        #expect(handedOver == .registrationRequested(SignInOptions(Self.passwordAndSSO)))
+        #expect(back == .choosing(SignInOptions(Self.passwordAndSSO), nil))
+        #expect(ssoOnly.model.state == .choosing(SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .sso)])), nil))
+    }
 }
 
 /// A model with the scripted backend and account completion it runs against.

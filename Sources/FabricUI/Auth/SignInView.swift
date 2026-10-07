@@ -44,6 +44,8 @@ struct SignInView: View {
             BusyRow(text: Self.progress(of: work), cancelLabel: AuthCopy.cancelButton) { model.cancel() }
         case .showingDeviceGrant(_, let prompt):
             DeviceGrantView(prompt: prompt) { model.cancel() }
+        case .registrationRequested:
+            BusyRow(text: AuthCopy.registering, cancelLabel: AuthCopy.cancelButton) { model.returnFromRegistration() }
         case .signedIn:
             SuccessRow(text: AuthCopy.creatingAccount)
         }
@@ -121,6 +123,12 @@ struct SignInView: View {
             }
             .keyboardShortcut(.defaultAction)
             .disabled(user.isEmpty || password.isEmpty)
+            Button {
+                model.requestRegistration()
+            } label: {
+                Text(AuthCopy.createAccountButton)
+            }
+            .buttonStyle(.link)
         }
     }
 
