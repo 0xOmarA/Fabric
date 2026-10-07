@@ -4,7 +4,7 @@ package import FabricProtocol
 
 /// Pass 2 of one sync response: its units in application order, one transaction each (backbone 2.1, 2.2; DC 6.4).
 ///
-/// The head comes first, whatever its position in the bytes: to-device events in portions of at most 500, the last
+/// The head comes first, whatever its position in the bytes: to-device events in portions of at most 100, the last
 /// portion with the key metadata and the account data. Then rooms, whole, within the room bounds of `SegmentBudget`
 /// per unit; a room that exceeds the budget on its own is split by `StatePartEmitter`, its state parts each their
 /// own unit before the unit holding its final part. The last head portion shares the first room unit when both fit

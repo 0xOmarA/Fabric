@@ -12,7 +12,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct SyncEngineLargeRoomTests {
     /// An incremental join of an encrypted room with 40,000 members (its block carries `m.room.create`, so it is a
-    /// complete snapshot, D24) is applied in state parts: no transaction tracks more than 2,000 users, every member is
+    /// complete snapshot, D24) is applied in state parts: no transaction tracks more than 500 users, every member is
     /// tracked in the end, and the member list is complete with 40,000 joined members.
     @Test(.timeLimit(.minutes(10)))
     func encryptedJoinOf40000TracksMembersPartByPart() async throws {
@@ -50,8 +50,8 @@ struct SyncEngineLargeRoomTests {
             }
             return record.changes.scopes(of: .trust).count > 0
         }
-        #expect(trackedPerCommit.allSatisfy { $0 <= 2_000 })
-        #expect(partCommits.count >= 20)
+        #expect(trackedPerCommit.allSatisfy { $0 <= 500 })
+        #expect(partCommits.count >= 80)
         #expect(tracked == 40_000)
         #expect(joined == 40_000)
         #expect(coverage == "2|2")

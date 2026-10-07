@@ -10,7 +10,7 @@ import Testing
 /// last rooms hold nothing to apply still ends with a final unit. Weaker oracle: the expected reads and units follow
 /// the budget rules of backbone 2.1 written into each test.
 struct SegmentCursorStreamingTests {
-    /// 20 rooms of 50 events make units of 5 rooms; yielding the first unit reads the first 5 rooms and the sixth (the
+    /// 20 rooms of 50 events make units of 2 rooms; yielding the first unit reads the first 2 rooms and the third (the
     /// one that did not fit), never a room of the unit after it, so only one unit's rooms are in memory while it
     /// commits (BB-A22: a unit read ahead doubled the parse working set).
     @Test func firstUnitIsYieldedWithoutReadingTheRoomsOfTheNextUnit() throws {
@@ -29,9 +29,9 @@ struct SegmentCursorStreamingTests {
         let unit = try #require(try cursor.next())
 
         // Assert
-        #expect(unit.shape == "rooms+head0:5")
-        #expect(source.furthestRead <= reader.members[5].range.upperBound)
-        #expect(source.furthestRead > reader.members[4].range.upperBound)
+        #expect(unit.shape == "rooms+head0:2")
+        #expect(source.furthestRead <= reader.members[2].range.upperBound)
+        #expect(source.furthestRead > reader.members[1].range.upperBound)
     }
 
     /// With head segments of at most 10 to-device events, 25 events come as portions of 10, 10 and 5 in server order,
@@ -55,7 +55,7 @@ struct SegmentCursorStreamingTests {
     }
 
     /// A head segment is one part of the array, so it also stops at the part byte bound: with parts of 200 bytes, six
-    /// to-device events of about 80 bytes come two at a time (under the standard bound, 2 MiB of events at most).
+    /// to-device events of about 80 bytes come two at a time (under the standard bound, 512 KiB of events at most).
     @Test func toDevicePortionsStopAtThePartByteBound() throws {
         // Arrange
         let body = SyncBodies.response(rooms: [], toDevice: (0..<6).map(SyncBodies.toDevice))

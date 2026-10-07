@@ -2,23 +2,24 @@ package import FabricJSON
 
 /// The bounds of one transaction of a sync response (backbone 2.1 `SegmentBudget`, 2.2; DC 6.4).
 ///
-/// A head segment holds at most 500 to-device events, read as one part of their array (so never more than a state
-/// part's 2 MiB of them); a room segment at most 100 rooms, 250 events (timeline and state together) or 256 KiB of
-/// event bytes, whichever comes first; a room whose delta exceeds the room bounds on
-/// its own is applied in state parts of at most 2,000 state events or 2 MiB of their bytes (and other users'
-/// receipts in groups of 2,000) followed by its final part. These bounds keep every sync transaction under the
-/// 200 ms segment target by construction, whatever the server sends (attacks R1-P3, R2-PERFORMANCE-01).
+/// A head segment holds at most 100 to-device events, read as one part of their array (so never more than a state
+/// part's 512 KiB of them); a room segment at most 100 rooms, 100 events (timeline and state together) or 128 KiB
+/// of event bytes, whichever comes first; a room whose delta exceeds the room bounds on its own is applied in state
+/// parts of at most 500 state events or 512 KiB of their bytes (and other users' receipts in groups of 500)
+/// followed by its final part. These bounds keep every sync transaction under the 200 ms segment target by
+/// construction, whatever the server sends (attacks R1-P3, R2-PERFORMANCE-01).
 ///
-/// Backbone 2.1 first set the room segment at 2,000 events or 2 MiB. Applied by the agent role, whose ledger,
-/// search, relation and unread projections run in every room transaction, a catch-up timeline event costs about
-/// 0.15 to 0.2 ms, so a unit of 2,000 of them took 270 to 340 ms (BB-A22's 1,500 rooms of 20 messages), and 500
-/// of them 100 ms, up to 250 ms while the presentation reconciler worked beside the writer. At 250 events or
-/// 256 KiB a unit commits in about 50 ms (DC 17's p50 target is 40 ms) with room for that contention, and holds an
-/// eighth of the old unit's documents, bytes and decoded events. The head's to-device events are read one head
-/// segment's part at a time, so a backlog of 3,000 room keys (about 5 MB of Olm ciphertext) is held 500 events at a
-/// time instead of whole for the entire response (BB 10.5 change, recorded in BB 10.6). State
-/// parts keep their bounds: a part's events are state upserts without timeline projections (45 to 85 ms per 2,000
-/// members, about 4 MB, within DC 17's 8 MB).
+/// Why these values. A unit's work grows with what it applies, and a busy machine stretches that work several
+/// times over. Measured in the agent role (whose ledger, search, relation and unread projections run in every room
+/// transaction) during BB-A22: a room unit of 250 catch-up events did about 40 ms of work and up to 580 ms under
+/// contention; a head unit of 500 Olm-encrypted room keys about 75 ms and up to 240 ms; a state part of 2,000
+/// members 60 to 160 ms and up to 310 ms. At 100 events, 100 room keys and 500 members a unit does about 15 ms of
+/// work (a state part measured 12 ms under the same contention), well under a fifth of the target, and holds a
+/// fraction of the old units' documents, bytes and decoded events. Backbone 2.1 first set 500 to-device events,
+/// 2,000 events or 2 MiB per room segment (an earlier change lowered it to 250 events or 256 KiB) and 2,000 events
+/// or 2 MiB per state part (BB 10.5 changes, recorded in BB 10.6). The bounds stay fixed values; a large response costs more commits (a 40,000-member join is 80 state parts
+/// instead of 20), each a few milliseconds of fixed cost. What no bound can remove is the commit's own flush,
+/// which another process's disk traffic can stretch.
 ///
 /// Production always uses `standard`. The memberwise initialiser exists so unit tests can exercise segmentation
 /// and state parts with a handful of events; it validates every bound, so no budget can be empty.
@@ -45,8 +46,7 @@ package struct SegmentBudget: Sendable, Equatable {
 
     /// The fixed production budget of backbone 2.1.
     package static let standard = SegmentBudget(
-        validated: 500, rooms: 100, events: 250, bytes: 256 * 1_024, partEvents: 2_000, partBytes: 2 * 1_024 * 1_024,
-        receiptGroup: 2_000)
+        validated: 100, rooms: 100, events: 100, bytes: 128 * 1_024, partEvents: 500, partBytes: 512 * 1_024, receiptGroup: 500)
 
     /// A budget with every bound positive.
     package init(
@@ -79,11 +79,10 @@ package struct SegmentBudget: Sendable, Equatable {
     }
 
     /// The stream layout whose state arrays are partitioned at this budget's part bounds, so a room's state array
-    /// larger than one part is never materialised whole (backbone 2.1).
+    /// larger than one part is never materialised whole (backbone 2.1). Built from the bounds every time rather than
+    /// taken from `JSONStreamLayout.syncResponse`, whose parts are FabricJSON's own 2,000 events or 2 MiB.
     package var streamLayout: JSONStreamLayout {
-        guard partEvents != Self.standard.partEvents || partBytes != Self.standard.partBytes,
-            let budget = try? PartBudget(maxElements: partEvents, maxBytes: partBytes)
-        else {
+        guard let budget = try? PartBudget(maxElements: partEvents, maxBytes: partBytes) else {
             return .syncResponse
         }
         return JSONStreamLayout(fanOutKey: "rooms", partitionPaths: JSONStreamLayout.syncResponse.partitionPaths, partBudget: budget)

@@ -9,29 +9,33 @@ import Testing
 /// last unit final. Weaker oracle: the expected units follow the budget rules of backbone 2.1 written into each
 /// test; the engine's integration tests apply the same units to tuwunel's responses.
 struct SegmentCursorTests {
-    /// tuwunel writes `rooms` before `to_device` and `account_data`; 600 to-device events still come first, as a head
-    /// unit of 500 and a last head portion of 100 that shares the room unit, and only the last unit is final.
+    /// tuwunel writes `rooms` before `to_device` and `account_data`; 150 to-device events still come first, as a head
+    /// unit of 100 and a last head portion of 50 that shares the room unit, and only the last unit is final. A head
+    /// segment holds at most 100 to-device events because each Olm decryption of a room key costs the agent about
+    /// 0.15 ms, so 500 of them took 75 ms and up to 240 ms on a busy machine (BB-A22).
     @Test func headPortionsPrecedeRoomsWrittenBeforeThem() throws {
         // Arrange
         let room = RoomEntry(group: "join", id: "!a:example.org", value: SyncBodies.joined(stateAfter: [], timeline: [SyncBodies.event("$m1")]))
-        let body = SyncBodies.response(rooms: [room], toDevice: (0..<600).map(SyncBodies.toDevice), roomsFirst: true)
+        let body = SyncBodies.response(rooms: [room], toDevice: (0..<150).map(SyncBodies.toDevice), roomsFirst: true)
 
         // Act
         let units = try SyncBodies.units(body, frame: try SyncBodies.incremental())
 
         // Assert
-        #expect(units.map(\.shape) == ["head:500", "rooms+head100:1!"])
+        #expect(units.map(\.shape) == ["head:100", "rooms+head50:1!"])
         guard case .head(let first) = units[0].content else {
             Issue.record("the first unit is not a head unit")
             return
         }
         #expect(first.portion == .toDeviceOnly)
-        #expect(first.responseToDeviceCount == 600)
+        #expect(first.responseToDeviceCount == 150)
         #expect(units.map(\.index) == [0, 1])
     }
 
-    /// 250 small rooms make room units of at most 100 rooms; 50 rooms of 50 events make units of at most 250 events, the
-    /// bound that keeps an agent's catch-up unit near 50 ms (BB-A22: 2,000 events took 270 to 340 ms).
+    /// 250 small rooms make room units of at most 100 rooms; 50 rooms of 50 events make units of at most 100 events, the
+    /// bound that keeps an agent's catch-up unit near 15 ms of work, a fifth of the 200 ms target, so it stays under
+    /// the target on a busy machine (BB-A22: 2,000 events took 270 to 340 ms, and 250 events went over 200 ms under
+    /// contention).
     @Test func roomUnitsStayWithinRoomAndEventBounds() throws {
         // Arrange
         let small = (0..<250).map { index in
@@ -49,7 +53,7 @@ struct SegmentCursorTests {
 
         // Assert
         #expect(byRooms.map(\.shape) == ["rooms+head0:100", "rooms:100", "rooms:50!"])
-        #expect(byEvents.map(\.shape) == ["rooms+head0:5"] + Array(repeating: "rooms:5", count: 8) + ["rooms:5!"])
+        #expect(byEvents.map(\.shape) == ["rooms+head0:2"] + Array(repeating: "rooms:2", count: 23) + ["rooms:2!"])
         #expect(byEvents.flatMap(\.deltas).count == 50)
     }
 
@@ -95,6 +99,31 @@ struct SegmentCursorTests {
         #expect(final.state.block.events.ids == ["$me"])
         #expect(final.timeline.events.ids == ["$t1", "$t2"])
         #expect(final.receipts.count == 1)
+    }
+
+    /// Under the standard budget a room of 1,200 other members is applied in state parts of at most 500 events: its
+    /// create event alone, then the reader's parts of the state array without the events read first (499, 500 and
+    /// 201 members), and a final part. A part of 2,000 members took 60 to 110 ms of work and up to 330 ms in the app's
+    /// bootstrap on a busy machine (BB-A22); 500 keep a part near a fifth of the 200 ms target.
+    @Test func standardBudgetSplitsLargeRoomIntoPartsOfAtMost500Events() throws {
+        // Arrange
+        let state = [SyncBodies.create()] + (0..<1_200).map { SyncBodies.member("@u\($0):example.org", id: "$u\($0)") } + [SyncBodies.member(SyncBodies.me, id: "$me")]
+        let room = RoomEntry(group: "join", id: "!large:example.org", value: SyncBodies.joined(stateAfter: state, timeline: [SyncBodies.event("$t1")]))
+
+        // Act
+        let units = try SyncBodies.units(SyncBodies.response(rooms: [room]), frame: try SyncBodies.incremental())
+
+        // Assert
+        let partEvents = units.compactMap { unit -> [String]? in
+            guard case .statePart(let part) = unit.content, case .roomState(let events) = part.part.events else {
+                return nil
+            }
+            return events.ids
+        }
+        #expect(units.map(\.shape) == ["head:0", "part:0", "part:1", "part:2", "part:3", "rooms:1!"])
+        #expect(partEvents.map(\.count) == [1, 499, 500, 201])
+        #expect(Set(partEvents.dropFirst().flatMap(\.self)) == Set((0..<1_200).map { "$u\($0)" }))
+        #expect(units.last?.deltas.first?.state.block.events.ids == ["$me"])
     }
 
     /// An incremental join whose block carries the room's create event is complete (D24): every part and the final

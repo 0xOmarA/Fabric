@@ -10,14 +10,15 @@ import Foundation
 
 /// The steps of the forwarded-key test that drive several parts at once.
 enum ForwardedKeyScenario {
-    /// The messages Bob sends per round, half the live filter's timeline limit, so no response is limited and every
-    /// event is placed (a limited response would leave older events behind a gap, never stored or waiting).
-    static let round = 10
+    /// The messages Bob sends per round, all in one Megolm session: fewer than half the live filter's timeline limit,
+    /// so no response is limited and every event is placed (a limited response would leave older events behind a
+    /// gap, never stored or waiting).
+    static let round = 8
 
-    /// Has `bob` send `count` withheld messages into `room`, a round at a time while Alice's engine is stopped; every
-    /// fourth message (indexes 3, 7, ...) is marked in `relevance` as a notification candidate before Alice's engine
-    /// syncs the round, so EI records its priority when it first stores it undecryptable. Returns the messages in
-    /// order.
+    /// Has `bob` send `count` withheld messages into `room`, a round (one session of `round` messages) at a time while
+    /// Alice's engine is stopped; every fourth message (indexes 3, 7, ...) is marked in `relevance` as a notification
+    /// candidate before Alice's engine syncs the round, so EI records its priority when it first stores it
+    /// undecryptable. Returns the messages in order.
     static func sendWithheld(
         _ count: Int, from bob: NioPeer, to room: RoomId, owner: EngineOwner, relevance: MarkedRelevance, withholdingFrom device: DeviceId,
         of user: UserId
@@ -25,7 +26,7 @@ enum ForwardedKeyScenario {
         var sent: [WithheldMessage] = []
         while sent.count < count {
             let indexes = sent.count..<min(sent.count + round, count)
-            let batch = try await bob.sendWithheld(indexes.map { "forwarded \($0)" }, to: room, withholdingFrom: device, of: user)
+            let batch = try await bob.sendWithheld(indexes.map { "forwarded \($0)" }, perSession: round, to: room, withholdingFrom: device, of: user)
             relevance.mark(zip(indexes, batch).filter { isCandidate($0.0) }.map(\.1.event))
             sent += batch
             guard let last = batch.last?.event else {

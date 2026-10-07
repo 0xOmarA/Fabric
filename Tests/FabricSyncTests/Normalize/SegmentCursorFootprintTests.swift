@@ -10,7 +10,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SegmentCursorFootprintTests {
     /// 3,000 to-device events (about 5 MB of Olm ciphertext) and 200 rooms of 20 messages, rooms first in the bytes:
-    /// the head comes first in portions of at most 500 that add up to every event, every room is applied, and the
+    /// the head comes first in portions of at most 100 that add up to every event, every room is applied, and the
     /// reading child's footprint grows by less than 12 MB (6 to 7 MB measured), where decoding the whole section up
     /// front kept its bytes, its tape and every event alive for the whole response and grew it by about 20 MB
     /// (BB-A22). Weaker oracle: the system `footprint` tool sampling the child after each unit.
@@ -33,8 +33,8 @@ struct SegmentCursorFootprintTests {
 
         // Assert
         #expect(report.portions.reduce(0, +) == CursorWorkload.toDeviceEvents)
-        #expect(report.portions.allSatisfy { $0 <= 500 })
-        #expect(report.portions.count >= 6)
+        #expect(report.portions.allSatisfy { $0 <= 100 })
+        #expect(report.portions.count >= 30)
         #expect(report.rooms == CursorWorkload.rooms)
         #expect(report.growth < 12_000_000, "footprint grew by \(report.growth) bytes")
     }
