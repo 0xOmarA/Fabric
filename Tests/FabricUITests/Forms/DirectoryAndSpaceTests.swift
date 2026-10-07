@@ -71,9 +71,7 @@ struct DirectoryAndSpaceTests {
         model.search(text: "new", server: nil)
         let state = await awaitState(of: model) { $0.activity == .idle && $0.query?.text == "new" }
         await release.open()
-        while model.discardedResults < 1 {
-            await Task.yield()
-        }
+        await yieldUntil { model.discardedResults >= 1 }
 
         // Assert
         #expect(state.rooms.map(\.memberCount) == [2])
@@ -98,9 +96,7 @@ struct DirectoryAndSpaceTests {
         failed.search(text: "x", server: nil)
         timed.search(text: "x", server: nil)
         await silentGateways.waitForCalls(1)
-        while clock.sleeperCount == 0 {
-            await Task.yield()
-        }
+        await yieldUntil { clock.sleeperCount > 0 }
 
         // Act
         clock.advance(by: DirectoryModel.limit)

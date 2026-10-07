@@ -104,17 +104,13 @@ struct CreateRoomAndInviteTests {
         let model = CreateRoomModel(creator: gateways, clock: clock)
         Self.create(on: model)
         await gateways.waitForCalls(1)
-        while clock.sleeperCount == 0 {
-            await Task.yield()
-        }
+        await yieldUntil { clock.sleeperCount > 0 }
 
         // Act
         clock.advance(by: CreateRoomModel.limit)
         let timedOut = await awaitState(of: model) { $0 == .timedOut }
         await release.open()
-        while model.discardedResults < 1 {
-            await Task.yield()
-        }
+        await yieldUntil { model.discardedResults >= 1 }
         let afterLate = model.state
         model.reset()
 
@@ -186,9 +182,7 @@ struct CreateRoomAndInviteTests {
         let model = InviteModel(room: Self.room, inviter: gateways, clock: clock)
         model.invite("@bob:example.org @cy:example.org")
         await gateways.waitForCalls(1)
-        while clock.sleeperCount == 0 {
-            await Task.yield()
-        }
+        await yieldUntil { clock.sleeperCount > 0 }
 
         // Act
         clock.advance(by: InviteModel.limit)

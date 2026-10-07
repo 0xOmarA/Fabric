@@ -44,9 +44,7 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, RoomSettingsEditin
 
     /// Returns once `count` calls arrived.
     func waitForCalls(_ count: Int) async {
-        while asked.count < count {
-            await Task.yield()
-        }
+        await yieldUntil { asked.count >= count }
     }
 
     /// Records the call.

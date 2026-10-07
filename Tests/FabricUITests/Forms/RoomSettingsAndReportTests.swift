@@ -104,9 +104,7 @@ struct RoomSettingsAndReportTests {
         let model = Self.model(gateways, clock: clock)
         model.save(Self.edited(name: "Ideas", topic: "Daily"))
         await gateways.waitForCalls(1)
-        while clock.sleeperCount == 0 {
-            await Task.yield()
-        }
+        await yieldUntil { clock.sleeperCount > 0 }
 
         // Act
         clock.advance(by: RoomSettingsModel.limit)
@@ -206,17 +204,13 @@ struct RoomSettingsAndReportTests {
         let model = ReportModel(target: .room(Self.room), reporter: gateways, clock: clock)
         model.send(reason: "Spam")
         await gateways.waitForCalls(1)
-        while clock.sleeperCount == 0 {
-            await Task.yield()
-        }
+        await yieldUntil { clock.sleeperCount > 0 }
 
         // Act
         clock.advance(by: ReportModel.limit)
         let timedOut = await awaitState(of: model) { $0 == .timedOut }
         await release.open()
-        while model.discardedResults < 1 {
-            await Task.yield()
-        }
+        await yieldUntil { model.discardedResults >= 1 }
         let afterLate = model.state
         model.reset()
 
