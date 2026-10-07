@@ -1,4 +1,3 @@
-package import Dispatch
 internal import FabricCore
 internal import FabricNotify
 package import FabricRuntime

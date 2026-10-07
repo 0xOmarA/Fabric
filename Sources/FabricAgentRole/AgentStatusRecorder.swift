@@ -32,12 +32,11 @@ package actor AgentStatusRecorder: AgentPhaseRecorder {
 
     /// A recorder of this process's status for `build`.
     package init(store: AgentStatusStore, build: BuildStamp, presenter: any NotificationPresenter) {
-        var generator = SystemRandomNumberGenerator()
         self.store = store
         self.build = build
         self.presenter = presenter
         pid = ProcessInfo.processInfo.processIdentifier
-        instance = (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
+        instance = (0..<16).map { _ in UInt8.random(in: .min ... .max) }
         diskBuild = build
     }
 
