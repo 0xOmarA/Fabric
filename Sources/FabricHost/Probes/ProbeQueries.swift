@@ -250,3 +250,25 @@ enum PlanProbe: StoreQuery {
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
+
+/// The main-sequence items holding one event.
+enum PlacementProbe: StoreQuery {
+    /// Their count.
+    case count
+
+    /// The event nid.
+    typealias Bindings = Int64
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT COUNT(*) FROM timeline_item AS ti
+        JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id AND ts.role = 1
+        WHERE ti.event_nid = ?1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}

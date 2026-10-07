@@ -165,6 +165,16 @@ final class SystemHost: Sendable {
         }
     }
 
+    /// The placements and decrypted bodies of `events` in `account`'s store, read without the rest of their rooms.
+    func eventStates(_ events: [EventId], account: AccountKey) async throws -> [EventState] {
+        try await command("probe", ["account": .string(account.rawValue), "probe": "events", "events": .array(events.map { .string($0.rawValue) })])
+            .member("events").elements().map { element in
+                EventState(
+                    event: try element.decode(String.self, at: "event"), placements: try element.decode(Int64.self, at: "placements"),
+                    body: try? element.decode(String.self, at: "body"))
+            }
+    }
+
     /// The stored `next_batch` of `account`, `nil` before the first committed batch.
     func syncToken(of account: AccountKey) async throws -> String? {
         try? await probe("position", account: account).decode(String.self, at: "token")
@@ -226,6 +236,16 @@ struct OwnershipEvent: Sendable, Equatable {
         reason = try? event.data.decode(String.self, at: "reason")
         self.at = at
     }
+}
+
+/// One event's placements and decryption as a host's `events` probe reports them.
+struct EventState: Sendable, Equatable {
+    /// The event ID.
+    let event: String
+    /// How many main-sequence items hold it.
+    let placements: Int64
+    /// EI's decrypted body, `nil` when none is stored.
+    let body: String?
 }
 
 /// One event of a room's main sequence as a host's probe reports it.

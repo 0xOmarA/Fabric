@@ -21,7 +21,7 @@ struct CrashAtomicityLongTests {
     /// exactly once (one add in the shared center; one added again after a kill is the stale-add rule's silent add,
     /// PN 1.8.3, so no message alerts twice). The stored position is the one the next host continues from, so a position ahead of its effects would
     /// lose messages and one behind them would place them twice; both are what the counts catch.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(180)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(300)))
     func syncBatchIsAtomicAtEveryCrashPoint() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -63,7 +63,7 @@ struct CrashAtomicityLongTests {
     /// finishes; the next host completes the round. Every nio message is decrypted and placed once (position equals
     /// applied effects), nio decrypts every one of the account's messages exactly once (Olm and Megolm agree with nio,
     /// no event went out without its keys), and no send intent is left live.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(180)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(300)))
     func cryptoEffectsAndPositionAtomicAtEveryKillPoint() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

@@ -159,8 +159,8 @@ private struct Indexed<Value: Sendable>: Sendable {
 extension SystemScenario {
     /// Whether the store, read through `host`, holds every one of `events` of `room` decrypted.
     func holdsDecrypted(_ events: [EventId], in room: RoomId, account: SystemAccount, through host: SystemHost) async -> Bool {
-        let timeline = (try? await host.timeline(of: room, account: account.key)) ?? []
-        return events.allSatisfy { event in timeline.contains { $0.event == event.rawValue && $0.body != nil } }
+        let states = (try? await host.eventStates(events, account: account.key)) ?? []
+        return states.count == events.count && states.allSatisfy { $0.placements >= 1 && $0.body != nil }
     }
 
     /// Mutes `room` for `user` at the server (a room push rule without actions).

@@ -21,6 +21,8 @@ enum HostProbe: Sendable {
     case room(RoomId)
     /// The bootstrap plan.
     case bootstrapPlan
+    /// The placements and decrypted bodies of these events.
+    case events([EventId])
 
     /// The probe of a `probe` line's arguments: `{"probe": name, "room": id}`.
     init(arguments: JSONView) throws(ControlFailure) {
@@ -40,6 +42,12 @@ enum HostProbe: Sendable {
         case "megolmSessions": self = .megolmSessions
         case "room": self = .room(try Self.room(arguments))
         case "bootstrapPlan": self = .bootstrapPlan
+        case "events":
+            do {
+                self = .events(try arguments.decode([EventId].self, at: "events"))
+            } catch {
+                throw .badRequest("the events probe needs event IDs")
+            }
         default: throw .badRequest("unknown probe \(name)")
         }
     }
