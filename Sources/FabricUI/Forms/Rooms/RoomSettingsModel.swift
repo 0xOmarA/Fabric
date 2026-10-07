@@ -1,0 +1,227 @@
+package import FabricCore
+internal import Foundation
+
+/// Who may join a room.
+nonisolated package enum RoomJoinRule: Sendable, Equatable {
+    /// Only invited people.
+    case invite
+    /// Anyone.
+    case publicRoom
+    /// Anyone may ask; a member lets them in.
+    case knock
+}
+
+/// What new members can read of the room's past.
+nonisolated package enum RoomHistory: Sendable, Equatable {
+    /// Everything since they were invited.
+    case invited
+    /// Everything since they joined.
+    case joined
+    /// Everything since the setting was made, for every member.
+    case shared
+    /// Anyone, even without joining.
+    case worldReadable
+}
+
+/// The settings of a room the form edits (ES 1.8.1 "room settings").
+nonisolated package struct RoomSettings: Sendable, Equatable {
+    /// The name.
+    package let name: String
+    /// The topic.
+    package let topic: String
+    /// Who may join.
+    package let joinRule: RoomJoinRule
+    /// What new members can read.
+    package let history: RoomHistory
+    /// Whether the room is end-to-end encrypted; it can only be switched on.
+    package let encrypted: Bool
+
+    /// Settings of their parts.
+    package init(name: String, topic: String, joinRule: RoomJoinRule, history: RoomHistory, encrypted: Bool) {
+        self.name = name
+        self.topic = topic
+        self.joinRule = joinRule
+        self.history = history
+        self.encrypted = encrypted
+    }
+}
+
+/// One change to a room's settings.
+nonisolated package enum RoomSettingChange: Sendable, Equatable {
+    /// A new name.
+    case name(String)
+    /// A new topic.
+    case topic(String)
+    /// A new join rule.
+    case joinRule(RoomJoinRule)
+    /// A new history visibility.
+    case history(RoomHistory)
+    /// Switch encryption on, for good.
+    case enableEncryption
+}
+
+/// How one change ended.
+nonisolated package enum RoomSettingOutcome: Sendable, Equatable {
+    /// The change is made, or queued with the room's other work.
+    case applied
+    /// It was not made.
+    case failed(RoomAdminFailure)
+}
+
+/// Changes a room's settings: the app role submits `SetStateCommand` (DC 12.1).
+nonisolated package protocol RoomSettingsEditing: Sendable {
+    /// Applies `change` to `room`.
+    func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome
+}
+
+/// What happened to one change; `outcome` is `nil` for a change that did not finish in time.
+nonisolated package struct RoomSettingResult: Sendable, Equatable {
+    /// The change.
+    package let change: RoomSettingChange
+    /// How it ended.
+    package let outcome: RoomSettingOutcome?
+}
+
+/// Where the room settings form stands.
+nonisolated package enum RoomSettingsState: Sendable, Equatable {
+    /// The settings are shown.
+    case editing(RoomSettings)
+    /// Switching encryption on is irreversible, so the form asks first; the whole draft waits.
+    case confirmingEncryption(RoomSettings)
+    /// The changes are being made one after another.
+    case saving(done: [RoomSettingResult], remaining: Int)
+    /// Every change has a result.
+    case saved([RoomSettingResult])
+}
+
+/// The model of the room settings form (ES 1.8.1): changes only what the user changed, one change at a time, and ends
+/// with one typed result per change. Encryption can be switched on, never off, and asks for confirmation first.
+///
+/// ```swift
+/// model.save(RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: true))
+/// ```
+package final class RoomSettingsModel: StateModel<RoomSettingsState> {
+    /// How long one change may take before it is reported as unfinished.
+    package static let limit = Duration.seconds(30)
+
+    /// The room edited.
+    package let room: RoomId
+    /// Makes the changes.
+    private let editor: any RoomSettingsEditing
+    /// Bounds each change.
+    private let runner: AttemptRunner<RoomSettingOutcome>
+    /// The settings as last read.
+    private var current: RoomSettings
+    /// The changes still to make.
+    private var queue: [RoomSettingChange] = []
+    /// The results so far.
+    private var results: [RoomSettingResult] = []
+
+    /// A form for `room` showing `settings`.
+    package init(room: RoomId, settings: RoomSettings, editor: any RoomSettingsEditing, clock: any Clock<Duration> = ContinuousClock()) {
+        self.room = room
+        self.editor = editor
+        current = settings
+        runner = AttemptRunner(clock: clock)
+        super.init(.editing(settings))
+    }
+
+    /// The number of tasks still running (tests and diagnostics).
+    package var runningTasks: Int {
+        runner.runningTasks
+    }
+
+    /// The changes that turn `current` into `draft`, in a fixed order; encryption is never switched off.
+    package static func changes(from current: RoomSettings, to draft: RoomSettings) -> [RoomSettingChange] {
+        var changes: [RoomSettingChange] = []
+        if draft.name != current.name {
+            changes.append(.name(draft.name))
+        }
+        if draft.topic != current.topic {
+            changes.append(.topic(draft.topic))
+        }
+        if draft.joinRule != current.joinRule {
+            changes.append(.joinRule(draft.joinRule))
+        }
+        if draft.history != current.history {
+            changes.append(.history(draft.history))
+        }
+        if draft.encrypted && !current.encrypted {
+            changes.append(.enableEncryption)
+        }
+        return changes
+    }
+
+    /// Shows the settings the room has now, unless the form is saving.
+    package func update(_ settings: RoomSettings) {
+        current = settings
+        if case .editing = state {
+            move(to: .editing(settings))
+        }
+    }
+
+    /// Saves `draft`: the changes it differs by, after a confirmation when it switches encryption on.
+    package func save(_ draft: RoomSettings) {
+        guard case .editing = state else {
+            return
+        }
+        let changes = Self.changes(from: current, to: draft)
+        if changes.contains(.enableEncryption) {
+            move(to: .confirmingEncryption(draft))
+        } else {
+            begin(changes)
+        }
+    }
+
+    /// The user confirmed switching encryption on.
+    package func confirmEncryption() {
+        guard case .confirmingEncryption(let draft) = state else {
+            return
+        }
+        begin(Self.changes(from: current, to: draft))
+    }
+
+    /// The user declined: back to the form with the settings as they are.
+    package func declineEncryption() {
+        guard case .confirmingEncryption = state else {
+            return
+        }
+        move(to: .editing(current))
+    }
+
+    /// Closes the result and shows the settings again.
+    package func dismiss() {
+        guard case .saved = state else {
+            return
+        }
+        move(to: .editing(current))
+    }
+
+    /// Starts making `changes`.
+    private func begin(_ changes: [RoomSettingChange]) {
+        queue = changes
+        results = []
+        next()
+    }
+
+    /// Makes the next change, or finishes.
+    private func next() {
+        guard !queue.isEmpty else {
+            move(to: .saved(results))
+            return
+        }
+        let change = queue.removeFirst()
+        move(to: .saving(done: results, remaining: queue.count + 1))
+        let editor = editor
+        let room = room
+        runner.start(limit: Self.limit, operation: { await editor.apply(change, in: room) }) { [weak self] end in
+            let outcome: RoomSettingOutcome? =
+                switch end {
+                case .finished(let outcome): outcome
+                case .timedOut: nil
+                }
+            self?.results.append(RoomSettingResult(change: change, outcome: outcome))
+            self?.next()
+        }
+    }
+}

@@ -1,0 +1,170 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import Testing
+
+@testable import FabricUI
+
+/// `RegistrationModel`: local checks, the availability check, the registration through the UIA sheet, and every end.
+@MainActor
+struct RegistrationModelTests {
+    /// The account the successful scenarios create.
+    private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
+
+    /// A form over `script` with the sheet it routes stages to.
+    private static func harness(_ script: ScriptedSignInBackend.Script, completion: ScriptedAccountCompletion? = nil) -> RegistrationHarness {
+        let backend = ScriptedSignInBackend(script)
+        let accounts = completion ?? ScriptedAccountCompletion(.success(account))
+        let stages = UIAStageModel()
+        let model = RegistrationModel(
+            backend: backend, accounts: accounts, homeserver: AuthFixtures.homeserver, stages: stages, deviceName: "Fabric")
+        return RegistrationHarness(model: model, backend: backend, accounts: accounts, stages: stages)
+    }
+
+    /// Local mistakes are named without any request.
+    @Test func localMistakesAreNamedWithoutARequest() {
+        // Arrange
+        let harness = Self.harness(ScriptedSignInBackend.Script())
+        var seen: [RegistrationFormState] = []
+
+        // Act
+        for (name, password, confirmation) in [("  ", "pw", "pw"), ("ada", "", ""), ("ada", "pw", "other")] {
+            harness.model.register(username: name, password: password, confirmation: confirmation)
+            seen.append(harness.model.state)
+        }
+
+        // Assert
+        #expect(seen == [.filling(.nameEmpty), .filling(.passwordEmpty), .filling(.passwordsDiffer)])
+        #expect(harness.backend.calls.isEmpty)
+    }
+
+    /// A taken or invalid name stops before the registration is sent.
+    @Test(.timeLimit(.minutes(1))) func takenAndInvalidNamesStopBeforeRegistering() async {
+        // Arrange
+        var taken = ScriptedSignInBackend.Script()
+        taken.availability = { () async throws(NetworkFailure) -> Bool in throw .rejected(.userInUse, status: 400) }
+        var invalid = ScriptedSignInBackend.Script()
+        invalid.availability = { () async throws(NetworkFailure) -> Bool in throw .rejected(.invalidUsername, status: 400) }
+        let first = Self.harness(taken)
+        let second = Self.harness(invalid)
+
+        // Act
+        first.model.register(username: "ada", password: "pw", confirmation: "pw")
+        second.model.register(username: "A da", password: "pw", confirmation: "pw")
+        let firstEnd = await awaitState(of: first.model) { $0 != .checkingName && $0 != .filling(nil) }
+        let secondEnd = await awaitState(of: second.model) { $0 != .checkingName && $0 != .filling(nil) }
+
+        // Assert
+        #expect(firstEnd == .filling(.nameTaken))
+        #expect(secondEnd == .filling(.nameInvalid))
+        #expect(first.backend.calls == [.availability("ada")])
+        #expect(second.backend.calls == [.availability("A da")])
+    }
+
+    /// A failed availability check names the connection problem and keeps the form.
+    @Test(.timeLimit(.minutes(1))) func offlineAvailabilityCheckNamesTheConnectionProblem() async {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.availability = { () async throws(NetworkFailure) -> Bool in throw .connectivity(.noPath) }
+        let harness = Self.harness(script)
+
+        // Act
+        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        let state = await awaitState(of: harness.model) { $0 != .checkingName && $0 != .filling(nil) }
+
+        // Assert
+        #expect(state == .filling(.connection(.offline)))
+    }
+
+    /// A free name registers through the shared stage sheet and creates the account.
+    @Test(.timeLimit(.minutes(1))) func freeNameRegistersThroughTheStageSheetAndCreatesTheAccount() async throws {
+        // Arrange
+        let session = try AuthFixtures.session(user: "@ada:example.org")
+        let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
+        var script = ScriptedSignInBackend.Script()
+        script.register = { (responder: any UIAResponder) async throws(SignInFailure) -> SignedInSession in
+            guard case .registrationToken("invite-7") = await responder.respond(to: stage) else {
+                throw .interactiveAuthentication(.cancelledByUser)
+            }
+            return session
+        }
+        let harness = Self.harness(script)
+
+        // Act
+        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
+        harness.stages.submitRegistrationToken("invite-7")
+        let state = await awaitState(of: harness.model) { if case .completed = $0 { true } else { false } }
+
+        // Assert
+        #expect(state == .completed(Self.account))
+        #expect(harness.accounts.sessions == [session])
+        #expect(harness.backend.calls == [.availability("ada"), .register("ada")])
+    }
+
+    /// Cancelling a stage ends the registration back at the form without a notice.
+    @Test(.timeLimit(.minutes(1))) func cancellingAStageReturnsToTheFormWithoutANotice() async {
+        // Arrange
+        let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
+        var script = ScriptedSignInBackend.Script()
+        script.register = { (responder: any UIAResponder) async throws(SignInFailure) -> SignedInSession in
+            _ = await responder.respond(to: stage)
+            throw .interactiveAuthentication(.cancelledByUser)
+        }
+        let harness = Self.harness(script)
+        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
+
+        // Act
+        harness.stages.cancel()
+        let state = await awaitState(of: harness.model) { $0 == .filling(nil) }
+
+        // Assert
+        #expect(state == .filling(nil))
+        #expect(harness.accounts.sessions.isEmpty)
+    }
+
+    /// A server error during registration is named, and the form can be submitted again.
+    @Test(.timeLimit(.minutes(1))) func serverErrorDuringRegistrationIsNamedAndTheFormStaysOpen() async {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.register = { (_: any UIAResponder) async throws(SignInFailure) -> SignedInSession in throw .network(.serverUnavailable(status: 502)) }
+        let harness = Self.harness(script)
+
+        // Act
+        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        let state = await awaitState(of: harness.model) { if case .filling(.some) = $0 { true } else { false } }
+
+        // Assert
+        #expect(state == .filling(.failed(.connection(.serverUnavailable))))
+    }
+
+    /// An account that cannot be created locally is reported after the server accepted.
+    @Test(.timeLimit(.minutes(1))) func accountCreationFailureAfterRegistrationIsReported() async throws {
+        // Arrange
+        let session = try AuthFixtures.session()
+        var script = ScriptedSignInBackend.Script()
+        script.register = { _ in session }
+        let harness = Self.harness(script, completion: ScriptedAccountCompletion(.failure(.identifiers)))
+
+        // Act
+        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        let state = await awaitState(of: harness.model) { if case .filling(.some) = $0 { true } else { false } }
+
+        // Assert
+        #expect(state == .filling(.failed(.accountNotCreated(.identifiers))))
+    }
+}
+
+/// A form with the scripted backend, the account completion and the stage sheet it runs against.
+@MainActor
+private struct RegistrationHarness {
+    /// The model under test.
+    let model: RegistrationModel
+    /// What the model asked the backend.
+    let backend: ScriptedSignInBackend
+    /// The sessions the model completed.
+    let accounts: ScriptedAccountCompletion
+    /// The sheet that answers the stages.
+    let stages: UIAStageModel
+}

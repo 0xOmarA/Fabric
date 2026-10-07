@@ -1,0 +1,195 @@
+import FabricCore
+import FabricCrypto
+import FabricE2EE
+import FabricProtocol
+import Synchronization
+import Testing
+
+@testable import FabricUI
+
+/// A verification gateway that answers as scripted and records what it was asked.
+final class ScriptedVerificationGateway: VerificationActing, Sendable {
+    /// What every submission answers; it may wait at a gate.
+    private let answer: @Sendable () async -> VerificationSubmission
+    /// The submissions so far.
+    private let log = Mutex<[VerificationAction]>([])
+
+    /// A gateway answering with `answer`.
+    init(_ answer: @escaping @Sendable () async -> VerificationSubmission) {
+        self.answer = answer
+    }
+
+    /// Returns once `count` actions were submitted.
+    func waitForSubmissions(_ count: Int) async {
+        while actions.count < count {
+            await Task.yield()
+        }
+    }
+
+    /// The actions submitted so far.
+    var actions: [VerificationAction] {
+        log.withLock { $0 }
+    }
+
+    /// Records the action and answers.
+    func submit(_ action: VerificationAction, to flow: FlowID) async -> VerificationSubmission {
+        log.withLock { $0.append(action) }
+        return await answer()
+    }
+}
+
+/// The screen of every verification phase, and the sheet's actions and waits.
+@MainActor
+struct VerificationSheetTests {
+    /// The flow of the scenarios.
+    private static let flowID = try! FlowID("flow-1")
+
+    /// The key bytes of the scenarios: a valid X25519 point (the base point).
+    private static let point = try! Curve25519PublicKey(validating: [9] + Array(repeating: 0, count: 31))
+
+    /// A requested phase started by `origin`.
+    private static func requested(_ origin: RequestOrigin) -> VerificationPhase {
+        .requested(RequestInfo(ourMethods: [.sasV1], theirMethods: [], targets: [], origin: origin, buffered: []))
+    }
+
+    /// A phase showing the SAS of `codes`.
+    private static func comparing(_ codes: SasCodes) -> VerificationPhase {
+        let agreement = SasAgreement(
+            side: .accepter, keyAgreement: .curve25519HkdfSha256, mac: .v2, shortCodes: [.emoji, .decimal], canonicalStart: [])
+        return .sasComparing(SasDisplay(agreement: agreement, theirKey: point, codes: codes, earlyMac: nil))
+    }
+
+    /// The emoji of the six bytes 0 to 5 and the numbers of five bytes.
+    private static let codes = SasCodes(
+        emoji: SasEmojiCode(bytes: [0, 1, 2, 3, 4, 5]), decimals: SasDecimalCode(bytes: [1, 2, 3, 4, 5]))
+
+    /// A sheet over `gateway` showing `phase`.
+    private static func sheet(
+        _ phase: VerificationPhase, gateway: ScriptedVerificationGateway, clock: ManualTestClock = ManualTestClock()
+    ) -> VerificationSheetModel {
+        VerificationSheetModel(
+            flow: VerificationFlowSnapshot(id: flowID, phase: phase), gateway: gateway, languages: ["en"], clock: clock)
+    }
+
+    /// Every phase of a flow has its screen, with the choices the readiness allows.
+    @Test func everyPhaseHasItsScreen() throws {
+        // Arrange
+        let ready = VerificationPhase.ready(
+            ReadyInfo(ourMethods: [.sasV1, .qrCodeScanV1], theirMethods: [.sasV1, .qrCodeShowV1], shownCode: nil))
+        let shown = try VerificationQRCode(
+            mode: .selfVerifyingTrustedMaster, flowId: "flow-1", firstKey: QRCodeKey(validating: Array(repeating: 1, count: 32)),
+            secondKey: QRCodeKey(validating: Array(repeating: 2, count: 32)), sharedSecret: QRSharedSecret(validating: Array(repeating: 3, count: 16)))
+        let showing = VerificationPhase.ready(ReadyInfo(ourMethods: [.qrCodeShowV1], theirMethods: [.qrCodeScanV1], shownCode: shown))
+        let phases: [VerificationPhase] = [
+            Self.requested(.sentByUs), Self.requested(.received(requestedAt: 0)), ready, showing, Self.comparing(Self.codes),
+            .qrExchanging(QRExchange(shownCode: shown)),
+            .done(.verified(VerifiedSubjects(user: try UserId("@bob:example.org"), device: nil, masterKey: nil))), .done(.timedOut),
+        ]
+
+        // Act
+        let steps = phases.map { VerificationStep(phase: $0, languages: ["en"]) }
+
+        // Assert
+        #expect(steps[0] == .waitingForPeer)
+        #expect(steps[1] == .incomingRequest)
+        #expect(steps[2] == .choosingMethod(VerificationChoices(canCompare: true, shownCode: nil, canScan: true)))
+        #expect(steps[3] == .choosingMethod(VerificationChoices(canCompare: false, shownCode: shown.encoded, canScan: false)))
+        #expect(steps[5] == .peerScanned)
+        #expect(steps[6] == .finished(.verified(VerifiedSubjects(user: try UserId("@bob:example.org"), device: nil, masterKey: nil))))
+        #expect(steps[7] == .finished(.timedOut))
+    }
+
+    /// The comparison shows the seven emoji of the spec's table with their names, and the numbers when no emoji exist.
+    @Test func comparisonShowsTheSpecsEmojiWithTheirNamesOrTheNumbers() {
+        // Arrange
+        let numbersOnly = Self.comparing(SasCodes(emoji: nil, decimals: SasDecimalCode(bytes: [1, 2, 3, 4, 5])))
+
+        // Act
+        let withEmoji = VerificationStep(phase: Self.comparing(Self.codes), languages: ["en"])
+        let german = VerificationStep(phase: Self.comparing(Self.codes), languages: ["de"])
+        let numbers = VerificationStep(phase: numbersOnly, languages: ["en"])
+
+        // Assert
+        let expected = SasEmojiCode(bytes: [0, 1, 2, 3, 4, 5]).emoji
+        #expect(expected.count == 7)
+        guard case .comparing(let comparison) = withEmoji, case .comparing(let translated) = german, case .comparing(let plain) = numbers else {
+            Issue.record("the SAS phase must show the comparison")
+            return
+        }
+        #expect(comparison.symbols.map(\.emoji) == expected.map(\.emoji))
+        #expect(comparison.symbols.map(\.name) == expected.map(\.name))
+        #expect(translated.symbols.map(\.name) == expected.map { $0.name(preferring: ["de"]) })
+        #expect(translated.symbols.map(\.name) != comparison.symbols.map(\.name))
+        #expect(plain.symbols.isEmpty)
+        #expect(plain.numbers.count == 3)
+    }
+
+    /// An action is recorded, its buttons wait, and the flow moving ends the wait.
+    @Test(.timeLimit(.minutes(1))) func recordedActionWaitsUntilTheFlowMoves() async {
+        // Arrange
+        let gateway = ScriptedVerificationGateway { .accepted }
+        let model = Self.sheet(Self.requested(.received(requestedAt: 0)), gateway: gateway)
+
+        // Act
+        model.perform(.accept)
+        await gateway.waitForSubmissions(1)
+        let waiting = model.state
+        model.update(VerificationFlowSnapshot(id: Self.flowID, phase: .done(.timedOut)))
+
+        // Assert
+        #expect(waiting.pending == .accept)
+        #expect(waiting.step == .incomingRequest)
+        #expect(model.state == VerificationSheetState(step: .finished(.timedOut), pending: nil, notice: nil))
+        #expect(gateway.actions == [.accept])
+    }
+
+    /// An action the inbox could not record ends its wait at once with the typed reason.
+    @Test(.timeLimit(.minutes(1))) func unrecordedActionEndsItsWaitWithTheReason() async {
+        // Arrange
+        let gateway = ScriptedVerificationGateway { .failed(.storage(.full)) }
+        let model = Self.sheet(Self.comparing(Self.codes), gateway: gateway)
+
+        // Act
+        model.perform(.confirmSas)
+        let state = await awaitState(of: model) { $0.notice != nil }
+
+        // Assert
+        #expect(state.notice == .submissionFailed(.storage(.full)))
+        #expect(state.pending == nil)
+    }
+
+    /// A recorded action the flow never reacts to ends as no response after the wait, never as a spinner.
+    @Test(.timeLimit(.minutes(1))) func actionTheFlowNeverReactsToEndsAsNoResponse() async {
+        // Arrange
+        let clock = ManualTestClock()
+        let model = Self.sheet(Self.requested(.received(requestedAt: 0)), gateway: ScriptedVerificationGateway { .accepted }, clock: clock)
+        model.perform(.accept)
+        while clock.sleeperCount == 0 {
+            await Task.yield()
+        }
+
+        // Act
+        clock.advance(by: VerificationSheetModel.responseWait)
+        let state = await awaitState(of: model) { $0.notice != nil }
+
+        // Assert
+        #expect(state.notice == .noResponse)
+        #expect(state.pending == nil)
+    }
+
+    /// A second action while one waits is ignored.
+    @Test(.timeLimit(.minutes(1))) func secondActionWhileOneWaitsIsIgnored() async {
+        // Arrange
+        let gateway = ScriptedVerificationGateway { .accepted }
+        let model = Self.sheet(Self.comparing(Self.codes), gateway: gateway)
+        model.perform(.confirmSas)
+        await gateway.waitForSubmissions(1)
+
+        // Act
+        model.perform(.rejectSas)
+
+        // Assert
+        #expect(model.state.pending == .confirmSas)
+        #expect(gateway.actions == [.confirmSas])
+    }
+}

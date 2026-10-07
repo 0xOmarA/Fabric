@@ -1,0 +1,330 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricPlatform
+import Foundation
+import Synchronization
+import Testing
+
+@testable import FabricUI
+
+/// A device manager that answers as scripted and records what it was asked.
+final class ScriptedDeviceManager: DeviceManaging, Sendable {
+    /// What listing answers.
+    private let listing: DeviceListing
+    /// What a sign-out answers; it may ask the responder first.
+    private let signOutAnswer: @Sendable (any UIAResponder) async -> DeviceManagementOutcome
+    /// What a rename answers.
+    private let renameAnswer: @Sendable () async -> DeviceManagementOutcome
+    /// What was asked, as text, in order.
+    private let log = Mutex<[String]>([])
+
+    /// A manager answering as scripted.
+    init(
+        listing: DeviceListing, rename: @escaping @Sendable () async -> DeviceManagementOutcome = { .done },
+        signOut: @escaping @Sendable (any UIAResponder) async -> DeviceManagementOutcome = { _ in .done }
+    ) {
+        self.listing = listing
+        renameAnswer = rename
+        signOutAnswer = signOut
+    }
+
+    /// What was asked so far.
+    var asked: [String] {
+        log.withLock { $0 }
+    }
+
+    /// Returns once `count` calls arrived.
+    func waitForCalls(_ count: Int) async {
+        while asked.count < count {
+            await Task.yield()
+        }
+    }
+
+    /// Lists the sessions.
+    func list() async -> DeviceListing {
+        log.withLock { $0.append("list") }
+        return listing
+    }
+
+    /// Renames a session.
+    func rename(_ device: DeviceId, to name: String) async -> DeviceManagementOutcome {
+        log.withLock { $0.append("rename \(device.rawValue) \(name)") }
+        return await renameAnswer()
+    }
+
+    /// Signs sessions out.
+    func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome {
+        log.withLock { $0.append("signOut \(devices.map(\.rawValue).joined(separator: ","))") }
+        return await signOutAnswer(responder)
+    }
+}
+
+/// A log exporter that answers as scripted.
+final class ScriptedLogExporter: LogExporting, Sendable {
+    /// What an export answers.
+    private let answer: @Sendable () async -> LogExportOutcome
+    /// The destinations asked for.
+    private let log = Mutex<[URL]>([])
+
+    /// An exporter answering with `answer`.
+    init(_ answer: @escaping @Sendable () async -> LogExportOutcome) {
+        self.answer = answer
+    }
+
+    /// The destinations asked for so far.
+    var destinations: [URL] {
+        log.withLock { $0 }
+    }
+
+    /// Records the destination and answers.
+    func export(to destination: URL) async -> LogExportOutcome {
+        log.withLock { $0.append(destination) }
+        return await answer()
+    }
+}
+
+/// A file chooser with fixed answers.
+struct FixedFileChooser: FileChoosing {
+    /// The file to write, or `nil` for a cancelled panel.
+    let destination: URL?
+    /// The file to read, or `nil` for a cancelled panel.
+    let source: URL?
+
+    /// The fixed destination.
+    func chooseExportDestination(suggestedName: String) -> URL? {
+        destination
+    }
+
+    /// The fixed source.
+    func chooseImportSource() -> URL? {
+        source
+    }
+}
+
+/// Sessions, the account-management links and Export Logs.
+@MainActor
+struct SessionsAndLogExportTests {
+    /// Two sessions: this device and another.
+    nonisolated private static let sessions = [
+        DeviceSession(id: try! DeviceId("THISDEVICE"), name: UserText("This Mac"), lastSeen: nil, isCurrent: true),
+        DeviceSession(id: try! DeviceId("OTHERPHONE"), name: nil, lastSeen: nil, isCurrent: false),
+    ]
+
+    /// A pane over `manager`.
+    private static func model(_ manager: ScriptedDeviceManager, clock: ManualTestClock = ManualTestClock()) -> SessionsModel {
+        SessionsModel(manager: manager, stages: UIAStageModel(), clock: clock)
+    }
+
+    /// The pane lists the sessions, and a failed or silent list shows a retry state.
+    @Test(.timeLimit(.minutes(1))) func paneListsTheSessionsAndAFailedListShowsARetryState() async {
+        // Arrange
+        let good = Self.model(ScriptedDeviceManager(listing: .listed(Self.sessions)))
+        let bad = Self.model(ScriptedDeviceManager(listing: .failed(.offline)))
+
+        // Act
+        good.load()
+        bad.load()
+        let listed = await awaitState(of: good) { $0.listing != .loading }
+        let failed = await awaitState(of: bad) { $0.listing != .loading }
+
+        // Assert
+        #expect(listed.listing == .listed(Self.sessions))
+        #expect(failed.listing == .failed(.offline))
+    }
+
+    /// Renaming ends in a typed notice; a failed rename names the reason.
+    @Test(.timeLimit(.minutes(1))) func renamingEndsInATypedNotice() async throws {
+        // Arrange
+        let device = try DeviceId("OTHERPHONE")
+        let ok = ScriptedDeviceManager(listing: .listed(Self.sessions))
+        let refused = ScriptedDeviceManager(listing: .listed(Self.sessions), rename: { .failed(.refused(.forbidden)) })
+        let first = Self.model(ok)
+        let second = Self.model(refused)
+
+        // Act
+        first.rename(device, to: "Phone")
+        second.rename(device, to: "Phone")
+        let done = await awaitState(of: first) { $0.notice != nil }
+        let failed = await awaitState(of: second) { $0.notice != nil }
+
+        // Assert
+        #expect(done.notice == .renamed)
+        #expect(failed.notice == .failed(.refused(.forbidden)))
+        #expect(ok.asked == ["rename OTHERPHONE Phone"])
+    }
+
+    /// Signing out asks first and never offers the current session; confirming signs out and reloads.
+    @Test(.timeLimit(.minutes(1))) func signOutAsksFirstNeverOffersTheCurrentSessionAndReloads() async throws {
+        // Arrange
+        let manager = ScriptedDeviceManager(listing: .listed(Self.sessions))
+        let model = Self.model(manager)
+        model.load()
+        _ = await awaitState(of: model) { $0.listing != .loading }
+        let current = Self.sessions[0].id
+        let other = Self.sessions[1].id
+
+        // Act
+        model.requestSignOut(of: [current])
+        let onlyCurrent = model.state.activity
+        model.requestSignOut(of: [current, other])
+        let asked = model.state.activity
+        model.cancelSignOut()
+        let declined = model.state.activity
+        model.requestSignOut(of: [other])
+        model.confirmSignOut()
+        let state = await awaitState(of: model) { $0.notice == .signedOut(count: 1) && manager.asked.filter { $0 == "list" }.count == 2 }
+
+        // Assert
+        #expect(onlyCurrent == .idle)
+        #expect(asked == .confirmingSignOut([other]))
+        #expect(declined == .idle)
+        #expect(state.notice == .signedOut(count: 1))
+        #expect(manager.asked == ["list", "signOut OTHERPHONE", "list"])
+    }
+
+    /// Cancelling the authentication prompt ends the sign-out as cancelled and changes nothing.
+    @Test(.timeLimit(.minutes(1))) func cancellingTheAuthenticationPromptEndsTheSignOutAsCancelled() async {
+        // Arrange
+        let stage = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
+        let manager = ScriptedDeviceManager(
+            listing: .listed(Self.sessions),
+            signOut: { responder in
+                if case .cancel = await responder.respond(to: stage) {
+                    return .cancelledByUser
+                }
+                return .done
+            })
+        let model = Self.model(manager)
+        model.load()
+        _ = await awaitState(of: model) { $0.listing != .loading }
+        model.requestSignOut(of: [Self.sessions[1].id])
+        model.confirmSignOut()
+        _ = await awaitState(of: model.stages) { $0 == .asking(stage) }
+
+        // Act
+        model.stages.cancel()
+        let state = await awaitState(of: model) { $0.notice != nil }
+
+        // Assert
+        #expect(state.notice == .cancelled)
+        #expect(state.activity == .idle)
+    }
+
+    /// A silent rename ends as timed out at the limit.
+    @Test(.timeLimit(.minutes(1))) func silentRenameTimesOut() async throws {
+        // Arrange
+        let release = Gate()
+        let clock = ManualTestClock()
+        let manager = ScriptedDeviceManager(
+            listing: .listed(Self.sessions),
+            rename: {
+                await release.wait()
+                return .done
+            })
+        let model = Self.model(manager, clock: clock)
+        model.rename(Self.sessions[1].id, to: "Phone")
+        await manager.waitForCalls(1)
+        while clock.sleeperCount == 0 {
+            await Task.yield()
+        }
+
+        // Act
+        clock.advance(by: SessionsModel.limit)
+        let state = await awaitState(of: model) { $0.notice != nil }
+        await release.open()
+
+        // Assert
+        #expect(state.notice == .timedOut)
+        #expect(state.activity == .idle)
+    }
+
+    /// The links carry the action and the device, only for actions the server lists, and fall back to the page itself.
+    @Test func linksCarryTheActionAndDeviceOnlyForListedActions() throws {
+        // Arrange
+        let metadata = AuthServerMetadata(
+            issuer: "https://auth.example.org/", authorizationEndpoint: try EndpointURL("https://auth.example.org/authorize"),
+            tokenEndpoint: try EndpointURL("https://auth.example.org/token"), accountManagementURI: "https://auth.example.org/account?lang=en",
+            accountManagementActionsSupported: [.devicesList, .deviceDelete])
+        let links = try #require(AccountManagementLinks(metadata))
+        let device = try DeviceId("OTHERPHONE")
+
+        // Act
+        let list = links.url(for: .devicesList)
+        let delete = links.url(for: .deviceDelete, device: device)
+        let unlisted = links.url(for: .profile)
+
+        // Assert
+        #expect(list.absoluteString == "https://auth.example.org/account?lang=en&action=org.matrix.devices_list")
+        #expect(delete.absoluteString == "https://auth.example.org/account?lang=en&action=org.matrix.device_delete&device_id=OTHERPHONE")
+        #expect(unlisted.absoluteString == "https://auth.example.org/account?lang=en")
+    }
+
+    /// A server that publishes no usable account page has no links.
+    @Test func serverWithoutAnAccountPageHasNoLinks() throws {
+        // Arrange
+        func metadata(_ uri: String?) throws -> AuthServerMetadata {
+            AuthServerMetadata(
+                issuer: "https://auth.example.org/", authorizationEndpoint: try EndpointURL("https://auth.example.org/authorize"),
+                tokenEndpoint: try EndpointURL("https://auth.example.org/token"), accountManagementURI: uri)
+        }
+
+        // Act
+        let none = AccountManagementLinks(try metadata(nil))
+        let script = AccountManagementLinks(try metadata("javascript:alert(1)"))
+
+        // Assert
+        #expect(none == nil)
+        #expect(script == nil)
+    }
+
+    /// Export Logs writes where the user chose and ends with the summary; a cancelled panel starts nothing.
+    @Test(.timeLimit(.minutes(1))) func exportWritesWhereTheUserChoseAndACancelledPanelStartsNothing() async {
+        // Arrange
+        let target = URL(filePath: "/logs.txt")
+        let exporter = ScriptedLogExporter { .written(LogExportSummary(scope: .thisProcess, entries: 42)) }
+        let model = LogExportModel(exporter: exporter)
+
+        // Act
+        model.begin(chooser: FixedFileChooser(destination: nil, source: nil))
+        let cancelled = model.state
+        model.begin(chooser: FixedFileChooser(destination: target, source: nil))
+        let state = await awaitState(of: model) { if case .finished = $0 { true } else { false } }
+        model.dismiss()
+
+        // Assert
+        #expect(cancelled == .idle)
+        #expect(state == .finished(target, .written(LogExportSummary(scope: .thisProcess, entries: 42))))
+        #expect(exporter.destinations == [target])
+        #expect(model.state == .idle)
+    }
+
+    /// A failed export names the error, and a silent one times out at the limit.
+    @Test(.timeLimit(.minutes(1))) func failedAndSilentExportsEndTyped() async {
+        // Arrange
+        let target = URL(filePath: "/logs.txt")
+        let release = Gate()
+        let clock = ManualTestClock()
+        let failing = LogExportModel(exporter: ScriptedLogExporter { .failed(.destinationUnwritable) })
+        let exporter = ScriptedLogExporter {
+            await release.wait()
+            return .written(LogExportSummary(scope: .thisProcess, entries: 0))
+        }
+        let silent = LogExportModel(exporter: exporter, clock: clock)
+        failing.begin(chooser: FixedFileChooser(destination: target, source: nil))
+        silent.begin(chooser: FixedFileChooser(destination: target, source: nil))
+        while exporter.destinations.isEmpty || clock.sleeperCount == 0 {
+            await Task.yield()
+        }
+
+        // Act
+        clock.advance(by: LogExportModel.limit)
+        let failed = await awaitState(of: failing) { if case .finished = $0 { true } else { false } }
+        let timedOut = await awaitState(of: silent) { if case .finished = $0 { true } else { false } }
+        await release.open()
+
+        // Assert
+        #expect(failed == .finished(target, .failed(.destinationUnwritable)))
+        #expect(timedOut == .finished(target, .timedOut))
+    }
+}

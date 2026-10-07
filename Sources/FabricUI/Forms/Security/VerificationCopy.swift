@@ -1,0 +1,102 @@
+internal import FabricCore
+package import FabricE2EE
+internal import FabricProtocol
+
+/// The sentences of the verification sheet (ES 1.8.11, EI 1.24): one per screen and one per typed end of a flow, each
+/// chosen by an exhaustive switch, so a flow cannot end in a way the sheet has no words for.
+///
+/// ```swift
+/// Text(VerificationCopy.end(result))
+/// ```
+nonisolated package enum VerificationCopy {
+    /// Title of the sheet.
+    package static let title = "Verify"
+    /// The accept button.
+    package static let accept = "Accept"
+    /// The decline button.
+    package static let decline = "Decline"
+    /// The cancel button.
+    package static let cancel = "Cancel"
+    /// The done button.
+    package static let done = "Done"
+    /// The button that starts the emoji comparison.
+    package static let compare = "Compare Emoji"
+    /// The button that opens the camera.
+    package static let scan = "Scan Their Code"
+    /// The button that confirms the symbols match.
+    package static let match = "They Match"
+    /// The button that says the symbols differ.
+    package static let mismatch = "They Don't Match"
+    /// The button that confirms the other side scanned.
+    package static let scanned = "Yes, They Saw It"
+    /// The button that retries the secret transfer.
+    package static let retry = "Retry Transfer"
+    /// Why the camera cannot scan.
+    package static let cameraProblem = "The camera cannot be used. Check Fabric's camera access in System Settings, or compare emoji instead."
+    /// What a screen reader says about the QR image.
+    package static let qrLabel = "QR code to scan with the other device"
+
+    /// What the screen says.
+    package static func text(of step: VerificationStep) -> String {
+        switch step {
+        case .incomingRequest: "The other device wants to verify with you."
+        case .waitingForPeer: "Waiting for the other device to accept…"
+        case .choosingMethod(let choices):
+            choices.canCompare || choices.canScan || choices.shownCode != nil
+                ? "Choose how to verify." : "The other device offers no way to verify that Fabric supports."
+        case .negotiating: "Preparing the comparison…"
+        case .comparing(let comparison):
+            comparison.symbols.isEmpty ? "Check that these numbers are the same on the other device." : "Check that these symbols are the same, in the same order, on the other device."
+        case .waitingForPeerToConfirm: "Waiting for the other device to confirm…"
+        case .peerScanned: "The other device scanned your code. Did it show that the scan worked?"
+        case .finishing: "Finishing verification…"
+        case .finished(let result): end(result)
+        }
+    }
+
+    /// How a flow ended.
+    package static func end(_ result: VerificationResult) -> String {
+        switch result {
+        case .verified: "Verified."
+        case .verifiedWithoutSecrets(let missing): "Verified, but \(missing.count) secrets did not arrive. Try transferring them again."
+        case .cancelled(.local, _): "You cancelled the verification."
+        case .cancelled(.peer, let code): "The other device cancelled: \(reason(code))"
+        case .timedOut: "The verification took too long and was stopped."
+        case .failed(let failure): failureText(failure)
+        }
+    }
+
+    /// What the sheet says beside the screen when the last action did not go through.
+    package static func notice(_ notice: VerificationNotice) -> String {
+        switch notice {
+        case .submissionFailed(.storage(.full)): "Your disk is full, so this could not be saved."
+        case .submissionFailed: "This could not be saved. Try again."
+        case .noResponse: "The other device did not respond. Cancel and try again."
+        }
+    }
+
+    /// Why the other side cancelled.
+    private static func reason(_ code: VerificationCancelCode) -> String {
+        switch code {
+        case .user: "it was cancelled there."
+        case .timeout: "it timed out."
+        case .mismatchedSas: "the symbols did not match. Do not trust this device."
+        case .keyMismatch, .mismatchedCommitment, .userMismatch: "the keys did not match. Do not trust this device."
+        case .unknownTransaction, .unknownMethod, .unexpectedMessage, .invalidMessage, .accepted, .unknown: "something went wrong on the other side."
+        }
+    }
+
+    /// Why a flow failed without a code of its own.
+    private static func failureText(_ failure: VerificationFailure) -> String {
+        switch failure {
+        case .signatureRejected, .signatureNotVisible: "The server did not accept the verification. Try again."
+        case .signingFailed: "Fabric could not sign the verification."
+        case .noVerifierAvailable: "None of your devices can verify this one. Use your recovery key instead."
+        case .crossSigningKeyCollision: "This user's keys look wrong, so verification was refused."
+        case .peerDeviceUnknown: "Fabric does not know that device yet."
+        case .homeserverTimeUnknown: "Fabric could not start because the server's time is not known yet."
+        case .inRoomUnavailable: "Verifying with another person is not available yet."
+        case .accountMissing: "This device is not set up for verification yet."
+        }
+    }
+}

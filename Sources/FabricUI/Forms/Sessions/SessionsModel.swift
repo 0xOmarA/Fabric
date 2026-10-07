@@ -1,0 +1,215 @@
+package import FabricAccount
+internal import FabricAPI
+package import FabricCore
+package import Foundation
+
+/// One session (device) of the account as the sessions pane shows it.
+nonisolated package struct DeviceSession: Sendable, Equatable {
+    /// The device.
+    package let id: DeviceId
+    /// The name the user or the client gave it, when it has one.
+    package let name: UserText?
+    /// When it was last seen, when the server says.
+    package let lastSeen: Date?
+    /// Whether this is the device the app runs as.
+    package let isCurrent: Bool
+
+    /// A session of its parts.
+    package init(id: DeviceId, name: UserText?, lastSeen: Date?, isCurrent: Bool) {
+        self.id = id
+        self.name = name
+        self.lastSeen = lastSeen
+        self.isCurrent = isCurrent
+    }
+}
+
+/// The answer to a request for the sessions.
+nonisolated package enum DeviceListing: Sendable, Equatable {
+    /// The sessions.
+    case listed([DeviceSession])
+    /// The request failed.
+    case failed(ConnectionNotice)
+}
+
+/// How renaming or signing out sessions ended.
+nonisolated package enum DeviceManagementOutcome: Sendable, Equatable {
+    /// It worked.
+    case done
+    /// The user cancelled the authentication prompt; nothing changed.
+    case cancelledByUser
+    /// It failed.
+    case failed(ConnectionNotice)
+}
+
+/// Lists, renames and signs out sessions: the app role runs the account operations (EI 1.34), answering the
+/// authentication prompt of a sign-out through `responder`.
+nonisolated package protocol DeviceManaging: Sendable {
+    /// The account's sessions.
+    func list() async -> DeviceListing
+    /// Gives `device` a new name.
+    func rename(_ device: DeviceId, to name: String) async -> DeviceManagementOutcome
+    /// Signs `devices` out, with the user's authentication.
+    func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome
+}
+
+/// What the sessions pane shows of the list.
+nonisolated package enum SessionsListing: Sendable, Equatable {
+    /// The first request is on its way.
+    case loading
+    /// The sessions.
+    case listed([DeviceSession])
+    /// The request failed; a retry button shows.
+    case failed(ConnectionNotice)
+}
+
+/// What the sessions pane is doing.
+nonisolated package enum SessionsActivity: Sendable, Equatable {
+    /// Nothing runs.
+    case idle
+    /// A new name is being saved.
+    case renaming(DeviceId)
+    /// The user is asked to confirm signing these sessions out.
+    case confirmingSignOut([DeviceId])
+    /// These sessions are being signed out.
+    case signingOut([DeviceId])
+}
+
+/// How the last action ended.
+nonisolated package enum SessionsNotice: Sendable, Equatable {
+    /// The session was renamed.
+    case renamed
+    /// The sessions were signed out.
+    case signedOut(count: Int)
+    /// The action failed.
+    case failed(ConnectionNotice)
+    /// The user cancelled the authentication prompt.
+    case cancelled
+    /// No answer in time; the action may still complete.
+    case timedOut
+}
+
+/// What the sessions pane shows.
+nonisolated package struct SessionsState: Sendable, Equatable {
+    /// The list.
+    package let listing: SessionsListing
+    /// What runs.
+    package let activity: SessionsActivity
+    /// How the last action ended.
+    package let notice: SessionsNotice?
+}
+
+/// The model of Settings → Accounts → Sessions (ES 1.8.11, 1.4.5): the account's sessions with rename and sign-out.
+///
+/// Signing out other sessions asks for confirmation naming how many, and runs through the account operation with the
+/// authentication sheet; the current session is never offered for sign-out here (that is the account's logout, a flow
+/// of its own). On a server that delegates to OAuth the pane shows the account-management link instead
+/// (`AccountManagementLinks`).
+///
+/// ```swift
+/// model.load()
+/// model.rename(device, to: "Work Mac")
+/// ```
+package final class SessionsModel: StateModel<SessionsState> {
+    /// How long a request may take before the pane says so.
+    package static let limit = Duration.seconds(60)
+
+    /// Runs the operations.
+    private let manager: any DeviceManaging
+    /// The sheet that answers the sign-out's authentication prompt.
+    package let stages: UIAStageModel
+    /// Bounds the list request.
+    private let loads: AttemptRunner<DeviceListing>
+    /// Bounds renames and sign-outs.
+    private let actions: AttemptRunner<DeviceManagementOutcome>
+
+    /// A pane over `manager`, with `stages` for authentication prompts.
+    package init(manager: any DeviceManaging, stages: UIAStageModel, clock: any Clock<Duration> = ContinuousClock()) {
+        self.manager = manager
+        self.stages = stages
+        loads = AttemptRunner(clock: clock)
+        actions = AttemptRunner(clock: clock)
+        super.init(SessionsState(listing: .loading, activity: .idle, notice: nil))
+    }
+
+    /// The number of tasks still running (tests and diagnostics).
+    package var runningTasks: Int {
+        loads.runningTasks + actions.runningTasks
+    }
+
+    /// Requests the list.
+    package func load() {
+        move(to: SessionsState(listing: .loading, activity: state.activity, notice: state.notice))
+        let manager = manager
+        loads.start(limit: Self.limit, operation: { await manager.list() }) { [weak self] end in
+            guard let self else {
+                return
+            }
+            let listing: SessionsListing =
+                switch end {
+                case .finished(.listed(let sessions)): .listed(sessions)
+                case .finished(.failed(let notice)): .failed(notice)
+                case .timedOut: .failed(.noAnswer)
+                }
+            move(to: SessionsState(listing: listing, activity: state.activity, notice: state.notice))
+        }
+    }
+
+    /// Saves a new name for `device`.
+    package func rename(_ device: DeviceId, to name: String) {
+        guard case .idle = state.activity else {
+            return
+        }
+        move(to: SessionsState(listing: state.listing, activity: .renaming(device), notice: nil))
+        let manager = manager
+        actions.start(limit: Self.limit, operation: { await manager.rename(device, to: name) }) { [weak self] end in
+            self?.ended(end, success: .renamed)
+        }
+    }
+
+    /// Asks the user to confirm signing `devices` out; the current session is left out of the request.
+    package func requestSignOut(of devices: [DeviceId]) {
+        guard case .idle = state.activity, case .listed(let sessions) = state.listing else {
+            return
+        }
+        let others = devices.filter { id in sessions.contains { $0.id == id && !$0.isCurrent } }
+        guard !others.isEmpty else {
+            return
+        }
+        move(to: SessionsState(listing: state.listing, activity: .confirmingSignOut(others), notice: nil))
+    }
+
+    /// Leaves the confirmation.
+    package func cancelSignOut() {
+        guard case .confirmingSignOut = state.activity else {
+            return
+        }
+        move(to: SessionsState(listing: state.listing, activity: .idle, notice: nil))
+    }
+
+    /// The user confirmed: signs the sessions out.
+    package func confirmSignOut() {
+        guard case .confirmingSignOut(let devices) = state.activity else {
+            return
+        }
+        move(to: SessionsState(listing: state.listing, activity: .signingOut(devices), notice: nil))
+        let manager = manager
+        let stages = stages
+        actions.start(limit: Self.limit, operation: { await manager.signOut(devices, responder: stages) }) { [weak self] end in
+            self?.ended(end, success: .signedOut(count: devices.count))
+            self?.load()
+        }
+    }
+
+    /// Settles the running action.
+    private func ended(_ end: RunEnd<DeviceManagementOutcome>, success: SessionsNotice) {
+        let notice: SessionsNotice =
+            switch end {
+            case .finished(.done): success
+            case .finished(.cancelledByUser): .cancelled
+            case .finished(.failed(let notice)): .failed(notice)
+            case .timedOut: .timedOut
+            }
+        stages.cancel()
+        move(to: SessionsState(listing: state.listing, activity: .idle, notice: notice))
+    }
+}

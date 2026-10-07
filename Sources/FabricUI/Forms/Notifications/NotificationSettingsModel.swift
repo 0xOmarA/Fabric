@@ -1,0 +1,215 @@
+package import FabricCore
+package import FabricNotify
+package import FabricRuntime
+
+/// One change the notification pane can make (ES 1.8.11, PN 1.12): a push rule (through the shared-document lane), a
+/// local preference of the account's ledger, or the device-wide background-delivery preference of the registry.
+nonisolated package enum NotificationSettingsChange: Sendable, Equatable {
+    /// A push-rule setting of the account.
+    case rule(NotificationSettingChoice)
+    /// "Notifications on this Mac".
+    case deviceDelivery(DeviceDelivery)
+    /// How much a notification shows.
+    case privacy(NotificationPrivacy)
+    /// Which receipt type Fabric sends.
+    case receipts(ReceiptVisibility)
+    /// Whether the background item exists at all; it lives in the registry, never in the UI database (R1-IC-15).
+    case backgroundDelivery(BackgroundDeliveryPreference)
+}
+
+/// Why a change did not take effect.
+nonisolated package enum NotificationSettingsFailure: Sendable, Equatable {
+    /// A request failed.
+    case connection(ConnectionNotice)
+    /// The account's store or the registry could not be written.
+    case storage
+    /// The background item could not be registered or unregistered; ServiceManagement's code is kept.
+    case registration(AgentRegistrationError)
+}
+
+/// How a change ended.
+nonisolated package enum NotificationSettingsOutcome: Sendable, Equatable {
+    /// It was applied.
+    case applied
+    /// It was not.
+    case failed(NotificationSettingsFailure)
+}
+
+/// Applies the pane's changes: the app role submits the shared-document edits, writes the ledger's preferences and the
+/// registry's preference, and lets the registrar reconcile.
+nonisolated package protocol NotificationSettingsControlling: Sendable {
+    /// Applies `change` and says how it ended.
+    func apply(_ change: NotificationSettingsChange) async -> NotificationSettingsOutcome
+}
+
+/// What the pane says about the background item (PN 1.10.1, 1.2.3).
+nonisolated package enum AgentStatusLine: Sendable, Equatable {
+    /// The item runs this build.
+    case running
+    /// The registrar is starting or verifying it; the pane says Fabric is waiting for the helper.
+    case waitingForHelper
+    /// It cannot run, for this reason.
+    case unavailable(DeliveryProblem)
+    /// The user switched background delivery off.
+    case off
+
+    /// The line of the registry's preference, the registrar's progress and the agent's availability.
+    package init(preference: BackgroundDeliveryPreference, registering: Bool, availability: AgentAvailability) {
+        switch (preference, registering, availability) {
+        case (.off, _, _): self = .off
+        case (.on, true, _): self = .waitingForHelper
+        case (.on, false, .available): self = .running
+        case (.on, false, .unavailable(let problem)): self = .unavailable(problem)
+        }
+    }
+}
+
+/// One room that has a notification setting of its own.
+nonisolated package struct RoomRuleEntry: Sendable, Equatable {
+    /// The room.
+    package let room: RoomId
+    /// Its name, when it has one.
+    package let name: UserText?
+    /// Its setting.
+    package let setting: RoomNotificationSetting
+
+    /// An entry of its parts.
+    package init(room: RoomId, name: UserText?, setting: RoomNotificationSetting) {
+        self.room = room
+        self.name = name
+        self.setting = setting
+    }
+}
+
+/// Everything the notification pane shows for the account, read by the app role from the ledger, the push rules, the
+/// registry and the runtime.
+nonisolated package struct NotificationSettingsSnapshot: Sendable, Equatable {
+    /// What the user should understand about the account's notifications.
+    package let effective: EffectiveNotificationState
+    /// "Notifications on this Mac".
+    package let deviceDelivery: DeviceDelivery
+    /// How much a notification shows.
+    package let privacy: NotificationPrivacy
+    /// Which receipt type is sent.
+    package let receipts: ReceiptVisibility
+    /// The background-delivery preference.
+    package let background: BackgroundDeliveryPreference
+    /// The background item's status line.
+    package let agent: AgentStatusLine
+    /// What group rooms notify for.
+    package let groupRooms: GroupRoomsSetting
+    /// Direct chats.
+    package let directChats: SettingSwitch
+    /// Calls.
+    package let calls: SettingSwitch
+    /// Invites.
+    package let invites: SettingSwitch
+    /// The keywords the account notifies for.
+    package let keywords: [String]
+    /// The rooms with a setting of their own.
+    package let roomRules: [RoomRuleEntry]
+    /// Whether another client switched every notification off (`.m.rule.master`).
+    package let everythingOff: Bool
+
+    /// A snapshot of its parts.
+    package init(
+        effective: EffectiveNotificationState, deviceDelivery: DeviceDelivery, privacy: NotificationPrivacy, receipts: ReceiptVisibility,
+        background: BackgroundDeliveryPreference, agent: AgentStatusLine, groupRooms: GroupRoomsSetting, directChats: SettingSwitch,
+        calls: SettingSwitch, invites: SettingSwitch, keywords: [String], roomRules: [RoomRuleEntry] = [], everythingOff: Bool
+    ) {
+        self.effective = effective
+        self.deviceDelivery = deviceDelivery
+        self.privacy = privacy
+        self.receipts = receipts
+        self.background = background
+        self.agent = agent
+        self.groupRooms = groupRooms
+        self.directChats = directChats
+        self.calls = calls
+        self.invites = invites
+        self.keywords = keywords
+        self.roomRules = roomRules
+        self.everythingOff = everythingOff
+    }
+}
+
+/// What went wrong with the last change.
+nonisolated package enum NotificationSettingsNotice: Sendable, Equatable {
+    /// The change was not applied, for this reason.
+    case failed(NotificationSettingsChange, NotificationSettingsFailure)
+    /// No answer in time; the change may still be applied in the background.
+    case timedOut(NotificationSettingsChange)
+}
+
+/// What the notification pane shows.
+nonisolated package struct NotificationSettingsState: Sendable, Equatable {
+    /// The account's settings as last read.
+    package let snapshot: NotificationSettingsSnapshot
+    /// The change in flight; the controls wait while there is one.
+    package let pending: NotificationSettingsChange?
+    /// What went wrong with the last change.
+    package let notice: NotificationSettingsNotice?
+}
+
+/// The model of the notification pane (ES 1.8.11, PN 1.12): one change at a time, each ending in `applied`, a typed
+/// failure or a timeout, never in a switch that moved without the setting changing. The pane always shows the
+/// snapshot the app reads back, not what the user clicked, so a change that did not take effect is visibly not applied.
+///
+/// ```swift
+/// let model = NotificationSettingsModel(snapshot: snapshot, controller: controller)
+/// model.apply(.backgroundDelivery(.off))
+/// ```
+package final class NotificationSettingsModel: StateModel<NotificationSettingsState> {
+    /// How long a change may take before the pane says so.
+    package static let limit = Duration.seconds(30)
+
+    /// Applies the changes.
+    private let controller: any NotificationSettingsControlling
+    /// Bounds the change in flight.
+    private let runner: AttemptRunner<NotificationSettingsOutcome>
+
+    /// A pane showing `snapshot`, applying changes through `controller`.
+    package init(snapshot: NotificationSettingsSnapshot, controller: any NotificationSettingsControlling, clock: any Clock<Duration> = ContinuousClock()) {
+        self.controller = controller
+        runner = AttemptRunner(clock: clock)
+        super.init(NotificationSettingsState(snapshot: snapshot, pending: nil, notice: nil))
+    }
+
+    /// The number of tasks still running (tests and diagnostics).
+    package var runningTasks: Int {
+        runner.runningTasks
+    }
+
+    /// How many late results were thrown away as stale (tests and diagnostics).
+    package var discardedResults: Int {
+        runner.discarded
+    }
+
+    /// Shows the newer settings the app read back.
+    package func update(_ snapshot: NotificationSettingsSnapshot) {
+        move(to: NotificationSettingsState(snapshot: snapshot, pending: state.pending, notice: state.notice))
+    }
+
+    /// Applies `change`, unless another is in flight.
+    package func apply(_ change: NotificationSettingsChange) {
+        guard state.pending == nil else {
+            return
+        }
+        move(to: NotificationSettingsState(snapshot: state.snapshot, pending: change, notice: nil))
+        let controller = controller
+        runner.start(limit: Self.limit, operation: { await controller.apply(change) }) { [weak self] end in
+            self?.ended(change, end)
+        }
+    }
+
+    /// Settles the change in flight.
+    private func ended(_ change: NotificationSettingsChange, _ end: RunEnd<NotificationSettingsOutcome>) {
+        let notice: NotificationSettingsNotice? =
+            switch end {
+            case .finished(.applied): nil
+            case .finished(.failed(let failure)): .failed(change, failure)
+            case .timedOut: .timedOut(change)
+            }
+        move(to: NotificationSettingsState(snapshot: state.snapshot, pending: nil, notice: notice))
+    }
+}
