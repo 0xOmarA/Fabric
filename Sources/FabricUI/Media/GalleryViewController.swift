@@ -179,7 +179,8 @@ package final class GalleryViewController: NSViewController {
             case (.loading, _): return GalleryStatus(text: MediaStrings.loadingHistory, offersOlder: false)
             case (.unavailable, _): return GalleryStatus(text: MediaStrings.historyUnavailable, offersOlder: true)
             case (.failing, _): return GalleryStatus(text: MediaStrings.readFailed, offersOlder: true)
-            case (.idle, .gap), (.idle, .stored): return GalleryStatus(text: MediaStrings.loadingHistory, offersOlder: true)
+            case (.idle, .gap): return GalleryStatus(text: MediaStrings.loadingHistory, offersOlder: true)
+            case (.idle, .stored): return GalleryStatus(text: "", offersOlder: true)
             case (.idle, .boundary), (.idle, .nothingStored):
                 return GalleryStatus(text: output.entries.isEmpty ? MediaStrings.empty : "", offersOlder: false)
             }

@@ -219,3 +219,46 @@ struct GalleryMediaHarness: Sendable {
         try MediaResourceKey(source: .plain(uri), variant: .original).digest
     }
 }
+
+/// An eviction sink that records the URIs it was asked to evict, one entry per request.
+final class RecordingEviction: MediaEvicting, Sendable {
+    /// The requests in order.
+    private let calls = Mutex<[[MxcUri]]>([])
+
+    /// A recorder with nothing recorded.
+    init() {}
+
+    /// The requests, in order.
+    var requests: [[MxcUri]] {
+        calls.withLock { $0 }
+    }
+
+    /// Records the request.
+    func evict(_ uris: [MxcUri]) async throws(MediaStorageFailure) {
+        calls.withLock { $0.append(uris) }
+    }
+}
+
+/// A pagination controller stand-in whose server cannot fill any gap: it records the demand and answers
+/// `unavailable`.
+final class UnavailablePagination: PaginationRequesting, Sendable {
+    /// The demands received.
+    private let received = Mutex<[PaginationDemand]>([])
+
+    /// A stand-in with nothing received.
+    init() {}
+
+    /// The demands, in order.
+    var demands: [PaginationDemand] {
+        received.withLock { $0 }
+    }
+
+    /// Records the demand and reports the gap unavailable.
+    func paginate(_ demand: PaginationDemand) async -> PaginationResult {
+        received.withLock { $0.append(demand) }
+        guard case .visibleGap(let gap, _) = demand else {
+            return .nothingToFill
+        }
+        return .unavailable(gap)
+    }
+}

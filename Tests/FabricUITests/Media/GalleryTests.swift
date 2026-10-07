@@ -39,6 +39,11 @@ struct GalleryTests {
     /// first, without creating a gap; the bytes of every file are then cached through the opener. When ten files
     /// are redacted the gallery lists exactly the other 90 in the same order, evicts exactly the ten files'
     /// cached bytes once, and keeps the cached bytes of the 90 that remain.
+    ///
+    /// Weaker oracle: the homeserver is a fake that serves its pages through the production timeline merge and
+    /// the downloads are scripted, and the files are clear; the redaction cascade, the timeline, the gap
+    /// machinery and the media cache are the production ones. The variant against tuwunel with nio sending 100
+    /// encrypted files needs the app's composition root and runs with W12.1.
     @Test func galleryShowsExactlyUnredactedFilesAndEvictsRedacted() async throws {
         // Arrange
         let store = try await GalleryStore.make()
@@ -69,7 +74,7 @@ struct GalleryTests {
             // Act
             try await store.sync(redactions, in: Self.room)
             await frames.run { model.content.entries.count == history.files.count - redacted.count }
-            await untilChanged({ model.evictions.count }, from: 0)
+            await waitUntil(model) { !model.evictions.isEmpty }
             let listedAfter = model.content.entries.map(\.id)
             var cachedRedacted = 0
             var cachedKept = 0

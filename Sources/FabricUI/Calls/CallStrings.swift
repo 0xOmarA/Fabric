@@ -72,8 +72,6 @@ nonisolated enum CallStrings {
     static var endedMediaFailed: String { text("The microphone or camera stopped working") }
     /// Key `callEndedSignalling`: the status of a call that ended because its messages could not be sent.
     static var endedSignalling: String { text("Fabric could not reach the server") }
-    /// Key `callWaitingTitle`: the heading of the call waiting row of the call window.
-    static var waitingTitle: String { text("Another call") }
 
     /// The base text `literal` through the formatter, which copies a template without placeholders as is.
     private static func text(_ literal: String) -> String {

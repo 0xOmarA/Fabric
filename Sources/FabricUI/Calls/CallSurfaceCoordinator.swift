@@ -136,6 +136,7 @@ package final class CallSurfaceCoordinator {
             } else {
                 facts[room] = nil
                 retained.remove(room)
+                closed.remove(room)
             }
         case .preparing, .calling, .incoming, .answering, .connecting, .connected, .reconnecting:
             retained.remove(room)

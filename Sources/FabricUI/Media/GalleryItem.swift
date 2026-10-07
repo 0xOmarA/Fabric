@@ -58,7 +58,7 @@ final class GalleryItem: NSCollectionViewItem {
         let name = entry.name.revealForDisplay()
         nameLabel.stringValue = name
         picture.image = Self.symbol(of: entry.kind)
-        view.setAccessibilityLabel(Self.description(of: entry))
+        view.setAccessibilityLabel(entry.spokenDescription)
         guard let pixels = try? TargetPixels(Self.thumbnailSide),
             case .request(let request) = GalleryMediaRequests.thumbnail(of: entry, pixels: pixels)
         else {
@@ -111,23 +111,6 @@ final class GalleryItem: NSCollectionViewItem {
             case .file: "doc"
             }
         return NSImage(systemSymbolName: name, accessibilityDescription: nil)
-    }
-
-    /// What a screen reader says for an entry: the kind, the name, the sender and the time.
-    static func description(of entry: GalleryEntry) -> String {
-        let kind: String =
-            switch entry.kind {
-            case .image, .sticker: MediaStrings.kindImage
-            case .video: MediaStrings.kindVideo
-            case .audio: MediaStrings.kindAudio
-            case .file: MediaStrings.kindFile
-            }
-        let sender: String =
-            switch entry.sender {
-            case .named(let name): name.revealForDisplay()
-            case .userId(let user): user.rawValue
-            }
-        return [kind, entry.name.revealForDisplay(), sender, entry.time].joined(separator: ", ")
     }
 }
 

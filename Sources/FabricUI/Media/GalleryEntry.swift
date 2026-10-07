@@ -77,4 +77,21 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
         }
         return seen
     }
+
+    /// What a screen reader says for the entry: the kind, the name, the sender and the time.
+    package var spokenDescription: String {
+        let spokenKind: String =
+            switch kind {
+            case .image, .sticker: MediaStrings.kindImage
+            case .video: MediaStrings.kindVideo
+            case .audio: MediaStrings.kindAudio
+            case .file: MediaStrings.kindFile
+            }
+        let spokenSender: String =
+            switch sender {
+            case .named(let name): name.revealForDisplay()
+            case .userId(let user): user.rawValue
+            }
+        return [spokenKind, name.revealForDisplay(), spokenSender, time].joined(separator: ", ")
+    }
 }

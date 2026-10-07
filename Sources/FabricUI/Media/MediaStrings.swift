@@ -36,12 +36,22 @@ nonisolated enum MediaStrings {
     static var kindAudio: String { text("Audio") }
     /// Key `mediaKindFile`: the spoken kind of a file entry.
     static var kindFile: String { text("File") }
-    /// Key `mediaOpenFailed`: the text of the alert when a file could not be opened.
+    /// Key `mediaOpenFailed`: the text when a file could not be opened and nothing more is known.
     static var openFailed: String { text("The file could not be opened") }
-    /// Key `mediaOpenUnavailable`: the text when a file must be downloaded before it can be opened.
-    static var openNeedsDownload: String { text("Download the file first to open it") }
-    /// Key `mediaViewerTitle`: the title of the video and audio viewer window.
-    static var viewerTitle: String { text("Media viewer") }
+    /// Key `mediaOpenNoFile`: the text when the message names no file to open.
+    static var openNoFile: String { text("This message has no file to open") }
+    /// Key `mediaOpenNetwork`: the text when the download failed on the network.
+    static var openNetwork: String { text("The file could not be downloaded. Check your connection and try again.") }
+    /// Key `mediaOpenTooLarge`: the text when the server refused the file's size.
+    static var openTooLarge: String { text("The server refused the file because it is too large") }
+    /// Key `mediaOpenNotReady`: the text when the sender has not finished uploading the file.
+    static var openNotReady: String { text("The file is not ready yet. Try again in a moment.") }
+    /// Key `mediaOpenDamaged`: the text when the downloaded bytes do not match what the sender uploaded.
+    static var openDamaged: String { text("The file is damaged: it does not match what the sender uploaded") }
+    /// Key `mediaOpenCannotDecrypt`: the text when the encrypted file cannot be decrypted.
+    static var openCannotDecrypt: String { text("The file could not be decrypted") }
+    /// Key `mediaOpenStorage`: the text when Fabric cannot store the file.
+    static var openStorage: String { text("Fabric could not store the file. Check the free space on this Mac.") }
 
     /// The base text `literal` through the formatter, which copies a template without placeholders as is.
     private static func text(_ literal: String) -> String {

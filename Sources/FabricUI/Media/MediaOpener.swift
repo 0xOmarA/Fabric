@@ -31,6 +31,13 @@ nonisolated package struct OpenedFile: Sendable {
     /// The readable plaintext; the viewer closes it when it is finished.
     package let plaintext: Plaintext
 
+    /// A file of `kind` titled `title` whose bytes are `plaintext`.
+    package init(kind: MediaKind, title: String, plaintext: Plaintext) {
+        self.kind = kind
+        self.title = title
+        self.plaintext = plaintext
+    }
+
     /// The local file of the plaintext, when it has one.
     package var url: URL? {
         switch plaintext {
@@ -58,6 +65,33 @@ nonisolated package enum MediaOpenFailure: Error, Sendable, Equatable {
     case interrupted
     /// The repository returned bytes in memory, which no viewer can read as a file.
     case notAFile
+}
+
+/// What to tell the user about a failure to open: one text per distinct cause, so a network error never reads as a
+/// damaged file and a hash mismatch never as a full disk (MEDIA-03).
+nonisolated extension MediaOpenFailure {
+    /// The explanation shown with the failure.
+    package var explanation: String {
+        switch self {
+        case .noSource: MediaStrings.openNoFile
+        case .undecryptable: MediaStrings.openCannotDecrypt
+        case .interrupted, .notAFile: MediaStrings.openFailed
+        case .unavailable(let failure): Self.explanation(of: failure)
+        }
+    }
+
+    /// The explanation of a repository failure.
+    private static func explanation(of failure: MediaFailure) -> String {
+        switch failure {
+        case .network: MediaStrings.openNetwork
+        case .tooLarge: MediaStrings.openTooLarge
+        case .notYetUploaded, .awaitingUserAction: MediaStrings.openNotReady
+        case .hashMismatch: MediaStrings.openDamaged
+        case .decryptionFailed: MediaStrings.openCannotDecrypt
+        case .storage: MediaStrings.openStorage
+        case .unsupportedFormat, .tooManyPixels: MediaStrings.openFailed
+        }
+    }
 }
 
 /// Fetches the original of a gallery entry for the viewers (ES 1.5.4): subscribes at user priority, asks for the

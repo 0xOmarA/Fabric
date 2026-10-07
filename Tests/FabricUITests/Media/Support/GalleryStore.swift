@@ -178,6 +178,56 @@ struct GalleryEvent: Sendable {
         return GalleryEvent(id: id, type: "m.room.message", sender: GalleryStore.alice, content: content, timestamp: timestamp)
     }
 
+    /// A media message with `content` members after `msgtype` and `body`, for shapes the other builders do not make.
+    static func media(_ id: String, kind: String, members: String, at timestamp: Int64) -> GalleryEvent {
+        GalleryEvent(
+            id: id, type: "m.room.message", sender: GalleryStore.alice, content: #"{"msgtype":"\#(kind)","body":"\#(id)"\#(members)}"#,
+            timestamp: timestamp)
+    }
+
+    /// One image, video, audio clip, file and sticker, in that order, one second apart.
+    static func oneOfEachKind() -> [GalleryEvent] {
+        let sticker = GalleryEvent(
+            id: "sticker", type: "m.sticker", sender: GalleryStore.alice,
+            content: #"{"body":"wave","url":"mxc://example.org/sticker","info":{"mimetype":"image/png","size":10}}"#, timestamp: 1_700_000_105_000)
+        return [
+            .file("image", kind: "m.image", at: 1_700_000_101_000), .file("video", kind: "m.video", at: 1_700_000_102_000),
+            .file("audio", kind: "m.audio", at: 1_700_000_103_000), .file("file", kind: "m.file", at: 1_700_000_104_000), sticker,
+        ]
+    }
+
+    /// Five messages that exercise the thumbnail policy: a large image with a sender thumbnail, a small image
+    /// without one, and a video, an audio clip and a file without one.
+    static func thumbnailCases() -> [GalleryEvent] {
+        [
+            .media(
+                "thumbnailed", kind: "m.image",
+                members: #","url":"mxc://example.org/big","info":{"size":9000000,"thumbnail_url":"mxc://example.org/small"}"#,
+                at: 1_700_000_101_000),
+            .media("plain", kind: "m.image", members: #","url":"mxc://example.org/plain","info":{"size":64}"#, at: 1_700_000_102_000),
+            .media("clip", kind: "m.video", members: #","url":"mxc://example.org/clip""#, at: 1_700_000_103_000),
+            .media("song", kind: "m.audio", members: #","url":"mxc://example.org/song""#, at: 1_700_000_104_000),
+            .media("paper", kind: "m.file", members: #","url":"mxc://example.org/paper""#, at: 1_700_000_105_000),
+        ]
+    }
+
+    /// An image message `id` whose thumbnail is the separate content `<id>-thumb`.
+    static func withThumbnail(_ id: String, at timestamp: Int64) -> GalleryEvent {
+        .media(
+            id, kind: "m.image", members: #","url":"mxc://example.org/\#(id)","info":{"thumbnail_url":"mxc://example.org/\#(id)-thumb"}"#,
+            at: timestamp)
+    }
+
+    /// A file message that names no source and one whose attachment uses an algorithm Fabric does not support.
+    static func unusableSources() -> [GalleryEvent] {
+        let unsupported =
+            #","file":{"url":"mxc://example.org/enc","key":{"kty":"oct","key_ops":["encrypt","decrypt"],"alg":"A128CTR","k":"AAAA","ext":true},"iv":"AAAA","hashes":{"sha256":"AAAA"},"v":"v2"}"#
+        return [
+            .media("sourceless", kind: "m.file", members: "", at: 1_700_000_101_000),
+            .media("exotic", kind: "m.file", members: unsupported, at: 1_700_000_102_000),
+        ]
+    }
+
     /// An `m.room.redaction` of `target` (room version 11 carries `redacts` in the content).
     static func redaction(_ id: String, of target: String, at timestamp: Int64) -> GalleryEvent {
         GalleryEvent(

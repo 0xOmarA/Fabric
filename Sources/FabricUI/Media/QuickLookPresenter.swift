@@ -48,9 +48,8 @@ package final class QuickLookWindowController: NSWindowController, NSWindowDeleg
         file.url
     }
 
-    /// Closes the preview, releases the plaintext and reports the close.
+    /// Releases the plaintext and reports the close; the preview view closes itself with its window.
     package func windowWillClose(_ notification: Notification) {
-        previewView.close()
         file.close()
         onClose(self)
     }
@@ -86,7 +85,10 @@ package final class QuickLookPresenter {
 }
 
 /// A Quick Look item over a local file.
-private final class PreviewItem: NSObject, QLPreviewItem {
+///
+/// Quick Look reads the item's URL and title from its own queues, so the class is not main-actor isolated: it
+/// holds two immutable values and nothing else.
+nonisolated private final class PreviewItem: NSObject, QLPreviewItem {
     /// The file.
     let url: URL
     /// The title the preview shows.

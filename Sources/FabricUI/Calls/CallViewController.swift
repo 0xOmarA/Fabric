@@ -205,6 +205,7 @@ package final class CallViewController: NSViewController {
         }
         if let remote = surfaces.remoteVideo(for: session) {
             remote.translatesAutoresizingMaskIntoConstraints = false
+            remote.setAccessibilityElement(false)
             pictureArea.addSubview(remote)
             NSLayoutConstraint.activate([
                 remote.leadingAnchor.constraint(equalTo: pictureArea.leadingAnchor),

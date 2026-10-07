@@ -3,7 +3,6 @@ package import FabricPresentation
 package import FabricStore
 package import FabricMedia
 internal import FabricSync
-internal import Observation
 
 /// Everything a gallery of one account reads from: built once per account by the composition root, like the
 /// timeline's context.
@@ -54,7 +53,7 @@ package struct GalleryContext {
 /// collection.show(gallery.content)
 /// gallery.setFilter(.images)
 /// ```
-package final class GalleryModel: Observable {
+package final class GalleryModel {
     /// How many rows one history request asks DC to add: the gallery needs old messages, not visible ones, so it
     /// asks for a full window per request.
     package static let pageTarget = 400
@@ -67,8 +66,6 @@ package final class GalleryModel: Observable {
     private let pagination: any PaginationRequesting
     /// Where evictions go.
     private let eviction: any MediaEvicting
-    /// Observation bookkeeping.
-    private let registrar = ObservationRegistrar()
     /// The pagination and eviction tasks.
     private let tasks = ModelTasks()
     /// What the gallery shows.
@@ -83,7 +80,9 @@ package final class GalleryModel: Observable {
     /// to the next gap only once a read newer than that has arrived, so a request that placed nothing ends the
     /// chain instead of repeating itself.
     private var issuedAt: StoreVersion?
-    /// Told after every change of what the model shows, so a view can redraw; the model never retains a view.
+    /// Told after every change of what the model shows (the content, the backward request, an eviction), so a view
+    /// can redraw and a test can wait on the change; the model never retains what it calls. FabricUI draws from
+    /// this callback instead of Observation, which backbone 1.1 does not list among its frameworks.
     package var onUpdate: (@MainActor () -> Void)?
 
     /// The gallery of `room`, listing every kind.
@@ -102,20 +101,17 @@ package final class GalleryModel: Observable {
 
     /// What the gallery shows.
     package var content: GalleryContent {
-        registrar.access(self, keyPath: \.content)
-        return storedContent
+        storedContent
     }
 
     /// The backward history request.
     package var backward: PaginationActivity {
-        registrar.access(self, keyPath: \.backward)
-        return storedBackward
+        storedBackward
     }
 
     /// How each eviction of a redacted file ended, in order.
     package var evictions: [EvictionOutcome] {
-        registrar.access(self, keyPath: \.evictions)
-        return storedEvictions
+        storedEvictions
     }
 
     /// The kinds listed now.
@@ -197,9 +193,7 @@ package final class GalleryModel: Observable {
 
     /// Replaces the backward request state.
     private func setBackward(_ activity: PaginationActivity) {
-        registrar.withMutation(of: self, keyPath: \.backward) {
-            storedBackward = activity
-        }
+        storedBackward = activity
         onUpdate?()
     }
 
@@ -212,9 +206,7 @@ package final class GalleryModel: Observable {
             case (.failure(let failure), .failedKeeping(let output, let version, _)): .failedKeeping(output, version, failure)
             case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
             }
-        registrar.withMutation(of: self, keyPath: \.content) {
-            storedContent = next
-        }
+        storedContent = next
         onUpdate?()
         guard case .output(let output, _) = application else {
             return
@@ -243,9 +235,8 @@ package final class GalleryModel: Observable {
 
     /// Records how an eviction ended.
     private func recorded(_ outcome: EvictionOutcome) {
-        registrar.withMutation(of: self, keyPath: \.evictions) {
-            storedEvictions.append(outcome)
-        }
+        storedEvictions.append(outcome)
+        onUpdate?()
     }
 }
 
