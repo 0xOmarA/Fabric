@@ -2007,7 +2007,7 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
 AppKit `CallWindowController` (floating panel): remote video in
 `RTCMTLNSVideoView`, local preview from the camera capturer's
 `AVCaptureSession` (`AVCaptureVideoPreviewLayer`), labelled controls (mute,
-camera, screen share, hang up, device menu). The incoming-call alert is PN's
+camera, screen share, hang up, device menu; screen share is shown disabled with `UnavailableReason.chosenBeforeTheCall` and the device menu pins `CameraChoice` for the next call, CR-W11-5). The incoming-call alert is PN's
 system notification with Answer and Decline; Decline sends `m.call.reject`
 through a command from whichever process received the action; Answer
 activates the app with `Destination.call(account, room, call, .answer)`; Call
@@ -2276,7 +2276,7 @@ forms built entirely from standard controls, hosted in `NSHostingController`.
 | Composer (main, thread, edit) | AppKit `NSTextView` (TextKit 2) | The platform text system: input methods, dictation, spell check, autocorrect, services, undo (Law 18). |
 | Quick switcher, autocomplete, emoji picker | AppKit (`NSPanel`, table) | Must take first responder synchronously (DESKTOP-05). |
 | Call window | AppKit with `RTCMTLNSVideoView` | WebRTC renderer is an `NSView`. |
-| Image viewer, files | Quick Look (`QLPreviewPanel`) over local files; `AVPlayerView` | System zoom, share, full screen; no tokens leave the process. |
+| Image viewer, files | Quick Look (`QLPreviewView` in a Fabric-owned window, CR-W11-2) over local files; `AVPlayerView` | System zoom, share, full screen; no tokens leave the process. |
 | Sign-in, registration, settings, notifications settings, sessions, security and recovery setup, verification sheets, room settings, create room, invite, directory, space explorer, report, log export | SwiftUI in `NSHostingController` | Forms of standard, inherently accessible controls; lint ES4 requires every `Button`, `Toggle`, `Image` and `TextField` in FabricUI's SwiftUI files to carry a text label or `.accessibilityLabel`. |
 | OAuth and SSO | `ASWebAuthenticationSession` | System browser; no embedded web view. |
 | Notifications | UserNotifications through PN's poster | System notification centre. |
@@ -3653,7 +3653,7 @@ persisted metadata (1.2.1).
 
 | Interface | Shape | Used by |
 |-----------|-------|---------|
-| Repositories (readers) | `RoomListPage` (ordered, filtered pages), `TimelineWindow` (stable `TimelineItemID` that is the transaction ID for echoes and the event ID after, `ContentRevision` per item, explicit gap items with fill state, `ViewFreshness`), `RoomSummary`, `UnreadCounts` per room (`exact`/`atLeast`), `MemberNameIndex.prefix(_:limit:)`, `MentionNames` (user and room display names), `RoomEncryption`, member `Completeness`, gallery query by msgtype, search query and coverage, outgoing echo states with park reasons | view models, `PreviewPolicy`, badge, composer |
+| Repositories (readers) | `RoomListPage` (ordered, filtered pages), `TimelineWindow` (stable `TimelineItemID` that is the transaction ID for echoes and the event ID after, `ContentRevision` per item, explicit gap items with fill state, `ViewFreshness`), `RoomSummary`, `UnreadCounts` per room (`exact`/`atLeast`), `MemberNameIndex.prefix(_:limit:)`, `MentionNames` (user and room display names), `RoomEncryption`, member `Completeness`, gallery (FabricUI `LiveQueryDefinition` over the main sequence, CR-W11-4), search query and coverage, outgoing echo states with park reasons | view models, `PreviewPolicy`, badge, composer |
 | Commands ES submits | send (text as `RichDocument` serialised by ES, media with `MediaPlan`, relations), edit, react, redact, retry and cancel, mark read (public or private), typing (best effort), call signalling sends on `LaneKey.call`, membership, room creation and DM, state and alias changes, tags, ignore, push-rule edits, account-data edits, event-focused timeline and jump-to-date requests | composer, menus, call sessions |
 | Content model (FabricProtocol) | `DeclaredSize`, `DeclaredByteCount`, `DeclaredDuration`, `DeclaredMimeType` for media info and thumbnail info (1.5.5); `EncryptedFile` with `v`; `m.call.*` contents accepting `version` as string or number and invites without `party_id`; `m.mentions`; media captions | FabricMedia, FabricVoIP, item builders |
 | Media hooks | send steps that upload the staged ciphertext as-is for an encrypted room and decrypt it into a temporary file for an unencrypted one, with no `encryptAttachment` step (20-data-core 12.5); staged ciphertext of a successful send kept until imported or 10,000 commits later (20-data-core 16); `OutgoingMediaReader.stagedFile(for: MxcUri) -> Knowledge<StagedCiphertext>` and `markImported(_:)` implemented by DC for the protocol declared in FabricMedia; redaction application writes durable redacted-media marks drained by ES's app-registered `edge.mediaEviction` job | MediaRepository |
