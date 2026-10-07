@@ -100,17 +100,13 @@ struct SecurityActionModelTests {
                     return .completed(.done)
                 }, clock: clock)
             Self.start(action, on: model)
-            while clock.sleeperCount == 0 {
-                await Task.yield()
-            }
+            await yieldUntil { clock.sleeperCount > 0 }
             clock.advance(by: action.deadline - .seconds(1))
             stillRunning.append(model.state == .running(action))
             clock.advance(by: .seconds(1))
             ended.append(await Self.settle(model))
             await release.open()
-            while model.discardedResults < 1 {
-                await Task.yield()
-            }
+            await yieldUntil { model.discardedResults >= 1 }
             afterLateAnswer.append(model.state)
         }
 
@@ -161,9 +157,7 @@ struct SecurityActionModelTests {
         Self.start(.resetIdentity, on: model)
         _ = await awaitState(of: model.stages) { $0 == .asking(stage) }
         model.stages.submitPassword("secret")
-        while clock.sleeperCount == 0 {
-            await Task.yield()
-        }
+        await yieldUntil { clock.sleeperCount > 0 }
 
         // Act
         clock.advance(by: SecurityAction.resetIdentity.deadline)

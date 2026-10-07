@@ -89,9 +89,7 @@ struct ReauthenticationModelTests {
             let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw failure }
             let model = ReauthenticationModel(backend: backend, options: Self.options)
             model.reauthenticate(password: "pw")
-            while model.runningTasks > 0 {
-                await Task.yield()
-            }
+            await yieldUntil { model.runningTasks == 0 }
             ended.append(model.state)
         }
 
@@ -132,9 +130,7 @@ struct ReauthenticationModelTests {
         // Act
         model.cancel()
         await release.open()
-        while model.discardedResults < 1 {
-            await Task.yield()
-        }
+        await yieldUntil { model.discardedResults >= 1 }
 
         // Assert
         #expect(model.state == .choosing(nil))

@@ -36,9 +36,7 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
 
     /// Returns once `count` calls arrived.
     func waitForCalls(_ count: Int) async {
-        while asked.count < count {
-            await Task.yield()
-        }
+        await yieldUntil { asked.count >= count }
     }
 
     /// Lists the sessions.
@@ -225,9 +223,7 @@ struct SessionsAndLogExportTests {
         let model = Self.model(manager, clock: clock)
         model.rename(Self.sessions[1].id, to: "Phone")
         await manager.waitForCalls(1)
-        while clock.sleeperCount == 0 {
-            await Task.yield()
-        }
+        await yieldUntil { clock.sleeperCount > 0 }
 
         // Act
         clock.advance(by: SessionsModel.limit)
@@ -313,9 +309,7 @@ struct SessionsAndLogExportTests {
         let silent = LogExportModel(exporter: exporter, clock: clock)
         failing.begin(chooser: FixedFileChooser(destination: target, source: nil))
         silent.begin(chooser: FixedFileChooser(destination: target, source: nil))
-        while exporter.destinations.isEmpty || clock.sleeperCount == 0 {
-            await Task.yield()
-        }
+        await yieldUntil { !exporter.destinations.isEmpty && clock.sleeperCount > 0 }
 
         // Act
         clock.advance(by: LogExportModel.limit)

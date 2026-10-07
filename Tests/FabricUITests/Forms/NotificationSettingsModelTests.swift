@@ -25,9 +25,7 @@ final class ScriptedNotificationController: NotificationSettingsControlling, Sen
 
     /// Returns once `count` changes arrived.
     func waitForChanges(_ count: Int) async {
-        while changes.count < count {
-            await Task.yield()
-        }
+        await yieldUntil { changes.count >= count }
     }
 
     /// Records the change and answers.
@@ -92,17 +90,13 @@ struct NotificationSettingsModelTests {
         let model = Self.model(controller, clock: clock)
         model.apply(.rule(.calls(.off)))
         await controller.waitForChanges(1)
-        while clock.sleeperCount == 0 {
-            await Task.yield()
-        }
+        await yieldUntil { clock.sleeperCount > 0 }
 
         // Act
         clock.advance(by: NotificationSettingsModel.limit)
         let timedOut = await awaitState(of: model) { $0.notice != nil }
         await release.open()
-        while model.discardedResults < 1 {
-            await Task.yield()
-        }
+        await yieldUntil { model.discardedResults >= 1 }
 
         // Assert
         #expect(timedOut.notice == .timedOut(.rule(.calls(.off))))

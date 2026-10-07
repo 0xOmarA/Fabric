@@ -148,16 +148,20 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     }
 }
 
-/// Account completion that answers with a scripted account or failure and records the sessions it was given.
+/// Account completion that answers with a scripted account or failure and records the sessions it was given, after
+/// the gate it was given (if any) opens.
 final class ScriptedAccountCompletion: AccountCompleting, Sendable {
     /// What completion answers.
     private let result: Result<AccountKey, AccountCreationFailure>
+    /// The gate every completion waits at after being recorded, when the test holds completions back.
+    private let gate: Gate?
     /// The sessions completed so far.
     private let completed = Mutex<[SignedInSession]>([])
 
-    /// A completion answering `result`.
-    init(_ result: Result<AccountKey, AccountCreationFailure>) {
+    /// A completion answering `result`, once `gate` (when given) is open.
+    init(_ result: Result<AccountKey, AccountCreationFailure>, holdingAt gate: Gate? = nil) {
         self.result = result
+        self.gate = gate
     }
 
     /// The sessions completed so far.
@@ -165,9 +169,10 @@ final class ScriptedAccountCompletion: AccountCompleting, Sendable {
         completed.withLock { $0 }
     }
 
-    /// Records the session and answers.
+    /// Records the session, waits at the gate and answers.
     func complete(_ session: SignedInSession) async throws(AccountCreationFailure) -> AccountKey {
         completed.withLock { $0.append(session) }
+        await gate?.wait()
         return try result.get()
     }
 }

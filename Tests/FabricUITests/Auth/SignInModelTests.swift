@@ -260,8 +260,8 @@ struct SignInModelTests {
         #expect(done == .signedIn(Self.account))
     }
 
-    /// A result that arrives after the user cancelled is discarded and never creates an account.
-    @Test(.timeLimit(.minutes(1))) func resultArrivingAfterCancelCreatesNoAccount() async throws {
+    /// A session that arrives after the user cancelled still becomes an account, so no device is orphaned.
+    @Test(.timeLimit(.minutes(1))) func sessionArrivingAfterCancelStillBecomesAnAccount() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         let release = Gate()
@@ -272,20 +272,68 @@ struct SignInModelTests {
         }
         let harness = await Self.harness(script, profile: Self.passwordAndSSO)
         let model = harness.model
-        let accounts = harness.accounts
         model.signIn(user: "ada", password: "pw")
         _ = await awaitState(of: model) { if case .working = $0 { true } else { false } }
         model.cancel()
 
         // Act
         await release.open()
-        while model.discardedResults < 1 {
-            await Task.yield()
+        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+
+        // Assert
+        #expect(state == .signedIn(Self.account))
+        #expect(harness.accounts.sessions == [session])
+    }
+
+    /// A failure that arrives after the user cancelled is discarded and shows nothing.
+    @Test(.timeLimit(.minutes(1))) func failureArrivingAfterCancelIsDiscarded() async {
+        // Arrange
+        let release = Gate()
+        var script = ScriptedSignInBackend.Script()
+        script.password = { () async throws(SignInFailure) -> SignedInSession in
+            await release.wait()
+            throw .wrongCredentials
         }
+        let harness = await Self.harness(script, profile: Self.passwordAndSSO)
+        let model = harness.model
+        model.signIn(user: "ada", password: "pw")
+        _ = await awaitState(of: model) { if case .working = $0 { true } else { false } }
+        model.cancel()
+
+        // Act
+        await release.open()
+        await yieldUntil { model.discardedResults >= 1 }
 
         // Assert
         #expect(model.state == .choosing(SignInOptions(Self.passwordAndSSO), nil))
-        #expect(accounts.sessions.isEmpty)
+        #expect(harness.accounts.sessions.isEmpty)
+    }
+
+    /// Once the server issued a session, cancelling does nothing: the account is created and becomes the result.
+    @Test(.timeLimit(.minutes(1))) func cancellingWhileTheAccountIsCreatedIsRefused() async throws {
+        // Arrange
+        let session = try AuthFixtures.session()
+        let hold = Gate()
+        var script = ScriptedSignInBackend.Script()
+        script.password = { session }
+        let harness = await Self.harness(
+            script, profile: Self.passwordAndSSO, completion: ScriptedAccountCompletion(.success(Self.account), holdingAt: hold))
+        let model = harness.model
+        let options = SignInOptions(Self.passwordAndSSO)
+        model.signIn(user: "ada", password: "pw")
+        _ = await awaitState(of: model) { $0 == .working(options, .creatingAccount) }
+        await yieldUntil { harness.accounts.sessions.count == 1 }
+
+        // Act
+        model.cancel()
+        let duringCreation = model.state
+        await hold.open()
+        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+
+        // Assert
+        #expect(duringCreation == .working(options, .creatingAccount))
+        #expect(state == .signedIn(Self.account))
+        #expect(harness.accounts.sessions == [session])
     }
 
     /// Cancelling discovery returns to the empty field.
@@ -304,9 +352,7 @@ struct SignInModelTests {
         // Act
         model.cancel()
         await release.open()
-        while model.discardedResults < 1 {
-            await Task.yield()
-        }
+        await yieldUntil { model.discardedResults >= 1 }
 
         // Assert
         #expect(model.state == .askingServer(nil))

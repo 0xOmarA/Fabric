@@ -44,9 +44,7 @@ struct HealthBannerModelTests {
 
     /// Waits until the model has started `count` waits.
     private static func waitUntil(_ waiter: ManualBannerWaiter, started count: Int) async {
-        while waiter.waits.count < count {
-            await Task.yield()
-        }
+        await yieldUntil { waiter.waits.count >= count }
     }
 
     /// When several things are wrong, the session outranks the delivery problem.
@@ -121,9 +119,7 @@ struct HealthBannerModelTests {
 
         // Act
         await waiter.release()
-        while model.discardedResults < 1 {
-            await Task.yield()
-        }
+        await yieldUntil { model.discardedResults >= 1 }
 
         // Assert
         #expect(model.state == .none)

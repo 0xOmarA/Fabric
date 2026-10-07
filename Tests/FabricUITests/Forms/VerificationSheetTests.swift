@@ -21,9 +21,7 @@ final class ScriptedVerificationGateway: VerificationActing, Sendable {
 
     /// Returns once `count` actions were submitted.
     func waitForSubmissions(_ count: Int) async {
-        while actions.count < count {
-            await Task.yield()
-        }
+        await yieldUntil { actions.count >= count }
     }
 
     /// The actions submitted so far.
@@ -164,9 +162,7 @@ struct VerificationSheetTests {
         let clock = ManualTestClock()
         let model = Self.sheet(Self.requested(.received(requestedAt: 0)), gateway: ScriptedVerificationGateway { .accepted }, clock: clock)
         model.perform(.accept)
-        while clock.sleeperCount == 0 {
-            await Task.yield()
-        }
+        await yieldUntil { clock.sleeperCount > 0 }
 
         // Act
         clock.advance(by: VerificationSheetModel.responseWait)

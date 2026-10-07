@@ -12,6 +12,8 @@ nonisolated package enum RegistrationFormState: Sendable, Equatable {
     case checkingName
     /// The registration runs, its user stages answered by the sheet.
     case registering
+    /// The server issued a session and the account is being created; there is nothing left to cancel.
+    case creatingAccount
     /// The account exists.
     case completed(AccountKey)
 }
@@ -37,6 +39,9 @@ nonisolated package enum RegistrationProblem: Sendable, Equatable {
 /// The model of the legacy registration form: local checks first, then the availability check, then `POST /register`
 /// through the UIA engine with the `UIAStageModel` as its responder, then the account's creation. OAuth servers
 /// create accounts in the browser (`SignInModel.signInWithOAuth(.signUp)`), so this form is only for legacy servers.
+/// Like `SignInModel` it numbers its attempts: a failure or answer of an attempt the user cancelled is discarded,
+/// while a session the server issued is never dropped: it gets its account, because dropping the tokens would leave
+/// an orphan device on the server.
 ///
 /// ```swift
 /// let model = RegistrationModel(backend: flows, accounts: creation, homeserver: server, stages: sheet, deviceName: "Fabric")
@@ -55,6 +60,12 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
     private let deviceName: String?
     /// The task root.
     private let tasks = ModelTasks()
+    /// The account creations of issued sessions; separate from `tasks` so cancelling never interrupts one.
+    private let creations = ModelTasks()
+    /// The number of the attempt that may still change the state; older attempts are stale.
+    private var attempt = 0
+    /// How many results were thrown away because their attempt was stale (tests and diagnostics).
+    package private(set) var discardedResults = 0
 
     /// A form registering on `homeserver`.
     package init(
@@ -68,6 +79,12 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
         super.init(.filling(nil))
     }
 
+    /// The number of tasks still running (tests and diagnostics): zero means every started attempt, stale ones
+    /// and account creations included, has ended.
+    package var runningTasks: Int {
+        tasks.count + creations.count
+    }
+
     /// Submits the form.
     package func register(username: String, password: String, confirmation: String) {
         guard case .filling = state else {
@@ -77,6 +94,8 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
             move(to: .filling(problem))
             return
         }
+        attempt += 1
+        let mine = attempt
         move(to: .checkingName)
         let backend = backend
         let homeserver = homeserver
@@ -84,21 +103,41 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
         let stages = stages
         let secret = Passphrase(password)
         tasks.spawn { [weak self] in
-            if let problem = await Self.availability(of: username, on: homeserver, backend: backend) {
-                self?.move(to: .filling(problem))
+            let problem = await Self.availability(of: username, on: homeserver, backend: backend)
+            guard let self, self.proceeds(after: problem, attempt: mine) else {
                 return
             }
-            self?.move(to: .registering)
             let result = await Self.registered(username, secret, on: homeserver, deviceName: deviceName, stages: stages, backend: backend)
-            await self?.finished(result)
+            self.finished(result, attempt: mine)
         }
     }
 
-    /// Leaves the form: the exchange in progress is cancelled and the form is shown again.
+    /// Leaves the form: the exchange in progress is cancelled and the form is shown again. Once the server issued a
+    /// session the account is being created and nothing is left to cancel, so this does nothing then.
     package func cancel() {
-        tasks.cancelAll()
-        stages.cancel()
-        move(to: .filling(nil))
+        switch state {
+        case .creatingAccount, .completed:
+            return
+        case .filling, .checkingName, .registering:
+            attempt += 1
+            tasks.cancelAll()
+            stages.cancel()
+            move(to: .filling(nil))
+        }
+    }
+
+    /// Applies the availability check's answer when its attempt is current; true when the registration goes on.
+    private func proceeds(after problem: RegistrationProblem?, attempt mine: Int) -> Bool {
+        guard mine == attempt else {
+            discardedResults += 1
+            return false
+        }
+        if let problem {
+            move(to: .filling(problem))
+            return false
+        }
+        move(to: .registering)
+        return true
     }
 
     /// The local problem of a submission, if any.
@@ -142,20 +181,43 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
         }
     }
 
-    /// Applies the end of the registration: the account's creation or the problem.
-    private func finished(_ result: RegistrationResult) async {
-        guard case .registering = state else {
-            return
-        }
+    /// Applies the end of the registration request: the problem when its attempt is current, or the account's creation.
+    private func finished(_ result: RegistrationResult, attempt mine: Int) {
         switch result {
         case .failed(let notice):
+            guard mine == attempt else {
+                discardedResults += 1
+                return
+            }
             move(to: .filling(notice.map(RegistrationProblem.failed)))
         case .session(let session):
-            do throws(AccountCreationFailure) {
-                move(to: .completed(try await accounts.complete(session)))
-            } catch {
-                move(to: .filling(.failed(.accountNotCreated(error))))
+            if mine == attempt {
+                move(to: .creatingAccount)
             }
+            creations.spawn { [weak self] in
+                await self?.createAccount(for: session, attempt: mine)
+            }
+        }
+    }
+
+    /// Creates the account of an issued session. The result is shown when its attempt is current; a session that
+    /// arrived after the user left that attempt still becomes an account, and then ends whatever else is running,
+    /// because the account is active whatever the form shows.
+    private func createAccount(for session: SignedInSession, attempt mine: Int) async {
+        do throws(AccountCreationFailure) {
+            let account = try await accounts.complete(session)
+            if mine != attempt {
+                attempt += 1
+                tasks.cancelAll()
+                stages.cancel()
+            }
+            move(to: .completed(account))
+        } catch {
+            guard mine == attempt else {
+                discardedResults += 1
+                return
+            }
+            move(to: .filling(.failed(.accountNotCreated(error))))
         }
     }
 }

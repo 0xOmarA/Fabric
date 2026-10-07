@@ -28,6 +28,8 @@ struct RegistrationView: View {
                 BusyRow(text: AuthCopy.checkingName, cancelLabel: AuthCopy.cancelButton) { model.cancel() }
             case .registering:
                 registering
+            case .creatingAccount:
+                BusyRow(text: AuthCopy.creatingAccount, cancelLabel: nil) {}
             case .completed:
                 SuccessRow(text: AuthCopy.creatingAccount)
             }

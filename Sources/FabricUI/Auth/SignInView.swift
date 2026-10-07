@@ -41,7 +41,7 @@ struct SignInView: View {
         case .choosing(let options, let notice):
             methods(options, notice: notice)
         case .working(_, let work):
-            BusyRow(text: Self.progress(of: work), cancelLabel: AuthCopy.cancelButton) { model.cancel() }
+            BusyRow(text: Self.progress(of: work), cancelLabel: work == .creatingAccount ? nil : AuthCopy.cancelButton) { model.cancel() }
         case .showingDeviceGrant(_, let prompt):
             DeviceGrantView(prompt: prompt) { model.cancel() }
         case .registrationRequested:

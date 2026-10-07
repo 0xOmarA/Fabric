@@ -5,7 +5,9 @@ internal import FabricPresentation
 
 /// The model of the sign-in sheet (ES 1.4.3): discovery, then password, single sign-on, OAuth and the device grant,
 /// then the account's creation. Every method starts at most one task, owned by the model's `ModelTasks`, and a
-/// result that arrives after the user cancelled or started something else is discarded.
+/// failure that arrives after the user cancelled or started something else is discarded. A session the server
+/// issued is never discarded: the user cannot cancel once it exists, and one that arrives late still gets its
+/// account, because dropping the tokens would leave an orphan device on the server.
 ///
 /// ```swift
 /// let model = SignInModel(backend: flows, accounts: creation, deviceName: "Fabric")
@@ -21,6 +23,8 @@ package final class SignInModel: StateModel<SignInState> {
     private let deviceName: String?
     /// The task root.
     private let tasks = ModelTasks()
+    /// The account creations of issued sessions; separate from `tasks` so cancelling an attempt never interrupts one.
+    private let creations = ModelTasks()
     /// The number of the attempt that may still change the state; older attempts are stale.
     private var attempt = 0
     /// How many results were thrown away because their attempt was stale (tests and diagnostics).
@@ -35,9 +39,9 @@ package final class SignInModel: StateModel<SignInState> {
     }
 
     /// The number of tasks still running (tests and diagnostics): zero means every started attempt, stale ones
-    /// included, has ended.
+    /// and account creations included, has ended.
     package var runningTasks: Int {
-        tasks.count
+        tasks.count + creations.count
     }
 
     /// Looks up the server the user typed (or confirms a corrected address after `.confirmingServer`).
@@ -125,7 +129,12 @@ package final class SignInModel: StateModel<SignInState> {
     }
 
     /// Stops whatever runs and returns to the last screen the user chose from: the methods, or the server field.
+    /// Once the server issued a session the account is being created and nothing is left to stop, so this does
+    /// nothing then.
     package func cancel() {
+        if case .working(_, .creatingAccount) = state {
+            return
+        }
         _ = beginAttempt()
         tasks.cancelAll()
         switch state {
@@ -199,35 +208,46 @@ package final class SignInModel: StateModel<SignInState> {
         move(to: .working(options, work))
         tasks.spawn { [weak self] in
             let result = await operation()
-            await self?.finished(result, options: options, attempt: mine)
+            self?.finished(result, options: options, attempt: mine)
         }
     }
 
     /// Applies the end of an attempt: a notice on the methods screen, or the account's creation.
-    private func finished(_ result: SessionResult, options: SignInOptions, attempt mine: Int) async {
-        guard mine == attempt else {
-            discardedResults += 1
-            return
-        }
+    private func finished(_ result: SessionResult, options: SignInOptions, attempt mine: Int) {
         switch result {
         case .failed(let notice):
+            guard mine == attempt else {
+                discardedResults += 1
+                return
+            }
             move(to: .choosing(options, notice))
         case .session(let session):
-            move(to: .working(options, .creatingAccount))
-            do throws(AccountCreationFailure) {
-                let account = try await accounts.complete(session)
-                guard mine == attempt else {
-                    discardedResults += 1
-                    return
-                }
-                move(to: .signedIn(account))
-            } catch {
-                guard mine == attempt else {
-                    discardedResults += 1
-                    return
-                }
-                move(to: .choosing(options, .accountNotCreated(error)))
+            if mine == attempt {
+                move(to: .working(options, .creatingAccount))
             }
+            creations.spawn { [weak self] in
+                await self?.createAccount(for: session, options: options, attempt: mine)
+            }
+        }
+    }
+
+    /// Creates the account of an issued session. The result is shown when its attempt is current; a session that
+    /// arrived after the user left that attempt still becomes an account, and then ends whatever else is running,
+    /// because the account is active whatever the sheet shows.
+    private func createAccount(for session: SignedInSession, options: SignInOptions, attempt mine: Int) async {
+        do throws(AccountCreationFailure) {
+            let account = try await accounts.complete(session)
+            if mine != attempt {
+                _ = beginAttempt()
+                tasks.cancelAll()
+            }
+            move(to: .signedIn(account))
+        } catch {
+            guard mine == attempt else {
+                discardedResults += 1
+                return
+            }
+            move(to: .choosing(options, .accountNotCreated(error)))
         }
     }
 
