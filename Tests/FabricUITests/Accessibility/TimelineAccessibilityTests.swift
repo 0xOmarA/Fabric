@@ -39,6 +39,22 @@ struct TimelineAccessibilityTests {
         text.replacing("\u{2068}", with: "").replacing("\u{2069}", with: "")
     }
 
+    /// The audit's events after its gap: a message with a link, an own message and its edit, a reaction, an unknown
+    /// type and a malformed message.
+    static func auditEvents() -> [ListsMessage] {
+        [
+            event("$hello", content: #"{"msgtype":"m.text","body":"see https://example.org now"}"#, at: 2),
+            event("$mine", from: ListsStore.me, content: #"{"msgtype":"m.text","body":"tpyo"}"#, at: 3),
+            event(
+                "$fix", from: ListsStore.me,
+                content: #"{"msgtype":"m.text","body":"* typo","m.new_content":{"msgtype":"m.text","body":"typo"},"m.relates_to":{"rel_type":"m.replace","event_id":"$mine"}}"#,
+                at: 4),
+            event("$like", from: ListsStore.me, type: "m.reaction", content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"$hello","key":"👍"}}"#, at: 5),
+            event("$custom", type: "org.example.custom", content: #"{"body":"custom"}"#, at: 6),
+            event("$bad", content: #"{"msgtype":"m.text","body":42}"#, at: 7),
+        ]
+    }
+
     /// The row of `event` in the window, by ID.
     static func row(_ event: String) -> TimelineRowID {
         .item(.event(try! EventId(event)))
@@ -54,17 +70,7 @@ struct TimelineAccessibilityTests {
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Audit", members: [ListsStore.alice])
         try await store.syncLimited([Self.event("$topic", type: "m.room.topic", content: #"{"topic":"Audits"}"#, at: 1, stateKey: "")], prevBatch: "older")
-        try await store.sync([
-            Self.event("$hello", content: #"{"msgtype":"m.text","body":"see https://example.org now"}"#, at: 2),
-            Self.event("$mine", from: ListsStore.me, content: #"{"msgtype":"m.text","body":"tpyo"}"#, at: 3),
-            Self.event(
-                "$fix", from: ListsStore.me,
-                content: #"{"msgtype":"m.text","body":"* typo","m.new_content":{"msgtype":"m.text","body":"typo"},"m.relates_to":{"rel_type":"m.replace","event_id":"$mine"}}"#,
-                at: 4),
-            Self.event("$like", from: ListsStore.me, type: "m.reaction", content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"$hello","key":"👍"}}"#, at: 5),
-            Self.event("$custom", type: "org.example.custom", content: #"{"body":"custom"}"#, at: 6),
-            Self.event("$bad", content: #"{"msgtype":"m.text","body":42}"#, at: 7),
-        ])
+        try await store.sync(Self.auditEvents())
         let window = TimelineWindow(store: store)
         let model = await window.show(Self.room)
         await window.run { !window.pagination.demands.isEmpty && model.backward == .idle && window.scheduler.state == .paused }

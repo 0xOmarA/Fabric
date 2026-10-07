@@ -133,6 +133,12 @@ struct ListsStore: Sendable {
                 #"{"event_id":"$\#(local)-name","type":"m.room.name","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"name":"\#(room.name)"}}"#,
                 in: room.room),
         ]
+        for (index, child) in room.children.enumerated() {
+            state.append(
+                try event(
+                    #"{"event_id":"$\#(local)-child\#(index)","type":"m.space.child","state_key":"\#(child.rawValue)","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"via":["example.org"]}}"#,
+                    in: room.room))
+        }
         for (index, user) in ([me] + room.members).enumerated() {
             let display = String(user.rawValue.dropFirst().prefix { $0 != ":" }).capitalized
             state.append(
@@ -142,7 +148,7 @@ struct ListsStore: Sendable {
         }
         return RoomDelta(
             room: room.room, section: .join,
-            state: .after(StateBlock(events: state), scope: .complete(types: StateTypeSelection(types: .all, members: .complete))),
+            state: .after(StateBlock(events: state), scope: .complete(types: StateTypeSelection(types: .all, members: room.memberLoading))),
             timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
             accountData: [], hints: .none)
     }
@@ -174,13 +180,21 @@ struct ListsRoom: Sendable {
     let members: [UserId]
     /// Whether it is a space.
     let kind: ListsRoomKind
+    /// The rooms a space names as its children.
+    let children: [RoomId]
+    /// Whether the members arrive lazily loaded, which leaves the member list partial.
+    let memberLoading: MemberLoading
 
     /// A room from its parts.
-    init(room: RoomId, name: String, members: [UserId] = [], kind: ListsRoomKind = .room) {
+    init(
+        room: RoomId, name: String, members: [UserId] = [], kind: ListsRoomKind = .room, children: [RoomId] = [], memberLoading: MemberLoading = .complete
+    ) {
         self.room = room
         self.name = name
         self.members = members
         self.kind = kind
+        self.children = children
+        self.memberLoading = memberLoading
     }
 }
 

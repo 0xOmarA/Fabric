@@ -66,6 +66,7 @@ package struct TimelineRowDescription {
     }
 }
 
+/// The count a thread summary names.
 extension ThreadReplyCount {
     /// The number of replies a summary names: the exact count, or the lower bound of an approximate one.
     fileprivate var shownCount: Int64 {

@@ -1,0 +1,119 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+import FabricProtocol
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Testing
+
+/// Media interest that follows the viewport (ES 1.8.5, C78; the count part of ES-B14).
+@MainActor
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+struct TimelineMediaInterestTests {
+    /// Records subscriptions and releases.
+    final class RecordingMedia: MediaInterestSource {
+        /// The rows subscribed, by token.
+        private(set) var held: [MediaInterestToken: TimelineRowID] = [:]
+        /// Every row ever subscribed, in order.
+        private(set) var subscribed: [TimelineRowID] = []
+        /// The number of the last token.
+        private var last: UInt64 = 0
+
+        /// A recorder.
+        init() {}
+
+        /// Records a subscription.
+        func subscribe(_ media: MediaItem, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+            last += 1
+            let token = MediaInterestToken(value: last)
+            let row = TimelineRowID.item(.event(media.header.event))
+            held[token] = row
+            subscribed.append(row)
+            return token
+        }
+
+        /// Records a release.
+        func release(_ token: MediaInterestToken) {
+            held[token] = nil
+        }
+    }
+
+    /// The room.
+    static let room = try! RoomId("!media:example.org")
+
+    /// Four hundred media messages from Alice, images and voice messages alternating, read from a real store into a
+    /// timeline window of 400 rows; each media row is given a 200 pt frame in order.
+    static func mediaRows() async throws -> [RowFrame] {
+        let store = try await ListsStore.make(named: "media")
+        try await store.join(room, name: "Media", members: [ListsStore.alice])
+        for batch in 0..<4 {
+            try await store.sync(
+                (0..<100).map { offset in
+                    let index = batch * 100 + offset
+                    let kind = index % 2 == 0 ? "m.image" : "m.audio"
+                    return ListsMessage(
+                        "$media\(index)", in: room, from: ListsStore.alice, type: "m.room.message",
+                        content: #"{"msgtype":"\#(kind)","body":"file \#(index)","url":"mxc://example.org/m\#(index)","info":{"w":4000,"h":3000}}"#,
+                        at: 1_700_000_100_000 + Int64(index))
+                })
+        }
+        let window = TimelineWindow(store: store)
+        let model = await window.show(room)
+        while model.windowRows != .maximum {
+            let rows = window.timeline.displayed.count
+            model.loadOlder()
+            await window.run { window.timeline.displayed.count > rows && window.scheduler.state == .paused }
+        }
+        let media = window.timeline.displayed.filter { if case .media = $0.content { true } else { false } }
+        window.close()
+        await store.release()
+        return media.enumerated().map { index, item in RowFrame(item: item, rect: NSRect(x: 0, y: CGFloat(index) * 200, width: 600, height: 200)) }
+    }
+
+    /// Scrolling through 400 media rows top to bottom a screen at a time: every image subscribed was within two
+    /// screens of the viewport when it was asked for, no interest is held beyond four screens, voice messages are never
+    /// fetched ahead, at most a bounded number of interests is held at once, and hiding the timeline releases every
+    /// interest.
+    @Test func interestStaysWithinTwoScreensAndIsReleasedBeyondFour() async throws {
+        // Arrange
+        let media = RecordingMedia()
+        let interest = TimelineMediaInterest(source: media)
+        let frames = try await Self.mediaRows()
+        let screen: CGFloat = 600
+        var subscribedOutsidePrefetch = 0
+        var heldOutsideRelease = 0
+
+        // Act
+        var top: CGFloat = 0
+        while top < CGFloat(frames.count) * 200 {
+            let viewport = NSRect(x: 0, y: top, width: 600, height: screen)
+            let releaseRange = viewport.insetBy(dx: 0, dy: -screen * TimelineMediaInterest.releaseScreens)
+            let prefetch = viewport.insetBy(dx: 0, dy: -screen * TimelineMediaInterest.prefetchScreens)
+            let before = media.subscribed.count
+            interest.viewportChanged(frames: frames.filter { $0.rect.intersects(releaseRange) }, viewport: viewport)
+            let byRow = Dictionary(uniqueKeysWithValues: frames.map { ($0.item.id, $0.rect) })
+            subscribedOutsidePrefetch += media.subscribed[before...].filter { !(byRow[$0]?.intersects(prefetch) ?? false) }.count
+            heldOutsideRelease += media.held.values.filter { !(byRow[$0]?.intersects(releaseRange) ?? false) }.count
+            top += screen
+        }
+        let fetchedAudio = media.subscribed.filter { row in
+            guard case .item(.event(let event)) = row, let number = Int(event.rawValue.dropFirst(6)) else {
+                return true
+            }
+            return number % 2 == 1
+        }.count
+        let mostHeld = interest.statistics.mostHeld
+        interest.releaseAll()
+
+        // Assert
+        #expect(frames.count == 400)
+        #expect(media.subscribed.count == 200)
+        #expect(subscribedOutsidePrefetch == 0)
+        #expect(heldOutsideRelease == 0)
+        #expect(fetchedAudio == 0)
+        #expect(mostHeld <= 30)
+        #expect(media.held.isEmpty)
+    }
+}

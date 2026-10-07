@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -44,6 +45,40 @@ struct TimelineTableTests {
         #expect(lastRect.maxY <= visible.maxY + 1)
         #expect(lastRect.maxY >= visible.maxY - 3)
         #expect(lastView?.textView.text != nil)
+        window.close()
+        await store.release()
+    }
+
+    /// The count part of ES-B11: once an open room is shown, traffic in another room costs its timeline no update,
+    /// the window's display link stays paused, and no row layer carries a Core Animation animation.
+    @Test func trafficElsewhereLeavesTheOpenTimelineIdle() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let other = try RoomId("!other:example.org")
+        try await store.join(Self.room, name: "Open", members: [ListsStore.alice])
+        try await store.join(other, name: "Busy", members: [ListsStore.alice])
+        try await store.sync(Self.messages(30))
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        await window.run { window.scheduler.state == .paused }
+        let applications = window.timeline.statistics.applications
+        let drained = model.statistics.recordsDrained
+        let feed = store.feed.subscribeToEveryCommit()
+
+        // Act
+        for index in 0..<20 {
+            try await store.sync([ListsMessage("$busy\(index)", in: other, body: "busy \(index)", at: 1_700_000_500_000 + Int64(index))])
+        }
+        await window.run { model.statistics.recordsDrained >= drained + 20 && window.scheduler.state == .paused }
+        let commits = feed.drain().count
+        let animated = window.rowViews().values.filter { !($0.layer?.animationKeys() ?? []).isEmpty }.count
+
+        // Assert
+        #expect(commits == 20)
+        #expect(model.statistics.recordsDrained == drained + 20)
+        #expect(window.timeline.statistics.applications == applications)
+        #expect(window.scheduler.state == .paused)
+        #expect(animated == 0)
         window.close()
         await store.release()
     }

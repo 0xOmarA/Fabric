@@ -93,19 +93,19 @@ nonisolated package enum SenderText {
 nonisolated private enum StateChangeText {
     /// The line of `item`: who changed what.
     static func text(of item: StateChangeItem) -> String {
-        let actor = SenderText.text(of: item.header.senderLabel)
+        let sender = SenderText.text(of: item.header.senderLabel)
         switch item.change {
         case .membership(let change): return membership(change)
-        case .roomName(.some(let name)): return L10n.stateRoomNamed(sender: actor, name: name)
-        case .roomName(.none): return L10n.stateRoomNameRemoved(sender: actor)
-        case .topic(.some(let topic)): return L10n.stateTopicChanged(sender: actor, topic: topic)
-        case .topic(.none): return L10n.stateTopicRemoved(sender: actor)
-        case .avatar: return L10n.stateAvatarChanged(sender: actor)
-        case .encryptionEnabled: return L10n.stateEncryptionEnabled(sender: actor)
-        case .created: return L10n.stateRoomCreated(sender: actor)
-        case .joinRules, .historyVisibility, .powerLevels, .canonicalAlias: return L10n.stateSettingsChanged(sender: actor)
-        case .pinnedEvents: return L10n.statePinsChanged(sender: actor)
-        case .tombstone: return L10n.stateRoomReplaced(sender: actor)
+        case .roomName(.some(let name)): return L10n.stateRoomNamed(sender: sender, name: name)
+        case .roomName(.none): return L10n.stateRoomNameRemoved(sender: sender)
+        case .topic(.some(let topic)): return L10n.stateTopicChanged(sender: sender, topic: topic)
+        case .topic(.none): return L10n.stateTopicRemoved(sender: sender)
+        case .avatar: return L10n.stateAvatarChanged(sender: sender)
+        case .encryptionEnabled: return L10n.stateEncryptionEnabled(sender: sender)
+        case .created: return L10n.stateRoomCreated(sender: sender)
+        case .joinRules, .historyVisibility, .powerLevels, .canonicalAlias: return L10n.stateSettingsChanged(sender: sender)
+        case .pinnedEvents: return L10n.statePinsChanged(sender: sender)
+        case .tombstone: return L10n.stateRoomReplaced(sender: sender)
         }
     }
 

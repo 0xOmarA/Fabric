@@ -57,16 +57,48 @@ nonisolated package struct TableUpdatePlan: Equatable {
     }
 
     /// Applies the operations to `table`, which must be inside `beginUpdates`; nothing animates, so no Core Animation
-    /// work runs for rows outside the visible bounds (ES-B11).
+    /// work runs for rows outside the visible bounds (ES-B11). Runs of removals and of insertions go to the table as
+    /// one call each, because each call costs the table a pass over its rows.
     @MainActor package func apply(to table: NSTableView) {
-        for operation in operations {
-            switch operation {
-            case .remove(let index): table.removeRows(at: IndexSet(integer: index), withAnimation: [])
-            case .insert(let index): table.insertRows(at: IndexSet(integer: index), withAnimation: [])
+        for batch in batches {
+            switch batch {
+            case .remove(let rows): table.removeRows(at: rows, withAnimation: [])
+            case .insert(let rows): table.insertRows(at: rows, withAnimation: [])
             case .move(let from, let to): table.moveRow(at: from, to: to)
             }
         }
     }
+
+    /// The operations with runs merged: removals of descending neighbouring rows (each applied after the one before,
+    /// so together they are the rows before the run's first removal) and insertions of ascending neighbouring rows.
+    package var batches: [TableBatch] {
+        var batches: [TableBatch] = []
+        for operation in operations {
+            switch (operation, batches.last) {
+            case (.remove(let index), .remove(let rows)?) where rows.first == index + 1:
+                batches[batches.count - 1] = .remove(rows.union(IndexSet(integer: index)))
+            case (.insert(let index), .insert(let rows)?) where rows.last == index - 1:
+                batches[batches.count - 1] = .insert(rows.union(IndexSet(integer: index)))
+            case (.remove(let index), _):
+                batches.append(.remove(IndexSet(integer: index)))
+            case (.insert(let index), _):
+                batches.append(.insert(IndexSet(integer: index)))
+            case (.move(let from, let to), _):
+                batches.append(.move(from: from, to: to))
+            }
+        }
+        return batches
+    }
+}
+
+/// One call to the table: a run of removals or insertions as one index set, or one move.
+nonisolated package enum TableBatch: Sendable, Hashable {
+    /// Remove these rows, indexed before the removal.
+    case remove(IndexSet)
+    /// Insert rows at these final positions.
+    case insert(IndexSet)
+    /// Move one row.
+    case move(from: Int, to: Int)
 }
 
 /// One table operation, indexed into the table's rows at the moment it applies.

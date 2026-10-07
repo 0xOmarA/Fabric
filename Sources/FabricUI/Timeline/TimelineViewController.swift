@@ -5,7 +5,7 @@ internal import FabricStrings
 internal import FabricSync
 package import FabricRuntime
 package import FabricTextLayout
-internal import Observation
+internal import SwiftUI
 
 /// The timeline of one room or thread (ES 1.8.5): an `NSTableView` over a `TimelineModel`, updated at most once per
 /// frame with anchored updates, with heights measured off the main actor before rows are inserted.

@@ -3,7 +3,7 @@ internal import FabricCore
 package import FabricPresentation
 internal import FabricStore
 internal import FabricStrings
-internal import Observation
+internal import SwiftUI
 
 /// A room's member list in the inspector (ES 1.8.2, DC 9.3): joined then invited members with their names, updated
 /// once per frame, and labelled "Loading all members" while the list is partial, so a lazily loaded room never

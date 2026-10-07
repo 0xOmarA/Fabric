@@ -4,7 +4,7 @@ package import FabricPresentation
 package import FabricSearch
 internal import FabricStore
 internal import FabricStrings
-internal import Observation
+internal import SwiftUI
 
 /// The search results in the inspector (ES 1.8.11; SEARCH-05/08/09): the newest query's hits, newest message first,
 /// each room's coverage labelled beside its results, and a state line while searching, when nothing matched or when

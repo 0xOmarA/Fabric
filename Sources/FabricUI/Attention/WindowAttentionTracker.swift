@@ -87,6 +87,7 @@ nonisolated package struct WindowFacts: Sendable, Equatable {
     }
 }
 
+/// The window attention of a set of window facts.
 extension WindowAttention {
     /// Attended only when every fact allows it (PN 1.11.3).
     package init(_ facts: WindowFacts) {

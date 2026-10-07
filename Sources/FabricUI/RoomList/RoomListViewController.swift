@@ -4,7 +4,7 @@ package import FabricPresentation
 package import FabricRuntime
 internal import FabricStrings
 internal import FabricSync
-internal import Observation
+internal import SwiftUI
 
 /// The room list (ES 1.8.4): an `NSTableView` over a `RoomListModel` with fixed row heights, diffs by room ID with
 /// moves inside one update, selection that follows the room, and reorders that wait for the user.

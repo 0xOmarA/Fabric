@@ -24,14 +24,19 @@ extension TimelineViewController {
             nextHeights[item.id] = height(of: item, width: width, key: model.key)
         }
         let contextChanged = context != rowContext
+        let wasEmpty = displayed.isEmpty
         displayed = target
         heights = nextHeights
         heightsWidth = .width(width)
         rowContext = context
         revision &+= 1
-        table.beginUpdates()
-        plan.apply(to: table)
-        table.endUpdates()
+        if wasEmpty {
+            table.reloadData()
+        } else {
+            table.beginUpdates()
+            plan.apply(to: table)
+            table.endUpdates()
+        }
         reconfigure(rows: IndexSet(plan.updates))
         table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates))
         if contextChanged {
