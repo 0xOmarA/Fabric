@@ -2523,6 +2523,8 @@ package enum FocusOwner: Sendable, Hashable {
     case transient(TransientSurface)
     /// The timeline (selection mode).
     case timeline(RoomId)
+    /// The room list itself (keyboard navigation of its rows).
+    case roomList
 }
 ```
 
