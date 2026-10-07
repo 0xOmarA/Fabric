@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "3996757367bb8137aa8ae31b67cdc8613f6e08ad945fa7ad70d0289f39120d2e"
+    package static let baseDigest = "115e81b959d23794c707f36d0b4860e60de26100a99cf880e7226a9f0ac6de38"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -103,6 +103,171 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Title of an invitation to a room that has no name: who invited the user.
     case roomTitleInvitation
+
+    /// The microphone button while the microphone sends.
+    case callMuteMicrophone
+
+    /// The microphone button while the microphone is muted.
+    case callUnmuteMicrophone
+
+    /// The camera button while the camera sends.
+    case callCameraOff
+
+    /// The camera button while the camera is off.
+    case callCameraOn
+
+    /// The screen share button.
+    case callShareScreen
+
+    /// The button that ends the call.
+    case callHangUp
+
+    /// The button that opens the device menu.
+    case callDevices
+
+    /// The button that answers an incoming call.
+    case callAnswer
+
+    /// The button that declines an incoming call.
+    case callDecline
+
+    /// The device menu entry that follows the system camera.
+    case callDefaultCamera
+
+    /// The heading of the camera entries in the device menu.
+    case callCameraSection
+
+    /// The device menu entry shown when no camera is connected.
+    case callNoCameras
+
+    /// The title of a call window whose room has no name.
+    case callWindowTitle
+
+    /// The status while local media and the offer are prepared.
+    case callStatusPreparing
+
+    /// The status of an outgoing call that has not been answered.
+    case callStatusCalling
+
+    /// The status of an incoming call that has not been answered.
+    case callStatusIncoming
+
+    /// The status while the answer is prepared.
+    case callStatusAnswering
+
+    /// The status while the connection is being established.
+    case callStatusConnecting
+
+    /// The status of a call with media flowing.
+    case callStatusConnected
+
+    /// The status of a connected call with noticeable loss.
+    case callStatusDegraded
+
+    /// The status of a connected call that barely carries media.
+    case callStatusPoor
+
+    /// The status while the call restarts its connection.
+    case callStatusReconnecting
+
+    /// The status after the user ended the call.
+    case callEndedLocal
+
+    /// The status after the user declined the call.
+    case callEndedDeclined
+
+    /// The status after the other side rejected the call.
+    case callEndedRejected
+
+    /// The status of an outgoing call nobody answered.
+    case callEndedNoAnswer
+
+    /// The status of an incoming call that expired before it was answered.
+    case callEndedMissed
+
+    /// The status of a call that another device of the account answered or declined.
+    case callEndedElsewhere
+
+    /// The status of a call whose connection could not be made or kept.
+    case callEndedConnectionFailed
+
+    /// The status after the other side ended the call.
+    case callEndedRemote
+
+    /// The status of a call that ended because a microphone or camera failed.
+    case callEndedMedia
+
+    /// The status of a call that ended because its messages could not be sent.
+    case callEndedSignalling
+
+    /// The title of a room's media gallery window.
+    case galleryTitle
+
+    /// The gallery filter that shows every kind.
+    case galleryFilterAll
+
+    /// The gallery filter for images.
+    case galleryFilterImages
+
+    /// The gallery filter for videos.
+    case galleryFilterVideos
+
+    /// The gallery filter for audio.
+    case galleryFilterAudio
+
+    /// The gallery filter for other files.
+    case galleryFilterFiles
+
+    /// The text of a gallery with no entries and nothing more to load.
+    case galleryEmpty
+
+    /// The text while the gallery asks the server for older messages.
+    case galleryLoadingHistory
+
+    /// The button that continues a search through older messages.
+    case galleryLoadMore
+
+    /// The text when the server cannot provide older history.
+    case galleryHistoryUnavailable
+
+    /// The text when the gallery's store read failed.
+    case galleryReadFailed
+
+    /// The spoken kind of an image entry.
+    case mediaKindImage
+
+    /// The spoken kind of a video entry.
+    case mediaKindVideo
+
+    /// The spoken kind of an audio entry.
+    case mediaKindAudio
+
+    /// The spoken kind of a file entry.
+    case mediaKindFile
+
+    /// The text when a file could not be opened and nothing more is known.
+    case mediaOpenFailed
+
+    /// The text when the message names no file to open.
+    case mediaOpenNoFile
+
+    /// The text when the download failed on the network.
+    case mediaOpenNetwork
+
+    /// The text when the server refused the file's size.
+    case mediaOpenTooLarge
+
+    /// The text when the sender has not finished uploading the file.
+    case mediaOpenNotReady
+
+    /// The text when the downloaded bytes do not match what the sender uploaded.
+    case mediaOpenDamaged
+
+    /// The text when the encrypted file cannot be decrypted.
+    case mediaOpenCannotDecrypt
+
+    /// The text when Fabric cannot store the file.
+    case mediaOpenStorage
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -246,6 +411,226 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Invitation from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .callMuteMicrophone:
+            L10nTemplate(segments: [
+                .literal("Mute microphone"),
+            ])
+        case .callUnmuteMicrophone:
+            L10nTemplate(segments: [
+                .literal("Unmute microphone"),
+            ])
+        case .callCameraOff:
+            L10nTemplate(segments: [
+                .literal("Turn camera off"),
+            ])
+        case .callCameraOn:
+            L10nTemplate(segments: [
+                .literal("Turn camera on"),
+            ])
+        case .callShareScreen:
+            L10nTemplate(segments: [
+                .literal("Share screen"),
+            ])
+        case .callHangUp:
+            L10nTemplate(segments: [
+                .literal("Hang up"),
+            ])
+        case .callDevices:
+            L10nTemplate(segments: [
+                .literal("Call devices"),
+            ])
+        case .callAnswer:
+            L10nTemplate(segments: [
+                .literal("Answer"),
+            ])
+        case .callDecline:
+            L10nTemplate(segments: [
+                .literal("Decline"),
+            ])
+        case .callDefaultCamera:
+            L10nTemplate(segments: [
+                .literal("System default camera"),
+            ])
+        case .callCameraSection:
+            L10nTemplate(segments: [
+                .literal("Camera"),
+            ])
+        case .callNoCameras:
+            L10nTemplate(segments: [
+                .literal("No cameras found"),
+            ])
+        case .callWindowTitle:
+            L10nTemplate(segments: [
+                .literal("Call"),
+            ])
+        case .callStatusPreparing:
+            L10nTemplate(segments: [
+                .literal("Starting the call"),
+            ])
+        case .callStatusCalling:
+            L10nTemplate(segments: [
+                .literal("Calling"),
+            ])
+        case .callStatusIncoming:
+            L10nTemplate(segments: [
+                .literal("Incoming call"),
+            ])
+        case .callStatusAnswering:
+            L10nTemplate(segments: [
+                .literal("Answering"),
+            ])
+        case .callStatusConnecting:
+            L10nTemplate(segments: [
+                .literal("Connecting"),
+            ])
+        case .callStatusConnected:
+            L10nTemplate(segments: [
+                .literal("Connected"),
+            ])
+        case .callStatusDegraded:
+            L10nTemplate(segments: [
+                .literal("Connected, poor connection"),
+            ])
+        case .callStatusPoor:
+            L10nTemplate(segments: [
+                .literal("Connected, media is barely flowing"),
+            ])
+        case .callStatusReconnecting:
+            L10nTemplate(segments: [
+                .literal("Reconnecting"),
+            ])
+        case .callEndedLocal:
+            L10nTemplate(segments: [
+                .literal("Call ended"),
+            ])
+        case .callEndedDeclined:
+            L10nTemplate(segments: [
+                .literal("Call declined"),
+            ])
+        case .callEndedRejected:
+            L10nTemplate(segments: [
+                .literal("The call was declined"),
+            ])
+        case .callEndedNoAnswer:
+            L10nTemplate(segments: [
+                .literal("No answer"),
+            ])
+        case .callEndedMissed:
+            L10nTemplate(segments: [
+                .literal("Missed call"),
+            ])
+        case .callEndedElsewhere:
+            L10nTemplate(segments: [
+                .literal("Answered on another device"),
+            ])
+        case .callEndedConnectionFailed:
+            L10nTemplate(segments: [
+                .literal("The connection failed"),
+            ])
+        case .callEndedRemote:
+            L10nTemplate(segments: [
+                .literal("The other person ended the call"),
+            ])
+        case .callEndedMedia:
+            L10nTemplate(segments: [
+                .literal("The microphone or camera stopped working"),
+            ])
+        case .callEndedSignalling:
+            L10nTemplate(segments: [
+                .literal("Fabric could not reach the server"),
+            ])
+        case .galleryTitle:
+            L10nTemplate(segments: [
+                .literal("Media and files"),
+            ])
+        case .galleryFilterAll:
+            L10nTemplate(segments: [
+                .literal("All"),
+            ])
+        case .galleryFilterImages:
+            L10nTemplate(segments: [
+                .literal("Images"),
+            ])
+        case .galleryFilterVideos:
+            L10nTemplate(segments: [
+                .literal("Videos"),
+            ])
+        case .galleryFilterAudio:
+            L10nTemplate(segments: [
+                .literal("Audio"),
+            ])
+        case .galleryFilterFiles:
+            L10nTemplate(segments: [
+                .literal("Files"),
+            ])
+        case .galleryEmpty:
+            L10nTemplate(segments: [
+                .literal("No media or files in this room"),
+            ])
+        case .galleryLoadingHistory:
+            L10nTemplate(segments: [
+                .literal("Looking through older messages"),
+            ])
+        case .galleryLoadMore:
+            L10nTemplate(segments: [
+                .literal("Load older media"),
+            ])
+        case .galleryHistoryUnavailable:
+            L10nTemplate(segments: [
+                .literal("Older history is not available here"),
+            ])
+        case .galleryReadFailed:
+            L10nTemplate(segments: [
+                .literal("The gallery could not be read"),
+            ])
+        case .mediaKindImage:
+            L10nTemplate(segments: [
+                .literal("Image"),
+            ])
+        case .mediaKindVideo:
+            L10nTemplate(segments: [
+                .literal("Video"),
+            ])
+        case .mediaKindAudio:
+            L10nTemplate(segments: [
+                .literal("Audio"),
+            ])
+        case .mediaKindFile:
+            L10nTemplate(segments: [
+                .literal("File"),
+            ])
+        case .mediaOpenFailed:
+            L10nTemplate(segments: [
+                .literal("The file could not be opened"),
+            ])
+        case .mediaOpenNoFile:
+            L10nTemplate(segments: [
+                .literal("This message has no file to open"),
+            ])
+        case .mediaOpenNetwork:
+            L10nTemplate(segments: [
+                .literal("The file could not be downloaded. Check your connection and try again."),
+            ])
+        case .mediaOpenTooLarge:
+            L10nTemplate(segments: [
+                .literal("The server refused the file because it is too large"),
+            ])
+        case .mediaOpenNotReady:
+            L10nTemplate(segments: [
+                .literal("The file is not ready yet. Try again in a moment."),
+            ])
+        case .mediaOpenDamaged:
+            L10nTemplate(segments: [
+                .literal("The file is damaged: it does not match what the sender uploaded"),
+            ])
+        case .mediaOpenCannotDecrypt:
+            L10nTemplate(segments: [
+                .literal("The file could not be decrypted"),
+            ])
+        case .mediaOpenStorage:
+            L10nTemplate(segments: [
+                .literal("Fabric could not store the file. Check the free space on this Mac."),
             ])
         }
     }
@@ -510,5 +895,445 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomTitleInvitation(inviter: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomTitleInvitation, arguments: [.user(inviter)])
+    }
+
+    /// The microphone button while the microphone sends.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callMuteMicrophone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callMuteMicrophone, arguments: [])
+    }
+
+    /// The microphone button while the microphone is muted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callUnmuteMicrophone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callUnmuteMicrophone, arguments: [])
+    }
+
+    /// The camera button while the camera sends.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraOff(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraOff, arguments: [])
+    }
+
+    /// The camera button while the camera is off.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraOn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraOn, arguments: [])
+    }
+
+    /// The screen share button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShareScreen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShareScreen, arguments: [])
+    }
+
+    /// The button that ends the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callHangUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callHangUp, arguments: [])
+    }
+
+    /// The button that opens the device menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callDevices(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callDevices, arguments: [])
+    }
+
+    /// The button that answers an incoming call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callAnswer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callAnswer, arguments: [])
+    }
+
+    /// The button that declines an incoming call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callDecline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callDecline, arguments: [])
+    }
+
+    /// The device menu entry that follows the system camera.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callDefaultCamera(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callDefaultCamera, arguments: [])
+    }
+
+    /// The heading of the camera entries in the device menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraSection, arguments: [])
+    }
+
+    /// The device menu entry shown when no camera is connected.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callNoCameras(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callNoCameras, arguments: [])
+    }
+
+    /// The title of a call window whose room has no name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callWindowTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callWindowTitle, arguments: [])
+    }
+
+    /// The status while local media and the offer are prepared.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callStatusPreparing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callStatusPreparing, arguments: [])
+    }
+
+    /// The status of an outgoing call that has not been answered.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callStatusCalling(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callStatusCalling, arguments: [])
+    }
+
+    /// The status of an incoming call that has not been answered.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callStatusIncoming(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callStatusIncoming, arguments: [])
+    }
+
+    /// The status while the answer is prepared.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callStatusAnswering(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callStatusAnswering, arguments: [])
+    }
+
+    /// The status while the connection is being established.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callStatusConnecting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callStatusConnecting, arguments: [])
+    }
+
+    /// The status of a call with media flowing.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callStatusConnected(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callStatusConnected, arguments: [])
+    }
+
+    /// The status of a connected call with noticeable loss.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callStatusDegraded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callStatusDegraded, arguments: [])
+    }
+
+    /// The status of a connected call that barely carries media.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callStatusPoor(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callStatusPoor, arguments: [])
+    }
+
+    /// The status while the call restarts its connection.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callStatusReconnecting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callStatusReconnecting, arguments: [])
+    }
+
+    /// The status after the user ended the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedLocal(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedLocal, arguments: [])
+    }
+
+    /// The status after the user declined the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedDeclined(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedDeclined, arguments: [])
+    }
+
+    /// The status after the other side rejected the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedRejected(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedRejected, arguments: [])
+    }
+
+    /// The status of an outgoing call nobody answered.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedNoAnswer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedNoAnswer, arguments: [])
+    }
+
+    /// The status of an incoming call that expired before it was answered.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedMissed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedMissed, arguments: [])
+    }
+
+    /// The status of a call that another device of the account answered or declined.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedElsewhere(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedElsewhere, arguments: [])
+    }
+
+    /// The status of a call whose connection could not be made or kept.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedConnectionFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedConnectionFailed, arguments: [])
+    }
+
+    /// The status after the other side ended the call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedRemote(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedRemote, arguments: [])
+    }
+
+    /// The status of a call that ended because a microphone or camera failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedMedia, arguments: [])
+    }
+
+    /// The status of a call that ended because its messages could not be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedSignalling(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedSignalling, arguments: [])
+    }
+
+    /// The title of a room's media gallery window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func galleryTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.galleryTitle, arguments: [])
+    }
+
+    /// The gallery filter that shows every kind.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func galleryFilterAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.galleryFilterAll, arguments: [])
+    }
+
+    /// The gallery filter for images.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func galleryFilterImages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.galleryFilterImages, arguments: [])
+    }
+
+    /// The gallery filter for videos.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func galleryFilterVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.galleryFilterVideos, arguments: [])
+    }
+
+    /// The gallery filter for audio.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func galleryFilterAudio(resolver: L10nResolver = .main) -> String {
+        resolver.render(.galleryFilterAudio, arguments: [])
+    }
+
+    /// The gallery filter for other files.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func galleryFilterFiles(resolver: L10nResolver = .main) -> String {
+        resolver.render(.galleryFilterFiles, arguments: [])
+    }
+
+    /// The text of a gallery with no entries and nothing more to load.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func galleryEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.galleryEmpty, arguments: [])
+    }
+
+    /// The text while the gallery asks the server for older messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func galleryLoadingHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.galleryLoadingHistory, arguments: [])
+    }
+
+    /// The button that continues a search through older messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func galleryLoadMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.galleryLoadMore, arguments: [])
+    }
+
+    /// The text when the server cannot provide older history.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func galleryHistoryUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.galleryHistoryUnavailable, arguments: [])
+    }
+
+    /// The text when the gallery's store read failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func galleryReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.galleryReadFailed, arguments: [])
+    }
+
+    /// The spoken kind of an image entry.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaKindImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaKindImage, arguments: [])
+    }
+
+    /// The spoken kind of a video entry.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaKindVideo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaKindVideo, arguments: [])
+    }
+
+    /// The spoken kind of an audio entry.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaKindAudio(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaKindAudio, arguments: [])
+    }
+
+    /// The spoken kind of a file entry.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaKindFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaKindFile, arguments: [])
+    }
+
+    /// The text when a file could not be opened and nothing more is known.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenFailed, arguments: [])
+    }
+
+    /// The text when the message names no file to open.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenNoFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenNoFile, arguments: [])
+    }
+
+    /// The text when the download failed on the network.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenNetwork(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenNetwork, arguments: [])
+    }
+
+    /// The text when the server refused the file's size.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenTooLarge, arguments: [])
+    }
+
+    /// The text when the sender has not finished uploading the file.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenNotReady(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenNotReady, arguments: [])
+    }
+
+    /// The text when the downloaded bytes do not match what the sender uploaded.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenDamaged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenDamaged, arguments: [])
+    }
+
+    /// The text when the encrypted file cannot be decrypted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenCannotDecrypt(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenCannotDecrypt, arguments: [])
+    }
+
+    /// The text when Fabric cannot store the file.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenStorage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenStorage, arguments: [])
     }
 }

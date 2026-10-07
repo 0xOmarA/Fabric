@@ -122,3 +122,168 @@
 /* Title of an invitation to a room that has no name: who invited the user. */
 /* @args inviter:user */
 "roomTitleInvitation" = "Invitation from %1$@";
+
+/* The microphone button while the microphone sends. */
+"callMuteMicrophone" = "Mute microphone";
+
+/* The microphone button while the microphone is muted. */
+"callUnmuteMicrophone" = "Unmute microphone";
+
+/* The camera button while the camera sends. */
+"callCameraOff" = "Turn camera off";
+
+/* The camera button while the camera is off. */
+"callCameraOn" = "Turn camera on";
+
+/* The screen share button. */
+"callShareScreen" = "Share screen";
+
+/* The button that ends the call. */
+"callHangUp" = "Hang up";
+
+/* The button that opens the device menu. */
+"callDevices" = "Call devices";
+
+/* The button that answers an incoming call. */
+"callAnswer" = "Answer";
+
+/* The button that declines an incoming call. */
+"callDecline" = "Decline";
+
+/* The device menu entry that follows the system camera. */
+"callDefaultCamera" = "System default camera";
+
+/* The heading of the camera entries in the device menu. */
+"callCameraSection" = "Camera";
+
+/* The device menu entry shown when no camera is connected. */
+"callNoCameras" = "No cameras found";
+
+/* The title of a call window whose room has no name. */
+"callWindowTitle" = "Call";
+
+/* The status while local media and the offer are prepared. */
+"callStatusPreparing" = "Starting the call";
+
+/* The status of an outgoing call that has not been answered. */
+"callStatusCalling" = "Calling";
+
+/* The status of an incoming call that has not been answered. */
+"callStatusIncoming" = "Incoming call";
+
+/* The status while the answer is prepared. */
+"callStatusAnswering" = "Answering";
+
+/* The status while the connection is being established. */
+"callStatusConnecting" = "Connecting";
+
+/* The status of a call with media flowing. */
+"callStatusConnected" = "Connected";
+
+/* The status of a connected call with noticeable loss. */
+"callStatusDegraded" = "Connected, poor connection";
+
+/* The status of a connected call that barely carries media. */
+"callStatusPoor" = "Connected, media is barely flowing";
+
+/* The status while the call restarts its connection. */
+"callStatusReconnecting" = "Reconnecting";
+
+/* The status after the user ended the call. */
+"callEndedLocal" = "Call ended";
+
+/* The status after the user declined the call. */
+"callEndedDeclined" = "Call declined";
+
+/* The status after the other side rejected the call. */
+"callEndedRejected" = "The call was declined";
+
+/* The status of an outgoing call nobody answered. */
+"callEndedNoAnswer" = "No answer";
+
+/* The status of an incoming call that expired before it was answered. */
+"callEndedMissed" = "Missed call";
+
+/* The status of a call that another device of the account answered or declined. */
+"callEndedElsewhere" = "Answered on another device";
+
+/* The status of a call whose connection could not be made or kept. */
+"callEndedConnectionFailed" = "The connection failed";
+
+/* The status after the other side ended the call. */
+"callEndedRemote" = "The other person ended the call";
+
+/* The status of a call that ended because a microphone or camera failed. */
+"callEndedMedia" = "The microphone or camera stopped working";
+
+/* The status of a call that ended because its messages could not be sent. */
+"callEndedSignalling" = "Fabric could not reach the server";
+
+/* The title of a room's media gallery window. */
+"galleryTitle" = "Media and files";
+
+/* The gallery filter that shows every kind. */
+"galleryFilterAll" = "All";
+
+/* The gallery filter for images. */
+"galleryFilterImages" = "Images";
+
+/* The gallery filter for videos. */
+"galleryFilterVideos" = "Videos";
+
+/* The gallery filter for audio. */
+"galleryFilterAudio" = "Audio";
+
+/* The gallery filter for other files. */
+"galleryFilterFiles" = "Files";
+
+/* The text of a gallery with no entries and nothing more to load. */
+"galleryEmpty" = "No media or files in this room";
+
+/* The text while the gallery asks the server for older messages. */
+"galleryLoadingHistory" = "Looking through older messages";
+
+/* The button that continues a search through older messages. */
+"galleryLoadMore" = "Load older media";
+
+/* The text when the server cannot provide older history. */
+"galleryHistoryUnavailable" = "Older history is not available here";
+
+/* The text when the gallery's store read failed. */
+"galleryReadFailed" = "The gallery could not be read";
+
+/* The spoken kind of an image entry. */
+"mediaKindImage" = "Image";
+
+/* The spoken kind of a video entry. */
+"mediaKindVideo" = "Video";
+
+/* The spoken kind of an audio entry. */
+"mediaKindAudio" = "Audio";
+
+/* The spoken kind of a file entry. */
+"mediaKindFile" = "File";
+
+/* The text when a file could not be opened and nothing more is known. */
+"mediaOpenFailed" = "The file could not be opened";
+
+/* The text when the message names no file to open. */
+"mediaOpenNoFile" = "This message has no file to open";
+
+/* The text when the download failed on the network. */
+"mediaOpenNetwork" = "The file could not be downloaded. Check your connection and try again.";
+
+/* The text when the server refused the file's size. */
+"mediaOpenTooLarge" = "The server refused the file because it is too large";
+
+/* The text when the sender has not finished uploading the file. */
+"mediaOpenNotReady" = "The file is not ready yet. Try again in a moment.";
+
+/* The text when the downloaded bytes do not match what the sender uploaded. */
+"mediaOpenDamaged" = "The file is damaged: it does not match what the sender uploaded";
+
+/* The text when the encrypted file cannot be decrypted. */
+"mediaOpenCannotDecrypt" = "The file could not be decrypted";
+
+/* The text when Fabric cannot store the file. */
+"mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
