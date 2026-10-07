@@ -117,14 +117,15 @@ struct RoomAdminRequests: Sendable {
     }
 
     /// Reads the effect of `action` back. A report and an invitation leave nothing a client can read, so their
-    /// read-back says "absent" and a lost one is sent again.
+    /// read-back says "absent" and a lost one is sent again. Removing an alias is done once the alias no longer points
+    /// at the room, including when it was given to another room meanwhile, whose alias must stay.
     func readBack(_ action: RoomAdminAction, trace: TraceID) async -> VerificationOutcome<RoomAdminAnswer> {
         let options = ReadOptions(base: SendOptions(trace: trace))
         switch action {
         case .publishAlias(let alias, let room):
             return await aliasTarget(alias, options: options, judging: { $0 == room ? .present(.done) : .absent }, ifMissing: { .absent })
-        case .removeAlias(let alias, _):
-            return await aliasTarget(alias, options: options, judging: { _ in .absent }, ifMissing: { .present(.done) })
+        case .removeAlias(let alias, let room):
+            return await aliasTarget(alias, options: options, judging: { $0 == room ? .absent : .present(.done) }, ifMissing: { .present(.done) })
         case .setDirectoryVisibility(let room, let visibility):
             return await listing(of: room, visibility, options: options)
         case .upgradeRoom(let room, _, _):

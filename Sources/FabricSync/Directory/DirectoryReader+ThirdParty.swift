@@ -15,10 +15,11 @@ extension DirectoryReader {
 
     /// One protocol's description.
     package func thirdPartyNetwork(_ id: String, trace: TraceID = .random()) async throws(NetworkFailure) -> ThirdPartyNetwork {
-        let metadata = try await sender.read(
-            GetProtocolMetadata(protocol: id), scope: device.scope, options: Self.options(trace: trace, remote: nil, caching: .off)
-        ).value
-        return ThirdPartyNetwork(id: id, metadata: metadata)
+        ThirdPartyNetwork(
+            id: id,
+            metadata: try await sender.read(
+                GetProtocolMetadata(protocol: id), scope: device.scope, options: Self.options(trace: trace, remote: nil, caching: .off)
+            ).value)
     }
 
     /// The rooms of protocol `id` that match `fields`, such as `{"channel": "#swift"}`.

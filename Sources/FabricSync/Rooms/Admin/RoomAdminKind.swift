@@ -13,9 +13,11 @@ package import FabricWork
 /// contract around it.
 ///
 /// A request's outcome may be unknown (a lost response), so the step is `requiresVerification`: the engine
-/// reads the effect back first and sends again only when it is absent. A room upgrade is the case that needs
-/// it (a second `POST /upgrade` would replace the replacement); for the actions with nothing to read back the
-/// read-back answers "absent", so a lost report is sent again, which can only deliver the same complaint twice.
+/// reads the effect back before it sends, an intent's first request included, and sends only when the effect is
+/// absent, so an alias that already points at the room or a room that already carries its tombstone is done without a
+/// request. A room upgrade is the case that needs it (a second `POST /upgrade` would replace the replacement); for the
+/// actions with nothing to read back the read-back answers "absent", so a lost report is sent again, which can only
+/// deliver the same complaint twice.
 ///
 /// An upgrade then settles: the kind queues `sync.migrateRoomSettings` for the new room and waits until sync
 /// has placed the user's join of it, so the handle resolves when the new room is in the room list.

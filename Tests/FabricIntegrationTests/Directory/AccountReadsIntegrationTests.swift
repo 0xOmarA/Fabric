@@ -70,8 +70,11 @@ struct AccountReadsIntegrationTests {
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func supportBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-support") { scenario in
+            // Arrange
+            let reader = scenario.aliceReader
+
             // Act
-            let failure = await DirectoryScenario.failure { () async throws(NetworkFailure) in _ = try await scenario.aliceReader.supportContacts() }
+            let failure = await DirectoryScenario.failure { () async throws(NetworkFailure) in _ = try await reader.supportContacts() }
 
             // Assert
             #expect(failure == .rejected(.notFound, status: 404))
@@ -83,11 +86,14 @@ struct AccountReadsIntegrationTests {
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func thirdPartyLookupBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-thirdparty") { scenario in
+            // Arrange
+            let reader = scenario.aliceReader
+
             // Act
-            let networks = try await scenario.aliceReader.thirdPartyNetworks()
-            let locations = try await scenario.aliceReader.thirdPartyLocations(forAlias: "#irc_swift:example.net")
-            let unknown = await DirectoryScenario.failure { () async throws(NetworkFailure) in _ = try await scenario.aliceReader.thirdPartyNetwork("irc") }
-            let users = try await scenario.aliceReader.thirdPartyUsers(forUserId: "@irc_nick:example.net")
+            let networks = try await reader.thirdPartyNetworks()
+            let locations = try await reader.thirdPartyLocations(forAlias: "#irc_swift:example.net")
+            let unknown = await DirectoryScenario.failure { () async throws(NetworkFailure) in _ = try await reader.thirdPartyNetwork("irc") }
+            let users = try await reader.thirdPartyUsers(forUserId: "@irc_nick:example.net")
 
             // Assert
             #expect(networks.isEmpty)

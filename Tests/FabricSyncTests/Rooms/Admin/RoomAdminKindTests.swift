@@ -72,6 +72,22 @@ struct RoomAdminKindTests {
         #expect(harness.server.count(of: GetRoomIdByAlias.self) == 1)
     }
 
+    /// Removing an alias that has been given to another room in the meantime is done without a delete: the alias no
+    /// longer points at the room, and the other room's alias must stay.
+    @Test func removingAnAliasNowHeldByAnotherRoomDeletesNothing() async throws {
+        // Arrange
+        let harness = try await AdminHarness.make()
+        harness.server.script(DeleteRoomAlias.self, always: .json("{}"))
+        harness.server.script(GetRoomIdByAlias.self, always: .json(#"{"room_id":"\#(AdminHarness.other.rawValue)","servers":[]}"#))
+        let intent = try await harness.submit(RoomAdminCommand(.removeAlias(Self.alias, room: AdminHarness.room)))
+
+        // Act
+        try await harness.runEngine(until: "the intent settles") { try await harness.state(of: intent) == .succeeded }
+
+        // Assert
+        #expect(harness.server.count(of: DeleteRoomAlias.self) == 0)
+    }
+
     /// Listing a room in the directory sends the visibility word the user chose once the read-back showed the room
     /// unlisted, and finishes when the read-back shows it listed.
     @Test func directoryVisibilityIsSentAsTheWordTheUserChose() async throws {
