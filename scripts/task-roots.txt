@@ -7,3 +7,5 @@
 Sources/FabricRuntime/Supervision/AbandonableWork.swift
 # FabricPresentation: the one task root of the view models; it owns every model's listener and off-main job tasks and cancels them when the model goes away (W10.2).
 Sources/FabricPresentation/Frame/ModelTasks.swift
+# FabricAgentRole: the headless role entry point, the one task root of the agent role (W11.1).
+Sources/FabricAgentRole/AgentRole.swift

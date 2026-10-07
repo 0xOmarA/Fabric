@@ -25,15 +25,15 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             expectedMessage: "layering violation: FabricCore -> FabricProtocol"),
         ManifestViolation(
             name: "FabricUI added to FabricAgentRole",
-            original: #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime"])"#,
+            original: #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricStore", "FabricStrings", "FabricSync"])"#,
             replacement:
-                #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime", "FabricUI"])"#,
+                #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricStore", "FabricStrings", "FabricSync", "FabricUI"])"#,
             expectedMessage: "layering violation: FabricAgentRole -> FabricUI"),
         ManifestViolation(
             name: "FabricPresentation added to FabricAgentRole",
-            original: #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime"])"#,
+            original: #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricStore", "FabricStrings", "FabricSync"])"#,
             replacement:
-                #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricPlatform", "FabricRuntime", "FabricPresentation"])"#,
+                #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricStore", "FabricStrings", "FabricSync", "FabricPresentation"])"#,
             expectedMessage: "agent role reaches app-only code"),
         ManifestViolation(
             name: "third dependency on the Fabric executable",
