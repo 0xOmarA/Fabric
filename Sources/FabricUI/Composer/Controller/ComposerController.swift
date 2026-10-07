@@ -190,9 +190,7 @@ extension ComposerController: ComposerTextViewActions {
         } else {
             deliver(signals.keystroke(at: now()))
         }
-        draftSaver.changed(on: tasks) { [weak self] in
-            await self?.saveDraft()
-        }
+        scheduleDraftSave()
     }
 
     /// Files or images pasted: each pasteboard content becomes chips once.

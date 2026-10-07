@@ -108,6 +108,59 @@ struct ComposerControllerTests {
         #expect(fixture.drafts.saves == [RichDocument(blocks: [.paragraph([.text("draft")])])])
     }
 
+    /// Text pasted with no keystroke after it is saved as the draft.
+    @Test(.timeLimit(.minutes(1))) func pasteAloneSavesTheDraft() async {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+
+        // Act
+        fixture.controller.textView.paste(.plain("pasted words"), changeCount: 1)
+        await fixture.draftWait.untilWaiting(1)
+        fixture.draftWait.releaseWaiting()
+        await fixture.drafts.untilSaved(1)
+
+        // Assert
+        #expect(fixture.drafts.saves == [RichDocument(blocks: [.paragraph([.text("pasted words")])])])
+    }
+
+    /// An accepted suggestion with no keystroke after it is saved as the draft, pill included, and the earlier
+    /// keystrokes' saves give way to it.
+    @Test(.timeLimit(.minutes(1))) func acceptedSuggestionAloneSavesTheDraft() async {
+        // Arrange
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice"]))
+        fixture.type("@al")
+        await fixture.controller.autocompleteSettled()
+
+        // Act
+        fixture.pressReturn()
+        await fixture.draftWait.untilWaiting(4)
+        fixture.draftWait.releaseWaiting()
+        await fixture.drafts.untilSaved(1)
+
+        // Assert
+        #expect(fixture.drafts.saves == [RichDocument(blocks: [.paragraph([.mention(.user(ComposerFixture.alice), [.text("Alice")]), .text(" ")])])])
+    }
+
+    /// A failed send's text, put back into the composer, is saved as the draft although the send cancelled the save
+    /// its typing had scheduled.
+    @Test(.timeLimit(.minutes(1))) func failedSendSavesTheRestoredTextAsTheDraft() async {
+        // Arrange
+        let fixture = ComposerControllerFixture(failing: .diskFull)
+        fixture.type("hello")
+        await fixture.draftWait.untilWaiting(5)
+
+        // Act
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        await fixture.draftWait.untilWaiting(6)
+        fixture.draftWait.releaseWaiting()
+        await fixture.drafts.untilSaved(1)
+
+        // Assert
+        #expect(fixture.controller.notice == .sendFailed(.diskFull))
+        #expect(fixture.drafts.saves == [RichDocument(blocks: [.paragraph([.text("hello")])])])
+    }
+
     /// A saved draft fills an empty composer; a composer the user already typed into keeps its text.
     @Test func draftRestoresOnlyIntoAnEmptyComposer() async {
         // Arrange

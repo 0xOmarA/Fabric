@@ -13,8 +13,8 @@ struct AutocompleteTests {
     struct TriggerCase: Sendable, CustomTestStringConvertible {
         /// The line up to the caret.
         let line: String
-        /// Whether it is the message's first line.
-        let firstLine: Bool
+        /// Where the line sits in the message.
+        let position: MessageLinePosition
         /// The expected query, if any.
         let query: AutocompleteQuery?
 
@@ -24,14 +24,14 @@ struct AutocompleteTests {
 
     /// Triggers at word starts only; `/` only at the message start; `:` needs two characters.
     nonisolated static let triggers: [TriggerCase] = [
-        TriggerCase(line: "hi @al", firstLine: true, query: AutocompleteQuery(kind: .member, text: "al", range: NSRange(location: 3, length: 3))),
-        TriggerCase(line: "#roo", firstLine: false, query: AutocompleteQuery(kind: .room, text: "roo", range: NSRange(location: 0, length: 4))),
-        TriggerCase(line: "/me", firstLine: true, query: AutocompleteQuery(kind: .command, text: "me", range: NSRange(location: 0, length: 3))),
-        TriggerCase(line: "/me", firstLine: false, query: nil),
-        TriggerCase(line: "x :sm", firstLine: true, query: AutocompleteQuery(kind: .emoji, text: "sm", range: NSRange(location: 2, length: 3))),
-        TriggerCase(line: "x :s", firstLine: true, query: nil),
-        TriggerCase(line: "mail@example", firstLine: true, query: nil),
-        TriggerCase(line: "@alice done", firstLine: true, query: nil),
+        TriggerCase(line: "hi @al", position: .first, query: AutocompleteQuery(kind: .member, text: "al", range: NSRange(location: 3, length: 3))),
+        TriggerCase(line: "#roo", position: .later, query: AutocompleteQuery(kind: .room, text: "roo", range: NSRange(location: 0, length: 4))),
+        TriggerCase(line: "/me", position: .first, query: AutocompleteQuery(kind: .command, text: "me", range: NSRange(location: 0, length: 3))),
+        TriggerCase(line: "/me", position: .later, query: nil),
+        TriggerCase(line: "x :sm", position: .first, query: AutocompleteQuery(kind: .emoji, text: "sm", range: NSRange(location: 2, length: 3))),
+        TriggerCase(line: "x :s", position: .first, query: nil),
+        TriggerCase(line: "mail@example", position: .first, query: nil),
+        TriggerCase(line: "@alice done", position: .first, query: nil),
     ]
 
     /// Each line gives its query.
@@ -41,7 +41,7 @@ struct AutocompleteTests {
         let line = trigger.line
 
         // Act
-        let query = AutocompleteTrigger.query(inLine: line, lineStart: 0, isFirstLine: trigger.firstLine)
+        let query = AutocompleteTrigger.query(inLine: line, lineStart: 0, position: trigger.position)
 
         // Assert
         #expect(query == trigger.query)

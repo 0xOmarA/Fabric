@@ -50,6 +50,13 @@ extension ComposerController {
         textView.setDocument(document)
     }
 
+    /// Saves the draft 2 s after this change unless another change follows (ES 1.8.6 rule 8).
+    func scheduleDraftSave() {
+        draftSaver.changed(on: tasks) { [weak self] in
+            await self?.saveDraft()
+        }
+    }
+
     /// Saves the composer's document as the draft (2 s after the last change).
     func saveDraft() async {
         guard !textView.hasMarkedText() else {
@@ -156,7 +163,9 @@ extension ComposerController {
     }
 
     /// Puts `document` back: into an empty composer as it was, before anything typed since, and after a composition
-    /// ends when text is marked.
+    /// ends when text is marked. The text view does not report a document the controller sets, so the restored text
+    /// schedules its draft save here: the send cancelled the pending save, and without one the text would be lost
+    /// on a crash or quit.
     private func restore(_ document: RichDocument) {
         guard !textView.hasMarkedText() else {
             pendingRestore = .document(document)
@@ -164,5 +173,6 @@ extension ComposerController {
         }
         let typedSince = textView.document
         textView.setDocument(RichDocument(blocks: document.blocks + typedSince.blocks))
+        scheduleDraftSave()
     }
 }

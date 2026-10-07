@@ -71,19 +71,28 @@ final class ComposerGate: Sendable {
         state.withLock { $0.waiting.count }
     }
 
-    /// Suspends until at least `count` tasks wait.
+    /// Suspends until at least `count` tasks wait, or until the test is cancelled (its time limit ran out), so a
+    /// wait for a task that never comes ends in a failed expectation instead of a hung run.
     func untilWaiting(_ count: Int) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let ready = state.withLock { state -> Bool in
-                if state.waiting.count >= count {
-                    return true
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let ready = state.withLock { state -> Bool in
+                    if state.waiting.count >= count || Task.isCancelled {
+                        return true
+                    }
+                    state.watchers.append(ComposerGateWatcher(id: id, count: count, continuation: continuation))
+                    return false
                 }
-                state.watchers.append(ComposerGateWatcher(count: count, continuation: continuation))
-                return false
+                if ready {
+                    continuation.resume()
+                }
             }
-            if ready {
-                continuation.resume()
+        } onCancel: {
+            let watcher = state.withLock { state -> ComposerGateWatcher? in
+                state.watchers.firstIndex { $0.id == id }.map { state.watchers.remove(at: $0) }
             }
+            watcher?.continuation.resume()
         }
     }
 }
@@ -100,6 +109,8 @@ private struct ComposerGateState {
 
 /// A test waiting until `count` tasks wait.
 private struct ComposerGateWatcher {
+    /// Which wait this is, so its cancellation resumes it alone.
+    let id: UUID
     /// The number awaited.
     let count: Int
     /// The test's continuation.
@@ -182,19 +193,28 @@ final class RecordingDrafts: DraftStoring {
         }
     }
 
-    /// Suspends until at least `count` saves happened.
+    /// Suspends until at least `count` saves happened, or until the test is cancelled (its time limit ran out), so
+    /// a save that never comes ends in a failed expectation instead of a hung run.
     func untilSaved(_ count: Int) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let reached = state.withLock { state in
-                guard state.saves.count < count else {
-                    return true
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let reached = state.withLock { state in
+                    guard state.saves.count < count, !Task.isCancelled else {
+                        return true
+                    }
+                    state.watchers.append(SaveWatcher(id: id, count: count, continuation: continuation))
+                    return false
                 }
-                state.watchers.append(SaveWatcher(count: count, continuation: continuation))
-                return false
+                if reached {
+                    continuation.resume()
+                }
             }
-            if reached {
-                continuation.resume()
+        } onCancel: {
+            let watcher = state.withLock { state -> SaveWatcher? in
+                state.watchers.firstIndex { $0.id == id }.map { state.watchers.remove(at: $0) }
             }
+            watcher?.continuation.resume()
         }
     }
 }
@@ -213,6 +233,8 @@ private struct RecordedDrafts {
 
 /// A test waiting for a number of saves.
 private struct SaveWatcher {
+    /// Which wait this is, so its cancellation resumes it alone.
+    let id: UUID
     /// The number awaited.
     let count: Int
     /// The test's continuation.
