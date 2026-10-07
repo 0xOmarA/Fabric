@@ -18,6 +18,9 @@ internal import Foundation
 /// creator over that complete registry. Every lane check of backbone 4.3 (lint L13) runs at registration, in both
 /// passes, so a kind that may park on the user in an automatic lane fails the composition.
 ///
+/// The kinds and handlers are those of the context's `RegistrationRelease`: this build's, except in a `FabricHost` that
+/// stands in for the next release (BB-A30).
+///
 /// The jobs are registered with their drain policies in both roles; the drain admits `appOnly` jobs only in the app
 /// (backbone 10.3), so the agent stays light.
 ///
@@ -125,7 +128,7 @@ package struct OwnerAssembly: Sendable {
         } catch {
             throw .kinds(error)
         }
-        return kinds
+        return try context.registrations.kinds(kinds)
     }
 
     /// DC's send context of the lease.
@@ -159,7 +162,7 @@ package struct OwnerAssembly: Sendable {
         } catch {
             throw .handlers(error)
         }
-        return handlers
+        return try context.registrations.handlers(handlers)
     }
 
     /// Every deferred job with its drain policy (backbone 10.3, DC 5.5, EI 1.34, PN 1.15).

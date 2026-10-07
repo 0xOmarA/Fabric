@@ -79,6 +79,22 @@ package struct CommandHandlerRegistry: Sendable {
         handlers[kind] = RegisteredHandler(versions: versions, box: HandlerBox(handler: handler))
     }
 
+    /// This registry with the handler of `kind` also registered for the kind `alias` (CR-W10-3-1), for a composition
+    /// that stands in for a later release knowing a command kind this build does not (`FabricRuntime.RegistrationRelease`,
+    /// BB-A30): a row of kind `alias` is decoded and handled exactly as one of `kind`, while a build without the alias
+    /// leaves it in the inbox holding its lane. Production compositions never call it.
+    package func aliasing(_ kind: CommandKindID, as alias: CommandKindID) throws(RegistryVariantError) -> CommandHandlerRegistry {
+        guard let registered = handlers[kind] else {
+            throw .commandKindNotRegistered(kind)
+        }
+        guard handlers[alias] == nil else {
+            throw .commandKindTaken(alias)
+        }
+        var copy = self
+        copy.handlers[alias] = registered
+        return copy
+    }
+
     /// The handler of a stored kind, when this build knows the kind and reads the version.
     func handler(for kind: InboxCommandKind, version: PayloadVersion) -> RegisteredHandler? {
         handlers[CommandKindID(kind.rawValue)].flatMap { $0.versions.reads(version) ? $0 : nil }

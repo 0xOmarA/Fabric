@@ -28,7 +28,7 @@ enum HostProbes {
         case .timeline(let room): try timeline(of: room, snapshot)
         case .intents: try intents(snapshot)
         case .outgoing(let room): try outgoing(of: room, snapshot)
-        case .imported: ["count": .number(JSONNumber(try snapshot.query(ImportedProbe.count, NoBindings()).first ?? 0))]
+        case .imported: try imported(snapshot)
         case .megolmSessions: try megolmSessions(snapshot)
         case .room(let room): try roomState(of: room, snapshot)
         case .bootstrapPlan: ["states": .array(try snapshot.query(PlanProbe.all, NoBindings()).map { .number(JSONNumber($0)) })]
@@ -84,6 +84,12 @@ enum HostProbes {
                     ["kind": .string(row.kind), "state": .number(JSONNumber(row.state)), "attempts": .number(JSONNumber(row.attempts))]
                 })
         ]
+    }
+
+    /// The import tombstones: their count and command IDs (hex, as `submit` names commands).
+    private static func imported(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        let ids = try snapshot.query(ImportedProbe.ids, NoBindings())
+        return ["count": .number(JSONNumber(ids.count)), "commands": .array(ids.map { .string(HexText.text(of: $0)) })]
     }
 
     /// The placements and decrypted bodies of `events`.

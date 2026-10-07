@@ -82,6 +82,8 @@ package enum CompositionFailure: Error, Sendable, Equatable {
     case jobs(JobRegistrationError)
     /// The rollback marker's document key is not a valid event type.
     case markerKey(IdentifierError)
+    /// The registrations of the chosen release could not be derived from this build's (`RegistrationRelease`).
+    case release(RegistryVariantError)
 }
 
 /// The decrypted content of encrypted call events for ES's call-state projection (PN 1.9, V2): read from EI's

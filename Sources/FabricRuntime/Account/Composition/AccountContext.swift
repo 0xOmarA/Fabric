@@ -47,6 +47,8 @@ package struct AccountContext: Sendable {
     package let exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>
     /// Key imports the UI asked for.
     package let imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>
+    /// Which release's kinds and handlers the owner registers (`current` outside `FabricHost`).
+    package let registrations: RegistrationRelease
 
     /// The context of `account` in a process of `role`.
     package init(account: RegisteredAccount, role: RuntimeRole, environment: RuntimeEnvironment) {
@@ -67,6 +69,7 @@ package struct AccountContext: Sendable {
         uploadLimit = environment.uploadLimit
         exports = KeyTransfers()
         imports = KeyTransfers()
+        registrations = environment.registrations
     }
 
     /// The account's key.

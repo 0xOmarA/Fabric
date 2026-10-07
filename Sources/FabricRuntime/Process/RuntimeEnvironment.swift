@@ -54,14 +54,18 @@ package struct RuntimeEnvironment: Sendable {
     package let deliveredList: DeliveredListMode
     /// Confirms a lock holder before escalation (app only).
     package let probe: any HolderProbe
+    /// Which release's kinds and handlers every account registers: `current` in every composition root but
+    /// `FabricHost`, which can stand in for the next release (BB-A30; CR-W10-3-1).
+    package let registrations: RegistrationRelease
 
-    /// An environment from its parts.
+    /// An environment from its parts; `registrations` stays `current` unless a test host chooses otherwise.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
         systemEvents: any SystemEvents, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, board: HealthBoard,
         attention: AttentionSource, time: TimeSource, build: BuildStamp, renderer: NotificationTextRenderer, vocabulary: ProjectionVocabulary,
-        temporary: TemporaryPlaintextRoot, uploadLimit: any UploadLimitSource, deliveredList: DeliveredListMode, probe: any HolderProbe
+        temporary: TemporaryPlaintextRoot, uploadLimit: any UploadLimitSource, deliveredList: DeliveredListMode, probe: any HolderProbe,
+        registrations: RegistrationRelease = .current
     ) {
         self.role = role
         self.paths = paths
@@ -85,6 +89,7 @@ package struct RuntimeEnvironment: Sendable {
         self.uploadLimit = uploadLimit
         self.deliveredList = deliveredList
         self.probe = probe
+        self.registrations = registrations
     }
 }
 

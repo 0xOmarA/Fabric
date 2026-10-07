@@ -7,12 +7,16 @@ import Foundation
 /// 3,000 messages of nio's encrypted room each in a new Megolm session (3,000 room keys waiting as to-device messages),
 /// a second device of the user joining a room with 25 messages of history (so the join's timeline is limited and its
 /// state comes in a section of its own, which the proxy inflates with 40,000 synthetic members: a weaker oracle for the
-/// server, exact for Fabric's bounds) and a push-rule change muting the first of the rooms.
+/// server, exact for Fabric's bounds) and a push-rule change muting the first of the rooms. Five encrypted rooms the
+/// user joined before the first skeleton wait for the app's bootstrap, whose chunks the proxy inflates to 5,000
+/// synthetic members each (`CatchUpRooms.inflateBootstrap`).
 struct LargeCatchUp: Sendable {
     /// The account.
     let account: SystemAccount
     /// The 1,500 rooms; the first is muted.
     let rooms: [RoomId]
+    /// The five encrypted rooms of the bootstrap.
+    let bootstrapRooms: [RoomId]
     /// nio's encrypted room.
     let encrypted: RoomId
     /// The room the second device joins.
@@ -26,6 +30,12 @@ struct LargeCatchUp: Sendable {
     static func prepare(_ scenario: SystemScenario) async throws -> LargeCatchUp {
         let creator = try await scenario.instance.registerUser(prefix: "creator")
         let user = try await scenario.instance.registerUser(prefix: "catchup")
+        var bootstrapRooms: [RoomId] = []
+        for index in 0..<5 {
+            let room = try await scenario.createEncryptedRoom(named: "bootstrap \(index)", by: creator, inviting: user)
+            try await scenario.join(room, user: user)
+            bootstrapRooms.append(room)
+        }
         let rooms = try await CatchUpRooms.create(1_500, scenario: scenario, creator: creator, user: user)
         let first = try await scenario.launch(.agent)
         let account = try await first.provision(user, homeserver: scenario.homeserver)
@@ -50,7 +60,7 @@ struct LargeCatchUp: Sendable {
         try await scenario.join(joinRoom, user: second)
         try await scenario.mute(rooms[0], as: second)
         return LargeCatchUp(
-            account: account, rooms: rooms, encrypted: encrypted, joinRoom: joinRoom, keyed: keyed,
+            account: account, rooms: rooms, bootstrapRooms: bootstrapRooms, encrypted: encrypted, joinRoom: joinRoom, keyed: keyed,
             before: try await CatchUpRooms.storedToken(of: account, scenario: scenario))
     }
 
@@ -117,17 +127,35 @@ enum CatchUpRooms {
         return (0..<count).compactMap { results[$0] }
     }
 
-    /// Makes the next `/sync` continuation carry `members` synthetic members in `room`'s state.
-    static func inflateJoin(_ room: RoomId, members: Int, scenario: SystemScenario) async throws {
+    /// Makes the next `times` `/sync` continuations carry `members` synthetic members in `room`'s state.
+    static func inflateJoin(_ room: RoomId, members: Int, scenario: SystemScenario, times: Int = 1) async throws {
+        try await scenario.proxy.addRule(SystemSync.continuation, .rewrite(memberRewrites(of: room, members: members, prefix: "join")), times: times)
+    }
+
+    /// Makes every bootstrap chunk (a `/sync` without `since`) that holds one of `rooms` carry `members` synthetic members
+    /// in that room's state, with event IDs of its own per room; a chunk asked for again is inflated again, alike.
+    static func inflateBootstrap(_ rooms: [RoomId], members: Int, scenario: SystemScenario) async throws {
+        let initial = ProxyMatch(path: SystemSync.any.path, since: .absent)
+        for (index, room) in rooms.enumerated() {
+            try await scenario.proxy.addRule(initial, .rewrite(memberRewrites(of: room, members: members, prefix: "boot-\(index)")))
+        }
+    }
+
+    /// Delivers every `/sync` continuation with its `rooms` ahead of `to_device` and `account_data` (BB-A22).
+    static func roomsFirst(scenario: SystemScenario) async throws {
+        try await scenario.proxy.addRule(SystemSync.continuation, .rewrite([.keysFirst(["rooms"])]))
+    }
+
+    /// Appends `members` joined members `@<prefix>-<i>:fabric.test` to both state sections of `room` in a response.
+    private static func memberRewrites(of room: RoomId, members: Int, prefix: String) -> [JSONRewrite] {
         let values: [JSONValue] = (0..<members).map { index in
-            let member = JSONValue.string("@join-\(index):fabric.test")
+            let member = JSONValue.string("@\(prefix)-\(index):fabric.test")
             return [
                 "type": "m.room.member", "state_key": member, "sender": member, "content": ["membership": "join"],
-                "event_id": .string("$join-\(index)"), "origin_server_ts": 1_700_000_000_000,
+                "event_id": .string("$\(prefix)-\(index)"), "origin_server_ts": 1_700_000_000_000,
             ]
         }
-        let rewrites: [JSONRewrite] = ["state", "state_after"].map { section in .append(path: "rooms/join/\(room.rawValue)/\(section)/events", values: values) }
-        try await scenario.proxy.addRule(SystemSync.continuation, .rewrite(rewrites), times: 1)
+        return ["state", "state_after"].map { section in .append(path: "rooms/join/\(room.rawValue)/\(section)/events", values: values) }
     }
 
     /// The stored position, read by an app host whose runtime is held (it owns nothing).

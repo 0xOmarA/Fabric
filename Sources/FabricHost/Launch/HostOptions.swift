@@ -2,6 +2,7 @@ internal import FabricCore
 internal import FabricAPI
 internal import FabricNet
 internal import FabricNotify
+internal import FabricRuntime
 internal import Foundation
 
 /// The command line of the test host (PN 4.4, backbone 1.4.1 "Other executables"): parsed by the host's own parser,
@@ -12,13 +13,15 @@ internal import Foundation
 ///            --notification-center <file> --presenter-authorization authorized|denied|alertsOff|notDetermined
 ///            --response-routing ui|headless --timing production|accelerated --homeserver <url>
 ///            --delivered-list shared|codeIdentityBound --boot-session <32 hex digits> --runtime immediate|held
+///            --registrations current|next
 /// ```
 ///
 /// Every option but `--host-role` and `--root` has a default: build `01`, the root's `notification-center.jsonl`,
 /// the center's permission left as it is, routing by role (an app host navigates, an agent host relays), production
 /// timing, each account's own homeserver, the shared delivered list, this Mac's boot session and a runtime that starts
 /// at once (`held` waits for a `start` line, so a test can inspect the root after the files opened and before any
-/// account is acquired). A value may follow its option as the next element or after `=`; an unknown option, a repeated
+/// account is acquired) and this build's kinds and handlers (`next` stands in for the release after it, so a host of
+/// each is a newer and an older build on one root, BB-A30). A value may follow its option as the next element or after `=`; an unknown option, a repeated
 /// one or a malformed value is refused with the option's name. PN 4.4's `--health-thresholds` is not accepted: the
 /// runtime's thresholds are constants, and the tests reach them by jumping the host's clocks (`advanceClock`).
 struct HostOptions: Sendable {
@@ -44,6 +47,8 @@ struct HostOptions: Sendable {
     let bootSession: BootSessionChoice
     /// When the runtime starts.
     let start: RuntimeStart
+    /// Which release's kinds and handlers the accounts register.
+    let registrations: RegistrationRelease
 
     /// The options of `arguments` (without the executable's own path).
     static func parse(_ arguments: [String]) throws(HostOptionError) -> HostOptions {
@@ -67,7 +72,8 @@ struct HostOptions: Sendable {
             homeserver: try values.take("homeserver").map(HomeserverChoice.init(parsing:)) ?? .perAccount,
             deliveredList: try values.take("delivered-list").map(Self.deliveredList(parsing:)) ?? .shared,
             bootSession: try values.take("boot-session").map(BootSessionChoice.init(parsing:)) ?? .system,
-            start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate)
+            start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
+            registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current)
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }
@@ -83,6 +89,15 @@ struct HostOptions: Sendable {
             throw .malformed("--build-id", text)
         }
         return BuildStamp(bytes: bytes)
+    }
+
+    /// The release of `current` or `next`.
+    private static func registrations(parsing text: String) throws(HostOptionError) -> RegistrationRelease {
+        switch text {
+        case "current": .current
+        case "next": .next
+        default: throw .malformed("--registrations", text)
+        }
     }
 
     /// The delivered-list mode of `shared` or `codeIdentityBound`.

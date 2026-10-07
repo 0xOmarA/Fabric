@@ -39,8 +39,10 @@ struct HandoverBudgetTests {
     /// BB-A33. (a) While the agent's long poll is black-holed, and in a second run while its first request (`timeout=0`)
     /// waits 90 s for its first byte, an app launch makes the agent cancel the request at once: the app owns within
     /// 300 ms of its start. (b) While a 5 MB response throttled to 1 MB/s flows to the agent, the agent finishes and
-    /// applies it, and the app owns within 300 ms of the response's completion; the 5 MB are delivered once, so the
-    /// server was asked for that `since` once (the app's first request starts from the position the agent committed).
+    /// applies it, and the app owns within 300 ms of the response's completion; the 5 MB are delivered once (the proxy
+    /// counts only the body bytes it handed to the connection, so a response cut by Fabric and asked for again would
+    /// show as a short entry and a second one), so the server was asked for that `since` once (the app's first request
+    /// starts from the position the agent committed).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse() async throws {
         try await SystemScenario.with { scenario in
@@ -93,35 +95,5 @@ struct HandoverBudgetTests {
             #expect(large.count == 1)
             #expect(large.first?.status == 200)
         }
-    }
-}
-
-/// When a handover waited for a flowing response: the response's completion and the app's owning, both seen by the
-/// test polling the proxy's log and the app's events every 10 ms. The proxy marks a response finished only after its
-/// handler wrote the last byte, so an owning seen a few milliseconds before that reads as a small negative time; that
-/// the agent finished the response rather than the app asking for it again is what the count of 5 MB answers shows.
-private struct HandoverTiming {
-    /// The time from the completion to the owning.
-    let afterCompletion: Duration
-
-    /// Measures the handover after log entry `response`.
-    static func measure(response: Int, scenario: SystemScenario, app: SystemHost, account: AccountKey) async throws -> HandoverTiming {
-        let clock = ContinuousClock()
-        let deadline = clock.now + .seconds(120)
-        var completed: ContinuousClock.Instant?
-        var owned: ContinuousClock.Instant?
-        while clock.now < deadline, completed == nil || owned == nil {
-            if owned == nil, app.ownership(of: account).contains(where: { $0.state == "owning" }) {
-                owned = clock.now
-            }
-            if completed == nil, try await scenario.proxy.log(since: response).first(where: { $0.index == response })?.progress == .finished {
-                completed = clock.now
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        guard let completed, let owned else {
-            throw HarnessFailure.timedOut(what: "the flowing response to complete and the app to own")
-        }
-        return HandoverTiming(afterCompletion: completed.duration(to: owned))
     }
 }
