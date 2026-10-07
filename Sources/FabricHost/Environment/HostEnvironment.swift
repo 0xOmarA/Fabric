@@ -102,7 +102,7 @@ struct HostEnvironment: Sendable {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: HostEndpoints(registry: registry, choice: options.homeserver), credentials: credentials,
-                transport: URLSessionTransport(appVersion: "fabric-host"), time: .system, spill: .accounts(paths)))
+                transport: systemTransport(appVersion: "fabric-host"), time: .system, spill: .accounts(paths)))
         let time = HostTime(timing: options.timing)
         let idle = HostInputIdle(clock: time.suspending)
         let events = HostSystemEvents()
