@@ -38,13 +38,19 @@ struct IdentityChecker: Sendable {
     }
 
     /// The checker's verdict given the secret-storage keys `keys` (unpadded Base64 of the raw keys): whether the
-    /// configuration is consistent, and the backup version it saw.
+    /// configuration is consistent, the backup version it saw, the default key ID and the key IDs each secret is
+    /// filed under.
     func check(keys: [String]) async throws -> IdentityVerdict {
         let result = try await peer.send("check", ["keys": .array(keys.map { .string($0) })], timeout: .seconds(120))
+        var keyIds: [String: Set<String>] = [:]
+        for secret in try result.member("secrets").members() {
+            keyIds[secret.key.rawValue] = Set(try secret.value.decode([String].self, at: "key_ids"))
+        }
         return IdentityVerdict(
             consistent: (try? result.decode(Bool.self, at: "consistent")) ?? false,
             backupVersion: try? result.member("backup").decode(String.self, at: "version"),
-            problems: (try? result.decode([String].self, at: "problems")) ?? [])
+            problems: (try? result.decode([String].self, at: "problems")) ?? [], defaultKey: try? result.decode(String.self, at: "default_key"),
+            keyIds: keyIds)
     }
 
     /// The public keys derived from every secret entry that `key` opens, by secret name.
@@ -68,6 +74,11 @@ struct IdentityVerdict: Sendable, Equatable {
     let backupVersion: String?
     /// What did not hold.
     let problems: [String]
+    /// `m.secret_storage.default_key`'s key ID, `nil` when there is none.
+    let defaultKey: String?
+    /// The key IDs each secret's `encrypted` map holds, by secret name (the cross-signing secrets always, the
+    /// backup key when a version exists), so a test sees which keys a reset or its compensation left behind.
+    let keyIds: [String: Set<String>]
 }
 
 /// The identity operations of EI 1.28 driven through a host (the `identity` control line), answering the operation's
