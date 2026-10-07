@@ -9,8 +9,11 @@ package import FabricStore
 /// has joined (one entry per upgrade chain, DC 9.8), invites from ignored inviters and dismissed invites are
 /// not. The section is invites for an invite or knock, else the first of favourites, low priority and server
 /// notices the room's tags name, else rooms. It runs at the `crossRoom` stage on `summary`, `unreadCounts` and
-/// `membership` and rewrites only the rooms named by dirty scopes, plus each one's predecessor, whose
-/// exclusion depends on the successor's membership: O(k log n) for k changed rooms.
+/// `membership` and rewrites only the rooms named by dirty scopes, plus the rooms whose entry depends on one of
+/// them: those whose tombstone names it (their exclusion depends on its membership) and the other rooms of an
+/// upgrade loop through it (`UpgradeLinks`). Finding those reads the tombstone links once per commit, a scan
+/// of `room_summary` (one row per room) that returns only tombstoned rooms; the rewrites cost O(k log n) for
+/// k affected rooms.
 ///
 /// ```swift
 /// let registry = try ProjectionRegistry([RoomSummary(...), RoomListOrder(), ...])
@@ -31,19 +34,21 @@ package struct RoomListOrder: Projection {
     /// The projection.
     package init() {}
 
-    /// Rewrites the entries of the rooms named by the dirty scopes and of their predecessors.
+    /// Rewrites the entries of the rooms named by the dirty scopes and of the rooms that depend on them: a
+    /// tombstone loop whose links arrive in separate commits must re-evaluate the room that is not dirty too,
+    /// else both rooms of the loop stay hidden (DC 9.8).
     package func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
-        var rooms: Set<RoomNid> = []
+        var changed: Set<RoomNid> = []
         for roomId in Self.rooms(in: dirty) {
-            guard case .interned(let nid) = try txn.lookup(roomId) else {
-                continue
-            }
-            rooms.insert(nid)
-            if let predecessor = try txn.query(ListSummaryQuery.ofRoom, nid).first?.predecessor {
-                rooms.insert(predecessor)
+            if case .interned(let nid) = try txn.lookup(roomId) {
+                changed.insert(nid)
             }
         }
-        for room in rooms.sorted() {
+        guard !changed.isEmpty else {
+            return
+        }
+        let links = UpgradeLinks(try txn.query(ListUpgradeLinkQuery.all, NoBindings()))
+        for room in links.dependents(of: changed, chainLimit: Self.chainLimit).sorted() {
             try update(room, in: &txn)
         }
     }
