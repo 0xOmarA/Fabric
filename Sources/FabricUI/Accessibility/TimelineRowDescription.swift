@@ -66,16 +66,6 @@ package struct TimelineRowDescription {
     }
 }
 
-/// The count a thread summary names.
-extension ThreadReplyCount {
-    /// The number of replies a summary names: the exact count, or the lower bound of an approximate one.
-    fileprivate var shownCount: Int64 {
-        switch self {
-        case .exact(let count), .approximate(atLeast: let count): count
-        }
-    }
-}
-
 /// What a row's description depends on besides the item: history-request state, freshness, names and locale.
 nonisolated package struct TimelineRowContext: Equatable {
     /// The model's backward history request, which fills the gap at the window's top.
@@ -186,6 +176,16 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             return echo.body == nil ? [] : [.copy]
         case .collapsedRun, .boundary, .daySeparator, .readMarker:
             return []
+        }
+    }
+}
+
+/// The count a thread summary names.
+extension ThreadReplyCount {
+    /// The number of replies a summary names: the exact count, or the lower bound of an approximate one.
+    fileprivate var shownCount: Int64 {
+        switch self {
+        case .exact(let count), .approximate(atLeast: let count): count
         }
     }
 }
