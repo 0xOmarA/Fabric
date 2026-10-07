@@ -53,9 +53,14 @@ package struct NotificationLedger: Projection {
         self.memory = memory
     }
 
-    /// Decides for the dirty scopes (PN 1.7.4).
+    /// Decides for the dirty scopes (PN 1.7.4). A catch-up segment (one whose pass opens or continues an episode)
+    /// reaches `notify.everyCatchUpApply` before its decisions (PN 4.3, PN-S59); an armed `fail` rule rolls the
+    /// segment's transaction back.
     package func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
         var pass = try LedgerPass(configuration: configuration, memory: memory, origin: txn.origin, context: txn.context, in: &txn)
+        if pass.episode != nil {
+            try NotifyCrashPoints.reach(NotifyCrashPoints.everyCatchUpApply)
+        }
         try pass.run(dirty, in: &txn)
     }
 

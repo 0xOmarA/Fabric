@@ -27,6 +27,11 @@ package struct NotificationWipe: Sendable {
 
     /// Removes every delivered notification whose identifier carries `account`'s prefix; health notices
     /// (`fab1.h.`) and other accounts' notifications stay. Returns how many it removed.
+    ///
+    /// After the removal it reaches `notify.afterNotificationWipeBeforeDelete`, the kill between the removal and the
+    /// journal's deletion of the directory (PN-S41): the next run of the journal repeats the wipe. A `fail` rule has
+    /// nothing to undo here, since the removal is done and is the wipe's last step; the journal's
+    /// `logout.afterNotificationsRemoved` is the in-process stop at the same moment.
     @discardableResult
     package func removeDelivered(account: AccountKey) async -> Int {
         let prefix = NotificationIdentifier.accountPrefix(account)
@@ -41,6 +46,7 @@ package struct NotificationWipe: Sendable {
         if !identifiers.isEmpty {
             await presenter.remove(identifiers)
         }
+        _ = NotifyCrashPoints.afterNotificationWipeBeforeDelete.reach()
         Log.notifications.notice("logout wipe removed \(identifiers.count, privacy: .public) notifications")
         return identifiers.count
     }
