@@ -150,6 +150,7 @@ final class AutocompleteController {
     private static func query(in view: ComposerTextView, at caret: Int) -> AutocompleteQuery? {
         let paragraph = view.paragraphRange(at: caret)
         let line = (view.string as NSString).substring(with: NSRange(location: paragraph.location, length: caret - paragraph.location))
-        return AutocompleteTrigger.query(inLine: line, lineStart: paragraph.location, isFirstLine: paragraph.location == 0)
+        let position: MessageLinePosition = paragraph.location == 0 ? .first : .later
+        return AutocompleteTrigger.query(inLine: line, lineStart: paragraph.location, position: position)
     }
 }

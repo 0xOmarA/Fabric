@@ -13,7 +13,10 @@ internal import FabricCore
 /// 2. Keys reach `doCommand(by:)` and are decided by `ComposerKeyRules`; no `keyDown` handler intercepts a key.
 /// 3. After a committed insertion, in `didChangeText`, synchronously with the input event, Markdown shortcuts apply
 ///    as their own undo group, preserving the selection (ES 1.7.7), then the controller hears of the change.
-/// 4. The keystroke path does no store access, crypto or network: it edits the storage and returns.
+/// 4. An edit the composer makes for the user (a paste, an accepted suggestion, a Format menu action, Return on a
+///    fence) is one undo group whose sub-edits stay silent; when it is done the controller hears of it once, as
+///    after a keystroke, so the draft save, autocomplete and composing signals follow it too.
+/// 5. The keystroke path does no store access, crypto or network: it edits the storage and returns.
 ///
 /// ```swift
 /// let view = ComposerTextView(typography: .standard)
@@ -32,8 +35,9 @@ package final class ComposerTextView: NSTextView {
     private var interpretedEvent: NSEvent?
     /// How deep the view is inside `insertText`, so `didChangeText` leaves insertions to `insertText`.
     private var insertionDepth = 0
-    /// Set while the composer itself edits the storage, so its own edits trigger no reactions.
-    var isApplyingEdit = false
+    /// Who is editing the storage now: while the composer edits it, `didChangeText` reacts to nothing, because the
+    /// composer's edit reports itself once when it is done.
+    var editSource = ComposerEditSource.textSystem
     /// The TextKit 2 content storage behind the view, kept alive with it.
     private let contentStorage: NSTextContentStorage
 
@@ -88,7 +92,7 @@ package final class ComposerTextView: NSTextView {
         insertionDepth += 1
         super.insertText(string, replacementRange: replacementRange)
         insertionDepth -= 1
-        guard !isApplyingEdit, insertionDepth == 0, !hasMarkedText() else {
+        guard case .textSystem = editSource, insertionDepth == 0, !hasMarkedText() else {
             return
         }
         react(toInserted: (string as? NSAttributedString)?.string ?? (string as? String) ?? "")
@@ -98,7 +102,17 @@ package final class ComposerTextView: NSTextView {
     /// happens while text is marked or while the composer applies its own edit.
     override package func didChangeText() {
         super.didChangeText()
-        guard !isApplyingEdit, insertionDepth == 0, !hasMarkedText() else {
+        guard case .textSystem = editSource, insertionDepth == 0, !hasMarkedText() else {
+            return
+        }
+        react(toInserted: nil)
+    }
+
+    /// Tells the controller of a finished composer edit made for the user, as `didChangeText` does for the text
+    /// system's changes. An edit nested in another composer edit, or in an insertion, leaves the report to the
+    /// outer one, so the controller hears of each user action once; nothing is reported while text is marked.
+    func reportComposerEdit() {
+        guard case .textSystem = editSource, insertionDepth == 0, !hasMarkedText() else {
             return
         }
         react(toInserted: nil)
@@ -153,4 +167,12 @@ package final class ComposerTextView: NSTextView {
         typingAttributes = typography.plainAttributes
         setAccessibilityIdentifier("composer")
     }
+}
+
+/// Who is changing a composer's storage, which decides whether the change triggers the composer's reactions.
+enum ComposerEditSource {
+    /// The text system (typing, input methods, autocorrect, its own Format actions): each change is reacted to.
+    case textSystem
+    /// The composer's own edit: its sub-edits are not reacted to; the edit reports itself once when it is done.
+    case composer
 }

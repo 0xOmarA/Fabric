@@ -24,7 +24,9 @@ package protocol ComposerTextViewActions: AnyObject {
     func composer(_ view: ComposerTextView, moveFocus direction: FocusDirection)
     /// A key for the autocomplete popup.
     func composer(_ view: ComposerTextView, popupCommand command: AutocompleteCommand)
-    /// Committed text changed (never called while text is marked): autocomplete, typing and drafts react here.
+    /// Committed text changed, by the text system or by an edit the composer made for the user (a paste, an accepted
+    /// suggestion, a Format menu action), once per change and never while text is marked: autocomplete, typing and
+    /// drafts react here. `setDocument` and `clear`, which the controller calls itself, are not reported.
     func composerDidCommitChange(_ view: ComposerTextView)
     /// Files or images were pasted; `changeCount` identifies the pasteboard contents so a repeated paste of the same
     /// contents adds nothing.

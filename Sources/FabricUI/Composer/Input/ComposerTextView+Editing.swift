@@ -2,7 +2,8 @@ package import AppKit
 package import FabricRichText
 
 /// The composer's own edits of its storage: each goes through `shouldChangeText`, `replaceCharacters` and
-/// `didChangeText`, so the text system registers its undo, and each is its own undo group (ES 1.8.6 rule 3).
+/// `didChangeText`, so the text system registers its undo, and each is its own undo group (ES 1.8.6 rule 3). An edit
+/// the user asked for (paste, accepted suggestion) reports itself to the controller once it is done.
 extension ComposerTextView {
     /// The text storage, reached through TextKit 2's content storage: `NSTextView.textStorage` is declared
     /// `unowned(unsafe)`, which strict memory safety refuses.
@@ -15,7 +16,9 @@ extension ComposerTextView {
         ComposerSerializer.document(from: attributedString())
     }
 
-    /// Replaces the whole text with `document`, as one undoable edit, with the caret at the end.
+    /// Replaces the whole text with `document`, as one undoable edit, with the caret at the end. The controller
+    /// calls it to load a draft, an edited message or a failed send, so the view does not report it back: a loaded
+    /// draft must not announce typing, and the controller schedules whatever a load needs itself.
     package func setDocument(_ document: RichDocument) {
         let text = ComposerSerializer.attributedString(from: document, typography: typography)
         asUndoGroup {
@@ -27,43 +30,66 @@ extension ComposerTextView {
 
     /// Empties the composer without an undo step: a sent message is gone from the composer, not undoable into it.
     package func clear() {
-        isApplyingEdit = true
-        defer { isApplyingEdit = false }
-        storage?.setAttributedString(NSAttributedString())
-        undoManager?.removeAllActions()
-        typingAttributes = typography.plainAttributes
-        didChangeText()
+        editingAsComposer {
+            storage?.setAttributedString(NSAttributedString())
+            undoManager?.removeAllActions()
+            typingAttributes = typography.plainAttributes
+            didChangeText()
+        }
     }
 
-    /// Inserts `document` at the selection, as one undoable edit (pasted HTML, pasted Markdown).
+    /// Inserts `document` at the selection, as one undoable edit the controller hears of (pasted HTML, RTF or
+    /// Markdown).
     package func insert(_ document: RichDocument) {
         let text = ComposerSerializer.attributedString(from: document, typography: typography)
         let range = selectedRange()
-        asUndoGroup {
+        asUserEdit {
             replace(range, with: text)
+            setSelectedRange(NSRange(location: range.location + text.length, length: 0))
         }
-        setSelectedRange(NSRange(location: range.location + text.length, length: 0))
     }
 
-    /// Inserts a pill for `target` over `range` (an autocomplete query), followed by a space.
+    /// Inserts a pill for `target` over `range` (an autocomplete query), followed by a space, as one undoable edit
+    /// the controller hears of.
     package func insertPill(_ target: MentionTarget, displayText: String, replacing range: NSRange) {
         let block = paragraphBlock(at: range.location)
         let pill = NSMutableAttributedString(attributedString: NSAttributedString(attachment: PillAttachment(target: target, displayText: displayText)))
         pill.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: pill.length))
         pill.append(NSAttributedString(string: " ", attributes: typography.attributes(for: .plain, in: block)))
-        asUndoGroup {
+        asUserEdit {
             replace(range, with: pill)
+            setSelectedRange(NSRange(location: range.location + pill.length, length: 0))
         }
-        setSelectedRange(NSRange(location: range.location + pill.length, length: 0))
     }
 
-    /// Replaces `range` with plain `text` in the paragraph's block, as one undoable edit.
+    /// Replaces `range` with plain `text` in the paragraph's block, as one undoable edit the controller hears of
+    /// (pasted text, an accepted emoji or command).
     package func replace(_ range: NSRange, withPlain text: String) {
         let inserted = NSAttributedString(string: text, attributes: typography.attributes(for: .plain, in: paragraphBlock(at: range.location)))
-        asUndoGroup {
+        asUserEdit {
             replace(range, with: inserted)
+            setSelectedRange(NSRange(location: range.location + inserted.length, length: 0))
         }
-        setSelectedRange(NSRange(location: range.location + inserted.length, length: 0))
+    }
+
+    /// Runs `body`, an edit the user asked the composer for, as one undo group whose sub-edits trigger nothing, then
+    /// tells the controller once, so the draft save, autocomplete and composing signals follow it as they follow a
+    /// keystroke (ES 1.8.6 rules 8 and 11). Markdown shortcuts use `asUndoGroup` alone: they run inside the reaction
+    /// to the keystroke that completed them, which tells the controller itself.
+    func asUserEdit(_ body: () -> Void) {
+        asUndoGroup {
+            editingAsComposer(body)
+        }
+        reportComposerEdit()
+    }
+
+    /// Runs `body` with the composer as the storage's editor, so `didChangeText` reacts to none of its changes;
+    /// the previous editor comes back afterwards, so nested composer edits keep the outer one silent to its end.
+    func editingAsComposer(_ body: () -> Void) {
+        let previous = editSource
+        editSource = .composer
+        defer { editSource = previous }
+        body()
     }
 
     /// Runs `body` as one undo group of its own, separate from the typing before it, so one Undo reverts exactly it
@@ -88,7 +114,9 @@ extension ComposerTextView {
     /// Replaces `range` with `text` and registers its undo itself, so it lands in the enclosing undo group: the text
     /// system's own registration coalesces edits and registers them late, which would split one shortcut into two
     /// undo steps. Delegates and text checking still hear of the change through `shouldChangeText`; nothing of the
-    /// composer reacts to it.
+    /// composer reacts to it. Its undo (and redo) is a change the user asked for, so it tells the controller when it
+    /// is not nested in a composer edit; an undo step of several parts tells it once per part, the last with the
+    /// final text.
     func replace(_ range: NSRange, with text: NSAttributedString) {
         guard let storage else {
             return
@@ -101,15 +129,16 @@ extension ComposerTextView {
             return
         }
         let previous = storage.attributedSubstring(from: range)
-        isApplyingEdit = true
-        defer { isApplyingEdit = false }
-        storage.replaceCharacters(in: range, with: text)
-        let inserted = NSRange(location: range.location, length: text.length)
-        undoManager?.registerUndo(withTarget: self) { view in
-            view.replace(inserted, with: previous)
-            view.setSelectedRange(NSRange(location: inserted.location + previous.length, length: 0))
+        editingAsComposer {
+            storage.replaceCharacters(in: range, with: text)
+            let inserted = NSRange(location: range.location, length: text.length)
+            undoManager?.registerUndo(withTarget: self) { view in
+                view.replace(inserted, with: previous)
+                view.setSelectedRange(NSRange(location: inserted.location + previous.length, length: 0))
+                view.reportComposerEdit()
+            }
+            didChangeText()
         }
-        didChangeText()
     }
 
     /// Sets the attributes of `range` from `transform` of each run's format, as a replacement of the range by the
@@ -213,20 +242,21 @@ extension ComposerTextView {
         }
     }
 
-    /// Return on a fence line: the line becomes an empty code block in `language`.
+    /// Return on a fence line: the line becomes an empty code block in `language`, an edit the controller hears of.
     func openCodeBlock(_ language: CodeLanguage) {
         let paragraph = paragraphRange(at: selectedRange().location)
-        asUndoGroup {
+        asUserEdit {
             replace(paragraph, with: NSAttributedString(string: "", attributes: typography.attributes(for: .plain, in: .codeBlock(language))))
             setSelectedRange(NSRange(location: paragraph.location, length: 0))
             setBlock(.codeBlock(language), ofParagraphAt: paragraph.location)
         }
     }
 
-    /// Return on a closing fence: the fence goes and the line continues as plain text.
+    /// Return on a closing fence: the fence goes and the line continues as plain text, an edit the controller hears
+    /// of.
     func closeCodeBlock() {
         let paragraph = paragraphRange(at: selectedRange().location)
-        asUndoGroup {
+        asUserEdit {
             replace(paragraph, with: NSAttributedString(string: "", attributes: typography.plainAttributes))
             setSelectedRange(NSRange(location: paragraph.location, length: 0))
             setBlock(nil, ofParagraphAt: paragraph.location)

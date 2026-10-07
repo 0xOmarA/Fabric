@@ -40,8 +40,9 @@ nonisolated package enum AutocompleteTrigger {
     /// How far back from the caret a trigger is looked for.
     package static let lookBehind = 64
 
-    /// The query of a line whose text up to the caret is `line`, starting at `lineStart` in the composer.
-    package static func query(inLine line: String, lineStart: Int, isFirstLine: Bool) -> AutocompleteQuery? {
+    /// The query of a line whose text up to the caret is `line`, starting at `lineStart` in the composer; `position`
+    /// says whether the line starts the message, where alone `/` starts a command.
+    package static func query(inLine line: String, lineStart: Int, position: MessageLinePosition) -> AutocompleteQuery? {
         let units = Array(line.utf16)
         let floor = max(0, units.count - lookBehind)
         var index = units.count - 1
@@ -53,7 +54,7 @@ nonisolated package enum AutocompleteTrigger {
             if let kind = kind(of: unit), index == 0 || isSpace(units[index - 1]) {
                 let typed = String(decoding: units[(index + 1)...], as: UTF16.self)
                 switch kind {
-                case .command where !(isFirstLine && index == 0): return nil
+                case .command where !(position == .first && index == 0): return nil
                 case .emoji where typed.utf16.count < 2: return nil
                 case .member, .room, .emoji, .command:
                     return AutocompleteQuery(kind: kind, text: typed, range: NSRange(location: lineStart + index, length: units.count - index))
@@ -79,6 +80,15 @@ nonisolated package enum AutocompleteTrigger {
     private static func isSpace(_ unit: UInt16) -> Bool {
         unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0D || unit == 0xA0 || unit == 0x2028 || unit == 0x2029
     }
+}
+
+/// Where a line sits in the message, which decides whether a `/` at its start begins a slash command (ES 1.8.6
+/// rule 10: commands are recognised only at the message start).
+nonisolated package enum MessageLinePosition: Sendable, Equatable {
+    /// The message's first line, whose start is the message start.
+    case first
+    /// Any later line.
+    case later
 }
 
 /// One suggestion.
