@@ -287,3 +287,323 @@
 
 /* The text when Fabric cannot store the file. */
 "mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
+
+
+
+/* Title of the application menu. */
+"menuFabric" = "Fabric";
+
+/* Application menu item that shows the About panel. */
+"menuAbout" = "About Fabric";
+
+/* Application menu item that opens Settings. */
+"menuSettings" = "Settings…";
+
+/* Application menu submenu of the system's Services. */
+"menuServices" = "Services";
+
+/* Application menu item that hides Fabric. */
+"menuHideFabric" = "Hide Fabric";
+
+/* Application menu item that hides the other applications. */
+"menuHideOthers" = "Hide Others";
+
+/* Application menu item that shows every hidden application. */
+"menuShowAll" = "Show All";
+
+/* Application menu item that quits Fabric. */
+"menuQuit" = "Quit Fabric";
+
+/* Title of the File menu. */
+"menuFile" = "File";
+
+/* File menu item that starts a new direct message. */
+"menuNewMessage" = "New Message";
+
+/* File menu item that creates a room. */
+"menuNewRoom" = "New Room";
+
+/* File menu item that asks for a room to join. */
+"menuJoinRoom" = "Join Room…";
+
+/* File menu item that closes the front window. */
+"menuCloseWindow" = "Close Window";
+
+/* Title of the Edit menu. */
+"menuEdit" = "Edit";
+
+/* Edit menu item that undoes the last change. */
+"menuUndo" = "Undo";
+
+/* Edit menu item that redoes the last undone change. */
+"menuRedo" = "Redo";
+
+/* Edit menu item that cuts the selection. */
+"menuCut" = "Cut";
+
+/* Edit menu item that copies the selection. */
+"menuCopy" = "Copy";
+
+/* Edit menu item that pastes. */
+"menuPaste" = "Paste";
+
+/* Edit menu item that pastes plain text. */
+"menuPasteAndMatchStyle" = "Paste and Match Style";
+
+/* Edit menu item that pastes Markdown text as formatting the user sees before sending. */
+"menuPasteAsMarkdown" = "Paste as Formatted Markdown";
+
+/* Edit menu item that selects everything. */
+"menuSelectAll" = "Select All";
+
+/* Edit menu submenu of the find commands. */
+"menuFind" = "Find";
+
+/* Find submenu item that searches the open room. */
+"menuFindInRoom" = "Find in Room…";
+
+/* Find submenu item that goes to the next match. */
+"menuFindNext" = "Find Next";
+
+/* Find submenu item that goes to the previous match. */
+"menuFindPrevious" = "Find Previous";
+
+/* Find submenu item that searches for the selected text. */
+"menuUseSelectionForFind" = "Use Selection for Find";
+
+/* Edit menu item that searches every room. */
+"menuSearchAllRooms" = "Search All Rooms…";
+
+/* Edit menu submenu of the spelling commands. */
+"menuSpellingAndGrammar" = "Spelling and Grammar";
+
+/* Spelling submenu item that shows the spelling panel. */
+"menuShowSpelling" = "Show Spelling and Grammar";
+
+/* Spelling submenu item that checks the text now. */
+"menuCheckDocument" = "Check Document Now";
+
+/* Spelling submenu item that switches checking while typing. */
+"menuCheckSpellingWhileTyping" = "Check Spelling While Typing";
+
+/* Spelling submenu item that switches grammar checking. */
+"menuCheckGrammar" = "Check Grammar With Spelling";
+
+/* Spelling submenu item that switches automatic correction. */
+"menuCorrectSpelling" = "Correct Spelling Automatically";
+
+/* Edit menu submenu of the text substitutions. */
+"menuSubstitutions" = "Substitutions";
+
+/* Substitutions submenu item that shows the substitutions panel. */
+"menuShowSubstitutions" = "Show Substitutions";
+
+/* Substitutions submenu item that switches smart copy and paste. */
+"menuSmartCopyPaste" = "Smart Copy/Paste";
+
+/* Substitutions submenu item that switches smart quotes. */
+"menuSmartQuotes" = "Smart Quotes";
+
+/* Substitutions submenu item that switches smart dashes. */
+"menuSmartDashes" = "Smart Dashes";
+
+/* Substitutions submenu item that switches link detection. */
+"menuSmartLinks" = "Smart Links";
+
+/* Substitutions submenu item that switches text replacement. */
+"menuTextReplacement" = "Text Replacement";
+
+/* Edit menu submenu of the speech commands. */
+"menuSpeech" = "Speech";
+
+/* Speech submenu item that reads the selection aloud. */
+"menuStartSpeaking" = "Start Speaking";
+
+/* Speech submenu item that stops reading aloud. */
+"menuStopSpeaking" = "Stop Speaking";
+
+/* Title of the Format menu. */
+"menuFormat" = "Format";
+
+/* Format menu item that makes the selection bold. */
+"menuBold" = "Bold";
+
+/* Format menu item that makes the selection italic. */
+"menuItalic" = "Italic";
+
+/* Format menu item that underlines the selection. */
+"menuUnderline" = "Underline";
+
+/* Format menu item that strikes the selection through. */
+"menuStrikethrough" = "Strikethrough";
+
+/* Format menu item that makes the selection a link. */
+"menuLink" = "Link…";
+
+/* Format menu item that makes the selection inline code. */
+"menuInlineCode" = "Inline Code";
+
+/* Format menu item that makes the selected lines a quote. */
+"menuQuote" = "Quote";
+
+/* Format menu item that makes the selected lines a bulleted list. */
+"menuBulletedList" = "Bulleted List";
+
+/* Format menu item that makes the selected lines a numbered list. */
+"menuNumberedList" = "Numbered List";
+
+/* Format menu item that makes the selected lines a code block. */
+"menuCodeBlock" = "Code Block";
+
+/* Title of the View menu. */
+"menuView" = "View";
+
+/* View menu item that shows or hides the room list. */
+"menuToggleSidebar" = "Toggle Sidebar";
+
+/* View menu item that shows or hides the inspector. */
+"menuToggleInspector" = "Toggle Inspector";
+
+/* View menu item that shows the room's threads. */
+"menuThreads" = "Threads";
+
+/* View menu item that shows the room's members. */
+"menuMembers" = "Members";
+
+/* View menu item that makes text bigger. */
+"menuBigger" = "Bigger";
+
+/* View menu item that makes text smaller. */
+"menuSmaller" = "Smaller";
+
+/* View menu item that resets the text size. */
+"menuActualSize" = "Actual Size";
+
+/* Title of the Go menu. */
+"menuGo" = "Go";
+
+/* Go menu item that opens the quick switcher. */
+"menuQuickSwitcher" = "Quick Switcher";
+
+/* Go menu item that goes back to the previous room. */
+"menuBack" = "Back";
+
+/* Go menu item that goes forward again. */
+"menuForward" = "Forward";
+
+/* Go menu item that opens the room above in the list. */
+"menuPreviousRoom" = "Previous Room";
+
+/* Go menu item that opens the room below in the list. */
+"menuNextRoom" = "Next Room";
+
+/* Go menu item that opens the previous room with unread messages. */
+"menuPreviousUnread" = "Previous Unread";
+
+/* Go menu item that opens the next room with unread messages. */
+"menuNextUnread" = "Next Unread";
+
+/* Go menu item that scrolls to the newest message. */
+"menuJumpToLatest" = "Jump to Latest";
+
+/* Go menu item that scrolls to the first unread message. */
+"menuJumpToFirstUnread" = "Jump to First Unread";
+
+/* Title of the Room menu. */
+"menuRoom" = "Room";
+
+/* Room menu item that replies to the selected message. */
+"menuReply" = "Reply";
+
+/* Room menu item that replies to the selected message in a thread. */
+"menuReplyInThread" = "Reply in Thread";
+
+/* Room menu item that reacts to the selected message. */
+"menuReact" = "React";
+
+/* Room menu item that marks the room as read. */
+"menuMarkAsRead" = "Mark as Read";
+
+/* Room menu item that shows the room's details. */
+"menuRoomInfo" = "Room Info";
+
+/* Room menu item that starts a voice call. */
+"menuStartVoiceCall" = "Start Voice Call";
+
+/* Room menu item that starts a video call. */
+"menuStartVideoCall" = "Start Video Call";
+
+/* Room menu item that leaves the room. */
+"menuLeaveRoom" = "Leave";
+
+/* Title of the Window menu. */
+"menuWindow" = "Window";
+
+/* Window menu item that minimises the front window. */
+"menuMinimize" = "Minimize";
+
+/* Window menu item that zooms the front window. */
+"menuZoom" = "Zoom";
+
+/* Window menu item that brings every Fabric window to the front. */
+"menuBringAllToFront" = "Bring All to Front";
+
+/* Window menu item that shows Fabric's main window. */
+"menuMainWindow" = "Main Window";
+
+/* Window menu item that shows the call window. */
+"menuCallWindow" = "Call Window";
+
+/* Title of the Help menu. */
+"menuHelp" = "Help";
+
+/* Help menu item that opens Fabric's help. */
+"menuFabricHelp" = "Fabric Help";
+
+/* Help menu item that exports Fabric's logs. */
+"menuExportLogs" = "Export Logs…";
+
+/* Help menu item that exports the logs with instructions for reporting a problem. */
+"menuReportProblem" = "Report a Problem";
+
+/* Notice above the composer when a send could not be recorded because the disk is full. */
+"composerSendFailedDiskFull" = "Your message wasn't sent because the disk is full. It's back in the composer.";
+
+/* Notice above the composer when a send could not be recorded because the storage key is not available. */
+"composerSendFailedKeyUnavailable" = "Your message wasn't sent because Fabric can't unlock its storage right now. It's back in the composer.";
+
+/* Notice above the composer when a send could not be recorded because of another storage failure. */
+"composerSendFailedStorage" = "Your message wasn't sent because of a storage problem. It's back in the composer.";
+
+/* Button that sends an unknown slash command as ordinary text. */
+"composerSendAsText" = "Send as Text";
+
+/* Button that cancels a composer prompt. */
+"composerCancel" = "Cancel";
+
+/* Title of the prompt shown when very long text is pasted into the composer. */
+"composerSendAsFileTitle" = "This text is too long to paste. Send it as a file?";
+
+/* Button that sends pasted long text as a file. */
+"composerSendAsFile" = "Send as File";
+
+/* Title of the prompt that asks for a link's address. */
+"composerLinkTitle" = "Add a link";
+
+/* Button that applies the link address the user entered. */
+"composerLinkApply" = "Add Link";
+
+/* Placeholder of the quick switcher's search field. */
+"quickSwitcherPlaceholder" = "Go to room";
+
+/* Go menu item that opens one of the first nine spaces; the argument is its position. */
+/* @args number:int */
+"menuSpace" = "Space %1$d";
+
+/* Notice above the composer when a slash command's argument is missing or invalid; the argument is the command name. */
+/* @args command:text */
+"composerInvalidCommand" = "/%1$@ needs a valid argument.";
+
+/* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
+/* @args command:text */
+"composerUnknownCommandTitle" = "“/%1$@” isn't a command. Send it as text?";

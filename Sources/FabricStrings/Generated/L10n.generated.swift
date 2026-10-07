@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "115e81b959d23794c707f36d0b4860e60de26100a99cf880e7226a9f0ac6de38"
+    package static let baseDigest = "1a76a79a46a88217f1ab99da9c8beb4eafe35dd60118f36e9112554714405569"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -268,6 +268,321 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The text when Fabric cannot store the file.
     case mediaOpenStorage
+
+    /// Title of the application menu.
+    case menuFabric
+
+    /// Application menu item that shows the About panel.
+    case menuAbout
+
+    /// Application menu item that opens Settings.
+    case menuSettings
+
+    /// Application menu submenu of the system's Services.
+    case menuServices
+
+    /// Application menu item that hides Fabric.
+    case menuHideFabric
+
+    /// Application menu item that hides the other applications.
+    case menuHideOthers
+
+    /// Application menu item that shows every hidden application.
+    case menuShowAll
+
+    /// Application menu item that quits Fabric.
+    case menuQuit
+
+    /// Title of the File menu.
+    case menuFile
+
+    /// File menu item that starts a new direct message.
+    case menuNewMessage
+
+    /// File menu item that creates a room.
+    case menuNewRoom
+
+    /// File menu item that asks for a room to join.
+    case menuJoinRoom
+
+    /// File menu item that closes the front window.
+    case menuCloseWindow
+
+    /// Title of the Edit menu.
+    case menuEdit
+
+    /// Edit menu item that undoes the last change.
+    case menuUndo
+
+    /// Edit menu item that redoes the last undone change.
+    case menuRedo
+
+    /// Edit menu item that cuts the selection.
+    case menuCut
+
+    /// Edit menu item that copies the selection.
+    case menuCopy
+
+    /// Edit menu item that pastes.
+    case menuPaste
+
+    /// Edit menu item that pastes plain text.
+    case menuPasteAndMatchStyle
+
+    /// Edit menu item that pastes Markdown text as formatting the user sees before sending.
+    case menuPasteAsMarkdown
+
+    /// Edit menu item that selects everything.
+    case menuSelectAll
+
+    /// Edit menu submenu of the find commands.
+    case menuFind
+
+    /// Find submenu item that searches the open room.
+    case menuFindInRoom
+
+    /// Find submenu item that goes to the next match.
+    case menuFindNext
+
+    /// Find submenu item that goes to the previous match.
+    case menuFindPrevious
+
+    /// Find submenu item that searches for the selected text.
+    case menuUseSelectionForFind
+
+    /// Edit menu item that searches every room.
+    case menuSearchAllRooms
+
+    /// Edit menu submenu of the spelling commands.
+    case menuSpellingAndGrammar
+
+    /// Spelling submenu item that shows the spelling panel.
+    case menuShowSpelling
+
+    /// Spelling submenu item that checks the text now.
+    case menuCheckDocument
+
+    /// Spelling submenu item that switches checking while typing.
+    case menuCheckSpellingWhileTyping
+
+    /// Spelling submenu item that switches grammar checking.
+    case menuCheckGrammar
+
+    /// Spelling submenu item that switches automatic correction.
+    case menuCorrectSpelling
+
+    /// Edit menu submenu of the text substitutions.
+    case menuSubstitutions
+
+    /// Substitutions submenu item that shows the substitutions panel.
+    case menuShowSubstitutions
+
+    /// Substitutions submenu item that switches smart copy and paste.
+    case menuSmartCopyPaste
+
+    /// Substitutions submenu item that switches smart quotes.
+    case menuSmartQuotes
+
+    /// Substitutions submenu item that switches smart dashes.
+    case menuSmartDashes
+
+    /// Substitutions submenu item that switches link detection.
+    case menuSmartLinks
+
+    /// Substitutions submenu item that switches text replacement.
+    case menuTextReplacement
+
+    /// Edit menu submenu of the speech commands.
+    case menuSpeech
+
+    /// Speech submenu item that reads the selection aloud.
+    case menuStartSpeaking
+
+    /// Speech submenu item that stops reading aloud.
+    case menuStopSpeaking
+
+    /// Title of the Format menu.
+    case menuFormat
+
+    /// Format menu item that makes the selection bold.
+    case menuBold
+
+    /// Format menu item that makes the selection italic.
+    case menuItalic
+
+    /// Format menu item that underlines the selection.
+    case menuUnderline
+
+    /// Format menu item that strikes the selection through.
+    case menuStrikethrough
+
+    /// Format menu item that makes the selection a link.
+    case menuLink
+
+    /// Format menu item that makes the selection inline code.
+    case menuInlineCode
+
+    /// Format menu item that makes the selected lines a quote.
+    case menuQuote
+
+    /// Format menu item that makes the selected lines a bulleted list.
+    case menuBulletedList
+
+    /// Format menu item that makes the selected lines a numbered list.
+    case menuNumberedList
+
+    /// Format menu item that makes the selected lines a code block.
+    case menuCodeBlock
+
+    /// Title of the View menu.
+    case menuView
+
+    /// View menu item that shows or hides the room list.
+    case menuToggleSidebar
+
+    /// View menu item that shows or hides the inspector.
+    case menuToggleInspector
+
+    /// View menu item that shows the room's threads.
+    case menuThreads
+
+    /// View menu item that shows the room's members.
+    case menuMembers
+
+    /// View menu item that makes text bigger.
+    case menuBigger
+
+    /// View menu item that makes text smaller.
+    case menuSmaller
+
+    /// View menu item that resets the text size.
+    case menuActualSize
+
+    /// Title of the Go menu.
+    case menuGo
+
+    /// Go menu item that opens the quick switcher.
+    case menuQuickSwitcher
+
+    /// Go menu item that goes back to the previous room.
+    case menuBack
+
+    /// Go menu item that goes forward again.
+    case menuForward
+
+    /// Go menu item that opens the room above in the list.
+    case menuPreviousRoom
+
+    /// Go menu item that opens the room below in the list.
+    case menuNextRoom
+
+    /// Go menu item that opens the previous room with unread messages.
+    case menuPreviousUnread
+
+    /// Go menu item that opens the next room with unread messages.
+    case menuNextUnread
+
+    /// Go menu item that scrolls to the newest message.
+    case menuJumpToLatest
+
+    /// Go menu item that scrolls to the first unread message.
+    case menuJumpToFirstUnread
+
+    /// Title of the Room menu.
+    case menuRoom
+
+    /// Room menu item that replies to the selected message.
+    case menuReply
+
+    /// Room menu item that replies to the selected message in a thread.
+    case menuReplyInThread
+
+    /// Room menu item that reacts to the selected message.
+    case menuReact
+
+    /// Room menu item that marks the room as read.
+    case menuMarkAsRead
+
+    /// Room menu item that shows the room's details.
+    case menuRoomInfo
+
+    /// Room menu item that starts a voice call.
+    case menuStartVoiceCall
+
+    /// Room menu item that starts a video call.
+    case menuStartVideoCall
+
+    /// Room menu item that leaves the room.
+    case menuLeaveRoom
+
+    /// Title of the Window menu.
+    case menuWindow
+
+    /// Window menu item that minimises the front window.
+    case menuMinimize
+
+    /// Window menu item that zooms the front window.
+    case menuZoom
+
+    /// Window menu item that brings every Fabric window to the front.
+    case menuBringAllToFront
+
+    /// Window menu item that shows Fabric's main window.
+    case menuMainWindow
+
+    /// Window menu item that shows the call window.
+    case menuCallWindow
+
+    /// Title of the Help menu.
+    case menuHelp
+
+    /// Help menu item that opens Fabric's help.
+    case menuFabricHelp
+
+    /// Help menu item that exports Fabric's logs.
+    case menuExportLogs
+
+    /// Help menu item that exports the logs with instructions for reporting a problem.
+    case menuReportProblem
+
+    /// Notice above the composer when a send could not be recorded because the disk is full.
+    case composerSendFailedDiskFull
+
+    /// Notice above the composer when a send could not be recorded because the storage key is not available.
+    case composerSendFailedKeyUnavailable
+
+    /// Notice above the composer when a send could not be recorded because of another storage failure.
+    case composerSendFailedStorage
+
+    /// Button that sends an unknown slash command as ordinary text.
+    case composerSendAsText
+
+    /// Button that cancels a composer prompt.
+    case composerCancel
+
+    /// Title of the prompt shown when very long text is pasted into the composer.
+    case composerSendAsFileTitle
+
+    /// Button that sends pasted long text as a file.
+    case composerSendAsFile
+
+    /// Title of the prompt that asks for a link's address.
+    case composerLinkTitle
+
+    /// Button that applies the link address the user entered.
+    case composerLinkApply
+
+    /// Placeholder of the quick switcher's search field.
+    case quickSwitcherPlaceholder
+
+    /// Go menu item that opens one of the first nine spaces; the argument is its position.
+    case menuSpace
+
+    /// Notice above the composer when a slash command's argument is missing or invalid; the argument is the command name.
+    case composerInvalidCommand
+
+    /// Title of the prompt shown when the user sends an unknown slash command; the argument is the command name.
+    case composerUnknownCommandTitle
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -631,6 +946,431 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaOpenStorage:
             L10nTemplate(segments: [
                 .literal("Fabric could not store the file. Check the free space on this Mac."),
+            ])
+        case .menuFabric:
+            L10nTemplate(segments: [
+                .literal("Fabric"),
+            ])
+        case .menuAbout:
+            L10nTemplate(segments: [
+                .literal("About Fabric"),
+            ])
+        case .menuSettings:
+            L10nTemplate(segments: [
+                .literal("Settings…"),
+            ])
+        case .menuServices:
+            L10nTemplate(segments: [
+                .literal("Services"),
+            ])
+        case .menuHideFabric:
+            L10nTemplate(segments: [
+                .literal("Hide Fabric"),
+            ])
+        case .menuHideOthers:
+            L10nTemplate(segments: [
+                .literal("Hide Others"),
+            ])
+        case .menuShowAll:
+            L10nTemplate(segments: [
+                .literal("Show All"),
+            ])
+        case .menuQuit:
+            L10nTemplate(segments: [
+                .literal("Quit Fabric"),
+            ])
+        case .menuFile:
+            L10nTemplate(segments: [
+                .literal("File"),
+            ])
+        case .menuNewMessage:
+            L10nTemplate(segments: [
+                .literal("New Message"),
+            ])
+        case .menuNewRoom:
+            L10nTemplate(segments: [
+                .literal("New Room"),
+            ])
+        case .menuJoinRoom:
+            L10nTemplate(segments: [
+                .literal("Join Room…"),
+            ])
+        case .menuCloseWindow:
+            L10nTemplate(segments: [
+                .literal("Close Window"),
+            ])
+        case .menuEdit:
+            L10nTemplate(segments: [
+                .literal("Edit"),
+            ])
+        case .menuUndo:
+            L10nTemplate(segments: [
+                .literal("Undo"),
+            ])
+        case .menuRedo:
+            L10nTemplate(segments: [
+                .literal("Redo"),
+            ])
+        case .menuCut:
+            L10nTemplate(segments: [
+                .literal("Cut"),
+            ])
+        case .menuCopy:
+            L10nTemplate(segments: [
+                .literal("Copy"),
+            ])
+        case .menuPaste:
+            L10nTemplate(segments: [
+                .literal("Paste"),
+            ])
+        case .menuPasteAndMatchStyle:
+            L10nTemplate(segments: [
+                .literal("Paste and Match Style"),
+            ])
+        case .menuPasteAsMarkdown:
+            L10nTemplate(segments: [
+                .literal("Paste as Formatted Markdown"),
+            ])
+        case .menuSelectAll:
+            L10nTemplate(segments: [
+                .literal("Select All"),
+            ])
+        case .menuFind:
+            L10nTemplate(segments: [
+                .literal("Find"),
+            ])
+        case .menuFindInRoom:
+            L10nTemplate(segments: [
+                .literal("Find in Room…"),
+            ])
+        case .menuFindNext:
+            L10nTemplate(segments: [
+                .literal("Find Next"),
+            ])
+        case .menuFindPrevious:
+            L10nTemplate(segments: [
+                .literal("Find Previous"),
+            ])
+        case .menuUseSelectionForFind:
+            L10nTemplate(segments: [
+                .literal("Use Selection for Find"),
+            ])
+        case .menuSearchAllRooms:
+            L10nTemplate(segments: [
+                .literal("Search All Rooms…"),
+            ])
+        case .menuSpellingAndGrammar:
+            L10nTemplate(segments: [
+                .literal("Spelling and Grammar"),
+            ])
+        case .menuShowSpelling:
+            L10nTemplate(segments: [
+                .literal("Show Spelling and Grammar"),
+            ])
+        case .menuCheckDocument:
+            L10nTemplate(segments: [
+                .literal("Check Document Now"),
+            ])
+        case .menuCheckSpellingWhileTyping:
+            L10nTemplate(segments: [
+                .literal("Check Spelling While Typing"),
+            ])
+        case .menuCheckGrammar:
+            L10nTemplate(segments: [
+                .literal("Check Grammar With Spelling"),
+            ])
+        case .menuCorrectSpelling:
+            L10nTemplate(segments: [
+                .literal("Correct Spelling Automatically"),
+            ])
+        case .menuSubstitutions:
+            L10nTemplate(segments: [
+                .literal("Substitutions"),
+            ])
+        case .menuShowSubstitutions:
+            L10nTemplate(segments: [
+                .literal("Show Substitutions"),
+            ])
+        case .menuSmartCopyPaste:
+            L10nTemplate(segments: [
+                .literal("Smart Copy/Paste"),
+            ])
+        case .menuSmartQuotes:
+            L10nTemplate(segments: [
+                .literal("Smart Quotes"),
+            ])
+        case .menuSmartDashes:
+            L10nTemplate(segments: [
+                .literal("Smart Dashes"),
+            ])
+        case .menuSmartLinks:
+            L10nTemplate(segments: [
+                .literal("Smart Links"),
+            ])
+        case .menuTextReplacement:
+            L10nTemplate(segments: [
+                .literal("Text Replacement"),
+            ])
+        case .menuSpeech:
+            L10nTemplate(segments: [
+                .literal("Speech"),
+            ])
+        case .menuStartSpeaking:
+            L10nTemplate(segments: [
+                .literal("Start Speaking"),
+            ])
+        case .menuStopSpeaking:
+            L10nTemplate(segments: [
+                .literal("Stop Speaking"),
+            ])
+        case .menuFormat:
+            L10nTemplate(segments: [
+                .literal("Format"),
+            ])
+        case .menuBold:
+            L10nTemplate(segments: [
+                .literal("Bold"),
+            ])
+        case .menuItalic:
+            L10nTemplate(segments: [
+                .literal("Italic"),
+            ])
+        case .menuUnderline:
+            L10nTemplate(segments: [
+                .literal("Underline"),
+            ])
+        case .menuStrikethrough:
+            L10nTemplate(segments: [
+                .literal("Strikethrough"),
+            ])
+        case .menuLink:
+            L10nTemplate(segments: [
+                .literal("Link…"),
+            ])
+        case .menuInlineCode:
+            L10nTemplate(segments: [
+                .literal("Inline Code"),
+            ])
+        case .menuQuote:
+            L10nTemplate(segments: [
+                .literal("Quote"),
+            ])
+        case .menuBulletedList:
+            L10nTemplate(segments: [
+                .literal("Bulleted List"),
+            ])
+        case .menuNumberedList:
+            L10nTemplate(segments: [
+                .literal("Numbered List"),
+            ])
+        case .menuCodeBlock:
+            L10nTemplate(segments: [
+                .literal("Code Block"),
+            ])
+        case .menuView:
+            L10nTemplate(segments: [
+                .literal("View"),
+            ])
+        case .menuToggleSidebar:
+            L10nTemplate(segments: [
+                .literal("Toggle Sidebar"),
+            ])
+        case .menuToggleInspector:
+            L10nTemplate(segments: [
+                .literal("Toggle Inspector"),
+            ])
+        case .menuThreads:
+            L10nTemplate(segments: [
+                .literal("Threads"),
+            ])
+        case .menuMembers:
+            L10nTemplate(segments: [
+                .literal("Members"),
+            ])
+        case .menuBigger:
+            L10nTemplate(segments: [
+                .literal("Bigger"),
+            ])
+        case .menuSmaller:
+            L10nTemplate(segments: [
+                .literal("Smaller"),
+            ])
+        case .menuActualSize:
+            L10nTemplate(segments: [
+                .literal("Actual Size"),
+            ])
+        case .menuGo:
+            L10nTemplate(segments: [
+                .literal("Go"),
+            ])
+        case .menuQuickSwitcher:
+            L10nTemplate(segments: [
+                .literal("Quick Switcher"),
+            ])
+        case .menuBack:
+            L10nTemplate(segments: [
+                .literal("Back"),
+            ])
+        case .menuForward:
+            L10nTemplate(segments: [
+                .literal("Forward"),
+            ])
+        case .menuPreviousRoom:
+            L10nTemplate(segments: [
+                .literal("Previous Room"),
+            ])
+        case .menuNextRoom:
+            L10nTemplate(segments: [
+                .literal("Next Room"),
+            ])
+        case .menuPreviousUnread:
+            L10nTemplate(segments: [
+                .literal("Previous Unread"),
+            ])
+        case .menuNextUnread:
+            L10nTemplate(segments: [
+                .literal("Next Unread"),
+            ])
+        case .menuJumpToLatest:
+            L10nTemplate(segments: [
+                .literal("Jump to Latest"),
+            ])
+        case .menuJumpToFirstUnread:
+            L10nTemplate(segments: [
+                .literal("Jump to First Unread"),
+            ])
+        case .menuRoom:
+            L10nTemplate(segments: [
+                .literal("Room"),
+            ])
+        case .menuReply:
+            L10nTemplate(segments: [
+                .literal("Reply"),
+            ])
+        case .menuReplyInThread:
+            L10nTemplate(segments: [
+                .literal("Reply in Thread"),
+            ])
+        case .menuReact:
+            L10nTemplate(segments: [
+                .literal("React"),
+            ])
+        case .menuMarkAsRead:
+            L10nTemplate(segments: [
+                .literal("Mark as Read"),
+            ])
+        case .menuRoomInfo:
+            L10nTemplate(segments: [
+                .literal("Room Info"),
+            ])
+        case .menuStartVoiceCall:
+            L10nTemplate(segments: [
+                .literal("Start Voice Call"),
+            ])
+        case .menuStartVideoCall:
+            L10nTemplate(segments: [
+                .literal("Start Video Call"),
+            ])
+        case .menuLeaveRoom:
+            L10nTemplate(segments: [
+                .literal("Leave"),
+            ])
+        case .menuWindow:
+            L10nTemplate(segments: [
+                .literal("Window"),
+            ])
+        case .menuMinimize:
+            L10nTemplate(segments: [
+                .literal("Minimize"),
+            ])
+        case .menuZoom:
+            L10nTemplate(segments: [
+                .literal("Zoom"),
+            ])
+        case .menuBringAllToFront:
+            L10nTemplate(segments: [
+                .literal("Bring All to Front"),
+            ])
+        case .menuMainWindow:
+            L10nTemplate(segments: [
+                .literal("Main Window"),
+            ])
+        case .menuCallWindow:
+            L10nTemplate(segments: [
+                .literal("Call Window"),
+            ])
+        case .menuHelp:
+            L10nTemplate(segments: [
+                .literal("Help"),
+            ])
+        case .menuFabricHelp:
+            L10nTemplate(segments: [
+                .literal("Fabric Help"),
+            ])
+        case .menuExportLogs:
+            L10nTemplate(segments: [
+                .literal("Export Logs…"),
+            ])
+        case .menuReportProblem:
+            L10nTemplate(segments: [
+                .literal("Report a Problem"),
+            ])
+        case .composerSendFailedDiskFull:
+            L10nTemplate(segments: [
+                .literal("Your message wasn't sent because the disk is full. It's back in the composer."),
+            ])
+        case .composerSendFailedKeyUnavailable:
+            L10nTemplate(segments: [
+                .literal("Your message wasn't sent because Fabric can't unlock its storage right now. It's back in the composer."),
+            ])
+        case .composerSendFailedStorage:
+            L10nTemplate(segments: [
+                .literal("Your message wasn't sent because of a storage problem. It's back in the composer."),
+            ])
+        case .composerSendAsText:
+            L10nTemplate(segments: [
+                .literal("Send as Text"),
+            ])
+        case .composerCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .composerSendAsFileTitle:
+            L10nTemplate(segments: [
+                .literal("This text is too long to paste. Send it as a file?"),
+            ])
+        case .composerSendAsFile:
+            L10nTemplate(segments: [
+                .literal("Send as File"),
+            ])
+        case .composerLinkTitle:
+            L10nTemplate(segments: [
+                .literal("Add a link"),
+            ])
+        case .composerLinkApply:
+            L10nTemplate(segments: [
+                .literal("Add Link"),
+            ])
+        case .quickSwitcherPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Go to room"),
+            ])
+        case .menuSpace:
+            L10nTemplate(segments: [
+                .literal("Space "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+            ])
+        case .composerInvalidCommand:
+            L10nTemplate(segments: [
+                .literal("/"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" needs a valid argument."),
+            ])
+        case .composerUnknownCommandTitle:
+            L10nTemplate(segments: [
+                .literal("“/"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” isn't a command. Send it as text?"),
             ])
         }
     }
@@ -1335,5 +2075,848 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaOpenStorage(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaOpenStorage, arguments: [])
+    }
+
+    /// Title of the application menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuFabric(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuFabric, arguments: [])
+    }
+
+    /// Application menu item that shows the About panel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuAbout(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuAbout, arguments: [])
+    }
+
+    /// Application menu item that opens Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSettings, arguments: [])
+    }
+
+    /// Application menu submenu of the system's Services.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuServices(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuServices, arguments: [])
+    }
+
+    /// Application menu item that hides Fabric.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuHideFabric(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuHideFabric, arguments: [])
+    }
+
+    /// Application menu item that hides the other applications.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuHideOthers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuHideOthers, arguments: [])
+    }
+
+    /// Application menu item that shows every hidden application.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuShowAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuShowAll, arguments: [])
+    }
+
+    /// Application menu item that quits Fabric.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuQuit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuQuit, arguments: [])
+    }
+
+    /// Title of the File menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuFile, arguments: [])
+    }
+
+    /// File menu item that starts a new direct message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuNewMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuNewMessage, arguments: [])
+    }
+
+    /// File menu item that creates a room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuNewRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuNewRoom, arguments: [])
+    }
+
+    /// File menu item that asks for a room to join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuJoinRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuJoinRoom, arguments: [])
+    }
+
+    /// File menu item that closes the front window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCloseWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCloseWindow, arguments: [])
+    }
+
+    /// Title of the Edit menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuEdit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuEdit, arguments: [])
+    }
+
+    /// Edit menu item that undoes the last change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuUndo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuUndo, arguments: [])
+    }
+
+    /// Edit menu item that redoes the last undone change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuRedo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuRedo, arguments: [])
+    }
+
+    /// Edit menu item that cuts the selection.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCut, arguments: [])
+    }
+
+    /// Edit menu item that copies the selection.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCopy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCopy, arguments: [])
+    }
+
+    /// Edit menu item that pastes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuPaste(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuPaste, arguments: [])
+    }
+
+    /// Edit menu item that pastes plain text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuPasteAndMatchStyle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuPasteAndMatchStyle, arguments: [])
+    }
+
+    /// Edit menu item that pastes Markdown text as formatting the user sees before sending.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuPasteAsMarkdown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuPasteAsMarkdown, arguments: [])
+    }
+
+    /// Edit menu item that selects everything.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSelectAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSelectAll, arguments: [])
+    }
+
+    /// Edit menu submenu of the find commands.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuFind(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuFind, arguments: [])
+    }
+
+    /// Find submenu item that searches the open room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuFindInRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuFindInRoom, arguments: [])
+    }
+
+    /// Find submenu item that goes to the next match.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuFindNext(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuFindNext, arguments: [])
+    }
+
+    /// Find submenu item that goes to the previous match.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuFindPrevious(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuFindPrevious, arguments: [])
+    }
+
+    /// Find submenu item that searches for the selected text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuUseSelectionForFind(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuUseSelectionForFind, arguments: [])
+    }
+
+    /// Edit menu item that searches every room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSearchAllRooms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSearchAllRooms, arguments: [])
+    }
+
+    /// Edit menu submenu of the spelling commands.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSpellingAndGrammar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSpellingAndGrammar, arguments: [])
+    }
+
+    /// Spelling submenu item that shows the spelling panel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuShowSpelling(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuShowSpelling, arguments: [])
+    }
+
+    /// Spelling submenu item that checks the text now.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCheckDocument(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCheckDocument, arguments: [])
+    }
+
+    /// Spelling submenu item that switches checking while typing.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCheckSpellingWhileTyping(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCheckSpellingWhileTyping, arguments: [])
+    }
+
+    /// Spelling submenu item that switches grammar checking.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCheckGrammar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCheckGrammar, arguments: [])
+    }
+
+    /// Spelling submenu item that switches automatic correction.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCorrectSpelling(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCorrectSpelling, arguments: [])
+    }
+
+    /// Edit menu submenu of the text substitutions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSubstitutions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSubstitutions, arguments: [])
+    }
+
+    /// Substitutions submenu item that shows the substitutions panel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuShowSubstitutions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuShowSubstitutions, arguments: [])
+    }
+
+    /// Substitutions submenu item that switches smart copy and paste.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSmartCopyPaste(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSmartCopyPaste, arguments: [])
+    }
+
+    /// Substitutions submenu item that switches smart quotes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSmartQuotes(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSmartQuotes, arguments: [])
+    }
+
+    /// Substitutions submenu item that switches smart dashes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSmartDashes(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSmartDashes, arguments: [])
+    }
+
+    /// Substitutions submenu item that switches link detection.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSmartLinks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSmartLinks, arguments: [])
+    }
+
+    /// Substitutions submenu item that switches text replacement.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuTextReplacement(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuTextReplacement, arguments: [])
+    }
+
+    /// Edit menu submenu of the speech commands.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSpeech(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSpeech, arguments: [])
+    }
+
+    /// Speech submenu item that reads the selection aloud.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuStartSpeaking(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuStartSpeaking, arguments: [])
+    }
+
+    /// Speech submenu item that stops reading aloud.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuStopSpeaking(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuStopSpeaking, arguments: [])
+    }
+
+    /// Title of the Format menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuFormat(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuFormat, arguments: [])
+    }
+
+    /// Format menu item that makes the selection bold.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuBold(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuBold, arguments: [])
+    }
+
+    /// Format menu item that makes the selection italic.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuItalic(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuItalic, arguments: [])
+    }
+
+    /// Format menu item that underlines the selection.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuUnderline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuUnderline, arguments: [])
+    }
+
+    /// Format menu item that strikes the selection through.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuStrikethrough(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuStrikethrough, arguments: [])
+    }
+
+    /// Format menu item that makes the selection a link.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuLink, arguments: [])
+    }
+
+    /// Format menu item that makes the selection inline code.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuInlineCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuInlineCode, arguments: [])
+    }
+
+    /// Format menu item that makes the selected lines a quote.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuQuote(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuQuote, arguments: [])
+    }
+
+    /// Format menu item that makes the selected lines a bulleted list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuBulletedList(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuBulletedList, arguments: [])
+    }
+
+    /// Format menu item that makes the selected lines a numbered list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuNumberedList(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuNumberedList, arguments: [])
+    }
+
+    /// Format menu item that makes the selected lines a code block.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCodeBlock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCodeBlock, arguments: [])
+    }
+
+    /// Title of the View menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuView(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuView, arguments: [])
+    }
+
+    /// View menu item that shows or hides the room list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuToggleSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuToggleSidebar, arguments: [])
+    }
+
+    /// View menu item that shows or hides the inspector.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuToggleInspector(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuToggleInspector, arguments: [])
+    }
+
+    /// View menu item that shows the room's threads.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuThreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuThreads, arguments: [])
+    }
+
+    /// View menu item that shows the room's members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuMembers, arguments: [])
+    }
+
+    /// View menu item that makes text bigger.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuBigger(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuBigger, arguments: [])
+    }
+
+    /// View menu item that makes text smaller.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSmaller(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSmaller, arguments: [])
+    }
+
+    /// View menu item that resets the text size.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuActualSize(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuActualSize, arguments: [])
+    }
+
+    /// Title of the Go menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuGo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuGo, arguments: [])
+    }
+
+    /// Go menu item that opens the quick switcher.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuQuickSwitcher(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuQuickSwitcher, arguments: [])
+    }
+
+    /// Go menu item that goes back to the previous room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuBack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuBack, arguments: [])
+    }
+
+    /// Go menu item that goes forward again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuForward(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuForward, arguments: [])
+    }
+
+    /// Go menu item that opens the room above in the list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuPreviousRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuPreviousRoom, arguments: [])
+    }
+
+    /// Go menu item that opens the room below in the list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuNextRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuNextRoom, arguments: [])
+    }
+
+    /// Go menu item that opens the previous room with unread messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuPreviousUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuPreviousUnread, arguments: [])
+    }
+
+    /// Go menu item that opens the next room with unread messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuNextUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuNextUnread, arguments: [])
+    }
+
+    /// Go menu item that scrolls to the newest message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuJumpToLatest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuJumpToLatest, arguments: [])
+    }
+
+    /// Go menu item that scrolls to the first unread message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuJumpToFirstUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuJumpToFirstUnread, arguments: [])
+    }
+
+    /// Title of the Room menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuRoom, arguments: [])
+    }
+
+    /// Room menu item that replies to the selected message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuReply(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuReply, arguments: [])
+    }
+
+    /// Room menu item that replies to the selected message in a thread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuReplyInThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuReplyInThread, arguments: [])
+    }
+
+    /// Room menu item that reacts to the selected message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuReact(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuReact, arguments: [])
+    }
+
+    /// Room menu item that marks the room as read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuMarkAsRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuMarkAsRead, arguments: [])
+    }
+
+    /// Room menu item that shows the room's details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuRoomInfo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuRoomInfo, arguments: [])
+    }
+
+    /// Room menu item that starts a voice call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuStartVoiceCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuStartVoiceCall, arguments: [])
+    }
+
+    /// Room menu item that starts a video call.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuStartVideoCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuStartVideoCall, arguments: [])
+    }
+
+    /// Room menu item that leaves the room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuLeaveRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuLeaveRoom, arguments: [])
+    }
+
+    /// Title of the Window menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuWindow, arguments: [])
+    }
+
+    /// Window menu item that minimises the front window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuMinimize(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuMinimize, arguments: [])
+    }
+
+    /// Window menu item that zooms the front window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuZoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuZoom, arguments: [])
+    }
+
+    /// Window menu item that brings every Fabric window to the front.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuBringAllToFront(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuBringAllToFront, arguments: [])
+    }
+
+    /// Window menu item that shows Fabric's main window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuMainWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuMainWindow, arguments: [])
+    }
+
+    /// Window menu item that shows the call window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuCallWindow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuCallWindow, arguments: [])
+    }
+
+    /// Title of the Help menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuHelp, arguments: [])
+    }
+
+    /// Help menu item that opens Fabric's help.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuFabricHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuFabricHelp, arguments: [])
+    }
+
+    /// Help menu item that exports Fabric's logs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuExportLogs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuExportLogs, arguments: [])
+    }
+
+    /// Help menu item that exports the logs with instructions for reporting a problem.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuReportProblem(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuReportProblem, arguments: [])
+    }
+
+    /// Notice above the composer when a send could not be recorded because the disk is full.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSendFailedDiskFull(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSendFailedDiskFull, arguments: [])
+    }
+
+    /// Notice above the composer when a send could not be recorded because the storage key is not available.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSendFailedKeyUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSendFailedKeyUnavailable, arguments: [])
+    }
+
+    /// Notice above the composer when a send could not be recorded because of another storage failure.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSendFailedStorage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSendFailedStorage, arguments: [])
+    }
+
+    /// Button that sends an unknown slash command as ordinary text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSendAsText(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSendAsText, arguments: [])
+    }
+
+    /// Button that cancels a composer prompt.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerCancel, arguments: [])
+    }
+
+    /// Title of the prompt shown when very long text is pasted into the composer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSendAsFileTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSendAsFileTitle, arguments: [])
+    }
+
+    /// Button that sends pasted long text as a file.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSendAsFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSendAsFile, arguments: [])
+    }
+
+    /// Title of the prompt that asks for a link's address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkTitle, arguments: [])
+    }
+
+    /// Button that applies the link address the user entered.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkApply(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkApply, arguments: [])
+    }
+
+    /// Placeholder of the quick switcher's search field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quickSwitcherPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quickSwitcherPlaceholder, arguments: [])
+    }
+
+    /// Go menu item that opens one of the first nine spaces; the argument is its position.
+    ///
+    /// - Parameters:
+    ///   - number: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuSpace(number: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuSpace, arguments: [.integer(number)])
+    }
+
+    /// Notice above the composer when a slash command's argument is missing or invalid; the argument is the command name.
+    ///
+    /// - Parameters:
+    ///   - command: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerInvalidCommand(command: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerInvalidCommand, arguments: [.plain(command)])
+    }
+
+    /// Title of the prompt shown when the user sends an unknown slash command; the argument is the command name.
+    ///
+    /// - Parameters:
+    ///   - command: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerUnknownCommandTitle(command: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerUnknownCommandTitle, arguments: [.plain(command)])
     }
 }
