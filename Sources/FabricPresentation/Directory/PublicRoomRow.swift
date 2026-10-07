@@ -65,9 +65,10 @@ nonisolated package enum PublicRoomKind: Sendable, Equatable {
 
 /// The server field of the directory browser: what the user typed, as a server name.
 ///
-/// People paste whatever they have: `matrix.org`, `https://matrix.org/`, `Matrix.Org`, `matrix.org:8448`,
+/// People paste whatever they have: `matrix.org`, `https://matrix.org/`, `matrix.org:8448`,
 /// `#alias:matrix.org`. The field accepts a bare server name, with a scheme and a trailing slash or path dropped,
-/// and refuses anything that is not one, so a typo never reaches the network as a request for a strange host.
+/// and refuses anything that is not one, so a typo never reaches the network as a request for a strange host. The
+/// text keeps its case, because server names are case-sensitive (`server` of `GET /publicRooms`).
 nonisolated package enum DirectoryServerInput: Sendable, Equatable {
     /// The user's own homeserver (the field is empty).
     case ownServer
@@ -89,7 +90,7 @@ nonisolated package enum DirectoryServerInput: Sendable, Equatable {
         if let slash = rest.firstIndex(of: "/") {
             rest = String(rest[..<slash])
         }
-        guard !rest.isEmpty, let name = try? ServerName(rest.lowercased()) else {
+        guard !rest.isEmpty, let name = try? ServerName(rest) else {
             self = .invalid
             return
         }

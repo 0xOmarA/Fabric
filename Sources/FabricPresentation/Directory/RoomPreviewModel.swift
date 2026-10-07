@@ -179,6 +179,12 @@ package struct UnjoinedRoomPreview {
     /// The content below the summary.
     package let content: RoomPreviewContent
 
+    /// A preview from its parts.
+    package init(summary: RoomPreviewSummary, content: RoomPreviewContent) {
+        self.summary = summary
+        self.content = content
+    }
+
     /// What the user can do to get into the room, from its join rule and the user's own membership.
     package var action: RoomPreviewAction {
         RoomPreviewAction(summary)
