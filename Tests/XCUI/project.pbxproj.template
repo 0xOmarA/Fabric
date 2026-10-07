@@ -1,0 +1,169 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXFileReference section */
+		F0B1C0DE000000000000000E /* FabricXCUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FabricXCUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		F0B1C0DE000000000000000A /* FabricXCUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FabricXCUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F0B1C0DE000000000000000B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		F0B1C0DE000000000000000C = {
+			isa = PBXGroup;
+			children = (
+				F0B1C0DE000000000000000A /* FabricXCUITests */,
+				F0B1C0DE000000000000000D /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F0B1C0DE000000000000000D /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F0B1C0DE000000000000000E /* FabricXCUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F0B1C0DE000000000000000F /* FabricXCUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F0B1C0DE0000000000000010 /* Build configuration list for PBXNativeTarget "FabricXCUITests" */;
+			buildPhases = (
+				F0B1C0DE0000000000000011 /* Sources */,
+				F0B1C0DE000000000000000B /* Frameworks */,
+				F0B1C0DE0000000000000012 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				F0B1C0DE000000000000000A /* FabricXCUITests */,
+			);
+			name = FabricXCUITests;
+			productName = FabricXCUITests;
+			productReference = F0B1C0DE000000000000000E /* FabricXCUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F0B1C0DE0000000000000013 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = F0B1C0DE0000000000000014 /* Build configuration list for PBXProject "FabricXCUI" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = F0B1C0DE000000000000000C;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = F0B1C0DE000000000000000D /* Products */;
+			projectDirPath = "@XCUI_SOURCES@";
+			projectRoot = "";
+			targets = (
+				F0B1C0DE000000000000000F /* FabricXCUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F0B1C0DE0000000000000012 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F0B1C0DE0000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		F0B1C0DE0000000000000015 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		F0B1C0DE0000000000000016 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.fabric.xcui.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F0B1C0DE0000000000000010 /* Build configuration list for PBXNativeTarget "FabricXCUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F0B1C0DE0000000000000016 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F0B1C0DE0000000000000014 /* Build configuration list for PBXProject "FabricXCUI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F0B1C0DE0000000000000015 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F0B1C0DE0000000000000013 /* Project object */;
+}

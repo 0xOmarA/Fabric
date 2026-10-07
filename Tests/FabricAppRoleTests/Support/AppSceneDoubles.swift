@@ -1,0 +1,352 @@
+import AppKit
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricNet
+import FabricNotify
+import FabricPlatform
+import FabricPresentation
+import FabricRuntime
+import FabricUI
+import Foundation
+import Synchronization
+
+/// A Keychain in memory: the sealing items the scene places, read and written by `KeyCustodian` as the system Keychain
+/// would be, so no test touches the login keychain.
+final class MemoryKeychain: KeychainBackend {
+    /// The items.
+    private let items = Mutex<[KeychainItemName: [UInt8]]>([:])
+
+    /// An empty keychain.
+    init() {}
+
+    /// Writes an item as login leaves it.
+    func place(_ item: KeychainItemName, bytes: [UInt8]) {
+        items.withLock { $0[item] = bytes }
+    }
+
+    /// Reads.
+    func read(_ item: KeychainItemName) -> KeychainRead {
+        items.withLock { items in items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound) }
+    }
+
+    /// Adds without replacing.
+    func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
+        items.withLock { items in
+            guard items[item] == nil else {
+                return .duplicateItem
+            }
+            items[item] = value.withSecretBytes { $0 }
+            return .success
+        }
+    }
+
+    /// Replaces an existing item.
+    func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
+        items.withLock { items in
+            guard items[item] != nil else {
+                return .itemNotFound
+            }
+            items[item] = value.withSecretBytes { $0 }
+            return .success
+        }
+    }
+
+    /// Deletes.
+    func delete(_ item: KeychainItemName) -> KeychainStatus {
+        items.withLock { items in items.removeValue(forKey: item) == nil ? .itemNotFound : .success }
+    }
+}
+
+/// The wire with no network: it counts every request the coordinator starts and fails each as not connected, so a test
+/// can say exactly when the first request left (C83: none before the first frame).
+final class CountingTransport: HTTPTransport {
+    /// The requests started, by URL path.
+    private let started = Mutex<[String]>([])
+    /// Woken by each start.
+    private let arrived = WakeSignal()
+
+    /// A wire that has seen nothing.
+    init() {}
+
+    /// The number of requests started.
+    var count: Int {
+        started.withLock { $0.count }
+    }
+
+    /// The URL paths of the requests started, in order.
+    var paths: [String] {
+        started.withLock { $0 }
+    }
+
+    /// Counts the request and fails it as not connected, after the call returns.
+    func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
+        started.withLock { $0.append(request.url.path(percentEncoded: false)) }
+        arrived.notify()
+        DispatchQueue.global().async {
+            observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
+        }
+        return InertHandle()
+    }
+
+    /// Nothing is open.
+    func flushConnections() async {}
+
+    /// Returns once at least `requests` requests started, or when the calling task is cancelled.
+    func waitForRequests(_ requests: Int) async {
+        while count < requests, !Task.isCancelled {
+            let generation = arrived.generation
+            if count >= requests {
+                return
+            }
+            await arrived.wait(since: generation)
+        }
+    }
+}
+
+/// The handle of a request that already failed.
+private struct InertHandle: TransportHandle {
+    /// Nothing to cancel.
+    func cancel() {}
+}
+
+/// A presenter with permission that delivers nothing and counts its adds.
+actor QuietPresenter: NotificationPresenter {
+    /// The number of adds.
+    private(set) var adds = 0
+
+    /// No adds yet.
+    init() {}
+
+    /// Authorized.
+    func authorization() async -> PresenterAuthorization {
+        .authorized
+    }
+
+    /// Already authorized; never shows a prompt.
+    func requestAuthorization() async -> AuthorizationRequestOutcome {
+        .granted
+    }
+
+    /// Nothing delivered.
+    func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
+        []
+    }
+
+    /// Counts the add.
+    func add(_ request: PresenterRequest) async throws(PresenterFailure) {
+        adds += 1
+    }
+
+    /// Nothing to remove.
+    func remove(_ identifiers: [NotificationIdentifier]) async {}
+}
+
+/// This Mac, with fixed answers.
+struct FixedHost: HostIdentitySource {
+    /// A fixed host UUID.
+    func hostUUID() throws(HostIdentityError) -> HostUUID {
+        try HostUUID(bytes: Array(repeating: 0x12, count: 16))
+    }
+
+    /// A fixed boot session.
+    func bootSession() throws(HostIdentityError) -> BootSessionUUID {
+        try BootSessionUUID(bytes: Array(repeating: 0x21, count: 16))
+    }
+}
+
+/// Input happened a second ago, always.
+struct RecentInput: InputIdleSource {
+    /// One second.
+    func idleNow() -> Duration {
+        .seconds(1)
+    }
+}
+
+/// The milestones of one launch, in order.
+final class RecordedMilestones: LaunchRecording {
+    /// The milestones.
+    private let recorded = Mutex<[LaunchMilestone]>([])
+    /// Woken by each milestone.
+    private let added = WakeSignal()
+
+    /// Nothing recorded.
+    init() {}
+
+    /// The milestones so far.
+    var milestones: [LaunchMilestone] {
+        recorded.withLock { $0 }
+    }
+
+    /// Records one milestone.
+    func record(_ milestone: LaunchMilestone) {
+        recorded.withLock { $0.append(milestone) }
+        added.notify()
+    }
+
+    /// The index of the first milestone of `kind`, if any.
+    func index(of kind: String) -> Int? {
+        milestones.firstIndex { $0.kind == kind }
+    }
+
+    /// Returns once a milestone of `kind` was recorded, or when the calling task is cancelled.
+    func waitFor(_ kind: String) async {
+        while index(of: kind) == nil, !Task.isCancelled {
+            let generation = added.generation
+            if index(of: kind) != nil {
+                return
+            }
+            await added.wait(since: generation)
+        }
+    }
+}
+
+/// Records the queue's requests to bring the app forward.
+@MainActor
+final class RecordedActivations: ApplicationActivating {
+    /// The number of requests.
+    private(set) var count = 0
+
+    /// None yet.
+    init() {}
+
+    /// Counts the request.
+    func activateForDestination() {
+        count += 1
+    }
+}
+
+/// An exporter that writes one line per export into the chosen file and remembers the destinations.
+final class RecordedExports: LogExporting {
+    /// The destinations written.
+    private let written = Mutex<[URL]>([])
+
+    /// None yet.
+    init() {}
+
+    /// The destinations written so far.
+    var destinations: [URL] {
+        written.withLock { $0 }
+    }
+
+    /// Writes one line to `destination`.
+    func export(to destination: URL) async -> LogExportOutcome {
+        do {
+            try Data("exported\n".utf8).write(to: destination)
+        } catch {
+            return .failed(.destinationUnwritable)
+        }
+        written.withLock { $0.append(destination) }
+        return .written(LogExportSummary(scope: .thisProcess, entries: 1))
+    }
+}
+
+/// A save panel that always chooses one file of the test's scratch folder.
+struct ChosenFile: FileChoosing {
+    /// The file.
+    let url: URL
+
+    /// The file.
+    func chooseExportDestination(suggestedName: String) -> URL? {
+        url
+    }
+
+    /// Nothing to import.
+    func chooseImportSource() -> URL? {
+        nil
+    }
+}
+
+/// Frame sources the test drives by hand, one per window, standing in for the display link.
+@MainActor
+final class HandFrames: FrameSourceMaking {
+    /// The sources made, in order.
+    private(set) var sources: [HandFrameSource] = []
+
+    /// None yet.
+    init() {}
+
+    /// A hand-driven source for `view`'s window.
+    func makeSource(for view: NSView) -> any FrameSource {
+        let source = HandFrameSource()
+        sources.append(source)
+        return source
+    }
+
+    /// Runs refreshes of the newest window's source until `done` holds.
+    func run(until done: () -> Bool) async {
+        guard let source = sources.last else {
+            return
+        }
+        await source.run(until: done)
+    }
+}
+
+/// A frame source the test drives by hand: the scheduler resumes it when a client asks for a frame and pauses it when
+/// none waits, and the test runs one refresh at a time, so frames are counted rather than timed.
+@MainActor
+final class HandFrameSource: FrameSource {
+    /// The scheduler's refresh handler.
+    private var handler: (@MainActor () -> Void)?
+    /// Whether the scheduler wants refreshes.
+    private(set) var running = false
+    /// Tests waiting for the source to be resumed.
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    /// Refreshes run.
+    private(set) var refreshes = 0
+
+    /// A paused source.
+    init() {}
+
+    /// Keeps the scheduler's handler.
+    func connect(_ handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+    }
+
+    /// The scheduler wants refreshes: wakes waiting tests.
+    func resume() {
+        running = true
+        let waiting = waiters
+        waiters.removeAll()
+        waiting.forEach { $0.resume() }
+    }
+
+    /// The scheduler wants no refresh.
+    func pause() {
+        running = false
+    }
+
+    /// One refresh.
+    func refresh() {
+        refreshes += 1
+        handler?()
+    }
+
+    /// Runs refreshes as the scheduler asks for them until `done` holds, or the test is cancelled.
+    func run(until done: () -> Bool) async {
+        while !done(), !Task.isCancelled {
+            await untilRunning()
+            refresh()
+            await Task.yield()
+        }
+    }
+
+    /// Suspends until the scheduler wants a refresh (at once when it does) or the test's time limit cancels it.
+    private func untilRunning() async {
+        guard !running, !Task.isCancelled else {
+            return
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { waiters.append($0) }
+        } onCancel: {
+            Task { @MainActor in self.wakeAll() }
+        }
+    }
+
+    /// Wakes every waiting test.
+    private func wakeAll() {
+        let waiting = waiters
+        waiters.removeAll()
+        waiting.forEach { $0.resume() }
+    }
+}

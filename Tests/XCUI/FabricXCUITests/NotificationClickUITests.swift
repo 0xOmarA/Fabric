@@ -1,0 +1,66 @@
+import AppKit
+import XCTest
+
+/// `scripts/test.sh gui-notify` (PN 4.2): an XCUITest repeat of PN-M1 and PN-M2 on the production bundle, which the
+/// platform suite already automates through `FabricTestDriver` on the scratch identifier. Optional; it gates nothing.
+///
+/// The notification is a real one of the production bundle: `scripts/gui-automation.sh gui-notify --banner` names a message
+/// that the installed Fabric will notify (its text in `FABRIC_XCUI_BANNER`); the test finds the banner in Notification
+/// Center's interface and clicks it, then checks what PN 1.8.7 promises: the UI comes to the front with one regular
+/// instance of the bundle, whether it was running (PN-M1) or not (PN-M2).
+@MainActor
+final class NotificationClickUITests: XCTestCase {
+    /// The banner text to click, as the runner passed it.
+    private var banner = ""
+    /// The production bundle's identifier.
+    private var identifier = ""
+
+    /// Reads the runner's settings, or skips.
+    override func setUp() async throws {
+        continueAfterFailure = false
+        let environment = ProcessInfo.processInfo.environment
+        guard let banner = environment["FABRIC_XCUI_BANNER"], let identifier = environment["FABRIC_XCUI_BUNDLE_ID"] else {
+            throw XCTSkip("FABRIC_XCUI_BANNER and FABRIC_XCUI_BUNDLE_ID are set by scripts/gui-automation.sh gui-notify")
+        }
+        self.banner = banner
+        self.identifier = identifier
+    }
+
+    /// PN-M2: with no UI running, clicking the banner starts the UI, which comes to the front as the only regular
+    /// instance of the bundle.
+    func testClickWithoutTheInterfaceRunningStartsItInFront() throws {
+        let app = XCUIApplication(bundleIdentifier: identifier)
+        app.terminate()
+        try clickBanner()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        XCTAssertEqual(regularInstances(), 1)
+    }
+
+    /// PN-M1: with the UI running, clicking the banner brings it to the front; an activator that macOS may start yields
+    /// and exits, so one regular instance remains.
+    func testClickWithTheInterfaceRunningBringsItToTheFront() throws {
+        let app = XCUIApplication(bundleIdentifier: identifier)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        XCUIApplication(bundleIdentifier: "com.apple.finder").activate()
+        try clickBanner()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        XCTAssertEqual(regularInstances(), 1)
+    }
+
+    /// Finds the banner whose text contains `banner` in Notification Center's interface and clicks it.
+    private func clickBanner() throws {
+        let center = XCUIApplication(bundleIdentifier: "com.apple.notificationcenterui")
+        let predicate = NSPredicate(format: "label CONTAINS %@", banner)
+        let element = center.descendants(matching: .any).matching(predicate).firstMatch
+        guard element.waitForExistence(timeout: 120) else {
+            throw XCTSkip("no banner containing the expected text appeared within two minutes")
+        }
+        element.click()
+    }
+
+    /// The regular (Dock tile, app switcher) instances of the bundle now.
+    private func regularInstances() -> Int {
+        NSRunningApplication.runningApplications(withBundleIdentifier: identifier).filter { $0.activationPolicy == .regular && !$0.isTerminated }.count
+    }
+}

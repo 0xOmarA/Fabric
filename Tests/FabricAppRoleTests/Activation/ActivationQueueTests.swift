@@ -1,0 +1,229 @@
+import FabricAppRole
+import FabricCore
+import FabricNotify
+import FabricPresentation
+import FabricRuntime
+import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
+import Foundation
+import Synchronization
+import Testing
+
+/// The UI role's activation queue (PN 1.8.7 step 4, ES 1.8.2, DESKTOP-10): destinations wait for the window, request
+/// rows of a real `agent.sqlite` are consumed by position alone, a recreated file resets the position.
+@MainActor
+@Suite(.scratchDirectory)
+struct ActivationQueueTests {
+    /// A click that arrives before the window is ready (F-PN5: it can arrive before `applicationDidFinishLaunching`) is
+    /// queued and opened right after the first frame; of several, the newest destination opens, once.
+    @Test func destinationsBeforeWindowReadyOpenTheNewestOnceAfterTheFirstFrame() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        let rows = try await Rows()
+        await queue.navigate(to: .url(try Self.url(room: 1, event: 10)))
+        await queue.navigate(to: .url(try Self.url(room: 2, event: 20)))
+        let openedBeforeReady = window.destinations.count
+
+        // Act
+        await queue.windowReady(Self.services(window, rows: rows))
+
+        // Assert
+        #expect(openedBeforeReady == 0)
+        #expect(queue.statistics.queued == 2)
+        #expect(window.destinations == [Self.event(room: 2, event: 20)])
+    }
+
+    /// At window-ready the newest request row opens and becomes the consumed position; a later check finds nothing
+    /// newer and opens nothing; a row appended afterwards opens at the next check.
+    @Test func requestRowsAreConsumedByPositionAndOpenedOnce() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        let rows = try await Rows()
+        try await rows.append(try Self.url(room: 1, event: 10))
+
+        // Act
+        await queue.windowReady(Self.services(window, rows: rows))
+        await queue.checkRequests()
+        let afterRepeat = window.destinations
+        let appended = try await rows.append(try Self.url(room: 2, event: 20))
+        await queue.checkRequests()
+        let file = try await rows.fileIdentity()
+
+        // Assert
+        #expect(afterRepeat == [Self.event(room: 1, event: 10)])
+        #expect(window.destinations == [Self.event(room: 1, event: 10), Self.event(room: 2, event: 20)])
+        #expect(queue.position == .consumed(file: file, seq: appended))
+    }
+
+    /// A recreated `agent.sqlite` has a new file identity: its first row (sequence 1, below the consumed 7) is new to
+    /// the UI and opens, rather than being skipped as already consumed.
+    @Test func recreatedAgentFileResetsTheConsumedPosition() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        let rows = try await Rows()
+        for event in 1...7 {
+            try await rows.append(try Self.url(room: 1, event: Int64(event)))
+        }
+        await queue.windowReady(Self.services(window, rows: rows))
+        let consumedBefore = queue.position
+        let fileBefore = try await rows.fileIdentity()
+
+        // Act
+        try await rows.recreate()
+        let first = try await rows.append(try Self.url(room: 3, event: 30))
+        await queue.checkRequests()
+        let file = try await rows.fileIdentity()
+
+        // Assert
+        #expect(first == ActivationSequence(value: 1))
+        #expect(file != fileBefore)
+        #expect(consumedBefore == .consumed(file: fileBefore, seq: ActivationSequence(value: 7)))
+        #expect(window.destinations == [Self.event(room: 1, event: 7), Self.event(room: 3, event: 30)])
+        #expect(queue.position == .consumed(file: file, seq: first))
+    }
+
+    /// Of several unread rows only the newest opens (PN 1.8.7 step 4), and the app is brought forward once per opening.
+    @Test func severalNewRowsOpenOnlyTheNewestAndActivateOnce() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        let rows = try await Rows()
+        try await rows.append(try Self.url(room: 1, event: 10))
+        try await rows.append(try Self.url(room: 2, event: 20))
+        let activator = RecordedActivations()
+
+        // Act
+        await queue.windowReady(ActivationServices(navigator: window, requests: rows, resolver: DirectResolver(), activator: activator))
+
+        // Assert
+        #expect(window.destinations == [Self.event(room: 2, event: 20)])
+        #expect(activator.count == 1)
+    }
+
+    /// A malformed `x-fabric-open:` URL is refused by the codec and brings the window forward as it was; other schemes
+    /// are not the queue's.
+    @Test func malformedActivationURLOpensTheLastState() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        await queue.windowReady(Self.services(window, rows: try await Rows()))
+
+        // Act
+        await queue.open(urls: ["x-fabric-open://n?v=1&k=event&a=nothex", "https://example.org/x-fabric-open"])
+
+        // Assert
+        #expect(queue.statistics.refusedURLs == 1)
+        #expect(window.lastStates == 1)
+        #expect(window.destinations.isEmpty)
+    }
+
+    /// The services of a queue over `window` and `rows`, resolving URLs directly.
+    static func services(_ window: RecordingNavigator, rows: Rows) -> ActivationServices {
+        ActivationServices(navigator: window, requests: rows, resolver: DirectResolver(), activator: RecordedActivations())
+    }
+
+    /// The URL of event `event` in room `room` of the test account.
+    static func url(room: Int64, event: Int64) throws -> ActivationURL {
+        ActivationURL(
+            .notification(NotificationDestination(account: account, target: .event(room: try RoomNid(room), event: try EventNid(event), threadRoot: nil))))
+    }
+
+    /// The destination `DirectResolver` makes of that URL.
+    static func event(room: Int64, event: Int64) -> Destination {
+        .event(account, DirectResolver.room(room), DirectResolver.event(event), .main)
+    }
+
+    /// The test account.
+    static let account = try! AccountKey("00112233445566778899aabbccddeeff")
+}
+
+/// A window that records what it was asked to open.
+@MainActor
+final class RecordingNavigator: DestinationNavigating {
+    /// The destinations opened, in order.
+    private(set) var destinations: [Destination] = []
+    /// How often the last state was shown.
+    private(set) var lastStates = 0
+
+    /// Nothing opened.
+    init() {}
+
+    /// Records `destination`.
+    func navigate(to destination: Destination) {
+        destinations.append(destination)
+    }
+
+    /// Counts the request.
+    func showLastState() {
+        lastStates += 1
+    }
+}
+
+/// `agent.sqlite`'s request rows, read through the production adapter over real files of the test's scratch folder:
+/// appended to as the relay appends them, or replaced by a recreated file with a new identity.
+final class Rows: ActivationRequestReading {
+    /// The current file.
+    private let current: Mutex<AgentStatusStore>
+
+    /// A new file under a scratch folder.
+    init() async throws {
+        current = Mutex(try await Self.newFile())
+    }
+
+    /// The current file.
+    var store: AgentStatusStore {
+        current.withLock { $0 }
+    }
+
+    /// Appends a request for `url`, as the relay does; returns its sequence number.
+    @discardableResult
+    func append(_ url: ActivationURL) async throws -> ActivationSequence {
+        try await store.appendActivation(url)
+    }
+
+    /// Replaces the file by a recreated one (a new file identity, sequence numbers from 1 again).
+    func recreate() async throws {
+        let file = try await Self.newFile()
+        current.withLock { $0 = file }
+    }
+
+    /// The current file's identity.
+    func fileIdentity() async throws(StoreFailure) -> AgentFileID {
+        try await AgentActivationRequests(store: store).fileIdentity()
+    }
+
+    /// The current file's rows after `seq`.
+    func requests(after seq: ActivationSequence) async throws(StoreFailure) -> [PendingActivation] {
+        try await AgentActivationRequests(store: store).requests(after: seq)
+    }
+
+    /// `agent.sqlite` in a new scratch folder.
+    private static func newFile() async throws -> AgentStatusStore {
+        try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: "agent-file")), profile: .host)
+    }
+}
+
+/// Resolves event URLs to destinations whose identifiers are derived from the nids, with no store.
+struct DirectResolver: ActivationResolving {
+    /// The destination of `url`.
+    func destination(of url: ActivationURL) async -> ResolvedActivation {
+        guard case .notification(let notification) = url.destination, case .event(let room, let event, _) = notification.target else {
+            return .lastState
+        }
+        return .destination(.event(notification.account, Self.room(room.value), Self.event(event.value), .main))
+    }
+
+    /// The room of nid `value`.
+    static func room(_ value: Int64) -> RoomId {
+        try! RoomId("!room\(value):fabric.test")
+    }
+
+    /// The event of nid `value`.
+    static func event(_ value: Int64) -> EventId {
+        try! EventId("$event\(value):fabric.test")
+    }
+}

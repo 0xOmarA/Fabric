@@ -1,0 +1,190 @@
+package import FabricAccount
+package import FabricCore
+package import Foundation
+
+/// The test-suite settings the app role honours after dispatch (backbone 1.4.1 "Test-suite arguments"), read only in a
+/// bundle that `scripts/bundle.sh` assembled for a test suite (its `Info.plist` carries `FabricTestSuite`). A
+/// production bundle ignores every one of them and runs on its channel's data root and Keychain namespace with agent
+/// registration, so a stray argument can never move a user's app onto another root.
+///
+/// | Setting | Effect |
+/// |---------|--------|
+/// | `FABRIC_DATA_ROOT=<folder>` (environment) | the data root and cache root of the run, as the agent role reads it |
+/// | `FABRIC_KEYCHAIN_RUN=<id>` (environment) | the Keychain namespace `app.fabric.test.<id>` (EI 4.2) |
+/// | `FABRIC_APP_REPORT=<file>` (environment) | the suite report: one JSON line per launch milestone (`AppSuiteReport`) |
+/// | `--no-agent-registration` (argument, PN 4.4) | the registrar never runs, so a suite never touches the user's Login Items |
+/// | `--perf-scenario <name> --perf-root <folder>` (arguments, ES 1.10) | an `app.*` benchmark scenario over the seeded data root `<folder>`; bench bundles only (`BuildIdentity.benchmarks`) |
+/// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
+///
+/// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
+/// not a suite setting: every bundle reads it (`ActivationArgument`).
+///
+/// ```swift
+/// let options = AppLaunchOptions.read(bundle: .main, arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment)
+/// let paths = try options.paths()
+/// ```
+nonisolated package struct AppLaunchOptions: Sendable, Equatable {
+    /// The `Info.plist` key `bundle.sh --suite` writes.
+    package static let suiteKey = "FabricTestSuite"
+    /// The argument that turns the registrar off in a suite bundle.
+    package static let noAgentRegistration = "--no-agent-registration"
+
+    /// Where the data lives.
+    package let root: AppDataRoot
+    /// Which Keychain items the app uses.
+    package let keychain: AppKeychainChoice
+    /// Whether the agent registrar runs.
+    package let registration: AgentRegistrationChoice
+    /// Where launch milestones are reported.
+    package let report: SuiteReportChoice
+    /// The benchmark scenario to run, if any.
+    package let scenario: PerfScenarioChoice
+    /// The self-test to run instead of the UI, if any.
+    package let selfTest: SelfTestChoice
+
+    /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test.
+    package static let production = AppLaunchOptions(
+        root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none)
+
+    /// Options from their parts.
+    package init(
+        root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
+        selfTest: SelfTestChoice
+    ) {
+        self.root = root
+        self.keychain = keychain
+        self.registration = registration
+        self.report = report
+        self.scenario = scenario
+        self.selfTest = selfTest
+    }
+
+    /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
+    /// was assembled for a test suite; the benchmark scenario also needs a build that compiled the benchmark arguments
+    /// in (`benchmarks`).
+    package static func read(
+        bundle: Bundle, arguments: [String], environment: [String: String], benchmarks: BenchmarkSupport = BuildIdentity.benchmarks
+    ) -> AppLaunchOptions {
+        guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
+            return .production
+        }
+        return suite(arguments: arguments, environment: environment, benchmarks: benchmarks)
+    }
+
+    /// The options a suite bundle reads from `arguments` and `environment`.
+    package static func suite(arguments: [String], environment: [String: String], benchmarks: BenchmarkSupport) -> AppLaunchOptions {
+        let scenario = scenario(in: arguments, benchmarks: benchmarks)
+        let root: AppDataRoot =
+            switch (scenario, environment["FABRIC_DATA_ROOT"]) {
+            case (.scenario(_, let seeded), _): .folder(seeded)
+            case (.none, .some(let path)) where path.hasPrefix("/"): .folder(URL(filePath: path, directoryHint: .isDirectory))
+            case (.none, .some), (.none, .none): .channel
+            }
+        let keychain: AppKeychainChoice =
+            switch environment["FABRIC_KEYCHAIN_RUN"] {
+            case .some(let run) where !run.isEmpty: .testRun(run)
+            case .some, .none: .channel
+            }
+        let report: SuiteReportChoice =
+            switch environment["FABRIC_APP_REPORT"] {
+            case .some(let path) where path.hasPrefix("/"): .file(URL(filePath: path, directoryHint: .notDirectory))
+            case .some, .none: .none
+            }
+        let registration: AgentRegistrationChoice = arguments.dropFirst().contains(noAgentRegistration) ? .skipped : .reconcile
+        return AppLaunchOptions(
+            root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments))
+    }
+
+    /// The data root's paths.
+    package func paths() throws(FabricPathsError) -> FabricPaths {
+        switch root {
+        case .channel:
+            return try FabricPaths.standard(for: BuildIdentity.channel)
+        case .folder(let folder):
+            return FabricPaths(root: folder, cachesRoot: folder.appending(path: "Caches", directoryHint: .isDirectory))
+        }
+    }
+
+    /// The Keychain namespace.
+    package var namespace: KeychainNamespace {
+        switch keychain {
+        case .channel: .channel(BuildIdentity.channel)
+        case .testRun(let run): .testRun(run)
+        }
+    }
+
+    /// The scenario `--perf-scenario <name> --perf-root <folder>` names, in a build with the benchmark arguments.
+    private static func scenario(in arguments: [String], benchmarks: BenchmarkSupport) -> PerfScenarioChoice {
+        guard case .included = benchmarks, let name = value(after: "--perf-scenario", in: arguments),
+            let root = value(after: "--perf-root", in: arguments), root.hasPrefix("/")
+        else {
+            return .none
+        }
+        return .scenario(name: name, root: URL(filePath: root, directoryHint: .isDirectory))
+    }
+
+    /// The self-test `--self-test <case>` names.
+    private static func selfTest(in arguments: [String]) -> SelfTestChoice {
+        switch value(after: "--self-test", in: arguments) {
+        case "webrtc": .webrtc
+        case .some, .none: .none
+        }
+    }
+
+    /// The element after the single occurrence of `option`, absent when the option is missing, repeated or last.
+    private static func value(after option: String, in arguments: [String]) -> String? {
+        let positions = arguments.indices.dropFirst().filter { arguments[$0] == option }
+        guard positions.count == 1, let position = positions.first, arguments.index(after: position) < arguments.endIndex else {
+            return nil
+        }
+        return arguments[arguments.index(after: position)]
+    }
+}
+
+/// Where the app's data lives.
+nonisolated package enum AppDataRoot: Sendable, Equatable {
+    /// The channel's root under the user's Library.
+    case channel
+    /// A test suite's folder.
+    case folder(URL)
+}
+
+/// Which Keychain items the app uses.
+nonisolated package enum AppKeychainChoice: Sendable, Equatable {
+    /// The channel's namespace.
+    case channel
+    /// One test run's namespace, `app.fabric.test.<id>`.
+    case testRun(String)
+}
+
+/// Whether the agent registrar runs at launch (PN 1.2.3).
+nonisolated package enum AgentRegistrationChoice: Sendable, Equatable {
+    /// It reconciles at every launch and when the preference or the account set changes.
+    case reconcile
+    /// It never runs (suite bundles started with `--no-agent-registration`).
+    case skipped
+}
+
+/// Where a suite bundle reports its launch milestones.
+nonisolated package enum SuiteReportChoice: Sendable, Equatable {
+    /// Nowhere (every production bundle).
+    case none
+    /// One JSON line per milestone appended to this file.
+    case file(URL)
+}
+
+/// The `app.*` benchmark scenario a bench bundle runs (ES 1.10).
+nonisolated package enum PerfScenarioChoice: Sendable, Equatable {
+    /// None: the app runs normally.
+    case none
+    /// The scenario of this name over the data root at `root`, whose results are written beside it.
+    case scenario(name: String, root: URL)
+}
+
+/// The self-test a suite bundle runs instead of the UI (ES-S2).
+nonisolated package enum SelfTestChoice: Sendable, Equatable {
+    /// None.
+    case none
+    /// Create an `RTCPeerConnectionFactory` and a peer connection, report, exit.
+    case webrtc
+}

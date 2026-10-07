@@ -1,0 +1,396 @@
+import CryptoKit
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricE2EE
+import FabricJSON
+import FabricNotify
+import FabricPresentation
+import FabricProtocol
+import FabricRichText
+import FabricRuntime
+import FabricSearch
+import FabricStore
+import FabricSync
+import FabricTestScratch
+import FabricUI
+import FabricWork
+import Foundation
+
+/// The app role composed in process over a scratch data root (ES E8: AppKit lays out windows and builds their
+/// accessibility trees without showing anything): the production `AppComposition`, `AppProcess`, runtime, stores,
+/// launch path and window, over a Keychain in memory, a wire that counts requests and has no network, a presenter that
+/// shows nothing, hand-driven frames and windows kept off screen.
+///
+/// `signIn()` leaves an account as login does (a store bound to its sealing item, an Olm account, sealed credentials,
+/// an `active` registry row); `seed` writes rooms and messages through DC's production writers (room state through
+/// `RoomStateIngest`, events through `TimelineMerge` in sync commits) with the room-list projections, so the window reads
+/// exactly what an owner's store holds.
+///
+/// Weaker oracle for what DC computes (the projections are DC's own, checked against tuwunel by DC's suites); these
+/// tests check what the app role makes of them.
+@MainActor
+final class AppScene {
+    /// The account's user.
+    nonisolated static let me = try! UserId("@me:fabric.test")
+    /// Another member.
+    nonisolated static let alice = try! UserId("@alice:fabric.test")
+
+    /// The data root.
+    let paths: FabricPaths
+    /// The Keychain.
+    let keychain = MemoryKeychain()
+    /// The Keychain namespace of the scene.
+    let namespace: KeychainNamespace
+    /// The custodian over the Keychain, as the composition builds it.
+    let custodian: KeyCustodian
+    /// The wire.
+    let transport = CountingTransport()
+    /// The launch milestones.
+    let milestones = RecordedMilestones()
+    /// The window's frames.
+    let frames = HandFrames()
+    /// The queue's requests to bring the app forward.
+    let activations = RecordedActivations()
+    /// The exporter of Export Logs.
+    let exports = RecordedExports()
+    /// The file the save panel chooses.
+    let exportFile: URL
+    /// The operating-system parts.
+    let system: AppSystem
+    /// The AppKit parts.
+    let parts: InterfaceParts
+
+    /// A scene over a new scratch root whose accounts register `migrations`.
+    init(migrations: DataMigrationSet = .current) throws {
+        let root = try TestScratch.newFolder(named: "app-root")
+        paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
+        namespace = KeychainNamespace.testRun("w121-\(UUID().uuidString.prefix(8))")
+        custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        exportFile = try TestScratch.newFolder(named: "export").appending(path: "fabric-logs.txt")
+        system = AppSystem(
+            paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: QuietPresenter(), platformSignals: LocalOnlySignals(),
+            systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: NoHolderProbe(),
+            registration: .skipped, migrations: migrations, time: .system)
+        parts = InterfaceParts(
+            frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
+            recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    /// A composition of the scene.
+    func composition() -> AppComposition {
+        AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame))
+    }
+
+    /// A composition of the scene whose milestones go to `recording` (one launch of several).
+    func composition(recording: any LaunchRecording) -> AppComposition {
+        let parts = InterfaceParts(
+            frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
+            recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"))
+        return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame))
+    }
+
+    /// Prepares `composition`'s window as `applicationWillFinishLaunching` does and starts its run.
+    func launch(_ composition: AppComposition) -> Task<AppRunEnd, Never> {
+        composition.prepareWindow()
+        let system = system
+        return Task { await composition.run(system) }
+    }
+
+    /// Runs the window's frames whenever the scheduler wants one and lets other main-actor work run otherwise, until
+    /// `done` holds: for conditions that change outside frames too (a banner set by a model's read, a navigation that
+    /// waits for another account's session).
+    func settle(until done: () -> Bool) async {
+        while !done(), !Task.isCancelled {
+            if let source = frames.sources.last, source.running {
+                source.refresh()
+            }
+            await Task.yield()
+        }
+    }
+
+    /// Runs frames until the first frame was drawn.
+    func runUntilFirstFrame() async {
+        await frames.run { milestones.index(of: "firstFrame") != nil }
+        await milestones.waitFor("firstFrame")
+    }
+
+    /// Quits `composition` and waits for its run to end.
+    func quit(_ composition: AppComposition, run: Task<AppRunEnd, Never>) async -> AppRunEnd {
+        _ = await composition.quit()
+        return await run.value
+    }
+
+    /// Records `room` of `account` as the window's last selection in `ui.sqlite`, as an earlier launch left it.
+    func select(_ room: RoomId, of account: AccountKey) async throws {
+        let state = try await UIStateFile.open(paths, sealing: ShownAccountSealing())
+        try await SelectionStore(database: state.database).select(room, of: account)
+    }
+
+    /// A signed-in account as login leaves it.
+    func signIn() async throws -> RegisteredAccount {
+        let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+        let device = try DeviceId("APPROLEDEV")
+        let store = StoreLocation(root: paths, account: account)
+        let modules = try AccountComposition.accountModules()
+        let storeID = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        let key = (0..<32).map { UInt8(($0 * 11 + 5) % 256) }
+        keychain.place(namespace.sealingKeyItem(account), bytes: [1] + storeID.bytes + key + Array(repeating: 0, count: 8))
+        let host = FixedHost()
+        let check = Array(HMAC<SHA256>.authenticationCode(for: Array("fabric.sealing.check".utf8) + storeID.bytes, using: SymmetricKey(data: key)))
+        let binding = NewIdentityBinding(
+            storeID: storeID, userId: Self.me, deviceId: device, hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: check),
+            bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
+        let own = OwnDevice(user: Self.me, device: device, account: account)
+        var kinds = IntentKindRegistry()
+        try kinds.register(UploadKeysKind(device: own, sender: UnreachableServer(), custody: OpenCustody()))
+        let keys = KeyMaintenance(creator: IntentCreator(kinds: kinds))
+        let tokens = IssuedTokens(access: AccessToken("app-role-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
+            try IdentityBindingRecord.create(binding, in: &txn)
+        }
+        let custody = StoreCustody(custodian: custodian, host: host, bindings: StoreBindingReader(profile: .host), root: paths)
+        guard case .usable = await custody.check(account, deadline: .background) else {
+            throw AppSceneError.custody
+        }
+        try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
+            _ = try keys.createAccount(for: own, in: &txn)
+            try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
+            try txn.setLifecycle(.initialized)
+        }
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
+        let homeserver = try HomeserverURL(validating: "https://offline.invalid")
+        let row = try await registry.create(NewRegistration(key: account, userId: Self.me, deviceId: device, homeserver: homeserver))
+        guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
+            case .applied(let active) = try await registry.transition(account, from: creating.sequence, to: .active)
+        else {
+            throw AppSceneError.registry
+        }
+        return active
+    }
+
+    /// Joins every room of `rooms` in one commit, as one segment of a skeleton sync.
+    func join(_ rooms: [SceneRoom], in account: AccountKey) async throws {
+        let deltas = try rooms.map { try Self.delta(for: $0) }
+        let ingest = RoomStateIngest(account: Self.me)
+        try await writeAsOwner(of: account, projections: true) { txn throws(StoreFailure) in
+            for delta in deltas {
+                _ = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
+                    try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                }
+            }
+        }
+    }
+
+    /// Places `messages` at the live ends of their rooms in one live sync commit.
+    func sync(_ messages: [SceneMessage], in account: AccountKey) async throws {
+        var order: [RoomId] = []
+        var byRoom: [RoomId: [SceneMessage]] = [:]
+        for message in messages {
+            if byRoom[message.room] == nil {
+                order.append(message.room)
+            }
+            byRoom[message.room, default: []].append(message)
+        }
+        let edges = SyncTimelineEdges(limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(1_000), since: try SyncToken("s0"), epoch: 1)
+        let batches = try order.map { room in
+            try ServerOrderedBatch(room: room, events: try (byRoom[room] ?? []).map { try $0.batchEvent() }, arrival: .liveSync, edges: .sync(edges))
+        }
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
+        try await writeAsOwner(of: account, projections: true, origin: origin) { txn throws(StoreFailure) in
+            for batch in batches {
+                try txn.isolated(.room(batch.room)) { txn throws(StoreFailure) in
+                    let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: batch.room, in: txn))
+                    switch try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn) {
+                    case .applied: break
+                    case .siteGone(let gap): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gap) gone"))
+                    }
+                }
+            }
+        }
+    }
+
+    /// Runs `body` in one fenced write of `account`'s store as an earlier owner would have, with the room-list
+    /// projections registered when `projections` says so, and releases the lease.
+    func writeAsOwner(
+        of account: AccountKey, projections: Bool, origin: CommitOrigin = .commandImport(TraceID.random()),
+        _ body: @escaping @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void
+    ) async throws {
+        let store = StoreLocation(root: paths, account: account)
+        let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .app, wait: .immediate)
+        let registry = projections ? try Self.projections() : .empty
+        let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: custodian.sealingKey(for: account), feed: ChangeFeed())
+        do {
+            _ = try await writer.write(origin, context: Self.context, body)
+        } catch {
+            await writer.release()
+            throw error
+        }
+        await writer.release()
+    }
+
+    /// Reads `account`'s store as any process may.
+    func read<Value: Sendable>(_ account: AccountKey, _ body: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+        let pool = try ReaderPool(
+            store: StoreLocation(root: paths, account: account), connections: ReaderCount(1), profile: .host, sealing: custodian.sealingKey(for: account))
+        return try await pool.read(body).value
+    }
+
+    /// The activation URL of `event` in `room` of `account`, with the store's nids, as the poster writes it.
+    func activationURL(of event: EventId, in room: RoomId, account: AccountKey) async throws -> ActivationURL {
+        let target = try await read(account) { snapshot throws(StoreFailure) -> DestinationTarget? in
+            guard case .interned(let roomNid) = try snapshot.lookup(room), case .interned(let reference) = try snapshot.lookup(event) else {
+                return nil
+            }
+            return .event(room: roomNid, event: reference.nid, threadRoot: nil)
+        }
+        guard let target else {
+            throw AppSceneError.notInterned
+        }
+        return ActivationURL(.notification(NotificationDestination(account: account, target: target)))
+    }
+
+    /// The room-list projections of DC, as the account composition registers them.
+    nonisolated private static func projections() throws -> ProjectionRegistry {
+        let plaintext = NoPlaintext()
+        let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
+        return try ProjectionRegistry([
+            RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
+            UnreadCounts(account: me, plaintext: plaintext), RoomListOrder(), SpaceGraph(),
+            SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
+        ])
+    }
+
+    /// The state delta that joins `room`.
+    nonisolated private static func delta(for room: SceneRoom) throws -> RoomDelta {
+        let local = String(room.room.rawValue.dropFirst().prefix { $0 != ":" })
+        var state = [
+            try event(
+                #"{"event_id":"$\#(local)-create","type":"m.room.create","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"room_version":"11"}}"#,
+                in: room.room),
+            try event(
+                #"{"event_id":"$\#(local)-name","type":"m.room.name","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"name":"\#(room.name)"}}"#,
+                in: room.room),
+        ]
+        for (index, user) in [me, alice].enumerated() {
+            state.append(
+                try event(
+                    #"{"event_id":"$\#(local)-member\#(index)","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"membership":"join"}}"#,
+                    in: room.room))
+        }
+        return RoomDelta(
+            room: room.room, section: .join,
+            state: .after(StateBlock(events: state), scope: .complete(types: StateTypeSelection(types: .all, members: .complete))),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            accountData: [], hints: .none)
+    }
+
+    /// An event of `room` decoded from JSON text.
+    nonisolated static func event(_ json: String, in room: RoomId) throws -> Decoded<TimelineEvent> {
+        TimelineEvent.decode(try JSONDocument.parse(Array(json.utf8)).root, room: .container(room))
+    }
+
+    /// A commit context.
+    nonisolated static var context: CommitContext {
+        let now = ContinuousClock.now
+        return CommitContext(attention: .none, now: now, receivedAt: now)
+    }
+}
+
+/// A room a scene joins.
+struct SceneRoom: Sendable {
+    /// The room.
+    let room: RoomId
+    /// Its name.
+    let name: String
+}
+
+/// One message a scene places.
+struct SceneMessage: Sendable {
+    /// Its room.
+    let room: RoomId
+    /// Its ID.
+    let id: String
+    /// Its event type.
+    let type: String
+    /// Its content as JSON text.
+    let content: String
+    /// Its server timestamp in milliseconds.
+    let timestamp: Int64
+
+    /// A text message.
+    static func text(_ id: String, in room: RoomId, body: String, at timestamp: Int64) -> SceneMessage {
+        SceneMessage(room: room, id: id, type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(body)"}"#, timestamp: timestamp)
+    }
+
+    /// A Megolm-encrypted message whose key this device never received.
+    static func encrypted(_ id: String, in room: RoomId, at timestamp: Int64) -> SceneMessage {
+        SceneMessage(
+            room: room, id: id, type: "m.room.encrypted",
+            content: #"{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"AwgAEnAcipher","session_id":"session-never-shared","sender_key":"c2VuZGVya2V5","device_id":"ALICEDEV"}"#,
+            timestamp: timestamp)
+    }
+
+    /// The batch form DC merges.
+    func batchEvent() throws -> BatchEvent {
+        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"@alice:fabric.test","origin_server_ts":\#(timestamp),"content":\#(content)}"#
+        guard case .valid(let event, let raw) = try AppScene.event(json, in: room) else {
+            throw AppSceneError.undecodable(id)
+        }
+        return BatchEvent(event, raw: raw.bytes)
+    }
+}
+
+/// Why a scene could not be set up.
+enum AppSceneError: Error {
+    /// A registry transition was refused.
+    case registry
+    /// A test event's envelope did not decode.
+    case undecodable(String)
+    /// The new store's custody check did not find it usable.
+    case custody
+    /// An identifier the test placed is not interned.
+    case notInterned
+}
+
+/// Decrypted payloads: none; every seeded message is clear or never decrypted.
+final class NoPlaintext: RelationPlaintextSource {
+    /// No payloads.
+    init() {}
+
+    /// Not decrypted.
+    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
+        .notDecrypted
+    }
+
+    /// Not decrypted.
+    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
+        .notDecrypted
+    }
+}
+
+/// A homeserver that refuses every request; the Olm account's first key upload is only queued.
+struct UnreachableServer: RequestSender {
+    /// Refuses.
+    func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        throw .cancelled
+    }
+
+    /// Refuses.
+    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        throw .cancelled
+    }
+}
+
+/// Outbound crypto may always run (the scene writes the account as login does).
+struct OpenCustody: OutboundCustody {
+    /// Allowed.
+    func awaitOutboundAllowed() async {}
+
+    /// Every watermark is mirrored.
+    func awaitMirrored(_ watermark: CustodyWatermark) async -> MirrorReadiness {
+        .mirrored
+    }
+}
