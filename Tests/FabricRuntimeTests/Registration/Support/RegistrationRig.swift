@@ -1,0 +1,258 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricNotify
+import FabricRuntime
+import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
+import Foundation
+import Synchronization
+
+/// One root with the registry (and PN's preference module), `agent.sqlite`, a launchd stand-in and a process probe, for
+/// the registrar's tests (PN-T22).
+struct RegistrationRig {
+    /// The data root.
+    let paths: FabricPaths
+    /// The signals the preference writes post.
+    let signals: RecordedSignals
+    /// `registry.sqlite`.
+    let registry: AccountRegistry
+    /// The preference and the stamp.
+    let preferences: DevicePreferences
+    /// `agent.sqlite`.
+    let agentStore: AgentStatusStore
+    /// The process probe's answers.
+    let probe = ScriptedProbe()
+
+    /// A rig over a new scratch root.
+    static func make() async throws -> RegistrationRig {
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "registration-root"))
+        let signals = RecordedSignals()
+        let registry = try await AccountRegistry.open(
+            paths, writer: .app, profile: .host, signals: signals, modules: try SchemaModuleSet.registryWithDevicePreference)
+        let preferences = try await DevicePreferences.open(paths, profile: .host, signals: signals)
+        let agentStore = try await AgentStatusStore.open(paths, profile: .host)
+        return RegistrationRig(paths: paths, signals: signals, registry: registry, preferences: preferences, agentStore: agentStore)
+    }
+
+    /// A rig of its parts.
+    private init(
+        paths: FabricPaths, signals: RecordedSignals, registry: AccountRegistry, preferences: DevicePreferences, agentStore: AgentStatusStore
+    ) {
+        self.paths = paths
+        self.signals = signals
+        self.registry = registry
+        self.preferences = preferences
+        self.agentStore = agentStore
+    }
+
+    /// The build of the copy under test.
+    static let build = BuildStamp(bytes: Array(repeating: 7, count: 16))
+    /// An older build.
+    static let olderBuild = BuildStamp(bytes: Array(repeating: 6, count: 16))
+    /// The copy under test.
+    static let path = BundlePath(stored: "/Applications/Fabric.app")
+    /// Another copy of the same channel.
+    static let otherPath = BundlePath(stored: "/Users/someone/Downloads/Fabric.app")
+    /// The stamp the copy under test writes.
+    static let own = RegistrationStamp(build: build, path: path)
+    /// A quick verification bound, so the rejecting cases end soon.
+    static let timing = VerificationTiming(bound: .milliseconds(300), poll: .milliseconds(10))
+
+    /// Adds an `active` account to the registry.
+    func addAccount() async throws {
+        let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+        let row = try await registry.create(
+            NewRegistration(
+                key: account, userId: try UserId("@alice:fabric.test"), deviceId: try DeviceId("REGISTRARDEV"),
+                homeserver: try HomeserverURL(validating: "https://registrar.invalid")))
+        guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
+            case .applied = try await registry.transition(account, from: creating.sequence, to: .active)
+        else {
+            throw RegistrationRigError.registry
+        }
+    }
+
+    /// A launchd stand-in whose item starts with `status` and whose agent does what `agent` says.
+    func launchd(status: AgentRegistrationStatus, agent: StandInAgent) -> LaunchdStandIn {
+        LaunchdStandIn(status: status, agent: agent, rig: self)
+    }
+
+    /// A registrar for the copy under test over `registration`.
+    func registrar(_ registration: any AgentRegistration) -> AgentRegistrar {
+        AgentRegistrar(
+            registration: registration, preferences: preferences, accounts: registry, agentStatus: agentStore, probe: probe, own: Self.own,
+            awake: SuspendingClock(), timing: Self.timing)
+    }
+
+    /// The standing of an agent running from `path`, read from the stores now.
+    func standing(of path: BundlePath) async -> StandingRead {
+        await AgentStandingReader(preferences: preferences, registry: registry, own: path).read()
+    }
+
+    /// Writes an agent status row as an agent of `build` would.
+    func writeStatus(build: BuildStamp, pid: Int32, instance: [UInt8], phase: AgentPhaseCode) async throws {
+        try await agentStore.writeStatus(
+            AgentStatus(build: build, diskBuild: build, pid: pid, instance: instance, phase: phase, authorization: .authorized))
+    }
+}
+
+/// What the agent launchd starts at `register()` does.
+enum StandInAgent: Sendable, Equatable {
+    /// Reads its standing and, when wanted, reports `running` with a new instance and a live pid.
+    case runs
+    /// Reports `dormant` for this reason.
+    case staysDormant(AgentPhaseCode)
+    /// Reports `running` with the instance already in `agent.sqlite`.
+    case reusesTheOldInstance
+    /// Reports `running` with a new instance, but its pid is gone.
+    case dies
+    /// `register()` fails with this code.
+    case refused(code: Int)
+}
+
+/// A fake of `ServiceManagementRegistration` that plays launchd: `register()` starts the stand-in agent, which reads the
+/// stamp and its standing as the real agent does at launch.
+final class LaunchdStandIn: AgentRegistration {
+    /// The pid every stand-in agent reports.
+    static let agentPid: Int32 = 4242
+    /// A pid that is gone.
+    static let deadPid: Int32 = 4343
+
+    /// The item's status.
+    private let state: Mutex<AgentRegistrationStatus>
+    /// The calls, by name.
+    private let log = Mutex<[String]>([])
+    /// The stamps `register()` found, in order.
+    private let stamps = Mutex<[StampReading]>([])
+    /// The standings the started agents read, in order.
+    private let standings = Mutex<[StandingRead]>([])
+    /// What the agent does.
+    private let agent: StandInAgent
+    /// The root.
+    private let rig: RegistrationRig
+
+    /// A stand-in starting at `status`.
+    init(status: AgentRegistrationStatus, agent: StandInAgent, rig: RegistrationRig) {
+        state = Mutex(status)
+        self.agent = agent
+        self.rig = rig
+    }
+
+    /// The calls so far, `status` reads left out.
+    var calls: [String] {
+        log.withLock { $0 }
+    }
+
+    /// The stamps `register()` found.
+    var stampsAtRegister: [StampReading] {
+        stamps.withLock { $0 }
+    }
+
+    /// The standings the started agents read.
+    var agentStandings: [StandingRead] {
+        standings.withLock { $0 }
+    }
+
+    /// The item's status.
+    func status() async -> AgentRegistrationStatus {
+        state.withLock { $0 }
+    }
+
+    /// Records the stamp, then starts the stand-in agent from the registered copy's path.
+    func register() async throws(AgentRegistrationError) {
+        log.withLock { $0.append("register") }
+        let stamp = (try? await rig.preferences.stamp()) ?? .absent
+        stamps.withLock { $0.append(stamp) }
+        if case .refused(let code) = agent {
+            throw .failed(code: code)
+        }
+        state.withLock { $0 = .enabled }
+        let standing = await rig.standing(of: RegistrationRig.path)
+        standings.withLock { $0.append(standing) }
+        await startAgent(standing)
+    }
+
+    /// Records the call; the item is gone.
+    func unregister() async throws(AgentRegistrationError) {
+        log.withLock { $0.append("unregister") }
+        state.withLock { $0 = .notRegistered }
+    }
+
+    /// Records the call.
+    func openLoginItemsSettings() async {
+        log.withLock { $0.append("openLoginItemsSettings") }
+    }
+
+    /// Writes what the started agent reports.
+    private func startAgent(_ standing: StandingRead) async {
+        let fresh = (0..<16).map { _ in UInt8.random(in: .min ... .max) }
+        let old: [UInt8]
+        if case .reported(let row) = try? await rig.agentStore.status() {
+            old = row.instance
+        } else {
+            old = fresh
+        }
+        let phase: AgentPhaseCode
+        switch standing {
+        case .read(.wanted): phase = .running
+        case .read(.dormant(.userTurnedOff)): phase = .dormantUserTurnedOff
+        case .read(.dormant(.noAccounts)): phase = .dormantNoAccounts
+        case .read(.dormant(.notTheRegisteredCopy)), .unreadable: phase = .dormantNotTheRegisteredCopy
+        }
+        switch agent {
+        case .runs, .refused:
+            try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.agentPid, instance: fresh, phase: phase)
+        case .staysDormant(let dormant):
+            try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.agentPid, instance: fresh, phase: dormant)
+        case .reusesTheOldInstance:
+            try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.agentPid, instance: old, phase: phase)
+        case .dies:
+            try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.deadPid, instance: fresh, phase: phase)
+        }
+    }
+}
+
+/// The process probe: the stand-in agent's pid is this bundle's headless role, the dead pid is gone, anything else is
+/// unconfirmed.
+final class ScriptedProbe: HolderProbe {
+    /// What `pid` is.
+    func identify(pid: Int32) async -> ProbedProcess {
+        switch pid {
+        case LaunchdStandIn.agentPid: .headlessRole
+        case LaunchdStandIn.deadPid: .notRunning
+        default: .unconfirmed
+        }
+    }
+
+    /// Never called by the registrar.
+    func terminate(pid: Int32) async {}
+}
+
+/// Signals recorded instead of posted.
+final class RecordedSignals: ProcessSignals {
+    /// The posts.
+    private let posts = Mutex<[ProcessSignal]>([])
+
+    /// The posts so far.
+    var posted: [ProcessSignal] {
+        posts.withLock { $0 }
+    }
+
+    /// Records the post.
+    func post(_ signal: ProcessSignal) {
+        posts.withLock { $0.append(signal) }
+    }
+
+    /// No signals from other processes.
+    func incoming() -> AsyncStream<ProcessSignal> {
+        AsyncStream { $0.finish() }
+    }
+}
+
+/// Why the rig could not be set up.
+enum RegistrationRigError: Error {
+    /// The registry refused the account's transitions.
+    case registry
+}

@@ -1,0 +1,277 @@
+internal import FabricCore
+internal import FabricNotify
+internal import FabricStore
+internal import os
+
+/// The app's registration state machine for the agent (PN 1.2.3), run at every app launch after `app.lock` and before
+/// any ownership acquisition, and again when the preference or the account set changes.
+///
+/// | Step | Action |
+/// |------|--------|
+/// | 1 | Not wanted (no ownable account, or the preference is not `on`): unregister an `enabled` or `requiresApproval` item; `notWanted`. |
+/// | 2 | Read the stamp and the item's status. |
+/// | 3 | `notRegistered` or `notFound`: write the stamp (own build, own path), then `register()`. |
+/// | 4 | `enabled` with a stamp of another build or path: write the stamp, then `unregister()` and `register()`. |
+/// | 5 | `requiresApproval`: `needsApproval`. |
+/// | 6 | Verify, at every launch: within 10 s of awake time `agent.sqlite` shows this build, phase `running` (never a dormant agent), an instance other than the one read before this reconcile's `register()`, and a pid the process probe confirms as this bundle's headless role; otherwise one more unregister-register pair, then `notRunning(.noLiveAgent)`. |
+/// | 7 | `running`; nothing is written, so the next launch verifies again. |
+///
+/// The stamp is written before `register()`, so the agent launchd starts reads its own path and runs; an agent of
+/// another copy that reads the new stamp idles and never unregisters, so it cannot race this registration (round 3:
+/// R3-NOTIFICATIONS-01, R3-INTEGRITY-09). `status` only chooses between register, re-register and approval; it never
+/// stands in for a live agent (F-PN3). The probe must answer `headlessRole`: `NSRunningApplication` resolves the
+/// launchd-spawned role (F-PN27, W0-12), so the `kill(pid, 0)` fallback of PN 1.2.3 is never needed and a pid it
+/// cannot classify is not accepted.
+///
+/// ```swift
+/// let registrar = AgentRegistrar(registration: ServiceManagementRegistration(), preferences: preferences,
+///     accounts: registry, agentStatus: agentStore, probe: RunningProcessProbe(), own: stamp, awake: SuspendingClock())
+/// let state = try await registrar.reconcile()
+/// ```
+package actor AgentRegistrar {
+    /// The background item.
+    private let registration: any AgentRegistration
+    /// The preference and the stamp.
+    private let preferences: DevicePreferences
+    /// The account set.
+    private let accounts: any RegistrarAccounts
+    /// `agent.sqlite`, read only.
+    private let agentStatus: AgentStatusStore
+    /// Confirms the agent's pid.
+    private let probe: any HolderProbe
+    /// This copy: its build and its bundle path.
+    private let own: RegistrationStamp
+    /// Awake time (`SuspendingClock` in production).
+    private let awake: MeasuredClock
+    /// How long and how often verification looks.
+    private let timing: VerificationTiming
+    /// Where every state goes.
+    private let published = RuntimeBroadcast<RegistrationState>()
+
+    /// A registrar for the copy `own`.
+    package init(
+        registration: any AgentRegistration, preferences: DevicePreferences, accounts: any RegistrarAccounts, agentStatus: AgentStatusStore,
+        probe: any HolderProbe, own: RegistrationStamp, awake: any Clock<Duration>, timing: VerificationTiming = .production
+    ) {
+        self.registration = registration
+        self.preferences = preferences
+        self.accounts = accounts
+        self.agentStatus = agentStatus
+        self.probe = probe
+        self.own = own
+        self.awake = MeasuredClock(awake)
+        self.timing = timing
+    }
+
+    /// Every state published from now on.
+    package func states() -> AsyncStream<RegistrationState> {
+        published.subscribe()
+    }
+
+    /// Writes the preference (which posts `agentStatusChanged`) and reconciles.
+    package func setBackgroundDelivery(_ preference: BackgroundDeliveryPreference) async throws(RegistrarFailure) -> RegistrationState {
+        do {
+            try await preferences.setBackgroundDelivery(preference)
+        } catch {
+            throw .store(error)
+        }
+        return try await reconcile()
+    }
+
+    /// Runs steps 1 to 7 once and returns the state reached.
+    package func reconcile() async throws(RegistrarFailure) -> RegistrationState {
+        if case .notWanted(let reason) = try await wanted() {
+            return await stopWanting(reason)
+        }
+        let stamp = try await read { () throws(StoreFailure) in try await self.preferences.stamp() }
+        switch await registration.status() {
+        case .notRegistered, .notFound:
+            let before = try await registerAfterStamp(replacing: .nothing)
+            return try await verifyAndRetry(freshAfter: before)
+        case .enabled where stamp != .present(own):
+            let before = try await registerAfterStamp(replacing: .previousItem)
+            return try await verifyAndRetry(freshAfter: before)
+        case .enabled:
+            return try await verifyAndRetry(freshAfter: .noRegistration)
+        case .requiresApproval:
+            return publish(.needsApproval)
+        }
+    }
+
+    /// Step 1's decision: wanted, or not wanted for a reason.
+    private func wanted() async throws(RegistrarFailure) -> Wanting {
+        let preference = try await read { () throws(StoreFailure) in try await self.preferences.backgroundDelivery() }
+        guard case .known(.on) = preference else {
+            return .notWanted(.userTurnedOff)
+        }
+        let presence: AccountPresence
+        do {
+            presence = try await accounts.presence()
+        } catch {
+            throw .registry(error)
+        }
+        switch presence {
+        case .none: return .notWanted(.noAccounts)
+        case .some: return .wanted
+        }
+    }
+
+    /// Step 1's action: an item that exists is unregistered (the agent receives `SIGTERM` and exits, F-PN4).
+    private func stopWanting(_ reason: NotWantedReason) async -> RegistrationState {
+        switch await registration.status() {
+        case .enabled, .requiresApproval:
+            await unregisterLogging()
+        case .notRegistered, .notFound:
+            break
+        }
+        return publish(.notWanted(reason))
+    }
+
+    /// Steps 3 and 4: the stamp names this copy before `register()`; for step 4 the previous item is unregistered
+    /// first. Returns the agent instance seen before registering, which verification must not accept.
+    private func registerAfterStamp(replacing previous: PreviousItem) async throws(RegistrarFailure) -> InstanceBaseline {
+        try await read { () throws(StoreFailure) in try await self.preferences.writeStamp(self.own) }
+        let before = try await baseline()
+        _ = publish(.registering)
+        if case .previousItem = previous {
+            await unregisterLogging()
+        }
+        do {
+            try await registration.register()
+        } catch {
+            switch error {
+            case .failed(let code): return .registerFailed(code: code)
+            }
+        }
+        return before
+    }
+
+    /// Step 6 with its one retry, and step 7.
+    private func verifyAndRetry(freshAfter before: InstanceBaseline) async throws(RegistrarFailure) -> RegistrationState {
+        if case .registerFailed(let code) = before {
+            return publish(.notRunning(.registerFailed(code: code)))
+        }
+        _ = publish(.verifying(attempt: .first))
+        if case .verified(let instance) = try await verify(freshAfter: before) {
+            return publish(.running(instance))
+        }
+        let retryBaseline = try await baseline()
+        _ = publish(.registering)
+        await unregisterLogging()
+        do {
+            try await registration.register()
+        } catch {
+            switch error {
+            case .failed(let code): return publish(.notRunning(.registerFailed(code: code)))
+            }
+        }
+        _ = publish(.verifying(attempt: .second))
+        if case .verified(let instance) = try await verify(freshAfter: retryBaseline) {
+            return publish(.running(instance))
+        }
+        return publish(.notRunning(.noLiveAgent))
+    }
+
+    /// Reads `agent.sqlite` until it shows a live agent of this build or the bound of awake time passes.
+    private func verify(freshAfter before: InstanceBaseline) async throws(RegistrarFailure) -> Verification {
+        let start = awake.elapsed()
+        while true {
+            let status = try await read { () throws(StoreFailure) in try await self.agentStatus.status() }
+            if case .reported(let row) = status, await accepts(row, freshAfter: before) {
+                return .verified(AgentInstance(pid: row.pid, build: row.build))
+            }
+            guard awake.elapsed() - start < timing.bound else {
+                return .noLiveAgent
+            }
+            do {
+                try await awake.sleep(for: timing.poll)
+            } catch {
+                return .noLiveAgent
+            }
+        }
+    }
+
+    /// Whether `row` is a live agent of this build, running, of a new instance, with a pid the probe confirms.
+    private func accepts(_ row: AgentStatusRow, freshAfter before: InstanceBaseline) async -> Bool {
+        guard row.build == own.build, case .known(.running) = row.phase else {
+            return false
+        }
+        if case .instance(let old) = before, old == row.instance {
+            return false
+        }
+        return await probe.identify(pid: row.pid) == .headlessRole
+    }
+
+    /// The instance in `agent.sqlite` now, which a verification after a registration must not accept.
+    private func baseline() async throws(RegistrarFailure) -> InstanceBaseline {
+        switch try await read({ () throws(StoreFailure) in try await self.agentStatus.status() }) {
+        case .notReported: .anyInstance
+        case .reported(let row): .instance(row.instance)
+        }
+    }
+
+    /// Unregisters the item; a failure is logged and the reconcile goes on (PN 1.4 "Unregister fails": the fence and
+    /// the schema check stop an old writer whatever the registration does).
+    private func unregisterLogging() async {
+        do {
+            try await registration.unregister()
+        } catch {
+            switch error {
+            case .failed(let code):
+                Log.platform.error("unregistering the background item failed: code \(code, privacy: .public)")
+            }
+        }
+    }
+
+    /// Publishes `state`, logs it at notice and returns it.
+    private func publish(_ state: RegistrationState) -> RegistrationState {
+        Log.platform.notice("agent registration: \(state.name, privacy: .public)")
+        published.publish(state)
+        return state
+    }
+
+    /// Runs a store read or write, mapping its failure.
+    private func read<Value: Sendable>(_ body: @Sendable () async throws(StoreFailure) -> Value) async throws(RegistrarFailure) -> Value {
+        do {
+            return try await body()
+        } catch {
+            throw .store(error)
+        }
+    }
+}
+
+/// Whether background delivery is wanted.
+private enum Wanting {
+    /// Wanted.
+    case wanted
+    /// Not wanted, for a reason.
+    case notWanted(NotWantedReason)
+}
+
+/// What exists before step 3 or 4 registers.
+private enum PreviousItem {
+    /// No item (step 3).
+    case nothing
+    /// An item of another build or copy (step 4), unregistered first.
+    case previousItem
+}
+
+/// The agent instance a verification must not accept.
+private enum InstanceBaseline: Sendable {
+    /// Nothing was registered in this reconcile: any instance of this build is accepted.
+    case noRegistration
+    /// No status was reported before registering: any instance is new.
+    case anyInstance
+    /// This instance was reported before registering.
+    case instance([UInt8])
+    /// `register()` threw with this code; nothing to verify.
+    case registerFailed(code: Int)
+}
+
+/// What one verification attempt found.
+private enum Verification {
+    /// A live agent of this build.
+    case verified(AgentInstance)
+    /// None within the bound.
+    case noLiveAgent
+}

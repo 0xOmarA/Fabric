@@ -1,0 +1,229 @@
+import FabricNotify
+import FabricRuntime
+import FabricStore
+import FabricTestScratchTesting
+import Testing
+
+/// PN-T22 and the rest of PN 1.2.3's registration state machine: the stamp names this copy before `register()`, so the
+/// agent launchd starts reads itself as the registered copy; verification accepts only a `running` agent of this build
+/// with a fresh instance and a live headless pid; not wanted means unregistered (R3-NOTIFICATIONS-01, R3-INTEGRITY-09).
+@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+struct AgentRegistrarTests {
+    /// PN-T22: on a first registration, a moved bundle and a second copy, `register()` finds the stamp naming this
+    /// copy's path and build, the agent it starts reads itself wanted, and the agent's `running` report is accepted.
+    @Test(arguments: RegistrationScenario.allCases)
+    func registrationWritesTheStampBeforeRegisterAndAcceptsOnlyARunningAgent(scenario: RegistrationScenario) async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        if case .present(let stamp) = scenario.existingStamp {
+            try await rig.preferences.writeStamp(stamp)
+        }
+        let launchd = rig.launchd(status: scenario.status, agent: .runs)
+
+        // Act
+        let state = try await rig.registrar(launchd).reconcile()
+
+        // Assert
+        #expect(launchd.calls == scenario.expectedCalls)
+        #expect(launchd.stampsAtRegister == [.present(RegistrationRig.own)])
+        #expect(launchd.agentStandings == [.read(.wanted)])
+        #expect(state == .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)))
+        #expect(try await rig.preferences.stamp() == .present(RegistrationRig.own))
+    }
+
+    /// Verification rejects a dormant agent of any reason, an agent reporting the instance seen before `register()`
+    /// and an agent whose pid is gone: one more unregister-register pair, then `notRunning(.noLiveAgent)`.
+    @Test(arguments: [
+        StandInAgent.staysDormant(.dormantUserTurnedOff), .staysDormant(.dormantNoAccounts), .staysDormant(.dormantNotTheRegisteredCopy),
+        .reusesTheOldInstance, .dies,
+    ])
+    func verificationRejectsADormantAnOldOrADeadAgent(agent: StandInAgent) async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: Array(repeating: 3, count: 16), phase: .running)
+        let launchd = rig.launchd(status: .notRegistered, agent: agent)
+
+        // Act
+        let state = try await rig.registrar(launchd).reconcile()
+
+        // Assert
+        #expect(state == .notRunning(.noLiveAgent))
+        #expect(launchd.calls == ["register", "unregister", "register"])
+    }
+
+    /// An in-place update keeps the bundle path: the new build re-registers over the old stamp, and the agent it starts
+    /// reads itself wanted, never dormant; an agent of another copy reading the same stamp idles without unregistering.
+    @Test func inPlaceUpdateKeepsTheNewAgentWantedAndAnotherCopyIdles() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        try await rig.preferences.writeStamp(RegistrationStamp(build: RegistrationRig.olderBuild, path: RegistrationRig.path))
+        let launchd = rig.launchd(status: .enabled, agent: .runs)
+
+        // Act
+        let state = try await rig.registrar(launchd).reconcile()
+        let otherCopy = await rig.standing(of: RegistrationRig.otherPath)
+
+        // Assert
+        #expect(launchd.calls == ["unregister", "register"])
+        #expect(launchd.agentStandings == [.read(.wanted)])
+        #expect(state == .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)))
+        #expect(otherCopy == .read(.dormant(.notTheRegisteredCopy)))
+        #expect(AgentStanding.unregisters(.notTheRegisteredCopy) == .idle)
+    }
+
+    /// An item that is already this copy's and runs this build is verified without touching the registration: the
+    /// next launch verifies again rather than trusting the stamp.
+    @Test func registeredCopyIsVerifiedWithoutReRegistering() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        try await rig.preferences.writeStamp(RegistrationRig.own)
+        try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: Array(repeating: 5, count: 16), phase: .running)
+        let launchd = rig.launchd(status: .enabled, agent: .runs)
+
+        // Act
+        let state = try await rig.registrar(launchd).reconcile()
+
+        // Assert
+        #expect(launchd.calls.isEmpty)
+        #expect(state == .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)))
+    }
+
+    /// A running agent of another build behind a matching stamp is not accepted: the stamp can never stand in for a live
+    /// agent of this build.
+    @Test func agentOfAnotherBuildBehindAMatchingStampIsNotAccepted() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        try await rig.preferences.writeStamp(RegistrationRig.own)
+        try await rig.writeStatus(
+            build: RegistrationRig.olderBuild, pid: LaunchdStandIn.agentPid, instance: Array(repeating: 5, count: 16), phase: .running)
+        let launchd = rig.launchd(status: .enabled, agent: .staysDormant(.dormantNoAccounts))
+
+        // Act
+        let state = try await rig.registrar(launchd).reconcile()
+
+        // Assert
+        #expect(launchd.calls == ["unregister", "register"])
+        #expect(state == .notRunning(.noLiveAgent))
+    }
+
+    /// Not wanted (the preference off, or no account) unregisters an existing item and never registers; turning the
+    /// preference off posts `agentStatusChanged`, which a dormant agent re-reads.
+    @Test func backgroundDeliveryNotWantedUnregistersAndNeverRegisters() async throws {
+        // Arrange
+        let withoutAccounts = try await RegistrationRig.make()
+        let turnedOff = try await RegistrationRig.make()
+        try await turnedOff.addAccount()
+        let noAccountsLaunchd = withoutAccounts.launchd(status: .enabled, agent: .runs)
+        let turnedOffLaunchd = turnedOff.launchd(status: .requiresApproval, agent: .runs)
+
+        // Act
+        let noAccountsState = try await withoutAccounts.registrar(noAccountsLaunchd).reconcile()
+        let turnedOffState = try await turnedOff.registrar(turnedOffLaunchd).setBackgroundDelivery(.off)
+
+        // Assert
+        #expect(noAccountsState == .notWanted(.noAccounts))
+        #expect(noAccountsLaunchd.calls == ["unregister"])
+        #expect(turnedOffState == .notWanted(.userTurnedOff))
+        #expect(turnedOffLaunchd.calls == ["unregister"])
+        #expect(turnedOff.signals.posted.filter { $0 == .agentStatusChanged }.count == 1)
+        #expect(turnedOff.signals.posted.last == .agentStatusChanged)
+        #expect(try await turnedOff.preferences.backgroundDelivery() == .known(.off))
+    }
+
+    /// An item the user switched off reads `needsApproval` and registers nothing; a refused `register()` keeps the
+    /// OS's code for the banner.
+    @Test func approvalAndRefusedRegistrationAreReportedWithoutVerifying() async throws {
+        // Arrange
+        let approval = try await RegistrationRig.make()
+        try await approval.addAccount()
+        let refused = try await RegistrationRig.make()
+        try await refused.addAccount()
+        let approvalLaunchd = approval.launchd(status: .requiresApproval, agent: .runs)
+        let refusedLaunchd = refused.launchd(status: .notFound, agent: .refused(code: 22))
+
+        // Act
+        let approvalState = try await approval.registrar(approvalLaunchd).reconcile()
+        let refusedState = try await refused.registrar(refusedLaunchd).reconcile()
+
+        // Assert
+        #expect(approvalState == .needsApproval)
+        #expect(approvalLaunchd.calls.isEmpty)
+        #expect(refusedState == .notRunning(.registerFailed(code: 22)))
+        #expect(refusedLaunchd.calls == ["register"])
+        #expect(refusedLaunchd.stampsAtRegister == [.present(RegistrationRig.own)])
+    }
+
+    /// The registrar publishes each state it passes through, in order.
+    @Test func registrarPublishesEveryStateInOrder() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        let registrar = rig.registrar(rig.launchd(status: .notRegistered, agent: .runs))
+        let states = await registrar.states()
+
+        // Act
+        _ = try await registrar.reconcile()
+        var published: [RegistrationState] = []
+        for await state in states {
+            published.append(state)
+            if case .running = state {
+                break
+            }
+        }
+
+        // Assert
+        #expect(
+            published == [
+                .registering, .verifying(attempt: .first), .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)),
+            ])
+    }
+}
+
+/// The three ways PN-T22 reaches a registration.
+enum RegistrationScenario: CaseIterable, Sendable, CustomTestStringConvertible {
+    /// No item and no stamp yet.
+    case firstRegistration
+    /// The item exists; the stamp names this build at another path (the bundle was moved).
+    case movedBundle
+    /// The item exists; the stamp names another copy of another build.
+    case secondCopy
+
+    /// The item's status before the reconcile.
+    var status: AgentRegistrationStatus {
+        switch self {
+        case .firstRegistration: .notRegistered
+        case .movedBundle, .secondCopy: .enabled
+        }
+    }
+
+    /// The stamp before the reconcile.
+    var existingStamp: StampReading {
+        switch self {
+        case .firstRegistration: .absent
+        case .movedBundle: .present(RegistrationStamp(build: RegistrationRig.build, path: BundlePath(stored: "/Users/someone/Desktop/Fabric.app")))
+        case .secondCopy: .present(RegistrationStamp(build: RegistrationRig.olderBuild, path: RegistrationRig.otherPath))
+        }
+    }
+
+    /// The registration calls the reconcile makes.
+    var expectedCalls: [String] {
+        switch self {
+        case .firstRegistration: ["register"]
+        case .movedBundle, .secondCopy: ["unregister", "register"]
+        }
+    }
+
+    /// The scenario's name in the test report.
+    var testDescription: String {
+        switch self {
+        case .firstRegistration: "first registration"
+        case .movedBundle: "moved bundle"
+        case .secondCopy: "second copy"
+        }
+    }
+}
