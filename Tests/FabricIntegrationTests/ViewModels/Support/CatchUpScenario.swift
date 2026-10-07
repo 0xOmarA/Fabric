@@ -29,8 +29,9 @@ enum CatchUpScenario {
         let first = try scenario.processRuntime()
         let firstRun = Task { await first.run() }
         let firstOwner = try await scenario.owner(of: device, in: first)
+        let created = Set(rooms)
         try await eventually("Fabric's store lists every room", timeout: .seconds(120)) {
-            try await listedRooms(in: firstOwner.readers) == roomCount
+            created.isSubset(of: try await listedRooms(in: firstOwner.readers))
         }
         await first.quit(.terminating)
         await firstRun.value
@@ -109,10 +110,12 @@ enum CatchUpScenario {
         return rooms
     }
 
-    /// The number of rows of the store's room list.
-    private static func listedRooms(in readers: ReaderPool) async throws -> Int {
-        try await RoomListPages(reader: RepositoryReader(readers: readers, area: .roomList, migrations: .empty)).firstPage(limit: try PageLimit(500))
-            .value.items.count
+    /// The rooms of the store's room list. The scenario waits for the rooms it created to be among them rather than
+    /// for a row count, because the server also joins the user to rooms of its own (tuwunel's admin room).
+    private static func listedRooms(in readers: ReaderPool) async throws -> Set<RoomId> {
+        let page = try await RoomListPages(reader: RepositoryReader(readers: readers, area: .roomList, migrations: .empty))
+            .firstPage(limit: try PageLimit(500))
+        return Set(page.value.items.map(\.room))
     }
 }
 
