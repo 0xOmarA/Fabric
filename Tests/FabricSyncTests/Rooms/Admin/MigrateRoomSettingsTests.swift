@@ -120,6 +120,68 @@ struct MigrateRoomSettingsTests {
         #expect(tags == [.roomTags(Self.new, .add(.lowPriority, nil))])
     }
 
+    /// A join that never happens (a refused "join the new room", a user who left the successor) ends the intent
+    /// after its looks are used up, with the typed terminal reason `gaveUp`, instead of looking for ever.
+    @Test func migrationGivesUpWhenTheUserNeverJoinsTheSuccessor() async throws {
+        // Arrange
+        let harness = try await AdminHarness.make(successorWait: SuccessorWait(bound: .milliseconds(20), looks: 3))
+        harness.server.hangUnscripted()
+        try await harness.join(Self.old)
+        try await harness.setRoomAccountData(Self.old, type: "m.tag", content: #"{"tags":{"m.lowpriority":{}}}"#)
+        let intent = try await harness.submit(MigrateRoomSettingsCommand(predecessor: Self.old, successor: Self.new))
+
+        // Act
+        try await harness.runEngine(until: "the migration gives up") { try await harness.state(of: intent) == .failed }
+        let lookup = try await harness.intent(intent)
+        let edits = try await harness.pending(.roomTags(Self.new))
+
+        // Assert
+        guard case .found(let header) = lookup else {
+            Issue.record("the failed migration should still be listed")
+            return
+        }
+        #expect(header.state == .failed)
+        #expect(header.terminalReason == .known(.gaveUp))
+        #expect(edits.isEmpty)
+    }
+
+    /// Each look that finds the join missing is counted in the payload, so the count survives a restart: after the
+    /// first look two of the three looks are left, then one, then none, and a further look gives up.
+    @Test func eachLookWithoutAJoinUsesOneOfTheLooksTheWaitAllows() throws {
+        // Arrange
+        let wait = SuccessorWait(bound: .seconds(1), looks: 3)
+        let fresh = MigrateRoomSettingsPayload(predecessor: Self.old, successor: Self.new, stage: .fresh)
+        let commit = try CommitSeq(7)
+
+        // Act
+        let first = fresh.looking(within: wait, at: commit)
+        let second = first?.looking(within: wait, at: commit)
+        let third = second?.looking(within: wait, at: commit)
+        let fourth = third?.looking(within: wait, at: commit)
+
+        // Assert
+        #expect(first?.stage == .waiting(since: commit, looksLeft: 2))
+        #expect(second?.stage == .waiting(since: commit, looksLeft: 1))
+        #expect(third?.stage == .waiting(since: commit, looksLeft: 0))
+        #expect(fourth == nil)
+    }
+
+    /// A waiting payload keeps its looks across the JSON form the store persists, and a fresh one keeps its
+    /// absence of a wait.
+    @Test func payloadKeepsTheLooksLeftThroughItsJsonForm() throws {
+        // Arrange
+        let waiting = MigrateRoomSettingsPayload(predecessor: Self.old, successor: Self.new, stage: .waiting(since: try CommitSeq(9), looksLeft: 41))
+        let fresh = MigrateRoomSettingsPayload(predecessor: Self.old, successor: Self.new, stage: .fresh)
+
+        // Act
+        let decodedWaiting = try MigrateRoomSettingsPayload(json: JSONDocument.parse(waiting.jsonValue().encoded()).root)
+        let decodedFresh = try MigrateRoomSettingsPayload(json: JSONDocument.parse(fresh.jsonValue().encoded()).root)
+
+        // Assert
+        #expect(decodedWaiting == waiting)
+        #expect(decodedFresh == fresh)
+    }
+
     /// A user banned from the successor can never run the migration: the intent ends in a failure instead of
     /// waiting for ever.
     @Test func migrationFailsWhenTheUserIsBannedFromTheSuccessor() async throws {

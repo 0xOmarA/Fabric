@@ -16,15 +16,18 @@ package import FabricWork
 package struct RoomAdminPipeline: Sendable {
     /// The kinds' dependencies.
     private let context: RoomAdminContext
+    /// How long the settings migration waits for the user's join of the successor.
+    private let successorWait: SuccessorWait
 
-    /// A pipeline over `context`.
-    package init(context: RoomAdminContext) {
+    /// A pipeline over `context`, whose settings migration gives up waiting for a join after `successorWait`.
+    package init(context: RoomAdminContext, successorWait: SuccessorWait = .standard) {
         self.context = context
+        self.successorWait = successorWait
     }
 
     /// Registers the kinds, the migration first.
     package func register(into kinds: inout IntentKindRegistry) throws(IntentRegistrationError) {
-        try kinds.register(MigrateRoomSettingsKind(context: context, documents: SharedDocumentImport(kinds: kinds)))
+        try kinds.register(MigrateRoomSettingsKind(context: context, documents: SharedDocumentImport(kinds: kinds), wait: successorWait))
         try kinds.register(RoomAdminKind(context: context, creator: IntentCreator(kinds: kinds)))
     }
 
