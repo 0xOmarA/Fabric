@@ -18,9 +18,9 @@ internal import Foundation
 /// the center's permission left as it is, routing by role (an app host navigates, an agent host relays), production
 /// timing, each account's own homeserver, the shared delivered list, this Mac's boot session and a runtime that starts
 /// at once (`held` waits for a `start` line, so a test can inspect the root after the files opened and before any
-/// account is acquired). A value may follow
-/// its option as the next element or after `=`; an unknown option, a repeated one or a malformed value is refused
-/// with the option's name.
+/// account is acquired). A value may follow its option as the next element or after `=`; an unknown option, a repeated
+/// one or a malformed value is refused with the option's name. PN 4.4's `--health-thresholds` is not accepted: the
+/// runtime's thresholds are constants, and the tests reach them by jumping the host's clocks (`advanceClock`).
 struct HostOptions: Sendable {
     /// The behaviour of the runtime.
     let role: HostRole
