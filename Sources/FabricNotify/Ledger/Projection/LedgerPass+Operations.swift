@@ -76,7 +76,7 @@ extension LedgerPass {
             return
         }
         if row.arrival == .catchUp {
-            summaries.join(row, roomId: roomId, highlight: presentation.highlight)
+            summaries.join(row.key, roomId: roomId, highlight: presentation.highlight)
             return
         }
         try draftPresent(row, event: stored, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, claim: .live(presentation.highlight, presentation.sound), in: &txn)
@@ -126,7 +126,7 @@ extension LedgerPass {
                     continue
                 }
                 let highlight = try rankingView(member, sender: sender, roomId: roomId, in: &txn)?.highlight ?? .plain
-                summaries.join(member, roomId: roomId, highlight: highlight)
+                summaries.join(member.key, roomId: roomId, highlight: highlight)
             }
         case .alert(_, let digest, let generation):
             try endAlert(digest: digest, generation: generation, state: .dismissed, in: &txn)
