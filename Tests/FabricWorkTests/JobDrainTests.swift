@@ -76,4 +76,30 @@ import Testing
         #expect(report.chunks == [UrgentJob.name, UrgentJob.name])
         #expect(try await markCount(UrgentJob.name, owner: owner) == 0)
     }
+
+    /// A drain cancelled while a chunk is in hand commits that chunk and starts no other (backbone 3.3, 9.1; DC 5.5):
+    /// a yielding owner's teardown waits for one chunk, never for the rest of the backlog, and the remaining marks
+    /// stay for the next owner. Before the drain looked at cancellation, the cancelled drain went on to commit all ten
+    /// chunks of the twenty marks.
+    @Test func cancelledDrainStopsAfterTheChunkInHand() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let owner = try await fixture.owner()
+        let hold = ChunkHold()
+        var jobs = DeferredJobRegistry()
+        try jobs.register(MarkDrainJob<UrgentJob>(beforeCommit: OneShot { await hold.holdUntilReleased() }))
+        try await addMarks(UrgentJob.name, count: 20, owner: owner)
+        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent)
+
+        // Act
+        let draining = Task { try await drain.drainAvailable() }
+        await hold.waitUntilHeld()
+        draining.cancel()
+        hold.release()
+        let report = try await draining.value
+
+        // Assert
+        #expect(report.chunks == [UrgentJob.name])
+        #expect(try await markCount(UrgentJob.name, owner: owner) == 18)
+    }
 }

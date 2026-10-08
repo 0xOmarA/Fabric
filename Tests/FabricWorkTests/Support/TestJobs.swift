@@ -119,6 +119,39 @@ final class OneShot: Sendable {
     }
 }
 
+/// Holds a chunk's off-transaction work until the test releases it, so the test can act (cancel the drain) while that
+/// chunk is in hand.
+final class ChunkHold: Sendable {
+    /// Signalled when the chunk's work starts waiting.
+    private let held = AsyncStream<Void>.makeStream()
+    /// Signalled by the test to let the chunk's work finish.
+    private let released = AsyncStream<Void>.makeStream()
+
+    /// A hold no chunk has reached.
+    init() {}
+
+    /// Called from the chunk's work: reports that the chunk is in hand and waits for `release()` (or for the drain's
+    /// task to be cancelled, which ends the wait as well).
+    func holdUntilReleased() async {
+        held.continuation.yield()
+        for await _ in released.stream {
+            return
+        }
+    }
+
+    /// Waits until a chunk's work is held.
+    func waitUntilHeld() async {
+        for await _ in held.stream {
+            return
+        }
+    }
+
+    /// Lets the held work finish.
+    func release() {
+        released.continuation.yield()
+    }
+}
+
 /// Adds `count` marks of a job.
 func addMarks(_ job: JobName, count: Int, owner: Owner) async throws {
     try await owner.write { txn throws(StoreFailure) in

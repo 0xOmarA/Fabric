@@ -45,12 +45,17 @@ package actor JobDrain {
         self.context = context
     }
 
-    /// Runs chunks until every eligible job is drained, waiting out a backoff, or repeatedly stale.
+    /// Runs chunks until every eligible job is drained, waiting out a backoff, or repeatedly stale, or until the task
+    /// is cancelled: a cancelled drain finishes the chunk in hand (its transaction commits or rolls back whole) and
+    /// starts no other, so a yielding owner's teardown never waits for the rest of the backlog (backbone 3.3, 9.1);
+    /// the marks stay for the next owner.
     package func drainAvailable() async throws(WorkStop) -> DrainReport {
         var report = DrainReport()
         var settled: Set<JobName> = []
         var staleRuns: [JobName: Int] = [:]
-        while let job = jobs.eligible(for: role).first(where: { !settled.contains($0.name) && !isBackingOff($0.name) }) {
+        while !Task.isCancelled,
+            let job = jobs.eligible(for: role).first(where: { !settled.contains($0.name) && !isBackingOff($0.name) })
+        {
             switch await job.runChunk(readers: readers, writer: writer, context: context.context()) {
             case .drained:
                 settled.insert(job.name)

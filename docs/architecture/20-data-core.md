@@ -1131,6 +1131,13 @@ Priority across all writes: sync segment transaction, then command import,
 then intent local steps and recordings, then job chunks by job priority. A job
 chunk never starts while a sync segment is waiting for the writer.
 
+A drain whose task is cancelled (the owner yields or tears down, backbone 3.3)
+finishes the chunk in hand, whose transaction commits or rolls back whole, and
+starts no other: the marks stay for the next owner, so a yield waits for one
+chunk under 50 ms, never for the rest of an `anyOwner` backlog (`recount`,
+notification work, re-decryption, backup upload) left by a large catch-up
+(backbone 9.1 handover budget).
+
 ### 5.6 Command import
 
 The importer skips any `command_id` already in `imported_command` and writes
