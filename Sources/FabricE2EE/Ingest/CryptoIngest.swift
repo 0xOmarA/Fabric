@@ -58,16 +58,21 @@ package struct CryptoIngest: Sendable {
 
     /// Step 3: device-list changes and the continuity they depend on, the fallback report, one-time key counts,
     /// and the expiry of superseded fallback keys once the to-device backlog is drained (EI 1.13, 1.14). The
-    /// fallback report goes first: one upload exists at a time, and a rotating upload also tops up the
-    /// one-time keys, while a replenishing one would leave a used fallback key in place.
+    /// own user's list is followed first, whatever rooms the account shares: the user's other devices must be
+    /// known to answer their verification, key and secret requests (EI 1.22, 1.24; PN-S49) even when no
+    /// encrypted room ever tracks the user, so every batch makes sure the own user is tracked (a no-op once it
+    /// is) and `device_lists.left` never untracks it. The fallback report goes first among the key updates: one
+    /// upload exists at a time, and a rotating upload also tops up the one-time keys, while a replenishing one
+    /// would leave a used fallback key in place.
     package func applyKeyMetadata(_ metadata: KeyMetadata, context: IngestContext, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
+        try tracker.track([device.user], in: &txn)
         switch context.continuity {
         case .incremental:
             if case .known(let lists) = metadata.deviceLists {
                 _ = try tracker.markDirty(lists.changed.compactMap(\.validValue), in: &txn)
-                try tracker.untrack(lists.left.compactMap(\.validValue), in: &txn)
+                try tracker.untrack(lists.left.compactMap(\.validValue).filter { $0 != device.user }, in: &txn)
             }
         case .initial(previous: .none):
             try tracker.markAllDirty(in: &txn)

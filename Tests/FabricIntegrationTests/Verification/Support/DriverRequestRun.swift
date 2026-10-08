@@ -4,9 +4,10 @@ import FabricJSON
 import FabricStore
 import FabricTestHarness
 
-/// A SAS exchange a driver device starts with Fabric's device of the same user: the driver requests, Fabric's
-/// user accepts, the driver starts SAS, Fabric accepts with its commitment, keys are exchanged and both MACs
-/// sent, so Fabric, holding the self-signing key, verifies the driver's device and uploads its signature.
+/// A SAS exchange a driver device starts with Fabric's device: the driver requests, Fabric's user accepts, the
+/// driver starts SAS, Fabric accepts with its commitment, keys are exchanged and both MACs sent. With a driver of
+/// the same user, Fabric, holding the self-signing key, verifies the driver's device and uploads its signature;
+/// with a driver of another user whose MAC covers its master key, Fabric verifies that user's identity.
 struct DriverRequestRun: Sendable {
     /// The scenario.
     let scenario: VerificationScenario
@@ -18,9 +19,19 @@ struct DriverRequestRun: Sendable {
     /// The flow's transaction ID.
     var txn: String { flow.rawValue }
 
-    /// Runs the exchange up to Fabric's MAC and the driver's honest MAC; Fabric then checks the driver's MAC
-    /// in its next batch.
+    /// Runs the exchange up to Fabric's MAC and the driver's honest MAC over its device key; Fabric then checks
+    /// the driver's MAC in its next batch.
     static func throughMacs(_ scenario: VerificationScenario, driver: VerifyDriver, txn: String) async throws -> DriverRequestRun {
+        let deviceKey = MacEntry(id: "ed25519:\(driver.account.deviceID.rawValue)", value: try await driver.deviceKey())
+        return try await throughMacs(scenario, driver: driver, txn: txn, macKeys: [deviceKey])
+    }
+
+    /// Runs the exchange up to Fabric's MAC and the driver's honest MAC over `macKeys` (the driver's device key,
+    /// and its user's master key when the run verifies the identity); the driver may be a device of another user.
+    /// Fabric then checks the driver's MAC in its next batch.
+    static func throughMacs(_ scenario: VerificationScenario, driver: VerifyDriver, txn: String, macKeys: [MacEntry]) async throws
+        -> DriverRequestRun
+    {
         let device = scenario.device
         let alice = scenario.alice
         let flow = try FlowID(txn)
@@ -55,8 +66,8 @@ struct DriverRequestRun: Sendable {
         try await device.settle()
         _ = try await driver.await("m.key.verification.mac", flow: txn)
         let mac = try await driver.sasMac(
-            txn, sender: [alice.userID.rawValue, driver.account.deviceID.rawValue], receiver: [alice.userID.rawValue, alice.deviceID.rawValue],
-            keys: [MacEntry(id: "ed25519:\(driver.account.deviceID.rawValue)", value: try await driver.deviceKey())])
+            txn, sender: [driver.account.userID.rawValue, driver.account.deviceID.rawValue], receiver: [alice.userID.rawValue, alice.deviceID.rawValue],
+            keys: macKeys)
         try await driver.send("m.key.verification.mac", to: alice.userID, device: alice.deviceID, content: mac)
         return DriverRequestRun(scenario: scenario, driver: driver, flow: flow)
     }

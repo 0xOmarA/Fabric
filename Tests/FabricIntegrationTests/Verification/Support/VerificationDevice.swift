@@ -14,7 +14,8 @@ import Synchronization
 /// `e2ee.uploadSignatures`, the verification service fed by `CryptoIngest`'s consumer, the secret-answering job,
 /// a homeserver clock that follows every response's `Date` and measures the time since on a test clock (so a test
 /// moves the homeserver's time past a flow's deadline at once), and a test-side `/sync` that applies the head
-/// sections in one transaction, as DC's batch applier will (backbone 2.2 steps 2 and 3).
+/// sections in one transaction, as DC's batch applier will (backbone 2.2 steps 2 and 3). `GatedSendKind` stands in
+/// for DC's room send, so a test sees a verification release the sends an identity change blocked (EI 1.18).
 final class VerificationDevice: Sendable {
     /// The device.
     let own: OwnDevice
@@ -36,13 +37,16 @@ final class VerificationDevice: Sendable {
     let continuous: TestClock
     /// The request sender every kind and the test sync use.
     let sender: any RequestSender
+    /// The room recipients the release of policy-blocked sends reads (EI 1.18), which a test sets.
+    let rooms: RoomRecipientsBoard
     /// The last applied `next_batch`.
     private let position = Mutex<SyncToken?>(nil)
 
     /// A device from its parts.
     private init(
         own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, ingest: CryptoIngest, service: VerificationService,
-        answers: AnswerSecretRequestsJob, creator: IntentCreator, clock: ObservedHomeserverClock, continuous: TestClock, sender: any RequestSender
+        answers: AnswerSecretRequestsJob, creator: IntentCreator, clock: ObservedHomeserverClock, continuous: TestClock, sender: any RequestSender,
+        rooms: RoomRecipientsBoard
     ) {
         self.own = own
         self.store = store
@@ -54,6 +58,7 @@ final class VerificationDevice: Sendable {
         self.clock = clock
         self.continuous = continuous
         self.sender = sender
+        self.rooms = rooms
     }
 
     /// A device of `account` sending through `sender`, with its Olm account created and its keys uploaded.
@@ -69,14 +74,21 @@ final class VerificationDevice: Sendable {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
-        let reporting = VerificationService(device: own, creator: IntentCreator(kinds: kinds), clock: clock, room: UnavailableRoomTransport())
+        try kinds.register(GatedSendKind())
+        let rooms = RoomRecipientsBoard()
+        let encryption = EncryptionContext(device: own, facts: rooms, homeserverClock: clock)
+        let reporting = VerificationService(
+            device: own, creator: IntentCreator(kinds: kinds), clock: clock, room: UnavailableRoomTransport(),
+            release: BlockedSendRelease(context: encryption, kinds: kinds))
         try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: reporting))
         let creator = IntentCreator(kinds: kinds)
-        let service = VerificationService(device: own, creator: creator, clock: clock, room: UnavailableRoomTransport())
+        let service = VerificationService(
+            device: own, creator: creator, clock: clock, room: UnavailableRoomTransport(), release: BlockedSendRelease(context: encryption, kinds: kinds))
         let consumer = VerificationToDeviceConsumer(service: service, receipt: SecretReceipt(device: own, creator: creator))
         let created = VerificationDevice(
             own: own, store: store, kinds: kinds, ingest: CryptoIngest(device: own, creator: creator, sources: .detached, consumers: [consumer]),
-            service: service, answers: AnswerSecretRequestsJob(device: own, creator: creator), creator: creator, clock: clock, continuous: continuous, sender: sender)
+            service: service, answers: AnswerSecretRequestsJob(device: own, creator: creator), creator: creator, clock: clock, continuous: continuous, sender: sender,
+            rooms: rooms)
         let keys = KeyMaintenance(creator: creator)
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
         try await created.settle()

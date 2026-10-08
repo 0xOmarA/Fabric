@@ -23,8 +23,8 @@ package actor AgentStatusStore {
     /// Ownerships dying at one position after which the agent stops acquiring the account (PN 1.10.2).
     package static let crashLoopLimit = 3
 
-    /// The database.
-    private let database: SharedDatabase
+    /// The database (internal so the store's extensions in other files, such as the health-notice records, reach it).
+    let database: SharedDatabase
     /// Whether opening recreated a damaged file.
     package nonisolated let opening: AgentFileOpening
 

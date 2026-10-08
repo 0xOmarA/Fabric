@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricCrypto
 import FabricJSON
 import FabricNet
 import FabricTestHarness
@@ -73,6 +74,37 @@ struct E2EEScenario: Sendable {
         return try await NioPeer.start(account: account, homeserver: instance.baseURL, extensions: [extensions])
     }
 
+    /// Logs alice in again straight on tuwunel: a second device of Fabric's user, without keys until a peer
+    /// started with it uploads them.
+    func secondDevice() async throws -> TestAccount {
+        let login = try await instance.request(
+            RawAdminRequest(
+                method: .post, path: "/_matrix/client/v3/login",
+                body: [
+                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(alice.userID.rawValue)],
+                    "password": .string(alice.password),
+                ]),
+            as: nil
+        ).requiring(status: 200..<300, path: "login").document().root
+        return TestAccount(
+            userID: alice.userID, deviceID: try login.decode(DeviceId.self, at: "device_id"),
+            accessToken: try login.decode(String.self, at: "access_token"), password: alice.password)
+    }
+
+    /// The Ed25519 key tuwunel publishes for `account`'s device, read with a `/keys/query` of its own.
+    func publishedSigningKey(of account: TestAccount) async throws -> Ed25519PublicKey {
+        let user = JSONKey(account.userID.rawValue)
+        let device = JSONKey(account.deviceID.rawValue)
+        let root = try await instance.request(
+            RawAdminRequest(method: .post, path: "/_matrix/client/v3/keys/query", body: ["device_keys": [user: .array([])]]),
+            as: account
+        ).requiring(status: 200..<300, path: "keys/query").document().root
+        guard let keys = try root.member("device_keys")[user]?[device]?.member("keys") else {
+            throw E2EEScenarioError.deviceNotPublished(account.deviceID)
+        }
+        return try Ed25519PublicKey(base64: try keys.decode(String.self, at: JSONKey("ed25519:" + account.deviceID.rawValue)))
+    }
+
     /// Joins `room` as alice directly on the server.
     func joinAsAlice(_ room: RoomId) async throws {
         _ = try await instance.request(
@@ -115,4 +147,10 @@ enum ClaimedByPeer: Sendable, Equatable {
     case key(id: String, publicKey: String, fallback: Bool)
     /// No key was available.
     case none
+}
+
+/// Why a scenario helper stopped.
+enum E2EEScenarioError: Error {
+    /// tuwunel lists no keys for the device.
+    case deviceNotPublished(DeviceId)
 }

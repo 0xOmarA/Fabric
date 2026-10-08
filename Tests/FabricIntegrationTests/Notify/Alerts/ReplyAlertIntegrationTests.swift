@@ -14,8 +14,9 @@ import Testing
 /// The integration variant of PN-S50 (attack R1-B10): a reply typed into a notification, into an encrypted room whose
 /// peer reset their identity, is imported from the inbox with `CommandOrigin.notificationResponse`, and DC's send
 /// parks it `blockedByPolicy` (C69); the alert sources present exactly one `responseNotSent` notification naming the
-/// room and the reason in the parking transaction. Acknowledging the change in the app and retrying sends the reply,
-/// and the notification is withdrawn. bob is the EI driver (nio) whose cross-signing identity tuwunel stores and
+/// room and the reason in the parking transaction. Acknowledging the change in the app (EI's `e2ee.pin` command, with
+/// no retry: the acknowledgement reopens the send it blocked, EI 1.18) sends the reply, and the notification is
+/// withdrawn. bob is the EI driver (nio) whose cross-signing identity tuwunel stores and
 /// replaces; nio decrypting the reply is the oracle that it really went out. Level L1 for the identity change
 /// (tuwunel's `device_lists.changed` and key objects) and the delivery (nio, vodozemac); the agent-only system
 /// variant runs in W11.6.
@@ -25,7 +26,7 @@ struct ReplyAlertIntegrationTests {
     static let notification = try! NotificationIdentifier("fab1.0123456789abcdef0123456789abcdef.00000000.e.1.1.0")
 
     /// The parked reply has one pending `responseNotSent` notification for the room with the reason
-    /// `blockedByPolicy`; after the acknowledgement and retry the reply is sent, nio decrypts it, and that one
+    /// `blockedByPolicy`; after the acknowledgement the reply is sent, nio decrypts it, and that one
     /// notification is withdrawn with no other presented.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
     func notificationReplyThatParksRaisesOneNotSentAlert() async throws {
@@ -60,11 +61,8 @@ struct ReplyAlertIntegrationTests {
                 let alert = try await owner.read { snapshot throws(StoreFailure) in try StoredAlert.read(.intent(intent), in: snapshot) }
                 return ParkedReply(intent: intent, settlement: settlement, alert: alert)
             }
-            let control = IntentControl(kinds: owner.kinds)
-            try await owner.write { txn throws(StoreFailure) in
-                _ = try IdentityPins.acknowledge(bobAccount.userID, in: &txn)
-                _ = try control.reopen(parked.intent, in: &txn)
-            }
+            _ = try await owner.submitter.submit(try Command(PinCommand(.acknowledgeChange, user: bobAccount.userID), lane: .independent, origin: .ui))
+            _ = try await owner.importer.importPending()
             let sent = try await owner.running { _ in try await owner.settled(parked.intent, "the reply is sent") }
             let afterSend = try await owner.read { snapshot throws(StoreFailure) in try StoredAlert.read(.intent(parked.intent), in: snapshot) }
             await owner.release()

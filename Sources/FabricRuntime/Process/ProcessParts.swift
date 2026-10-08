@@ -14,6 +14,8 @@ struct ProcessParts: Sendable {
     let accounts: ProcessAccounts
     /// The logout journal.
     let journal: RegistryJournalRunner
+    /// The agent's health notices; none in other roles.
+    let notices: ProcessHealthNotices
 
     /// The parts of a process over `environment` that uses `agent.sqlite` as `agentStatus` says.
     static func build(environment: RuntimeEnvironment, agentStatus: AgentStatusAccess, logouts: PendingServerLogouts) throws(CompositionFailure)
@@ -33,7 +35,19 @@ struct ProcessParts: Sendable {
                 sender: environment.network.sender, signals: environment.signals, paths: environment.paths, time: environment.time, jitter: .random))
         return ProcessParts(
             conditions: conditions, coordinator: coordinator, accounts: ProcessAccounts(environment: environment, coordinator: coordinator),
-            journal: journal)
+            journal: journal, notices: notices(of: agentStatus, environment: environment))
+    }
+
+    /// The health notices: posted only by the agent, which writes `agent.sqlite` (PN 1.10.3).
+    private static func notices(of access: AgentStatusAccess, environment: RuntimeEnvironment) -> ProcessHealthNotices {
+        switch access {
+        case .none, .reading:
+            return .none
+        case .writing(let store):
+            let notices = HealthNotices(
+                presenter: environment.presenter, records: store, renderer: environment.renderer, authorization: environment.authorization)
+            return .agent(HealthNoticer(notices: notices, inputs: HealthNoticerInputs(environment: environment)))
+        }
     }
 
     /// The crash-loop count: kept only by the agent, which writes `agent.sqlite` (PN 1.10.2).
@@ -49,6 +63,23 @@ struct ProcessParts: Sendable {
         switch access {
         case .none, .writing: NoYieldLiveness()
         case .reading(let store): store
+        }
+    }
+}
+
+/// Whether this process shows health notices (PN 1.10.3): the agent does while the app is closed; the app shows a
+/// banner instead, and hosts without an agent show nothing.
+enum ProcessHealthNotices: Sendable {
+    /// No notices in this process.
+    case none
+    /// The agent's noticer.
+    case agent(HealthNoticer)
+
+    /// Asks for a pass, if this process shows notices.
+    func poke() {
+        switch self {
+        case .none: return
+        case .agent(let noticer): noticer.poke()
         }
     }
 }
