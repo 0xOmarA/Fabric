@@ -2989,6 +2989,7 @@ while it runs:
 | `paginate` (`account`, `room`, `pages`, `visibleItems`; *owner*) | `pages` scrolls into the room's newest gap of main, each a `visibleGap` demand of the lease's one `PaginationController` (DC 7.4; PN-S46, PN-S47) |
 | `prune` (`account`, `retainedDecisions`, `retainedCommits`; *owner*) | `notify.prune` (1.7.1) run until drained at lowered retention (PN-S12a) |
 | `--ignore-yields true\|false` | an owner whose loop never handles `yieldRequested`: the host drops those signals, so only the requester's escalation ends its ownership (1.3.3; PN-S34) |
+| `leases` (W11.1) | the runtime's lease census (`LeaseCensus`): every watched lease's generation, whether it ended, and the names of its owner components still allocated, held through weak references; PN-S28 checks after each handover that nothing of the previous lease is left (MP14). The same census logs a fault at each safety pass for a lease that ended before the previous pass and still has a live component, which is how the bundled agent's run of PN-S28 sees it |
 
 The agent host also models 1.2.4's standing with the background-delivery
 preference only (a host has no bundle path, so no `notTheRegisteredCopy`, and

@@ -64,6 +64,9 @@ package struct RuntimeEnvironment: Sendable {
     package let safetyPasses: any SafetyPassObserver
     /// The data migrations every account registers as jobs: `current` in every production composition root (DC 2.6).
     package let migrations: DataMigrationSet
+    /// Watches each lease's owner components through weak references (PN 1.15, MP14): one census per environment, so
+    /// every copy of the environment shares it.
+    package let census = LeaseCensus()
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, and `activity` and `safetyPasses` do nothing unless the agent's root supplies them.

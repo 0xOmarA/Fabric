@@ -206,6 +206,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
             return .wait(.blocked(.composition))
         }
         await environment.board.report(.clear, from: .ownership, account: key)
+        environment.census.enroll(runtime)
         slot.runtime = runtime
         set(.owning(runtime.generation), for: key)
         if slot.quitting {
@@ -213,6 +214,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         }
         let end = await runtime.run()
         slot.runtime = nil
+        environment.census.ended(key, generation: runtime.generation)
         deliver(end, to: slot)
         switch end {
         case .released, .handedOver:
