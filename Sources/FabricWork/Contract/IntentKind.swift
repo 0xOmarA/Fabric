@@ -11,8 +11,8 @@ package import FabricStore
 /// Besides the requirements of backbone 4.3, a kind declares the lanes it may use (`permittedLanes`, for the
 /// L13 registration check), its payload versions with a decoder for each (attack R3-INTEGRITY-10), and
 /// optionally a readiness wait, the store changes that can satisfy an observation, whether a step's payload
-/// may still be edited in place, and the order its due intents start in when they compete for remote slots;
-/// those four have defaults below.
+/// may still be edited in place, the order its due intents start in when they compete for remote slots, and
+/// who answers a definitive failure; those five have defaults below.
 ///
 /// ```swift
 /// struct PingKind: IntentKind {
@@ -84,6 +84,12 @@ package protocol IntentKind: Sendable {
     /// outside its intent rows ranks them here (`sync.notificationGapFill` by `GapPriority`, DC 7.4), so the
     /// engine's slot limits never decide which of its intents run first by creation order.
     func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder
+    /// Who answers the definitive failure of an intent of this kind, asked inside the transaction that fails it
+    /// (backbone 4.4, C54, CR-W7-9). A failed intent normally waits for the user's retry or cancel and blocks its
+    /// serial lane; a kind whose work has an owner other than the user (EI's verification flows own the events
+    /// DC sends for them) hands the failure to that owner in this transaction and returns `.handledByOwner`, so
+    /// the intent is removed like a cancelled one and its lane moves on.
+    func failing(_ payload: Payload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure) -> FailureHandling
 }
 
 extension IntentKind {
@@ -103,6 +109,13 @@ extension IntentKind {
 
     /// Creation order, the engine's own.
     package func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder { .creation }
+
+    /// The user answers: the intent stays failed with its reason until retried or cancelled (C54).
+    package func failing(_ payload: Payload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> FailureHandling
+    {
+        .awaitsUser
+    }
 
     /// By placement: an intent whose current step is local has no committed bytes of its next request yet and
     /// is edited in place; one whose current step is remote has frozen bytes that count as possibly
@@ -236,6 +249,17 @@ package enum Editability: Sendable, Hashable {
     /// Committed request bytes exist and count as possibly delivered: the kind decides the compensating
     /// action (an `m.replace`, a redaction with consent) after the step records.
     case bytesFrozen
+}
+
+/// Who answers an intent's definitive failure (`IntentKind.failing`, CR-W7-9).
+package enum FailureHandling: Sendable, Hashable {
+    /// The user: the intent stays failed with its reason, visible with Retry and Cancel, and a serial lane waits
+    /// behind it (C54).
+    case awaitsUser
+    /// The work's owner, told in the failing transaction: the intent is removed as a cancel removes it (its
+    /// `mustSucceedFirst` dependents park), and so are these intents of the same work that have no frozen
+    /// bytes, which the failure made pointless; its lane moves on.
+    case handledByOwner(discarding: [IntentID])
 }
 
 /// How the engine orders one kind's due intents among themselves (DC 5.2, CR-W0-12). It never moves an intent

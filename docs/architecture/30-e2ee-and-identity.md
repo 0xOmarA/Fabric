@@ -2048,7 +2048,8 @@ package enum VerificationResult: Sendable, Equatable {
     case cancelled(by: CancelParty, code: CancelCode)
     /// No progress within 10 minutes (S9).
     case timedOut
-    /// A typed failure (signature rejected, key mismatch, upload confirmation failed).
+    /// A typed failure (signature rejected, key mismatch, upload confirmation failed, an in-room event not
+    /// sent: `notSent(TerminalReason)`, CR-W7-9).
     case failed(VerificationFailure)
 }
 
@@ -2071,6 +2072,7 @@ Transition rules (verification report mode 4, spec S9):
 | Event for an unknown flow ID | cancel `m.unknown_transaction`, except `start` (legacy request-less start, accepted from nio, N1) and `cancel` |
 | Request older than 10 minutes or more than 5 minutes ahead (server time) | ignored |
 | Flow without progress for 10 minutes (a `requested` flow: `expiresAt`, below) | `done(.timedOut)` and `m.timeout` |
+| One of our in-room events failed for good in DC's send pipeline (`sendFailed`, CR-W7-9) | before the keys are verified `done(.failed(.notSent(reason)))`, nothing sent; afterwards ignored |
 | One own device accepts a fan-out request | the others get `cancel` `m.accepted` |
 | User declines | `cancel` `m.user` to every device asked |
 | Key requests and other to-device traffic | cannot affect a flow (only events carrying its ID do) |
@@ -2102,7 +2104,19 @@ Security properties (C70):
   (`.serial(.verification(room))`), so it never waits behind a message parked
   on the sharing policy, and the request's recording calls
   `recordInRoomRequest`; DC's batch hands every placed in-room verification
-  event to `receiveInRoom` (CR-W7-9).
+  event to `receiveInRoom` (CR-W7-9). The request goes into a DM the user has
+  joined (a DM they are only invited to would hold the send at its own-join
+  prerequisite forever), otherwise into a new one. A verification send that
+  fails for good (the user left or was banned, the server refused it) is
+  handed back to EI in the failing transaction and leaves the lane, which a
+  failed head would otherwise block with nothing the user could retry: a flow
+  event's failure is the input `sendFailed(reason)`, which ends an open flow
+  `done(.failed(.notSent(reason)))` without sending a cancellation the same
+  chat could not carry (a flow whose keys are already verified keeps its
+  phase), and the flow's later events still queued are discarded; a request's
+  failure is recorded by `recordUnsentInRoomRequest` as a flow already
+  `done(.failed(.notSent(reason)))` with its peer, so the user sees why nothing
+  happened (CR-W7-9).
 
 After the MACs (or the QR check) pass:
 
@@ -2913,7 +2927,7 @@ From DC:
 | D11 | The post-commit `CommitObserver` of DC 15 on the owner's writer, so EI's `CustodyMirror` starts the Keychain watermark write right after a commit that advanced the watermark; `StoreIdentity` keeps carrying `commitSeq` for diagnostics only | 1.7 |
 | D12 | Media send steps that use the staged ciphertext and the `EncryptedFile` from the command payload (DC 12.5): upload it as-is when the decision is `encrypt`, decrypt it into a temporary file for the upload when the decision is `plaintext`; no `encryptAttachment` step | 1.29 |
 | D13 | `EncryptedEventSource` (declared in FabricE2EE's `DecryptionSources` with `EventMembershipSource`, which is D1's membership at an event, PN's `NotificationRelevance` and the key backup's `SessionBackupStatus`): the stored encrypted events among a set of `event_nid`s with their container room, read inside the writer transaction, so a late key and `e2ee.redecrypt` decrypt events of earlier transactions | 1.20 |
-| D14 | In-room verification (1.24): `VerificationRoomTransport` implemented by DC's `VerificationRoomSends` (the request into the user's direct chat, creating it through `sync.openDM` when there is none, and every flow event on the room's verification lane, encrypted with `SendPurpose.verification(peer:)`; the request's event ID handed to `recordInRoomRequest` in the send's recording transaction); inside each room savepoint of a stream response, after decryption, every event the merge placed in main that is an `m.room.message` request or an `m.key.verification.*` event (decrypted, with the envelope's cleartext `m.relates_to`) handed in timeline order to `receiveInRoom` | 1.24, CR-W7-9 |
+| D14 | In-room verification (1.24): `VerificationRoomTransport` implemented by DC's `VerificationRoomSends` (the request into the user's direct chat, creating it through `sync.openDM` when there is none, and every flow event on the room's verification lane, encrypted with `SendPurpose.verification(peer:)`; the request's event ID handed to `recordInRoomRequest` in the send's recording transaction); inside each room savepoint of a stream response, after decryption, every event the merge placed in main that is an `m.room.message` request or an `m.key.verification.*` event (decrypted, with the envelope's cleartext `m.relates_to`) handed in timeline order to `receiveInRoom`; a verification send's definitive failure handed back through `SendRoomEventKind.failing` (`VerificationLaneFailures`): `report(.sendFailed(reason), to: flow)` for a flow event, with the flow's later queued events discarded, `recordUnsentInRoomRequest(to:room:reason:)` for a request | 1.24, CR-W7-9 |
 
 From PN:
 

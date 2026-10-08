@@ -43,11 +43,19 @@ struct SendHarness {
     /// The account's staging folder.
     let staging: URL
 
-    /// A harness whose room is joined.
-    static func make() async throws -> SendHarness {
+    /// A harness whose room is joined, its writer maintaining `projections`.
+    static func make(projections: SendProjections = .relations) async throws -> SendHarness {
         let schema = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "send"), modules: try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self]))
-        let registry = try ProjectionRegistry([RelationsIndex(ownUser: me, plaintext: TestPlaintexts())])
+        let plaintexts = TestPlaintexts()
+        let registry =
+            switch projections {
+            case .relations: try ProjectionRegistry([RelationsIndex(ownUser: me, plaintext: plaintexts)])
+            case .relationsAndSummaries:
+                try ProjectionRegistry([
+                    RelationsIndex(ownUser: me, plaintext: plaintexts), RoomSummary(ownUser: me, plaintext: plaintexts, previewWords: SummaryFixture.words),
+                ])
+            }
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber).acquire(schema.store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
         let writer = try FencedWriter(store: schema.store, lease: lease, registry: registry, sealing: schema.keys, feed: feed)
@@ -85,11 +93,49 @@ struct SendHarness {
 
     /// Joins `room` with a complete snapshot of a two-member unencrypted room.
     func join(_ room: RoomId) async throws {
-        let delta = try RoomEvents.join(RoomEvents.fullSnapshot(UnreadFixture.baseState(of: room)), in: room)
+        try await join(room, state: try UnreadFixture.baseState(of: room))
+    }
+
+    /// Joins `room` with `state` as a complete snapshot.
+    func join(_ room: RoomId, state: [Decoded<TimelineEvent>]) async throws {
+        let delta = try RoomEvents.join(RoomEvents.fullSnapshot(state), in: room)
         try await write { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                 _ = try RoomStateIngest(account: Self.me).apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
             }
+        }
+    }
+
+    /// Records an invite to `room` with stripped events given as JSON texts, as a sync `rooms.invite` section does.
+    func invite(_ room: RoomId, stripped: [String]) async throws {
+        let events = try stripped.map { text in
+            Decoded<StrippedStateEvent>.decode(from: try JSONDocument.parse(Array(text.utf8)).root)
+        }
+        let delta = try RoomEvents.delta(.invite(StrippedRoomState(events: events)), RoomEvents.after([]), in: room)
+        try await write { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                _ = try RoomStateIngest(account: Self.me).apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
+    }
+
+    /// Creates this device's Olm account, as device bootstrap does: EI's flows read it to apply any input.
+    func createOlmAccount() async throws {
+        let own = OwnDevice(user: Self.me, device: try DeviceId("SENDDEVICE"), account: schema.store.account)
+        try await write { txn throws(StoreFailure) in
+            do {
+                try OlmAccountStore.create(try DeviceIdentity.generate(for: own), in: &txn)
+            } catch {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "test account generation failed"))
+            }
+        }
+    }
+
+    /// Lists `room` as the direct chat with `user` in a valid `m.direct` entry.
+    func setDirect(_ room: RoomId, user: UserId) async throws {
+        try await write { txn throws(StoreFailure) in
+            try txn.execute(SummaryTestDirect.insert, Parameters(user.rawValue, room.rawValue), effect: .bookkeeping)
+            try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([.accountData: [.room(room)]]))
         }
     }
 
@@ -223,6 +269,14 @@ struct SendHarness {
     static func content(_ body: String) -> JSONObject {
         JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))])
     }
+}
+
+/// The projections a harness's writer maintains.
+enum SendProjections {
+    /// The relations index only.
+    case relations
+    /// The relations index and the room summaries (direct chats are found through them).
+    case relationsAndSummaries
 }
 
 /// Why the harness gave up.

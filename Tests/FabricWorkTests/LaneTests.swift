@@ -69,6 +69,38 @@ import Testing
         #expect(try await harness.owner.header(other.id) == .noRow)
     }
 
+    /// A kind whose failures have another owner (EI owns DC's verification sends, CR-W7-9) leaves no failed head:
+    /// the owner is told of the server's refusal, the failed intent and the queued one it discarded are gone, and
+    /// the lane's next send goes out instead of waiting behind a failure nobody can retry (C54).
+    @Test func failureHandledByItsOwnerLeavesTheLaneMoving() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.send, [.reject("M_FORBIDDEN")])
+        let room = try TestRooms.r()
+        let head = newIntent(OwnedSendKind.self, SendPayload(room: room, body: "head", txnId: .generate()))
+        let stale = newIntent(SendKind.self, SendPayload(room: room, body: "stale", txnId: .generate()))
+        let next = newIntent(SendKind.self, SendPayload(room: room, body: "next", txnId: .generate()))
+        let owner = FailureOwner(discards: [stale.id])
+        var kinds = try TestRegistry.kinds(server: server)
+        try kinds.register(OwnedSendKind(send: SendKind(server: server), owner: owner))
+        let harness = EngineHarness(owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: .system)
+        _ = try await harness.insert(head)
+        _ = try await harness.insert(stale)
+        _ = try await harness.insert(next)
+
+        // Act
+        let running = harness.startEngine()
+        try await eventually("the next send goes out") { await server.timeline == ["next"] }
+        await running.stop()
+
+        // Assert
+        #expect(owner.reports == [FailureReport(body: "head", reason: .rejected(try ErrorCode("M_FORBIDDEN")))])
+        #expect(try await harness.owner.header(head.id) == .noRow)
+        #expect(try await harness.owner.header(stale.id) == .noRow)
+        #expect(await server.requests(of: .send).map(\.body) == ["head", "next"])
+    }
+
     /// A failed intent keeps its row for display but no longer holds its idempotency key: while it was live a
     /// duplicate was refused, and after it failed a successor with the same key is created and succeeds
     /// (`intent_live_key`, attack R3-INTEGRITY-06).
