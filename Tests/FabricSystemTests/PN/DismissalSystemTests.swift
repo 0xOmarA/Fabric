@@ -19,7 +19,8 @@ struct DismissalSystemTests {
     /// dismissed subject was added again and the 15 other messages are delivered; the summary rooms get a summary of a
     /// new generation, the quarantined room an alert of a new generation. Finally, in the third room, the summary is
     /// dismissed while its gap fill still runs, and a summary of a newer generation follows with the later pages'
-    /// messages. (The step with `notify.prune` at a lowered retention needs a host control that does not exist yet.)
+    /// messages. A run of `notify.prune` at retention zero (the host's `prune` line) after the edit removes the
+    /// dismissed rows before the later steps.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(30)))
     func dismissedNotificationsAreNeverPresentedAgain() async throws {
         try await SystemScenario.with { scenario in
@@ -250,6 +251,8 @@ struct DismissalWorld: Sendable {
 enum DismissalStep: String, Sendable, CaseIterable {
     /// bob edits a dismissed message.
     case editDismissed
+    /// The owner runs `notify.prune` with both retention windows at zero, so the dismissed rows are pruned.
+    case pruneAtLoweredRetention
     /// An app launches and owns.
     case handoverToApp
     /// The app quits and the agent owns.
@@ -275,6 +278,9 @@ enum DismissalStep: String, Sendable, CaseIterable {
             }
             let event = try original.decode(EventId.self, at: "event_id")
             try await world.bob.sendEdit(of: event, body: "s12a edited", to: world.individual)
+        case .pruneAtLoweredRetention:
+            let owner = try await world.currentOwner()
+            try await owner.command("prune", ["account": .string(world.account.key.rawValue), "retainedDecisions": 0, "retainedCommits": 0])
         case .handoverToApp:
             let app = try await world.scenario.launch(.app)
             try await app.waitForOwning(world.account.key)

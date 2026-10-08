@@ -20,6 +20,7 @@ internal import Foundation
 /// | Presenter | `RecordingPresenter` over the root's shared notification center | `UserNotificationPresenter` |
 /// | System events, input idle | control lines | `WorkspaceSystemEvents`, `SystemInputIdle` |
 /// | Clocks | `HostTime`: real speed or accelerated, plus `advanceClock` jumps | the system clocks |
+/// | Lock holder probe | `HostHolderProbe` (app), from the process table | `RunningProcessProbe` |
 ///
 /// The request coordinator always runs on the system clocks, so a server's long poll and a proxy's delays take the
 /// real time they take, whatever the host's own clocks do.
@@ -36,6 +37,12 @@ struct HostEnvironment: Sendable {
     let custodian: KeyCustodian
     /// The signals, looped back to this process.
     let signals: LoopbackSignals
+    /// The signals of the other hosts of the root, as they arrive (the runtime forwards them into `signals` only while
+    /// it runs, so a dormant agent host listens here).
+    let platformSignals: HostSignals
+    /// The background-delivery preference in `registry.sqlite` (PN 1.2.3): the app host writes it, the agent host's
+    /// standing reads it.
+    let preferences: DevicePreferences
     /// `registry.sqlite`.
     let registry: AccountRegistry
     /// The pending server logouts.
@@ -44,8 +51,10 @@ struct HostEnvironment: Sendable {
     let coordinator: RequestCoordinator
     /// The root's one notification center.
     let center: SharedNotificationCenter
-    /// This host's presenter over it.
+    /// This host's recording presenter over it.
     let presenter: RecordingPresenter
+    /// The presenter the runtime posts through: the recording presenter, reported as events and failed on request.
+    let reportedPresenter: HostPresenter
     /// The host's clocks.
     let time: HostTime
     /// The system-wide input idle time.
@@ -77,7 +86,8 @@ struct HostEnvironment: Sendable {
         let keychain = HostKeychain(file: keychainFile(of: paths))
         let namespace = KeychainNamespace.testRun("host")
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
-        let signals = LoopbackSignals(platform: HostSignals(root: paths))
+        let platformSignals = HostSignals(root: paths, yieldRequests: options.yieldRequests)
+        let signals = LoopbackSignals(platform: platformSignals)
         let profile = ConnectionProfile(.host)
         let registry: AccountRegistry
         let logouts: PendingServerLogouts
@@ -89,6 +99,12 @@ struct HostEnvironment: Sendable {
             throw .registry(error)
         }
         let uiState: HostUIStateFile?
+        let preferences: DevicePreferences
+        do throws(StoreFailure) {
+            preferences = try await DevicePreferences.open(paths, profile: profile, signals: signals)
+        } catch {
+            throw .preferences(error)
+        }
         do throws(StoreFailure) {
             agentStore = try await AgentStatusStore.open(paths, profile: profile)
             switch options.role {
@@ -127,11 +143,12 @@ struct HostEnvironment: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: paths.root.appending(path: "host-plaintext", directoryHint: .isDirectory)),
-            uploadLimit: UnknownUploadLimit(), deliveredList: options.deliveredList, probe: NoHolderProbe(), registrations: options.registrations)
+            uploadLimit: UnknownUploadLimit(), deliveredList: options.deliveredList, probe: options.role.holderProbe, registrations: options.registrations)
         return HostEnvironment(
-            options: options, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals, registry: registry,
-            logouts: logouts, coordinator: coordinator, center: center, presenter: presenter, time: time, idle: idle, events: events,
-            attention: attention, agentStore: agentStore, uiState: uiState, runtime: runtime)
+            options: options, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals,
+            platformSignals: platformSignals, preferences: preferences, registry: registry, logouts: logouts, coordinator: coordinator,
+            center: center, presenter: presenter, reportedPresenter: reported, time: time, idle: idle, events: events, attention: attention,
+            agentStore: agentStore, uiState: uiState, runtime: runtime)
     }
 
     /// How `agent.sqlite` opened.
@@ -168,6 +185,15 @@ extension HostRole {
         }
     }
 
+    /// How the role confirms a lock holder before escalating a yield: the app host from the process table, the agent
+    /// host never (it never escalates).
+    var holderProbe: any HolderProbe {
+        switch self {
+        case .app: HostHolderProbe()
+        case .agent: NoHolderProbe()
+        }
+    }
+
     /// The permission monitor's role.
     var authorizationRole: AuthorizationRole {
         switch self {
@@ -185,6 +211,8 @@ enum HostStartFailure: Error, Sendable {
     case registry(RegistryFailure)
     /// `agent.sqlite` or `ui.sqlite` could not be opened.
     case agentStore(StoreFailure)
+    /// The device preferences of `registry.sqlite` could not be opened.
+    case preferences(StoreFailure)
     /// The shared notification center could not be written.
     case notificationCenter
     /// Another host of the same role holds the role's lock.

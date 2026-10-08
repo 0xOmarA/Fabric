@@ -6,8 +6,14 @@ internal import FabricNotify
 /// removal also written as an event (PN 4.4 "presenter calls with role and timestamp"), so a test can follow one host's
 /// calls in its own event stream while the center's journal holds every host's.
 ///
+/// The `presenterFailure` control line makes every later add fail as the platform's center can (PN 4.3 "presenter
+/// rejection and hour-long presenter failure") until it is cleared: `unavailable` (the center does not answer, so the
+/// pass is retried and five minutes without progress is `posterStalled`) or `refused` (the request is rejected as
+/// invalid). A failed add is reported with `"call": "addFailed"` and never reaches the shared center.
+///
 /// ```
 /// ← {"event": "presenter", "data": {"call": "add", "identifier": "fab1.…", "category": "message", "sound": "standard", "role": "agent", "at": 812}}
+/// ← {"event": "presenter", "data": {"call": "addFailed", "identifier": "fab1.…", "failure": "unavailable", "role": "agent", "at": 913}}
 /// ```
 actor HostPresenter: NotificationPresenter {
     /// The recording presenter.
@@ -16,6 +22,8 @@ actor HostPresenter: NotificationPresenter {
     private let output: HostOutput
     /// The host's role, carried by every event.
     private let role: HostRole
+    /// How adds fail now.
+    private var addFailure = PresenterAddFailure.succeeds
 
     /// A presenter forwarding to `base` and reporting to `output` as `role`.
     init(base: any NotificationPresenter, output: HostOutput, role: HostRole) {
@@ -39,8 +47,22 @@ actor HostPresenter: NotificationPresenter {
         try await base.delivered()
     }
 
-    /// Adds `request` and reports the call.
+    /// Makes every later add fail as `failure` says, until another call changes it.
+    func failAdds(_ failure: PresenterAddFailure) {
+        addFailure = failure
+    }
+
+    /// Adds `request` and reports the call, or fails it as the control line asked.
     func add(_ request: PresenterRequest) async throws(PresenterFailure) {
+        if let failure = addFailure.failure {
+            output.event(
+                "presenter",
+                JSONObject(members: [
+                    JSONObject.Member(key: "call", value: "addFailed"), JSONObject.Member(key: "identifier", value: .string(request.identifier.rawValue)),
+                    JSONObject.Member(key: "failure", value: .string(addFailure.name)), JSONObject.Member(key: "role", value: .string(role.name)),
+                ]))
+            throw failure
+        }
         try await base.add(request)
         output.event(
             "presenter",
@@ -63,5 +85,43 @@ actor HostPresenter: NotificationPresenter {
                 JSONObject.Member(key: "identifiers", value: .array(identifiers.map { .string($0.rawValue) })),
                 JSONObject.Member(key: "role", value: .string(role.name)),
             ]))
+    }
+}
+
+/// How the host's presenter fails adds (`presenterFailure`, PN 4.3).
+enum PresenterAddFailure: Sendable, Equatable {
+    /// Adds go to the shared center (the line's `none`).
+    case succeeds
+    /// The center does not answer: `PresenterFailure.unavailable(.centerError)`, retried by the poster.
+    case unavailable
+    /// The center rejects every request as invalid: `PresenterFailure.refused(.invalidRequest)`.
+    case refused
+
+    /// The mode of a control line's `adds` value.
+    init?(name: String) {
+        switch name {
+        case "none": self = .succeeds
+        case "unavailable": self = .unavailable
+        case "refused": self = .refused
+        default: return nil
+        }
+    }
+
+    /// The failure an add throws, `nil` when adds succeed.
+    var failure: PresenterFailure? {
+        switch self {
+        case .succeeds: nil
+        case .unavailable: .unavailable(.centerError)
+        case .refused: .refused(.invalidRequest)
+        }
+    }
+
+    /// The name events carry.
+    var name: String {
+        switch self {
+        case .succeeds: "none"
+        case .unavailable: "unavailable"
+        case .refused: "refused"
+        }
     }
 }

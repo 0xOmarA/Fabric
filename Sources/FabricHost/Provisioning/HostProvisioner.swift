@@ -71,8 +71,6 @@ struct HostProvisioner: Sendable {
         } catch {
             throw .hostFailure("binding: \(error)")
         }
-        let tokens = IssuedTokens(
-            access: AccessToken(request.accessToken), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
         let writer: FencedWriter
         do {
             let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .host, wait: .immediate)
@@ -91,7 +89,7 @@ struct HostProvisioner: Sendable {
             }
             _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
                 _ = try keys.createAccount(for: own, in: &txn)
-                try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
+                try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: request.tokens), in: &txn)
             }
         } catch {
             await writer.release()
@@ -158,8 +156,8 @@ struct ProvisionRequest: Sendable {
     let user: UserId
     /// The device the server created at registration.
     let device: DeviceId
-    /// The device's access token.
-    let accessToken: String
+    /// The tokens the login answer issued.
+    let tokens: IssuedTokens
     /// The homeserver the registry row names.
     let homeserver: HomeserverURL
 }
