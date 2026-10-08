@@ -1375,12 +1375,23 @@ package enum DeviceListState: Sendable, Equatable {
 
 | Input (all inside the batch transaction unless stated) | Effect |
 |---------------------------------------------------------|--------|
+| Every batch's step 3 (`CryptoIngest.applyKeyMetadata`), before the rows below: the own user | `tracked` if not yet (`neverQueried`, query intent); a no-op once tracked. The own list is followed whatever rooms the account shares, because the user's other devices must be known to answer their verification and secret requests (1.24, PN-S49) and to request, answer or accept forwarded room keys (1.22) even when no encrypted room tracks the user |
 | A user joins or is invited to a room whose encryption is `encrypted` or `unknown` (DC calls `CryptoIngest.applyMembershipChanges` in step 5, section 5.2) | `tracked`, `neverQueried`, query intent |
-| `device_lists.changed` names a tracked user | `dirty_gen += 1`, state `dirty`, query intent |
-| `device_lists.left` | `untracked`; rows kept for attribution |
+| `device_lists.changed` names a tracked user (the own user always is) | `dirty_gen += 1`, state `dirty`, query intent |
+| `device_lists.left` names a user other than the own user | `untracked`; rows kept for attribution. The own user is never untracked |
 | `NormalizedBatch.continuity == .initial(previous: nil)` (sync without `since`, where the server sends no `device_lists`) | every tracked user `dirty` (continuity-lost path; matrix-js-sdk#4591) |
 | `NormalizedBatch.continuity == .initial(previous: token)` (DC restarted the stream from scratch while an older committed token is known, for example after a filter change) | intent `GET /keys/changes?from=<previous>&to=<next_batch>` marks the listed users `dirty`; if it fails definitively, every tracked user is marked `dirty` |
 | A share needs a user whose `validated_at` is older than 7 days of server time | re-query before sharing (C38) |
+
+The own-user row is checked by `ownListIsFollowedWithoutAnyEncryptedRoom`
+(unit: the first batch tracks the own user with one query intent, `changed`
+keeps it pending, `left` does not untrack it, a re-applied batch adds no
+query) and `ownNewDeviceIsQueriedWithoutAnyEncryptedRoom` (IT; tuwunel, nio:
+a second device of the user logs in with no encrypted room shared, and its
+Ed25519 key as nio published it is stored after the next batch) and
+`ownCrossSignedDeviceRequestPromptsWithoutAnyEncryptedRoom` (IT; tuwunel,
+EI verification driver on nio: with nothing tracked by the test, the second device's
+verification request becomes a prompt, 1.24).
 
 Oversized rooms (attack R3-PERFORMANCE-06). A room whose delta is applied in
 state parts (backbone 2.1, DC 6.4 step 5a) gets one `applyMembershipChanges`
@@ -1699,7 +1710,19 @@ for users who do publish one, devices they did not cross-sign get
 (C64). A blocked send parks with `ParkReason.blockedByPolicy`, keeps its
 place in the ordered room lane with the users named, and later sends wait
 behind it (C69, element-x-ios#3473); acknowledging the change or verifying
-unparks it. Withheld notices are sent once per (session, device) as
+unparks it. The transaction that settles the pin does the unparking:
+`PinCommandHandler` (`e2ee.pin`, `acknowledgeChange`) after
+`IdentityPins.acknowledge`, and `VerificationService`'s `verifyPeerMaster`
+effect after `IdentityPins.markVerified`, each call
+`BlockedSendRelease.release(in:)`, which reopens (`IntentControl.reopen`) every
+intent parked `blockedByPolicy` on a room or call lane whose room's recipients
+no longer meet a pin block, by the same rule `prepareShares` parks on
+(`SharePrerequisites.pinBlock`). A send another user's change still blocks stays
+parked, so its not-sent alert (PN 1.7.3) is neither withdrawn nor raised again;
+a room whose member list is not known complete proves no block, so its send is
+reopened and decides again in `prepareShares`. Nothing about the block is stored
+besides the park: the lane names the room. Withdrawing a verification blocks
+nothing and releases nothing. Withheld notices are sent once per (session, device) as
 plaintext `m.room_key.withheld` with codes `m.unverified`, `m.blacklisted`,
 `m.no_olm`, `m.unauthorised` and `m.history_not_shared` (S8). A policy change
 re-evaluates every active outbound session: newly allowed devices get

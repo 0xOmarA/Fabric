@@ -34,7 +34,8 @@ struct DeadlineUnit: Sendable {
         let creator = IntentCreator(kinds: kinds)
         let continuous = TestClock()
         let clock = ObservedHomeserverClock(continuous: continuous)
-        let service = VerificationService(device: own, creator: creator, clock: clock, room: UnavailableRoomTransport())
+        let release = BlockedSendRelease(context: EncryptionContext(device: own, facts: DCRoomFacts(account: own.user), homeserverClock: clock), kinds: kinds)
+        let service = VerificationService(device: own, creator: creator, clock: clock, room: UnavailableRoomTransport(), release: release)
         let keys = KeyMaintenance(creator: creator)
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
         return DeadlineUnit(own: own, store: store, service: service, clock: clock, continuous: continuous, bob: try UserId("@bob:fabric.test"))

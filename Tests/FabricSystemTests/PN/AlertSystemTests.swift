@@ -40,7 +40,9 @@ struct AlertSystemTests {
 
     /// PN-S50, with only the agent running: bob's cross-signing identity changes after the user saw it; a reply typed
     /// into the notification of bob's DM parks `blockedByPolicy`: one `responseNotSent` alert. An app launches and the
-    /// user acknowledges the change (EI's `e2ee.pin` command): the reply is sent and the alert withdrawn.
+    /// user acknowledges the change (EI's `e2ee.pin` command, no retry): the reply is sent and the alert withdrawn.
+    /// bob signs his device with each identity he publishes, as a client does on bootstrap, so the default policy
+    /// shares the reply's key with it (C64) and bob can read the reply.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func blockedNotificationReplyRaisesNotSentAlert() async throws {
         try await SystemScenario.with { scenario in
@@ -48,16 +50,19 @@ struct AlertSystemTests {
             let agent = try await scenario.launch(.agent)
             let account = try await scenario.signedIn("blocked", through: agent)
             let bob = try await scenario.peer("bob")
+            try await bob.syncOnce()
             _ = try await bob.peer.send("ext_ei_xsign_bootstrap", ["password": .string(bob.account.password)])
+            _ = try await bob.peer.send("ext_ei_xsign_sign_device", ["device_id": .string(bob.account.deviceID.rawValue)])
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
             _ = try await bob.peer.send("start_sync", ["timeout_ms": 1_000])
             let center = CenterRecords(file: scenario.center)
             try await bob.sendText("before-change-s50", to: room)
             try await center.waitForEvents(["before-change-s50"])
             _ = try await bob.peer.send("ext_ei_xsign_bootstrap", ["password": .string(bob.account.password)])
+            _ = try await bob.peer.send("ext_ei_xsign_sign_device", ["device_id": .string(bob.account.deviceID.rawValue)])
             let changed = try await bob.sendText("after-change-s50", to: room)
             try await scenario.waitForPlaced([changed], account: account, through: agent)
-            let notification = try #require(try center.eventAdds(byText: ["after-change-s50"])["after-change-s50"]?.first)
+            let notification = try #require(try await center.waitForEvents(["after-change-s50"])["after-change-s50"]?.first)
 
             // Act
             try await agent.respond(to: notification, action: "reply", text: "reply-s50")

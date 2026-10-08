@@ -9,3 +9,5 @@ Sources/FabricRuntime/Supervision/AbandonableWork.swift
 Sources/FabricPresentation/Frame/ModelTasks.swift
 # FabricAgentRole: the headless role entry point, the one task root of the agent role (W11.1).
 Sources/FabricAgentRole/AgentRole.swift
+# FabricAppRole: the app role entry point, the one task root of the app role (W12.1).
+Sources/FabricAppRole/AppRole.swift

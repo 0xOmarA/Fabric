@@ -1,0 +1,141 @@
+package import FabricAccount
+package import FabricCore
+package import FabricNet
+internal import FabricNotify
+internal import FabricRichText
+package import FabricRuntime
+internal import FabricStore
+internal import FabricStrings
+internal import FabricSync
+
+/// The app role's process-long parts (backbone 10.3; ES 1.9, PN 1.13): the registry as the app's writer, the device
+/// preference, the pending server logouts, `agent.sqlite` (read: the agent's status, yield liveness and activation
+/// requests), `ui.sqlite`, and the `ProcessRuntime` in role `.app` built over them, constructed but not run.
+///
+/// Opening makes no request and no decryption: the runtime's `run()`, which starts ownership, sync and jobs, is called
+/// only after the first frame (ES 1.9 step 5, C83), and nothing before it reads the network.
+///
+/// ```swift
+/// let process = try await AppProcess.open(system)
+/// group.addTask { await process.runtime.run() }      // after the first frame
+/// ```
+nonisolated package struct AppProcess: Sendable {
+    /// The operating-system parts.
+    package let system: AppSystem
+    /// The process signals, looped back to this process.
+    package let signals: LoopbackSignals
+    /// `registry.sqlite`, opened as the app's writer.
+    package let registry: AccountRegistry
+    /// The background-delivery preference and the registration stamp.
+    package let preferences: DevicePreferences
+    /// The server logouts the journal still owes.
+    package let logouts: PendingServerLogouts
+    /// `agent.sqlite`.
+    package let agentStore: AgentStatusStore
+    /// `ui.sqlite`.
+    package let uiState: UIStateFile
+    /// The key drafts are sealed with: the shown account's.
+    package let sealing: ShownAccountSealing
+    /// The environment the runtime is built from.
+    package let environment: RuntimeEnvironment
+    /// The runtime, not yet running.
+    package let runtime: ProcessRuntime
+
+    /// Opens the process-long parts of `system` and builds the runtime over them.
+    package static func open(_ system: AppSystem) async throws(AppCompositionFailure) -> AppProcess {
+        let signals = LoopbackSignals(platform: system.platformSignals)
+        let registry: AccountRegistry
+        let logouts: PendingServerLogouts
+        do throws(RegistryFailure) {
+            let modules: SchemaModuleSet
+            do {
+                modules = try SchemaModuleSet.registryWithDevicePreference
+            } catch {
+                throw RegistryFailure.store(.constraint(ConstraintName(kind: .storeInvariant, detail: "registry module set: \(error)")))
+            }
+            registry = try await AccountRegistry.open(system.paths, writer: .app, profile: .app, signals: signals, modules: modules)
+            logouts = try await PendingServerLogouts.open(system.paths, profile: .app)
+        } catch {
+            throw .registry(error)
+        }
+        let sealing = ShownAccountSealing()
+        let preferences: DevicePreferences
+        let agentStore: AgentStatusStore
+        let uiState: UIStateFile
+        do throws(StoreFailure) {
+            preferences = try await DevicePreferences.open(system.paths, profile: .app, signals: signals)
+            agentStore = try await AgentStatusStore.open(system.paths, profile: .app)
+            uiState = try await UIStateFile.open(system.paths, sealing: sealing)
+        } catch {
+            throw .store(error)
+        }
+        let environment = Self.environment(system: system, signals: signals, registry: registry)
+        let runtime: ProcessRuntime
+        do {
+            runtime = try ProcessRuntime(environment: environment, agentStatus: .reading(agentStore), logouts: logouts)
+        } catch {
+            throw .runtime(error)
+        }
+        return AppProcess(
+            system: system, signals: signals, registry: registry, preferences: preferences, logouts: logouts, agentStore: agentStore,
+            uiState: uiState, sealing: sealing, environment: environment, runtime: runtime)
+    }
+
+    /// The accounts the window can show: `active` or `softLoggedOut` in the registry, in registry order.
+    package func ownableAccounts() async -> [RegisteredAccount] {
+        guard let rows = try? await registry.accounts() else {
+            return []
+        }
+        return rows.filter { row in
+            switch row.stage {
+            case .active, .softLoggedOut: true
+            case .creating, .retired, .loggingOut, .unknown: false
+            }
+        }
+    }
+
+    /// The runtime's environment in role `.app`: the same `RuntimeEnvironment` the agent and the test host fill, with
+    /// the app's attention source and the holder probe for the escalation.
+    private static func environment(system: AppSystem, signals: LoopbackSignals, registry: AccountRegistry) -> RuntimeEnvironment {
+        let credentials = CredentialStore(registry: registry)
+        let coordinator = RequestCoordinator(
+            configuration: CoordinatorConfiguration(
+                accounts: RegistryHomeservers(registry: registry), credentials: credentials, transport: system.transport, time: system.time,
+                spill: .accounts(system.paths)))
+        let board = HealthBoard()
+        return RuntimeEnvironment(
+            role: .app, paths: system.paths, network: RuntimeNetwork(coordinator: coordinator), registry: registry, credentials: credentials,
+            custodian: KeyCustodian(backend: system.keychain, namespace: system.namespace, time: system.time), host: system.host,
+            bindings: StoreBindingReader(profile: .app), signals: signals, systemEvents: system.systemEvents, presenter: system.presenter,
+            authorization: AuthorizationMonitor(presenter: system.presenter, role: .interface, presence: system.inputIdle, time: system.time, sink: board),
+            board: board, attention: AttentionSource(idle: system.inputIdle, time: system.time), time: system.time, build: system.build,
+            renderer: NotificationTextRenderer(resolver: .main), vocabulary: vocabulary, temporary: .current, uploadLimit: UnknownUploadLimit(),
+            deliveredList: .shared, probe: system.probe, migrations: system.migrations)
+    }
+
+    /// The localised words projections insert into previews and notification texts.
+    private static var vocabulary: ProjectionVocabulary {
+        ProjectionVocabulary(
+            spoiler: L10n.a11ySpoiler(), hiddenSpoiler: L10n.a11yHiddenSpoiler(), quote: L10n.a11yQuote(), codeBlock: L10n.a11yCodeBlock(),
+            listItem: L10n.a11yListItem())
+    }
+}
+
+/// Where each account's requests go: the homeserver of its registry row (`AccountEndpoints`).
+nonisolated package struct RegistryHomeservers: AccountEndpoints {
+    /// The registry.
+    private let registry: AccountRegistry
+
+    /// Endpoints over `registry`.
+    package init(registry: AccountRegistry) {
+        self.registry = registry
+    }
+
+    /// The homeserver of `account`, or `notRegistered` when its row is gone or the registry cannot be read.
+    package func homeserver(of account: AccountKey) async -> HomeserverLookup {
+        guard case .found(let row) = try? await registry.account(account) else {
+            return .notRegistered
+        }
+        return .found(row.homeserver)
+    }
+}

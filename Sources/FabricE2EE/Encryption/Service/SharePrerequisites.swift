@@ -38,9 +38,7 @@ struct SharePrerequisites {
             return .unmet(.waiting(.membersIncomplete, recheck: .onStoreChange))
         }
         let users = try named(Self.users(of: recipients, for: purpose, own: context.device.user), in: &txn)
-        if case .roomEvent = purpose,
-            case .blocked(let block) = try IdentityStandings.block(for: users.filter { $0.id != context.device.user }, in: txn)
-        {
+        if case .roomEvent = purpose, case .blocked(let block) = try pinBlock(of: users, in: txn) {
             return .unmet(.blocked(block))
         }
         guard case .known(let now) = context.homeserverClock.now() else {
@@ -78,6 +76,22 @@ struct SharePrerequisites {
         case .known(.shared), .known(.worldReadable), .confirmedAbsent: .shared
         case .known(.joined), .known(.invited), .known(.unknown), .unknown, .unavailable: .notShared
         }
+    }
+
+    /// The pin block a room event in `room` meets now (C69), by the rule `check` parks a send on, so
+    /// `BlockedSendRelease` reopens exactly the sends `check` would let through. A member list that is not complete
+    /// proves no block: `check` waits for the list and decides again before anything is shared.
+    func pinBlock(room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> PolicyBlockCheck {
+        guard case .known(let recipients) = try context.facts.recipients(of: room, in: txn) else {
+            return .clear
+        }
+        return try pinBlock(of: try named(Self.users(of: recipients, for: .roomEvent, own: context.device.user), in: &txn), in: txn)
+    }
+
+    /// The block the pins of `users` other than this account put on a room event (EI 1.18): this account's own
+    /// identity never blocks its sends.
+    private func pinBlock(of users: [UserNamed], in txn: borrowing WriteTransaction) throws(StoreFailure) -> PolicyBlockCheck {
+        try IdentityStandings.block(for: users.filter { $0.id != context.device.user }, in: txn)
     }
 
     /// `users` with their interned integers.

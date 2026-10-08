@@ -41,33 +41,36 @@ package struct OwnerAssembly: Sendable {
     /// The assembly of one lease.
     package init(context: AccountContext, lease: LeaseParts) throws(CompositionFailure) {
         let empty = IntentKindRegistry()
-        let first = try Self.services(context: context, lease: lease, creator: IntentCreator(kinds: empty))
+        let first = try Self.services(context: context, lease: lease, kinds: empty)
         let complete = try Self.kinds(context: context, lease: lease, services: first, registry: empty)
         let creator = IntentCreator(kinds: complete)
-        let services = try Self.services(context: context, lease: lease, creator: creator)
+        let services = try Self.services(context: context, lease: lease, kinds: complete)
         kinds = try Self.kinds(context: context, lease: lease, services: services, registry: complete)
         self.services = services
         handlers = try Self.handlers(context: context, lease: lease, kinds: kinds, services: services)
         jobs = try Self.jobs(context: context, lease: lease, kinds: kinds, services: services, creator: creator)
     }
 
-    /// EI's services over `creator`.
-    private static func services(context: AccountContext, lease: LeaseParts, creator: IntentCreator) throws(CompositionFailure) -> CryptoServices {
+    /// EI's services creating and reopening intents of `kinds`.
+    private static func services(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry) throws(CompositionFailure) -> CryptoServices {
+        let creator = IntentCreator(kinds: kinds)
         let facts = DataCoreRoomFacts(account: context.user)
         let sources = DecryptionSources(
             events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: context.user), relevance: LedgerRelevance(),
             backup: KeyBackupStatus())
         let decryption = DecryptionService(device: context.own, creator: creator, sources: sources)
-        let verification = VerificationService(device: context.own, creator: creator, clock: context.homeserverClock, room: UnavailableRoomTransport())
+        let encryptionContext = EncryptionContext(device: context.own, facts: facts, homeserverClock: context.homeserverClock, time: lease.time)
+        let release = BlockedSendRelease(context: encryptionContext, kinds: kinds)
+        let verification = VerificationService(
+            device: context.own, creator: creator, clock: context.homeserverClock, room: UnavailableRoomTransport(), release: release)
         let consumers: [any ToDeviceConsumer] = [
             VerificationToDeviceConsumer(service: verification, receipt: SecretReceipt(device: context.own, creator: creator)),
             RoomKeyBundleConsumer(clock: context.homeserverClock, joins: UnrecordedJoins()),
         ]
-        let encryptionContext = EncryptionContext(device: context.own, facts: facts, homeserverClock: context.homeserverClock, time: lease.time)
         return CryptoServices(
             facts: facts, decryption: decryption, verification: verification,
             ingest: CryptoIngest(device: context.own, creator: creator, sources: sources, consumers: consumers),
-            encryptionContext: encryptionContext, encryption: EncryptionService(context: encryptionContext, creator: creator),
+            encryptionContext: encryptionContext, encryption: EncryptionService(context: encryptionContext, creator: creator), release: release,
             gate: IdentityGate(creator: creator), keys: KeyMaintenance(creator: creator))
     }
 
@@ -158,7 +161,7 @@ package struct OwnerAssembly: Sendable {
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
             try handlers.register(VerificationCommandHandler(service: services.verification))
-            try handlers.register(PinCommandHandler())
+            try handlers.register(PinCommandHandler(release: services.release))
         } catch {
             throw .handlers(error)
         }
@@ -252,6 +255,8 @@ package struct CryptoServices: Sendable {
     package let encryptionContext: EncryptionContext
     /// The encryption service.
     package let encryption: EncryptionService
+    /// Reopens the sends a settled identity pin no longer blocks (EI 1.18).
+    package let release: BlockedSendRelease
     /// The identity gate.
     package let gate: IdentityGate
     /// Key maintenance.

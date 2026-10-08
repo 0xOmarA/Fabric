@@ -1,0 +1,318 @@
+internal import FabricAccount
+package import FabricCore
+internal import FabricPresentation
+package import FabricRuntime
+internal import FabricStore
+internal import FabricUI
+internal import os
+
+/// The app role's composition root (backbone 10.3; ES 1.9; PN 1.8.7, 1.13): the runtime in role `.app` plus the UI.
+///
+/// The launch path, in order:
+///
+/// 1. Before `finishLaunching` (the role's entry point): `.accessory`, `app.lock`, `.regular`, the notification
+///    response router installed with this composition's activation queue and deferred account access.
+/// 2. `applicationWillFinishLaunching`: the main menu and the window shell (`prepareWindow()`).
+/// 3. `run(_:)`: open the registry, `agent.sqlite`, `ui.sqlite` and the shown account's reader pool (all local, query
+///    only), read the last selection, and put the room list and the selected room's timeline into the window.
+/// 4. The first display refresh with the room list populated ends `launch.firstFrame` (`FirstFrameGate`). No request,
+///    decryption, Keychain prompt, WebRTC factory or SwiftUI view precedes it (C83, C74).
+/// 5. Then: queued destinations and activation requests open (`ActivationQueue.windowReady`), and the runtime starts
+///    (ownership, sync, jobs), with the account feed relays, the receipt gate, the activation signal listener and the
+///    agent registrar beside it, until the app quits.
+///
+/// A store that cannot be opened is a visible state with its message, never an empty or memory-only UI (C81).
+///
+/// ```swift
+/// let composition = AppComposition(parts: .production(recording: recording), interval: interval)
+/// composition.prepareWindow()                      // applicationWillFinishLaunching
+/// let status = await composition.run(system)      // the role's one task
+/// ```
+package final class AppComposition {
+    /// The AppKit parts.
+    package let parts: InterfaceParts
+    /// Every destination of the UI goes through it.
+    package let queue = ActivationQueue()
+    /// The router's account access until the runtime exists.
+    package let deferred = DeferredAccounts()
+    /// The notification response router, installed before `finishLaunching`.
+    package let router: NotificationResponseRouter
+    /// The interval of `launch.firstFrame`, begun when the process started.
+    private let interval: ActiveSignpost
+    /// The main window, from `applicationWillFinishLaunching` on.
+    package private(set) var window: MainWindowController?
+    /// The process parts, once opened.
+    package private(set) var process: AppProcess?
+    /// Where the composition stands.
+    package private(set) var phase = CompositionPhase.launching
+    /// Starts each opened account's feed relay inside the running task group.
+    private let relays: AsyncStream<AccountFeedRelay>
+    /// Its continuation.
+    private let relayStarts: AsyncStream<AccountFeedRelay>.Continuation
+    /// The sessions opened for accounts, by key.
+    private var sessions: [AccountKey: AccountSession] = [:]
+    /// The freshness reports of the accounts.
+    private let freshness = FreshnessBoard()
+
+    /// A composition over `parts`, whose first frame ends `interval`.
+    package init(parts: InterfaceParts, interval: ActiveSignpost) {
+        self.parts = parts
+        self.interval = interval
+        router = NotificationResponseRouter(routing: .ui(queue), resolver: StoreDestinationResolver(readers: deferred), submitters: deferred)
+        (relays, relayStarts) = AsyncStream.makeStream(of: AccountFeedRelay.self)
+    }
+
+    /// The window shell, created once (`applicationWillFinishLaunching`).
+    @discardableResult
+    package func prepareWindow() -> MainWindowController {
+        if let window {
+            return window
+        }
+        let window = MainWindowController(parts: parts)
+        window.openAccount = { [weak self] account in
+            await self?.session(for: account)
+        }
+        self.window = window
+        window.present()
+        parts.recording.record(.windowShell)
+        return window
+    }
+
+    /// Composes the process over `system`, draws the first frame from the store, then runs the runtime until the app
+    /// quits; returns how the run ended.
+    package func run(_ system: AppSystem) async -> AppRunEnd {
+        let window = prepareWindow()
+        let process: AppProcess
+        do {
+            process = try await AppProcess.open(system)
+        } catch {
+            Log.launch.fault("the app role could not be composed: \(String(describing: error), privacy: .public)")
+            await deferred.fail()
+            window.showStatus(AppCopy.startupFailed)
+            let quitting = phase == .quitting
+            phase = .failed
+            return quitting ? .quit : .notComposed
+        }
+        self.process = process
+        await deferred.resolve(process.runtime.accounts)
+        let receipts = ReceiptGateDriver(idle: system.inputIdle, clock: parts.clock, sink: InboxReceipts(accounts: process.runtime.accounts))
+        window.attention.connect([process.environment.attention, receipts])
+        window.publisher.observe(system.systemEvents)
+        await showLaunchContent(process, in: window)
+        let rooms = await firstFrame(in: window)
+        parts.recording.record(.firstFrame(.now(), rooms: rooms))
+        await queue.windowReady(
+            ActivationServices(
+                navigator: window, requests: AgentActivationRequests(store: process.agentStore),
+                resolver: StoreActivationResolver(readers: process.runtime.accounts), activator: parts.activator))
+        guard case .launching = phase else {
+            Log.launch.notice("the app quit during its launch; the runtime is not started")
+            phase = .ended
+            return .quit
+        }
+        phase = .running
+        parts.recording.record(.runtimeStarted(.now()))
+        await runRuntime(process, receipts: receipts)
+        phase = .ended
+        return .quit
+    }
+
+    /// The app is quitting (`applicationShouldTerminate`): every account yields and `run(_:)` returns once every lease
+    /// ended. During the launch the runtime is never started and `run(_:)` returns once the first frame was drawn.
+    /// Returns whether `run(_:)` is still to end (otherwise the app can terminate at once).
+    package func quit() async -> QuitProgress {
+        switch phase {
+        case .launching:
+            phase = .quitting
+            return .stopping
+        case .running:
+            phase = .quitting
+            guard let process else {
+                return .nothingToStop
+            }
+            await process.runtime.quit(.terminating)
+            return .stopping
+        case .quitting:
+            return .stopping
+        case .ended, .failed:
+            return .nothingToStop
+        }
+    }
+
+    /// Puts the shown account's content into the window: its room list and the last selected room, the sign-in state
+    /// when no account exists, or the unreadable state.
+    private func showLaunchContent(_ process: AppProcess, in window: MainWindowController) async {
+        let accounts = await process.ownableAccounts()
+        let selection: StoredSelection
+        do {
+            selection = try await SelectionStore(database: process.uiState.database).selection()
+        } catch {
+            Log.launch.error("the last selection could not be read: \(String(describing: error), privacy: .public)")
+            selection = .none
+        }
+        let selectedAccount: AccountKey? =
+            switch selection {
+            case .room(let account, _) where accounts.contains(where: { $0.key == account }): account
+            case .room, .none: nil
+            }
+        guard let shown = selectedAccount ?? accounts.first?.key else {
+            window.showStatus(AppCopy.noAccount)
+            return
+        }
+        guard let session = await session(for: shown) else {
+            window.showStatus(AppCopy.storeUnavailable)
+            return
+        }
+        window.show(session: session)
+        if case .room(let account, let room) = selection, account == shown {
+            session.show(room, anchor: .liveEnd, thread: .main)
+        }
+    }
+
+    /// The session of `account`, opened once: its surface over the process, its relay started in the running group.
+    /// The session is about to be shown, so drafts are sealed with its account's key from now on.
+    private func session(for account: AccountKey) async -> AccountSession? {
+        guard let process else {
+            return nil
+        }
+        process.sealing.show(process.environment.custodian.sealingKey(for: account))
+        if let open = sessions[account] {
+            return open
+        }
+        guard let window, let row = await process.ownableAccounts().first(where: { $0.key == account }) else {
+            return nil
+        }
+        guard case .opened(let surface) = await AccountSurface.open(row, process: process) else {
+            return nil
+        }
+        let services = window.services(drafts: DraftStore(database: process.uiState.database), selection: SelectionStore(database: process.uiState.database), freshness: freshness)
+        let session = AccountSession(surface: surface, services: services)
+        sessions[account] = session
+        relayStarts.yield(surface.relay)
+        return session
+    }
+
+    /// Waits for the first display refresh that shows the window's launch content; returns the rooms shown.
+    private func firstFrame(in window: MainWindowController) async -> Int {
+        let interval = interval
+        return await withCheckedContinuation { continuation in
+            let gate = FirstFrameGate(scheduler: window.scheduler, interval: interval, readiness: { window.firstFrameReadiness }) { rooms in
+                continuation.resume(returning: rooms)
+            }
+            gate.arm()
+        }
+    }
+
+    /// Runs the runtime and the parts beside it until the runtime ended after a quit.
+    private func runRuntime(_ process: AppProcess, receipts: ReceiptGateDriver) async {
+        let relays = relays
+        let queue = queue
+        let signals = process.signals.incoming()
+        let registrar = Self.registrar(of: process)
+        await withTaskGroup(of: RuntimeChild.self) { group in
+            group.addTask {
+                await process.runtime.run()
+                return .runtime
+            }
+            group.addTask {
+                await withTaskGroup(of: Void.self) { started in
+                    for await relay in relays {
+                        started.addTask { await relay.run() }
+                    }
+                }
+                return .helper
+            }
+            group.addTask {
+                await receipts.run()
+                return .helper
+            }
+            group.addTask {
+                for await signal in signals {
+                    switch signal {
+                    case .activationRequested:
+                        await queue.checkRequests()
+                    case .accountsChanged, .agentStatusChanged:
+                        await registrar?.reconcileLogging()
+                    case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested:
+                        break
+                    }
+                }
+                return .helper
+            }
+            if let registrar {
+                group.addTask {
+                    await registrar.reconcileLogging()
+                    return .helper
+                }
+            }
+            while let child = await group.next() {
+                if case .runtime = child {
+                    break
+                }
+            }
+            relayStarts.finish()
+            group.cancelAll()
+        }
+    }
+
+    /// The agent registrar of `process`, unless registration is skipped.
+    private static func registrar(of process: AppProcess) -> AgentRegistrar? {
+        guard case .reconcile(let registration, let own) = process.system.registration else {
+            return nil
+        }
+        return AgentRegistrar(
+            registration: registration, preferences: process.preferences, accounts: process.registry, agentStatus: process.agentStore,
+            probe: process.system.probe, own: own, awake: process.system.time.suspending)
+    }
+}
+
+/// Where the composition stands.
+nonisolated package enum CompositionPhase: Sendable, Equatable {
+    /// Opening stores and drawing the first frame.
+    case launching
+    /// The runtime runs.
+    case running
+    /// The app quits: every account is yielding, or the launch ends without starting the runtime.
+    case quitting
+    /// The runtime ended.
+    case ended
+    /// The process could not be composed; the window says so.
+    case failed
+}
+
+/// How `AppComposition.run(_:)` ended.
+nonisolated package enum AppRunEnd: Sendable, Equatable {
+    /// The runtime ended after a quit: the app terminates.
+    case quit
+    /// The process could not be composed: the window shows why and stays until the user quits.
+    case notComposed
+}
+
+/// What a quit request found.
+nonisolated package enum QuitProgress: Sendable, Equatable {
+    /// No runtime runs: the app can terminate now.
+    case nothingToStop
+    /// The runtime is stopping; `run(_:)` returns when every lease ended.
+    case stopping
+}
+
+/// How a child of the running group ended.
+nonisolated private enum RuntimeChild: Sendable {
+    /// The runtime, after a quit.
+    case runtime
+    /// Anything else.
+    case helper
+}
+
+/// The app's use of the registrar: reconciliation whose outcome is logged, never thrown into the run.
+extension AgentRegistrar {
+    /// Reconciles once, logging the state reached or the failure (PN 1.2.3; its banner is the registrar's state).
+    func reconcileLogging() async {
+        do {
+            let state = try await reconcile()
+            Log.platform.notice("agent registration: \(String(describing: state), privacy: .public)")
+        } catch {
+            Log.platform.error("agent registration failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+}
