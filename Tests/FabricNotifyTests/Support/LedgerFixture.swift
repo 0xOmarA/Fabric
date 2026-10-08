@@ -99,7 +99,7 @@ struct LedgerFixture: Sendable {
         var kinds = IntentKindRegistry()
         let exchange = PageExchange(
             sender: RefusingSender(), account: account, writer: writer, settlement: FetchedEventSettlement(account: me, eraser: NoStoredPayloads()),
-            anomalies: RoomAnomalies(kinds: kinds))
+            anomalies: RoomAnomalies(kinds: kinds), time: .system)
         try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
         return LedgerFixture(
             store: store, writer: writer, readers: readers, ledger: ledger, plaintext: plaintext, homeserver: homeserver, kinds: kinds,

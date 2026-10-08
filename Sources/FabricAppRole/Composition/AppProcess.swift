@@ -108,7 +108,7 @@ nonisolated package struct AppProcess: Sendable {
             custodian: KeyCustodian(backend: system.keychain, namespace: system.namespace, time: system.time), host: system.host,
             bindings: StoreBindingReader(profile: .app), signals: signals, systemEvents: system.systemEvents, presenter: system.presenter,
             authorization: AuthorizationMonitor(presenter: system.presenter, role: .interface, presence: system.inputIdle, time: system.time, sink: board),
-            board: board, attention: AttentionSource(idle: system.inputIdle), time: system.time, build: system.build,
+            board: board, attention: AttentionSource(idle: system.inputIdle, time: system.time), time: system.time, build: system.build,
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: vocabulary, temporary: .current, uploadLimit: UnknownUploadLimit(),
             deliveredList: .shared, probe: system.probe, migrations: system.migrations)
     }

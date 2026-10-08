@@ -50,6 +50,8 @@ package actor LedgerDeadlines {
     private let awake: MeasuredClock
     /// Continuous time: ring ends and alert expiries.
     private let continuous: MeasuredClock
+    /// The process's clocks: the `now` of the timer's transactions (backbone 3.7).
+    private let time: TimeSource
     /// Every deadline known in this lease and where it stands.
     private var schedule: [LedgerDeadline: DeadlineStanding] = [:]
     /// Whether the lease's first committed final segment was seen (rings and alerts wait for it).
@@ -68,6 +70,7 @@ package actor LedgerDeadlines {
         self.homeserver = homeserver
         awake = MeasuredClock(time.suspending)
         continuous = MeasuredClock(time.continuous)
+        self.time = time
     }
 
     /// Runs until the calling task is cancelled (the lease ends); throws when the store fails, `fenced` included.
@@ -150,7 +153,7 @@ package actor LedgerDeadlines {
             return
         }
         let ledger = ledger
-        let instant = ContinuousClock.now
+        let instant = time.continuousNow
         _ = try await writer.write(
             .job(NotificationLedger.deadlinesJob, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)
         ) { txn throws(StoreFailure) in
@@ -170,7 +173,7 @@ package actor LedgerDeadlines {
     private func resumeRings() async throws(StoreFailure) {
         let ledger = ledger
         let homeserverNow = homeserver.now
-        let instant = ContinuousClock.now
+        let instant = time.continuousNow
         let resumed = try await writer.write(
             .job(NotificationLedger.deadlinesJob, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)
         ) { txn throws(StoreFailure) in

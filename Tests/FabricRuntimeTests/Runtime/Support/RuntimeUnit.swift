@@ -62,13 +62,14 @@ final class RuntimeUnit: Sendable {
             case .given(let given): given
             }
         let board = HealthBoard()
-        let attention = AttentionSource(idle: RecentInput())
+        let time = TimeSource(continuous: ContinuousClock(), suspending: suspending)
+        let attention = AttentionSource(idle: RecentInput(), time: time)
         let environment = RuntimeEnvironment(
             role: role, paths: paths, network: RuntimeNetwork(sender: server, transfers: server, bytes: server, control: server),
             registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: FixedHost(),
             bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
             authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
-            board: board, attention: attention, time: TimeSource(continuous: ContinuousClock(), suspending: suspending), build: BuildStamp(bytes: [9, 1]),
+            board: board, attention: attention, time: time, build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),

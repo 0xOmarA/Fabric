@@ -262,7 +262,7 @@ package actor BootstrapJob {
         _ job: JobName, _ trace: TraceID, _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value
     ) async throws(SyncEngineFailure) -> Value {
         do {
-            return try await parts.writer.write(.job(job, trace), context: parts.contexts.context(receivedAt: ContinuousClock.now), body).value
+            return try await parts.writer.write(.job(job, trace), context: parts.currentContext(), body).value
         } catch {
             throw Self.exit(for: error) ?? .storageUnavailable(error)
         }

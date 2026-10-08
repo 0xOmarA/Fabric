@@ -77,7 +77,7 @@ package struct AgentRuntimes: AgentRuntimeFactory {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: RegistryEndpoints(registry: parts.registry), credentials: credentials,
-                transport: systemTransport(appVersion: parts.appVersion), time: .system, spill: .accounts(parts.paths)))
+                transport: systemTransport(appVersion: parts.appVersion), time: .system, receipts: time, spill: .accounts(parts.paths)))
         let board = HealthBoard()
         let idle = SystemInputIdle()
         return RuntimeEnvironment(
@@ -86,7 +86,7 @@ package struct AgentRuntimes: AgentRuntimeFactory {
             host: HostIdentity(), bindings: StoreBindingReader(profile: .agent), signals: parts.signals, systemEvents: parts.systemEvents,
             presenter: parts.presenter,
             authorization: AuthorizationMonitor(presenter: parts.presenter, role: .headless, presence: idle, time: time, sink: board),
-            board: board, attention: AttentionSource(idle: idle), time: time, build: parts.build,
+            board: board, attention: AttentionSource(idle: idle, time: time), time: time, build: parts.build,
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: Self.vocabulary, temporary: .current,
             uploadLimit: UnknownUploadLimit(), deliveredList: .shared, probe: NoHolderProbe(), activity: ProcessActivityAssertions(),
             safetyPasses: safetyPasses, migrations: try migrations(for: parts.options.dataJob))

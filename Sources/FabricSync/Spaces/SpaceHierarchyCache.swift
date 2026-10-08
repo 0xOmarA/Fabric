@@ -21,7 +21,7 @@ package import FabricStore
 /// changes the space graph: `SpaceGraph` reads only the state of joined spaces.
 ///
 /// ```swift
-/// let hierarchy = SpaceHierarchyCache(sender: coordinator, account: key, writer: writer, readers: readers)
+/// let hierarchy = SpaceHierarchyCache(sender: coordinator, account: key, writer: writer, readers: readers, time: .system)
 /// let pages = try await hierarchy.open(space, trace: .random())
 /// let more = try await hierarchy.loadMore(space, trace: .random())
 /// ```
@@ -41,16 +41,20 @@ package struct SpaceHierarchyCache: Sendable {
     private let pageSize: SpaceHierarchyPageSize
     /// When a cached page is refetched on open.
     private let staleness: SpaceHierarchyStaleness
+    /// The process's clocks: every commit's `now` is their continuous reading (backbone 3.7).
+    private let time: TimeSource
 
-    /// A cache of `account`'s store that fetches pages of `pageSize` rooms through `sender`.
+    /// A cache of `account`'s store that fetches pages of `pageSize` rooms through `sender` and commits on `time`'s
+    /// continuous clock.
     package init(
-        sender: any RequestSender, account: AccountKey, writer: FencedWriter, readers: ReaderPool,
+        sender: any RequestSender, account: AccountKey, writer: FencedWriter, readers: ReaderPool, time: TimeSource,
         pageSize: SpaceHierarchyPageSize = .standard
     ) {
         self.sender = sender
         scope = .account(account)
         self.writer = writer
         self.readers = readers
+        self.time = time
         self.pageSize = pageSize
         staleness = .standard
     }
@@ -146,7 +150,7 @@ package struct SpaceHierarchyCache: Sendable {
     private func store(
         _ received: Received<SpaceHierarchyResponseBytes>, of space: RoomId, as number: Int64, tail: HierarchyTail, trace: TraceID
     ) async throws(SpaceHierarchyFailure) -> SpaceHierarchyPage {
-        let context = CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: received.receivedAt)
+        let context = CommitContext(attention: .none, now: time.continuousNow, receivedAt: received.receivedAt)
         let bytes = received.value.bytes
         do {
             let committed = try await writer.write(.job(Self.job, trace), context: context) { txn throws(StoreFailure) in
@@ -164,7 +168,7 @@ package struct SpaceHierarchyCache: Sendable {
 
     /// Deletes the pages of `space` numbered above `last`.
     private func discard(_ space: RoomId, after last: Int64, trace: TraceID) async throws(SpaceHierarchyFailure) {
-        let now = ContinuousClock.now
+        let now = time.continuousNow
         do {
             _ = try await writer.write(.job(Self.job, trace), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
                 txn throws(StoreFailure) in

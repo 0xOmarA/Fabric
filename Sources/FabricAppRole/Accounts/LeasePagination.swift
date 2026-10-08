@@ -16,7 +16,7 @@ internal import FabricWork
 /// payload eraser as the owner's assembly builds them, and replaced when a new lease begins.
 ///
 /// ```swift
-/// let pagination = LeasePagination(device: own, coordinator: runtime.coordinator, sender: environment.network.sender)
+/// let pagination = LeasePagination(device: own, coordinator: runtime.coordinator, sender: environment.network.sender, time: environment.time)
 /// let context = TimelineContext(..., pagination: pagination, ...)
 /// ```
 package actor LeasePagination: PaginationRequesting {
@@ -26,14 +26,17 @@ package actor LeasePagination: PaginationRequesting {
     private let coordinator: OwnershipCoordinator
     /// The process's request sender.
     private let sender: any RequestSender
+    /// The process's clocks: the controller's commits and retry instants (backbone 3.7).
+    private let time: TimeSource
     /// The controller of the current lease.
     private var current = LeaseController.none
 
-    /// Pagination of `device`'s account through the leases `coordinator` holds.
-    package init(device: OwnDevice, coordinator: OwnershipCoordinator, sender: any RequestSender) {
+    /// Pagination of `device`'s account through the leases `coordinator` holds, committing on `time`'s continuous clock.
+    package init(device: OwnDevice, coordinator: OwnershipCoordinator, sender: any RequestSender, time: TimeSource) {
         self.device = device
         self.coordinator = coordinator
         self.sender = sender
+        self.time = time
     }
 
     /// Runs `demand` on the current lease's controller.
@@ -52,8 +55,10 @@ package actor LeasePagination: PaginationRequesting {
         let decryption = DecryptionService(device: device, creator: IntentCreator(kinds: runtime.kinds), sources: .detached)
         let settlement = FetchedEventSettlement(account: device.user, eraser: DecryptionPayloadEraser(decryption: decryption))
         let exchange = PageExchange(
-            sender: sender, account: device.account, writer: runtime.writer, settlement: settlement, anomalies: RoomAnomalies(kinds: runtime.kinds))
-        let focus = ContextLoader(sender: sender, account: device.account, readers: runtime.readers, writer: runtime.writer, settlement: settlement)
+            sender: sender, account: device.account, writer: runtime.writer, settlement: settlement, anomalies: RoomAnomalies(kinds: runtime.kinds),
+            time: time)
+        let focus = ContextLoader(
+            sender: sender, account: device.account, readers: runtime.readers, writer: runtime.writer, settlement: settlement, time: time)
         let controller = PaginationController(exchange: exchange, readers: runtime.readers, focus: focus)
         current = .built(runtime.generation, controller)
         return controller

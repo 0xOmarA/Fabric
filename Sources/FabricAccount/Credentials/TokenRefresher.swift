@@ -45,6 +45,8 @@ package actor TokenRefresher {
     let estimate: ServerClockEstimate
     /// The continuous clock the yield's wait is measured on.
     let clock: ElapsedClock
+    /// The process's clocks: the `now` of the refresher's transactions (backbone 3.7).
+    let time: TimeSource
     /// What the store's row holds, as last read or committed by this refresher (the only writer of the row
     /// while it owns the account, backbone 3.5).
     var known: KnownCredentials
@@ -71,7 +73,7 @@ package actor TokenRefresher {
     ) async throws(RefresherStartFailure) -> TokenRefresher {
         let lookup: CredentialsLookup
         do {
-            lookup = try await writer.write(.job(jobName, TraceID.random()), context: commitContext()) {
+            lookup = try await writer.write(.job(jobName, TraceID.random()), context: commitContext(time)) {
                 txn throws(StoreFailure) -> CredentialsLookup in
                 try CredentialsRecord.read(in: txn)
             }.value
@@ -83,7 +85,7 @@ package actor TokenRefresher {
         }
         return TokenRefresher(
             writer: writer, account: account, registry: registry, sender: sender, estimate: estimate,
-            clock: ElapsedClock(time.continuous), known: KnownCredentials(snapshot),
+            clock: ElapsedClock(time.continuous), time: time, known: KnownCredentials(snapshot),
             standing: await standing(of: account, in: registry))
     }
 
@@ -207,7 +209,7 @@ package actor TokenRefresher {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "credential generation exhausted"))
         }
         let schedule = TokenSchedule(lifetime: tokens.lifetime, issuedAt: tokens.issuedAt)
-        _ = try await writer.write(.job(Self.jobName, TraceID.random()), context: Self.commitContext()) {
+        _ = try await writer.write(.job(Self.jobName, TraceID.random()), context: Self.commitContext(time)) {
             txn throws(StoreFailure) in
             try CredentialsRecord.rotate(
                 to: tokens, keeping: .notIssued, generation: next, api: api, schedule: schedule, in: &txn)
@@ -275,9 +277,10 @@ package actor TokenRefresher {
     /// The commit job's name.
     static let jobName = JobName("account.refreshCredentials")
 
-    /// The ambient values of the refresher's transactions, which no projection reads.
-    static func commitContext() -> CommitContext {
-        let now = ContinuousClock.now
+    /// The ambient values of the refresher's transactions, which no projection reads, on the process's continuous
+    /// clock.
+    static func commitContext(_ time: TimeSource) -> CommitContext {
+        let now = time.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 
@@ -301,7 +304,7 @@ package actor TokenRefresher {
     /// A refresher over an already read row.
     private init(
         writer: FencedWriter, account: AccountKey, registry: AccountRegistry, sender: any RequestSender,
-        estimate: ServerClockEstimate, clock: ElapsedClock, known: KnownCredentials, standing: SessionStanding
+        estimate: ServerClockEstimate, clock: ElapsedClock, time: TimeSource, known: KnownCredentials, standing: SessionStanding
     ) {
         self.writer = writer
         self.account = account
@@ -309,6 +312,7 @@ package actor TokenRefresher {
         self.sender = sender
         self.estimate = estimate
         self.clock = clock
+        self.time = time
         self.known = known
         self.standing = standing
     }

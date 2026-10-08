@@ -17,12 +17,13 @@ final class HostSurface {
     /// The receipt gate, in an app host.
     private let receipts: ReceiptGateDriver?
 
-    /// The surface of a host with `routing`, whose attention facts drive a receipt gate when it is an app.
-    init(routing: ResponseRouting, accounts: ProcessAccounts, role: HostRole, idle: HostInputIdle, output: HostOutput) {
+    /// The surface of a host with `routing`, whose attention facts drive a receipt gate when it is an app, judged on the
+    /// host's continuous clock (the clock of its commit contexts and attention facts, CR-W6-4).
+    init(routing: ResponseRouting, accounts: ProcessAccounts, role: HostRole, idle: HostInputIdle, time: TimeSource, output: HostOutput) {
         router = NotificationResponseRouter(routing: routing, resolver: StoreDestinationResolver(readers: accounts), submitters: accounts)
         switch role {
         case .app:
-            receipts = ReceiptGateDriver(idle: idle, clock: SystemInstantClock(), sink: HostReceipts(accounts: accounts, output: output))
+            receipts = ReceiptGateDriver(idle: idle, clock: TimeSourceInstantClock(time), sink: HostReceipts(accounts: accounts, output: output))
         case .agent:
             receipts = nil
         }

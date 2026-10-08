@@ -14,7 +14,10 @@ internal import Synchronization
 /// let clock = HostClock(base: SuspendingClock(), rate: 1)
 /// clock.advance(by: .seconds(600))          // a jump: every sleeper due by then wakes
 /// ```
-final class HostClock: Clock, Sendable {
+///
+/// Its readings are also `ContinuousClock` instants (the system instant when the clock started plus its offset), so the
+/// receipts, commit contexts and attention facts of a host move with `advanceClock` and `sleepMachine` (CR-W6-4).
+final class HostClock: ContinuousInstantClock, Sendable {
     /// A point on the clock, as the distance from where it started.
     struct Instant: InstantProtocol, Hashable, Sendable {
         /// Time since the clock was created.
@@ -34,6 +37,8 @@ final class HostClock: Clock, Sendable {
         static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.offset < rhs.offset }
     }
 
+    /// The system instant the clock's start stands for.
+    private let anchor = ContinuousClock.now
     /// The system clock's elapsed time since this clock started.
     private let elapsed: @Sendable () -> Duration
     /// Sleeps on the system clock.
@@ -56,6 +61,11 @@ final class HostClock: Clock, Sendable {
     /// The current instant.
     var now: Instant {
         Instant(offset: elapsed() * rate + jumps.withLock { $0 })
+    }
+
+    /// The current instant as a `ContinuousClock` instant: the anchor moved by the clock's offset.
+    var continuousInstant: ContinuousClock.Instant {
+        anchor.advanced(by: now.offset)
     }
 
     /// The system clocks resolve nanoseconds.

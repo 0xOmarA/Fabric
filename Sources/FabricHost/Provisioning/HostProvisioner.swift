@@ -80,14 +80,14 @@ struct HostProvisioner: Sendable {
             throw .hostFailure("lease: \(error)")
         }
         do throws(StoreFailure) {
-            _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
                 try IdentityBindingRecord.create(binding, in: &txn)
             }
             guard await custodyFindsUsable(store.account) else {
                 await writer.release()
                 throw StoreFailure.sealingKeyUnavailable(.interactionRequired)
             }
-            _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
                 _ = try keys.createAccount(for: own, in: &txn)
                 try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: request.tokens), in: &txn)
             }
@@ -143,9 +143,9 @@ struct HostProvisioner: Sendable {
         }
     }
 
-    /// The commit context of the creation transactions.
-    private static var context: CommitContext {
-        let now = ContinuousClock.now
+    /// The commit context of the creation transactions, on the host's continuous clock (CR-W6-4).
+    private var context: CommitContext {
+        let now = environment.time.source.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 }

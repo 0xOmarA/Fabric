@@ -33,14 +33,19 @@ package struct ThreadLoader: Sendable {
     private let writer: FencedWriter
     /// The follow-up writes of stored events.
     private let settlement: FetchedEventSettlement
+    /// The process's clocks: every commit's `now` is their continuous reading (backbone 3.7).
+    private let time: TimeSource
 
-    /// A loader for `account`'s store.
-    package init(sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement) {
+    /// A loader for `account`'s store, committing on `time`'s continuous clock.
+    package init(
+        sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement, time: TimeSource
+    ) {
         self.sender = sender
         scope = .account(account)
         self.readers = readers
         self.writer = writer
         self.settlement = settlement
+        self.time = time
     }
 
     /// Fills one page of a thread gap.
@@ -64,7 +69,7 @@ package struct ThreadLoader: Sendable {
             throw .network(error)
         }
         let settlement = self.settlement
-        let context = CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: received.receivedAt)
+        let context = CommitContext(attention: .none, now: time.continuousNow, receivedAt: received.receivedAt)
         do {
             return try await writer.write(.pagination(trace, .visibleGap(target.room)), context: context) { txn throws(StoreFailure) in
                 guard let current = try ThreadGapTarget.read(gap, in: txn), current.from == target.from, current.to == target.to else {
@@ -91,7 +96,7 @@ package struct ThreadLoader: Sendable {
         }
         let sorted = ReceivedRoomEvents(received.value.chunk, room: room, wireOrder: .oldestFirst, arrival: .fetchedById)
         let settlement = self.settlement
-        let context = CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: received.receivedAt)
+        let context = CommitContext(attention: .none, now: time.continuousNow, receivedAt: received.receivedAt)
         do {
             _ = try await writer.write(.pagination(trace, .visibleGap(room)), context: context) { txn throws(StoreFailure) in
                 try settlement.storeUnplaced(sorted, members: [], in: &txn)

@@ -2967,7 +2967,11 @@ FabricHost --host-role=app|agent --root <dir> --build-id <hex> --presenter recor
 ```
 
 Control lines on stdin (JSON): `attention` (a full `AttentionFacts` value whose
-instants are offsets from the host's clock), `idle` (system input idle in
+instants are offsets from the host's clock; that clock also stamps the
+coordinator's receipts, every commit context and the receipt gate's readings,
+so `advanceClock` with `asleep` opens an observation window over 120 s without
+a real outage, while request deadlines stay on the system clock because the
+server is real, backbone 3.7, CR-W6-4), `idle` (system input idle in
 seconds, or `growWithClock`), `advanceClock` (test time source), `sleep`,
 `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `quit`,
 `crashAt`, `setAuthorization`, `dismiss` (an identifier), `respond` (a typed

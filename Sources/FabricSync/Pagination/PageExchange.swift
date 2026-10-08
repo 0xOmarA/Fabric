@@ -38,14 +38,25 @@ package struct PageExchange: Sendable {
     private let settlement: FetchedEventSettlement
     /// Records a deterministic merge fault.
     private let anomalies: RoomAnomalies
+    /// The process's clocks: every commit's `now` is their continuous reading (backbone 3.7).
+    private let time: TimeSource
 
-    /// An exchange for `account`'s store.
-    package init(sender: any RequestSender, account: AccountKey, writer: FencedWriter, settlement: FetchedEventSettlement, anomalies: RoomAnomalies) {
+    /// An exchange for `account`'s store, committing on `time`'s continuous clock.
+    package init(
+        sender: any RequestSender, account: AccountKey, writer: FencedWriter, settlement: FetchedEventSettlement, anomalies: RoomAnomalies,
+        time: TimeSource
+    ) {
         self.sender = sender
         scope = .account(account)
         self.writer = writer
         self.settlement = settlement
         self.anomalies = anomalies
+        self.time = time
+    }
+
+    /// The current instant on the process's continuous clock: retry instants and every commit's `now`.
+    var now: ContinuousClock.Instant {
+        time.continuousNow
     }
 
     /// Sends the page request of `plan`.
@@ -61,7 +72,7 @@ package struct PageExchange: Sendable {
     func commit(_ page: ReceivedPage, used: [PaginationToken], purpose: PaginationPurpose, trace: TraceID) async throws(StoreFailure)
         -> PageCommit
     {
-        let context = CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: page.receivedAt)
+        let context = CommitContext(attention: .none, now: now, receivedAt: page.receivedAt)
         return try await writer.write(.pagination(trace, purpose), context: context) { txn throws(StoreFailure) in
             try record(page, used: used, trace: trace, in: &txn)
         }.value
@@ -72,7 +83,7 @@ package struct PageExchange: Sendable {
     func commitFailure(_ failure: NetworkFailure, plan: PagePlan, purpose: PaginationPurpose, trace: TraceID) async throws(StoreFailure)
         -> GapFillState
     {
-        let now = ContinuousClock.now
+        let now = self.now
         return try await writer.write(.pagination(trace, purpose), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
             txn throws(StoreFailure) in
             try recordFailure(failure, plan: plan, in: &txn)
@@ -81,7 +92,7 @@ package struct PageExchange: Sendable {
 
     /// The user's retry of an `unavailable` gap: `idle` with no attempts again (DC 7.4).
     func reset(_ gap: GapID, in room: RoomId) async throws(StoreFailure) {
-        let now = ContinuousClock.now
+        let now = self.now
         _ = try await writer.write(.pagination(.random(), .visibleGap(room)), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
             txn throws(StoreFailure) in
             guard try GapTargets.read(gap, in: txn) != nil else {

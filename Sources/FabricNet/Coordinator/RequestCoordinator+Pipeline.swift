@@ -50,7 +50,7 @@ extension RequestCoordinator: RequestSender {
             throw failure
         }
         return Received(
-            value: value, receivedAt: ContinuousClock.now, serverDate: Self.serverDate(of: answer.response),
+            value: value, receivedAt: configuration.receipts.continuousNow, serverDate: Self.serverDate(of: answer.response),
             trace: answer.trace)
     }
 

@@ -101,7 +101,7 @@ package struct OwnerAssembly: Sendable {
             let exchange = PageExchange(
                 sender: sender, account: context.key, writer: lease.writer,
                 settlement: FetchedEventSettlement(account: me, eraser: DecryptionPayloadEraser(decryption: services.decryption)),
-                anomalies: RoomAnomalies(kinds: registry))
+                anomalies: RoomAnomalies(kinds: registry), time: lease.time)
             try kinds.register(NotificationGapFillKind(exchange: exchange, readers: lease.readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
             try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
             try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
