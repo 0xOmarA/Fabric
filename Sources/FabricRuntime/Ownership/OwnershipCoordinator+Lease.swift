@@ -182,9 +182,11 @@ extension OwnershipCoordinator {
         }
     }
 
-    /// Confirms the holder is this bundle's headless role and sends it `SIGTERM`; anything else is never signalled.
+    /// Confirms the holder is this bundle's headless role and sends it `SIGTERM`; anything else is never signalled. A
+    /// holder recorded as `host` (every `FabricHost` records that role, PN 4.4) is left to the probe as well: only the
+    /// test host's probe can confirm one, and it names only an agent host the headless role.
     static func terminate(_ holder: HolderRecord, probe: any HolderProbe) async {
-        guard case .recorded(let identity) = holder, identity.role == .agent else {
+        guard case .recorded(let identity) = holder, identity.role == .agent || identity.role == .host else {
             Log.ownership.notice("the lock holder is not the agent; waiting without escalation")
             return
         }
