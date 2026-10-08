@@ -147,7 +147,10 @@ package actor PresentationReconciler {
         try await pass(kind: .regular)
     }
 
-    /// One pass of `kind`.
+    /// One pass of `kind`. A pass whose task is cancelled (the loop of a yielding owner) stops after its listing or
+    /// its snapshot without opening a payload, removing, adding or recording: the owner's last pass follows at once and
+    /// does that work, so a yield waits for one pass, not for the rest of a pass over a backlog and then another
+    /// (backbone 9.1 handover budget, PN 1.3.2).
     private func pass(kind: PassKind) async throws(StoreFailure) -> PassOutcome {
         await enterPass()
         let held = parts.activity.begin(.reconcilerPass)
@@ -163,7 +166,13 @@ package actor PresentationReconciler {
             let rows = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.hasPending(in: snapshot) }.value
             return await presenterFailed(rows)
         }
+        guard !Task.isCancelled else {
+            return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal)
+        }
         let summary = try await scan(DeliveredList(delivered, under: prefix))
+        guard !Task.isCancelled else {
+            return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal)
+        }
         let now = awake.elapsed()
         sightings.observe(summary.firstPresents, at: now)
         let posting = await posting(summary.needsPermission)
