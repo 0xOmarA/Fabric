@@ -38,6 +38,17 @@ package final class SharedNotificationCenter: Sendable {
     /// The delivered list and the permission now, folding only the entries appended since this instance's last
     /// listing (a journal file that became shorter, so was replaced, is folded again from its start).
     package func listing() throws(CenterJournalError) -> CenterListing {
+        try folded { $0.listing }
+    }
+
+    /// The identifiers among `identifiers` that are delivered now, folded as `listing()` folds; a presenter that
+    /// removes only what is listed asks this instead of listing every delivered notification.
+    package func delivered(among identifiers: [NotificationIdentifier]) throws(CenterJournalError) -> [NotificationIdentifier] {
+        try folded { $0.delivered(among: identifiers) }
+    }
+
+    /// `read` over the fold after folding the entries appended since this instance's last read.
+    private func folded<Value>(_ read: (ListingFold) -> Value) throws(CenterJournalError) -> Value {
         try cache.withLock { cache throws(CenterJournalError) in
             switch storage {
             case .memory(let journal):
@@ -52,7 +63,7 @@ package final class SharedNotificationCenter: Sendable {
                 tail.entries.forEach { cache.fold.apply($0) }
                 cache.consumed = tail.end
             }
-            return cache.fold.listing
+            return read(cache.fold)
         }
     }
 
@@ -126,9 +137,9 @@ package struct CenterState: Sendable, Equatable {
                 adds.append(CenterAdd(request: request, build: build, presenter: presenter))
             case .remove(let identifiers, _):
                 removals += identifiers
-                identifiers.forEach { delivered.take($0) }
+                delivered.take(identifiers)
             case .dismiss(let identifier):
-                delivered.take(identifier)
+                delivered.take([identifier])
             case .authorization(let value):
                 authorization = value
             case .request:
@@ -215,6 +226,18 @@ private final class MemoryJournal: Sendable {
 private enum CenterFile {
     /// Runs `body` with the journal open for reading and writing under an exclusive `flock`.
     static func locked<Value>(_ url: URL, _ body: (FileHandle) throws(CenterJournalError) -> Value) throws(CenterJournalError) -> Value {
+        let outcome: Result<Value, CenterJournalError> = autoreleasepool {
+            do throws(CenterJournalError) {
+                return .success(try lockedInPool(url, body))
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try outcome.get()
+    }
+
+    /// `locked` inside the caller's autorelease pool.
+    private static func lockedInPool<Value>(_ url: URL, _ body: (FileHandle) throws(CenterJournalError) -> Value) throws(CenterJournalError) -> Value {
         let handle: FileHandle
         do {
             if !FileManager.default.fileExists(atPath: url.path) {

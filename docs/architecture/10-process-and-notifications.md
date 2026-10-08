@@ -1782,6 +1782,26 @@ serial executor off the main thread. One pass:
    withdrawn, so the next candidate or quarantine starts a new generation
 ```
 
+A pass keeps decisions, not rows. During a large catch-up `L` and `D` both
+hold tens of thousands of entries (every message of a 30,000-event flood that
+waited less than 120 s is live, 1.3.4), and a pass that held a header per
+live row, each with its identifier string, sorted them and rebuilt the
+sightings and the delivered set every 64 adds kept the agent's footprint far
+above its budget (backbone 9.1, BB-A22). So step 2 reads `L` a page of 256
+rows at a time in one snapshot: the live rows in identifier order (the
+primary key's, so SQLite sorts nothing), against `D` sorted by the
+identifiers' UTF-8 bytes (the same order), which yields `D − L` and the
+delivered rows `D` lacks in one merge; then each lane's pending rows, ring
+lane first, in `decision_seq` order through `notify_presented_pending`, which
+yields the adds in pass order without a sort. The pass keeps only the
+identifiers it removes, dismisses or records, the first 64 adds under either
+answer of the permission (the permission is read after the snapshot, as
+before), and the key of every pending first present, held as numbers rather
+than text (a canonical identifier is a store tag and integers, 1.7.10); the
+sightings are a table of those keys updated in place. A delivered row
+another build added, re-added under `codeIdentityBoundList` (1.8.5), comes
+after the pending rows' adds within the 64.
+
 A first present is stale when this reconciler instance first saw its row
 `pending` more than 120 s of awake time ago (`SuspendingClock`, held in
 memory, 1.3.5), or when the row was already `pending` when the instance

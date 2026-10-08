@@ -4,24 +4,56 @@ internal import os
 
 /// The reconciler's store reads (PN 1.8.3 step 2).
 ///
-/// `live` reads `L`, every row the OS should show (`pending` or `delivered`), ring lane first, then by decision, in
-/// one snapshot after the delivered list returned. It reads row headers only: during a large catch-up `L` holds
-/// thousands of rows, and copying every sealed payload and opening every pending one on every pass is what pushed
-/// the agent's footprint past its budget (BB 9.1, BB-A22), although one pass adds at most `ReconcilerPlan.addLimit`.
+/// `scan` reads `L`, every row the OS should show (`pending` or `delivered`), in one snapshot after the delivered
+/// list returned, and compares it with that list as it reads (`LiveScan`): row headers only, a page of `pageSize`
+/// rows per query, the live rows in identifier order (the primary key's, so SQLite sorts nothing and the delivered
+/// list, sorted the same way, is met in step) and then the pending rows of each lane in decision order through
+/// `notify_presented_pending`. During a large catch-up `L` holds tens of thousands of rows; copying every sealed
+/// payload, then every header with its identifier string, and sorting them on every pass is what pushed the agent's
+/// footprint past its budget (BB 9.1, BB-A22), although one pass adds at most `ReconcilerPlan.addLimit`.
 ///
 /// `open` then reads the payloads of the planned adds only, in a second snapshot, and uses a payload only while its
 /// row still has the state and revision `L` read: every decision changes the revision, so that payload is the one
 /// `L` held, and the adds remain rows of `L` (attack R1-IC-04). A row a decision changed in between is left to the
 /// next pass, which follows at once.
 enum PresentedSnapshot {
-    /// The live rows' headers.
-    static func live(build: BuildStamp, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [LiveRow] {
-        try snapshot.query(LiveRowQuery.all, build.bytes)
+    /// The rows each query reads.
+    static let pageSize: Int64 = 256
+
+    /// `L` compared with `delivered`, the identifiers of first presents keyed under `prefix`.
+    static func scan(
+        _ delivered: DeliveredList, list: DeliveredListMode, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> LiveSummary {
+        var scan = LiveScan(delivered: delivered, list: list)
+        var live = try snapshot.query(LivePage.first, Parameters(build.bytes, pageSize))
+        while true {
+            for row in live {
+                scan.consumeLive(row)
+            }
+            guard live.count == pageSize, let last = live.last else {
+                break
+            }
+            live = try snapshot.query(LiveNextPage.after, Parameters(build.bytes, last.identifier.rawValue, pageSize))
+        }
+        for lane in [PresentLane.ringing, .messages] {
+            var pending = try snapshot.query(PendingPage.first, Parameters(build.bytes, lane, pageSize))
+            while true {
+                for row in pending {
+                    scan.consumePending(row, under: prefix)
+                }
+                guard pending.count == pageSize, let last = pending.last else {
+                    break
+                }
+                pending = try snapshot.query(
+                    PendingNextPage.after, Parameters(build.bytes, lane, last.decisionSeq, last.identifier.rawValue, pageSize))
+            }
+        }
+        return scan.finish()
     }
 
-    /// The identifiers of pending first presents (never added), which the inherited set and the sightings track.
-    static func pendingFirstPresents(_ rows: [LiveRow]) -> Set<NotificationIdentifier> {
-        Set(rows.filter { $0.state == .pending && $0.addition == .never }.map(\.identifier))
+    /// Whether any row is pending (the stall clock of a failing presenter runs only then).
+    static func hasPending(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PendingRows {
+        try snapshot.query(PendingPresence.any, NoBindings()).first == 1 ? .pending : .nonePending
     }
 
     /// Opens the payloads of `adds`, in order. Only a corrupt payload costs its row (one bad row never blocks the
@@ -95,4 +127,22 @@ private enum PayloadRead {
     case request(PresentationRequest)
     /// The payload did not open or decode (`corruptRow`).
     case unreadable
+}
+
+/// Whether any presented row is pending, through `notify_presented_pending`.
+private enum PendingPresence: StoreQuery {
+    /// One row, `1` when a row is pending.
+    case any
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The flag.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT EXISTS (SELECT 1 FROM notify_presented WHERE state = 1)"
+    }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
 }
