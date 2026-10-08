@@ -283,7 +283,7 @@ package actor PresentationReconciler {
         }
         let ledger = parts.ledger
         let build = parts.build
-        let instant = ContinuousClock.now
+        let instant = time.continuousNow
         return try await parts.writer.write(.job(Self.job, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)) {
             txn throws(StoreFailure) in try record.write(ledger: ledger, build: build, in: &txn)
         }.value

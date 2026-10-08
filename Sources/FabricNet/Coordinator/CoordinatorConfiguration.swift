@@ -11,18 +11,32 @@ package struct CoordinatorConfiguration: Sendable {
     package let transport: any HTTPTransport
     /// The clocks; deadlines, pauses, breakers and debounces use the continuous one.
     package let time: TimeSource
+    /// The process's clocks, whose continuous reading stamps `Received.receivedAt` (backbone 3.7, CR-W6-4): the clock
+    /// every `CommitContext` of the process reads, so observation windows and times since receipt follow it. The
+    /// same clocks as `time` in the app; a test host or an accelerated agent runs them apart from the real time its
+    /// requests' deadlines need.
+    package let receipts: TimeSource
     /// Where large `/sync` bodies spill.
     package let spill: SpillLocation
 
-    /// A configuration.
+    /// A configuration whose receipts are stamped on the clocks of its deadlines.
     package init(
         accounts: any AccountEndpoints, credentials: any CredentialSource, transport: any HTTPTransport,
         time: TimeSource, spill: SpillLocation
+    ) {
+        self.init(accounts: accounts, credentials: credentials, transport: transport, time: time, receipts: time, spill: spill)
+    }
+
+    /// A configuration whose deadlines run on `time` and whose receipts are stamped on the process's `receipts`.
+    package init(
+        accounts: any AccountEndpoints, credentials: any CredentialSource, transport: any HTTPTransport,
+        time: TimeSource, receipts: TimeSource, spill: SpillLocation
     ) {
         self.accounts = accounts
         self.credentials = credentials
         self.transport = transport
         self.time = time
+        self.receipts = receipts
         self.spill = spill
     }
 }

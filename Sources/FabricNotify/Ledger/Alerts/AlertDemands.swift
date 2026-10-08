@@ -61,10 +61,11 @@ struct AlertDemands {
         return demands
     }
 
-    /// The room of a room or call lane; the other lanes name no room, so a response on them raises no alert.
+    /// The room of a room, call or verification lane; the other lanes name no room, so a response on them raises no
+    /// alert.
     private static func room(of lane: LaneKey) -> RoomId? {
         switch lane {
-        case .room(let room), .call(let room, _): room
+        case .room(let room), .call(let room, _), .verification(let room): room
         case .sharedDocument, .accountSecurity, .identityGate, .signatureUploads: nil
         }
     }

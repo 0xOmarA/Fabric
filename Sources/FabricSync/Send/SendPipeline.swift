@@ -6,7 +6,9 @@ package import FabricWork
 ///
 /// The registry passed to `register(into:)` must already hold EI's kinds the encryption service creates
 /// (`SendToDeviceKind`, `ClaimKeysKind`, `QueryKeysKind`, `CompleteSharesKind`) and the shared-document edit kinds
-/// `sync.openDM` queues its `m.direct` edit through; the handler registration takes the finished registry.
+/// `sync.openDM` queues its `m.direct` edit through; the handler registration takes the finished registry. EI's
+/// `VerificationService` reaches the pipeline through `VerificationRoomSends` (its in-room transport) and the
+/// context (a sent request's event ID).
 ///
 /// ```swift
 /// let pipeline = SendPipeline(context: context)
@@ -22,15 +24,17 @@ package struct SendPipeline: Sendable {
         self.context = context
     }
 
-    /// Registers the kinds; `sync.stagedMedia` first, so the send's recording can create its holds.
+    /// Registers the kinds; `sync.stagedMedia` first, so the send's recording can create its holds, and
+    /// `sync.sendRoomEvent` before the room creations, so a direct chat created for a verification can queue its
+    /// request.
     package func register(into kinds: inout IntentKindRegistry) throws(IntentRegistrationError) {
         try kinds.register(StagedMediaKind(staging: context.staging))
         try kinds.register(SendRoomEventKind(context: context, creator: IntentCreator(kinds: kinds)))
         try kinds.register(RedactKind(device: context.device, sender: context.sender))
         try kinds.register(SetStateKind(device: context.device, sender: context.sender))
         try kinds.register(MembershipKind(device: context.device, sender: context.sender))
-        try kinds.register(CreateRoomKind(device: context.device, sender: context.sender, documents: SharedDocumentImport(kinds: kinds)))
-        try kinds.register(OpenDMKind(device: context.device, sender: context.sender, documents: SharedDocumentImport(kinds: kinds)))
+        try kinds.register(CreateRoomKind(device: context.device, sender: context.sender, kinds: kinds))
+        try kinds.register(OpenDMKind(device: context.device, sender: context.sender, kinds: kinds))
     }
 
     /// Registers the command handlers over the finished `kinds`.

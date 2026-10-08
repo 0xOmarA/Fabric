@@ -9,10 +9,12 @@ internal import Foundation
 ///
 /// Every post names the root it belongs to and the posting process, so hosts of tests running at the same time never
 /// wake each other and a host never receives its own posts (`LoopbackSignals` delivers those locally). A lost wakeup
-/// costs latency, never correctness: receivers read the stores.
+/// costs latency, never correctness: receivers read the stores. A host started with `--ignore-yields true` drops the
+/// `yieldRequested` signals it receives, so its owner never yields on request and only the requester's escalation ends
+/// its ownership (PN-S34).
 ///
 /// ```swift
-/// let signals = LoopbackSignals(platform: HostSignals(root: paths))
+/// let signals = LoopbackSignals(platform: HostSignals(root: paths, yieldRequests: .handled))
 /// ```
 final class HostSignals: ProcessSignals {
     /// The one notification name of host signals.
@@ -25,15 +27,18 @@ final class HostSignals: ProcessSignals {
     /// Signals other hosts posted.
     private let received = RuntimeBroadcast<ProcessSignal>(buffer: 256)
 
-    /// Signals scoped to `paths`' root. The observer stays registered for the life of the process (the host builds
-    /// one `HostSignals` and keeps it until it exits), so its token is not kept.
-    init(root paths: FabricPaths) {
+    /// Signals scoped to `paths`' root, handling yield requests as `yieldRequests` says. The observer stays registered
+    /// for the life of the process (the host builds one `HostSignals` and keeps it until it exits), so its token is not
+    /// kept.
+    init(root paths: FabricPaths, yieldRequests: YieldRequestHandling) {
         scope = paths.root.standardizedFileURL.path(percentEncoded: false)
         let scope = scope
         let pid = pid
         let received = received
         _ = DistributedNotificationCenter.default().addObserver(forName: Self.name, object: nil, queue: nil) { notification in
-            guard let text = notification.object as? String, let wire = SignalWire(text), wire.scope == scope, wire.pid != pid else {
+            guard let text = notification.object as? String, let wire = SignalWire(text), wire.scope == scope, wire.pid != pid,
+                Self.delivers(wire.signal, handling: yieldRequests)
+            else {
                 return
             }
             received.publish(wire.signal)
@@ -49,6 +54,15 @@ final class HostSignals: ProcessSignals {
     /// Signals other hosts of the root posted after this call.
     func incoming() -> AsyncStream<ProcessSignal> {
         received.subscribe()
+    }
+
+    /// Whether a received `signal` reaches this host's subscribers: every signal but a yield request a host that
+    /// ignores them receives.
+    private static func delivers(_ signal: ProcessSignal, handling: YieldRequestHandling) -> Bool {
+        switch (signal, handling) {
+        case (.yieldRequested, .ignored): false
+        case (_, .handled), (_, .ignored): true
+        }
     }
 }
 

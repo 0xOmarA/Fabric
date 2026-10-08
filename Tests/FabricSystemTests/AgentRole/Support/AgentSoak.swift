@@ -1,0 +1,341 @@
+import FabricCore
+import FabricJSON
+import FabricTestHarness
+import Foundation
+
+/// The scale of one run of PN-S28 (PN 4.2): how many events nio sends, into how many rooms, with how many handovers to
+/// an app-role host and back, how large the agent's one big catch-up is, and how long the idle window lasts.
+struct SoakPlan: Sendable {
+    /// Events nio sends in all.
+    let events: Int
+    /// Rooms the events are spread over.
+    let rooms: Int
+    /// Handovers to an app-role host and back, one per `events / handovers` events.
+    let handovers: Int
+    /// State events of 10,000 bytes the big catch-up carries (5,000 for PN's 50 MB).
+    let catchUpStateEvents: Int
+    /// The idle window over which the agent's CPU and requests are measured (PN 1.15: 10 minutes).
+    let idle: Duration
+
+    /// PN-S28 at its full scale, or at `events` for a trial run: one handover per 5,000 events, 1,000 rooms (fewer for a
+    /// trial run, one per 1,000 events), a 50 MB catch-up and a 10-minute idle window.
+    static func full(events: Int) -> SoakPlan {
+        SoakPlan(
+            events: events, rooms: min(1_000, max(events / 1_000, 1)), handovers: max(events / 5_000, 1), catchUpStateEvents: 5_000,
+            idle: .seconds(600))
+    }
+
+    /// The 10,000-event variant of the `system` suite: the full run's ratios (one handover per 500 events here, so the
+    /// teardown check still runs twenty times), a 5 MB catch-up (above the 4 MiB spill threshold, so the agent still
+    /// parses it as a spilled stream) and an idle window of `idle`.
+    static func system(idle: Duration) -> SoakPlan {
+        SoakPlan(events: 10_000, rooms: 100, handovers: 20, catchUpStateEvents: 500, idle: idle)
+    }
+
+    /// Messages per room in each handover's batch.
+    var perRoomPerHandover: Int {
+        max(events / handovers / rooms, 1)
+    }
+
+    /// The handover whose catch-up is the big one: the middle one.
+    var catchUpHandover: Int {
+        handovers / 2
+    }
+}
+
+/// The soak's traffic: a nio peer (`Tests/Peers/soak`) that created the rooms with the account's user invited and
+/// joined, and sends each batch through nio's own `room_send`, many messages per command line.
+struct SoakTraffic: Sendable {
+    /// The nio peer.
+    let peer: NioPeer
+    /// The rooms.
+    let rooms: [RoomId]
+
+    /// Runs `body` with a peer that created `plan.rooms` rooms and joined `user` to each; stops the peer afterwards.
+    static func with<Result: Sendable>(
+        _ plan: SoakPlan, scenario: SystemScenario, user: TestAccount, _ body: @Sendable (SoakTraffic) async throws -> Result
+    ) async throws -> Result {
+        let sender = try await scenario.instance.registerUser(prefix: "soak-sender")
+        let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "soak", directoryHint: .isDirectory)
+        let peer = try await NioPeer.start(account: sender, homeserver: scenario.instance.baseURL, extensions: [extensions])
+        let outcome: Swift.Result<Result, any Error>
+        do {
+            var rooms: [RoomId] = []
+            for index in 0..<plan.rooms {
+                let room = try await peer.createRoom(name: "soak \(index)", invite: [user.userID])
+                try await scenario.join(room, user: user)
+                rooms.append(room)
+            }
+            outcome = .success(try await body(SoakTraffic(peer: peer, rooms: rooms)))
+        } catch {
+            outcome = .failure(error)
+        }
+        await peer.stop()
+        return try outcome.get()
+    }
+
+    /// Sends `perRoom` messages labelled `label` to every room; returns the newest event of each room.
+    func send(perRoom: Int, label: String) async throws -> [EventId] {
+        let result = try await peer.peer.send(
+            "ext_soak_send",
+            [
+                "rooms": .array(rooms.map { .string($0.rawValue) }), "per_room": .number(JSONNumber(Int64(perRoom))), "label": .string(label),
+                "width": 8,
+            ], timeout: .seconds(3_600))
+        return try result.member("newest").members().map { member in try member.value.decode(EventId.self) }
+    }
+
+    /// Grows the first room's state by `count` state events of 10,000 bytes, sent by nio's user (the room's creator).
+    func fillState(count: Int, scenario: SystemScenario) async throws {
+        guard let room = rooms.first else {
+            return
+        }
+        try await scenario.fillState(of: room, by: peer.account, count: count, size: 10_000)
+    }
+}
+
+/// The agent's one big catch-up of PN-S28: while an app-role host owns the account, its long polls are held at the
+/// proxy, the state is grown, and the app quits (its yield cancels the held request, which has no response byte), so
+/// the whole growth reaches the agent in the first `/sync` after it owns the account again.
+enum SoakCatchUp {
+    /// The name of the proxy hold.
+    static let hold = "soak-catch-up"
+
+    /// Grows the state while `app` owns the account and quits `app`; the agent's next `/sync` carries the growth.
+    static func handBack(from app: SystemHost, traffic: SoakTraffic, plan: SoakPlan, scenario: SystemScenario) async throws {
+        let rule = try await scenario.proxy.addRule(SystemSync.longPoll, .hold(name: hold, until: .release))
+        try await eventually("the app's long poll is held", timeout: .seconds(90), interval: .milliseconds(200)) {
+            try await scenario.proxy.pending().holds.contains(hold)
+        }
+        try await traffic.fillState(count: plan.catchUpStateEvents, scenario: scenario)
+        try await app.quit()
+        try await scenario.proxy.removeRule(rule)
+        _ = try await scenario.proxy.release(name: hold)
+    }
+}
+
+/// What the agent spent over an idle window (PN 1.15): CPU time and the requests it made through the proxy.
+///
+/// PN 1.15 allows an idle agent owning one account one long poll per 30 s poll period and nothing else. tuwunel answers
+/// the long poll after a timed-out one at once, because it re-sends the user's own presence although the live filter
+/// asks for no presence (observed against tuwunel: each timed-out poll is followed by an answer of about 200 bytes more
+/// within milliseconds); that answer is the server's doing, not a wakeup of the agent. So the window's requests are
+/// told apart: every one must be a `/sync` long poll (marked at the proxy by a zero delay on `timeout=30000`), the
+/// polls the server held for their whole timeout must number at most one per poll period, and the polls it answered
+/// early at most one per held poll.
+struct IdleMeasurement: Sendable {
+    /// The window's length.
+    let window: Duration
+    /// CPU time (user and system) the agent used in the window.
+    let cpu: Duration
+    /// Every request the agent started in the window.
+    let requests: [IdleRequest]
+
+    /// Measures process `pid` over `window`, during which it is the only client of `proxy` (every host but the agent
+    /// quit, and nio and the test go to tuwunel directly), reading the proxy's log every second to time each request.
+    static func measure(_ pid: Int32, proxy: FaultProxy, for window: Duration) async throws -> IdleMeasurement {
+        let marker = try await proxy.addRule(SystemSync.longPoll, .delay(.zero, at: .request))
+        let mark = try await proxy.log().count
+        let before = try ProcessCPU.time(of: pid)
+        let clock = ContinuousClock()
+        let start = clock.now
+        var timings = RequestTimings()
+        while start.duration(to: clock.now) < window {
+            timings.observe(try await proxy.log(since: mark), at: start.duration(to: clock.now))
+            try await Task.sleep(for: .seconds(1))
+        }
+        let after = try ProcessCPU.time(of: pid)
+        timings.observe(try await proxy.log(since: mark), at: start.duration(to: clock.now))
+        try await proxy.removeRule(marker)
+        return IdleMeasurement(window: window, cpu: after - before, requests: timings.requests)
+    }
+
+    /// The agent's CPU share of the window.
+    var cpuShare: Double {
+        cpu / window
+    }
+
+    /// The paths of the requests that were not `/sync` long polls.
+    var others: [String] {
+        requests.filter { !$0.isLongPoll }.map(\.path)
+    }
+
+    /// The long polls the server held for their whole timeout (or still held at the window's end).
+    var heldPolls: Int {
+        requests.filter { $0.isLongPoll && $0.answer == .held }.count
+    }
+
+    /// The long polls the server answered early.
+    var earlyPolls: Int {
+        requests.filter { $0.isLongPoll && $0.answer == .early }.count
+    }
+
+    /// The most held long polls PN 1.15 allows an agent owning one account over the window: one per 30 s poll period,
+    /// plus the one in flight at each end.
+    var allowedHeldPolls: Int {
+        Int(window / RequestTimingBudget.pollPeriod) + 2
+    }
+}
+
+/// One request an idle agent made.
+struct IdleRequest: Sendable, Equatable {
+    /// The request path.
+    let path: String
+    /// Whether it is a `/sync` long poll (`timeout=30000`).
+    let isLongPoll: Bool
+    /// How the server answered it.
+    let answer: PollAnswer
+}
+
+/// How the server answered a request of the idle window.
+enum PollAnswer: Sendable, Equatable {
+    /// After (nearly) its whole timeout, or not yet.
+    case held
+    /// Well before its timeout.
+    case early
+}
+
+/// The first and last sightings of each request in the proxy's log, a second apart at most.
+struct RequestTimings: Sendable {
+    /// When each entry was first seen, by log index.
+    private var firstSeen: [Int: Duration] = [:]
+    /// When each entry was first seen finished, by log index.
+    private var finishedAt: [Int: Duration] = [:]
+    /// The latest entries.
+    private var entries: [Int: ProxyLogEntry] = [:]
+
+    /// Notes `log`, read `at` into the window.
+    mutating func observe(_ log: [ProxyLogEntry], at reading: Duration) {
+        for entry in log {
+            entries[entry.index] = entry
+            if firstSeen[entry.index] == nil {
+                firstSeen[entry.index] = reading
+            }
+            if entry.progress == .finished, finishedAt[entry.index] == nil {
+                finishedAt[entry.index] = reading
+            }
+        }
+    }
+
+    /// The requests in log order; a request answered within 25 s of its first sighting was answered early.
+    var requests: [IdleRequest] {
+        entries.keys.sorted().compactMap { index in
+            guard let entry = entries[index], let seen = firstSeen[index] else {
+                return nil
+            }
+            let answer: PollAnswer =
+                switch finishedAt[index] {
+                case .some(let finished) where finished - seen < .seconds(25): .early
+                case .some, .none: .held
+                }
+            return IdleRequest(path: entry.path, isLongPoll: entry.path == SystemSync.path && entry.faults.contains("delay"), answer: answer)
+        }
+    }
+}
+
+/// The poll period of PN 1.15's idle-wakeup budget.
+enum RequestTimingBudget {
+    /// The long poll's server timeout (`RequestPlanner.pollTimeout`).
+    static let pollPeriod = Duration.seconds(30)
+}
+
+/// A process's CPU time read with `ps -o cputime=` (user plus system, `[hh:]mm:ss.cc`), which reads the kernel's
+/// accounting without attaching to the process.
+enum ProcessCPU {
+    /// The CPU time `pid` has used so far.
+    static func time(of pid: Int32) throws -> Duration {
+        let outcome = try ToolRun.run("/bin/ps", ["-o", "cputime=", "-p", String(pid)])
+        let text = outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = text.split(separator: ":")
+        guard outcome.status == 0, (2...3).contains(parts.count), let seconds = Double(parts[parts.count - 1]) else {
+            throw AgentRigError.tool("ps reported no CPU time for \(pid): \(outcome.standardOutput)")
+        }
+        let minutes = parts.dropLast().reduce(0) { total, part in total * 60 + (Int(part) ?? 0) }
+        return .seconds(minutes * 60) + .milliseconds(Int64((seconds * 1_000).rounded()))
+    }
+}
+
+/// The lease census of a host (`leases` control line; PN 1.15, MP14).
+extension SystemHost {
+    /// Every lease the host's census watches.
+    func leases() async throws -> [LeaseReport] {
+        try await command("leases").member("leases").elements().map { element in
+            LeaseReport(
+                generation: try element.decode(Int64.self, at: "generation"), ended: try element.decode(String.self, at: "state") == "ended",
+                alive: try element.decode([String].self, at: "alive"))
+        }
+    }
+
+    /// Waits until no ended lease of the host has a live owner component; returns the ended leases that still have one
+    /// when `timeout` passes (empty when the previous owner's components are all gone).
+    func leftoverLeases(timeout: Duration = .seconds(30)) async throws -> [LeaseReport] {
+        try? await eventually("the previous leases' components are gone", timeout: timeout, interval: .milliseconds(100)) {
+            try await leases().allSatisfy { !$0.ended || $0.alive.isEmpty }
+        }
+        return try await leases().filter { $0.ended && !$0.alive.isEmpty }
+    }
+
+    /// Waits until the host's store of `account` holds every one of `events`.
+    func waitForStored(_ events: [EventId], account: AccountKey, timeout: Duration = .seconds(600)) async throws {
+        try await eventually("the host stored the batch", timeout: timeout, interval: .milliseconds(250)) {
+            let states = try await eventStates(events, account: account)
+            return states.count == events.count && states.allSatisfy { $0.placements >= 1 }
+        }
+    }
+}
+
+/// One lease of a host's census.
+struct LeaseReport: Sendable, Equatable {
+    /// The lease's generation.
+    let generation: Int64
+    /// Whether the lease ended.
+    let ended: Bool
+    /// The owner components of the lease still alive.
+    let alive: [String]
+}
+
+/// The faults the bundled agent logs when its safety pass finds owner components that outlived their lease
+/// (`LeaseCensus.audit`), streamed by `/usr/bin/log stream` for as long as the capture runs.
+final class LeaseFaultCapture: Sendable {
+    /// The `log stream` process.
+    private let process: ManagedProcess
+
+    /// Starts streaming the census faults of every `Fabric` process, logging into `folder`.
+    static func start(folder: URL) async throws -> LeaseFaultCapture {
+        let process = try ManagedProcess.launch(
+            ProcessSpec(
+                name: "lease-faults", executable: URL(filePath: "/usr/bin/log"),
+                arguments: [
+                    "stream", "--level", "default", "--style", "ndjson", "--predicate",
+                    "process == \"Fabric\" AND eventMessage CONTAINS \"outlived their lease\"",
+                ],
+                logFile: folder.appending(path: "lease-faults.log", directoryHint: .notDirectory), input: .lifeline, output: .lines))
+        try await eventually("log stream starts", timeout: .seconds(30)) {
+            !process.output.lines.isEmpty
+        }
+        return LeaseFaultCapture(process: process)
+    }
+
+    /// A capture over a started process.
+    private init(process: ManagedProcess) {
+        self.process = process
+    }
+
+    /// The census faults so far: each one's message.
+    var faults: [String] {
+        process.output.lines.compactMap { line in
+            guard let document = try? JSONDocument.parse(Array(line.utf8)), let message = try? document.root.decode(String.self, at: "eventMessage"),
+                message.contains("outlived their lease")
+            else {
+                return nil
+            }
+            return message
+        }
+    }
+
+    /// Ends the stream.
+    func stop() async {
+        process.closeInput()
+        _ = await process.waitForExit(timeout: .seconds(10))
+    }
+}

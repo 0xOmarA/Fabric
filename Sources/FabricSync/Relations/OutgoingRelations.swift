@@ -62,7 +62,7 @@ enum OutgoingContribution: Sendable, Equatable {
             case .edit:
                 contributions.append(
                     .edit(OutgoingEdit(transaction: row.transaction, target: row.target, laneSequence: row.laneSequence)))
-            case .message, .media, .redaction, .sticker, .poll, .stateChange, .callSignal, .location:
+            case .message, .media, .redaction, .sticker, .poll, .stateChange, .callSignal, .location, .verification:
                 continue
             }
         }

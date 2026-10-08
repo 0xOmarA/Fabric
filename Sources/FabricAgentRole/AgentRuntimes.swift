@@ -28,8 +28,8 @@ internal import FabricSync
 /// The response router reaches accounts through `accounts`, which follows the newest episode; the runtime built at
 /// composition is never run and only lends its accounts until the first episode starts.
 package struct AgentRuntimes: AgentRuntimeFactory {
-    /// The process-long parts.
-    private let process: AgentProcess
+    /// The process-long parts every episode is built over.
+    private let parts: AgentEpisodeParts
     /// Hears every episode's safety passes.
     private let safetyPasses: any SafetyPassObserver
     /// The accounts the response router uses.
@@ -38,14 +38,20 @@ package struct AgentRuntimes: AgentRuntimeFactory {
     /// The factory of `process`, whose runtimes report their safety passes to `safetyPasses`, with a never-run runtime's
     /// accounts for the time before the first episode.
     package init(process: AgentProcess, safetyPasses: any SafetyPassObserver) throws(AgentStartFailure) {
-        self.process = process
+        try self.init(parts: process.episodeParts, safetyPasses: safetyPasses)
+    }
+
+    /// The factory over `parts`, whose runtimes report their safety passes to `safetyPasses`; the agent's composition
+    /// passes its process's parts, a test passes parts it opened itself (no application bundle is needed).
+    package init(parts: AgentEpisodeParts, safetyPasses: any SafetyPassObserver) throws(AgentStartFailure) {
+        self.parts = parts
         self.safetyPasses = safetyPasses
-        accounts = EpisodeAccounts(initial: try Self.runtime(of: process, safetyPasses: safetyPasses).accounts)
+        accounts = EpisodeAccounts(initial: try Self.runtime(of: parts, safetyPasses: safetyPasses).accounts)
     }
 
     /// A runtime ready to run, over fresh per-episode parts; responses go through its accounts from now on.
     package func start() async throws(AgentStartFailure) -> any AgentRuntimeHandle {
-        let runtime = try Self.runtime(of: process, safetyPasses: safetyPasses)
+        let runtime = try Self.runtime(of: parts, safetyPasses: safetyPasses)
         await accounts.switchTo(runtime.accounts)
         return ProcessRuntimeHandle(runtime: runtime)
     }
@@ -64,28 +70,33 @@ package struct AgentRuntimes: AgentRuntimeFactory {
         }
     }
 
-    /// A new runtime over fresh per-episode parts.
-    private static func runtime(of process: AgentProcess, safetyPasses: any SafetyPassObserver) throws(AgentStartFailure) -> ProcessRuntime {
-        let time = process.options.time
-        let credentials = CredentialStore(registry: process.registry)
+    /// The environment of one episode over `parts`, with fresh per-episode parts: the table above, in role `.agent`.
+    package static func environment(of parts: AgentEpisodeParts, safetyPasses: any SafetyPassObserver) throws(AgentStartFailure) -> RuntimeEnvironment {
+        let time = parts.options.time
+        let credentials = CredentialStore(registry: parts.registry)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
-                accounts: RegistryEndpoints(registry: process.registry), credentials: credentials,
-                transport: systemTransport(appVersion: process.appVersion), time: .system, spill: .accounts(process.paths)))
+                accounts: RegistryEndpoints(registry: parts.registry), credentials: credentials,
+                transport: systemTransport(appVersion: parts.appVersion), time: .system, receipts: time, spill: .accounts(parts.paths)))
         let board = HealthBoard()
         let idle = SystemInputIdle()
-        let environment = RuntimeEnvironment(
-            role: .agent, paths: process.paths, network: RuntimeNetwork(coordinator: coordinator), registry: process.registry,
-            credentials: credentials, custodian: KeyCustodian(backend: SystemKeychain(), namespace: process.options.namespace, time: .system),
-            host: HostIdentity(), bindings: StoreBindingReader(profile: .agent), signals: process.signals, systemEvents: process.systemEvents,
-            presenter: process.presenter,
-            authorization: AuthorizationMonitor(presenter: process.presenter, role: .headless, presence: idle, time: time, sink: board),
-            board: board, attention: AttentionSource(idle: idle), time: time, build: process.builds.running,
+        return RuntimeEnvironment(
+            role: .agent, paths: parts.paths, network: RuntimeNetwork(coordinator: coordinator), registry: parts.registry,
+            credentials: credentials, custodian: KeyCustodian(backend: SystemKeychain(), namespace: parts.options.namespace, time: .system),
+            host: HostIdentity(), bindings: StoreBindingReader(profile: .agent), signals: parts.signals, systemEvents: parts.systemEvents,
+            presenter: parts.presenter,
+            authorization: AuthorizationMonitor(presenter: parts.presenter, role: .headless, presence: idle, time: time, sink: board),
+            board: board, attention: AttentionSource(idle: idle, time: time), time: time, build: parts.build,
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: Self.vocabulary, temporary: .current,
             uploadLimit: UnknownUploadLimit(), deliveredList: .shared, probe: NoHolderProbe(), activity: ProcessActivityAssertions(),
-            safetyPasses: safetyPasses, migrations: try migrations(for: process.options.dataJob))
+            safetyPasses: safetyPasses, migrations: try migrations(for: parts.options.dataJob))
+    }
+
+    /// A new runtime over fresh per-episode parts.
+    private static func runtime(of parts: AgentEpisodeParts, safetyPasses: any SafetyPassObserver) throws(AgentStartFailure) -> ProcessRuntime {
+        let environment = try environment(of: parts, safetyPasses: safetyPasses)
         do {
-            return try ProcessRuntime(environment: environment, agentStatus: .writing(process.agentStore), logouts: process.logouts)
+            return try ProcessRuntime(environment: environment, agentStatus: .writing(parts.agentStore), logouts: parts.logouts)
         } catch {
             throw .composition(String(describing: error))
         }

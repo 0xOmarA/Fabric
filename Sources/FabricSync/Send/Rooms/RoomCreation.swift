@@ -12,8 +12,11 @@ internal import os
 /// `create` posts the request, whose `creation_content` carries `app.fabric.idempotency_key` (16 random bytes,
 /// base64). `POST /createRoom` is not idempotent, so after an unknown outcome the engine reads back first: a
 /// joined room whose `m.room.create` carries the key is the room the lost response named, and no second room is
-/// created (BB-A19). `settle` queues, for a direct chat, the `m.direct` edit that lists it (DC 9.5, 13), then waits
-/// until sync placed the user's join in the store (DC 9.4: the creation's observation step). The join of a room
+/// created (BB-A19). `settle` queues, for a direct chat, the `m.direct` edit that lists it (DC 9.5, 13), and for a
+/// direct chat created to verify its user, this device's verification request on the room's verification lane
+/// (EI 1.24), then waits until sync placed the user's join in the store (DC 9.4: the creation's observation step).
+/// The request's send waits for the same join and for the room's encryption and members before it leaves
+/// (DC 12.4), so it is sent only into a direct chat confirmed in room state (element-web#23819). The join of a room
 /// Fabric created carries the room's `m.room.create`, so it is a complete snapshot (D24): once the handle resolves,
 /// the encryption set in `initial_state`, the full member list and the history visibility are all known, and a
 /// first message sent at once is encrypted for the invitee (C35). Nothing is assumed before sync shows it. The
@@ -26,6 +29,8 @@ struct RoomCreationSteps: Sendable {
     let sender: any RequestSender
     /// Queues the `m.direct` edit; its registry holds the shared-document edit kinds.
     let documents: SharedDocumentImport
+    /// Creates the verification request's send; its registry holds `SendRoomEventKind`.
+    let sends: IntentCreator
 
     /// The name of the key's member in `creation_content`.
     static let keyMember: JSONKey = "app.fabric.idempotency_key"
@@ -38,23 +43,41 @@ struct RoomCreationSteps: Sendable {
         }
     }
 
-    /// `settle`: the `m.direct` edit, then the wait for the join in the store.
+    /// `settle`: the `m.direct` edit and, for a verification, the request's send; then the wait for the join in
+    /// the store.
     func runLocal(_ step: RoomCreationStep, _ payload: RoomCreationPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<RoomCreationStep, RoomCreationPayload>
     {
         guard case .settle = step, case .created(let room) = payload.stage else {
             return .failed(.localFault)
         }
-        if case .direct(let user) = payload.purpose {
-            let edit: KeyedDocumentEdit
-            do {
-                edit = try KeyedDocumentEdit(.direct(.add(user, room)))
-            } catch {
+        switch payload.purpose {
+        case .room:
+            break
+        case .direct(let user):
+            guard try listDirect(user, room: room, in: &txn) else {
                 return .failed(.localFault)
             }
-            _ = try documents.enqueue(edit, intent: NewEditIntent(id: IntentID.random(), source: .internalWork, trace: TraceID.random()), in: &txn)
+        case .verificationRequest(let user, let content):
+            guard try listDirect(user, room: room, in: &txn) else {
+                return .failed(.localFault)
+            }
+            try VerificationRoomSends.queue(
+                try VerificationRoomSends.requestType, content: content, send: .request(to: user), room: room, creator: sends, in: &txn)
         }
         return .awaitObservation(.settle, payload)
+    }
+
+    /// Queues the `m.direct` edit listing `room` for `user`; false when the edit cannot be built.
+    private func listDirect(_ user: UserId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        let edit: KeyedDocumentEdit
+        do {
+            edit = try KeyedDocumentEdit(.direct(.add(user, room)))
+        } catch {
+            return false
+        }
+        _ = try documents.enqueue(edit, intent: NewEditIntent(id: IntentID.random(), source: .internalWork, trace: TraceID.random()), in: &txn)
+        return true
     }
 
     /// Observed once the store shows the user joined to the created room.
@@ -134,12 +157,15 @@ package enum RoomCreationStep: String, IntentStep {
 
 /// What a room creation is for.
 ///
-/// JSON form `"room"` or `{"direct": user}`.
+/// JSON form `"room"`, `{"direct": user}`, or `{"direct": user, "verificationRequest": content}`.
 package enum RoomCreationPurpose: Sendable, Hashable, JSONCodable {
     /// A room the user composed.
     case room
     /// A direct chat with this user.
     case direct(UserId)
+    /// A direct chat with this user, created to send this device's in-room verification request (EI 1.24) with
+    /// this `m.room.message` content once the room exists.
+    case verificationRequest(to: UserId, content: JSONObject)
 
     /// Decodes the JSON form.
     package init(json: JSONView) throws(JSONDecodingError) {
@@ -150,7 +176,15 @@ package enum RoomCreationPurpose: Sendable, Hashable, JSONCodable {
             }
             self = .room
         default:
-            self = .direct(try json.decode(UserId.self, at: "direct"))
+            let user = try json.decode(UserId.self, at: "direct")
+            guard let request = json["verificationRequest"] else {
+                self = .direct(user)
+                return
+            }
+            guard case .object(let content) = try request.value() else {
+                throw SendText.violation("sync.createRoom.verificationRequest")
+            }
+            self = .verificationRequest(to: user, content: content)
         }
     }
 
@@ -159,6 +193,7 @@ package enum RoomCreationPurpose: Sendable, Hashable, JSONCodable {
         switch self {
         case .room: "room"
         case .direct(let user): ["direct": user.jsonValue()]
+        case .verificationRequest(let user, let content): ["direct": user.jsonValue(), "verificationRequest": .object(content)]
         }
     }
 }

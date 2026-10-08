@@ -50,7 +50,7 @@ package actor FencedWriter {
     }
 
     /// Created only by consuming a lease (backbone 3.2), with the connection sizes `profile` (DC 2.1, change record
-    /// CR-W6-2): the test host's lease names the role `host` whichever role it behaves as, and a host behaving as the
+    /// CR-W6-5): the test host's lease names the role `host` whichever role it behaves as, and a host behaving as the
     /// agent writes with the agent's sizes, so the agent's footprint budget measured on it (BB-A22) is measured with
     /// the agent's page cache.
     package init(

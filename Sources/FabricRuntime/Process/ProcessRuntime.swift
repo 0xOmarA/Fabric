@@ -191,8 +191,8 @@ package actor ProcessRuntime {
         }
     }
 
-    /// The 5-minute safety pass: every owned account imports and drains, every waiting account re-reads, and then the
-    /// environment's observer hears it (the agent's disk-build check, PN 1.4), on this wakeup rather than one of its own.
+    /// The 5-minute safety pass: every owned account imports and drains, every waiting account re-reads, the lease
+    /// census reports owner components that outlived their lease, and then the environment's observer hears it (the agent's disk-build check, PN 1.4), on this wakeup rather than one of its own.
     private func safetyPasses() async {
         let awake = MeasuredClock(environment.time.suspending)
         while !Task.isCancelled {
@@ -208,6 +208,7 @@ package actor ProcessRuntime {
             _ = await environment.authorization.read(.safetyPass)
             accountsChanged.notify()
             notices.poke()
+            environment.census.audit()
             await environment.safetyPasses.safetyPassRan()
         }
     }

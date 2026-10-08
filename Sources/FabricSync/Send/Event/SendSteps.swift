@@ -95,12 +95,14 @@ struct SendSteps {
         return .next(uploads.nextStep ?? Self.form(of: uploads.mode).freezingStep, payload)
     }
 
-    /// `prepareShares`: EI prepares the room's session and the key shares the event waits for (EI 1.17).
+    /// `prepareShares`: EI prepares the room's session and the key shares the event waits for (EI 1.17), for the
+    /// purpose of the send's lane: a verification event's keys go to both users' devices and never wait on the
+    /// sharing policy (EI 1.18).
     func prepareShares(_ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> Result {
         guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
             return .failed(.localFault)
         }
-        switch try context.encryption.prepareShares(room: payload.room, purpose: .roomEvent, send: record.intent, in: &txn) {
+        switch try context.encryption.prepareShares(room: payload.room, purpose: payload.lane.purpose, send: record.intent, in: &txn) {
         case .ready(let session, let dependencies, _):
             return .next(.encrypt, payload.at(.prepared(PreparedShares(session: session, dependencies: dependencies))))
         case .waiting(let wait, let recheck):
@@ -146,7 +148,8 @@ struct SendSteps {
         let plaintext = OutgoingContent(eventType: payload.eventType, content: try Self.frozenContent(of: record, payload, in: txn))
         let encrypted: EncryptedContent
         do {
-            encrypted = try context.encryption.encrypt(room: payload.room, purpose: .roomEvent, content: plaintext, prepared: shares.session, in: &txn)
+            encrypted = try context.encryption.encrypt(
+                room: payload.room, purpose: payload.lane.purpose, content: plaintext, prepared: shares.session, in: &txn)
         } catch {
             switch error {
             case .sessionReplaced: return .next(.prepareShares, payload.at(.fresh))

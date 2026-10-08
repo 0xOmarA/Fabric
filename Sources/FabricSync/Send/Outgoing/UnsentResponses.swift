@@ -3,7 +3,7 @@ package import FabricStore
 package import FabricWork
 
 /// The notification responses that did not go out (DC 5.6, PN 1.7.3, 1.8.7): intents imported from a command
-/// with `CommandOrigin.notificationResponse` that parked or failed on a room's or a call's lane.
+/// with `CommandOrigin.notificationResponse` that parked or failed on a room's, a call's or a verification lane.
 ///
 /// Every visible change of such an intent marks `outgoing` at its room (the engine's writes of a room lane, and
 /// the send pipeline's phase writes), so PN's ledger re-reads this list in the transaction that marked it and
@@ -14,7 +14,7 @@ package import FabricWork
 /// for unsent in try UnsentResponses.read(in: snapshot) { ... unsent.notification, unsent.room, unsent.reason ... }
 /// ```
 package enum UnsentResponses {
-    /// Every parked or failed notification response on a room or call lane.
+    /// Every parked or failed notification response on a room, call or verification lane.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UnsentResponse] {
         var unsent: [UnsentResponse] = []
         for bytes in try snapshot.query(StuckIntentQuery.parkedOrFailed, NoBindings()) {
@@ -26,7 +26,7 @@ package enum UnsentResponses {
             }
             let room: RoomId
             switch key {
-            case .room(let id), .call(let id, _): room = id
+            case .room(let id), .call(let id, _), .verification(let id): room = id
             case .sharedDocument, .accountSecurity, .identityGate, .signatureUploads: continue
             }
             switch (header.parkReason, header.terminalReason) {

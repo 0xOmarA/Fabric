@@ -51,7 +51,8 @@ package struct OwnerAssembly: Sendable {
         jobs = try Self.jobs(context: context, lease: lease, kinds: kinds, services: services, creator: creator)
     }
 
-    /// EI's services creating and reopening intents of `kinds`.
+    /// EI's services creating and reopening intents of `kinds`; verification with another user goes through
+    /// DC's send pipeline (`VerificationRoomSends`, EI 1.24).
     private static func services(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry) throws(CompositionFailure) -> CryptoServices {
         let creator = IntentCreator(kinds: kinds)
         let facts = DataCoreRoomFacts(account: context.user)
@@ -61,8 +62,8 @@ package struct OwnerAssembly: Sendable {
         let decryption = DecryptionService(device: context.own, creator: creator, sources: sources)
         let encryptionContext = EncryptionContext(device: context.own, facts: facts, homeserverClock: context.homeserverClock, time: lease.time)
         let release = BlockedSendRelease(context: encryptionContext, kinds: kinds)
-        let verification = VerificationService(
-            device: context.own, creator: creator, clock: context.homeserverClock, room: UnavailableRoomTransport(), release: release)
+        let room = VerificationRoomSends(account: context.user, creator: creator)
+        let verification = VerificationService(device: context.own, creator: creator, clock: context.homeserverClock, room: room, release: release)
         let consumers: [any ToDeviceConsumer] = [
             VerificationToDeviceConsumer(service: verification, receipt: SecretReceipt(device: context.own, creator: creator)),
             RoomKeyBundleConsumer(clock: context.homeserverClock, joins: UnrecordedJoins()),
@@ -100,7 +101,7 @@ package struct OwnerAssembly: Sendable {
             let exchange = PageExchange(
                 sender: sender, account: context.key, writer: lease.writer,
                 settlement: FetchedEventSettlement(account: me, eraser: DecryptionPayloadEraser(decryption: services.decryption)),
-                anomalies: RoomAnomalies(kinds: registry))
+                anomalies: RoomAnomalies(kinds: registry), time: lease.time)
             try kinds.register(NotificationGapFillKind(exchange: exchange, readers: lease.readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
             try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
             try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
@@ -138,7 +139,7 @@ package struct OwnerAssembly: Sendable {
     private static func sendContext(context: AccountContext, lease: LeaseParts, services: CryptoServices) -> SendContext {
         SendContext(
             device: context.own, sender: context.sender, transfers: context.transfers, facts: services.facts, encryption: services.encryption,
-            custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
+            verification: services.verification, custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
             uploadLimit: context.uploadLimit, time: lease.time)
     }
 

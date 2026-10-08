@@ -139,7 +139,7 @@ extension SyncEngine {
             let began = ContinuousClock.now
             do {
                 let committed = try await parts.writer.write(
-                    .syncBatch(response.trace, response.kind, unit.batchSegment, position: digest), context: parts.contexts.context(receivedAt: receivedAt)
+                    .syncBatch(response.trace, response.kind, unit.batchSegment, position: digest), context: parts.context(receivedAt: receivedAt)
                 ) { txn throws(StoreFailure) in
                     try applier.apply(unit, delivery: delivery, ledger: current, prepared: .none, in: &txn)
                 }

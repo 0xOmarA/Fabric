@@ -1,0 +1,106 @@
+package import FabricCore
+package import FabricE2EE
+package import FabricJSON
+package import FabricProtocol
+package import FabricStore
+package import FabricWork
+
+/// DC's in-room transport for EI's verification flows (EI 1.18, 1.24; DC 9.5, 12.1): every verification event is a
+/// `sync.sendRoomEvent` intent on the room's verification lane, queued inside EI's transaction with an `outgoing` row
+/// of kind `verification`, so it is encrypted with the verification purpose (both users' devices, never blocked by
+/// the sharing policy), never waits behind a message parked on that policy, and is retried with its transaction
+/// ID like any send.
+///
+/// A request goes to the user's direct chat (`DirectRooms.existing`, DC 9.5's lookup); when there is none,
+/// `sync.openDM` creates one and queues the request once the room exists, and the request's send waits for the
+/// own join, the encryption and the members like every send (DC 12.4), so it never goes into a room not yet
+/// confirmed in room state (element-web#23819). The send's recording hands the request's event ID to EI
+/// (`VerificationService.recordInRoomRequest`), which creates the flow.
+///
+/// ```swift
+/// let flows = VerificationService(device: own, creator: creator, clock: clock, room: VerificationRoomSends(account: me, creator: creator))
+/// ```
+package struct VerificationRoomSends: VerificationRoomTransport {
+    /// The `body` of a request, read by clients without in-room verification (the spec's fallback text).
+    static let fallbackBody = "This device is requesting to verify your keys, but your client does not support in-room verification."
+
+    /// The account's own user.
+    private let account: UserId
+    /// Creates the sends and direct-chat creations; its registry holds `SendRoomEventKind` and `OpenDMKind`.
+    private let creator: IntentCreator
+
+    /// The transport of `account`, creating intents through `creator`.
+    package init(account: UserId, creator: IntentCreator) {
+        self.account = account
+        self.creator = creator
+    }
+
+    /// Queues one event of a flow with `peer` on `room`'s verification lane.
+    package func send(_ type: VerificationEventType, content: JSONValue, to peer: UserId, in room: RoomId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
+    {
+        guard case .object(let object) = content else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a verification event's content is not an object"))
+        }
+        try Self.queue(try Self.eventType(type.wireValue), content: object, send: .flowEvent(peer: peer), room: room, creator: creator, in: &txn)
+        return .queued
+    }
+
+    /// Queues `request` to `user` in their direct chat, or creates the chat to send it once the room exists.
+    package func request(_ request: InRoomVerificationRequest, to user: UserId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
+    {
+        guard case .object(let content) = RoomMessageContent(body: Self.fallbackBody, kind: .keyVerificationRequest(request)).jsonValue() else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a verification request's content is not an object"))
+        }
+        switch try DirectRooms.existing(with: user, account: account, in: txn) {
+        case .existing(let room):
+            try Self.queue(try Self.requestType, content: content, send: .request(to: user), room: room, creator: creator, in: &txn)
+        case .none:
+            let payload = RoomCreationPayload(request: OpenDMKind.request(with: user), purpose: .verificationRequest(to: user, content: content))
+            let id = IntentID.random()
+            _ = try creator.insert(
+                NewIntent<OpenDMKind>(
+                    id: id, payload: payload, key: IdempotencyKey(kind: OpenDMKind.id, natural: id.bytes), source: .internalWork, dependencies: [],
+                    trace: TraceID.random()),
+                in: &txn)
+        }
+        return .queued
+    }
+
+    /// Queues `content` of `type` on `room`'s verification lane: one send intent and its `outgoing` row at the
+    /// intent's lane position, as a command import does (DC 12.3).
+    static func queue(_ type: EventType, content: JSONObject, send: VerificationSend, room: RoomId, creator: IntentCreator, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        let transaction = TransactionId.generate()
+        let payload = SendRoomEventPayload(
+            room: room, lane: .verification(send), transaction: transaction, eventType: type, target: .none, media: .none, stage: .fresh)
+        let id = IntentID.random()
+        let new = NewIntent<SendRoomEventKind>(
+            id: id, payload: payload, key: IdempotencyKey(kind: SendRoomEventKind.id, natural: id.bytes), source: .internalWork, dependencies: [],
+            trace: TraceID.random())
+        guard case .inserted(let inserted) = try creator.insert(new, in: &txn) else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a fresh verification send's intent ID already exists"))
+        }
+        try OutgoingRows.insert(
+            NewOutgoing(
+                transaction: transaction, intent: inserted, room: room, laneSequence: try LanePosition.of(inserted, in: txn), kind: .verification,
+                target: .none, thread: .main, content: content),
+            in: &txn)
+    }
+
+    /// `m.room.message`, the type of an in-room request.
+    static var requestType: EventType {
+        get throws(StoreFailure) { try eventType("m.room.message") }
+    }
+
+    /// The event type `text`, which Fabric's own constants always satisfy.
+    private static func eventType(_ text: String) throws(StoreFailure) -> EventType {
+        do {
+            return try EventType(text)
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a verification event type is not an event type"))
+        }
+    }
+}

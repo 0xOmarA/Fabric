@@ -7,7 +7,8 @@ package import FabricWork
 ///
 /// Keyed by the intent's own ID, so coalescing, which can delete a gap, never strands a fill: the work row of a
 /// deleted gap is re-pointed to the surviving gap and keeps its `intent_id` (attack R3-INTEGRITY-04). The
-/// intent asks before every page.
+/// intent asks before every page. The engine asks for the fill order in every scheduling snapshot, so the
+/// fills that start, not only those already waiting for a page slot, go by `GapPriority` (PN-S48).
 ///
 /// ```swift
 /// switch try source.assignment(for: payload.intent, in: snapshot) {
@@ -18,6 +19,9 @@ package import FabricWork
 package protocol GapFillWorkSource: Sendable {
     /// The work row whose `intent_id` is `intent`, read in a snapshot.
     func assignment(for intent: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GapFillAssignment
+    /// The `intent_id` of every work row, most urgent `GapPriority` first and, within one priority, the work of
+    /// the older gap (smaller origin commit) first, read in a snapshot.
+    func fillOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID]
 }
 
 /// What a notification gap fill should do next.
@@ -81,7 +85,9 @@ package struct NotificationGapFills: Sendable {
 }
 
 /// At most two notification gap fills request pages at once per account, the most urgent `GapPriority` first
-/// (DC 7.4, PN 1.7.7); within one priority, first come first served.
+/// (DC 7.4, PN 1.7.7); within one priority, first come first served. It orders only the fills the engine has
+/// started (at most its four independent slots); which fills start is the engine's start order, which
+/// `NotificationGapFillKind.startOrder(in:)` ranks by the same priority.
 ///
 /// ```swift
 /// await throttle.acquire(priority)

@@ -24,7 +24,7 @@ struct SyncEngineActivityTests {
         let log = ActivityLog()
         let parts = SyncEngineParts(
             store: local.fixture.store, writer: local.writer, readers: local.readers, sender: local.server, bytes: NoResponseBytes(),
-            crypto: local.crypto, kinds: local.kinds, user: LocalEngine.me, role: .agent, time: .system, observer: LoggedSyncObserver(log: log),
+            crypto: local.crypto, verification: local.verification, kinds: local.kinds, user: LocalEngine.me, role: .agent, time: .system, observer: LoggedSyncObserver(log: log),
             jitter: .none, activity: LoggedActivity(log: log))
         let stop = SyncStopSwitch()
         let engine = SyncEngine(parts: parts, stop: stop)

@@ -60,14 +60,15 @@ package struct BlockedSendRelease: Sendable {
     }
 
     /// The room a send's lane names: DC's room-event sends run on the room's lane or on a call's lane (DC 12.1);
-    /// no other lane carries a send `prepareShares` can block.
+    /// no other lane carries a send `prepareShares` can block (a verification lane's sends share for
+    /// `SendPurpose.verification`, which no pin blocks).
     private static func room(of lane: StoredLane) -> RoomId? {
         guard case .serial(let text, _) = lane, let key = try? LaneKey(encoded: text) else {
             return nil
         }
         switch key {
         case .room(let room), .call(let room, _): return room
-        case .sharedDocument, .accountSecurity, .identityGate, .signatureUploads: return nil
+        case .verification, .sharedDocument, .accountSecurity, .identityGate, .signatureUploads: return nil
         }
     }
 }

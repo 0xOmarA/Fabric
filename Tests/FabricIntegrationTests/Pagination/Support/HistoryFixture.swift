@@ -43,8 +43,10 @@ struct HistoryFixture: Sendable {
     let work: IntegrationGapWork
     /// Alice's sync, applied to the store.
     let syncer: SyncDriver
-    /// The controller's clock.
+    /// The process clock of the exchange, the loaders and the controller's retry instants.
     let clock: IntegrationClock
+    /// The clocks every component of the fixture is given, over `clock`.
+    let time: TimeSource
     /// DC's projections, as registered on the writer.
     let projections: [any Projection]
 
@@ -93,17 +95,19 @@ struct HistoryFixture: Sendable {
         try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))
         try kinds.register(RefreshRoomStateKind(steps: steps))
         let anomalies = RoomAnomalies(kinds: kinds)
-        let exchange = PageExchange(sender: net.coordinator, account: net.account, writer: writer, settlement: settlement, anomalies: anomalies)
+        let clock = IntegrationClock()
+        let time = clock.timeSource
+        let exchange = PageExchange(
+            sender: net.coordinator, account: net.account, writer: writer, settlement: settlement, anomalies: anomalies, time: time)
         let work = IntegrationGapWork()
         try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: work, throttle: GapFillThrottle()))
-        let focus = ContextLoader(sender: net.coordinator, account: net.account, readers: readers, writer: writer, settlement: settlement)
-        let clock = IntegrationClock()
+        let focus = ContextLoader(sender: net.coordinator, account: net.account, readers: readers, writer: writer, settlement: settlement, time: time)
         return HistoryFixture(
             net: net, bob: bob, aliceElsewhere: elsewhere, store: store, writer: writer, readers: readers, feed: feed, kinds: kinds,
-            anomalies: anomalies, controller: PaginationController(exchange: exchange, readers: readers, focus: focus, now: { clock.now() }),
-            loader: EventLoader(sender: net.coordinator, account: net.account, readers: readers, writer: writer, settlement: settlement),
+            anomalies: anomalies, controller: PaginationController(exchange: exchange, readers: readers, focus: focus),
+            loader: EventLoader(sender: net.coordinator, account: net.account, readers: readers, writer: writer, settlement: settlement, time: time),
             work: work, syncer: SyncDriver(net: net, writer: writer, quarantine: QuarantineWrite(account: me, anomalies: anomalies)), clock: clock,
-            projections: projections)
+            time: time, projections: projections)
     }
 
     /// DC's projections, as the runtime registers them.
@@ -306,26 +310,39 @@ enum StoredItemsQuery: StoreQuery {
 
 /// PN's `notify_gap_work`, faked with PN's rules: a row names a gap until the gap is closed or `unavailable`.
 final class IntegrationGapWork: GapFillWorkSource {
-    /// The rows by intent.
-    private let rows = Mutex<[IntentID: GapID]>([:])
+    /// The rows, oldest first.
+    private let rows = Mutex<[IntegrationWorkRow]>([])
 
     /// No rows.
     init() {}
 
     /// Inserts the row of `intent`.
     func assign(_ intent: IntentID, to gap: GapID) {
-        rows.withLock { $0[intent] = gap }
+        rows.withLock { $0.append(IntegrationWorkRow(intent: intent, gap: gap)) }
     }
 
     /// The row of `intent`, ended when its gap is gone or `unavailable`.
     func assignment(for intent: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GapFillAssignment {
-        guard let gap = rows.withLock({ $0[intent] }), let fill = try snapshot.query(GapFillCodeQuery.byID, gap.value).first,
+        guard let gap = rows.withLock({ $0.first { $0.intent == intent }?.gap }), let fill = try snapshot.query(GapFillCodeQuery.byID, gap.value).first,
             fill != GapFill.unavailable.rawValue
         else {
             return .ended
         }
         return .assigned(gap: gap, priority: .other)
     }
+
+    /// Every row has priority `other`, so the oldest work first.
+    func fillOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID] {
+        rows.withLock { $0.map(\.intent) }
+    }
+}
+
+/// One fake work row.
+private struct IntegrationWorkRow: Sendable {
+    /// The intent that fills it.
+    let intent: IntentID
+    /// The gap.
+    let gap: GapID
 }
 
 /// Reads a gap's fill code.
@@ -344,8 +361,9 @@ enum GapFillCodeQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
 }
 
-/// A continuous-clock reading the test moves by hand.
-final class IntegrationClock: Sendable {
+/// A continuous clock the test moves by hand, whose instants are `ContinuousClock` instants starting at the real
+/// current instant, so every component given its `timeSource` shares one timeline.
+final class IntegrationClock: ContinuousInstantClock, Sendable {
     /// The current reading.
     private let reading = Mutex(ContinuousClock.now)
 
@@ -353,8 +371,27 @@ final class IntegrationClock: Sendable {
     init() {}
 
     /// The current reading.
-    func now() -> ContinuousClock.Instant {
+    var now: ContinuousClock.Instant {
         reading.withLock { $0 }
+    }
+
+    /// The current reading, which is already a `ContinuousClock` instant.
+    var continuousInstant: ContinuousClock.Instant {
+        now
+    }
+
+    /// One nanosecond.
+    var minimumResolution: Duration { .nanoseconds(1) }
+
+    /// Nothing the fixture runs sleeps on this clock (retries are instants compared with `now`), so a sleep is refused
+    /// as a cancellation rather than waited for in real time.
+    func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration?) async throws {
+        throw CancellationError()
+    }
+
+    /// Both clocks of a time source are this clock.
+    var timeSource: TimeSource {
+        TimeSource(continuous: self, suspending: self)
     }
 
     /// Moves the reading forward.

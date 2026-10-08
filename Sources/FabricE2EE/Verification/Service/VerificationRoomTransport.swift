@@ -5,19 +5,22 @@ package import FabricStore
 
 /// How in-room verification events leave this device (EI 1.24): verification with another user runs in the DM,
 /// created through DC and confirmed in room state before the request is sent (element-web#23819), and in-room
-/// verification messages use the dedicated session of EI 1.18. DC's send pipeline implements it (it owns room
-/// sends, DMs and the room lane); FabricE2EE only declares it, at the lowest consuming level (backbone G2).
+/// verification messages use the dedicated session of EI 1.18. DC's send pipeline implements it
+/// (`VerificationRoomSends`: it owns room sends, DMs and the room's verification lane); FabricE2EE only declares
+/// it, at the lowest consuming level (backbone G2).
 ///
 /// The request's event ID is the flow ID, known only once the event is sent; DC reports it through
 /// `VerificationService.recordInRoomRequest`, which creates the flow (or adopts the events that arrived for it
-/// first).
+/// first). The flow's other events name their peer, so DC encrypts them for both users' devices only
+/// (`SendPurpose.verification`).
 ///
 /// ```swift
-/// let service = VerificationService(device: own, creator: creator, clock: clock, room: dataCore.verificationTransport, release: release)
+/// let service = VerificationService(
+///     device: own, creator: creator, clock: clock, room: VerificationRoomSends(account: me, creator: creator), release: release)
 /// ```
 package protocol VerificationRoomTransport: Sendable {
-    /// Queues one verification event of a flow in `room`, inside the caller's transaction.
-    func send(_ type: VerificationEventType, content: JSONValue, in room: RoomId, in txn: inout WriteTransaction)
+    /// Queues one verification event of a flow with `peer` in `room`, inside the caller's transaction.
+    func send(_ type: VerificationEventType, content: JSONValue, to peer: UserId, in room: RoomId, in txn: inout WriteTransaction)
         throws(StoreFailure) -> RoomTransportOutcome
     /// Queues a verification request to `user` in their DM (creating it first when there is none).
     func request(_ request: InRoomVerificationRequest, to user: UserId, in txn: inout WriteTransaction)
@@ -26,20 +29,21 @@ package protocol VerificationRoomTransport: Sendable {
 
 /// Whether the transport queued an event.
 package enum RoomTransportOutcome: Sendable, Equatable {
-    /// Queued; it is sent by DC's room lane.
+    /// Queued; it is sent on the room's verification lane by DC's send pipeline.
     case queued
     /// In-room verification is not available in this composition.
     case unavailable
 }
 
-/// The transport of a composition without DC's send pipeline: nothing is queued, and a verification with
-/// another user is refused typed (`StartRefusal.inRoomUnavailable`) instead of waiting forever.
+/// The transport of a composition without DC's send pipeline (EI's own unit and integration compositions; every
+/// account runtime uses DC's `VerificationRoomSends`): nothing is queued, and a verification with another user is
+/// refused typed (`StartRefusal.inRoomUnavailable`) instead of waiting forever.
 package struct UnavailableRoomTransport: VerificationRoomTransport {
     /// The transport.
     package init() {}
 
     /// Queues nothing.
-    package func send(_ type: VerificationEventType, content: JSONValue, in room: RoomId, in txn: inout WriteTransaction)
+    package func send(_ type: VerificationEventType, content: JSONValue, to peer: UserId, in room: RoomId, in txn: inout WriteTransaction)
         throws(StoreFailure) -> RoomTransportOutcome
     {
         .unavailable
@@ -53,8 +57,9 @@ package struct UnavailableRoomTransport: VerificationRoomTransport {
     }
 }
 
-/// One in-room verification event as DC hands it over from a batch: an `m.room.message` request or an
-/// `m.key.verification.*` event (decrypted when the room is encrypted).
+/// One in-room verification event as DC hands it over from a batch (`InRoomVerificationIngest`): an
+/// `m.room.message` request or an `m.key.verification.*` event, decrypted when the room is encrypted, with the
+/// cleartext `m.relates_to` of the encrypted envelope put back into its content.
 package struct RoomVerificationEvent: Sendable, Equatable {
     /// The room.
     package let room: RoomId

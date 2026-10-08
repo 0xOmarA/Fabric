@@ -824,7 +824,8 @@ package struct ReadOptions: Sendable, Hashable {
 package struct Received<Value: Sendable>: Sendable {
     /// Decoded value.
     package let value: Value
-    /// When the response finished arriving (observation windows, backbone 2.3).
+    /// When the response finished arriving (observation windows, backbone 2.3), on the process's continuous
+    /// clock (`CoordinatorConfiguration.receipts`, backbone 3.7, CR-W6-4).
     package let receivedAt: ContinuousClock.Instant
     /// The response's `Date` header (homeserver clock): converts `Retry-After` dates and is the source of
     /// `ServerInstant` for persisted deadlines (backbone 3.7).

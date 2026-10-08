@@ -34,7 +34,7 @@ extension FakeRequestSender: RequestSender {
             throw .protocolViolation(error)
         }
         return Received(
-            value: value, receivedAt: ContinuousClock.now, serverDate: response.serverDate,
+            value: value, receivedAt: time.continuousNow, serverDate: response.serverDate,
             trace: RequestTrace(id: options.trace, attempt: 1))
     }
 

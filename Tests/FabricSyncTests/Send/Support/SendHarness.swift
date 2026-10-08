@@ -10,7 +10,8 @@ import FabricWork
 import Foundation
 import Synchronization
 
-/// The send pipeline over a fresh store and a scripted homeserver (DC 12): DC's modules with the relations index,
+/// The send pipeline over a fresh store and a scripted homeserver (DC 12): DC's modules and EI's `e2ee` module (a sent
+/// in-room verification request becomes a flow) with the relations index,
 /// the send kinds and their handlers, the inbox with its submitter and importer, and an intent engine run on demand.
 /// The room `room` is joined from a complete snapshot, so its encryption is confirmed unencrypted.
 struct SendHarness {
@@ -44,7 +45,8 @@ struct SendHarness {
 
     /// A harness whose room is joined.
     static func make() async throws -> SendHarness {
-        let schema = try SchemaFixture.fresh()
+        let schema = try SchemaFixture(
+            rootURL: try TestScratch.newFolder(named: "send"), modules: try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self]))
         let registry = try ProjectionRegistry([RelationsIndex(ownUser: me, plaintext: TestPlaintexts())])
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber).acquire(schema.store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
@@ -59,10 +61,14 @@ struct SendHarness {
         let editor = SharedDocumentEditor(account: me, accountKey: schema.store.account, sender: server)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
-        let encryption = EncryptionService(
-            context: EncryptionContext(device: own, facts: facts, homeserverClock: FixedHomeserverClock()), creator: IntentCreator(kinds: kinds))
+        let encryptionContext = EncryptionContext(device: own, facts: facts, homeserverClock: FixedHomeserverClock())
+        let encryption = EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds))
+        let verification = VerificationService(
+            device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport(),
+            release: BlockedSendRelease(context: encryptionContext, kinds: kinds))
         let context = SendContext(
-            device: own, sender: server, transfers: server, facts: facts, encryption: encryption, custody: OpenSendCustody(), readers: readers, feed: feed,
+            device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
+            readers: readers, feed: feed,
             staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: UnknownUploadLimit())
         let pipeline = SendPipeline(context: context)
         try pipeline.register(into: &kinds)

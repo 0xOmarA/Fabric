@@ -51,7 +51,7 @@ package actor BootstrapJob {
     package init(parts: SyncEngineParts, stop: SyncStopSwitch) {
         self.parts = parts
         self.stop = stop
-        applier = BatchApplier(account: parts.user, crypto: parts.crypto, kinds: parts.kinds)
+        applier = BatchApplier(account: parts.user, crypto: parts.crypto, verification: parts.verification, kinds: parts.kinds)
         clock = SyncClock(parts.time.continuous)
     }
 
@@ -262,7 +262,7 @@ package actor BootstrapJob {
         _ job: JobName, _ trace: TraceID, _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value
     ) async throws(SyncEngineFailure) -> Value {
         do {
-            return try await parts.writer.write(.job(job, trace), context: parts.contexts.context(receivedAt: ContinuousClock.now), body).value
+            return try await parts.writer.write(.job(job, trace), context: parts.currentContext(), body).value
         } catch {
             throw Self.exit(for: error) ?? .storageUnavailable(error)
         }

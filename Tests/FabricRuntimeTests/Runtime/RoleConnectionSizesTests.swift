@@ -2,7 +2,7 @@ import FabricRuntime
 import FabricStore
 import Testing
 
-/// The store connection sizes of each role (DC 2.1, CR-W6-2): the test host stands in for the agent in the agent's
+/// The store connection sizes of each role (DC 2.1, CR-W6-5): the test host stands in for the agent in the agent's
 /// footprint budget (backbone 9.1, BB-A22, PN-S28c), so behaving as the agent it opens its stores with the agent's page
 /// caches and one reader, not the host's.
 struct RoleConnectionSizesTests {

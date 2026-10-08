@@ -12,12 +12,13 @@ internal import FabricRuntime
 /// {"cmd": "attention", "args": {"none": true}}
 /// ```
 ///
-/// Offsets are milliseconds relative to the moment the line is read, on `ContinuousClock` (the clock attention facts
-/// are on); a negative offset lies in the past. A `lastInputMilliseconds` of `null` is no input since launch.
+/// Offsets are milliseconds relative to the moment the line is read, on the host's continuous clock (the clock attention
+/// facts, receipts and commit contexts are on, so `advanceClock` ages them, CR-W6-4); a negative offset lies in the
+/// past. A `lastInputMilliseconds` of `null` is no input since launch.
 extension HostController {
     /// Publishes the facts of `arguments`.
     func attention(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
-        let facts = try AttentionReading.facts(arguments, now: ContinuousClock.now)
+        let facts = try AttentionReading.facts(arguments, now: environment.time.source.continuousNow)
         environment.attention.publish(facts)
         await surface.publish(facts)
         return [:]
