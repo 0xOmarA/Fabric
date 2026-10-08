@@ -4,11 +4,13 @@ internal import FabricStore
 /// Reads what the engine's scheduling needs from one snapshot, and matches observation watches against the
 /// changes of commits (DC 5.2, 5.4).
 enum EngineSnapshotReader {
-    /// Live rows, dependencies, watches, and the stored state of waited-for intents that are not live.
-    static func read(waitingFor waited: Set<IntentID>, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> EngineSnapshot
+    /// Live rows in start order (`StartOrdering`), dependencies, watches, and the stored state of waited-for
+    /// intents that are not live.
+    static func read(waitingFor waited: Set<IntentID>, kinds: IntentKindRegistry, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> EngineSnapshot
     {
-        let headers = try snapshot.query(IntentHeaderQuery.live, NoBindings())
+        let created = try snapshot.query(IntentHeaderQuery.live, NoBindings())
+        let headers = try StartOrdering.apply(to: created, kinds: kinds, in: snapshot)
         let live = Set(headers.map(\.id))
         let settled = try waited.subtracting(live).map { id throws(StoreFailure) -> (IntentID, SettledWait) in
             switch try IntentRecords.header(of: id, in: snapshot) {
@@ -54,6 +56,42 @@ enum EngineSnapshotReader {
         case .outsideRooms: [scope.encoded, DirtyScope.account.encoded]
         }
     }
+}
+
+/// Puts each kind's live intents in the order the kind ranks them (`IntentKind.startOrder(in:)`, DC 5.2,
+/// CR-W0-12), so a reconcile, which starts due intents in list order until the slots are full, starts the most
+/// urgent first. Each kind's intents keep the places they hold in creation order, so no kind moves ahead of
+/// another; a kind with `.creation` order costs nothing.
+enum StartOrdering {
+    /// `headers` (creation order) with every ranking kind's intents reordered within their own places.
+    static func apply(to headers: [IntentHeader], kinds: IntentKindRegistry, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> [IntentHeader]
+    {
+        var ordered = headers
+        for kind in Set(headers.map(\.kind)) {
+            guard let registered = kinds.kind(kind), case .ranked(let list) = try registered.behaviour.startOrder(in: snapshot) else {
+                continue
+            }
+            let rank = Dictionary(list.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+            let places = headers.indices.filter { headers[$0].kind == kind }
+            let members = places.map { headers[$0] }
+            let unranked = members.filter { rank[$0.id] == nil }
+            let ranked = members.compactMap { header in rank[header.id].map { RankedHeader(rank: $0, header: header) } }
+                .sorted { $0.rank < $1.rank }.map(\.header)
+            for (place, header) in zip(places, unranked + ranked) {
+                ordered[place] = header
+            }
+        }
+        return ordered
+    }
+}
+
+/// A live intent with its place in its kind's ranking.
+private struct RankedHeader {
+    /// The place, 0 first.
+    let rank: Int
+    /// The intent.
+    let header: IntentHeader
 }
 
 /// A watch row's matching key.
