@@ -78,7 +78,7 @@ struct HostEnvironment: Sendable {
         let namespace = KeychainNamespace.testRun("host")
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
         let signals = LoopbackSignals(platform: HostSignals(root: paths))
-        let profile = ConnectionProfile(.host)
+        let profile = RuntimeRole.host(options.role.behaviour).connectionProfile
         let registry: AccountRegistry
         let logouts: PendingServerLogouts
         let agentStore: AgentStatusStore

@@ -65,11 +65,11 @@ struct OwnerParts: Sendable {
         context: AccountContext, environment: RuntimeEnvironment, composition: AccountComposition, writer: FencedWriter, feed: ChangeFeed,
         identity: BoundIdentity, conditions: ProcessConditions, crashLoop: CrashLoopTracking
     ) async throws(AccountStartFailure) -> OwnerParts {
-        let role = context.role.processRole
+        let role = context.role
         let readers: ReaderPool
         do {
             _ = try await writer.runPendingMigrations(composition.modules, trace: TraceID.random(), context: Self.plainContext())
-            readers = try ReaderPool(store: context.store, connections: .forRole(role), profile: ConnectionProfile(role), sealing: context.sealing)
+            readers = try ReaderPool(store: context.store, connections: role.readerCount, profile: role.connectionProfile, sealing: context.sealing)
         } catch {
             throw .store(error)
         }
@@ -97,7 +97,7 @@ struct OwnerParts: Sendable {
         let inbox: InboxWriter
         do {
             try await reconciler.prepare()
-            inbox = try await InboxWriter.open(context.store.paths, profile: ConnectionProfile(role), sealing: context.sealing, modules: try Self.inboxModules())
+            inbox = try await InboxWriter.open(context.store.paths, profile: role.connectionProfile, sealing: context.sealing, modules: try Self.inboxModules())
         } catch {
             throw .store(error)
         }
@@ -128,7 +128,7 @@ struct OwnerParts: Sendable {
             verificationDeadlines: VerificationDeadlines(
                 service: assembly.services.verification, writer: writer, readers: readers, feed: feed, continuous: environment.time.continuous),
             refresher: refresher,
-            submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role, signals: environment.signals, localImports: trigger),
+            submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger),
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: assembly.handlers, context: environment.attention.workContexts),
             importTrigger: trigger, importWakeups: RuntimeBroadcast(buffer: 1), drainWakeups: RuntimeBroadcast(buffer: 1),
             refreshMoments: RuntimeBroadcast(), conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),

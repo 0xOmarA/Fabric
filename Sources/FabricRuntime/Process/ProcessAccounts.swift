@@ -42,7 +42,7 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
         do {
             let modules = try SchemaModuleSet.inbox
             let inbox = try await InboxWriter.open(
-                store.paths, profile: ConnectionProfile(role), sealing: environment.custodian.sealingKey(for: account), modules: modules)
+                store.paths, profile: environment.role.connectionProfile, sealing: environment.custodian.sealingKey(for: account), modules: modules)
             let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: role, signals: environment.signals, localImports: ImportTrigger())
             inboxes[account] = submitter
             return .submitter(submitter)
@@ -61,10 +61,10 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
             return .readers(open)
         }
         let store = StoreLocation(root: environment.paths, account: account)
-        let role = environment.role.processRole
+        let role = environment.role
         do {
             let pool = try ReaderPool(
-                store: store, connections: ReaderCount.forRole(role), profile: ConnectionProfile(role), sealing: environment.custodian.sealingKey(for: account))
+                store: store, connections: role.readerCount, profile: role.connectionProfile, sealing: environment.custodian.sealingKey(for: account))
             pools[account] = pool
             return .readers(pool)
         } catch {

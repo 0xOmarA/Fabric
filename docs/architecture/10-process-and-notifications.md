@@ -2993,6 +2993,9 @@ transitions, observation window, arrival class and episode per response,
 reconciler passes, activation requests and launches, health changes, receipts
 emitted. It exits on stdin EOF (lifeline). Every host of one test root shares
 the `--notification-center` file, which models the single bundle identifier.
+Role `agent` opens its stores with the agent's connection sizes and one
+reader (DC 2.1, 1.15), so the agent's footprint budget measured on it (BB-A22,
+PN-S28c) is measured with the agent's SQLite caches (CR-W6-2).
 Role `app` runs the same `ProcessRuntime(role: .app)`, `OwnershipCoordinator`,
 reconciler and gate as the real UI role, minus views; the real executable's
 role dispatch, `applicationShouldTerminate`, `app.lock` activation and URL

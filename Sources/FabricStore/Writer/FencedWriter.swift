@@ -37,10 +37,24 @@ package actor FencedWriter {
     /// Whether the writer may still write.
     private var state: WriterState = .active
 
-    /// Created only by consuming a lease (backbone 3.2); `checkpoints` decides when the background checkpointer
-    /// runs (tests pass `.manual` to show that commits never checkpoint).
+    /// Created only by consuming a lease (backbone 3.2), with the connection sizes of the lease's role (DC 2.1);
+    /// `checkpoints` decides when the background checkpointer runs (tests pass `.manual` to show that commits never
+    /// checkpoint).
     package init(
         store: StoreLocation, lease: consuming OwnershipLease, registry: ProjectionRegistry,
+        sealing: any SealingKeyProvider, feed: ChangeFeed, checkpoints: CheckpointPolicy = .standard
+    ) throws(StoreFailure) {
+        /// The sizes of the lease's role, read before the lease is handed on.
+        let profile = ConnectionProfile(lease.role)
+        try self.init(store: store, lease: lease, profile: profile, registry: registry, sealing: sealing, feed: feed, checkpoints: checkpoints)
+    }
+
+    /// Created only by consuming a lease (backbone 3.2), with the connection sizes `profile` (DC 2.1, change record
+    /// CR-W6-2): the test host's lease names the role `host` whichever role it behaves as, and a host behaving as the
+    /// agent writes with the agent's sizes, so the agent's footprint budget measured on it (BB-A22) is measured with
+    /// the agent's page cache.
+    package init(
+        store: StoreLocation, lease: consuming OwnershipLease, profile: ConnectionProfile, registry: ProjectionRegistry,
         sealing: any SealingKeyProvider, feed: ChangeFeed, checkpoints: CheckpointPolicy = .standard
     ) throws(StoreFailure) {
         guard lease.store == store else {
@@ -48,10 +62,9 @@ package actor FencedWriter {
         }
         self.store = store
         generation = lease.generation
-        connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(lease.role))
-            .open(store.paths.store, as: .writer, mode: .existingOnly)
+        connection = try ConnectionOpener(kind: .accountStore, profile: profile).open(store.paths.store, as: .writer, mode: .existingOnly)
         checkpointer = try BackgroundCheckpointer.attached(
-            to: connection, file: store.paths.store, kind: .accountStore, profile: ConnectionProfile(lease.role), policy: checkpoints)
+            to: connection, file: store.paths.store, kind: .accountStore, profile: profile, policy: checkpoints)
         self.lease = lease
         self.registry = registry
         self.sealing = sealing

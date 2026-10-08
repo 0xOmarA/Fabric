@@ -69,7 +69,9 @@ package actor AccountRuntime {
         let feed = ChangeFeed()
         let writer: FencedWriter
         do {
-            writer = try FencedWriter(store: context.store, lease: lease, registry: composition.registry, sealing: context.sealing, feed: feed)
+            writer = try FencedWriter(
+                store: context.store, lease: lease, profile: context.role.connectionProfile, registry: composition.registry, sealing: context.sealing,
+                feed: feed)
         } catch {
             throw .store(error)
         }
