@@ -32,8 +32,10 @@ Every claim carries a tag.
 | [Recall] | Memory of Messages on macOS 15 and 26. | A hypothesis to check. |
 
 The owner's screenshot folder, `.build/design-refs/owner/`, was empty when
-this was written. When screenshots arrive they override every [Art] and
-[Recall] value here. Section 14 lists what to check first.
+this was written. It now holds 80 dark-mode captures of Messages on macOS
+27.0.1 (no light captures will come). They override every [Art] and [Recall]
+value here; section 0.1 lists the corrections, and `docs/design/DESIGN.md`
+section 2.12 holds the measurements with their coordinates.
 
 Study copies of the Apple artwork used here are in the worktree's
 `.build/refs/apple/` (guide images, FaceTime images, apple.com images) and the
@@ -44,6 +46,63 @@ Messages on the Mac is a Mac Catalyst app that runs in the Mac idiom
 code and assets come from ChatKit, the iOS framework, but are laid out at Mac
 metrics. That is why the Mac numbers below are smaller than the iOS asset
 sizes ChatKit carries.
+
+### 0.1 Corrections from the owner's screenshots
+
+The owner's 80 dark-mode captures of Messages on macOS 27.0.1
+(`.build/design-refs/owner/dark/` in the main checkout, never committed) were
+measured on 2026-10-08 for `docs/design/DESIGN.md` revision 2, whose section
+2.12 lists every value with its file, pixel coordinates and sRGB sample. Where
+this document disagrees with the captures, the captures win. Captures are cited
+by number ("09" is `09-opened-conversation.png`); their personal content is
+never described. No light-mode captures will come, so light values come only
+from system definitions.
+
+| Section | Was | The captures show |
+|---------|-----|-------------------|
+| 2.1 | Sidebar about 310 pt; Filter circle about 34 pt; search 34 pt | 320 pt; a 36 pt Filter circle whose trailing edge is level with the search field's; a 35.5 pt search capsule inset 8 pt (09) |
+| 2.1 | Rows about 78 pt; text column about 73 pt | 86 pt rows, selection inset 10 pt from each side, 40 pt avatar at 28 pt, text column at 74 pt, time 22 pt from the edge (08, 09) |
+| 2.1 | Pinned avatars about 71 pt, pitch about 100 pt | 72 pt avatars with a soft shadow on a 104 pt pitch; a partial row is centred; names 11 pt in secondary grey; a group pin is a composite of two member avatars, not a monogram (09, 42, 50b) |
+| 2.2 | Title chip avatar 40 to 50 pt over a 24 to 27 pt capsule, inside a tall toolbar row | a 40 pt avatar over a 29 pt capsule, spanning 7.5 to 73 pt from the window top, while the toolbar's 36 pt circles are centred at 26 pt in a row of about 52 pt: the chip overhangs the row by about 21 pt (09); groups show a small composite above "N People" (50a) |
+| 2.3 | Unread dot in the leading gutter | 10 pt, centred 19 pt from the sidebar edge and level with the row's centre; white on a selected row (08) |
+| 2.3 | Muted conversations | `bell.slash` sits at the end of the first preview line, under the time (09) |
+| 2.3 | Filter menu: Manage Filtering, Unknown Senders and lists on ⌃⌘1 to ⌃⌘5 | Messages, Spam and Recently Deleted as scopes with icons, then a "Filter By" header with Unread, then Manage Filtering; no key equivalents shown; the toolbar circle looks the same when a filter is on and the pinned grid hides (41a, 41b) |
+| 2.4, 2.5 | Details overlays the transcript | a 300 pt edge-to-edge column that narrows the transcript; the chip re-centres and the call button moves left (33, 34a, 50b) |
+| 2.4 | Details content | close circle and Edit capsule; a 60 pt avatar (a composite for groups) and a 22 pt bold name; 36 pt action circles 16 pt apart; text tabs with a selected pill and no track; boxes of 47 pt rows 16 pt apart; in groups a member grid of 70 pt avatars with Add (a `plus` on a grey circle) before the switch boxes; Photos as a three-column grid with a bottom glass bar (33, 34a, 34b, 50b) |
+| 4.2 | One-line bubble about 30 pt, insets 12 and 7 | 32 pt, insets 12 and 8, corner radius 16 continuous (09, 10a, 13); body text 13 pt is confirmed by width matching against CoreText (09) |
+| 4.1 | Tail beside the bubble | the tail curls under the bubble inside its sender-side corner, tip about 7 pt in from the edge and 5.5 pt below the bottom (09) |
+| 4.2 | Maximum width about 60 percent | a 720 pt received bubble in a 1,408 pt transcript did not wrap (10b), so there is no smaller cap; 60 percent stays consistent |
+| 4.3 | Dark received bubble about #3A3A3C (guess) | #3B3B3D sampled (09, 29b); #3A3A3C stands |
+| 4.3 | Sent gradient from #409CFF to systemBlue across the window | the shift is subtle: about #3E9AFF near the top to #1F95FF near the composer, which ChatKit's two stops reproduce if the window spans only 60 percent of the gradient (09, 10a) |
+| 4.4 | Sender names about 10 to 11 pt | 10 pt regular, 12 pt inside the bubble's leading edge; avatar 28 pt at 20 pt, bubble at 55 pt (50a) |
+| 4.5 | Separators "**Wed** 9:41 AM" with a bold day | the whole line is 10 pt semibold: "Today 8:42 AM", "Saturday 1:38 AM", "Fri, Aug 28 at 11:30 AM"; every system event has its own time line above it (09, 10a, 50a) |
+| 4.6 | Status line 11 pt | "Delivered" is 10 pt semibold, aligned 16 pt inside the bubble's trailing edge; an edited newest message reads "Delivered • Edited" with Edited in accent; history toggles to "Hide Edits" (09, 19a, 19b) |
+| 4.7 | Tapback badges 24 pt with flat grey glyphs; one-row palette | 28 pt badges centred 8 pt above the bubble top near the corner away from the sender; colourful, dimensional glyphs (pink heart, yellow thumbs up, orange thumbs down, blue HA HA, red !!, purple ?); own badge blue with a white glyph; the context menu starts with two palette rows (the six classics, then recent emoji and an add-emoji item), then Tapback Details…, Reply…; the picker dims the window, shows a capsule of 36 pt circles scrolling into recents, a separate emoji circle and an attribution panel near the top centre (12, 13, 14, 50c) |
+| 4.8 | Replies show a strip; thread overlay column with a Done capsule | Reply opens an overlay over the dimmed, blurred transcript showing the original, with the composer placeholder "Reply"; the expanded thread uses the full transcript width with its own date line and no Done button; a connector hook drops from the original's tail (09, 16, 17, 19b) |
+| 4.9, 4.10 | Link cards and files tinted like the sender's bubble | file cards are grey even when sent (89 pt, 59 pt thumbnail); a link preview is its own card with an image-derived light footer and dark text; received audio shows as a file card with a save circle; consecutive photos form a fanned stack or a pile with "N Photos" that opens an in-transcript grid (10a, 26a, 27b, 27d, 27e, 29b, 30b, 50a) |
+| 4.12 | System events 11 pt | 10 pt regular, each with its own 10 pt semibold time line (10a, 20) |
+| 4.14 | Edit and unsend | editing happens in place: the bubble becomes a glass field with an `xmark` circle before it and an accent checkmark circle after it, the rest dimmed (18); unsend leaves a centred "You unsent a message" (20) |
+| 5 | Plus and emoji about 32 pt | 30 pt circles and a 32 pt field, 11 pt margins, 10 pt gaps (09); with attachments the field grows into a rounded rectangle with 176 × 124 pt previews (25, 27a); polls are composed in an options box inside the composer (49a) |
+| 6 | Row preview, time and separator sizes | row name 13 bold, preview 12, time 12 (with U+202F before AM), pinned names 11, separators and status 10 semibold, details title 22 bold, tabs 11 (width matching, 09, 33) |
+| 8 | Monograms: grey gradient | a violet-grey gradient, about #6B6779 to #433B60 in dark (09, 50a); groups use member composites |
+| 10.2 | Menu images hidden | Messages shows images on the first group of its message menu and on Share… (12) and on the Filter menu's items (41a) |
+| 12.1 | Settings as System Settings grouped forms | Messages 27 keeps the classic form: right-aligned labels with colons, checkboxes, pop-ups, a seven-step text size slider (45a); DESIGN.md D13 makes the choice a checkpoint 1 decision |
+| 13 | Empty states as `ContentUnavailableView` | the sidebar's search uses the symbol style ("No Results", 40); the transcript pane uses a text-only title in 26 pt bold secondary with small buttons (44) |
+
+Answers to section 14: (1) received #3B3B3D, transcript #1E1E1E, sidebar about
+#262628 to #27262F as rendered; (2) yes, subtly, see 4.3 above; (3) 32 pt,
+13 pt, insets 12 and 8; (4) 86 pt rows, 40 pt avatar, 10 pt dot at 19 pt; (5)
+40 pt avatar over a 29 pt capsule, overhanging the toolbar row; (6) a capsule
+of circles above the bubble with the window dimmed, and the Control-click menu
+carries its own palette rows; (7) in place, as a glass field; (8) not captured;
+(9) a 300 pt column, tabs Info, Backgrounds, Photos, Links (groups), Documents;
+(10) not captured.
+
+Messages features in the captures that Fabric does not have (voice message
+recording, effects, backgrounds, Send Later, Apple stickers, Genmoji, Image
+Playground, Spam, Recently Deleted, Unknown Senders, Find My location, Contact
+Key Verification, translation) stay described here as Messages' behaviour
+only. DESIGN.md section 1.4 excludes them from Fabric.
 
 ## 1. What macOS 27 changes, and the correction for the surface map
 
@@ -128,25 +187,24 @@ Measured layout of the full-window guide image, which shows a window about
 
 | Element | Value |
 |---------|-------|
-| Sidebar width | about 310 pt |
+| Sidebar width | about 310 pt [Art]; 320 pt in the owner's captures (0.1) |
 | Titlebar row | traffic lights and the Filter button share one row, centred about 26 pt from the top |
-| Filter button | glass circle about 34 pt, trailing edge of the sidebar |
-| Search field | capsule about 34 pt tall, about 8 pt inset from both sidebar edges |
+| Filter button | glass circle about 34 pt [Art]; 36 pt, its trailing edge level with the search field's, in the owner's captures (0.1) |
+| Search field | capsule about 34 pt tall [Art] (35.5 measured), 8 pt inset from both sidebar edges |
 | Pinned grid | 3 columns, avatars about 71 pt, column pitch about 100 pt, row pitch about 110 pt, name centred under the avatar at about 11 pt |
 | Selected pin | accent-filled rounded rectangle behind avatar and name, about 89 x 110 pt, small corner radius, about 5 pt in the art, white name |
-| Conversation row | pitch about 78 pt with a two-line preview, avatar 40 pt, avatar's leading edge about 28 pt from the sidebar edge, text column starting about 73 pt in |
+| Conversation row | pitch about 78 pt [Art]; 86 pt in the owner's captures (0.1), with a two-line preview, avatar 40 pt, avatar's leading edge 28 pt from the sidebar edge, text column 74 pt in |
 | Row separator | 1 px hairline from the text column to about 20 pt short of the trailing edge, so it never runs under the avatar |
 | Row time | trailing-aligned about 20 pt from the sidebar's trailing edge, on the name's baseline |
 | Transcript side margins | about 20 pt, including the tail |
 | Floating transcript buttons | glass circles about 35 to 37 pt |
-| Title chip | avatar about 40 to 50 pt above a glass capsule about 24 to 27 pt tall holding the name and a small `chevron.right` |
+| Title chip | avatar 40 pt above a 29 pt glass capsule holding the name and a faint `chevron.right`, spanning 7.5 to 73 pt from the window top (owner's captures, 0.1) |
 
 These numbers are larger than AppKit's defaults for the same jobs. A source
 list's default row is 32 pt and its large size 40 pt [Probe]. Messages' rows
 are custom, about twice that, because they carry an avatar and a two-line
 preview. Fabric's current 52 pt row with a 40 pt avatar is close in spirit,
-but Messages is roomier. The visual spec should start from 78 pt and tune with
-the owner's screenshots.
+but Messages is roomier. The owner's captures settle it at 86 pt (0.1).
 
 ### 2.2 Window chrome
 
@@ -301,8 +359,8 @@ API [SDK]:
 
 - Narrow: the sidebar first shrinks to its avatar column, then collapses when
   the window gets too small. `canCollapseFromWindowResize` is true by default
-  for sidebars [SDK]. The details panel overlays rather than squeezing the
-  transcript.
+  for sidebars [SDK]. The owner's captures show the details panel as a
+  300 pt column that narrows the transcript, not an overlay (0.1).
 - Wide: bubbles stop growing. The longest sent bubble in Apple's art is about
   415 pt in a transcript about 695 pt wide, roughly 60 percent [Art]. Extra
   width becomes margin on the side opposite the bubble.
@@ -421,9 +479,9 @@ All at Messages' default text size [Art, calibrated at 1.64 px per point]:
 | Measure | Value |
 |---------|-------|
 | Body text | 13 pt regular, the same size as menu text |
-| One-line bubble height | about 30 pt; each extra line adds about 16 pt |
+| One-line bubble height | about 30 pt [Art]; 32 pt in the owner's captures (0.1); each extra line adds about 16 pt |
 | Horizontal text inset | about 12 pt |
-| Vertical text inset | about 7 pt |
+| Vertical text inset | about 7 pt [Art]; 8 pt in the owner's captures |
 | Gap between bubbles in one group | about 3 pt |
 | Gap between groups | larger, about 8 to 12 pt [Recall] |
 | Maximum bubble width | about 60 percent of the transcript width |
@@ -435,7 +493,9 @@ Everything scales with the transcript text size, which the user changes with
 has no Dynamic Type [HIG typography], so this per-app control is how Messages
 meets the HIG's ask to let people "enlarge text by at least 200 percent" [HIG
 accessibility]. Fabric does the same: a transcript scale factor, 0.85x to
-2.5x, applied to every size in this section.
+2.5x, applied to every size in this section. (DESIGN.md D36 replaces this
+with Messages' seven slider steps, 10 to 26 pt body, after the owner's
+capture 45a.)
 
 ### 4.3 Bubble colours
 
@@ -464,8 +524,9 @@ they are colour values, not Apple assets. If the gradient proves costly, flat
 `systemBlue` is the fallback, and it matches the bottom of the window exactly.
 
 **Received bubbles** sample #E9E9EB in light mode [Art]; ChatKit's light grey
-is #E5E5EA [Bundle]. No public art shows dark mode. Start from about #3A3A3C
-and replace it with the owner's screenshot value. Text is `labelColor`.
+is #E5E5EA [Bundle]. No public art shows dark mode; the owner's captures
+sample #3B3B3D, so #3A3A3C stands (0.1). Light mode uses ChatKit's #E5E5EA,
+the system definition. Text is `labelColor`.
 
 **The alternate colour.** Messages uses green for messages that did not go
 over iMessage: SMS and RCS [Recall]. ChatKit's green stops are #53E678 to
@@ -675,10 +736,10 @@ From the guide's art and text [Art, guide]:
 
 | Part | Look | API [SDK] |
 |------|------|-----------|
-| Plus button | glass circle, about 32 pt, `plus` | `NSButton`, `bezelStyle = .glass`, `borderShape = .circle`; Messages calls it the Add button or Apps button, VoiceOver "Plus" [guide, Bundle] |
+| Plus button | glass circle, about 32 pt [Art]; 30 pt in the owner's captures, `plus` | `NSButton`, `bezelStyle = .glass`, `borderShape = .circle`; Messages calls it the Add button or Apps button, VoiceOver "Plus" [guide, Bundle] |
 | Field | glass capsule, about 32 pt tall for one line; translucent, so the transcript shows through it [Art] | `NSTextView` in an `NSScrollView` inside an `NSGlassEffectView` with `effectIsInteractive = true`; `cornerRadius = min(height / 2, 16)` updated as it grows |
 | Placeholder | the service: "iMessage", "Text Message • SMS", "Text Message • RCS" [Art, Bundle] | Fabric's choice is open; one option is "Message", another names the room's encryption state |
-| Record Audio | `waveform` inside the field's trailing end while the field is empty [Art] | an `NSButton` inside the glass, hidden once there is text |
+| Record Audio | `waveform` inside the field's trailing end while the field is empty [Art] | Messages only: Fabric does not record voice messages (DESIGN.md section 1.4) |
 | Emoji | separate glass circle at the far trailing end, `face.smiling` [Art] | same as the plus button; opens the Character Viewer (`NSApp.orderFrontCharacterPalette(_:)`) |
 | Send | no button. Return sends; Option-Return or Shift-Return inserts a line break [guide] | key handling in the text view's `doCommand(by:)` |
 | Growth | grows upward line by line; the plus and emoji buttons stay aligned to the bottom; the capsule becomes a rounded rectangle [Art] | auto-sized text view up to about 8 lines, then it scrolls [Recall] |
@@ -748,12 +809,12 @@ which Messages' custom rows do not.
 | Padding around bezelled controls | about 12 pt | [HIG accessibility] |
 | Toolbar and floating buttons | 35 to 37 pt glass circles, the extra-large glass control (36 pt) | [Art], [Probe] |
 | Search field | about 34 pt capsule | [Art] |
-| Composer controls | about 32 pt | [Art] |
-| Bubble | about 30 pt one line, capsule radius; about 12 pt horizontal and 7 pt vertical insets | [Art] |
+| Composer controls | about 32 pt [Art]; circles 30, field 32 in the owner's captures | [Art] |
+| Bubble | about 30 pt one line [Art]; 32 pt with 12 and 8 pt insets and a 16 pt radius in the owner's captures | [Art] |
 | Group spacing | 3 pt within a group | [Art] |
-| Avatars | 71 pinned, 40 list, 28 transcript, 40 to 50 title chip, 29 pt tapback badge box | [Art], [Bundle] |
-| Conversation row | about 78 pt | [Art] |
-| Sidebar width | about 310 pt default; system minimum for a sidebar item is 144 pt | [Art], [Probe] |
+| Avatars | 71 pinned, 40 list, 28 transcript, 40 to 50 title chip, 29 pt tapback badge box [Art]; owner's captures: 72 pinned, 40 list, 28 transcript, 40 chip, 28 pt badge | [Art], [Bundle] |
+| Conversation row | about 78 pt [Art]; 86 pt in the owner's captures | [Art] |
+| Sidebar width | about 310 pt default [Art], 320 pt in the owner's captures; system minimum for a sidebar item is 144 pt | [Art], [Probe] |
 | Inspector default width | 270 pt for an `NSSplitViewItem` inspector | [Probe] |
 | Split divider | thin, 1 pt | [HIG split views], `NSSplitView.DividerStyle.thin` |
 | Grouped box corner | concentric with its container, about 10 pt | [Art], `NSViewCornerRadius.containerConcentric(_:)` |

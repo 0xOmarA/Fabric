@@ -4,168 +4,371 @@ Status: binding for the implementation phase (wave 14, section 4). Nothing in
 this document changes app code on `develop` by itself. The packages of section
 4 implement it, and section 5 checks it.
 
-This spec turns the two research notes into decisions:
+Revision 2, 2026-10-08. Revision 1 was written before the owner's reference
+screenshots existed. This revision measures every value it can from the 80
+dark-mode captures of Messages on macOS 27.0.1 in
+`.build/design-refs/owner/dark/` (main checkout, never committed), obeys
+`.build/design-refs/owner/OWNER-RULES.md`, removes every feature that is not in
+the Matrix specification or Fabric's design documents, and resolves the
+review of revision 1. The structural changes are listed in section 1.6.
+
+The spec turns two research notes into decisions:
 
 - `docs/design/apple-design-language.md` (the language doc, cited as LANG §n)
   fixes what Messages on macOS 27 looks like and which API produces it.
 - `docs/design/surface-map.md` (cited as MAP §n) lists every surface Fabric
   shows and how Matrix fits into the Messages model.
 
-Where this spec and a research note disagree, this spec wins. Where the
-owner's screenshots in `.build/design-refs/owner/` disagree with a value
-marked [P] here, the screenshots win and the value is updated by the package
-that owns its token (W14.1 for tokens). The owner's folder was empty when this
-spec was written, so every [P] value comes from Apple's guide art or from
-recall and is provisional. Values without [P] are decisions.
+Both notes carry a "Corrections from the owner's screenshots" section. Where
+this spec and a note disagree, this spec wins. Where a screenshot and this spec
+disagree on look or placement, the screenshot wins and the spec is corrected
+(W14.1 owns tokens, W14.15 later corrections).
 
-Tags used below:
+### How the references are used
+
+The owner's rules for the screenshots are binding here:
+
+1. They define the look and feel: glass, layout, placement, type, spacing,
+   icons, colours, where dates and times sit, menus, pickers and other
+   interactions.
+2. They do not define features. Fabric's features come only from the Matrix
+   specification and Fabric's documents (`docs/REQUIREMENTS.md`, `docs/PLAN.md`
+   section 2, `docs/architecture/*.md`). Section 1.4 lists what Messages shows
+   and Fabric does not get. Section 1.5 traces every Fabric feature this spec
+   draws to its source.
+3. Some captures show personal conversations. This spec cites captures by file
+   number only (for example "09" for `09-opened-conversation.png`) and never
+   quotes or describes their content. The same rule binds every agent that
+   applies the rubric of section 5.6.
+4. All captures are dark mode and no light captures will come. Light values
+   come only from system definitions: AppKit's semantic colours and
+   materials, or a colour that a system framework defines for both appearances
+   (ChatKit's balloon colours, read from its public asset catalogue). Where a
+   dark capture shows a colour with no system source, section 2.6 says so and
+   the owner decides at checkpoint 1 (Appendix B).
+
+Measurements: captures are 2x. Window captures (2168 px tall) start at the
+window's top edge. Screen captures (2234 px tall) include the 33 pt menu bar, so
+there a window y in points is the capture y in pixels, halved, minus 33.
+Colours were converted from the captures' "Display" ICC profile to sRGB before sampling (tools in the worktree's
+`.build/design/m2/tools`, not committed). Text sizes were found by matching the
+ink width of a measured string against `CTLineGetImageBounds` of the same
+string in SF Pro on this Mac, which separates 12 from 13 pt reliably where cap
+heights cannot. Section 2.12 lists every measurement with its file, pixel
+coordinates and sRGB value.
+
+### Tags
 
 | Tag | Meaning |
 |-----|---------|
-| [P] | Provisional: measured from Apple's guide art (LANG §0, [Art]) or recalled. Replace with the owner's screenshot value when it arrives. Tests assert the token, so changing the token is a one-line change. |
-| [D n] | Refers to decision n in section 1.4. |
-| [C n] | Refers to shared component n in section 2.11. |
-| [S n] | Refers to surface spec n in section 3. The numbers match MAP's section numbers. |
-| [CP1], [CP2] | The decision is confirmed or overturned at owner checkpoint 1 (direction, on prototypes) or 2 (final screenshots), section 5.7. |
+| [M nn] | Measured from owner capture nn (section 2.12 holds the coordinates). Binding. Tests assert the token equals the measured value within the table's tolerance. |
+| [Sys] | A system definition: an AppKit or SwiftUI semantic colour, material, control or style, or a ChatKit colour that the OS defines for both appearances. Used unchanged in light and dark. |
+| [R] | Not visible in any owner capture: from Apple's guide art or recall (LANG). Settled by the prototype check or checkpoint named beside it, or by the captures requested in section 5.7. |
+| [D n] | Decision n in section 1.7. |
+| [C n] | Shared component n in section 2.11. |
+| [S n] | Surface spec n in section 3. The numbers match MAP's section numbers. |
+| [CP1], [CP2] | Confirmed or overturned at owner checkpoint 1 (direction, on prototypes) or 2 (final screenshots), section 5.7. |
 
-Every AppKit and SwiftUI API named in this spec exists in MacOSX27.0.sdk.
-Each was either typechecked by the language doc's probes (LANG appendix) or by
-this spec's probe (`.build/design/probe/spec_check.swift` in the worktree, not
-committed), compiled with `xcrun swiftc -typecheck -target
-arm64-apple-macos27.0`. Every SF Symbol named was checked with
-`NSImage(systemSymbolName:accessibilityDescription:)` on this Mac (macOS
-27.0.1). Appendix A lists what the probe covers.
+Every AppKit and SwiftUI API named here exists in MacOSX27.0.sdk. Revision 1's
+APIs were typechecked by the language doc's probes and by
+`.build/design/probe/spec_check*.swift`; the APIs this revision adds are in
+`.build/design/m2/probe/spec_check5.swift`. All compile with `xcrun swiftc
+-typecheck -target arm64-apple-macos27.0` (exit status 0). Every SF Symbol named
+was checked with `NSImage(systemSymbolName:accessibilityDescription:)` on this
+Mac (macOS 27.0.1). Appendix A lists what the probes cover.
 
 ## 1. Principles
 
 ### 1.1 Fabric is Messages for Matrix
 
 Fabric is the Messages app of macOS 27, built from public AppKit and SwiftUI
-API, with Matrix in place of iMessage. Someone who uses Messages should find
-every shared thing in the same place, with the same look, the same words and
-the same keys. Matrix shows up only where Messages has no answer, and there it
-uses Messages' visual language.
+API, with Matrix in place of iMessage. Someone who uses Messages finds every
+shared thing in the same place, with the same look, the same words and the
+same keys. Fabric has exactly the features Matrix and its own documents
+define. Where Fabric has a feature, it uses Messages' look and interaction for
+it. Where Messages has no answer, Fabric uses Messages' visual language.
 
-The principles are written so a test or the critic rubric (section 5.6) can
-decide each one.
+Each principle below can be decided by a test or by the critic rubric of
+section 5.6.
 
-1. **Same window.** With one account and no spaces, the main window holds
-   exactly what the Messages window holds, in the same places: an
-   edge-to-edge sidebar with the Filter button, a search field, a grid of
-   pinned avatars and conversation rows; a transcript that runs under
-   floating glass controls (Compose at its leading edge, the title chip in
-   the centre, Call at its trailing edge); a glass composer at the bottom.
-   Checked by the toolbar and split-view assertions of [S3] and rubric item
-   G1.
+1. **Same window.** With one account and no spaces, the main window holds what
+   the Messages window holds, in the same places [M 09]: a 320 pt edge-to-edge
+   sidebar with the Filter circle in the titlebar row, a search capsule, a grid
+   of pinned avatars and 86 pt conversation rows; a transcript that runs under
+   floating glass circles (Compose 8 pt inside its leading edge, Video Call
+   8 pt inside its trailing edge) and the title chip centred over it; a glass
+   composer 11 pt from the bottom. Checked by the toolbar and split-view
+   assertions of [S3] and rubric item G1.
 2. **Glass is for controls, never content.** Liquid Glass appears only on the
-   controls listed in section 2.9. Bubbles, rows, cards, avatars and
-   separators are never glass. Checked by `GlassAudit` (section 5.5).
+   controls of section 2.9. Bubbles, rows, cards, avatars and separators are
+   never glass. Checked by `GlassAudit` (section 5.5).
 3. **System components first.** Every control is a system control (toolbar
    items, split view items, `NSSearchField`, glass `NSButton`, `NSMenu`,
    `NSPopover`, `NSAlert`, SwiftUI `Form`). Fabric draws its own view only
    where section 2.11 names a component for it. Checked by `CustomViewAudit`.
 4. **Silent when normal.** End-to-end encryption, sync, federation and
-   delivery show nothing while they work. Only exceptions are drawn: an
+   delivery show nothing beyond Messages' own two-line conversation header
+   (address, then lock and "Encrypted") [M 09]. Only exceptions are drawn: an
    unencrypted conversation, a verified person, a changed identity, a message
-   that did not go, a server that does not answer. Checked by rubric item G6
-   on the healthy-room renders.
+   that did not go, a server that does not answer. Checked by rubric item G6.
 5. **Red is a promise.** Red (`systemRed`) means "this will not happen unless
    you act": a message that was not delivered, or a destructive button. It is
    never used for waiting, offline, federation trouble or warnings. Checked
    by `ColourAudit`.
 6. **One mark per meaning.** Unread is a dot, a mention is "@", a muted
    conversation's unread is a hollow dot. The sidebar never shows a number.
-   Unread counts appear only on the Dock badge, in the Filter menu's Unknown
-   Senders item and in accessibility labels.
-7. **Messages' words.** Where Messages has a string for the same thing,
-   Fabric uses it: Delivered, Read, Not Delivered, Hide Alerts, Mark as
-   Unread, Pin, Unknown Senders, Leave this Conversation, Edited, Reply. The
-   visible noun is "conversation" [D14]. Checked by the string table test in
-   W14.1.
+   Unread counts appear only on the Dock badge and in accessibility labels.
+7. **Messages' words.** Where Messages has a string for the same thing, Fabric
+   uses it: Delivered, Read, Not Delivered, Edited, Hide Edits, Hide Alerts,
+   Show Alerts, Mark as Unread, Pin, Reply…, Tapback Details…, Poll Details,
+   No Votes, Show More, Filter By, New Message, "New Message to …", "You unsent
+   a message", Leave this Conversation, Send Read Receipts. The visible noun is
+   "conversation" [D14]. Checked by the string table test in W14.1.
 8. **No hidden actions.** Every gesture, hover and click has a menu item, a
    key and a VoiceOver action (ES C102).
 9. **Accessible by construction.** Under Increase Contrast every text and
-   glyph pair meets WCAG AA; Reduce Transparency turns Fabric's own blurs
-   opaque; Reduce Motion turns movement into fades; the transcript scales to
-   250 percent; VoiceOver reads one element per message.
+   glyph pair meets WCAG AA; Reduce Transparency turns Fabric's own blurs and
+   dims opaque; Reduce Motion turns movement into fades; the transcript scales
+   to 200 percent; VoiceOver reads one element per message.
 10. **No slower.** The design adds no main-thread work beyond the ES 1.10
     budgets. ES-B2 to ES-B6, ES-B8, ES-B11, ES-B13 and ES-B14 hold after
     every W14 package.
+11. **Features come from Matrix and Fabric's documents, never from Messages.**
+    Every action, menu item, list and setting this spec draws appears in the
+    trace table of section 1.5; nothing in the exclusion list of section 1.4
+    is drawn, stubbed or hinted at. Checked by the menu test (every item maps
+    to a trace row) and rubric item G17.
+12. **Light comes from the system.** Every colour role resolves to a system
+    definition in light mode (section 2.6). No light value is invented.
+    Checked by `ColourAudit` and the role table test.
 
 ### 1.2 What stays identical to Messages
 
-Window structure and chrome; the edge-to-edge sidebar; the search field at
-the top of the sidebar; the pinned grid of up to nine large avatars; the
-conversation row (avatar, bold name, time, two-line preview, unread dot);
-swipe actions; the Filter button and its lists on ⌃⌘number; the title chip
-that opens Details; the Compose and Call buttons; bubbles (shape, tail,
-grouping, colours, sizes, maximum width); sender names above runs and avatars
-beside their last bubble; date separators with a semibold day; the status line
-under the newest own message; tapbacks; inline replies with a quoted outline
-bubble and connector lines; the blurred thread overlay; the typing bubble; the
-composer (plus button, capsule field, emoji button, Return sends, no send
-button); the details panel (close and Edit buttons, large avatar and name,
-round action buttons, tabs, grouped boxes, a member grid with Add); Messages'
-keyboard shortcuts where Matrix has the action; context menus; Quick Look for
-media; communication notifications.
+Window structure and chrome; the edge-to-edge sidebar; the Filter circle and
+search capsule at the top of the sidebar; the pinned grid of large avatars,
+partial rows centred, group pins as member composites; the conversation row
+(avatar, bold name, time, two-line preview, unread dot in the leading gutter,
+`bell.slash` under the time); swipe actions; the Filter menu's shape (scopes
+with icons, a "Filter By" section); the title chip (avatar over a glass
+capsule) that opens Details; the Compose and Video Call circles; bubbles
+(shape, curled tail, colours, sizes, maximum width); sender names above runs
+and avatars beside their last bubble in groups; the compact conversation
+header; date and time lines in 10 pt semibold; system events with their own
+time line; the status line under the newest own message ("Delivered •
+Edited"); tapback badges and the two-row tapback palette; the tapback picker
+and its attribution popover; the reply overlay over a dimmed, blurred
+transcript; edit in place and inline edit history; the centred unsend line;
+neutral file and link cards; photo stacks and the in-transcript photo grid;
+polls as option capsules with Poll Details; the composer (plus circle,
+capsule field that grows into a rounded rectangle with large previews, emoji
+circle, Return sends); the details column (close and Edit, avatar and name,
+round action buttons, text tabs with a selected pill, a member grid with Add
+before the switch boxes, grouped boxes); search suggestions and mini-bubble
+results; the New Message "To:" capsule in the toolbar row; Messages' keyboard
+shortcuts where Fabric has the action; context menus; Quick Look for media;
+the system alert style; communication notifications.
 
 ### 1.3 What is tuned for Matrix, and why
 
-| Matrix need | Tuning | Why it cannot be identical |
-|-------------|--------|----------------------------|
-| Spaces | Listed in the Filter menu; subspaces become collapsible list sections; a room's space is a small badge on its avatar in the All scope [S5] | Messages has no groups of conversations. The Filter menu is Messages' own place for "which conversations am I looking at". |
-| Large and public rooms | Sender names above every run, never coloured; membership churn hidden or collapsed; mentions-only notifications by default; an "Unread Messages" caption and Go Up and "@" jump buttons [S8.2] | Messages groups are small. A 5,000-member room needs a way back to unread and to mentions. |
-| Threads | `m.thread` opens in Messages' blurred reply overlay; rich replies show Messages' quoted outline bubble [S9] | Matrix has two reply kinds; Messages has one look that covers both. |
-| Read receipts in groups | "Read by Alice, Bob and 12 others" under the newest own message, with a popover [S10] | Messages shows no receipts in groups; Matrix users rely on them. |
-| Encryption | Green sent bubbles in rooms without end-to-end encryption [D3]; "Unencrypted Message" placeholder; identity-change cards; verification seals [S14] | Messages is always encrypted to other iMessage users. Its green bubble already means "not end-to-end encrypted", so Fabric reuses that meaning. |
-| Device verification | Sheets in the Apple account-approval style [S14] | Messages' Contact Key Verification is an opt-in setting; Matrix cross-signing needs verification flows the user meets directly. |
-| Unknown senders | Invites from strangers go to Unknown Senders with images and links hidden [S15] | Messages macOS 27 does exactly this for texts; Matrix invite spam needs the same filter. |
-| Multiple accounts | An accounts section at the top of the Filter menu; one account per window [S19] | Messages has one account. |
-| Federation and server errors | Inline, secondary text, never red unless a send failed [S21] | Messages has one service; Matrix has many servers. |
-| Public room directory | A search sheet in the App Store list style [S16] | Messages has none. |
-| Notices from bots, edits without a time limit, redaction | Messages' visuals for edit and unsend, a muted bubble for `m.notice` [S8.3] | Matrix semantics differ only in rules, not in look. |
+Every row names the Fabric document that defines the feature. A visible
+difference from Messages that is not in this table, and not forced by the
+exclusions of section 1.4, is a defect for the rubric.
 
-Anything else that differs from Messages is a defect for the rubric.
+| Matrix need (source) | Tuning | Why it cannot be identical |
+|----------------------|--------|----------------------------|
+| Spaces (`spaces.md`, W3.4; ES 1.8.4 space filter) | Spaces are scopes in the Filter menu, with their avatars; subspaces become collapsible list sections; a scoped list starts with a centred scope caption [S5] | Messages has no groups of conversations. The Filter menu is Messages' own place for "which conversations am I looking at". |
+| People and Unread filters (ES 1.8.4 indexed queries) | Under "Filter By", as Messages' Unread [S5] | Messages has Unread only; ES defines both. |
+| Low priority (`tags.md`; ES 3.2 "Favourites and low-priority sections") | A collapsed "Low Priority" group row at the end of the list [S4] | Messages has no tags. |
+| Favourites (`tags.md`) | The pinned grid; drag to pin writes `m.favourite` [C2] | Messages' pins are local; Matrix favourites are tags. |
+| Compact rows (ES 1.8.4 density setting) | View > Use Compact Rows: 52 pt rows, 32 pt avatar, one preview line [C4] | ES keeps a density setting for accounts with hundreds of rooms. |
+| Large and public rooms (DC 9.3, ES 1.8.5) | Sender names above every run; membership churn collapsed or hidden; mentions-only notifications by default; a read-marker caption and Go Up and "@" jump buttons [S8.2] | Messages groups are small. A 5,000-member room needs a way back to unread and to mentions. |
+| Read marker (`read_markers.md`, ES 3.2 "Read-marker line") | A centred "Unread Messages" caption in the separator style [S8.1] | Messages has none. |
+| Message times (ES 1.8.9 timestamps) | Hidden by default as in Messages; in tooltips and labels; View > Show Times reveals them [D19] | ES shows times; Messages hides them behind Show Times. |
+| Threads (`threading.md`, W2.7) | `m.thread` opens Messages' reply overlay showing the thread; "N Replies" under the root [S9] | Matrix threads are separate timelines; Messages' expanded reply view is the closest look. |
+| Rich replies (`rich_replies.md`) | Composed in the same overlay; shown in the transcript as Messages' connector, plus the quoted outline bubble when the original is not the item just above [C10] | Matrix replies point anywhere in history. |
+| Read receipts in groups (`receipts.md`) | "Read by Alice, Bob and 12 others" under the newest own message, with a popover [S10] | Messages shows no receipts in groups; Matrix users rely on them. |
+| Presence (`presence.md`, ES 3.2) | Only as secondary text in Details and member rows [S13] | Messages has no presence. |
+| Encryption state (`end_to_end_encryption.md`) | The header's second line reads "Not Encrypted" with `lock.open`; green own bubbles [D3]; "Unencrypted Message" placeholder [D4] | Messages is always encrypted to other iMessage users. |
+| Device verification (EI 1.23 to 1.24) | Sheets in the Apple account-approval style; a verified person's seal; identity-change cards [S14] | Matrix cross-signing needs flows the user meets directly. |
+| Multiple accounts (`AccountKey` throughout; MAP §19) | An accounts section at the top of the Filter menu; the window shows one account at a time [S19] | Messages has one account. |
+| Invites and knocks (DC 9.2, `knocking.yaml`, `room_previews.md`) | Invite rows in the list; the room intro and an invite bar replace the composer [S15] | Messages has no invitations. |
+| Invitation blocking (`invite_permission.md`, DC 9.2) | Settings > Privacy & Security > "Allow invitations" [S24] | Messages has no invitations. |
+| Federation and server errors (MAP §21, ES) | Inline, secondary text, never red unless a send failed [S21] | Messages has one service; Matrix has many servers. |
+| Public room directory (`directory.yaml`, `list_public_rooms.yaml`, W12.2) | A search sheet in the App Store list style [S16] | Messages has none. |
+| Stickers from image packs (`stickers.md` W7.1, `image_packs.md` W12.2) | Add menu > Stickers opens Messages' sticker picker look with one tab per pack [C13] | Apple's sticker packs are excluded; Matrix packs fill the same picker. |
+| Recent emoji (`recent_emoji.md`, W12.2) | The second row of the tapback palette and the picker's recents [C9] | Messages takes recents from the system; Fabric from `m.recent_emoji`. |
+| Polls (DC 8.10, DC 12.x send list) | Messages' poll look; undisclosed polls hide voters until ended; End Poll for the creator; no Add Choice [C24] | Matrix polls have fixed options and two disclosure kinds. |
+| Notices from bots (`m.notice`, ES 1.8.5) | A received bubble with secondary text [C6] | Messages has no bots. |
+| Redaction by someone else (`redaction.yaml`) | The centred event line "Alice unsent a message" or "Bob removed a message" [C11] | Moderators can remove other people's messages. |
+| Edits without a time limit (`event_replacements.md`) | Messages' edit in place and history, for any own message [C26] | Messages limits edits to 15 minutes. |
+| Pinned messages (ES 1.8.5 "pin" action, `m.room.pinned_events`) | Pin in the message menu; Details > Pinned Messages [S13] | Messages has none. |
+| Location (DC 12.x send list, `m.location`) | Add menu > Location sends a one-off location; a location card [C6] | Messages shares live location through Find My, which is excluded. |
+| Calls (`voip_events.md`, ES 1.6) | FaceTime's window and controls; a Video Call circle with a Voice Call menu [S25] | Messages hands calls to FaceTime. |
+| Notification level per conversation (`push.md`, PN) | Hide Alerts maps to push rules; a "Notify for Every Message" switch in rooms whose default is mentions-only [S13] | Messages has Hide Alerts only. |
 
-### 1.4 Decisions
+### 1.4 What Messages shows that Fabric does not have
 
-These settle the open questions of both research notes. Items marked [CP1]
-are shown to the owner at checkpoint 1 with a prototype of each option where
-one exists; the spec is implemented as written unless the owner overturns
-them.
+Messages shows these in the owner's captures. None is in the Matrix
+specification or Fabric's documents, so Fabric draws none of them, adds no
+placeholder or disabled stand-in for them, and the critic fails any render that
+shows one (rubric G17).
+
+| Messages feature | Seen in |
+|------------------|---------|
+| Recording voice messages (microphone, waveform record button in the field, audio draft) | 09 (field glyph), 31, 32a, 32b |
+| Message effects and Text Effects | 22, 24a |
+| Conversation backgrounds and the Backgrounds tab | 33, 34a, 35a, 35b, 36a, 50b |
+| Send Later | 22, 37a to 37c |
+| Apple sticker packs, Attach Sticker (stickers placed on bubbles), Genmoji, Image Playground, the app drawer | 12, 21, 22, 23a to 23c |
+| Ask Siri, Translate, Search With Google, Automatically Translate | 12, 24a, 33, 50b |
+| Spam, Recently Deleted, Unknown Senders, Manage Filtering, Screen unknown senders | 41a, 44, 45a |
+| Delete on this Mac only (Matrix has no local delete; Fabric's removal is Undo Send) | 12, 43 |
+| Share My Location, Request Location, Find My | 33, 50b |
+| Contact Key Verification (Fabric has Matrix verification instead) | 33, 50b |
+| Create New Contact, Add to Existing Contact, Share Focus Status, Shared with You, Download Attachments in iCloud | 33, 45c, 50b |
+| The Links tab and link suggestions in search (Fabric's gallery query covers media and files only, ES 5.1) | 38, 50b |
+| Data detectors on times and dates in bubbles | 09 |
+| Name and Photo Sharing, iMessage account settings | 45a, 45b |
+
+### 1.5 Feature trace
+
+Each Fabric feature this spec draws, with its source and where it appears. The
+menu test of W14.3 and rubric item G17 use this table.
+
+| Feature | Source | Drawn in |
+|---------|--------|----------|
+| Text, emote, notice messages; Markdown and HTML formatting; spoilers | `instant_messaging.md`, ES 1.8.5, 1.8.6 | [C6], [C13] |
+| Images, video, audio (playback), files | `content_repo.md`, ES 1.5 | [C6], [C25], [S26] |
+| Stickers (show, send from image packs) | `stickers.md`, `image_packs.md` | [C6], [C13] |
+| Location (show, send one-off) | DC 12.x, `m.location` | [C6], [C13] |
+| Polls (show, vote, create, end) | DC 8.10, DC 12.x | [C24] |
+| Reactions | `event_annotations.md` | [C9] |
+| Recent emoji | `recent_emoji.md` | [C9] |
+| Rich replies | `rich_replies.md` | [C10], [C27] |
+| Threads and the thread list | `threading.md`, `threads_list.yaml` | [C10], [C27], [S13] |
+| Edits and edit history | `event_replacements.md` | [C26] |
+| Redaction (own: Undo Send; others: Remove) | `redaction.yaml` | [C11], [S8.5] |
+| Read receipts, typing | `receipts.md`, `typing_notifications.md` | [C8], [C12] |
+| Read marker | `read_markers.md` | [S8.1] |
+| Mentions and pills | `mentions.md` | [C6], [S11] |
+| Search (local and server) | `search.md`, W6.3 | [S6] |
+| Spaces | `spaces.md` | [S5], [S16] |
+| Favourites and low priority | `tags.md` | [C2], [S4] |
+| Pinned messages | ES 1.8.5 actions | [S8.5], [S13] |
+| Copy Link, Forward, Report, View Source, Share | ES 1.8.5 actions, `report_content.md` | [S8.5] |
+| Direct messages, New Message | `dm.md` | [S17] |
+| Room creation, invites, knocks, previews, upgrades | `create_room.yaml`, `inviting.yaml`, `knocking.yaml`, `room_previews.md`, `room_upgrades.md` | [S15], [S17], [S18] |
+| Invitation blocking | `invite_permission.md` | [S24] |
+| Ignore users (Block) | `ignore_users.md` | [S13] |
+| Directory and aliases | `directory.yaml`, `list_public_rooms.yaml` | [S16] |
+| Mutual rooms (Shared Conversations) | `mutual_rooms.md` | [S13] |
+| Presence | `presence.md` | [S13] |
+| Server notices | `server_notices.md` | [S4] |
+| Moderation (remove, ban), room settings, ACL display | `banning.yaml`, `kicking.yaml`, `server_acls.md`, MAP §18 | [S13], [S18] |
+| Encryption, verification, recovery, devices | EI, `device_management.md`, `secrets.md` | [S14] |
+| Calls (voice, video, screen share control) | `voip_events.md`, ES 1.6.7, CR-W11-5 | [S25] |
+| Notifications and push rules | `push.md`, PN | [S13], [S24], [S27] |
+| Link previews in unencrypted rooms | ES 1.5.8 | [C6] |
+| Gallery (photos and documents) | ES 5.1 gallery query, ES 1.8.1 | [S13], [S26] |
+| Multiple accounts | `AccountKey`, MAP §19 | [S19] |
+| Sign-in, registration, OAuth, SSO, device grant | `login.yaml`, `sso_login.md`, ES 1.4.3 | [S22] |
+| Health tiers, quit sheet, export logs | ES 1.8.11, PN | [S20], [S30] |
+| Display density | ES 1.8.4 | [C4] |
+| Transcript text size | ES 1.8 (Bigger, Smaller, Actual Size) | [S24], [S29] |
+| Message times | ES 1.8.9 | [D19] |
+
+### 1.6 What revision 2 changed
+
+Structural changes, beyond corrected tokens:
+
+- The details panel is a 300 pt column that resizes the transcript, not an
+  overlay [M 33, 34a, 50b] (D7, C17).
+- The title chip is a 40 pt avatar above a 29 pt capsule and overhangs the
+  52 pt toolbar row by about 21 pt [M 09]; P1 tests overhang, hit-testing and
+  double glass, with a content-layer overlay as the realistic alternative (D6,
+  C16).
+- Replying opens Messages' overlay over the dimmed, blurred transcript with the
+  placeholder "Reply"; there is no "Replying to" strip [M 16, 17] (C27).
+- Editing happens in place in the transcript, and edit history expands inline
+  [M 18, 19b] (C26). The composer has no edit mode.
+- Unsend and removal are centred event lines [M 20] (C11).
+- The thread view uses the full transcript width and has no Done capsule
+  [M 17] (C27).
+- Tapbacks: 28 pt badges with Fabric-drawn colourful glyphs, a two-row palette
+  (classics, then recent emoji) at the top of the context menu, a picker that
+  dims the window and shows an attribution popover [M 12, 13, 14, 50c] (C9).
+- Bubble tails curl under the bubble inside its corner instead of standing
+  beside it [M 09] (C5).
+- Files and link previews are neutral cards even when sent [M 29b, 30b];
+  consecutive photos form a stack with an in-transcript grid [M 27b, 27d, 27e]
+  (C6, C25).
+- Polls are option capsules with Poll Details and a poll editor in the
+  composer [M 49a to 49d] (C24).
+- Search has a suggestions state and mini-bubble results; the filter chips are
+  gone [M 38, 39, 40] (S6).
+- The Filter menu is Messages' shape and the toolbar circle never shows a scope
+  name [M 41a, 41b] (S5).
+- New Message puts a full-width "To:" capsule in the toolbar row [M 01 to 03]
+  (S17).
+- The conversation header is Messages' compact two-line header; the full room
+  intro is only for empty rooms and previews [M 09] (C23).
+- Settings panes use Messages' classic form by default, with System Settings
+  grouped forms as the checkpoint 1 alternative [M 45a] (D13).
+- Removed as untraced or Messages-only: voice message recording, Unknown
+  Senders (and its data-side change record), search filter chips, File > New
+  Window and Open in New Window, the Details Links tab, the Filter scope label.
+- The sidebar table uses variable row heights from a cached lookup, because
+  the pinned grid row and group rows differ from conversation rows (S4).
+- The menu bar is defined in wave B with stub validation that each wave-C
+  package fills in; reachability is asserted in W14.15 (section 4).
+- The transcript package is split into W14.5 (core) and W14.6 (interactions);
+  packages are renumbered (section 4.3).
+
+### 1.7 Decisions
+
+These settle the open questions of both research notes and the review of
+revision 1. Items marked [CP1] are shown to the owner at checkpoint 1 with a
+prototype of each option where one exists; the spec is implemented as written
+unless the owner overturns them.
 
 | # | Decision | Rationale | Confirm |
 |---|----------|-----------|---------|
-| D1 | The sidebar is the macOS 27 edge-to-edge sidebar, not the floating glass slab MAP §3 sketches. | macOS 27 changed it (LANG §1); `NSSplitViewItem(sidebarWithViewController:)` draws it. | |
-| D2 | Sent bubbles take Messages' position gradient: light cyan near the top of the visible transcript, `systemBlue` near the composer (section 2.7). Flat bottom-stop blue is the fallback only if prototype check P5 or ES-B4 fails with the gradient. | Apple's macOS 27 art shows it and ChatKit defines the two stops (LANG §4.3). | [CP1] |
-| D3 | Own messages in a room without end-to-end encryption use Messages' green bubble pair. Other people's bubbles stay grey. | Green already means "not end-to-end encrypted" to every Messages user. It marks the exception without a lock icon (principle 4). | [CP1] |
-| D4 | Composer placeholder: "Message" in encrypted conversations, "Unencrypted Message" in others, "Reply" in a thread overlay. | Messages names the channel in the placeholder; Fabric names the one fact that differs. | [CP1] |
-| D5 | Conversation rows are 78 pt with a 40 pt avatar and a two-line preview [P]. View > Use Compact Rows switches to 52 pt rows with a 32 pt avatar and one preview line. | Messages' measured row (LANG §2.1). Compact keeps ES's density setting for people with hundreds of rooms. | [CP1] |
-| D6 | The title chip is a 36 pt avatar above a 26 pt glass capsule holding the name and `chevron.right` [P], centred over the transcript as a toolbar item. If the prototype shows a toolbar item cannot hold it, the fallback is one 28 pt capsule with a 20 pt avatar at its leading end. | Measured from the guide art: the chip spans about 9 to 68 pt below the window top, about the height of the 66 pt unified toolbar row the language doc's probe measured (LANG §2.2), so it may overhang by a few points. | prototype check P1 |
-| D7 | Details is a trailing inspector that overlays the transcript. It opens from the title chip, ⌥⌘I and View > Show Details. There is no Details toolbar button. | Messages opens details from the chip (LANG §2.4). Inspector, not popover, because member lists can hold thousands. | [CP1] |
-| D8 | Spaces live in the Filter menu (MAP §5 option D). No rail. | MAP §5. | [CP1] |
-| D9 | Unread is a dot, a mention is "@", unread in a conversation with Hide Alerts on is a hollow dot. | MAP §4. | |
-| D10 | `m.thread` opens Messages' overlay; `m.in_reply_to` shows the quoted outline bubble in the main transcript. ⌘R makes a rich reply; ⇧⌘R a thread reply; Reply on a thread root opens its thread. | MAP §9. | |
-| D11 | Receipts show only as the status line under the newest own message. | MAP §10. | |
-| D12 | Failed sends use Messages' Not Delivered pattern; red only for definitive failure. | MAP §12. | |
-| D13 | Settings is a toolbar-pane window (Messages, Mail and the HIG settings page) whose panes are System Settings grouped forms. | MAP §24, LANG §12.1. | [CP1] |
+| D1 | The sidebar is the macOS 27 edge-to-edge sidebar. | [M 09]; `NSSplitViewItem(sidebarWithViewController:)` draws it. | |
+| D2 | Sent bubbles take Messages' position gradient between ChatKit's two blue stops, with the visible transcript spanning t = 0 (top) to t = 0.6 (bottom) [M 09, 10a] (section 2.7). Flat colour is the fallback only if P5 or ES-B4 fails. | The captures show a subtle shift, about #3E9AFF near the top to #1F95FF near the composer, which this model reproduces within ΔE 1.5. | |
+| D3 | Own messages in a room without end-to-end encryption use ChatKit's green bubble pair. Other people's bubbles stay grey. | Green already means "not end-to-end encrypted" to every Messages user. | [CP1] |
+| D4 | Composer placeholder: "Message" in encrypted conversations, "Unencrypted Message" in others, "Reply" in the reply overlay [M 17]. | Messages names the channel ("iMessage" [M 09]); Fabric names the one fact that differs. | [CP1] |
+| D5 | Conversation rows are 86 pt with a 40 pt avatar and a two-line preview [M 08, 09]. View > Use Compact Rows gives 52 pt rows (ES 1.8.4). | Measured pitch and selection height. | |
+| D6 | The title chip is a 40 pt avatar above a 29 pt glass capsule with the name and a faint `chevron.right`, overlapping by about 3.5 pt, spanning 7.5 to 73 pt from the window top [M 09]. Groups show a member composite above "N People ›" [M 50a]. P1 tries a centred toolbar item view first, then a centred overlay in the content layer; the 28 pt single-row capsule is the last fallback. | Messages' chip clearly overhangs the toolbar row. | P1 |
+| D7 | Details is a 300 pt trailing inspector column that resizes the transcript; the chip re-centres on the narrower transcript and Video Call moves to its trailing edge [M 33, 50b]. It opens from the chip, ⌥⌘I and View > Show Details. There is no Details toolbar button. | Measured; `automaticallyAdjustsSafeAreaInsets` stays false. | |
+| D8 | Spaces are scopes in the Filter menu. No rail. | MAP §5; the Filter menu is Messages' list switcher [M 41a]. | [CP1] |
+| D9 | Unread is a 10 pt dot centred 19 pt from the sidebar edge; a mention is "@"; unread with Hide Alerts on is a hollow dot. | [M 08]; MAP §4. | |
+| D10 | Reply… (⌘R) and Reply in Thread… (⇧⌘R) both open the reply overlay [C27]. Reply sends an `m.in_reply_to` rich reply and closes the overlay after sending; Reply in Thread sends `m.thread` and keeps the overlay open. A thread root shows "N Replies"; clicking it opens the thread. | [M 16, 17]; Matrix has two reply kinds, Messages one interaction. | |
+| D11 | Receipts show only as the status line under the newest own message. | MAP §10; [R] for the Read wording (ChatKit's "Read %@"). | CP2 |
+| D12 | Failed sends use Messages' Not Delivered pattern; red only for definitive failure. | MAP §12; [R], no capture. | CP2 |
+| D13 | Settings is a toolbar-pane window [M 45a]. Panes use Messages' classic form: right-aligned labels ending in colons, checkboxes, pop-ups, a 7-step text size slider with small and large "A" [M 45a], built with SwiftUI `Form` and `.formStyle(.columns)`. The alternative is System Settings grouped forms (`.formStyle(.grouped)`), which the owner's original brief named. | The screenshot is the ground truth for Messages; the brief predates it. The choice is the owner's. | [CP1] |
 | D14 | The visible noun is "conversation". "Room" stays only in Public Rooms, room addresses and Room Settings. | Messages' vocabulary (MAP Q1). | [CP1] |
-| D15 | Search lives in the sidebar field. The ⌘K quick switcher becomes the field's Conversations suggestions on ⌘F. ⌘K becomes Format > Add Link. | Messages' ⌘F; Mail, Notes and Pages use ⌘K for links (MAP Q3). | [CP1] |
-| D16 | ⌘E is Conversation > Edit Last Message, as in Messages. Use Selection for Find keeps its menu item without a key. | Messages' meaning wins inside a messaging app (MAP Q4). | [CP1] |
-| D17 | One switch, "Send read receipts", also controls typing notifications. Its footer says so. | One privacy control, Messages' wording (MAP Q5). | [CP1] |
-| D18 | A date separator appears at the first message of a day and before a message that follows a lull of 15 minutes or more. The lull is the named constant `TranscriptRules.lullInterval`, injectable for tests. | LANG §4.5. | [CP2] |
-| D19 | A message's exact time is in its tooltip and accessibility label. View > Show Times puts every message's time beside its bubble, on the side away from the sender, in caption type. | Messages has a Show Times item (LANG §4.5); placement is [P]. | [CP2] |
-| D20 | No hover bar. Reactions and replies come from Control-click (whose menu leads with a tapback palette), ⌘T, ⌘R, two-finger swipe and VoiceOver actions. The ES hover bar is removed. | Messages has no hover actions. C102 is met by the other paths. | [CP1] |
-| D21 | Tapbacks: the six classic Matrix keys (❤️ 👍 👎 😂 ‼️ ❓) render as Fabric-drawn Messages-style glyph badges; any other key renders as its emoji or image. A stack shows up to three badges plus a total count when more people reacted [C9]. | Messages' look for small chats; counts for big rooms. | [CP2] |
-| D22 | Display names are never coloured per person. Two people with the same name are told apart by the server part of the user ID in secondary text. | Messages uses one grey for every name; colour cannot carry identity for colour-blind users. | |
-| D23 | People without a photo get a grey Contacts-style monogram; rooms without a photo get a colourful monogram picked from the room ID [C1]. | Messages and Contacts. | |
-| D24 | In standard contrast, bubble colours match Messages exactly even where white text on cyan or green is below 4.5:1. Under Increase Contrast every bubble pair meets 4.5:1 (section 2.6). | The owner's basis is Messages; the system's own answer for people who need more contrast is Increase Contrast, which Fabric honours fully. | [CP1] |
-| D25 | Compose sits at the leading edge of the transcript's toolbar section, as in Apple's art, not over the sidebar. | LANG §2.2 and the guide's main window image. | |
-| D26 | Call is a menu toolbar item (`video`) with Video Call and Voice Call. While a call is live in the conversation it becomes a green prominent "Join" item. | FaceTime's own Join; one control. | |
+| D15 | Search lives in the sidebar field. The ⌘K quick switcher becomes the field's suggestions on ⌘F. ⌘K becomes Format > Add Link. | Messages' ⌘F; Mail, Notes and Pages use ⌘K for links (MAP Q3). | [CP1] |
+| D16 | ⌘E is Conversation > Edit Last Message, which starts edit in place. Use Selection for Find keeps its menu item without a key. | Messages' meaning wins inside a messaging app (MAP Q4). | [CP1] |
+| D17 | One checkbox, "Send read receipts", also controls typing notifications. Its help text says so. | One privacy control, Messages' wording (MAP Q5). | [CP1] |
+| D18 | A date line appears at the first message of a day, before a message that follows a lull of 15 minutes or more, and above every system event [M 10a, 20]. Formats: "Today 8:42 AM", "Yesterday 9:41 AM", "Saturday 1:38 AM" within six days, "Fri, Aug 28 at 11:30 AM" within the year, "Aug 28, 2025 at 11:30 AM" before it [M 09, 50a]. The lull is `TranscriptRules.lullInterval`, injectable. | The formats are measured; the lull is not visible and stays tunable. | CP2 |
+| D19 | A message's exact time is in its tooltip and accessibility label. View > Show Times puts every message's time beside its bubble, on the side away from the sender, in the 10 pt semibold time style. | ES 1.8.9 shows times; Messages has a Show Times item (ChatKit string); placement is [R]. | CP2 |
+| D20 | No hover bar. Reactions and replies come from Control-click (whose menu leads with the tapback palette [M 12]), ⌘T, ⌘R, two-finger swipe and VoiceOver actions. | Messages has no hover actions; C102 is met by the other paths. | [CP1] |
+| D21 | The six classic reactions (❤️ 👍 👎 😂 ‼️ ❓) render as Fabric-drawn colourful glyphs: SF Symbols with palette colours and gradient rendering, and "HA HA" as SF Pro Rounded heavy text [M 12, 13]. Other keys render as emoji or pack images. A cluster shows up to three badges plus a count when more people reacted [C9]. | Apple's tapback art cannot ship; system symbols with system colours give the same dimensional look. | CP2 |
+| D22 | Display names are never coloured per person [M 50a]. Two people with the same name are told apart by the server part of the user ID in secondary text. | Colour cannot carry identity for colour-blind users. | |
+| D23 | People without a photo get the violet-grey monogram gradient [M 09, 50a]. Groups use member composites [M 09, 50a, 50b]. Rooms without a photo and without members to compose (public rooms seen before joining, rooms over 50 members) get a monogram on one of eight system hues picked from the room ID. | Messages' look; a 5,000-member room has no meaningful composite. | Light value: Appendix B |
+| D24 | In standard contrast, bubble and poll colours match Messages even where white text is below 4.5:1. Under Increase Contrast every pair meets 4.5:1 (section 2.6). | The basis is Messages; Increase Contrast is the system's answer for people who need more. | [CP1] |
+| D25 | Compose sits 8 pt inside the transcript's leading edge [M 09]. | Measured. | |
+| D26 | Call is a menu toolbar item with the `video` glyph [M 09]: Video Call and Voice Call. While a call is live it becomes a green prominent "Join" item. | FaceTime's own Join; one control. | |
 | D27 | Health problems use three tiers: sidebar footer line, footer line with a button, card above the transcript (MAP §20). | Apple apps keep background state out of the content. | |
-| D28 | Link previews are Fabric-drawn cards with Messages' rich-link anatomy, not `LPLinkView`. | ES needs every row height measured off the main thread; `LPLinkView` sizes itself on the main thread. | |
-| D29 | The details panel is AppKit, not SwiftUI. | ES 1.8.1 puts surfaces that must be audited in process in AppKit; SwiftUI's accessibility tree is empty in process (ES E8). Settings, sign-in and other forms stay SwiftUI. | |
-| D30 | Received avatars and sender names appear only in group conversations, never in one-to-one conversations. | Messages (LANG §4.4). | |
+| D28 | Link previews are Fabric-drawn cards with Messages' anatomy [M 30b], not `LPLinkView`. | ES needs every row height measured off the main thread. | |
+| D29 | The details panel is AppKit, not SwiftUI. | ES 1.8.1: surfaces audited in process are AppKit. | |
+| D30 | Received avatars and sender names appear only in group conversations [M 09, 50a]. | Measured. | |
+| D31 | Consecutive images from one sender, sent within 60 s of each other with nothing between them, form one photo stack [C25]: two to four as a fanned stack, five or more as a pile with an "N Photos" label. | Messages' look for a Fabric feature (images); Matrix sends one event per image, so Fabric groups by sender and time. The 60 s window is `TranscriptRules.photoStackWindow`. | CP2 |
+| D32 | The conversation header is two centred 10 pt semibold lines above the first date line: the room address or the person's user ID, then `lock.fill` "Encrypted" or `lock.open` "Not Encrypted" [M 09]. The full room intro [C23] appears only in an empty conversation and in previews. | Messages' compact header names the service; Fabric names the address. | |
+| D33 | Empty states come in two kinds [M 40, 44]: inside the sidebar, `ContentUnavailableView` with a symbol (search no results); in the transcript pane, text only (a 26 pt bold title in secondary colour, body text, small buttons). | Both appear in the captures. | |
+| D34 | Light mode uses only system definitions (OWNER-RULES 4). Light renders are judged on structure and on system colour use, not on matching a Messages light look (section 5.6). | No light captures will come. | |
+| D35 | The monogram gradient has no system definition. Fabric uses the measured dark gradient in both appearances until the owner chooses otherwise. | OWNER-RULES 4 forbids inventing a light value; reusing the measured one keeps white initials legible (5.5:1 and better). | [CP1] |
+| D36 | Transcript text size has Messages' seven steps [M 45a], default the middle one: body 10, 11, 12, **13**, 16, 20 and 26 pt (scale 0.77 to 2.0). ⌘+ and ⌘− step it. | Messages' slider has seven ticks with the thumb in the middle; its sizes are not visible, so Fabric's steps reach 200 percent (WCAG 1.4.4). | CP2 |
 
 ## 2. Design system
 
@@ -182,193 +385,269 @@ lint rule (section 5.5) enforce it.
 | `FabricMetric` | Spacing, sizes, radii and row heights of sections 2.3 to 2.5, as `CGFloat` constants or functions of `TranscriptScale` and container width. |
 | `FabricColor` | Colour roles of section 2.6. Each is either a system colour alias or an `NSColor(name:dynamicProvider:)` that resolves with `appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])`. |
 | `BubblePalette` | The sent-bubble gradient of section 2.7. |
-| `FabricSymbol` | The symbol table of section 2.8: role to SF Symbol name, configuration and rendering mode. |
+| `FabricSymbol` | The symbol table of section 2.8: role to SF Symbol name, configuration and rendering mode, including the tapback glyph recipes. |
 | `FabricMotion` | Durations and springs of section 2.10 and their Reduce Motion substitutes. |
 | `DisplayOptions` | The four accessibility display flags. Production reads `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion` and `...DifferentiateWithoutColor` and observes `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification`. Tests and the render harness inject values. Only Fabric's own drawing reads it; system controls follow the real setting. |
-| `TranscriptScale` | The transcript text scale: 0.85, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0, 2.5. ⌘+ and ⌘− step it; Settings > General > Text size sets it. Default 1.0. It scales the transcript, the composer and the thread overlay only; the sidebar, toolbar and panels keep their sizes, as in Messages (LANG §6). |
-| Components | `AvatarView`, `MonogramRenderer`, `UnreadMarkView`, `BubbleShape`, `BubbleLayer`, `TapbackClusterView`, `GlassCircleButton`, `GlassCapsuleField`, `GroupedBoxView`, `ContentCardView`, `StatusFooterView`, `SkeletonView`, and the SwiftUI `FabricEmptyState` wrapper over `ContentUnavailableView`. |
+| `TranscriptScale` | The seven text-size steps of D36. Settings > General > Text size and ⌘+ / ⌘− set it. It scales the transcript, the composer and the reply overlay only; the sidebar, toolbar and panels keep their sizes. |
+| `ReferenceMeasurements` | The table of section 2.12 as data, used by W14.1's measurement test. |
+| Components | `AvatarView`, `MonogramRenderer`, `CompositeAvatarView`, `UnreadMarkView`, `BubbleShape`, `BubbleLayer`, `TapbackGlyphRenderer`, `TapbackClusterView`, `GlassCircleButton`, `GlassCapsuleField`, `GroupedBoxView`, `ContentCardView`, `StatusFooterView`, `SkeletonView`, `TextOnlyEmptyStateView`, and the SwiftUI `FabricUnavailableView` wrapper over `ContentUnavailableView`. |
 
-SwiftUI forms use the system's own styles (`.formStyle(.grouped)`), so they
-need only the colour roles, which SwiftUI reads through `Color(nsColor:)`.
+SwiftUI forms use the system's own styles, so they need only the colour roles,
+which SwiftUI reads through `Color(nsColor:)`.
 
 ### 2.2 Typography
 
-SF Pro throughout; no other family. macOS has no Dynamic Type, so sizes are
-fixed except where they multiply by `TranscriptScale` (column "× s"). The text
-styles on this Mac are Large Title 26, Title 1 22, Title 2 17, Title 3 15,
-Headline 13 bold, Body 13, Callout 12, Subheadline 11, Footnote 10, Caption 1
-10, Caption 2 10 medium (LANG §6), and `NSFont.preferredFont(forTextStyle:)`
-returns them.
+SF Pro throughout. macOS has no Dynamic Type, so sizes are fixed except where
+they multiply by `TranscriptScale` s (column "× s"). Measured sizes were found
+by matching ink widths to CoreText widths (section 2.12); 12 and 13 pt differ by
+14 pt over a 200 pt line, so the method separates them. The system text styles
+on this Mac are Large Title 26, Title 1 22, Title 2 17, Title 3 15, Headline 13
+bold, Body 13, Callout 12, Subheadline 11, Footnote 10, Caption 10
+(`NSFont.preferredFont(forTextStyle:)`).
 
-| Role | Size and weight | × s | Colour role | API |
-|------|-----------------|-----|-------------|-----|
-| `bubbleBody` | 13 regular | yes | `bubbleTextSent` or `bubbleTextReceived` | `NSFont.systemFont(ofSize: 13 * s)` |
-| `bubbleEmojiOnly` | 39 regular (three times body), one to three emoji, no bubble | yes | | same, larger |
-| `bubbleCode` | 12 regular monospaced | yes | bubble text | `NSFont.monospacedSystemFont(ofSize: 12 * s, weight: .regular)` |
-| `quoteText` (quoted original of a reply) | 12 regular, two lines | yes | `replyQuoteTextOwn` or `replyQuoteTextOther` | `systemFont(ofSize: 12 * s)` |
-| `senderName` | 11 regular | yes | `secondaryLabel` | `systemFont(ofSize: 11 * s)` |
-| `separatorDay` / `separatorTime` | 11 semibold / 11 regular, one line | yes | `secondaryLabel` | two runs in one attributed string |
-| `statusLine` | 11 regular | yes | `statusText`, `statusInteractive` or `failure` | `systemFont(ofSize: 11 * s)` |
-| `systemEvent` | 11 regular, names semibold, two lines at most | yes | `secondaryLabel` | |
-| `replyCount` ("5 Replies") | 11 semibold | yes | `statusInteractive` | |
-| `tapbackCount` | 11 semibold, monospaced digits | yes | `bubbleTextReceived` | `monospacedDigitSystemFont(ofSize: 11 * s, weight: .semibold)` |
-| `composerText` | 13 regular | yes | `labelColor`; placeholder `placeholderTextColor` | ES's `ComposerTypography` gets its size from here |
-| `rowName` | 13 bold, one line | no | `labelColor` | `preferredFont(forTextStyle: .headline)` |
-| `rowPreview` | 12 regular, two lines (one in compact rows) | no | `secondaryLabel` | `preferredFont(forTextStyle: .callout)`, `maximumNumberOfLines = 2`, `lineBreakMode = .byTruncatingTail` |
-| `rowTime` | 12 regular, monospaced digits | no | `secondaryLabel` | `monospacedDigitSystemFont(ofSize: 12, weight: .regular)` |
-| `pinnedName` | 11 regular, one line, centred | no | `labelColor`, white when selected | `systemFont(ofSize: 11)` |
-| `sidebarSection` | 11 semibold | no | `secondaryLabel` | system group-row style |
-| `footerLine` | 11 regular, two lines at most | no | `secondaryLabel` | |
-| `titleChipName` | 13 bold | no | `labelColor` | `preferredFont(forTextStyle: .headline)` |
-| `detailsTitle` | 22 bold | no | `labelColor` | `systemFont(ofSize: 22, weight: .bold)` |
-| `detailsSubtitle` | 12 regular | no | `secondaryLabel` | callout |
-| `boxRow` | 13 regular | no | `labelColor`; actions `controlAccentColor`; destructive `failure` | body |
-| `introName` (room intro) | 17 semibold | no | `labelColor` | title 2 |
-| `introBody` | 12 regular, centred, three lines | no | `secondaryLabel` | callout |
-| `cardTitle` / `cardBody` | 13 semibold / 12 regular | no | `labelColor` / `secondaryLabel` | |
-| `setupTitle` | 26 bold | no | `labelColor` | `.font(.largeTitle.bold())` |
-| `setupBody` | 13 regular, centred | no | `secondaryLabel` | `.font(.body)` |
-| `monogram` | 40 percent of the avatar diameter, semibold, rounded design | no | white | `NSFontDescriptor.withDesign(.rounded)` |
-| `sasEmojiName` | 11 regular | no | `secondaryLabel` | |
-| `recoveryKey` | 15 regular monospaced | no | `labelColor` | `monospacedSystemFont(ofSize: 15, weight: .regular)` |
+| Role | Size and weight | × s | Colour role | Source |
+|------|-----------------|-----|-------------|--------|
+| `bubbleBody` | 13 regular | yes | `bubbleTextSent` or `bubbleTextReceived` | [M 09] |
+| `bubbleEmojiOnly` | 39 regular (three times body), one to three emoji, no bubble | yes | | [R] |
+| `bubbleCode` | 12 regular monospaced | yes | bubble text | [R] |
+| `quoteText` (quoted original of a reply) | 12 regular, two lines | yes | `replyQuoteTextOwn` or `replyQuoteTextOther` | [R] |
+| `senderName` | 10 regular | yes | `secondaryLabelColor` | [M 50a] |
+| `timeLine` (date lines, event times) | 10 semibold for the whole line, one line | yes | `secondaryLabelColor` | [M 09, 50a, 10a] |
+| `headerLine` (conversation header) | 10 semibold, two lines | no | `secondaryLabelColor` | [M 09] |
+| `statusLine` | 10 semibold | yes | `statusText`; "Edited", "Hide Edits", "Read by…" in `statusInteractive`; failures in `failure` | [M 09, 19a, 19b] |
+| `systemEvent` | 10 regular, two lines at most | yes | `secondaryLabelColor` | [M 20, 10a] |
+| `replyCount` ("5 Replies") | 10 semibold | yes | `statusInteractive` | [R] |
+| `tapbackCount` | 10 semibold, monospaced digits | yes | `labelColor` | [R] |
+| `photoCount` ("10 Photos" above a pile) | 10 semibold, with `square.grid.2x2.fill` | yes | `statusInteractive` | [M 10a, 27f] |
+| `composerText` | 13 regular | yes | `labelColor`; placeholder `placeholderTextColor` | [M 09] |
+| `rowName` | 13 bold, one line | no | `labelColor` | [M 09] |
+| `rowPreview` | 12 regular, two lines (one in compact rows) | no | `secondaryLabelColor` | [M 09] |
+| `rowTime` | 12 regular, time with U+202F before AM/PM as the system formats it | no | `secondaryLabelColor` | [M 09] |
+| `pinnedName` | 11 regular, one line, centred, tail truncation | no | `secondaryLabelColor`; white when selected | [M 09, 42, 50b] |
+| `scopeCaption` (centred caption at the top of a scoped list) | 11 regular, three lines at most | no | `secondaryLabelColor` | [M 44] |
+| `titleChipName` | 13 bold, one line | no | `labelColor` | [M 09, 50a] |
+| `detailsTitle` | 22 bold, two lines | no | `labelColor` | [M 33] |
+| `detailsSubtitle` (address, presence) | 11 regular | no | `secondaryLabelColor` | [R] |
+| `detailsTab` | 11 regular; the selected tab 11 semibold | no | `secondaryLabelColor`; selected `labelColor` | [M 33] |
+| `boxRow` | 13 regular | no | `labelColor`; actions `controlAccentColor`; destructive `failure` | [M 50b] |
+| `memberName` (member grid) | 10 regular | no | `labelColor` | [M 50b] |
+| `searchSection` ("Messages", "Conversations") | 13 semibold | no | `labelColor`; "Show More" in `controlAccentColor` | [M 38, 39] |
+| `searchMeta` (conversation and time above a result) | 11 regular | no | `secondaryLabelColor` | [M 39] |
+| `emptyTitle` (text-only empty state) | 26 bold | no | `secondaryLabelColor` | [M 44] |
+| `emptyBody` | 13 regular | no | `secondaryLabelColor` | [M 44] |
+| `cardTitle` / `cardSubtitle` (link and file cards) | 13 semibold / 11 regular | yes | card text roles | [M 29b, 30b] |
+| `pollOption` | 13 semibold | yes | `pollTint` on unvoted, white on voted | [M 24a, 49c] |
+| `introName` (room intro) | 17 semibold | no | `labelColor` | [R] |
+| `introBody` | 12 regular, centred, three lines | no | `secondaryLabelColor` | [R] |
+| `setupTitle` | 26 bold | no | `labelColor` | [R] |
+| `setupBody` | 13 regular, centred | no | `secondaryLabelColor` | [R] |
+| `monogram` | 40 percent of the avatar diameter, semibold | no | white | [M 09] |
+| `sasEmojiName` | 11 regular | no | `secondaryLabelColor` | [R] |
+| `recoveryKey` | 15 regular monospaced | no | `labelColor` | [R] |
 
-Rules: Regular, Semibold and Bold only (no Light or thinner). Bold marks
-names and the day word; semibold marks emphasis inside secondary text. Never
-italic except for emotes, "Message deleted" and decryption placeholders.
+Rules: Regular, Semibold, Bold and Heavy (the "HA HA" glyph only); no Light
+or thinner. Bold marks names and titles; semibold marks the small secondary
+lines (times, status, header). Never italic except for emotes and decryption
+placeholders. Times use the system formatter, which puts U+202F before AM and
+PM; measuring with a normal space overstates widths by about 1.5 pt.
 
 ### 2.3 Spacing
 
-General spacing uses a 4 pt grid, with 2 and 6 for tight spots. The
-transcript keeps Messages' measured values (3, 7 and 14) where they fall off
-that grid. Tokens marked × s scale with `TranscriptScale`.
+General spacing uses a 4 pt grid, with 2 and 6 for tight spots. Measured
+transcript and sidebar values that fall off the grid are kept as measured.
+Tokens marked × s scale with `TranscriptScale`.
 
-| Token | Value | × s | Use |
-|-------|-------|-----|-----|
-| `space2`, `space4`, `space6`, `space8`, `space12`, `space16`, `space20`, `space24`, `space32` | as named | no | general |
-| `transcriptMargin` | 14 | no | from the transcript edge to the tail zone, each side |
-| `tailZone` | 6 | yes | reserved on the sender side of every bubble; the last bubble's tail fills it |
-| `bubbleInsetH` / `bubbleInsetV` | 12 / 7 | yes | text inside a bubble |
-| `avatarToBubble` | 7 | no | from the 28 pt transcript avatar to the tail zone |
-| `groupInnerGap` | 3 | yes | between bubbles of one run |
-| `groupGap` | 10 | yes | between runs [P: LANG says 8 to 12] |
-| `nameToBubble` | 2 | yes | sender name baseline block to the first bubble |
-| `separatorAbove` / `separatorBelow` | 12 / 6 | yes | around a date separator |
-| `statusAbove` | 2 | yes | bubble bottom to status line |
-| `tapbackHeadroom` | 16 | yes | extra space above a bubble that has reactions, so the badges (18 pt above the bubble top) never cover the bubble above, even after a 3 pt run gap |
-| `composerMargin` | 12 | no | composer to the transcript's sides and bottom |
-| `composerGap` | 8 | no | between plus, field and emoji; also the glass container's `spacing` |
-| `sidebarInset` | 10 | no | search field and pinned grid to the sidebar edges [P] |
-| `rowAvatarLeading` | 28 | no | sidebar edge to the row avatar; the unread gutter is inside it |
-| `rowAvatarToText` | 6 | no | avatar to the name column [P] |
-| `rowTrailing` | 20 | no | time and separator end to the sidebar's trailing edge |
-| `panelInset` | 16 | no | details panel content to its edges |
-| `formWidth` | 600 | no | settings pane content width |
+| Token | Value | × s | Use | Source |
+|-------|-------|-----|-----|--------|
+| `space2` to `space32` | 2, 4, 6, 8, 12, 16, 20, 24, 32 | no | general | |
+| `transcriptMargin` | 20 | no | transcript edge to the bubble body, each side | [M 09] |
+| `bubbleInsetH` / `bubbleInsetV` | 12 / 8 | yes | text inside a bubble; a one-line bubble is 16 + 2 × 8 = 32 | [M 09, 13] |
+| `tailDrop` | 5.5 | yes | how far the curled tail hangs below the body | [M 09] |
+| `tailInset` | 7 | yes | tail tip inward from the body's sender-side edge | [M 09] |
+| `avatarToBubble` | 7 | no | 28 pt transcript avatar to the bubble body | [M 50a] |
+| `runInnerGap` | 3 | yes | between bubbles of one run (only the last has a tail) | [R] |
+| `runGap` | 10 | yes | between runs, and between tailed messages of one sender | [M 10a, 24a] |
+| `nameToBubble` | 4 | yes | sender name's descender line to the first bubble | [M 50a] |
+| `nameInset` | 12 | yes | sender name leading edge from the bubble's leading edge | [M 50a] |
+| `timeLineAbove` / `timeLineBelow` | 18 / 6 | yes | around a date line | [M 09] |
+| `eventLinePitch` | 16 | yes | event time line baseline to the event line baseline | [M 10a] |
+| `headerToTimeLine` | 18 | no | conversation header to the first date line | [M 09] |
+| `statusAbove` | 2 | yes | bubble body bottom to the status line's top | [M 09] |
+| `statusTrailingInset` | 16 | yes | status line trailing edge inside the bubble body's trailing edge | [M 09] |
+| `tapbackRise` | 8 | yes | badge centre above the bubble's top edge | [M 14] |
+| `tapbackHeadroom` | 14 | yes | extra space above a bubble with reactions, so badges never cover the bubble above | derived from [M 14] |
+| `composerMargin` | 11 | no | composer to the transcript's sides and bottom | [M 09] |
+| `composerGap` | 10 | no | between plus, field and emoji; also the glass container's `spacing` | [M 09] |
+| `sidebarInset` | 8 | no | search field to the sidebar edges | [M 09] |
+| `pinnedTop` / `pinnedBottom` | 18.5 / 21 | no | search field bottom to pinned avatars; pinned names to the first row | [M 09] |
+| `pinnedNameGap` | 9.5 | no | pinned avatar bottom to the name's cap top | [M 09] |
+| `rowAvatarLeading` | 28 | no | sidebar edge to the row avatar | [M 08] |
+| `rowTextLeading` | 74 | no | sidebar edge to the name and preview column | [M 09] |
+| `rowTrailing` | 22 | no | time, `bell.slash` and separator end to the sidebar's trailing edge | [M 09] |
+| `rowSelectionInset` | 10 | no | selection fill to the sidebar edges | [M 08] |
+| `unreadCentreX` | 19 | no | sidebar edge to the unread mark's centre | [M 08] |
+| `panelInset` | 18 | no | details content to the column edges | [M 50b] |
+| `boxGap` | 16 | no | between grouped boxes | [M 50b] |
+| `memberGap` | 25.5 | no | between member grid avatars; the grid is centred | [M 50b] |
+| `actionGap` | 16 | no | between details action circles | [M 33] |
+| `formWidth` | 600 | no | settings window content width | [M 45a] |
 
-Bubble edges, worked out at s = 1:
+Bubble edges at s = 1:
 
-- One-to-one received: body starts at 14 + 6 = 20 pt from the leading edge.
-- Group received: 14 margin + 28 avatar + 7 gap + 6 tail zone = 55 pt.
+- One-to-one received: body starts 20 pt from the transcript's leading edge.
+- Group received: 20 margin + 28 avatar + 7 gap = 55 pt.
 - Sent: body ends 20 pt before the trailing edge.
-- Maximum bubble width (body, without tail zone): `min(0.6 × transcriptWidth, 440 × s)`. At the guide's 695 pt transcript that gives 417 pt, against Messages' measured 415 pt (LANG §2.5). Extra width on wide windows becomes margin on the side opposite the sender.
-- Media bubbles: width `min(maxBubbleWidth, 320 × s)`, height from the media's reserved aspect (ES 1.5.5) clamped to 120 to 360 × s.
+- The tail curls under the body and never widens it, so edges do not change
+  with the run position.
+- Maximum bubble width: `0.6 × transcriptWidth`. A 720 pt received bubble at a
+  1,408 pt transcript did not wrap [M 10b], so there is no smaller absolute
+  cap; extra width on wide windows becomes margin on the side opposite the
+  sender.
+- Media bubbles: width `min(maxBubbleWidth, 300 × s)` [M 26a], height from the
+  media's reserved aspect (ES 1.5.5) clamped to 120 to 360 × s.
 
 ### 2.4 Corner radii
 
-| Token | Value | Use |
-|-------|-------|-----|
-| `bubbleRadius` | `min(15 × s, height / 2)`, continuous corners | text and media bubbles; one-line bubbles become capsules |
-| `glassFieldRadius` | `min(height / 2, 16)` | the composer field as it grows |
-| `cardRadius` | 12, continuous | content cards [C20] |
-| `boxRadius` | `.containerConcentric(12)` via `NSView.cornerConfiguration` | grouped boxes in the details panel |
-| `pinSelectionRadius` | 6 [P] | the selected pinned tile |
-| `thumbRadius` | 8 | attachment chips and media thumbnails in panels |
-| `selfViewRadius` | 12 | the call window's self view |
-| `codeRadius` | 6 | code blocks and inline code backgrounds |
-| Window, menus, popovers, sheets, alerts, toolbar glass | system | never set by Fabric |
+| Token | Value | Use | Source |
+|-------|-------|-----|--------|
+| `bubbleRadius` | `min(16 × s, height / 2)`, continuous corners | text and media bubbles; one-line bubbles are capsules | [M 09, 10a, 26a] |
+| `glassFieldRadius` | 16 | the composer field and the edit field at every height | [M 09, 24c, 25] |
+| `draftPreviewRadius` | 12 | image previews inside the composer | [M 25] |
+| `cardRadius` | 16, continuous | file and link cards (they are bubbles) | [M 29b, 30b] |
+| `boxRadius` | concentric with the details column, minimum 12, through the override pattern below | grouped boxes in the details panel | [Sys] |
+| `pinTileRadius` | 10 | the selected pinned tile | [M 50b] |
+| `pollCapsule` | height / 2 | poll option capsules | [M 24a] |
+| `attributionRadius` | 24 | the tapback attribution panel | [M 13] |
+| `selfViewRadius` | 12 | the call window's self view | [R] |
+| `codeRadius` | 6 | code blocks and inline code backgrounds | [R] |
+| Window, menus, popovers, sheets, alerts, the row selection, toolbar glass | system | never set by Fabric | [Sys] |
+
+`NSView.cornerConfiguration` is read-only in MacOSX27.0.sdk (NSView.h:614).
+A view takes a concentric radius by overriding the getter and applying the
+result when it changes:
+
+```swift
+final class GroupedBoxView: NSView {
+    override var cornerConfiguration: NSViewCornerConfiguration? {
+        .uniformCorners(radius: .containerConcentric(12))
+    }
+    override func viewDidChangeEffectiveCornerRadii() {
+        super.viewDidChangeEffectiveCornerRadii()
+        layer?.cornerRadius = effectiveCornerRadii?.topLeft ?? 12
+        layer?.cornerCurve = .continuous
+    }
+}
+```
+
+`invalidateCornerConfiguration()` recomputes it when the box's position in the
+column changes. The probe `spec_check5.swift` typechecks exactly this code.
 
 ### 2.5 Sizes and row heights
 
-| Token | Value | Notes |
-|-------|-------|-------|
-| `windowDefault` / `windowMinimum` | 1100 × 720 / 760 × 480 | frame autosaved (ES 1.8.10) |
-| `sidebarWidth` | 310 default [P], 220 to 420 in the normal layout, 96 in the narrow layout | below 220 the sidebar snaps to 96 [S4] |
-| `contentMinimum` | 400 | the transcript's minimum width |
-| `inspectorWidth` | 300 default [P], 280 to 380 | |
-| `toolbarButton` | system (about 36) | toolbar items take the system's glass circle; Fabric sets only the image |
-| `composerControl` | 32 | plus and emoji circles, one-line field height [P] |
-| `composerMaxLines` | 8 | then the field scrolls |
-| `rowHeight` | 78 standard, 52 compact [D5] | fixed, so `heightOfRow` stays a constant (ES 1.8.4) |
-| `rowAvatar` | 40 standard, 32 compact | |
-| `narrowRowHeight` | 86 | 40 pt avatar over a one-line truncated name |
-| `pinnedColumns` | 3 | |
-| `pinnedAvatar` | `min(71, cellWidth − 26)` where `cellWidth = (sidebarWidth − 2 × 8) / 3` [P] | 71 at the default width |
-| `pinnedCellHeight` | `pinnedAvatar + 39` | 110 at the default width |
-| `pinnedMax` | 9 | Messages' limit; further favourites list as rows with `pin.fill` |
-| `transcriptAvatar` | 28 | group conversations only [D30] |
-| `titleChipAvatar` / `titleChipHeight` | 36 / 26 [P] | [D6] |
-| `detailsAvatar` | 64 | |
-| `detailsActionCircle` | 36 | |
-| `memberGridAvatar` | 56 [P] | LANG measured about 70 in art; 56 keeps nine members in one screen of a 300 pt panel |
-| `memberRow` | 44 | full member list |
-| `introAvatar` | 64 | room intro [C23] |
-| `tapbackBadge` | 24 circle in a 29 × 29 box with the tail | |
-| `unreadDot` | 10 | |
-| `avatarBadge` | 40 percent of the avatar, minimum 12, 2 pt ring | |
-| `floatingButton` | 32 | Go Up, "@" jump |
-| `callControl` | 44 | |
-| `callSelfView` | 200 × 125 | |
+| Token | Value | Notes | Source |
+|-------|-------|-------|--------|
+| `windowDefault` / `windowMinimum` | 1100 × 720 / 760 × 480 | frame autosaved (ES 1.8.10) | |
+| `sidebarWidth` | 320 default, 220 to 420, 96 in the narrow layout | below 220 the sidebar snaps to 96 [S4] | [M 09]; narrow [R] |
+| `contentMinimum` | 400 | the transcript's minimum width | |
+| `inspectorWidth` | 300 default, 280 to 380 | a column that resizes the transcript | [M 33, 50b] |
+| `toolbarRow` | 52 | circles of 36 centred 26 pt from the window top | [M 09] |
+| `toolbarButton` | system (36) | Fabric sets only the image | [M 09] |
+| `searchFieldHeight` | system large capsule (35.5 measured) | `NSSearchField` with `controlSize = .large`; P4 confirms the height | [M 09] |
+| `composerCircle` | 30 | plus and emoji | [M 09] |
+| `composerFieldHeight` | 32 for one line, growing by the line height, up to 8 lines, then scrolling; with draft previews up to 300 pt, then scrolling | | [M 09, 25, 27a] |
+| `draftPreview` | 176 × 124, aspect-fit inside, stacked vertically with 8 pt gaps | images in the composer | [M 25, 27a] |
+| `rowHeight` | 86 standard, 52 compact | per kind, read from a cache [S4] | [M 08, 09]; compact ES 1.8.4 |
+| `rowAvatar` | 40 standard, 32 compact | | [M 08] |
+| `narrowRowHeight` | 86 | 40 pt avatar over a one-line truncated name | [R] |
+| `groupRowHeight` | 28 | Low Priority and subspace headers | [R] |
+| `pinnedAvatar` | 72 | | [M 09, 42] |
+| `pinnedPitch` | 104 | column centres; a partial row is centred in the sidebar | [M 09, 42] |
+| `pinnedTile` | 93 × 113 | selection tile around avatar and name | [M 50b] |
+| `pinnedMax` | 9 | Messages' limit; further favourites list as rows with `pin.fill` | [R] |
+| `transcriptAvatar` | 28 | group conversations only [D30] | [M 50a] |
+| `titleChipAvatar` / `titleChipCapsule` | 40 / 29; the capsule's top is 3.5 pt above the avatar's bottom | [D6] | [M 09] |
+| `titleChipComposite` | 22 | group composite above the capsule | [M 50a] |
+| `detailsAvatar` | 60 person; 50 group composite | | [M 33, 50b] |
+| `detailsActionCircle` | 36 | | [M 33] |
+| `detailsTabHeight` | 28 | selected pill | [M 33] |
+| `memberGridAvatar` | 70, three across | | [M 50b] |
+| `boxRowHeight` | 47 | | [M 50b] |
+| `memberRow` | 44 | full member list | [R] |
+| `introAvatar` | 64 | room intro [C23] | [R] |
+| `tapbackBadge` | 28 circle with a two-circle thought tail | | [M 14] |
+| `pickerCapsule` | 44 high; 36 pt circles at a 38 pt pitch | | [M 13] |
+| `pickerEmojiCircle` | 32 | separate circle beside the bubble | [M 13] |
+| `attributionPanel` | 128 × 128; a 50 pt glyph circle over 32 pt reactor avatars | | [M 13, 50c] |
+| `unreadDot` | 10 | | [M 08] |
+| `avatarBadge` | 40 percent of the avatar, minimum 12, 2 pt ring | | [R] |
+| `floatingButton` | 32 | Go Up, "@" jump | [R] |
+| `pollOptionHeight` / `pollOptionGap` | 32 / 14 | | [M 24a] |
+| `linkCardWidth` | `min(maxBubbleWidth, 348)`; footer 41 | | [M 30b, 10a] |
+| `fileCardHeight` | 89; 59 pt Quick Look thumbnail at a 12 pt inset | | [M 29b] |
+| `toFieldHeight` | 36, full transcript width minus 8 on each side; trailing 22 pt `plus` circle | | [M 03] |
+| `callControl` | 44 | | [R] |
+| `callSelfView` | 200 × 125 | | [R] |
 
 ### 2.6 Colour roles
 
 System colours are named by their AppKit names. Fabric's own colours carry
 four values: light, dark, high-contrast light (HC light) and high-contrast dark
-(HC dark). "Black 8%" means black at 8 percent alpha.
+(HC dark). "Black 8%" means black at 8 percent alpha. The light column holds
+only system definitions [Sys] (D34). "ChatKit" means the named colour in
+ChatKit's public asset catalogue, which macOS defines for every appearance; its
+values are copied as Fabric's own colours, never loaded from Apple's bundle.
 
-| Role | Light | Dark | HC light | HC dark | Notes |
-|------|-------|------|----------|---------|-------|
-| `transcriptBackground` | `textBackgroundColor` | same | same | same | #FFFFFF and #1E1E1E on this Mac |
-| `bubbleSentTop` | #5AC8FA | #409CFF | #0071EB | #0069DB | ChatKit `CKBlueBalloonColor0` values, defined as Fabric's own colours |
-| `bubbleSentBottom` | #0088FF | #0091FF | #0040DD | #0040DD | equals `systemBlue` in light and dark |
-| `bubblePlainTop` | #53E678 | #30DB5B | #00882D | #007D29 | green, rooms without E2EE [D3] |
-| `bubblePlainBottom` | #34C759 | #34C759 | #006923 | #006923 | equals `systemGreen` in light |
-| `bubbleReceived` | #E9E9EB | #3A3A3C [P] | #D8D8DC | #48484A | light from the art; dark from recall, first item for the owner's screenshots |
-| `bubbleReceivedEdge` | clear | clear | black 38% | white 46% | 1 pt stroke, Increase Contrast only |
-| `bubbleTextSent` | white | white | white | white | |
-| `bubbleTextReceived` | `labelColor` | same | same | same | |
+| Role | Light | Dark | HC light | HC dark | Source and notes |
+|------|-------|------|----------|---------|------------------|
+| `transcriptBackground` | `textBackgroundColor` | same | same | same | #1E1E1E dark [M 09] |
+| `bubbleSentTop` | #5AC8FA | #409CFF | #0071EB | #0069DB | ChatKit `CKBlueBalloonColor0` |
+| `bubbleSentBottom` | #0088FF | #0091FF | #0040DD | #0040DD | ChatKit `CKBlueBalloonColor1` (equals `systemBlue` in light and dark) |
+| `bubblePlainTop` | #53E678 | #30DB5B | #00882D | #007D29 | ChatKit `CKGreenBalloonColor0`, rooms without E2EE [D3] |
+| `bubblePlainBottom` | #34C759 | #34C759 | #006923 | #006923 | ChatKit `CKGreenBalloonColor1` |
+| `bubbleReceived` | #E5E5EA | #3A3A3C | #E5E5EA | #3A3A3C | light: ChatKit `CKGrayBalloonColorLightMode`; dark: [M 09, 29b] #3B3B3D, which is the UIKit `systemGray4` dark value |
+| `bubbleReceivedEdge` | clear | clear | `separatorColor` | `separatorColor` | 1 pt stroke under Increase Contrast only |
+| `bubbleTextSent` | white | white | white | white | [M 09] |
+| `bubbleTextReceived` | `labelColor` | same | same | same | [M 09] |
 | `bubbleLinkSent` | white, underlined | same | same | same | |
 | `bubbleLinkReceived` | `linkColor`, underlined | same | same | same | |
-| `bubbleSelected` | black 15% overlay | white 15% | black 25% | white 25% | selected message |
+| `bubbleSelected` | black 25% over the bubble's own fill | same | black 35% | black 35% | the selected or pressed bubble darkens [M 14]; a treatment of system-defined fills, the same in both appearances |
 | `bubblePending` | the bubble at 60% opacity | same | 80% | 80% | only after 2 s of waiting [S12] |
 | `codeBackgroundReceived` | `quaternarySystemFill` | same | `tertiarySystemFill` | same | |
 | `codeBackgroundSent` | white 18% | white 18% | white 25% | white 25% | |
-| `replyQuoteStrokeOwn` / `replyQuoteTextOwn` | #0088FF / #0088FF at 80% | #0091FF / same | #0040DD / #1E6EF4 | #0040DD / #5CB8FF | ChatKit reply blue values |
-| `replyQuoteStrokeOther` / `replyQuoteTextOther` | black 20% / black 44% | white 22% / white 44% | black 50% / black 74% | white 52% / white 74% | |
-| `replyLine` | black 8% | white 16% | black 38% | white 46% | thread connectors |
-| `statusText` | `secondaryLabelColor` | same | same | same | |
-| `statusInteractive` | `controlAccentColor` | same | same | same | "5 Replies", "Edited", "Read by…" |
+| `replyQuoteStrokeOwn` / `replyQuoteTextOwn` | ChatKit `CKReplyBlueBalloonColor` / `CKReplyBlueTextColor` | same names | same names | same names | |
+| `replyQuoteStrokeOther` / `replyQuoteTextOther` | ChatKit `CKReplyGrayBalloonColor` / `CKReplyGrayTextColor` | same names | same names | same names | |
+| `replyLine` | ChatKit `CKReplyLineColor` (black 8%) | white 16% | black 38% | white 46% | connector [M 19b] #434343 |
+| `statusText` | `secondaryLabelColor` | same | same | same | #9A9A9A dark [M 09] |
+| `statusInteractive` | `controlAccentColor` | same | same | same | "Edited", "Hide Edits", "N Replies", "Read by…", "10 Photos" [M 19a, 19b, 10a] |
 | `failure` | `systemRed` | same | same | same | principle 5 |
-| `unread` | `controlAccentColor` | same | same | same | dot, "@", hollow dot |
-| `separator` | `separatorColor` | same | same | same | |
-| `pinSelection` | `selectedContentBackgroundColor`; `unemphasizedSelectedContentBackgroundColor` when the window is not key | same | same | same | |
-| `tapbackOwn` | the room's own-bubble fill (sent or plain) at the badge's position | same | same | same | glyph white |
-| `tapbackOther` | `bubbleReceived` | same | same | same | |
-| `tapbackHeart` | #FA5E96 | #FA5E96 | #D30F5E | #FF7AAE | heart glyph on grey badges |
-| `tapbackGlyph` | `secondaryLabelColor` [P] | same | `labelColor` | `labelColor` | the other classic glyphs on grey |
-| `cardFill` | `quaternarySystemFill` | same | `tertiarySystemFill` | same | content cards |
-| `boxFill` | `quaternarySystemFill` | same | `tertiarySystemFill` | same | details panel boxes and action circles |
-| `overlayTint` | white 60% | black 40% | white 80% | black 60% | thread overlay over the blur |
-| `overlayOpaque` | `windowBackgroundColor` | same | same | same | thread overlay under Reduce Transparency |
-| `searchFlash` | #FCD77B at 60% | #FCD77B at 45% | same | same | a message reached from search or a link, 1 s |
+| `unread` | `controlAccentColor` | same | same | same | white on a selected row [M 08] |
+| `separator` | `separatorColor` | same | same | same | rendered #444446 in the vibrant sidebar [M 09] |
+| `selection` | the source list's own selection | same | same | same | rendered #0091FF [M 08]; Fabric-drawn selections (pinned tile) use `controlAccentColor` and are tested equal to the table's selection in the same render |
+| `tapbackOwn` | `systemBlue` | same | `bubbleSentBottom` HC | same | [M 14] #098BF7; glyph white |
+| `tapbackOther` | `bubbleReceived` | same | same | same | [M 50a]; glyph in its own colour |
+| `tapbackHeart` | ChatKit `CKMessageAcknowledgmentRedColor` #FA5E96 | same | `systemPink` | `systemPink` | |
+| `tapbackGlyphs` | `systemYellow` (thumbs up), `systemOrange` (thumbs down), `systemBlue` (HA HA), `systemRed` (‼), `systemPurple` (?) | same | same | same | rendered with gradient colour rendering [M 12, 13] |
+| `overlayTint` | ChatKit `CKInlineReplyTranscriptBackgroundColor` (white 60%) | black 40% | same as light | same as dark | reply overlay and tapback picker dim [M 16] #111111, [M 13] #0F0F0F; ChatKit defines no high-contrast variant |
+| `overlayOpaque` | `windowBackgroundColor` | same | same | same | the overlay under Reduce Transparency |
+| `editDim` | other bubbles at 50% opacity | same | 70% | 70% | while editing in place [M 18] |
+| `historyFaded` | earlier versions at 50% opacity | same | 70% | 70% | inline edit history [M 19b] |
+| `monogramTop` / `monogramBottom` | #6B6779 / #433B60 | same | same | same | [M 09, 50a]; no system source, so the dark value is used in both appearances [D35] |
+| `cardFooter` | image-derived: the mean colour of the preview image's bottom 4 px row times 0.92 | same | same plus a `separatorColor` edge | same | white image gives #EBEBEB [M 30b]; without an image, `bubbleReceived` |
+| `cardText` | `labelColor` and `secondaryLabelColor` resolved in Aqua when the footer's luminance is 0.5 or more, else in Dark Aqua | same | same | same | dark text on the light footer [M 30b] |
+| `fileCard` | `bubbleReceived` | same | same | same | sent files stay grey [M 29b] |
+| `pollTint` | `systemOrange` | same | same | same | rendered #F8AF4A [M 24a, 49c] |
+| `pollUnvotedFill` | `pollTint` at 30% | same | 45% | 45% | rendered #614522 [M 24a] |
+| `pollVotedText` | white | white | black | black | |
+| `boxFill` | `systemFill`, vibrant (the box view returns `allowsVibrancy = true` inside the inspector's material) | same | same | same | rendered #414247 [M 50b] |
+| `panelBackground` | the inspector's system material | same | same | same | rendered #262528 [M 50b] |
+| `searchFlash` | `findHighlightColor` at 60% | same at 45% | same | same | a message reached from search or a link, 1 s |
 | `skeleton` | `quaternarySystemFill` | same | `tertiarySystemFill` | same | |
 | `mediaDim` | black 35% | black 35% | black 50% | black 50% | under clear glass over bright video (HIG materials) |
 | `callEnd` | `systemRed` | same | same | same | the End button |
 
-Avatar palette (rooms without a photo): `systemBlue`, `systemPurple`,
-`systemPink`, `systemOrange`, `systemGreen`, `systemTeal`, `systemIndigo`,
-`systemBrown`. The circle is a vertical gradient from the hue blended 30
-percent with white (`blended(withFraction: 0.3, of: .white)`) at the top to
-the hue at the bottom. People without a photo use `systemGray` the same way
-[D23].
+Room monogram palette (rooms with no photo and no composite, D23):
+`systemBlue`, `systemPurple`, `systemPink`, `systemOrange`, `systemGreen`,
+`systemTeal`, `systemIndigo`, `systemBrown`, each as a flat fill.
 
 Contrast rules, checked by W14.1's `textPairsMeetContrast` for every pair of a
 text role and the background role it sits on, in all four appearances:
@@ -376,33 +655,41 @@ text role and the background role it sits on, in all four appearances:
 - Text under 18 pt regular or 14 pt bold needs 4.5:1; larger text, glyphs that
   carry meaning (unread dot, "@", status symbols, toolbar symbols) and focus
   rings need 3:1.
-- In standard contrast the sent and plain bubble pairs are exempt [D24]:
-  white on `bubbleSentTop` light is about 1.9:1, on `bubbleSentBottom` about
-  3.5:1, on `bubblePlainBottom` about 2.2:1. The test asserts the exemption
-  list is exactly these four roles.
-- In HC light and HC dark there is no exemption: white on #0071EB is 4.6:1,
-  on #0040DD 7.5:1, on #0069DB 5.2:1, on #00882D and #006923 above 4.5:1.
+- In standard contrast these pairs are exempt [D24], and the test asserts the
+  exemption list is exactly these: white on `bubbleSentTop` and
+  `bubbleSentBottom` (light 1.9:1 to 2.7:1 across the visible span, dark
+  2.8:1 to 3.1:1), white on `bubblePlainTop` and `bubblePlainBottom` (1.6:1
+  to 2.1:1), white on `pollTint` (1.9:1 to 2.3:1).
+- In HC light and HC dark there is no exemption: white on the HC blue stops is
+  4.6:1 to 6.6:1, on the HC green stops 4.6:1 to 6.2:1, and voted poll text
+  turns black.
 
 ### 2.7 The sent-bubble gradient
 
-`BubblePalette.fill(at t: CGFloat, kind: .sent | .plain, appearance:)` returns
-the colour at position t, where t = 0 is the top of the transcript's visible
-rect and t = 1 its bottom. It interpolates the top and bottom stops of the
-current appearance component-wise in sRGB, which is how `CAGradientLayer`
-interpolates.
+`BubblePalette.fill(at y: CGFloat, visibleHeight: CGFloat, kind: .sent | .plain,
+appearance:)` returns the colour of a point y points below the top of the
+transcript's visible rect:
+
+```
+t = gradientSpan × clamp(y / visibleHeight, 0, 1)      gradientSpan = 0.6
+colour = top + (bottom − top) × t                       component-wise in sRGB
+```
+
+`gradientSpan` is measured [M 09, 10a]: with ChatKit's dark stops it predicts
+#3A9BFF at window y 156, #329AFF at y 392 and #1C96FF at y 1007 of a 1,084 pt
+window, against #3E9AFF, #359AFF and #1F95FF sampled (ΔE under 1.5 each). In
+light mode the same span runs from #5AC8FA to #24A2FD.
 
 For each visible sent bubble with frame F in the document view:
 
 ```
 top    = clipView.documentVisibleRect.minY            (flipped document coordinates)
 height = clipView.documentVisibleRect.height
-tTop    = clamp((F.minY - top) / height, 0, 1)
-tBottom = clamp((F.maxY - top) / height, 0, 1)
-bubble.gradient.colors = [fill(tTop), fill(tBottom)]
+bubble.gradient.colors = [fill(F.minY - top), fill(F.maxY - top)]
 ```
 
 So a tall photo or a long message shows the slight change across its own
-height, as Messages does, and a one-line bubble is nearly flat.
+height, and a one-line bubble is nearly flat.
 
 - The fill layer is a `CAGradientLayer` masked by the bubble's `CAShapeLayer`.
   Its colours change inside `CATransaction.setDisableActions(true)`, so
@@ -412,97 +699,124 @@ height, as Messages does, and a one-line bubble is nearly flat.
   gradient dirty and asks ES's `FrameScheduler` for one frame; the recolour
   runs once per frame for the visible rows only, and never while nothing
   scrolls (ES-B11).
-- The tapback badge of an own reaction uses `fill(at:)` of its own centre.
+- Own tapback badges do not follow the gradient; they use `tapbackOwn` [M 14].
 - Under Increase Contrast the HC stops apply. Reduce Transparency changes
   nothing here.
-- The fallback of D2 replaces `fill(at:)` with the bottom stop; nothing else
-  changes.
+- The fallback of D2 replaces `fill` with the bottom stop.
 
 ### 2.8 Symbols
 
 Every symbol is an SF Symbol from the system; Fabric ships no icon images
-besides its app icon. The table extends LANG §9 with the Matrix additions.
+besides its app icon. Menu icons and tapback glyphs are drawn from SF Symbols
+too.
 
-| Job | Symbol | Where |
-|-----|--------|-------|
-| Compose | `square.and.pencil` | toolbar |
-| Filter | `line.3.horizontal.decrease` | toolbar over the sidebar |
-| Search | `magnifyingglass` | search field, details action |
-| Show sidebar | `sidebar.left` | toolbar while the sidebar is collapsed |
-| Call, video call | `phone.fill`, `video`, `video.fill` | toolbar, details actions |
-| Details chevron | `chevron.right` | title chip |
-| Composer add, emoji, record | `plus`, `face.smiling`, `waveform` | composer |
-| Go Up, jump to latest | `chevron.up`, `arrow.down` | floating buttons |
-| Mention jump, mention mark | `at` | floating button, sidebar gutter |
-| Mark as Unread, Hide Alerts | `message.badge.filled.fill`, `bell.slash.fill`; `bell.slash` beside a muted row | swipe actions, rows |
-| Pin | `pin`, `pin.slash`, `pin.fill` | menus, rows beyond nine pins |
-| Reply, forward, undo send, edit | `arrowshape.turn.up.left`, `arrowshape.turn.up.right`, `arrow.uturn.backward`, `pencil` | context menus |
-| Copy, delete, share | `document.on.document`, `trash`, `square.and.arrow.up` | menus |
-| Close | `xmark` | details panel, sheets |
-| Not delivered | `exclamationmark.circle.fill`, palette white on `systemRed` | transcript, rows |
-| Warning, degraded | `exclamationmark.triangle.fill`, multicolour | footer, cards |
-| Verified | `checkmark.seal.fill` in `controlAccentColor` | names, member rows |
-| Unencrypted, encrypted | `lock.open`, `lock.fill` | details, room intro |
-| Waiting for keys, undecryptable | `lock.circle.dotted`, `lock.slash` | decryption bubbles |
-| Authenticity warning | `exclamationmark.shield` | beside a bubble |
-| Tapbacks | `heart.fill`, `hand.thumbsup.fill`, `hand.thumbsdown.fill`, `exclamationmark.2`, `questionmark`; "HA HA" is two lines of SF Pro Rounded heavy text | badges |
-| Polls, location, attachment, more | `chart.bar.xaxis`, `location.fill`, `paperclip`, `ellipsis` | composer menu, bubbles |
-| Empty conversation | `bubble.left.and.bubble.right` | empty state |
-| Store unavailable | `externaldrive.badge.exclamationmark` | empty state |
-| Offline | `wifi.slash` | footer |
-| Devices | `laptopcomputer`, `desktopcomputer`, `iphone` | device list |
-| Settings panes | `gearshape`, `at`, `bell.badge`, `lock.shield`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle` | settings toolbar |
-| Call controls | `mic.fill`, `mic.slash.fill`, `video.fill`, `video.slash.fill`, `rectangle.on.rectangle`, `ellipsis`, `xmark`, `phone.down.fill` | call window |
-| Invite people | `person.crop.circle.badge.plus` | details member grid "Add" |
-| QR | `qrcode`, `qrcode.viewfinder` | device grant, verification |
-| Recovery key | `key.fill` | security sheets |
-| Retry | `arrow.clockwise` | inline errors |
+| Job | Symbol | Where | Source |
+|-----|--------|-------|--------|
+| Compose | `square.and.pencil` | toolbar | [M 09] |
+| Filter | `line.3.horizontal.decrease` | toolbar over the sidebar | [M 09] |
+| Search | `magnifyingglass` | search field, empty search state | [M 09, 40] |
+| Show sidebar | `sidebar.left` | toolbar while the sidebar is collapsed | [R] |
+| Video Call, Voice Call | `video`, `phone` (`.fill` variants in details circles) | toolbar, details actions | [M 09, 33] |
+| Details chevron | `chevron.right`, `tertiaryLabelColor` | title chip | [M 09] |
+| Composer add, emoji | `plus`, `face.smiling` | composer | [M 09] |
+| Add menu items | in menu order: `photo.on.rectangle` (Photos…) on `systemBlue`, `seal` (Stickers) on `systemPurple`, `doc` (Files…) on `systemGray`, `location.fill` (Location) on `systemGreen`, `list.bullet` (Poll) on `systemOrange`; each glyph white in a 24 pt circle | Add menu | look [M 22] |
+| Filter menu scopes | `bubble.left.and.bubble.right` (Messages), space avatars; under Filter By: `message.badge` (Unread), `person.2` (People) | Filter menu | [M 41a] |
+| Go Up, jump to latest | `chevron.up`, `arrow.down` | floating buttons | [R] |
+| Mention jump, mention mark | `at` | floating button, sidebar gutter | [R] |
+| Mark as Unread, Hide Alerts | `message.badge.filled.fill`, `bell.slash.fill`; `bell.slash` in a muted row | swipe actions, rows | [M 09] |
+| Pin | `pin`, `pin.slash`, `pin.fill` | menus, rows beyond nine pins | [R] |
+| Context menu images (first group) | `magnifyingglass` (Tapback Details…), `arrowshape.turn.up.left` (Reply…), `bubble.left.and.text.bubble.right` (Reply in Thread…), `square.and.arrow.up` (Share…) | message menu | [M 12] |
+| Copy, delete | `document.on.document`, `trash` | menus (images hidden by default) | |
+| Close | `xmark` | details panel, edit cancel, sheets | [M 18, 33] |
+| Confirm edit | `checkmark` on an accent glass circle | edit in place | [M 18] |
+| Not delivered | `exclamationmark.circle.fill`, palette white on `systemRed` | transcript, rows | [R] |
+| Warning, degraded | `exclamationmark.triangle.fill`, multicolour | footer, cards | |
+| Verified | `checkmark.seal.fill` in `controlAccentColor` | names, member rows | |
+| Encrypted, unencrypted | `lock.fill`, `lock.open` | conversation header, details | [M 09] |
+| Waiting for keys, undecryptable | `lock.circle.dotted`, `lock.slash` | decryption bubbles | |
+| Authenticity warning | `exclamationmark.shield` | beside a bubble | |
+| Tapbacks | `heart.fill`, `hand.thumbsup.fill`, `hand.thumbsdown.fill`, `exclamationmark.2`, `questionmark`; "HA HA" is two lines of SF Pro Rounded heavy | badges, palette, picker | [M 12, 13] |
+| Photo pile label | `square.grid.2x2.fill` | above a pile | [M 10a] |
+| Photo grid | `chevron.left` (back), `arrowshape.turn.up.left` (Reply), `square.and.arrow.down` (Save) | in-transcript grid | [M 27e] |
+| File card save | `square.and.arrow.down` in a 24 pt circle | audio and file cards | [M 50a] |
+| Poll | `circle` (not voted) | option capsules | [M 24a] |
+| Location | `location.fill` | location card | |
+| Members Add | `plus` on a grey circle | details member grid | [M 50b] |
+| Details Photos filter | `line.3.horizontal.decrease` in a glass circle | Photos and Documents tabs | [M 34a, 34b] |
+| Empty search | `magnifyingglass` (from `ContentUnavailableView.search`) | sidebar | [M 40] |
+| Store unavailable | `externaldrive.badge.exclamationmark` | empty state | |
+| Offline | `wifi.slash` | footer | |
+| Devices | `laptopcomputer`, `desktopcomputer`, `iphone` | device list | |
+| Settings panes | `gearshape`, `at`, `bell.badge`, `lock.shield`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle` | settings toolbar | style [M 45a] |
+| Call controls | `mic.fill`, `mic.slash.fill`, `video.fill`, `video.slash.fill`, `rectangle.on.rectangle`, `ellipsis`, `xmark`, `phone.down.fill` | call window | |
+| QR | `qrcode`, `qrcode.viewfinder` | device grant, verification | |
+| Recovery key | `key.fill` | security sheets | |
+| Retry | `arrow.clockwise` | inline errors | |
 
 Rendering rules (LANG §9): template monochrome on glass and in toolbars; no
 borders on toolbar symbols (the system draws the circle); hierarchical in
-lists (`NSImage.SymbolConfiguration(hierarchicalColor:)`); palette or
-multicolour for status; symbol size and weight match the adjacent text with
-`SymbolConfiguration(pointSize:weight:scale:)`. Menus on macOS 27 hide item
-images by default (`NSMenuItem.preferredImageVisibility`); Fabric sets
-`.visible` only for whole groups that need images: the accounts and spaces
-sections of the Filter menu (their avatars) and the tapback palette.
+lists; palette or multicolour for status; symbol size and weight match the
+adjacent text with `SymbolConfiguration(pointSize:weight:scale:)`. Menus on
+macOS 27 hide item images by default (`NSMenuItem.preferredImageVisibility`).
+Fabric sets `.visible` for whole groups that show images in Messages: the
+first group of the message menu (palette rows, Tapback Details…, Reply…, Reply
+in Thread…) and Share… [M 12], the Filter menu's scope and filter items
+[M 41a], the Add menu [M 22], and the accounts section [S19].
+
+Tapback glyphs (`TapbackGlyphRenderer`): each classic glyph is
+`NSImage(systemSymbolName:)` with `SymbolConfiguration(pointSize: 15, weight:
+.bold)`, applying `SymbolConfiguration(paletteColors: [glyph colour])` and
+`SymbolConfiguration(colorRenderingMode: .gradient)`, the macOS 26 gradient
+rendering that gives the dimensional look of [M 12, 13]. "HA HA" is two lines
+of 7 pt SF Pro Rounded heavy (`withDesign(.rounded)`) filled with the same
+gradient. On an own badge every glyph is white. P7 renders the six at 1x and
+2x for the checkpoint 1 board.
 
 ### 2.9 Glass and materials
 
 Three layers, back to front (LANG §3.2): content (transcript, list contents),
-structural material (the system sidebar), floating controls (glass).
+structural material (the system sidebar and inspector), floating controls
+(glass).
 
-| Element | Glass | API |
-|---------|-------|-----|
-| Toolbar items: Filter, Compose, Call, Show Sidebar | system | plain `NSToolbarItem` with an SF Symbol `image`, `isBordered = true`; `NSMenuToolbarItem` for Filter and Call; Fabric draws no background |
-| Join (live call) | system, tinted | `NSToolbarItem.style = .prominent`, `backgroundTintColor = .systemGreen` |
-| Title chip capsule | glass | `NSButton`, `bezelStyle = .glass`, `borderShape = .capsule` inside a custom toolbar item view [C16] |
-| Sidebar search field | system | `NSSearchField`, `borderShape = .capsule`, in a top-aligned split-item accessory |
-| Search filter chips | glass | `NSButton` push-on-push-off, `bezelStyle = .glass`, `borderShape = .capsule`, `controlSize = .small` |
-| Composer: plus, field, emoji | glass, one group | `NSGlassEffectContainerView` (`spacing = 8`) holding three `NSGlassEffectView`s with `effectIsInteractive = true` [C13] |
-| Floating jump buttons | glass | `NSGlassEffectView` circle or capsule with a borderless `NSButton` inside [C15] |
-| Tapback picker (⌘T) | glass | `NSGlassEffectView` capsule in a borderless non-activating child `NSPanel` [C9] |
-| Details panel close and Edit | glass | `NSButton` `.glass`, `.circle` and `.capsule` |
-| Details tabs | system | `NSSegmentedControl`, `role = .tabs`, `borderShape = .capsule` |
-| Call controls, title capsule over video | clear glass | `NSGlassEffectView.style = .clear`, with `mediaDim` behind when the video is bright |
-| Invite and preview action bar | glass | the composer's container, holding buttons instead of a field [C14] |
-| Menus, popovers, sheets, alerts, the sidebar, the inspector | system | Fabric sets nothing |
+| Element | Glass | API | Source |
+|---------|-------|-----|--------|
+| Toolbar items: Filter, Compose, Video Call, Show Sidebar | system | plain `NSToolbarItem` with an SF Symbol `image`, `isBordered = true`; `NSMenuToolbarItem` for Filter and Call; Fabric draws no background | [M 09] |
+| Join (live call) | system, tinted | `NSToolbarItem.style = .prominent`, `backgroundTintColor = .systemGreen` | [R] |
+| Title chip capsule | glass | [C16]; exactly one glass layer (P1 checks for a doubled toolbar platter) | [M 09] |
+| New Message "To:" capsule | glass | [S17] | [M 01 to 03] |
+| Sidebar search field | system | `NSSearchField`, `borderShape = .capsule`, `controlSize = .large`, in a top-aligned split-item accessory | [M 09] |
+| Composer: plus, field, emoji | glass, one group | `NSGlassEffectContainerView` (`spacing = 10`) holding three `NSGlassEffectView`s with `effectIsInteractive = true` [C13] | [M 09] |
+| Edit in place: field, cancel, confirm | glass, one group | the composer's recipe [C26] | [M 18] |
+| Floating jump buttons | glass | `NSGlassEffectView` circle or capsule with a borderless `NSButton` [C15] | [R] |
+| Tapback picker capsule, its emoji circle, the attribution panel | glass | `NSGlassEffectView`s in a borderless non-activating child `NSPanel` [C9] | [M 13] |
+| Details close and Edit, tab pill, Photos bottom bar | glass | `NSButton` `.glass` with `.circle` and `.capsule`; the bottom bar is an `NSGlassEffectView` capsule | [M 33, 34a] |
+| Photo grid back circle and Reply/Save capsule | glass | `NSButton` `.glass` | [M 27e] |
+| Call controls, title capsule over video | clear glass | `NSGlassEffectView.style = .clear`, with `mediaDim` behind when the video is bright | [R] |
+| Invite and preview action bar | glass | the composer's container, holding buttons instead of a field [C14] | |
+| Menus, popovers, sheets, alerts, the sidebar, the inspector, Quick Look | system | Fabric sets nothing | [M 12, 28, 43] |
 
-Never glass: bubbles, rows, the pinned grid, cards, status lines, separators,
-avatars, the room intro, empty states, footer lines, forms.
+Never glass: bubbles, cards, rows, the pinned grid, status lines, date lines,
+avatars, the conversation header, the room intro, empty states, footer lines,
+forms, grouped boxes.
 
 Rules:
 
 - Neighbouring glass that belongs together shares one
   `NSGlassEffectContainerView`. Only the `contentView` of an
-  `NSGlassEffectView` holds subviews (the header's warning).
+  `NSGlassEffectView` holds subviews.
 - No `NSVisualEffectView` behind or inside glass, no custom shadows on glass,
-  no tint on glass except the Join item and the call End button.
-- The only Fabric-drawn blur is the thread overlay's: an
-  `NSVisualEffectView` with `blendingMode = .withinWindow`, `material =
-  .contentBackground`, `state = .active`, under an `overlayTint` layer. Under
-  Reduce Transparency it is replaced by `overlayOpaque`.
-- The 27 glass slider needs nothing from Fabric; W14.14 checks both ends at
+  no tint on glass except Join, the call End button and the edit confirm
+  circle (`tintProminence = .primary`).
+- Fabric's own blur and dims: the reply overlay's `NSVisualEffectView`
+  (`blendingMode = .withinWindow`, `material = .contentBackground`, `state =
+  .active`) under an `overlayTint` layer, and the `overlayTint` dim of the
+  tapback picker and edit mode. Under Reduce Transparency the blur becomes
+  `overlayOpaque` and dims become 70 percent opaque.
+- Vibrancy: rows, boxes and the pinned grid sit in the system sidebar and
+  inspector materials; views that draw `systemFill`, `separatorColor` or
+  secondary text there return `allowsVibrancy = true`, which produces the
+  measured renders (#414247 boxes, #444446 separators, the dimmed previews).
+- The 27 glass slider needs nothing from Fabric; W14.15 checks both ends at
   checkpoint 2 on the real screen.
 
 ### 2.10 Motion
@@ -514,147 +828,193 @@ Rules:
 | `bubbleSpring` | `CASpringAnimation` mass 1, stiffness 300, damping 25 | send (rise from the composer) and receive (scale from 0.9 and fade) |
 | `tapbackSpring` | mass 1, stiffness 400, damping 18, from scale 0.6 | badge pop |
 | `typingCycle` | 1.2 s; three dots at phase 0, 0.2, 0.4 s; opacity 0.35 to 1, scale 0.85 to 1 | typing bubble |
-| `overlayRise` | 12 pt rise plus fade, `standard` | thread overlay content |
+| `overlayRise` | 12 pt rise plus fade, `standard` | reply overlay content, edit field |
+| `stackFan` | `standard`, spring | photo stack opening into the grid |
 | `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
 
 Reduce Motion (`DisplayOptions.reduceMotion`): every move, scale and spring
 becomes an opacity fade of `quick`; the typing dots hold still at 60 percent
-opacity; blur appears without animation; send keeps the scroll to the new
-bubble but without the rise. Fabric never animates a layer outside the
+opacity; blur and dims appear without animation; send keeps the scroll to the
+new bubble but without the rise. Fabric never animates a layer outside the
 visible bounds (ES-B11). A test records `animationKeys()` of the affected
 layers and asserts only `opacity` keys under Reduce Motion (section 5.5).
 
 ### 2.11 Shared components
 
 Each component lists its anatomy, metrics, states, API and the checks that
-prove it. "Owner" is the package that builds it; others reuse it unchanged.
+prove it. "Owner" is the package that builds it (section 4.3); others reuse it
+unchanged.
 
-#### C1 Avatar and monogram (owner W14.1)
+#### C1 Avatar, monogram and composite (owner W14.1)
 
-- A circle at one of the sizes 16, 20, 28, 32, 36, 40, 56, 64 or the pinned
-  size. `AvatarView` is a layer-backed `NSView` with `cornerRadius =
-  diameter / 2`, `masksToBounds = true` and an image layer.
+- A circle at one of the sizes 16, 20, 22, 28, 32, 40, 50, 60, 64, 70 or 72.
+  `AvatarView` is a layer-backed `NSView` with `cornerRadius = diameter / 2`,
+  `masksToBounds = true` and an image layer.
 - Images come from ES's `MediaRepository`: the 32 or 96 crop up to 40 pt; for
   48 pt and above the 320 × 240 scaled thumbnail, centre-cropped to a square
   (an ES 1.2.6 locator request, CR-W14-9). Offline, the cached image or the
   monogram; never an empty circle.
-- Monogram initials: up to two letters, the first letter of each of the first
-  two words of the display name, skipping leading punctuation and "@"; for a
-  bare user ID, the first letter of the localpart; uppercased with the user's
-  locale. A name that starts with an emoji shows that emoji alone. No name at
-  all: `person.fill` for a person, `person.2.fill` for a room, white, 45
-  percent of the diameter.
-- Colour: people `systemGray` gradient; rooms one of the eight palette hues,
-  index = FNV-1a 64 of the room ID's UTF-8 bytes modulo 8, so a room keeps its
-  colour on every Mac.
+- Monogram: a vertical gradient from `monogramTop` to `monogramBottom`
+  [M 09, 50a] with white initials in `monogram` type. A person without a name
+  or initials shows `person.fill` in white at 55 percent of the diameter,
+  bottom-aligned as in Messages' generic contact [M 09]; a room without a name
+  shows `person.2.fill`.
+- Initials: `PersonNameComponentsFormatter` with `style = .abbreviated` on the
+  display name; when it returns nothing (a bare user ID, a name that is not a
+  person's name), the first letter of each of the first two words, skipping
+  punctuation and "@", uppercased with the user's locale. A name that starts
+  with an emoji shows that emoji alone.
+- Composite (`CompositeAvatarView`, groups): a large member avatar at the top
+  leading corner (55 percent of the diameter) and a smaller one overlapping at
+  the bottom trailing corner (33 percent), each with a 1.5 pt ring of the
+  background, on a faint backing circle of `quaternarySystemFill` [M 09, 42,
+  50b]. Members are the two most recent speakers other than the user, then the
+  first joined members. With one other member the composite is that member's
+  avatar alone.
+- Room monogram (rooms over 50 members or without loaded members, D23): a flat
+  circle in one of the eight palette hues, index = FNV-1a 64 of the room ID's
+  UTF-8 bytes modulo 8, with initials from the room name.
+- Pinned avatars carry a soft shadow (`NSShadow`, black 30%, blur 8, y offset
+  3) [M 09]; no other avatar has one.
 - Badge: a smaller circle at the bottom trailing edge, 40 percent of the
-  diameter (at least 12), on a 2 pt ring of the background it sits on (the
-  caller passes the background role). Used for a room's space, a server
-  notice's `checkmark.seal.fill`, and account avatars in the Filter menu.
+  diameter (at least 12), on a 2 pt ring of the background it sits on. Used for
+  a room's space, a server notice's `checkmark.seal.fill`, and account avatars
+  in the Filter menu.
 - Accessibility: decorative (no element) unless it is a button.
 - Checks: `monogramInitialsFollowTheRules` (a table of 30 names including
-  emoji, RTL, CJK and user IDs), `roomMonogramColourIsStableAcrossRuns`,
-  `largeAvatarsRequestTheScaledThumbnail`, gallery render of every size in
-  four appearances.
+  emoji, RTL, CJK and user IDs); `monogramGradientMatchesReference` (top and
+  bottom within ΔE 2 of section 2.12); `compositePicksRecentSpeakers`;
+  `roomMonogramColourIsStableAcrossRuns`; `largeAvatarsRequestTheScaledThumbnail`;
+  gallery render of every size and the composite in four appearances.
 
-#### C2 Pinned-avatar grid (owner W14.4)
+#### C2 Pinned grid (owner W14.4)
 
-- The first section of the sidebar list: an `NSCollectionView` with an
-  `NSCollectionViewFlowLayout`, three columns, `pinnedAvatar` circles with
-  the name centred under each in `pinnedName` type.
-- Selection: a `pinSelectionRadius` rounded tile filling the cell inset by
-  4.5 pt each side, in `pinSelection`; the name turns white.
-- Activity [P]: unread dot (or "@") at the avatar's top leading edge on a 2 pt
-  ring; while someone types, a small typing bubble [C12] sits above the
-  avatar's top trailing edge.
-- Up to nine. Drag to the grid pins (adds `m.favourite` with the drop
-  position as `order`), drag out unpins, drag inside reorders. ⌘1 to ⌘9 open
-  them in grid order.
-- In a space scope the grid shows that space's favourites only.
-- Checks: geometry at sidebar widths 220, 310 and 420; drag pin and unpin
-  through `NSDraggingDestination` in process; the grid is one accessibility
-  list whose items read "Pinned, Alice, unread".
+- The first row of the sidebar table: a full-width cell holding
+  `PinnedGridView`, a plain `NSView` that frames up to nine tiles manually
+  (ES cells are manually framed). Tiles sit on a 104 pt column pitch, three per
+  line; a partial last line is centred in the sidebar [M 09, 42]. The cell is
+  130 pt tall for one line of pins (18.5 above the avatars, 72 pt avatars,
+  9.5 to the names, the name line, 21 below) [M 09] and 113 pt taller for each
+  further line [R]; it is recomputed only when pins change (section 3.4's
+  height cache).
+- Tile: a 72 pt avatar [C1] (composite for groups) and the name 9.5 pt below
+  in `pinnedName` type, tail-truncated at the tile width [M 42].
+- Selection: a 93 × 113 pt tile with `pinTileRadius`, fill `selection`, name
+  white; a group composite's backing circle darkens [M 50b].
+- Activity [R, checkpoint 2 request]: an unread dot (or "@") at the avatar's
+  top leading edge on a 2 pt ring; while someone types, a small typing bubble
+  [C12] above the top trailing edge.
+- Drag to the grid pins (adds `m.favourite` with the drop position as
+  `order`), drag out unpins, drag inside reorders. ⌘1 to ⌘9 open pins in grid
+  order.
+- In a space scope the grid shows that space's favourites only. With the
+  Unread or People filter on, the grid is hidden [M 41b].
+- Checks: geometry at sidebar widths 220, 320 and 420, with 1, 2, 3, 5 and 9
+  pins (partial lines centred); drag pin and unpin through
+  `NSDraggingDestination` in process; the grid is one accessibility list whose
+  items read "Pinned, Alice, unread".
 
 #### C3 Unread marks (owner W14.1)
 
 - Dot: a 10 pt filled circle in `unread`. Mention: the `at` symbol at 12 pt
   semibold in `unread`. Muted unread: a 10 pt circle stroked 1.5 pt in
   `unread`.
-- In a row it is centred in the 28 pt leading gutter, vertically centred on
-  the avatar. On a selected row it takes the row's emphasised text colour
-  (white).
+- In a row its centre is 19 pt from the sidebar's leading edge, between the
+  selection's edge (10 pt) and the avatar (28 pt), and level with the row's
+  vertical centre [M 08]. On a selected row it is white [M 08, 41b].
 - Differentiate Without Color needs nothing more: the three marks differ in
   shape.
-- Checks: rendering of the three marks in four appearances; contrast 3:1
-  against the sidebar fallback colour and the selection colour.
+- Checks: rendering of the three marks in four appearances; centre at 19 pt
+  within 0.5 pt; contrast 3:1 against the sidebar fallback colour and the
+  selection colour.
 
 #### C4 Conversation row (owner W14.4)
 
 ```
- ┌──────────────────────────────────────────────────────────────┐
- │ ●  (avatar 40)  Weekend Climbing  🔕            9:12 AM      │   name 13 bold, time 12
- │                 Sam: bring the extra rope for the second     │   preview 12, two lines
- │                 pitch                                        │
- │                 ──────────────────────────────────────────── │   hairline from the text column
- └──────────────────────────────────────────────────────────────┘
-   gutter 28        text column at 74                 20 to the edge
+ ┌────────────────────────────────────────────────────────────────┐
+ │ ●  (avatar 40)  Weekend Climbing                    9:12 AM     │  name 13 bold, time 12
+ │                 Sam: bring the extra rope for the       🔕      │  preview 12, two lines;
+ │                 second pitch                                    │  bell.slash under the time
+ │                 ───────────────────────────────────────────     │  separator from 74 to 298
+ └────────────────────────────────────────────────────────────────┘
+  19 = dot centre   74 = text column                 22 to the edge
 ```
 
-- Fixed height (`rowHeight`). Name line: name (one line, tail truncation),
-  then `bell.slash` at 11 pt in `tertiaryLabelColor` when Hide Alerts is on,
-  then the time trailing on the name's baseline. Preview: two lines; group
-  previews start with the sender's first name and a colon.
-- Time text: the time today; "Yesterday"; the weekday name within the last
-  six days; then a short numeric date. Formatted in FabricPresentation by
-  `RelativeTimeStyle.listTime` (W14.1).
-- Separator: a hairline in `separator` from the text column to `rowTrailing`,
-  hidden on the selected row and the row above it.
+- 86 pt tall [D5]. Avatar 40 pt at 28 pt, vertically centred. Name baseline 28
+  pt below the row top, preview baselines at 47 and 64 pt [M 09]; the time
+  shares the name's baseline and ends 22 pt from the trailing edge.
+- Hide Alerts: `bell.slash` at 11 pt in `tertiaryLabelColor` at the trailing
+  end of the first preview line, its trailing edge under the time's [M 09];
+  the preview wraps short of it.
+- Time text: the time today; "Yesterday"; the weekday name within the last six
+  days; then a short numeric date ("9/27/26") [M 09]. Formatted in
+  FabricPresentation by `RelativeTimeStyle.listTime` (W14.1).
+- Separator: a hairline in `separator` from 74 pt to 22 pt before the trailing
+  edge [M 09], hidden on the selected row and the row above it.
+- Selection: the source list's own rounded selection, inset 10 pt on each side,
+  86 pt tall [M 08]; labels on `labelColor` and `secondaryLabelColor` turn
+  white through `NSTableCellView.backgroundStyle`. In an inactive window it
+  turns grey by itself [M 28].
 - Variants of the preview line: typing (a small typing bubble [C12] in place
-  of the text), failed (`exclamationmark.circle.fill` and "Not Delivered" in
-  `failure`), queued after 2 s ("Sending…" in secondary), invite ("Sam
-  invited you"), degraded (the last good preview, plus
-  `exclamationmark.triangle.fill` after the time with a tooltip, ES C88).
-- Space badge: in scope All, a room that belongs to exactly one top-level
-  space shows that space's avatar as a [C1] badge.
+  of the text) [R], failed (`exclamationmark.circle.fill` and "Not Delivered"
+  in `failure`) [R], queued after 2 s ("Sending…"), invite ("Sam invited
+  you"), degraded (the last good preview, plus `exclamationmark.triangle.fill`
+  after the time with a tooltip, ES C88). Group previews start with the
+  sender's first name and a colon.
+- Space badge: in the Messages scope, a room that belongs to exactly one
+  top-level space shows that space's avatar as a [C1] badge.
 - Pinned beyond nine: `pin.fill` at 10 pt after the name.
-- Selection: the source list's own selection; labels on `labelColor` and
-  `secondaryLabelColor` turn white through `NSTableCellView.backgroundStyle`.
-- Compact variant [D5]: 52 pt, 32 pt avatar, one preview line, same gutter.
-- Narrow variant: 96 pt sidebar, the avatar centred over a one-line name in
-  11 pt, the unread mark at the avatar's top leading edge.
+- Compact variant [D5]: 52 pt, 32 pt avatar, one preview line, same columns.
+- Narrow variant [R, checkpoint 2 request]: 96 pt sidebar, the avatar centred
+  over a one-line name in 11 pt, the unread mark at the avatar's top leading
+  edge.
+- New Message row [M 01, 03]: the generic person avatar, "New Message" (then
+  "New Message to Alice") in `rowName`, no preview, selected.
 - Accessibility: one element per row, label "Weekend Climbing, unread, 1
   mention, Sam: bring the extra rope for the second pitch, 9:12 AM"; counts
   from DC appear here only ("3 unread, 1 mention").
-- Checks: geometry of all three variants; text truncation never clips the
-  time; label format; render of every preview variant.
+- Checks: geometry of all variants against section 2.12; text truncation never
+  clips the time or the bell; label format; render of every preview variant.
 
-#### C5 Bubble (owner W14.1, used by W14.5)
+#### C5 Bubble (owner W14.1, used by W14.5 and W14.6)
+
+```
+            ╭────────────────────────────────────────╮
+            │  See you at the crit.                  │   body: 12 pt insets, 32 pt tall,
+            ╰───────────────────────────────────╮╭───╯   16 pt continuous corners
+                                                 ╰╯      tail curls 5.5 pt below,
+                                                         tip 7 pt in from the edge
+```
 
 - Shape: `BubbleShape.path(body:side:tail:scale:)` builds an `NSBezierPath`
-  (then `cgPath`) for a rounded rectangle with continuous corners of
-  `bubbleRadius`, plus, when `tail == true`, a hook on the bottom corner of
-  the sender's side that fills the `tailZone`: received bubbles at the bottom
-  leading corner, sent at the bottom trailing corner, mirrored under a
-  right-to-left layout. The tail rises at most 10 × s from the bottom and its
-  tip is the only cusp. The control points are frozen in code from the
-  prototype (W14.1) and tested against stored points.
+  (then `cgPath`): a rounded rectangle with continuous corners of
+  `bubbleRadius` and, when `tail == true`, a curled tail that leaves the bottom
+  edge near the sender-side corner and hooks down and inward, its tip
+  `tailInset` (7 pt) in from the body's side edge and `tailDrop` (5.5 pt)
+  below its bottom edge [M 09]. The tail never extends past the body's side
+  edge. Received bubbles curl at the bottom leading corner, sent at the bottom
+  trailing corner, mirrored in right-to-left layouts. The control points are
+  fitted in prototype check P9 to the reference silhouette and frozen in code.
 - Run position: `single`, `first`, `middle`, `last`. Only `single` and `last`
-  have a tail. Radius and insets do not change with the position.
+  have a tail. Radius and insets do not change with position.
 - Size: text measured off the main thread at `maxBubbleWidth − 2 ×
   bubbleInsetH` by ES's `TimelineTextLayout`; the bubble is the text size plus
-  insets. A one-line bubble is 16 + 2 × 7 = 30 pt at s = 1 [P]. Minimum width
-  is the height (a short "k" is a circle).
+  insets. A one-line bubble is 16 + 2 × 8 = 32 pt at s = 1 [M 09]. Minimum
+  width is the height.
 - Fill: sent gradient (section 2.7), plain gradient [D3], or `bubbleReceived`.
-  Increase Contrast adds the `bubbleReceivedEdge` stroke to received bubbles.
+  Increase Contrast adds the `bubbleReceivedEdge` stroke to received bubbles
+  and cards.
 - Layers: `BubbleLayer` (a `CALayer` subclass) with a `CAGradientLayer` fill
   masked by a `CAShapeLayer`; the text view sits above. Path cached by (size,
   side, tail, scale).
-- Selection: `bubbleSelected` overlay; keyboard focus draws the system focus
-  ring around the bubble path (`focusRingType`, `drawFocusRingMask()`).
-- Variants: `stroked` (outline only, 1 pt, used for quotes and "Message
-  deleted"), `media` (the image clipped to the shape, no insets, tail
-  included), `bare` (no bubble: emoji-only and stickers).
-- Checks: `oneLineBubbleIsThirtyPointsAtDefaultScale`, `onlyTheLastBubbleOfARunHasATail`,
+- Selection: `bubbleSelected` darkening [M 14]; keyboard focus draws the system
+  focus ring around the bubble path (`focusRingType`, `drawFocusRingMask()`).
+- Variants: `stroked` (outline only, 1 pt, used for reply quotes), `media` (the
+  image clipped to the shape, no insets, tail included) [M 26a], `card` (file
+  and link cards, grey) [M 29b, 30b], `bare` (no bubble: emoji-only and
+  stickers) [M 23c].
+- Checks: `oneLineBubbleIsThirtyTwoPointsAtDefaultScale`,
+  `onlyTheLastBubbleOfARunHasATail`, `tailStaysInsideTheBodyWidth`,
   `bubbleWidthNeverExceedsTheMaximum`, `rightToLeftMirrorsSides`,
   `tailPathMatchesFrozenPoints`, render gallery of every variant, side, scale
   1.0 and 2.0, four appearances.
@@ -663,201 +1023,262 @@ prove it. "Owner" is the package that builds it; others reuse it unchanged.
 
 - Text: ES's `MessageTextView` draws the prepared text. Mentions are bold in
   the bubble's text colour; a mention of you is bold too and adds nothing else
-  (principle 4); `@room` the same.
+  (principle 4); `@room` the same. Bold, italic, underline and strikethrough
+  render as sent [M 24d].
 - Links: underlined, `bubbleLinkSent` or `bubbleLinkReceived`, pointing-hand
   cursor.
-- Inline code: `bubbleCode` on a `codeRadius` background (`codeBackground*`).
-  Code blocks: the same, full bubble width, wrapping; blocks longer than 15
-  lines show the first 15 and a "Show More" link in `statusInteractive`.
+- Inline code: `bubbleCode` on a `codeRadius` background. Code blocks: the
+  same, full bubble width, wrapping; blocks longer than 15 lines show the first
+  15 and "Show More" in `statusInteractive`.
 - Quotes: a 2 pt bar in the text colour at 40 percent, 8 pt indent.
 - Lists: hanging indent of 16 pt; headings bold at 1.15 times body.
 - Spoilers: a rounded fill in the text colour until clicked (ES).
 - Emotes: italic "Alice waves" in the sender's bubble.
-- Notices (`m.notice`): received bubble with the text in `secondaryLabel`.
+- Notices (`m.notice`): received bubble with the text in `secondaryLabelColor`.
 - Emoji-only (one to three emoji, nothing else): `bare`, `bubbleEmojiOnly`.
-- Images and video: `media` bubble; video adds a 44 pt circle of black 40
-  percent with `play.fill` in white and a duration capsule at the bottom
-  trailing corner. Upload progress: a 3 pt determinate bar inside the bottom
-  of the media, `NSProgressIndicator` `.bar`.
-- Stickers: `bare`, up to 160 pt.
-- Files: a bubble with the file type's icon (`NSWorkspace.shared.icon(for:)`,
-  32 pt), the name in 13 semibold with middle truncation and the size in 11
-  secondary.
-- Audio: a bubble with a 24 pt play button, a waveform of 2 pt bars with 2 pt
-  gaps, the duration in 11 pt.
-- Location: a bubble with `location.fill`, the description, and "Open in
+- Images and video: `media` bubble, 300 pt wide at most [M 26a]; video adds a
+  44 pt circle of black 40 percent with `play.fill` and a duration capsule at
+  the bottom trailing corner. Upload progress: a 3 pt determinate bar inside
+  the bottom of the media (`NSProgressIndicator` `.bar`). Consecutive images
+  form a stack [C25].
+- Stickers: `bare`, up to 160 pt, with the status line under it like any
+  message [M 23c].
+- Files: a grey `card` bubble with a tail on the sender's side, even when sent
+  [M 29b]: a 59 pt Quick Look thumbnail (`QLThumbnailGenerator`, the file
+  type's icon until it arrives) 12 pt from the leading edge, the name in
+  13 semibold with middle truncation, "Kind · size" in 11 regular secondary
+  ("Text Document · 143 bytes"), 89 pt tall.
+- Audio (`m.audio`, received or sent from another client; Fabric does not
+  record): the file card with a trailing `square.and.arrow.down` save circle
+  (24 pt, `boxFill`) [M 50a]; when the event carries a waveform, the card's
+  thumbnail becomes a 30 pt play button followed by the waveform in 2 pt bars
+  with 2 pt gaps and the duration. Click plays inline.
+- Location: a grey card with `location.fill`, the description, and "Open in
   Maps". No map snapshot, so no request leaves for a third party.
-- Polls: a bubble with the question in 13 semibold, one row per option with a
-  check circle, a share bar and a count; "Vote" closes on click.
-- Link previews (unencrypted rooms only, ES 1.5.8) [D28]: a card in the
-  bubble's shape and tail under the message: the image across the top
-  (aspect 1.91:1, at most 180 pt high), a footer in the bubble's fill darkened
-  by 4 percent with the title in 13 semibold (two lines) and the site name in
-  11 secondary.
-- Checks: render of each kind in the corpus; heights measured off the main
-  thread (ES-B8 holds).
+- Polls: [C24].
+- Link previews (unencrypted rooms only, ES 1.5.8) [D28]: a `card` bubble of
+  its own under the message's text bubble, `runInnerGap` apart, with its own
+  tail; the text bubble loses its tail [M 10a, 30b]. The image fills the top
+  (aspect 1.91:1, at most 180 pt high); the 41 pt footer below it holds the
+  title in 13 semibold (two lines) and the site name in 11 regular, in
+  `cardFooter` and `cardText`. Cards are never filled with the sent gradient.
+- Checks: render of each kind in the corpus; `sentFileAndLinkCardsAreNeutral`;
+  heights measured off the main thread (ES-B8 holds).
 
-#### C7 Date separator (owner W14.1 formatting, W14.5 placement)
+#### C7 Date lines (owner W14.1 formatting, W14.5 placement)
 
-- Centred, one line, `separatorDay` plus `separatorTime`: "**Today** 12:39
-  AM", "**Yesterday** 10:12 AM", "**Tuesday** 9:41 AM", "**Wed, Aug 14**
-  9:41 AM", "**Aug 14, 2025** 9:41 AM".
-- Placed before the first message of each local calendar day and before any
-  message that follows a lull of `TranscriptRules.lullInterval` (15 minutes)
-  [D18]. It breaks a run.
-- Formatting by `RelativeTimeStyle.separator` in FabricPresentation with
+- Centred, one line, `timeLine` type: "Today 8:42 AM", "Yesterday 10:12 AM",
+  "Saturday 1:38 AM", "Fri, Aug 28 at 11:30 AM", "Aug 14, 2025 at 9:41 AM"
+  [M 09, 50a] (D18). The whole line is semibold; there is no bold day.
+- Placed before the first message of each local calendar day, before any
+  message after a lull of `TranscriptRules.lullInterval` (15 minutes), and
+  above every system event line [C11] [M 10a]. A date line breaks a run.
+- Formatting by `RelativeTimeStyle.timeLine` in FabricPresentation with
   `Date.FormatStyle` and the autoupdating locale (ES 1.8.13), refreshed on
-  `NSCalendarDayChanged`.
+  `NSCalendarDayChanged`. The " at " joiner and the weekday cut-off follow the
+  locale's relative-date rules; en_US gives the strings above.
 - Not an accessibility element of its own; the following message's label
-  carries its time. A rotor "Days" steps through separators.
-- Checks: `separatorLabelsFollowTheRules` under en_US, de_DE, ja_JP and
-  ar_EG with a fixed clock and time zone; `lullInsertsASeparator`.
+  carries its time. A rotor "Days" steps through date lines.
+- Checks: `timeLinesFollowTheRules` under en_US, de_DE, ja_JP and ar_EG with a
+  fixed clock and time zone; `lullInsertsATimeLine`; `everyEventHasATimeLine`.
 
 #### C8 Status line (owner W14.5)
 
-- Under the newest own message only, trailing-aligned with the bubble body,
-  `statusLine` type, `statusAbove` gap. The line is reserved on the newest own
-  message whatever it says, so changes never re-lay out rows (ES PERF-15).
-- Texts: "Sending…" (after 2 s), the waiting reasons of [S12], "Delivered",
-  "Read 9:41 AM" (one-to-one), "Read by Alice, Bob and 12 others" (groups,
-  `statusInteractive`, opens the readers popover [C22]), "Not Delivered" or
-  "Not Sent · reason" in `failure`, "Edited" in `statusInteractive` when the
-  newest own message was edited.
+- Under the newest own message only, `statusLine` type, its trailing edge
+  `statusTrailingInset` (16 pt) inside the bubble body's trailing edge and its
+  top `statusAbove` below the body [M 09]. The line is reserved on the newest
+  own message whatever it says, so changes never re-lay out rows (ES PERF-15).
+- Texts: "Sending…" (after 2 s), the waiting reasons of [S12], "Delivered"
+  [M 09], "Read 9:41 AM" (one-to-one) [R], "Read by Alice, Bob and 12 others"
+  (groups, `statusInteractive`, opens the readers popover [C22]), "Not
+  Delivered" or "Not Sent · reason" in `failure` [R].
+- Edited: "Delivered • Edited" with "Edited" in `statusInteractive` [M 19a];
+  on an older own message that was edited, only "Edited" [M 20]. Clicking
+  "Edited" expands the history inline and the word becomes "Hide Edits" [C26].
 - Failure also places `exclamationmark.circle.fill` (palette white on red,
   17 pt) outside the bubble on its leading side, vertically centred; it is a
-  button that opens the fix menu.
+  button that opens the fix menu [R].
 - Changes crossfade with `quick`.
 - Checks: `receiptChangesDoNotRelayoutRows` (ES PERF-15 kept); render of each
   text; the failure button is reachable by keyboard and VoiceOver.
 
-#### C9 Tapback cluster and picker (owner W14.5)
+#### C9 Tapback cluster, palette, picker and attribution (owner W14.6)
 
 ```
-              ╭──╮╭──╮╭──╮ ╭────╮
-              │‼ ││❤ ││👍│ │ 12 │      up to three badges, then the total
-              ╰──╯╰──╯╰──╯ ╰────╯
-       ╭──────────────────────────────╮
-       │ I put them on everything     │
-       ╰──────────────────────────────╯
+   (👍)                                        badge 28 pt, centre 8 pt above the top,
+     ° ╭────────────────────────────────────╮  near the corner away from the sender
+       │ See you at the crit.               │
+       ╰────────────────────────────────────╯
 ```
 
-- Badge: a 24 pt circle in the 29 × 29 `tapbackBadge` box with a
-  thought-bubble tail of two small circles (5 pt and 2.5 pt) pointing at the
-  bubble. Own reaction: fill `tapbackOwn`, glyph white. Others: fill
-  `tapbackOther`, glyph `tapbackHeart` for the heart and `tapbackGlyph` for
-  the other classic glyphs; any other key draws its emoji (Apple Color Emoji
-  through the text system) or its image-pack image at 15 pt.
-- Placement: overlapping the bubble's top corner on the side away from the
-  sender's edge (received: top trailing; sent: top leading), its centre 4 pt
-  inside the corner horizontally and 6 pt above the bubble top, so the badge
-  overlaps the bubble by 6 pt [P]. A bubble with reactions reserves
-  `tapbackHeadroom`.
+- Badge: a 28 pt circle [M 14] with a thought-bubble tail of two small circles
+  (5 pt and 2.5 pt) falling toward the bubble. Own reaction: fill `tapbackOwn`,
+  glyph white. Others: fill `tapbackOther`, the classic glyph in its own
+  colour (section 2.8) [M 50a]; any other key draws its emoji (Apple Color
+  Emoji through the text system) or its image-pack image at 15 pt.
+- Placement: the badge's centre sits `tapbackRise` (8 pt) above the bubble's
+  top edge and 4 pt inside the corner away from the sender's side (sent: top
+  leading; received: top trailing) [M 14, 50a]. A bubble with reactions
+  reserves `tapbackHeadroom`.
 - Stack: at most three distinct reactions, each overlapping the previous by
-  10 pt, own reaction frontmost, then by count, then by most recent. When the
-  number of people who reacted is larger than the badges shown, a count
-  capsule (20 pt high, `tapbackCount` type, fill `tapbackOther`) follows the
-  stack.
-- Click on the cluster: the Tapback Details popover [C22] listing each
-  reaction with the people who chose it.
-- Adding: the context menu's first item is a palette (`NSMenu.presentationStyle
-  = .palette`) with the six classic reactions and "Add Emoji…"; ⌘T opens the
-  picker: a glass capsule above the bubble with the six reactions and an emoji
-  button, the user's current reaction highlighted in `controlAccentColor`,
-  keys 1 to 6 choose, Escape closes; "Add Emoji…" opens the Character Viewer
-  (`NSApp.orderFrontCharacterPalette(_:)`).
+  12 pt, own reaction frontmost, then by count, then by most recent. When the
+  number of people who reacted is larger than the badges shown, a count capsule
+  (20 pt high, `tapbackCount` type, fill `tapbackOther`) follows the stack
+  [R].
+- Context menu palette [M 12]: the message menu starts with two palette rows
+  (`NSMenu` with `presentationStyle = .palette`, one `NSMenuItem` per glyph,
+  each with an accessibility label): the six classic reactions, then up to five
+  recent emoji from `m.recent_emoji` (`recent_emoji.md`) followed by an
+  "Add Emoji…" item with `face.smiling`. The user's current reactions show
+  selected. Then "Tapback Details…" (when the message has reactions).
+- Picker (⌘T or Add Emoji…) [M 13]: the window dims with `overlayTint`, the
+  target bubble stays bright, and three glass pieces appear in a borderless
+  non-activating child `NSPanel`:
+  - a 44 pt capsule above the bubble's top edge, starting at its leading edge,
+    holding 36 pt circles at a 38 pt pitch: the six classics, then the recent
+    emoji, scrolling horizontally when it runs past the transcript; the
+    user's current reaction sits on an accent circle with its glyph white;
+  - a separate 32 pt emoji circle (`face.smiling`) beside the bubble on the
+    side away from the sender (left of a sent bubble [M 13]) with a thought
+    tail, which opens the system Character Viewer
+    (`NSApp.orderFrontCharacterPalette(_:)`) [M 13, 21];
+  - when the message already has reactions, the attribution panel: a 128 pt
+    rounded square near the top centre of the transcript with each reaction in
+    a 50 pt dark circle and its reactors' 32 pt avatars beneath, connected by a
+    thought tail [M 13, 50c].
+  Keys 1 to 6 choose a classic, ← → move along the capsule, Return chooses,
+  Escape closes.
+- Tapback Details… and a click on a cluster open the same attribution panel
+  with the window dimmed [M 50c]; with more than four reactors it becomes the
+  Tapback Details popover [C22] listing each reaction with its people.
 - Motion: `tapbackSpring` pop; Reduce Motion fades.
 - VoiceOver: part of the message's label ("Alice reacted with heart; 3 people
   reacted with thumbs up"); the cluster is an action of the message, not a
   separate stop.
-- Checks: placement on both sides and in RTL; ordering; count capsule
-  appears at the right threshold; picker keys; menu palette contents.
+- Checks: placement on both sides and in RTL against section 2.12; ordering;
+  count capsule threshold; palette rows read from the `NSMenu` (P7);
+  `recentRowFollowsRecentEmojiAccountData`; picker keys; dim and attribution
+  render; Reduce Transparency makes the dim opaque.
 
-#### C10 Reply preview, connectors and reply count (owner W14.5)
+#### C10 Reply connector, quote and reply count (owner W14.6)
 
-- Rich reply (`m.in_reply_to`): above the reply bubble, the quoted original
-  as a `stroked` bubble without a tail, on the original sender's side, text in
-  `quoteText` (two lines), colours `replyQuote*Own` or `replyQuote*Other`.
-  A 1.5 pt `replyLine` connector runs from the quote's sender-side edge down
-  to the reply's run, curving with a 10 pt radius. Clicking the quote scrolls
-  to the original and flashes it with `searchFlash`.
+- Connector [M 09, 19b]: a 2 pt `replyLine` that drops from the original's
+  tail and curves (10 pt radius) toward the reply's side, ending level with the
+  reply's first bubble. When the reply is the item just after the original it
+  is a short hook; when items lie between them, it runs down the original's
+  sender side past them.
+- Quote: when the original is not the item just above the reply, a `stroked`
+  bubble without a tail sits above the reply bubble, on the original sender's
+  side, with the original's first two lines in `quoteText` and colours
+  `replyQuote*Own` or `replyQuote*Other` [R]. Clicking the quote or the
+  connector opens the reply overlay on the original [C27].
 - Thread root (`m.thread`): under the root's bubble, "5 Replies" in
-  `replyCount` aligned to the bubble body, then " · Bob, Priya" in
-  `statusText`, then a 6 pt unread dot when the thread has unread replies.
-  It is a button that opens the overlay [S9].
-- A quoted original that is not loaded shows "Original message not loaded"
-  in italic until it is fetched; a redacted one shows "Message deleted".
-- Checks: render of own and other quotes, a reply to a redacted message, a
-  thread root with and without unread.
+  `replyCount` aligned to the bubble text, then " · Bob, Priya" in
+  `statusText`, then a 6 pt unread dot when the thread has unread replies
+  [R]. It is a button that opens the thread [C27]. Thread replies do not
+  appear in the main transcript.
+- An original that is not loaded shows "Original message not loaded" in the
+  quote until it is fetched; a redacted one shows "Message removed".
+- Checks: render of the hook, the long connector, own and other quotes, a reply
+  to a removed message, a thread root with and without unread.
 
 #### C11 System event line (owner W14.5)
 
-- Centred, `systemEvent` type, at most two lines: "**Alice** named the
-  conversation "Climbing"", "**Bob** left the conversation".
+- Centred, `systemEvent` type, at most two lines, with its own `timeLine`
+  above it [M 10a, 20]: "Alice named the conversation "Climbing"", "Bob left
+  the conversation".
+- Removal [M 20]: "You unsent a message" when you redacted your own message;
+  "Alice unsent a message" when Alice redacted hers; "Bob removed a message"
+  when a moderator redacted someone else's (the redaction's sender differs
+  from the event's). The removed message leaves no bubble.
 - A collapsed run is one line, "3 people joined · 1 left", with
   `chevron.down` that discloses the members inline.
-- Call events: "Video call · 12 min", "Missed call from **Alice**" with a
-  "Call Back" link in `statusInteractive`.
+- Call events: "Video call · 12 min", "Missed call from Alice" with "Call Back"
+  in `statusInteractive`; a MatrixRTC call that Fabric cannot join is the
+  line "Call started in an unsupported app" (ES 1.6.1).
 - Not glass, not a bubble. Breaks a run.
 
-#### C12 Typing bubble (owner W14.5)
+#### C12 Typing bubble (owner W14.5) [R, checkpoint 2 request]
 
-- A received bubble 44 × 30 pt (times s) holding three dots of 7 pt (times
-  s) spaced 5 pt (times s) in
-  `secondaryLabelColor`, with the two-circle thought tail at its tail corner,
-  placed at the end of the transcript in ES's fixed typing row. In groups the
-  first typer's 28 pt avatar sits beside it, with up to two more as 16 pt
-  avatars overlapping it.
+- A received bubble 44 × 32 pt (times s) holding three 7 pt dots (times s)
+  spaced 5 pt (times s) in `secondaryLabelColor`, with the two-circle thought
+  tail at its tail corner, at the end of the transcript in ES's fixed typing
+  row. In groups the first typer's 28 pt avatar sits beside it, with up to two
+  more as 16 pt avatars overlapping it.
 - Small variant for rows and pins: 30 × 18 pt.
 - Motion: `typingCycle`; still under Reduce Motion.
 - VoiceOver: "Alice is typing", "Alice and Bob are typing" (Messages'
   strings), announced only while the conversation has focus.
 
-#### C13 Composer capsule (owner W14.6)
+#### C13 Composer capsule (owner W14.7)
 
 ```
- (+)  ╭──────────────────────────────────────────╮  (☺)
-      │ Message                              ┃┃┃ │
-      ╰──────────────────────────────────────────╯
+ (+)  ╭──────────────────────────────────────────────╮  (☺)    circles 30, field 32,
+      │ Message                                      │         11 pt margins, 10 pt gaps
+      ╰──────────────────────────────────────────────╯
+
+ (+)  ╭──────────────────────────────────────────────╮  (☺)    with a draft image: the field
+      │ ┌──────────────┐                             │         grows into a rounded rectangle,
+      │ │   176 × 124  │                             │         previews stack above the text
+      │ └──────────────┘                             │
+      │ |                                            │
+      ╰──────────────────────────────────────────────╯
 ```
 
 - One `NSGlassEffectContainerView` (`spacing = composerGap`) in a
   bottom-aligned `NSSplitViewItemAccessoryViewController` of the content item,
   `preferredScrollEdgeEffectStyle = .soft`, `automaticallyAppliesContentInsets
-  = true`, so the transcript scrolls beneath it.
-- Plus: a 32 pt `NSGlassEffectView` circle (`cornerRadius = 16`,
-  `effectIsInteractive = true`) holding a borderless `NSButton` with `plus`;
-  opens the Add menu: Photos…, File…, Location, Poll…, Voice Message (when
-  supported).
-- Field: an `NSGlassEffectView` (`effectIsInteractive = true`) holding ES's
-  `ComposerTextView` in a borderless `NSScrollView`; height 32 for one line,
-  growing by one line height per line up to `composerMaxLines`, then
-  scrolling; `cornerRadius = glassFieldRadius`; text insets 12 horizontal and
-  7 vertical. Inside the field's trailing end, while it is empty, a
-  `waveform` button for voice messages (hidden until voice messages ship).
-- Emoji: a 32 pt glass circle with `face.smiling`, opening the Character
-  Viewer.
-- The plus and emoji circles stay aligned to the field's bottom as it grows.
+  = true`, so the transcript scrolls beneath it. Margins `composerMargin`
+  (11 pt) on the sides and bottom [M 09].
+- Plus: a 30 pt `NSGlassEffectView` circle (`cornerRadius = 15`,
+  `effectIsInteractive = true`) holding a borderless `NSButton` with `plus`
+  [M 09]. It opens the Add menu [M 22 for the look]: Photos…, Stickers,
+  Files…, Location, Poll. Each item shows its image (24 pt circle, section
+  2.8) with `preferredImageVisibility = .visible`; Poll is hidden where the
+  room's power levels forbid `m.poll.start`.
+- Field: an `NSGlassEffectView` (`effectIsInteractive = true`,
+  `cornerRadius = glassFieldRadius`) holding ES's `ComposerTextView` in a
+  borderless `NSScrollView`; 32 pt for one line, growing by one line height per
+  line up to `composerMaxLines` (8), then scrolling [M 09, 24c]. Text insets
+  12 horizontal, 8 vertical. There is nothing inside the field's trailing end:
+  Fabric has no voice recording (section 1.4).
+- Draft attachments [M 25, 27a]: images and video show as 176 × 124 pt
+  previews (`draftPreviewRadius`, aspect-fit) stacked above the text inside the
+  field with 8 pt gaps, 12 pt from its leading edge [M 25]; files show as the
+  89 pt file card [C6]; a link preview shows as its card [M 30a]. Each preview
+  has a remove button (`xmark.circle.fill`, 18 pt) at its top trailing corner.
+  The field grows with them up to 300 pt, then scrolls with a visible scroller
+  [M 27a].
+- Emoji: a 30 pt glass circle with `face.smiling` [M 09], opening the system
+  Character Viewer at the insertion point (`NSApp.orderFrontCharacterPalette`)
+  [M 21].
+- The plus and emoji circles stay aligned to the field's bottom line as it
+  grows [M 24c, 25].
 - Placeholder [D4] in `placeholderTextColor`.
-- Context strip (reply and edit), inside the field above the text:
-  `arrowshape.turn.up.left` or `pencil` at 11 pt, "Replying to Alice" or
-  "Editing" in 11 semibold secondary, the quoted text in one line of 11
-  regular, and an 18 pt `xmark` circle button; a hairline separates it from
-  the text. Escape cancels (ES rule 2).
-- Attachment chips, inside the field above the text: 56 pt thumbnails with
-  `thumbRadius` and a remove button each.
+- Sticker picker (Add menu > Stickers) [M 23a for the look]: a glass popover
+  rising from the plus circle, 190 pt wide and up to 280 pt tall, with a tab
+  row of 28 pt circles at the top (`clock` for Recents, then one per image
+  pack showing the pack's avatar, `image_packs.md`) and a four-column grid of
+  44 pt stickers. Clicking a sticker sends it as `m.sticker` at once (Messages'
+  sticker draft step is not copied: Matrix stickers have no caption). Recents
+  are the last 16 stickers sent from this Mac.
+- Poll editor: [C24].
 - Notice line (ES `ComposerNotice`): 11 pt secondary text with a multicolour
   `exclamationmark.triangle.fill`, directly above the capsule, never a banner.
-- No send button; Return sends.
-- Checks: container structure; heights for 1, 4, 8 and 12 lines; the IME
-  rules of ES 1.8.6 unchanged (C103); renders of every mode.
+- Text context menu: the system menu of `NSTextView`, with a palette row of
+  Bold, Italic, Underline, Strikethrough at the top [M 24a]; no Text Effects.
+- No send button; Return sends [M 09].
+- Checks: container structure; heights for 1, 4, 8 and 12 lines and with one,
+  three and ten draft images; the IME rules of ES 1.8.6 unchanged (C103);
+  renders of every mode.
 
-#### C14 Composer replacement bar (owner W14.6)
+#### C14 Composer replacement bar (owner W14.7)
 
 When sending is not possible, the field is replaced, keeping the container:
 
 | Situation | Bar |
 |-----------|-----|
-| No permission to post | centred caption "Only admins can send messages" in `footerLine` type |
+| No permission to post | centred caption "Only admins can send messages" in `scopeCaption` type |
 | Invite | glass buttons Decline, Block Sam…, and Join as a prominent glass button (`NSButton.tintProminence = .primary`) |
 | Preview of a room not joined | Join (or "Ask to Join" for knock rooms; then "Request sent") |
 | Room upgraded | caption "This conversation continues in a new room" and Go to New Room |
@@ -868,79 +1289,144 @@ When sending is not possible, the field is replaced, keeping the container:
 
 - `GlassCircleButton`: an `NSGlassEffectView` circle (`cornerRadius =
   size / 2`, interactive) holding a borderless `NSButton` with a template
-  symbol in `labelColor`; sizes 18, 32. Used where a system `.glass`
-  `NSButton` cannot take the size (composer, floating buttons). Elsewhere use
-  `NSButton` with `bezelStyle = .glass` (control sizes 24, 28, 36).
-- Floating buttons in the transcript: Go Up (`chevron.up`) when unread
-  messages are above the visible rect, and "@" (`at`) when an unseen mention
-  of you is above, stacked at the top trailing corner 12 pt under the scroll
-  edge; "12 New Messages" with `arrow.down`, a glass capsule centred 8 pt
-  above the composer, when the view is not at the live edge (replaces ES's
-  "new messages" pill). ⌘↓ jumps to the latest.
+  symbol in `labelColor`; sizes 18, 24, 30, 32. Used where a system `.glass`
+  `NSButton` cannot take the size (composer, floating buttons, file save).
+  Elsewhere use `NSButton` with `bezelStyle = .glass` (control sizes 24, 28,
+  36).
+- Floating buttons in the transcript [R]: Go Up (`chevron.up`) when unread
+  messages are above the visible rect, and "@" (`at`) when an unseen mention of
+  you is above, stacked at the top trailing corner 12 pt under the scroll edge;
+  "12 New Messages" with `arrow.down`, a glass capsule centred 8 pt above the
+  composer, when the view is not at the live edge (replaces ES's "new
+  messages" pill; ChatKit's "%lu New Messages" string). ⌘↓ jumps to the latest.
 - Checks: frames, labels, each is in the key-view loop.
 
 #### C16 Title chip (owner W14.3)
 
-- A custom toolbar item view, `centeredItemIdentifiers = [titleChip]`: a 36
-  pt avatar [C1] above a 26 pt glass capsule (`NSButton`, `.glass`,
-  `.capsule`) holding the name in `titleChipName` and `chevron.right` at 10
-  pt; the avatar overlaps the capsule by 4 pt. Prototype check P1 decides
-  between this and the fallback of [D6].
-- A verified person's name ends with `checkmark.seal.fill` at 11 pt in
-  `controlAccentColor`. When threads in the conversation have unread replies,
-  a 6 pt `unread` dot sits before the chevron.
+```
+                    (avatar 40)              7.5 to 47.5 pt from the window top
+            ╭───────(         )────────╮     capsule 44 to 73 pt, glass,
+            │  Design Review          ›│     name 13 bold, chevron faint
+            ╰──────────────────────────╯     centred on the transcript
+```
+
+- Anatomy [M 09]: a 40 pt avatar [C1] whose bottom overlaps the top of a
+  29 pt glass capsule by 3.5 pt; the capsule holds the name in `titleChipName`
+  and `chevron.right` at 9 pt in `tertiaryLabelColor`, with 12 pt insets. The
+  chip spans 7.5 to 73 pt below the window top; the toolbar circles are
+  centred at 26 pt in a 52 pt row, so the chip overhangs the row by about 21
+  pt and floats over the transcript's top scroll edge. It is centred on the
+  transcript (the content item), and re-centres when Details opens [M 33].
+- Groups [M 50a]: a 22 pt member composite instead of the avatar, and "N
+  People" (or the room name when it has one) in the capsule.
+- Name: one line, tail-truncated at 260 pt. A verified person's name ends with
+  `checkmark.seal.fill` at 11 pt in `controlAccentColor`. When threads in the
+  conversation have unread replies, a 6 pt `unread` dot sits before the
+  chevron.
+- Implementation, decided by P1 in this order:
+  1. A centred toolbar item (`centeredItemIdentifiers = [titleChip]`,
+     `isBordered = false`) whose view is the whole chip. P1 checks that the 21
+     pt below the toolbar row is neither clipped nor dead to clicks, and that
+     the capsule shows exactly one glass layer (a `.glass` button inside a
+     toolbar item can pick up the toolbar's own item platter).
+  2. If either fails: the toolbar item keeps a transparent spacer of the
+     chip's width, and the chip itself is a `TitleChipView` added to the
+     content item's view, above the transcript scroll view, pinned to the
+     transcript's top centre with its top 7.5 pt below the window's top edge.
+     The view overrides `mouseDownCanMoveWindow` to `false` and `hitTest(_:)`
+     to claim its own bounds; P1 checks that a synthetic click in the avatar
+     (inside the titlebar band) reaches it rather than the titlebar.
+  3. If neither works: a single 28 pt capsule in the toolbar row with a 20 pt
+     avatar at its leading end. This fallback is shown to the owner at
+     checkpoint 1 before it is accepted.
 - Click or ⌥⌘I toggles Details. The item's label is the conversation name;
   the window's title is set to it too, for the Window menu and VoiceOver
   (`titleVisibility = .hidden`).
+- Checks: `titleChipGeometryMatchesReference` (avatar 40, capsule 29, top 7.5,
+  bottom 73, centred on the transcript within 1 pt, with and without Details);
+  `titleChipTakesClicksInItsOverhang`; `titleChipHasOneGlassLayer`.
 
-#### C17 Details panel shell (owner W14.7)
+#### C17 Details panel shell (owner W14.8)
+
+```
+ ┌─────────────────────────────── 300 ──┐
+ │ (×)                          ( Edit ) │  glass circle and capsule, toolbar row
+ │              (avatar 60)              │
+ │             Alice Chen  ✓             │  22 bold
+ │          @alice:example.org           │  11 secondary
+ │        (☎)   (▭)   (⌕)                │  36 pt circles, 16 apart
+ │   (Info)  Photos  Documents           │  text tabs, selected pill 28
+ │  ╭─────────────────────────────────╮  │
+ │  │ Hide Alerts                 (○ )│  │  47 pt rows, 16 between boxes
+ │  ├─────────────────────────────────┤  │
+ │  │ Send Read Receipts          (● )│  │
+ │  ╰─────────────────────────────────╯  │
+ └───────────────────────────────────────┘
+```
 
 - Content of an `NSSplitViewItem(inspectorWithViewController:)` in AppKit
-  [D29]: a scroll view holding a vertical stack with `panelInset` margins.
-- Top bar: `xmark` glass circle (leading) closes; "Edit" glass capsule
-  (trailing) opens Change Name and Photo when the user may.
-- Header: `detailsAvatar`, name in `detailsTitle` (centred, two lines), the
-  verification seal for a verified person, then the topic in
-  `detailsSubtitle` (two lines and "more"), the address or user ID in 11 pt
-  secondary with a copy button.
-- Action circles: `detailsActionCircle` circles in `boxFill` with 15 pt
-  medium symbols in `labelColor`, no visible labels (Messages), accessibility
-  labels Call, Video and Search.
-- Tabs: `NSSegmentedControl`, `role = .tabs`, `borderShape = .capsule`:
-  Info, Photos, Links, Documents.
-- Grouped box (`GroupedBoxView`): `boxFill`, `boxRadius`, rows of 36 pt with
-  12 pt insets and inset hairlines; rows are switches (`NSSwitch`),
-  disclosure rows (`chevron.right` trailing) or action rows (accent text;
-  destructive rows in `failure`).
-- Member grid: three columns, `memberGridAvatar`, the name under each in 11
-  pt; the last cell is "Add" (`person.crop.circle.badge.plus` on `boxFill`).
-- Checks: render per kind (group, person, space) and per tab; key-view loop;
-  labels.
+  [D29], 300 pt by default [M 33, 50b], full height
+  (`allowsFullHeightLayout = true`). The content item keeps
+  `automaticallyAdjustsSafeAreaInsets = false`, so the inspector is a column
+  that resizes the transcript; the chip and Video Call move with it [M 33].
+- A scroll view holding a vertical stack with `panelInset` (18 pt) margins.
+- Top bar, in the toolbar row: `xmark` glass circle (leading) closes; "Edit"
+  glass capsule (trailing) opens Change Name and Photo when the user may
+  [M 33, 50b].
+- Header: `detailsAvatar` (60 pt person, 50 pt group composite), the name in
+  `detailsTitle` centred (two lines), the verification seal for a verified
+  person, then the user ID or room address and the presence line in
+  `detailsSubtitle` (presence from `presence.md` appears only here and in
+  member rows, as secondary text: "Online", "Last active 2 hours ago").
+- Action circles: 36 pt circles in `boxFill`, 16 pt apart, centred, with 15 pt
+  symbols in `labelColor` (`tertiaryLabelColor` when unavailable) [M 33]; no
+  visible labels; accessibility labels. Person: Voice Call (`phone.fill`),
+  Video Call (`video.fill`), Search in Conversation (`magnifyingglass`). Rooms
+  with more than two members show only Search in Conversation: Fabric's calls
+  are one-to-one (`voip_events.md`), so there is no group call to offer.
+- Tabs: text tabs, `detailsTab` type, with a 28 pt glass pill behind the
+  selected one and no track [M 33, 34a]: Info, Photos, Documents. Built as an
+  `NSSegmentedControl` with `segmentStyle = .automatic` and `borderShape =
+  .capsule` if P10 shows it renders without a track; otherwise as three
+  borderless buttons with a moving `NSGlassEffectView` pill.
+- Grouped box (`GroupedBoxView`): `boxFill`, `boxRadius`, rows of 47 pt with
+  16 pt insets and inset hairlines, `boxGap` (16 pt) between boxes [M 50b];
+  rows are switches (`NSSwitch`), disclosure rows (`chevron.right` trailing),
+  value rows (a pop-up trailing) or action rows (accent text; destructive rows
+  in `failure`).
+- Member grid [M 50b]: three 70 pt avatars per line, `memberGap` apart and
+  centred, the name under each in `memberName`; the last cell is Add, a `plus`
+  on a 70 pt `boxFill` circle. It comes before the switch boxes; in Messages
+  only the location box, which Fabric does not have, sits above it [M 50b].
+- Photos and Documents tabs: [S13].
+- Checks: render per kind (group, person, space) and per tab against section
+  2.12; `detailsPanelResizesTheTranscript`; key-view loop; labels.
 
-#### C18 Grouped forms (owner W14.1 for the wrappers, each forms package for content)
+#### C18 Forms (owner W14.1 for the wrappers, each forms package for content)
 
-- SwiftUI `Form { Section { ... } header: { ... } footer: { ... } }` with
-  `.formStyle(.grouped)`, hosted in `NSHostingController` with `sizingOptions
-  = [.preferredContentSize]` (ES 1.8.1).
-- Rows: `LabeledContent` for read-only values (selectable text), `Toggle`
-  with `.toggleStyle(.switch)` for on and off, `Picker` with
-  `.pickerStyle(.menu)` for choices, a `Button` row for actions; destructive
-  actions are the last row of their section with `role: .destructive`.
-- Section footers carry the explanations, in secondary text; no inline help
-  paragraphs between rows.
-- Labels in sentence case without colons (System Settings style), unlike
-  Messages' old right-aligned "Keep messages:" form.
+- Settings panes (D13 default): SwiftUI `Form` with `.formStyle(.columns)`:
+  labels trailing-aligned in a column and ending in colons ("Keep messages:",
+  "Text size:"), controls in the second column; checkboxes
+  (`.toggleStyle(.checkbox)`) for on and off; pop-up `Picker`s
+  (`.pickerStyle(.menu)`) for choices; push buttons for actions; section
+  breaks as a full-width separator [M 45a]. Hosted in `NSHostingController`
+  with `sizingOptions = [.preferredContentSize]` (ES 1.8.1).
+- The D13 alternative and every sheet form (New Group, Room Settings,
+  verification): `.formStyle(.grouped)` with `Section` headers and footers,
+  `Toggle` `.toggleStyle(.switch)`, `LabeledContent` for read-only values.
+- Explanations sit in footers (grouped) or as secondary text under the
+  control (columns); no paragraphs between rows.
 - Every control has a text label or `.accessibilityLabel` (lint ES4).
 
-#### C19 Status footer line (owner W14.12)
+#### C19 Status footer line (owner W14.13)
 
 - A bottom-aligned accessory of the sidebar split item
   (`addBottomAlignedAccessoryViewController`, `preferredScrollEdgeEffectStyle
   = .soft`) so the list scrolls under it.
 - A line: a 13 pt glyph (small spinning `NSProgressIndicator` while waiting,
   `wifi.slash` offline, multicolour `exclamationmark.triangle.fill` for tier
-  2), text in `footerLine`, optionally a small push button (`controlSize =
-  .small`) or a 4 pt determinate bar for migrations.
+  2), text in `scopeCaption` type, optionally a small push button
+  (`controlSize = .small`) or a 4 pt determinate bar for migrations.
 - At most two lines visible; more lines collapse into "More…" which opens a
   popover listing them all.
 - Appears 3 s after a condition starts (offline) or at once (tier 2);
@@ -948,54 +1434,302 @@ When sending is not possible, the field is replaced, keeping the container:
 
 #### C20 Content card (owner W14.1)
 
-- A content-layer card: `cardFill`, `cardRadius`, at most 520 pt wide,
-  centred, 20 pt from the transcript sides, padding 12 vertical and 16
-  horizontal; a 17 pt symbol leading, `cardTitle`, `cardBody`, then buttons
-  trailing (regular push buttons; the primary one is the trailing one).
+- A content-layer card: `boxFill`-like `quaternarySystemFill`, 12 pt
+  continuous corners, at most 520 pt wide, centred, 20 pt from the transcript
+  sides, padding 12 vertical and 16 horizontal; a 17 pt symbol leading, a
+  13 semibold title, 12 regular secondary body, then buttons trailing (regular
+  push buttons; the primary one is the trailing one).
 - Uses: tier-3 health card (in a top-aligned accessory of the content item,
   above the scrolling transcript), identity-change notice (in the transcript at
   the point of change), verification request, room upgraded, server notice.
-- Increase Contrast adds a 1 pt `separator` border.
+- Increase Contrast adds a 1 pt `separatorColor` border.
 
-#### C21 Empty state and skeletons (owner W14.1)
+#### C21 Empty states and skeletons (owner W14.1)
 
-- Empty state: `ContentUnavailableView(title, systemImage:, description:)`
-  hosted in AppKit, with at most two buttons under it. One per pane, centred.
+- Text-only empty state (`TextOnlyEmptyStateView`, AppKit) for the transcript
+  pane [M 44]: centred, a title in `emptyTitle` (26 bold, secondary), one or
+  two lines of `emptyBody`, then at most two small push buttons
+  (`controlSize = .small`), a destructive one with red text. Used for No
+  Conversation Selected and every other transcript-pane empty state.
+- Symbol empty state for the sidebar [M 40]: `ContentUnavailableView.search
+  (text:)` for search with no results ("No Results", "Check the spelling or
+  try a new search."), and `ContentUnavailableView(_:systemImage:description:)`
+  for an empty list or filter, hosted in AppKit.
 - Skeletons: rows of a grey avatar circle and two bars (60 and 40 percent
   wide, 8 pt high, 4 pt radius) in `skeleton`; bubbles as grey capsules of
   three widths. They appear only if loading takes longer than 150 ms and never
   shimmer.
 
-#### C22 Popover list (owner W14.5)
+#### C22 Popover list (owner W14.6)
 
 - `NSPopover`, `behavior = .transient`, 300 pt wide, up to 400 pt high, a
-  title line in 13 semibold, then rows of 36 pt: 28 pt avatar, name, trailing
-  detail (time, reaction) in secondary. Used for readers, Tapback Details,
-  edit history and the "Why can't I read this?" explanation.
+  title line in 13 semibold with a close `xmark` glass circle at its trailing
+  end [M 49d], then grouped boxes [C17 style]: one box per group (a reaction,
+  a poll option, "Read"), its header row holding the group's name in 13
+  semibold and its count trailing, then rows of 36 pt: 28 pt avatar, name,
+  trailing detail (time) in secondary. Used for readers, Tapback Details, Poll
+  Details and the "Why can't I read this?" explanation.
 
-#### C23 Room intro (owner W14.5)
+#### C23 Conversation header and room intro (owner W14.5)
+
+- Header [M 09] (D32): two centred lines in `headerLine` type above the first
+  date line: the room's canonical address or the person's user ID (omitted when
+  neither exists), then `lock.fill` "Encrypted" or `lock.open` "Not Encrypted"
+  (9 pt symbol, 2 pt before the word). It sits at the top of history, 18 pt
+  above the first date line, and scrolls with the transcript.
+- Room intro, only when the conversation has no messages yet and in previews:
 
 ```
                        (avatar 64)
                      Design Review
        Weekly crit for the design team. Bring WIP.
           #design-review:example.org · 24 people
-           🔒 Messages are end-to-end encrypted.
+                  🔒 Encrypted
 ```
 
-- The transcript's `boundary` item at the top of history: avatar, name in
-  `introName`, topic in `introBody` (three lines, links active), address and
-  member count in 11 secondary, then the encryption sentence with `lock.fill`
-  (or `lock.open` and "Messages in this conversation are not end-to-end
-  encrypted.").
-- Invites add "Sam Taylor invited you" in 13 semibold; a knock adds "Ask to
-  join to see messages".
+  avatar, name in `introName`, topic in `introBody` (three lines, links
+  active), address and member count in 11 secondary, then the header's lock
+  line. Invites add "Sam Taylor invited you" in 13 semibold; a knock adds
+  "Ask to join to see messages".
+
+#### C24 Poll (owner W14.6)
+
+```
+                              ( Tuesday             ○ )    option capsules, 32 pt,
+                ( Wednesday                      (◉) )     14 apart, trailing-aligned
+                              ( Thursday            ○ )    for own polls
+             ╭─────────────────────────────────────╮
+             │ Which day works for the crit?       │       the question as a bubble
+             ╰─────────────────────────────────────╯
+                                          Delivered
+```
+
+- Look [M 24a, 49b, 49c, 49d]: the options as separate capsules stacked above
+  the question bubble, on the poll sender's side. Width shows the vote share:
+  an option with no votes is as wide as its text plus 60 pt (174 pt for a short
+  label [M 24a]), the leading option is 350 pt (times s, at most
+  `maxBubbleWidth`) [M 24a, 49d], and the others fall between in proportion to
+  their votes. Undisclosed polls keep every option at the no-vote width until
+  they end. An option the user voted for
+  is filled with `pollTint`, its text white, and shows up to three voters'
+  20 pt avatars at its trailing end. Other options are filled with
+  `pollUnvotedFill`, text in `pollTint`, with an empty `circle` at the trailing
+  end, or voters' avatars when others chose it. The question is an ordinary
+  bubble in the sender's colours, with the status line under it.
+- Voting: click an option (`m.poll.response`); click it again to remove the
+  vote; for `max_selections` above 1 options toggle independently.
+- Undisclosed polls (an `m.poll.start` whose `kind` is undisclosed, under its
+  stable or unstable name): no voters or counts until the poll ends; the
+  user's own choice still shows filled.
+- Ended polls: the winning option keeps the fill, the others show counts in
+  place of the circle, and the question bubble's status reads "Poll Ended".
+- Poll Details [M 49d]: from the context menu, or a click on voter avatars:
+  the [C22] popover titled "Poll Details", one box per option in vote order
+  with its count and voters, then "No Votes" listing members who have not
+  voted (rooms of at most 50 members).
+- Creator actions: End Poll… in the poll's context menu (a confirmation
+  alert). There is no Add Choice: Matrix polls cannot gain options after they
+  start.
+- Poll editor [M 49a]: Add menu > Poll expands the composer into a rounded
+  rectangle holding a centred options box (360 pt wide, 13 semibold rows of
+  40 pt, an empty placeholder row "Choice 3" that becomes a new row when typed
+  into, an `xmark` at the top trailing corner that cancels the poll); the
+  question is typed in the composer's text line under it. A pop-up beside the
+  `xmark` sets Disclosed or Undisclosed and "Allow multiple answers". Return
+  sends `m.poll.start` once there is a question and two options.
+- VoiceOver: one element for the poll ("Poll, Which day works for the crit?,
+  3 options, you voted Wednesday") with an action per option.
+- Checks: render of open, voted, ended and undisclosed polls in both sides;
+  `pollHasNoAddChoice`; editor states; `pollDetailsListsVotersAndNoVotes`.
+
+#### C25 Photo stack and photo grid (owner W14.6)
+
+- Grouping (D31): consecutive `m.image` (and `m.video`) events from one sender
+  within `photoStackWindow` (60 s) of each other, with nothing between them,
+  form one stack item. A stack breaks a run like any message.
+- Two to four items: a fanned stack [M 27b]: each item a `media` bubble 230 pt
+  wide (times s), rotated by −3°, +2°, −1.5°, +3° in turn, offset by 24 pt
+  vertically, the last on top and the only one with a tail.
+- Five or more: a pile [M 27d, 10a]: the newest item as a 300 pt `media`
+  bubble with the edges of three more peeking out behind it at small
+  rotations, and "N Photos" with `square.grid.2x2.fill` in `photoCount` type
+  above its top trailing corner.
+- Click on the pile or "N Photos" opens the photo grid in the transcript pane
+  [M 27e]: the transcript is replaced by a grid of the stack's items (square
+  tiles with 16 pt corners, as many columns of at most 220 pt as fit, 8 pt
+  gaps), a `chevron.left` glass circle at the top leading corner that returns,
+  a glass capsule at the top trailing corner with Reply and Save, and "N
+  Photos" centred at the bottom. Click on a tile opens Quick Look with the
+  stack as its items [M 27f]. Escape returns.
+- Checks: grouping rule with the injected window (an image after 61 s starts a
+  new stack; a text between breaks it); render of 2, 3, 4, 5 and 10 items;
+  grid open and back; Quick Look order.
+
+#### C26 Edit in place and edit history (owner W14.6)
+
+```
+  (×)  ╭───────────────────────────────────────────╮  (✓)    the bubble becomes a glass
+       │ Moving the crit to Thursday.|             │         field at its own position;
+       ╰───────────────────────────────────────────╯         everything else dims
+                                          Delivered
+```
+
+- Start: Edit in the message menu, ⌘E (the last own message, D16) or Up in an
+  empty composer. The bubble is replaced, at its own position, by a glass
+  field (the composer's recipe: `NSGlassEffectView`, `glassFieldRadius`,
+  `ComposerTextView` with every ES 1.8.6 rule) at least half the transcript
+  wide and growing toward the sender's opposite side [M 18]; a 30 pt `xmark`
+  glass circle sits before it and a 30 pt accent glass circle with
+  `checkmark` (`tintProminence = .primary`) after it, in the bubble's outer
+  margin. Other bubbles fade to `editDim`; the composer stays but is disabled.
+- Return or the checkmark saves (`m.replace`); Escape or the `xmark` cancels.
+  An unchanged text saves nothing.
+- After saving, the status reads "Delivered • Edited" on the newest own
+  message, "Edited" on others [M 19a].
+- History [M 19b]: clicking "Edited" expands earlier versions inline as
+  `historyFaded` bubbles without tails stacked above the current bubble, oldest
+  first, and the word becomes "Hide Edits". Any message edited by anyone can
+  show its history; only the sender can edit.
+- An edit that is not decrypted yet keeps the old text and shows "Edited ·
+  Waiting for the edit" in secondary.
+- Checks: `editFieldReplacesTheBubbleInPlace` (frame within 2 pt of the
+  bubble's top and sender-side edge); keys; IME rules inside the edit field;
+  history expand and collapse; dim render; Reduce Transparency.
+
+#### C27 Reply overlay (owner W14.6)
+
+- Used for Reply…, Reply in Thread… and for opening a thread or a reply chain
+  [M 16, 17] (D10). Back to front inside `ContentPaneSlots.overlay`: the
+  transcript; an `NSVisualEffectView` blur (`.withinWindow`,
+  `.contentBackground`) under an `overlayTint` layer (`overlayOpaque` under
+  Reduce Transparency); the overlay's own transcript view, at the full
+  transcript width with the normal margins (received leading, sent trailing),
+  with its own date lines; the composer switches to the overlay's
+  `ComposerController` with the placeholder "Reply" and keeps its position.
+  The sidebar and toolbar stay undimmed.
+- Content: for Reply…, the original alone [M 16]; for a rich reply chain, the
+  original and the replies to it that are loaded; for a thread, the root and
+  every thread reply (ES's thread `TimelineModel`) [M 17]. When the content is
+  shorter than the space between the toolbar's scroll edge and the composer,
+  it is vertically centred in it; otherwise it scrolls and opens at the newest
+  item.
+- Closing: Escape, a click on the dimmed area outside every bubble, or sending
+  a rich reply. No Done button [M 17].
+- Opening also from: "N Replies", a thread notification, a row in Details >
+  Threads, a click on a reply connector or quote.
+- Keyboard: Escape closes; ⌘R inside replies within the overlay's context.
+  VoiceOver: the overlay is a modal group ("Thread, 5 replies" or "Reply to
+  Alice"); focus moves to the overlay composer; closing returns focus to the
+  element that opened it.
+- Motion: the blur and tint fade in (`standard`) and the content rises 12 pt
+  (`overlayRise`); Reduce Motion fades only.
+- Checks: open and close paths; full-width layout (sent bubbles end 20 pt from
+  the trailing edge); vertical centring; focus return; Reduce Transparency
+  render; `threadNotificationOpensTheOverlay`.
+
+### 2.12 Reference measurements
+
+Every [M] value above comes from this table. Pixel coordinates are in the
+capture's own pixel grid (2x; screen captures include the 33 pt menu bar).
+Colours are sRGB after conversion from the captures' "Display" profile. Text
+sizes compare the measured ink width with `CTLineGetImageBounds` of the same
+string at candidate sizes; the string itself is not reproduced when it is
+personal content. Rendered colours that come from vibrancy or glass are marked
+"rendered": Fabric meets them by using the named system role, and the test
+compares roles, not pixels.
+
+W14.1 commits this table as data (`Tests/FabricDesignTests/Fixtures/ReferenceMeasurements.json`,
+numbers only, no images) and `tokensMatchReferenceMeasurements` asserts that
+every token equals its measured value within the tolerance column. When the
+owner's captures are present on the machine,
+`referenceMeasurementsReproduceFromOwnerCaptures` (opt-in, skipped otherwise)
+re-measures each row from the captures at the listed coordinates, so a wrong
+row cannot hide.
+
+| # | Token | Measured | File | Pixel coordinates | sRGB / evidence | Tolerance |
+|---|-------|----------|------|-------------------|-----------------|-----------|
+| M1 | `sidebarWidth` | 320 | 09 | sidebar meets transcript at x 640 on row y 51 | #262628 rendered / #1E1E1E | 1 |
+| M2 | `sidebarInset`, search height | 8; 35.5 | 09 | search capsule x 15 to 624, y 124 to 195 | fill #434247 rendered | 1 |
+| M3 | Filter circle | 36, trailing edge at 312 (= search trailing edge) | 09 | x 551 to 624, y 16 to 88 | #424146 rendered | 1 |
+| M4 | Compose circle | 36, leading edge 8 inside the transcript | 09 | x 655 to 728, y 16 to 88 | | 1 |
+| M5 | Video Call circle | 36, trailing edge 8 inside the window | 09 | x 3368 to 3440, y 16 to 88 | | 1 |
+| M6 | `toolbarRow` | circles centred at 26 | 09 | circle y 16 to 88 | | 0.5 |
+| M7 | `titleChipAvatar` | 40, from 7.5 to 47.5 | 09 | x 2010 to 2089, y 15 to 95 | monogram #686476 top | 1 |
+| M8 | `titleChipCapsule` | 29, from 44 to 73; centre x = transcript centre | 09 | capsule y 88 to 146 at x 1900; chip centre x 2049 vs transcript centre 2048 | #3D3D3D to #444444 rendered | 1 |
+| M9 | `titleChipComposite` | about 22, capsule 29 | 50a | composite y 91 to 134, capsule y 154 to 213 at x 2000 | | 2 |
+| M10 | `rowHeight`, `rowSelectionInset` | 86; 10 | 08 | selection x 21 to 618, y 520 to 692 | #0091FF | 1 |
+| M11 | `rowAvatarLeading`, `rowAvatar` | 28; 40 | 08 | avatar x 56 to 135 at y 606 | | 1 |
+| M12 | `unreadDot`, `unreadCentreX` | 10 (9 to 10); 19 (18.75) | 08 | dot x 29 to 46, y 597 to 614 | #FFFFFF on the selected row | 0.5 |
+| M13 | `rowTextLeading` | 74 | 09 | second row's name ink starts at x 149 | | 1 |
+| M14 | `rowTrailing` | 22 | 09 | second row's time ink ends at x 594, y 666 to 683 | | 1 |
+| M15 | Hide Alerts mark | `bell.slash` at the end of preview line 1, under the time | 09 | glyph centre (584, 712) | | 2 |
+| M16 | Row separator | from 74 to 298 | 09 | x 148 to 595, y 796 to 797 | #444446 rendered | 1 |
+| M17 | `rowName` | 13 bold | 09 | second row's name, ink width 28.0 | CTLine 13 bold 27.7, 14 bold 29.7 | size |
+| M18 | `rowPreview` | 12 regular | 09 | second row, preview line 1, ink width 203.0 | CTLine 12 pt 203.1, 13 pt 217.3 | size |
+| M19 | `rowTime` | 12 regular | 09 | second row's time, ink width 43.5 | CTLine 12 pt with U+202F 43.4 | size |
+| M20 | `pinnedAvatar` | 72 (73 with antialiasing) | 09 | x 144 to 290, y 232 to 378 | monogram #6B6779 → #433B60 | 1 |
+| M21 | `pinnedPitch` | 104; partial lines centred | 42, 09 | three pins centred at x 112, 318, 527 (42); two pins at x 216, 423 around the sidebar centre 320 (09) | | 1 |
+| M22 | `pinnedName` | 11 regular, secondary | 09 | first pin's name, ink width 24.5 | CTLine 11 pt 24.1 | size |
+| M23 | `pinnedTile` | 93 × 113 | 50b | x 331 to 516, y 280 to 506 | #0091FF | 1 |
+| M24 | One-line bubble | 32 | 09 | received bubble y 434 to 497 at x 1000 | | 0.5 |
+| M25 | `bubbleBody` | 13 regular | 09 | received bubble text ink x 706 to 1847, width 570.5 | CTLine 13 pt 570.5, 14 pt 607.9 | size |
+| M26 | `bubbleInsetH` | 12 (ink 12.5 to 13) | 13 | sent body x 2656 to 3415, text x 2681 to 3389 | | 1 |
+| M27 | `bubbleRadius` | 16, continuous | 10a | two-line bubble's top leading corner at (2659, 1515): corner profile fits r = 16 | | 1 |
+| M28 | `transcriptMargin` | 20 | 09 | received body leading edge x 680; sent body trailing edge x 3415 | | 0.5 |
+| M29 | `tailDrop`, `tailInset` | 5.5; 7 | 09 | sent tail tip near (3401, 588), body bottom y 577, body edge x 3415 | | 1 |
+| M30 | `transcriptAvatar`, `avatarToBubble` | 28; 7 (bubble at 55) | 50a | avatar x 680 to 736; bubble leading edge x 750 | | 1 |
+| M31 | `senderName` | 10 regular | 50a | name above a received card, ink x 775 to 920, width 73.0 | CTLine 10 pt 72.8 | size |
+| M32 | `statusLine`, `statusTrailingInset` | 10 semibold; 16 | 09 | "Delivered" ink x 3292 to 3382, y 589 to 604 | width 45.5 vs CTLine 45.8; #9E9E9E | size, 1 |
+| M33 | `timeLine` | 10 semibold | 09 | "Today 8:42 AM" ink x 1976 to 2117, y 274 to 293 | width 71.0 vs 72.6; #9A9A9A | size |
+| M34 | `headerLine` | 10 semibold, two lines | 09 | ink x 1990 to 2105, y 193 to 238 | line 1 width 46.0 vs 46.2; #999999 | size |
+| M35 | `systemEvent` | 10 regular | 20 | "You unsent a message" ink x 1940 to 2154, y 675 to 693 | width 107.5 vs CTLine 107.0 | size |
+| M36 | `transcriptBackground` | #1E1E1E | 09 | (1400, 1200) | #1E1E1E | ΔE 1 |
+| M37 | `bubbleReceived` dark | #3A3A3C | 09, 29b | (1200, 444); (3300, 2030) | #3B3B3D both | ΔE 1 |
+| M38 | Sent gradient | span 0.6 of the visible height | 09, 10a | (2600, 312) window y 156; (3040, 850) window y 392; (3400, 2080) window y 1007 | #3E9AFF, #359AFF, #1F95FF; model #3A9BFF, #329AFF, #1C96FF | ΔE 1.5 |
+| M39 | `selection` | the system row selection | 08 | (600, 640) | #0091FF rendered | role |
+| M40 | `monogramTop` / `monogramBottom` | #6B6779 / #433B60 | 09 | (216, 236) and (216, 372) on the first pin; scan of x 216 from y 232 to 378 | #6A667B, #3F375B at the sample points | ΔE 2 |
+| M41 | `overlayTint` dark | black 40% | 16 | (1400, 800) over #1E1E1E | #111111 | ΔE 1 |
+| M42 | Picker dim | `overlayTint` | 13 | (1200, 1400) | #0F0F0F (model #121212) | ΔE 1.5 |
+| M43 | `tapbackOwn` | `systemBlue` | 14 | (2638, 542) | #098BF7 (systemBlue dark #0091FF) | ΔE 3 |
+| M44 | `replyLine` dark | white 16% | 19b | connector region x 680 to 720, y 600 to 660 | #434343 p99 (model #424242) | ΔE 1 |
+| M45 | `cardFooter` | image edge × 0.92 | 30b | (3100, 2070), image edge #FFFFFF at (2840, 1740) | #EBEBEB | ΔE 1 |
+| M46 | `pollTint`, `pollUnvotedFill` | `systemOrange`; 30% | 24a | voted (3150, 1522); unvoted (3300, 1430) | #F8AF4A rendered; #614522 | role; ΔE 3 |
+| M47 | `boxFill` | `systemFill`, vibrant | 50b | (3400, 1100) | #414247 rendered | role |
+| M48 | `panelBackground` | inspector material | 50b | (3400, 1800) | #262528 rendered | role |
+| M49 | `tapbackBadge`, `tapbackRise` | 28; 8 | 14 | badge x 2631 to 2688, y 514 to 570; bubble top y 558 | | 1 |
+| M50 | `pickerCapsule`, circles | 44; 36 at a 38 pitch | 13 | capsule y 550 to 639; selected circle x 2648 to 2718, y 555 to 626 | accent #006EE2 rendered | 1 |
+| M51 | `attributionPanel` | 128 × 130 | 13 | x 1922 to 2178, y 238 to 498 | | 2 |
+| M52 | `composerCircle`, field, margins, gap | 30; 32; 11; 10 | 09 | plus x 662 to 722, y 2084 to 2143; field x 742 to 3353, y 2082 to 2146; emoji x 3374 to 3434 | field #3C3C3C rendered | 1 |
+| M53 | `inspectorWidth` | 300, resizing | 50b, 33 | column x 2856 to 3456; chip and Video Call shifted left (33) | | 1 |
+| M54 | `detailsAvatar`, `detailsTitle` | 60; 22 bold | 33 | avatar y 118 to 237 at x 3156; title ink height 21, width 235 | CTLine 22 bold for the same string | 1, size |
+| M55 | `detailsActionCircle`, `actionGap` | 36; 16 | 33 | circles x 2964 to 3036, 3068 to 3140, 3172 to 3244, 3276 to 3348 at y 358 | | 1 |
+| M56 | `detailsTabHeight`, `detailsTab` | 28; 11 regular | 33 | pill x 2892 to 2991, y 426 to 482; "Documents" ink width 58.0 | CTLine 11 pt 57.9 | 1, size |
+| M57 | `boxRowHeight`, `boxGap` | 47; 16 | 50b | boxes at x 3400: y 869 to 1058 (two rows), 1093 to 1190, 1225 to 1318, 1353 to 1446, 1481 to 1574 | | 1 |
+| M58 | `memberGridAvatar`, `memberGap`, `panelInset` | 70; 25.5; 18 to 19.5 | 50b | avatars x 2895 to 3034, 3086 to 3225, 3277 to 3416 at y 710; box x 2893 to 3418 | | 1 |
+| M59 | `memberName`, `boxRow` | 10 regular; 13 regular | 50b | name under the first avatar, width 21.5; first switch row label, width 65.0 | CTLine 10 pt 22.1; 13 pt 65.3 | size |
+| M60 | `toFieldHeight` | 36; `plus` circle 22 | 03 | capsule x 657 to 3442, y 16 to 87; plus x 3376 to 3420 | | 1 |
+| M61 | `pollOptionHeight`, gap, widths | 32; 14; 174 no votes, 350 leader | 24a, 49d | options y 1400 to 1463, 1492 to 1555, 1585 to 1648 at x 3400 (24a); widths 174 and 350 (49d) | | 1 |
+| M62 | `linkCardWidth`, footer | 348; 41 | 30b, 10a | card x 2716 to 3410 (30b); footer y 2002 to 2083 at x 3200 | | 2 |
+| M63 | `fileCardHeight`, thumbnail | 89; 59 at a 12 inset | 29b | card y 1905 to 2083, x 2866 to 3415; thumbnail x 2891 to 3008 | #3B3B3D | 1 |
+| M64 | Single photo | 300 × 210 | 26a | bubble x 2816 to 3416, y 1100 to 1520 | | 2 |
+| M65 | `draftPreview` | 176 × 124, 12 from the field's leading edge | 25 | x 766 to 1117, y 1904 to 2150 | | 1 |
+| M66 | Search section, empty title | 13 semibold; 17 bold | 39, 40 | "Messages" ink x 26 to 149, y 239 to 262 (39); "No Results" ink x 235 to 405, y 1292 to 1317 (40) | widths 61.5 and 85.0; CTLine 13 semibold 61.7, 17 bold 85.5 | size |
+| M67 | `emptyTitle` | 26 bold, secondary | 44 | title ink x 1756 to 2337, y 1119 to 1158 | width 291.0 vs CTLine 26 bold 290.8; #9A9A9A | size |
+| M68 | Settings window | 600 wide; 7-step text size slider, thumb on step 4 | 45a | window 1200 px wide; seven ticks from x 468 to 831 at y 1266; thumb centre x 650 | | 1 |
+| M69 | Sent bubble edge vs status | status ink ends 16 inside the body edge | 09 | body edge x 3415, "Delivered" ink end x 3382 | | 1 |
+| M70 | Date line spacing | 18 above, 6 below | 09 | header bottom y 238, date line y 274 to 293, first bubble top y 305 | | 1 |
+
+Known differences between these measurements and Fabric's offscreen renders
+are listed in section 5.4 (glass and materials draw as opaque fallbacks, no
+vibrancy), so the render audits compare roles where the table says "rendered"
+or "role".
 
 ## 3. Surfaces
 
 Section numbers match MAP's: [S4] here is MAP §4. MAP gives the reasoning,
 the Matrix mapping and the ES changes; this section gives what to build and
-what to check.
+what to check. Each surface names its reference captures; section 5.6 maps
+them for the critic.
 
 ### 3.0 Rules every surface follows
 
@@ -1004,21 +1738,21 @@ only what is specific to it.
 
 | Aspect | Rule |
 |--------|------|
-| Light and dark | Colours come only from the roles of section 2.6, resolved at draw time; no colour is cached across an appearance change (`viewDidChangeEffectiveAppearance` re-resolves layer colours). The first window gets its appearance and background before content appears (ES 1.8.10). |
+| Light and dark | Colours come only from the roles of section 2.6, resolved at draw time; no colour is cached across an appearance change (`viewDidChangeEffectiveAppearance` re-resolves layer colours). The first window gets its appearance and background before content appears (ES 1.8.10). Dark matches the captures; light uses the system definitions of the same roles (D34). |
 | Increase Contrast | Fabric's colours switch to their HC values by themselves; received bubbles, cards and grouped boxes gain their 1 pt edges; system controls and glass draw their own edges. |
-| Reduce Transparency | System glass and materials turn opaque by themselves. Fabric's only blur (the thread overlay) becomes `overlayOpaque`. |
+| Reduce Transparency | System glass and materials turn opaque by themselves. Fabric's blur becomes `overlayOpaque`, its dims 70 percent opaque. |
 | Reduce Motion | Section 2.10. |
-| Differentiate Without Color | Every state has a shape or a word besides its colour: dots differ in shape, failures carry a glyph and text, verified carries a seal, green bubbles are matched by the "Unencrypted Message" placeholder and the room intro sentence. |
-| Inactive window | Selections turn to `unemphasizedSelectedContentBackgroundColor`; glass dims by itself; nothing else changes. |
+| Differentiate Without Color | Every state has a shape or a word besides its colour: dots differ in shape, failures carry a glyph and text, verified carries a seal, green bubbles are matched by "Not Encrypted" in the header and the "Unencrypted Message" placeholder. |
+| Inactive window | Selections turn grey by themselves [M 28]; glass dims by itself; nothing else changes. |
 | Keyboard | Every control is in the key-view loop and works with Full Keyboard Access; arrows move in lists; Return opens; Space opens Quick Look on media; Escape closes the innermost transient surface (ES 1.8.7). No keyDown handler takes a key a menu owns (ES 1.8.8). |
 | VoiceOver | One element per row or message; every control labelled; decorative avatars hidden; states in labels, never only visual; announcements capped (ES 1.8.9). |
-| Text scale | Only the transcript, composer and thread overlay follow `TranscriptScale`. At 2.5 the layout stacks rather than clips: status lines wrap, tapback clusters move above, media shrink to the width. |
-| Right to left | Layouts use leading and trailing. Sent bubbles sit on the trailing side, which is the left in right-to-left languages, as in Messages. Symbols with direction (`chevron.right`, `arrowshape.turn.up.left`) use the system's mirrored variants. |
+| Text scale | Only the transcript, composer and reply overlay follow `TranscriptScale`. At 26 pt body the layout stacks rather than clips: status lines wrap, tapback clusters move above, media shrink to the width. |
+| Right to left | Layouts use leading and trailing. Sent bubbles sit on the trailing side, which is the left in right-to-left languages, as in Messages. Tails, badges and connectors mirror. Symbols with direction use the system's mirrored variants. |
 | Loading | Nothing for 150 ms, then skeletons [C21]; never a spinner in the middle of content; never a blocking progress screen (ES 1.4.3). |
 | Offline | The normal UI with cached content plus the footer line [C19]; controls that need the network stay enabled and queue (ES), except where noted. |
 | Errors | Inline, at the place of the failure, in Apple's alert wording (HIG alerts): what happened, then what the user can do. Never a toast. Red only per principle 5. |
 
-States named in the task and where they are specified:
+States named in the brief and where they are specified:
 
 | State | Specified in |
 |-------|--------------|
@@ -1026,57 +1760,59 @@ States named in the task and where they are specified:
 | Empty | [S31] and each surface |
 | Error | [S20], [S21], each surface |
 | Offline | [S20], [S8], [S16] |
-| Encrypted, unencrypted | [S14], [C23], [D3], [D4] |
+| Encrypted, unencrypted | [C23], [S14], [D3], [D4] |
 | Unverified, verified, identity changed | [S14] |
 | Not delivered | [S12], [C8] |
 
 ### 3.3 Main window and toolbar
 
-Layout:
+References: 09, 10a, 08, 12, 33, 50a.
 
 ```
-┌──────────────────────────────────┬───────────────────────────────────────────────────────┐
-│ ● ● ●                       (≡)  │ (✎)                  (◉)                        (▭)  │
-│ ( 🔍 Search                    ) │               ( Design Review › )                     │
-│                                  │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄ soft scroll edge ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄ │
-│   (◉)     (◉)     (◉)            │       Priya                                           │
-│  Alice   Family  Design          │ (◉) ( That one takes 4 seconds for me )               │
-│                                  │                      ( Love the new layout. )         │
-│ ● (◉) Weekend Climbing  9:12 AM  │                                          Delivered    │
-│       Sam: bring the extra rope  │                                                       │
-│ ──────────────────────────────── │                                                       │
-│   (◉) Book Club 🔕    Yesterday  │ (+) ( Message                           ┃┃┃ )  (☺)    │
-│ ◌ Offline · Fabric will reconnect│                                                       │
-└──────────────────────────────────┴───────────────────────────────────────────────────────┘
+┌──────────────────────────────── 320 ┬───────────────────────────────────────────────────────┐
+│ ● ● ●                          (≡)  │ (✎)                    (◉)                       (▭)  │  circles 36 at y 26
+│ (🔍 Search                        ) │                ( Design Review › )                    │  chip 7.5 to 73
+│                                     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄ soft scroll edge ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄ │
+│      (◉)        (◉)        (◉)      │                #design-review:example.org             │  header, 10 semibold
+│     Alice     Family     Design     │                      🔒 Encrypted                     │
+│                                     │                     Today 8:42 AM                     │
+│ ▐● (◉) Weekend Climbing    9:12 AM ▌│                         ( Love the new layout. )      │
+│ ▐      Sam: bring the extra rope   ▌│                                         Delivered     │
+│        Book Club           Tuesday  │                                                       │
+│        Sure, see you then       🔕  │ (+) ( Message                                  )  (☺) │  11 from the bottom
+└─────────────────────────────────────┴───────────────────────────────────────────────────────┘
 ```
 
 Components and API:
 
 - `NSWindow` with `.fullSizeContentView`, `titleVisibility = .hidden`,
-  `toolbarStyle = .unified`, `titlebarSeparatorStyle = .none`, title set to
-  the conversation name (or "Fabric" with none selected; with several
-  accounts, the account's user ID is appended for the Window menu [S19]).
+  `toolbarStyle = .unified`, `titlebarSeparatorStyle = .none`, title set to the
+  conversation name (or "Fabric" with none selected; with several accounts the
+  account's user ID is appended for the Window menu [S19]).
 - `NSSplitViewController` subclass with three items:
-  `NSSplitViewItem(sidebarWithViewController:)` (edge to edge [D1],
+  `NSSplitViewItem(sidebarWithViewController:)` (edge to edge [D1], 320 pt,
   `minimumThickness = 96`, `maximumThickness = 420`,
   `canCollapseFromWindowResize = true`), the content item
-  (`automaticallyAdjustsSafeAreaInsets = true`, minimum 400 pt) and
-  `NSSplitViewItem(inspectorWithViewController:)` collapsed by default; every
-  item `titlebarSeparatorStyle = .none`; divider `.thin`. The subclass
-  overrides `splitView(_:constrainSplitPosition:ofSubviewAt:)` to snap the
-  sidebar to 96 pt when dragged below 220 pt [S4].
+  (`automaticallyAdjustsSafeAreaInsets = false`, minimum 400 pt) and
+  `NSSplitViewItem(inspectorWithViewController:)` (300 pt, collapsed by
+  default, a column that resizes the content [D7]); every item
+  `titlebarSeparatorStyle = .none`; divider `.thin`. The subclass overrides
+  `splitView(_:constrainSplitPosition:ofSubviewAt:)` to snap the sidebar to
+  96 pt when dragged below 220 pt [S4].
 - Toolbar (`allowsUserCustomization = false`, `displayMode = .iconOnly`),
   items in order: Filter (`NSMenuToolbarItem`, `showsIndicator = false`),
   `sidebarTrackingSeparator`, Compose, flexible space, title chip [C16]
-  (`centeredItemIdentifiers`), flexible space, Call [D26],
-  `inspectorTrackingSeparator`. `toggleSidebar` is inserted at index 0 only
-  while the sidebar is collapsed. Compose and Call have `visibilityPriority =
-  .high`.
+  (`centeredItemIdentifiers`), flexible space, Video Call [D26] (shown only in
+  conversations with exactly two members), `inspectorTrackingSeparator`.
+  `toggleSidebar` is inserted at index 0 only while the sidebar is collapsed.
+  Compose and Video Call have `visibilityPriority = .high`. The circles are
+  the system's 36 pt glass circles, centred 26 pt from the window top [M 09].
 - The content pane exposes three slots that wave-C packages fill without
   editing the shell: `ContentPaneSlots.statusCard` (top-aligned accessory,
   [C20]), `.composer` (bottom-aligned accessory, [C13] or [C14]) and
-  `.overlay` (a view above the transcript and below the toolbar, for the
-  thread overlay [S9] and the New Message pane [S17]).
+  `.overlay` (a view above the transcript and below the toolbar, for the reply
+  overlay [C27], the photo grid [C25], the edit dim [C26] and the New Message
+  pane [S17]).
 
 States:
 
@@ -1084,39 +1820,49 @@ States:
 |-------|--------------|
 | No account | the sign-in window instead [S22] |
 | First sync | sidebar skeleton rows and "Loading conversations…" in the footer; transcript empty state "No Conversation Selected" |
-| No conversation selected | [S31] empty state in the transcript; toolbar shows only Filter, Compose and, while collapsed, Show Sidebar; no title chip, no Call |
+| No conversation selected | the text-only empty state [C21] in the transcript; toolbar shows only Filter, Compose and, while collapsed, Show Sidebar; no chip, no Video Call |
+| New Message | the "To:" capsule replaces Compose, chip and Video Call [S17] [M 01] |
 | Store cannot open | [S31] full-window empty state; toolbar hidden (`window.toolbar?.isVisible = false`) |
 | Offline | normal window plus the footer line |
-| Narrow window (760 × 480) | sidebar keeps 310 until the transcript reaches 400, then shrinks; the inspector overlays the transcript |
+| Details open | the transcript narrows by 300 pt; the chip re-centres on it and Video Call moves to its trailing edge [M 33] |
+| Narrow window (760 × 480) | opening Details collapses the sidebar (Show Sidebar appears) so the transcript keeps 400 pt |
 | Wide window (1680 × 1050) | bubbles stop at their maximum width; extra width is margin |
 
 Keyboard: ⌃⌘S toggles the sidebar (View > Show Sidebar), ⌥⌘I Details, ⌘0
-brings the main window forward. VoiceOver: toolbar items labelled "Filter:
-All Conversations", "New Message", the conversation name with "Show details"
-as hint, "Call". Motion: the inspector slides with the system's own
-animation; the sidebar snap uses `standard`.
+brings the main window forward. VoiceOver: toolbar items labelled "Filter",
+"New Message", the conversation name with "Show details" as hint, "Video
+Call". Motion: the inspector opens with the system's own animation; the
+sidebar snap uses `standard`.
 
 Checks: `mainWindowChromeMatchesMessages` (style mask, title visibility,
 toolbar style, separator, item identifiers in order, centred item);
-`splitItemsAreSidebarContentInspector`; `sidebarSnapsToNarrowBelow220`;
-renders at the three window sizes in light and dark.
+`toolbarGeometryMatchesReference` (M1 to M8); `splitItemsAreSidebarContentInspector`;
+`detailsPanelResizesTheTranscript`; `sidebarSnapsToNarrowBelow220`; renders at
+the three window sizes in light and dark.
 
 ### 3.4 Conversation list
 
-Layout: search field accessory [S6], then the pinned grid [C2], then rows
-[C4], then the Low Priority section (group row, collapsed by default, state
-kept in `ui.sqlite`), then the footer accessory [C19].
+References: 08, 09, 41b, 42, 44, 50b.
+
+Layout: the search field accessory [S6], then the table: the pinned grid row
+[C2], conversation rows [C4], then the Low Priority group row (collapsed by
+default, state kept in `ui.sqlite`, `tags.md`), then the footer accessory
+[C19].
 
 - View-based `NSTableView`, `style = .sourceList`, `rowSizeStyle = .custom`,
-  fixed `rowHeight`, `selectionHighlightStyle = .regular`, background clear
-  (`drawsBackground = false` on the scroll view). The pinned grid is the
-  first row, a full-width cell holding the collection view, so the table
-  scrolls it with the list.
+  `usesAutomaticRowHeights = false`, `selectionHighlightStyle = .regular`,
+  background clear. Row heights vary by kind (pinned grid 130 pt plus 113 pt
+  per further line, conversation rows 86 or 52 pt, group rows 28 pt), so
+  `tableView(_:heightOfRow:)` returns a value from a height cache keyed by row
+  kind and pin count. The cache changes only when pins change, the density
+  setting changes or a group row is toggled, and each change is applied with
+  `noteHeightOfRows(withIndexesChanged:)` for those rows only. `heightOfRow`
+  stays a constant-time lookup (ES 1.8.4, CR-W14-2).
 - ES's frozen reorders under keyboard and VoiceOver focus stay exactly as
   specified (ES 1.8.4, R1-P16, R2-PERFORMANCE-14).
 - Context menu, Messages order then Matrix: Pin or Unpin, Mark as Unread or
-  Mark as Read, Hide Alerts or Show Alerts; separator; Open in New Window,
-  Copy Link to Conversation; separator; Leave Conversation….
+  Mark as Read, Hide Alerts or Show Alerts; separator; Copy Link to
+  Conversation; separator; Leave Conversation….
 - Swipe actions (`tableView(_:rowActionsForRow:edge:)`): leading edge Mark as
   Unread (`message.badge.filled.fill`, `systemBlue`); trailing edge Hide
   Alerts (`bell.slash.fill`, `systemIndigo`) and Leave (destructive style).
@@ -1125,144 +1871,182 @@ kept in `ui.sqlite`), then the footer accessory [C19].
 - Large public rooms arrive with Hide Alerts on when they have more than
   `RoomListRules.quietMemberThreshold` members (500, tunable), so their
   unread state is the hollow dot.
+- A scoped list (a space, Unread, People) hides the pinned grid [M 41b]; a
+  space scope starts with a centred `scopeCaption` row naming the space and
+  the first line of its topic [M 44 for the look].
 
 States:
 
 | State | Shows |
 |-------|-------|
 | Loading (first sync) | eight skeleton rows; rows fill in as each segment commits (ES R2-PERFORMANCE-09) |
-| Empty account | [S31] "No Conversations" with a New Message button, in the list area |
-| Empty filter | "No Unread Conversations", "No Unknown Senders", "No Conversations in Climbing Club" in `secondaryLabel`, centred |
+| Empty account | [C21] symbol empty state "No Conversations" with New Message and Browse Public Rooms buttons, in the list area |
+| Empty filter | "No Unread Conversations", "No Conversations in Climbing Club", as a [C21] symbol empty state |
 | Offline | rows unchanged; footer line |
 | Degraded room | last good summary plus the triangle (ES C88) |
-| Not delivered | the failed preview variant [C4], in every filter |
+| Not delivered | the failed preview variant [C4], in every scope |
 | Unencrypted, unverified | nothing in the list (principle 4) |
 
 Keyboard: ↑ ↓ move, Return opens and keeps focus in the list (ES 1.8.7),
 type-select by name, ⌘1 to ⌘9 pins, ⌥⌘1 first unpinned, ⌃Tab and ⌃⇧Tab next
 and previous conversation, ⇧⌘U Mark as Read or Unread, ⌥⌘M Hide Alerts.
 VoiceOver: [C4] labels; the pinned grid is a list named "Pinned"; swipe
-actions are custom actions. Motion: inserts and moves animate with
-`standard` (fade under Reduce Motion), and never while frozen.
+actions are custom actions. Motion: inserts and moves animate with `standard`
+(fade under Reduce Motion), and never while frozen.
 
-Checks: row geometry for all variants; label format; menu and swipe
-equivalence (every swipe action exists in the context menu and as a key);
-reorder freeze tests of ES pass unchanged; skeleton render; empty-filter
-render.
+Checks: `conversationRowGeometryMatchesReference` (M10 to M19, all variants);
+`heightOfRowIsACacheLookup` (a counting delegate shows no layout work in
+`heightOfRow`); label format; menu and swipe equivalence; reorder freeze tests
+of ES pass unchanged; skeleton render; empty-filter render.
 
 ### 3.5 Filter menu and spaces
 
+References: 41a, 41b.
+
 ```
- [ ≡ ]  ← glass circle; with a scope: [ ≡ Matrix Dev ]; dot when a mention waits elsewhere
+ (≡)  ← the toolbar circle never changes with the scope [M 41b]
 
  ┌─────────────────────────────────────────┐
  │ (◉) Omar Abdulla                     ✓  │  accounts, only with two or more
  │     @omar:example.org                   │  (NSMenuItem.subtitle)
  │ (◉) Omar (Work)                         │
  │─────────────────────────────────────────│
- │ All Conversations                 ⌃⌘1   │
- │ People                            ⌃⌘2   │
- │ Unknown Senders              (2)  ⌃⌘3   │  NSMenuItemBadge(count:)
- │ Unread                            ⌃⌘4   │
+ │ ✓ 💬 Messages                           │  bubble.left.and.bubble.right
+ │   (◉) Fabric Team                       │  spaces, with their avatars
+ │   (◉) Climbing Club •                   │  unread dot composited on the avatar
+ │   More Spaces                        ›  │  past nine
  │─────────────────────────────────────────│
- │ Spaces                                  │  NSMenuItem.sectionHeader(title:)
- │ (◉) Matrix Dev                ✓   ⌃⌘5   │  space avatars, preferredImageVisibility = .visible
- │ (◉) Climbing Club •               ⌃⌘6   │  unread dot composited on the avatar image
- │ More Spaces                          ›  │  past nine
- │─────────────────────────────────────────│
- │ Browse Public Rooms…                    │
- │ Manage Filtering…                       │  opens Settings > General
+ │ Filter By                               │  NSMenuItem.sectionHeader(title:)
+ │   ◌ Unread                              │  message.badge
+ │   ◌ People                              │  person.2
  └─────────────────────────────────────────┘
 ```
 
-- The fixed lists keep Messages' numbers where they match (All ⌃⌘1, Unknown
-  Senders ⌃⌘3, Unread ⌃⌘4); People takes ⌃⌘2 (Messages' Known Senders slot);
-  the first five spaces take ⌃⌘5 to ⌃⌘9.
-- With a scope other than All, the toolbar item shows the scope name after
-  the glyph (`NSMenuToolbarItem` title), and the sidebar shows a scope header
-  row: 28 pt space avatar, name in 13 bold, an `info.circle` button opening the
-  space's Details [S13].
+- Shape [M 41a]: a checkmark column, scope items with images, a separator,
+  the "Filter By" section header with its filters, no key equivalents shown in
+  the menu. Images visible for the whole menu (`preferredImageVisibility =
+  .visible`).
+- Scopes (one at a time): Messages (every conversation of the account), then
+  the account's top-level spaces in the user's order (`spaces.md`). Filters
+  (independent, combinable with a scope): Unread and People (direct
+  conversations), the two indexed queries of ES 1.8.4 that Messages' shape
+  holds.
+- Keys, in the View menu [S29]: Messages ⌃⌘1, the first five spaces ⌃⌘2 to
+  ⌃⌘6, Unread ⌃⌘7, People ⌃⌘8.
+- The toolbar circle shows no scope name and no change of shape [M 41b]; the
+  list shows the scope instead: the pinned grid hides and a space scope starts
+  with its caption row [S4].
 - Subspaces are group rows with disclosure; deeper levels flatten into the
   nearest shown ancestor (HIG sidebars: two levels). A section ends with "4
-  more conversations to join" in 11 pt `statusInteractive`, opening the space
-  browser [S16].
+  more conversations to join" in `scopeCaption` type with
+  `statusInteractive` colour, opening the space browser [S16].
 - The Filter item gets `badge = .indicator` when a mention of you waits in a
   conversation outside the current scope or account.
 
-States: loading (spaces section shows "Loading Spaces…" disabled until the
-space hierarchy query returns); empty (no Spaces section at all); 200 spaces
-(nine in the menu, the rest in More Spaces, which opens a sheet with a
-searchable list). Keyboard: ⌃⌘1 to ⌃⌘9 from anywhere; the menu opens with
-Space on the focused item. VoiceOver: "Filter, All Conversations, menu
-button"; space items read "Climbing Club, unread".
+States: loading (the spaces part shows "Loading Spaces…" disabled until the
+hierarchy query returns); no spaces (no space items at all); 200 spaces (nine
+in the menu, the rest in More Spaces, which opens a sheet with a searchable
+list). Keyboard: the shortcuts above from anywhere; the menu opens with Space
+on the focused toolbar item. VoiceOver: "Filter, menu button"; space items
+read "Climbing Club, unread"; the current scope is announced when it changes.
 
-Checks: `filterMenuListsFixedListsThenSpaces`; shortcuts unique;
-`twoHundredSpacesKeepTheMenuShort`; the mention indicator appears for an
-out-of-scope mention.
+Checks: `filterMenuFollowsMessagesShape` (scopes with images, a "Filter By"
+section header, no key equivalents displayed); shortcuts unique;
+`twoHundredSpacesKeepTheMenuShort`; `filterButtonNeverShowsTheScope`; the
+mention indicator appears for an out-of-scope mention.
 
 ### 3.6 Search
 
+References: 38, 39, 40.
+
 - `NSSearchField` (`borderShape = .capsule`, `controlSize = .large`) in a
   top-aligned `NSSplitViewItemAccessoryViewController` of the sidebar,
-  `preferredScrollEdgeEffectStyle = .automatic`, inset `sidebarInset`.
+  `preferredScrollEdgeEffectStyle = .automatic`, inset 8 pt [M 09].
   Placeholder "Search", or "Search omar@work.example" with several accounts.
 - ⌘F focuses it from anywhere; the field becomes first responder inside the
-  shortcut handler (ES guarantee, DESKTOP-05).
-- While it has text, glass filter chips appear under it: "This Conversation"
-  (first, only with a conversation open), Messages, Photos, Links, Documents.
-- Results replace the list in place, grouped with group rows: Conversations
-  (name matches from DC's local index, per keystroke within one frame; this is
-  the old quick switcher), Messages (full text, newest first, matches bold),
-  Photos (a row of square thumbnails), Links, Documents. Return opens the
-  first conversation; ↑ ↓ move from the field into results.
+  shortcut handler (ES guarantee, DESKTOP-05). Edit > Find > Find in
+  Conversation (⌥⌘F) focuses it with the open conversation as the scope: the
+  placeholder reads "Search in Design Review" and results stay in that
+  conversation (ES 1.8.8 "Find in Room").
+- Focused and empty: suggestions replace the list [M 38]: a row of up to four
+  recent conversations as 52 pt avatars with their names under them in
+  `pinnedName` type, then a "Photos" section of recent shared images as square
+  thumbnails (two columns, 16 pt corners) with the sender's 28 pt avatar at the
+  top trailing corner, its header in `searchSection` type with "Show More"
+  trailing. Fabric has no link collection, so there is no Links section
+  (section 1.4).
+- With text: results replace the list, grouped under `searchSection` headers
+  with "Show More" where a group is cut:
+  - Conversations: name matches from DC's local index, per keystroke within
+    one frame (this replaces the quick switcher), as 52 pt rows with the
+    avatar and the name.
+  - Messages [M 39]: each result is the conversation's name in `searchMeta`
+    type with its time trailing, then the message as a mini bubble in its
+    normal colours (sent trailing, received leading with the sender's 28 pt
+    avatar in groups), at most four lines, 13 pt text with the matched words in
+    semibold and the rest at 80 percent opacity, and a `chevron.right` in
+    `tertiaryLabelColor` at the row's trailing edge. Newest first.
+  - Photos and Documents from the gallery query (ES 5.1), as in suggestions.
 - A query that parses as `#room:server` or `@user:server` offers "Open
   #room:server" or "Message @user:server" as the first row.
-- One coverage note at the end of the results, `footerLine` type:
+- One coverage note at the end of the results, `scopeCaption` type:
   "Encrypted conversations are searched on this Mac only." and "3
   conversations still indexing…".
 - Opening a message result opens the transcript at the event and flashes the
-  bubble with `searchFlash` for 1 s; the matched words are bold.
+  bubble with `searchFlash` for 1 s.
 
-States: no results ("No Results for "ali"" plus the coverage note); offline
-(local results only, the note adds "Server results appear when you're back
-online."); indexing (the note's second line); error (a row "Search isn't
+States: no results (`ContentUnavailableView.search(text:)`: "No Results",
+"Check the spelling or try a new search." [M 40], then the coverage note);
+offline (local results only, the note adds "Server results appear when you're
+back online."); indexing (the note's second line); error (a row "Search isn't
 available right now." with Try Again). VoiceOver: results are a list with
 group headings; the result count is announced after typing stops for 1 s.
 Escape clears the field and restores the list.
 
 Checks: `twentyFastKeysAfterCommandFAllReachSidebarSearch` (replaces ES's
 quick-switcher test); filter under one frame for 5,000 rooms (SEARCH-06/07);
-render of each state.
+`searchHasNoFilterChips`; render of suggestions, results, no results and
+scoped search.
 
-### 3.7 Title chip and room intro
+### 3.7 Title chip and conversation header
 
-The chip is [C16]; the room intro is [C23]. DMs show the person's display
-name, a verified person's seal, no topic. Rooms without a name use DC's
-member-based name ("Alice, Bob and 3 others"). Two members with the same
-display name show the server part of the user ID in secondary text in the
-member list and in sender names [D22].
+References: 09, 18, 33, 50a.
 
-States: no avatar (monogram); name changes crossfade; while a conversation
-is being joined the composer bar reads "Joining…" [C14]. Checks: chip
-geometry or the fallback per P1; render with long names (the chip's name is
-one line, truncated at the tail at 260 pt).
+The chip is [C16]; the header and intro are [C23]. Person conversations show
+the person's display name, a verified person's seal, no topic. Rooms without
+a name use DC's member-based name ("Alice, Bob and 3 others"). Two members with
+the same display name show the server part of the user ID in secondary text in
+the member list and in sender names [D22].
+
+States: no avatar (monogram); name changes crossfade; while a conversation is
+being joined the composer bar reads "Joining…" [C14]; an unencrypted room's
+header reads "Not Encrypted". Checks: chip geometry per P1's outcome; render
+with long names (the chip's name is one line, truncated at the tail at 260 pt);
+header render encrypted and not.
 
 ### 3.8 Transcript
+
+References: 09, 10a, 10b, 14, 19a, 20, 23c, 24d, 26a, 27b, 29b, 30b, 50a.
 
 #### 3.8.1 Layout and runs
 
 - Content layer on `transcriptBackground`, under the toolbar's soft edge and
   above the composer accessory. ES's `NSTableView` stays, with one row per
   item; bubble rows become [C5] layouts measured off the main thread.
-- Runs: consecutive messages from one sender. A run breaks on a sender
-  change, a date separator, a system event, a rich reply (the quote starts a
-  new run) or a thread root. In groups the sender name sits above the first
-  bubble of a run and the avatar beside the last [D30].
-- Read marker: when the conversation opens with unread messages above the
-  live edge, a caption "Unread Messages" in `separatorDay` type and
-  `unread` colour sits before the first unread message, once.
-- Gap rows: a centred link "Load Earlier Messages" in `statusInteractive`
-  with a small spinner while loading, "Offline" in secondary while gated.
+- At the top of history: the conversation header [C23], then the first date
+  line.
+- Runs: consecutive messages from one sender within 60 s of each other. A run
+  breaks on a sender change, a date line, a system event, a rich reply with a
+  quote, a thread root, a photo stack, or a pause of 60 s or more (then each
+  message keeps its own tail and runs sit `runGap` apart [M 24a]). In groups
+  the sender name sits above the first bubble of a run and the avatar beside
+  the last [D30].
+- Read marker (`read_markers.md`): when the conversation opens with unread
+  messages above the live edge, a centred "Unread Messages" line in
+  `timeLine` type and `unread` colour sits before the first unread message,
+  once.
+- Gap rows: a centred "Load Earlier Messages" in `statusInteractive` with a
+  small spinner while loading, "Offline" in secondary while gated.
 - "N New Messages" capsule and Go Up and "@" buttons [C15].
 
 #### 3.8.2 Large group and public rooms
@@ -1270,124 +2054,133 @@ one line, truncated at the tail at 260 pt).
 - Same bubbles at every size. Names appear once per run, never coloured.
 - Joins, leaves, name and avatar changes are hidden in rooms above
   `TranscriptRules.churnMemberThreshold` (50) and collapsed into one [C11]
-  line per run below it. Details > "Show Joins and Leaves" overrides.
+  line per run below it. Details > Show Joins and Leaves overrides.
 - Mentions of you are bold [C6]; the "@" floating button finds them.
 
-#### 3.8.3 Edits, redactions and decryption states
+#### 3.8.3 Edits, removals and decryption states
 
 | Item | Look |
 |------|------|
-| Edited | "Edited" in `statusInteractive` under the bubble (all messages, not only the newest own one); click opens the edit history popover [C22] |
+| Edited | [C26]: "Edited" in the status (newest own) or under the bubble (other messages, any sender) in `statusLine` type; click expands the history |
 | Edit not decrypted | "Edited · Waiting for the edit" in secondary until it decrypts |
-| Redacted by someone else | a `stroked` bubble with "Message deleted" in italic secondary, keeping its place in the run |
-| Unsent by you | the [C11] line "You unsent a message" (Messages' string) |
+| Removed | [C11] event line "You unsent a message", "Alice unsent a message" or "Bob removed a message"; no bubble [M 20] |
 | Awaiting decryption | received bubble, `lock.circle.dotted` at 12 pt and "Waiting for this message…" in italic secondary; height reserved so nothing jumps when it decrypts |
-| Undecryptable | the same bubble with `lock.slash` and the short reason from EI's `UndecryptableReason`; click opens the "Why?" popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
+| Undecryptable | the same bubble with `lock.slash` and the short reason from EI's `UndecryptableReason`; click opens the "Why?" popover [C22] with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
 | Unsupported | received bubble, "This message can't be shown in Fabric." in secondary; View Source in the context menu (developer setting) |
 | Authenticity warning | `exclamationmark.shield` at 12 pt in secondary (red only for `otherUsersDevice`) outside the bubble on the side away from the sender; click opens a popover with one sentence and the fix [S14] |
 
 #### 3.8.4 Reactions
 
-[C9]. ⌘T and the context-menu palette add; the popover lists who reacted.
+[C9]. ⌘T and the context-menu palette add; Tapback Details… and a click on a
+cluster show who reacted.
 
 #### 3.8.5 Actions on a message
 
-- Context menu: tapback palette, then Reply, Reply in Thread, Copy, Edit
-  (own), Undo Send (own; the redaction, after the confirmation "Unsend this
-  message for everyone?"; also the Delete key on a selected own message),
-  separator, Copy Link, Forward…, Pin, separator, Report…, Remove… (moderators,
-  on other people's messages), View Source (developer setting). Matrix has no
-  delete-on-this-Mac-only, so there is no separate Delete item. Labels in
-  title case (HIG menus).
-- Two-finger swipe right on a bubble starts a reply.
+- Context menu in Messages' order and grouping [M 12], with Fabric's actions
+  (ES 1.8.5) and no Messages-only items:
+  1. the two palette rows [C9]; Tapback Details… (when there are reactions);
+     Reply…; Reply in Thread…;
+  2. separator; Edit (own messages);
+  3. separator; Copy; Copy Link; Forward…; Pin or Unpin;
+  4. separator; Share…;
+  5. separator; Undo Send… (own messages: the redaction, after the alert
+     "Unsend this message for everyone?"); Remove… (moderators, on other
+     people's messages); Report… (other people's messages); End Poll… (the
+     poll's creator); Poll Details (polls).
+  6. View Source (developer setting), last.
+  The first group and Share… show their images [M 12]. Matrix has no
+  delete-on-this-Mac-only, so there is no Delete item. Labels in title case.
+- Two-finger swipe right on a bubble starts Reply….
 - Selection: click selects a message (`bubbleSelected`); Space opens selected
-  media in Quick Look.
-- Keyboard: ⌘R reply to the selected or last incoming message, ⇧⌘R reply in
-  thread, ⌘T tapback, ⌘E edit last own message [D16], Up in an empty
-  composer edits too (ES), ⌘↓ latest, ⇧PageUp first unread.
+  media in Quick Look; Delete on a selected own message is Undo Send….
+- Keyboard: ⌘R Reply…, ⇧⌘R Reply in Thread…, ⌘T Tapback, ⌘E Edit Last Message
+  [D16], Up in an empty composer edits too (ES), ⌘↓ latest, ⇧PageUp first
+  unread.
 
 States of the whole transcript:
 
 | State | Shows |
 |-------|-------|
 | Loading a cold room | nothing for 150 ms, then skeleton bubbles; never a spinner |
-| Empty conversation | the room intro alone, and the composer |
+| Empty conversation | the room intro [C23] alone, and the composer |
 | Offline | cached history; gap rows say "Offline"; sends queue [S12] |
-| Encrypted | nothing beyond the room intro sentence |
-| Unencrypted | green own bubbles [D3], intro sentence, placeholder [D4] |
+| Encrypted | the header's "Encrypted" line only |
+| Unencrypted | the header's "Not Encrypted" line, green own bubbles [D3], placeholder [D4] |
 | Unverified sender | nothing (Apple shows nothing for unverified contacts) |
 | Identity changed | the [C20] card at the point of change [S14] |
 | Not delivered | [S12] |
+| Editing | [C26] |
 | Increase Contrast | HC bubble stops and edges, HC reply lines |
-| Text at 2.0 and 2.5 | everything in section 2.3 marked × s scales; the maximum bubble width cap scales; avatars stay 28 |
+| Text at 20 and 26 pt | everything in section 2.3 marked × s scales; the maximum width rule holds; avatars stay 28 |
 
 VoiceOver: one element per message, role group, label in ES order: sender
 ("You" for own), time, body, "edited", reactions summary, thread summary,
-state ("Not Delivered", "Read by 3 people"); links are child elements;
-custom actions Reply, Tapback, Reply in Thread, Edit and Undo Send (own),
-Remove (moderators), Copy, Copy Link, View Source; rotors Messages, Unread Messages, Mentions, Links, Days.
-New incoming messages announced per ES 1.8.9 (at most once per 5 s).
+state ("Not Delivered", "Read by 3 people"); links are child elements; custom
+actions Reply, Tapback, Reply in Thread, Edit and Undo Send (own), Remove
+(moderators), Copy, Copy Link, Forward, Pin, Share, View Source; rotors
+Messages, Unread Messages, Mentions, Links, Days. New incoming messages
+announced per ES 1.8.9 (at most once per 5 s).
 
 Motion: send (`bubbleSpring` rise from the composer while the field clears),
 receive (`bubbleSpring` scale from 0.9 and fade), status crossfade (`quick`),
 reaction pop (`tapbackSpring`), and nothing at all for history loading
 (anchored updates, ES C93).
 
-Checks: bubble geometry in the corpus renders (sidecar frames against
-section 2.3); `sentBubbleFillFollowsScrollPosition`; ES-B2, ES-B3, ES-B4,
-ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; anchored updates (C93)
-and focus survival (R1-P16) tests unchanged; accessibility audit with the
-new labels; Reduce Motion animation-key test.
+Checks: bubble geometry in the corpus renders against section 2.12 (M24 to
+M35); `sentBubbleFillFollowsScrollPosition`; `messageMenuFollowsMessagesOrder`
+(groups and order of the list above, no Messages-only items); ES-B2, ES-B3,
+ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; anchored updates
+(C93) and focus survival (R1-P16) tests unchanged; accessibility audit with
+the new labels; Reduce Motion animation-key test.
 
 ### 3.9 Replies and threads
 
-- Rich replies: [C10] in the main transcript.
-- Thread overlay: inside `ContentPaneSlots.overlay`. Back to front: the
-  transcript; the `.withinWindow` blur with `overlayTint` (or
-  `overlayOpaque`); the thread's own transcript view (ES's thread
-  `TimelineModel`), starting with the root message, then the replies, all as
-  [C5] bubbles; the composer accessory switches to the thread's
-  `ComposerController` (placeholder "Reply", `FocusOwner.threadComposer`).
-- Opening: click "N Replies", ⇧⌘R on the root, a thread notification, or a
-  row in Details > Threads. Closing: Escape, a click on the blurred area
-  outside the thread's column, or the root's "Done" capsule at the top.
-- The thread column is as wide as the transcript minus 40 pt and is centred.
+References: 09, 16, 17, 19b.
+
+- Composing: [C27] (D10). Reply… shows the original alone over the dimmed,
+  blurred transcript with the composer reading "Reply" [M 16]; sending makes
+  an `m.in_reply_to` rich reply, closes the overlay and scrolls to the new
+  reply. Reply in Thread… shows the thread [M 17]; sending makes an `m.thread`
+  reply and the overlay stays open.
+- In the transcript: rich replies show the connector and, when the original is
+  not just above, the quote [C10]. Thread roots show "N Replies"; thread
+  replies stay out of the main transcript.
 - Details > Threads lists the room's threads, most recently active first,
-  each row: the root's sender avatar, the first line of the root, "5 replies ·
-  2 hours ago", and an unread dot.
+  each row: the root sender's 28 pt avatar, the first line of the root, "5
+  replies · 2 hours ago", and an unread dot (`threads_list.yaml`).
 
 States: loading (skeleton bubbles in the overlay); empty thread (root only);
-offline (cached replies, the composer queues); root redacted ("Message
-deleted" as the root). Keyboard: Escape closes; ⌘R inside the overlay replies
-inside the thread. VoiceOver: the overlay is a modal group ("Thread, 5
-replies"); focus moves to the thread composer; closing returns focus to the
-root's "Replies" button. Motion: blur appears with the tint fading in
-(`standard`), the thread column rises 12 pt (`overlayRise`); Reduce Motion
-fades only.
+offline (cached replies, the composer queues); root removed (the [C11] line
+as the root). Keyboard, VoiceOver and motion: [C27].
 
-Checks: open and close paths; focus return; Reduce Transparency render;
-`threadNotificationOpensTheOverlay`.
+Checks: open and close paths for each entry point; rich reply closes and
+thread reply keeps the overlay; full-width layout; focus return; Reduce
+Transparency render; `threadNotificationOpensTheOverlay`.
 
 ### 3.10 Receipts and typing
 
+References: 06, 09 (Delivered). Read and typing are not captured [R].
+
 Receipts: [C8] status line under the newest own message only [D11]; the
 readers popover [C22] lists each reader with avatar and time, then "Delivered
-to the conversation, not yet read by 9 others". Other people's receipts are
-not drawn; the newest message's accessibility label carries "read by 3
-people". Typing: [C12]. Sending receipts and typing follow Settings > General
-> "Send read receipts" and the per-conversation override in Details [D17].
+to the conversation, not yet read by 9 others". Other people's receipts are not
+drawn; the newest message's accessibility label carries "read by 3 people".
+Typing: [C12]. Sending receipts and typing follow Settings > General > "Send
+read receipts" and the per-conversation switch in Details [D17].
 
 Checks: `receiptChangesDoNotRelayoutRows`; popover content; typing announce
 limit.
 
 ### 3.11 Composer
 
+References: 04, 09, 16, 17, 21, 22, 23a, 24a, 24c, 25, 27a, 29a, 30a, 49a.
+
 [C13] and [C14]. Autocomplete for `@`, `#`, `:` and `/` keeps ES's popup
-rules (never key, at most 50 results) and takes the look of a system menu:
-an `NSPanel` whose content is an `NSVisualEffectView` with `material =
-.menu` and a 10 pt corner radius [P], rows of 28 pt with a 20 pt avatar, the
-name and the ID in secondary, the selection in `controlAccentColor` with
-white text.
+rules (never key, at most 50 results) and takes the look of the New Message
+suggestions [M 02]: a menu-style panel (`NSVisualEffectView`, `material =
+.menu`, system corner radius) with rows of 28 pt: a 20 pt avatar, the name and
+the ID in secondary, the selected row on a rounded `controlAccentColor` fill
+with white text. Image-pack emoji show their images in `:` results.
 
 States:
 
@@ -1395,31 +2188,36 @@ States:
 |-------|-------|
 | Normal, encrypted | placeholder "Message" |
 | Unencrypted | placeholder "Unencrypted Message" |
-| Reply, edit | context strip [C13] |
-| Thread overlay | placeholder "Reply" |
-| Attachments | chips above the text |
+| Reply overlay | placeholder "Reply" [M 17] |
+| Editing a message | the composer stays visible and disabled; the edit field is in the transcript [C26] |
+| Draft attachments | previews inside the grown field [M 25, 27a] |
+| Draft link preview | the card with a remove button inside the field [M 30a] |
+| Poll editor | [C24] |
 | Submission failed before leaving (disk full) | notice line above the capsule, text restored (ES rule 9) |
 | No permission, invite, preview, upgraded, left, paused by trust policy | [C14] |
 | Offline | normal; messages queue |
 
 Keyboard: Return sends, ⌥Return and ⇧Return insert a line break, Escape
-cancels reply or edit, Up in an empty field edits the last own message,
-⌘B ⌘I ⌘U ⇧⌘X format, ⌘K Add Link [D15], ⌃⌘Space emoji. VoiceOver: the field
-is labelled with the placeholder text ("Message, text field"); plus is "Add",
-emoji is "Emoji". Motion: growth animates height with `quick`; reply strip
-slides down with `standard` (fade under Reduce Motion).
+cancels the reply overlay, Up in an empty field edits the last own message in
+place, ⌘B ⌘I ⌘U ⇧⌘X format, ⌘K Add Link [D15], ⌃⌘Space emoji. VoiceOver:
+the field is labelled with the placeholder text ("Message, text field"); plus
+is "Add", emoji is "Emoji". Motion: growth animates height with `quick`.
 
-Checks: ES 1.8.6 rule tests unchanged; ES-B5, ES-B6; heights per line count;
-render of every state.
+Checks: ES 1.8.6 rule tests unchanged; ES-B5, ES-B6; heights per line count
+and per draft count; `addMenuHasExactlyFabricItems` (Photos…, Stickers,
+Files…, Location, Poll; nothing else); render of every state.
 
 ### 3.12 Sending states and Not Delivered
+
+References: 06 (Delivered). The failure states are not captured [R]; the
+owner is asked for them (section 5.7).
 
 | `OutgoingPhase` | Bubble | Status line | Other |
 |-----------------|--------|-------------|-------|
 | `queued`, `sending` | normal for 2 s, then `bubblePending` | after 2 s "Sending…" | |
 | `waiting(Prerequisite)` | `bubblePending` after 2 s | "Waiting for network", "Joining…", "Waiting for encryption keys", "Waiting for the keychain" | never red |
 | `uploading(done, total)` | normal | "Sending…" | 3 pt progress bar inside the media |
-| `sent` | normal | "Delivered" (accepted by your server) | |
+| `sent` | normal | "Delivered" (accepted by your server) [M 06, 09] | |
 | `blocked(.contentTooLarge / .fileTooLarge)` | normal | "Not Sent · Too Large" in `failure` | red icon; menu: Send as File (text), Delete Message, Copy |
 | `blocked(.trustPolicy)` | normal | "Not Sent · Alice has a new device" | red icon; menu: Review Devices…, Send Anyway, Delete Message; composer bar [C14] |
 | `failed(.rejected(code))` | normal | "Not Delivered" | red icon; menu header is the sentence from the RoomAdminCopy-style table; Try Again, Delete Message, Copy |
@@ -1427,10 +2225,12 @@ render of every state.
 | `failed(.notJoined / .targetGone)` | normal | "Not Sent · You left this conversation" | |
 | `failed(.attachmentUnreadable / .localFault)` | normal | "Not Delivered" | Try Again, Delete Message |
 
-The menu behind the red icon is an `NSMenu` whose first item is the full
-reason, disabled. A failure the user is not looking at shows in the row
-preview [C4], in the `responseNotSent` notification (PN) and in the Dock menu.
-Federation failures never produce Not Delivered (MAP §12).
+"Delete Message" here removes a message that never left (the local echo), so
+it is not a local delete of a sent message. The menu behind the red icon is an
+`NSMenu` whose first item is the full reason, disabled. A failure the user is
+not looking at shows in the row preview [C4], in the `responseNotSent`
+notification (PN) and in the Dock menu. Federation failures never produce Not
+Delivered (MAP §12).
 
 Checks: render of every row of this table from the corpus (fault proxy for
 rejections, trust policy for blocked, a too-large file); red appears only on
@@ -1438,42 +2238,56 @@ blocked and failed (`ColourAudit`).
 
 ### 3.13 Details panel
 
-[C17]. Content per kind:
+References: 33, 34a, 34b, 50b.
 
-| Kind | Info tab, top to bottom |
-|------|-------------------------|
-| Group | box: Hide Alerts (switch), Send Read Receipts (switch, override); box: Encryption (`lock.fill` "Encrypted" or `lock.open` "Not Encrypted", disclosure to the encryption pane), Threads (count, unread dot, disclosure), Pinned Messages (count, disclosure); member grid (up to eight most recent speakers and admins, then Add) and "Show All 24 People" disclosure when more; box: Change Name and Photo… (if allowed), Room Settings… (admins and moderators), Report Conversation…, Leave this Conversation (red) |
-| Person (DM) | header with the user ID and seal; box: Hide Alerts, Send Read Receipts; box: Verify Alice… (or "Verified" with the seal), Shared Conversations (W12.2 mutual rooms, disclosure); box: Block Alice…, Report…, Leave this Conversation |
-| Space | header with address and member count; box: Browse Conversations (disclosure to [S16]), Invite People…; box: Space Settings… (admins), Leave Space… |
+[C17]. Info tab per kind, top to bottom:
+
+| Kind | Info tab |
+|------|----------|
+| Group | member grid (up to eight recent speakers and admins, then Add) [M 50b]; box: Show All 24 People (disclosure, only past eight members); box: Hide Alerts (switch), Notify for Every Message (switch, only where the room's default is mentions-only, `push.md`), Send Read Receipts (switch, the per-room override); box: Encryption (`lock.fill` "Encrypted" or `lock.open` "Not Encrypted", disclosure to the encryption pane), Threads (count, unread dot, disclosure), Pinned Messages (count, disclosure); box: Show Joins and Leaves (switch); box: Change Name and Photo… (if allowed), Room Settings… (admins and moderators); box: Report Conversation…; box: Leave this Conversation (red) |
+| Person | header with the user ID, presence and seal; box: Hide Alerts, Send Read Receipts; box: Verify Alice… (or "Verified" with the seal), Shared Conversations (`mutual_rooms.md`, disclosure); box: Block Alice… (`ignore_users.md`), Report…; box: Leave this Conversation (red) |
+| Space | header with address and member count; box: Browse Conversations (disclosure to [S16]), Invite People…; box: Space Settings… (admins); box: Leave Space… (red) |
 
 - Show All opens the full member list inside the panel with a back button:
   joined then invited, rows of `memberRow` (28 pt avatar, name, verification
-  seal, role as trailing text: Admin, Moderator, Bot), ES's AppKit member
-  table for thousands of rows, "Loading all members…" under the count while
-  partial (STARTUP-09). Member context menu: Message, Verify…, Mention, Copy
-  User ID, and for moderators Remove From Conversation… and Ban….
-- Photos, Links, Documents tabs: a four-column square grid (Photos) with
-  hairline gaps, link rows with favicon-free cards, document rows with type
-  icons; "See All" opens the gallery window [S26].
-- Hide Alerts maps to push rules as MAP §13 says; in rooms whose default is
-  mentions-only a second switch "Notify for every message" appears under it.
+  seal, presence in secondary, role as trailing text: Admin, Moderator, Bot),
+  ES's AppKit member table for thousands of rows, "Loading all members…" under
+  the count while partial (STARTUP-09). Member context menu: Message, Verify…,
+  Mention, Copy User ID, and for moderators Remove From Conversation… and
+  Ban….
+- Photos tab [M 34a]: a three-column grid of square thumbnails with 2 pt gaps,
+  edge to edge inside the column, from the gallery query (ES 5.1); a bottom
+  glass bar holds a `line.3.horizontal.decrease` glass circle at its leading
+  end (Photos, Videos, All) and "16 Photos" centred in `searchMeta` type.
+  Double-click opens Quick Look over the gallery's items.
+- Documents tab [M 34b]: a three-column grid of 50 pt document thumbnails
+  (`QLThumbnailGenerator`) with the name (two lines) and date in 11 pt under
+  each, and the same bottom bar.
+- Hide Alerts maps to push rules as MAP §13 says.
 
 States: loading (header from the summary at once, boxes skeleton); partial
-members; offline (actions that need the server show disabled with the
-footer line explaining); error (a box row "Couldn't load members." with Try
-Again); a person whose server does not answer (a secondary line "Their
-server isn't responding" under the user ID; Verify disabled with the reason).
-Keyboard: Tab through the panel; Escape closes it; ⌥⌘I toggles. VoiceOver:
-the panel is a group named "Details"; the grid is a list. Motion: the system
-inspector animation; tab switch crossfades.
+members; offline (actions that need the server show disabled with the footer
+line explaining); error (a box row "Couldn't load members." with Try Again);
+a person whose server does not answer (a secondary line "Their server isn't
+responding" under the user ID; Verify disabled with the reason). Keyboard: Tab
+through the panel; Escape closes it; ⌥⌘I toggles. VoiceOver: the panel is a
+group named "Details"; the grid is a list. Motion: the system inspector
+animation; tab switch crossfades.
 
-Checks: renders per kind and tab; 5,000-member list scroll within ES-B4's
-frame budget; partial label test; accessibility audit.
+Checks: renders per kind and tab against M53 to M59; `memberGridComesBeforeTheSwitches`;
+5,000-member list scroll within ES-B4's frame budget; partial label test;
+accessibility audit.
 
 ### 3.14 Encryption, verification and devices
 
+References: 09 (the header's lock line). Verification is not in any capture;
+its look follows Apple's account-approval sheets (LANG §12.5) [R].
+
 The rule table of MAP §14.1 is binding. Visuals:
 
+- Encrypted conversations show only the header line "Encrypted" [C23]; rooms
+  without end-to-end encryption show "Not Encrypted" there, green own
+  bubbles [D3] and the placeholder of [D4].
 - Verified person: `checkmark.seal.fill` in `controlAccentColor` after the
   name in the chip, Details and member list; never in bubbles.
 - Identity change: a [C20] card in the transcript at the point of change,
@@ -1481,18 +2295,20 @@ The rule table of MAP §14.1 is binding. Visuals:
   changed", body "This can happen if she reset her account or signed in on a
   new device. Verify her again to be sure.", buttons Not Now and Verify
   Alice…. Own identity changes are a tier-3 card [S20].
-- Verification sheet (window-modal, 480 pt wide, SwiftUI): avatar 64, title
-  "Verify Alice" in 17 semibold, one sentence in body secondary, then the
-  step's content; buttons at the bottom, the cancelling action leading and
-  the default trailing (`.keyboardShortcut(.defaultAction)`, prominent
-  glass). Steps: waiting ("Waiting for Alice to accept…" and a small spinner,
-  Cancel); choose ("Compare Emoji", "Scan QR Code", "Show QR Code" as large
-  rows); emoji (seven emoji at 40 pt in one row with their names under in
-  `sasEmojiName`, They Don't Match and They Match); QR (a 200 pt code from
-  `CIFilter.qrCodeGenerator()`, or the camera view); done (`checkmark.seal.fill`
-  at 48 pt, "Alice is verified", Done); failed (the typed reason, Try Again).
-- An incoming request appears as a [C20] card in the DM ("Alice wants to
-  verify. Verify…") and as a notification; never as an unsolicited sheet.
+- Verification sheet (window-modal, 480 pt wide, SwiftUI grouped form): avatar
+  64, title "Verify Alice" in 17 semibold, one sentence in body secondary, then
+  the step's content; buttons at the bottom, the cancelling action leading and
+  the default trailing (`.keyboardShortcut(.defaultAction)`, prominent glass).
+  Steps: waiting ("Waiting for Alice to accept…" and a small spinner, Cancel);
+  choose ("Compare Emoji", "Scan QR Code", "Show QR Code" as large rows); emoji
+  (seven emoji at 40 pt in one row with their names under in `sasEmojiName`,
+  They Don't Match and They Match); QR (a 200 pt code from
+  `CIFilter.qrCodeGenerator()`, or the camera view); done
+  (`checkmark.seal.fill` at 48 pt, "Alice is verified", Done); failed (the
+  typed reason, Try Again).
+- An incoming request appears as a [C20] card in the conversation ("Alice
+  wants to verify. Verify…") and as a notification; never as an unsolicited
+  sheet.
 - Verify This Mac: a sheet with two large choice rows, "Use Another Device"
   and "Use Recovery Key", and a quiet "Reset Identity…" link leading to the
   destructive consent [S30].
@@ -1511,30 +2327,35 @@ failed step); the other person's server unreachable (Verify disabled with
 the sentence). VoiceOver: the emoji step reads "Dog, Key, Guitar, Rocket,
 Cactus, Pizza, Anchor"; focus starts on They Match. Motion: steps crossfade.
 
-Checks: render of every `VerificationStep`; `everySecurityActionReachesTypedTerminalUnderInjectedFailures`
-(UI part) unchanged; card render.
+Checks: render of every `VerificationStep`;
+`everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part)
+unchanged; card render; header line render.
 
-### 3.15 Invites, previews and Unknown Senders
+### 3.15 Invites, previews and knocks
 
-- Invites from people you share a joined conversation with: rows in All with
-  a dot and "Sam invited you".
-- From anyone else: the Unknown Senders list (Filter menu, count badge). In
-  that list avatars, room avatars and topics with links are hidden behind a
-  monogram and "Show Details" until the user joins or chooses Show Details.
+No capture (Messages has no invitations) [R].
+
+- Invites are rows in the list with the unread dot and the preview "Sam
+  invited you" (DC 9.2). Invites from ignored users or blocked by
+  `m.invite_permission_config` never appear (DC hides them).
 - Selecting an invite: the room intro [C23] with "Sam Taylor invited you";
   for a world-readable room, the peeked history dimmed to 60 percent and
-  read-only; the composer replaced by the invite bar [C14].
+  read-only (`room_previews.md`); the composer replaced by the invite bar
+  [C14]. Avatars and topics show as the server sends them; Fabric adds no
+  screening that its documents do not define.
 - Previews from links or the directory: the same with Join only. Knock rooms:
   "Ask to Join" with an optional message field; pending "Request sent".
 
 States: loading preview (intro skeleton); preview failed (the [S21] wording
 with Try Again); invite withdrawn ("This invitation was withdrawn." caption,
-Remove). Checks: renders of known and unknown invites, with media hidden.
+Remove). Checks: renders of an invite, a world-readable preview, a knock.
 
 ### 3.16 Public rooms and space browser
 
+No Messages counterpart; App Store's search list (MAP §16) [R].
+
 - Sheet 560 × 600 (SwiftUI): title "Browse Public Rooms"; a search field and
-  a server popup ("on example.org", recent servers, Other…); a list of rows:
+  a server pop-up ("on example.org", recent servers, Other…); a list of rows:
   40 pt avatar, name in 13 semibold, topic in one line of 12 secondary, member
   count in 11 secondary, trailing Join or View button (View for
   world-readable rooms, opening the preview and closing the sheet); "Load More"
@@ -1552,26 +2373,45 @@ Checks: renders; federation wording.
 
 ### 3.17 New message, new group or room, invite people
 
-- ⌘N: the transcript pane shows, through `ContentPaneSlots.overlay`, a "To:"
-  `NSTokenField` (`tokenStyle = .rounded`) under the toolbar with people
-  suggestions in a menu-style panel (20 pt avatar, name, ID), an empty
-  transcript, and the normal composer. Sending creates the DM (or reuses one)
-  or an encrypted private group. A "New Message" row sits at the top of the
-  sidebar list while composing.
+References: 01, 02, 03.
+
+- ⌘N or Compose [M 01 to 03]: the toolbar row's Compose, chip and Video Call
+  disappear and a glass "To:" capsule fills the transcript's toolbar section,
+  8 pt from each side, 36 pt tall, with "To:" in `secondaryLabelColor`, the
+  recipients as an `NSTokenField` (`tokenStyle = .rounded`, tokens in
+  `controlAccentColor` text with a `chevron.down` that opens Remove and Copy
+  User ID), and a 22 pt `plus` glass circle at its trailing end that opens a
+  people picker (known people, then the user directory, `users.yaml`). A "New
+  Message" row sits selected at the top of the conversation list, renamed "New
+  Message to Alice" once a recipient is chosen [M 01, 03].
+- Typing in "To:" shows suggestions in a menu-style panel under the capsule
+  [M 02]: rows of 28 pt with a 20 pt avatar and the name (the user ID in
+  secondary when names collide), the selected row on a rounded accent fill.
+- The transcript below is empty, or the existing conversation's history when
+  the recipients match one; the composer is normal with no placeholder until a
+  recipient exists [M 01]. Sending creates the conversation (or reuses the
+  existing DM, `dm.md`) and the window returns to the normal toolbar.
 - ⇧⌘N "New Group or Room…": a sheet with a grouped form: Name, Topic; "Who
   can join" (Only Invited People, Anyone in [Space], Anyone); "End-to-end
   encryption" switch with the footer "Can't be turned off later."; People
-  (token field). "Create Space…" from the Compose button's menu uses the same
-  sheet in space mode.
-- Add Member… (Details): a sheet with the token field and per-person result
+  (token field). "Create Space…" in the File menu uses the same sheet in space
+  mode.
+- Add (Details member grid): a sheet with the token field and per-person result
   rows after Invite (Invited `checkmark`, Already a member, failed with
   reason).
 
 States: user directory slow (suggestions show known people first, directory
 results append); invalid ID (the token turns grey with a tooltip "No one with
 this ID"); create failed (the reason under the form with Try Again).
+Escape cancels New Message and restores the previous selection.
+
+Checks: `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`
+(M60); `newMessageCreatesOrReusesTheDirectChat`; render of empty, typing and
+selected states.
 
 ### 3.18 Room settings
+
+References: 33 and 50b for the Edit button only.
 
 - Change Name and Photo… (Details > Edit): a small sheet with the 96 pt
   avatar and an Edit button over it (Choose Photo…, Use Monogram, Remove), the
@@ -1588,20 +2428,22 @@ Try Again); server ACL (read-only list).
 
 ### 3.19 Multiple accounts
 
-- One account per window. With two or more accounts, the Filter menu starts
-  with an accounts section (avatar via `preferredImageVisibility = .visible`,
-  display name, user ID as `NSMenuItem.subtitle`, checkmark on the current
-  one); the Filter toolbar item carries the account avatar as a 14 pt badge
-  composited on its image; the search placeholder names the account; the
-  window title adds the user ID.
-- File > New Window opens a second window whose account is chosen in its own
-  Filter menu.
+No capture (Messages has one account) [R].
+
+- A window shows one account at a time. With two or more accounts, the Filter
+  menu starts with an accounts section (avatar shown, display name, user ID as
+  `NSMenuItem.subtitle`, checkmark on the current one); choosing another
+  account switches the window. The Filter toolbar item carries the account
+  avatar as a 14 pt badge composited on its image; the search placeholder names
+  the account; the window title adds the user ID.
 - Unread elsewhere: a dot on the account's menu row and `badge = .indicator`
   on the Filter item.
 - Settings > Accounts follows Mail: a list with + and − on the left, details
   on the right [S24].
 
 ### 3.20 Health and status
+
+No capture [R]; the owner is asked for one offline or account state (5.7).
 
 The three tiers of MAP §20 are binding, with its mapping table of each fact
 to a tier.
@@ -1622,8 +2464,10 @@ unchanged.
 
 ### 3.21 Federation and server errors
 
+No capture [R].
+
 MAP §21's table is binding, including the wording. Visuals: inline text in
-12 pt `secondaryLabel` with `exclamationmark.triangle.fill` multicolour at
+12 pt `secondaryLabelColor` with `exclamationmark.triangle.fill` multicolour at
 12 pt, next to the control that failed, with Try Again as a small push button
 where a retry makes sense; red only for a send that definitively failed;
 "Joining…" with a Cancel link while the join queue retries.
@@ -1633,14 +2477,17 @@ instance stopped for "isn't responding"; an ACL for "can't join").
 
 ### 3.22 Sign-in, registration, re-authentication
 
+No Messages counterpart; Apple's account flows (LANG §12.5) [R].
+
 - A window 520 × 600, no toolbar, `titlebarAppearsTransparent = true`, title
   hidden. One step per page in a centred column 320 pt wide: the app icon at
   96 pt (`NSApp.applicationIconImage`), `setupTitle` ("Sign in to Matrix"),
-  one or two sentences of `setupBody`, then the fields at `.controlSize(.large)`
-  with `.textContentType(.username)` and `.password`. The bottom bar holds
-  Back (leading, `.buttonStyle(.glass)`, `.keyboardShortcut(.cancelAction)`)
-  and Continue (trailing, `.buttonStyle(.glassProminent)`,
-  `.keyboardShortcut(.defaultAction)`), as Setup Assistant places them.
+  one or two sentences of `setupBody`, then the fields at
+  `.controlSize(.large)` with `.textContentType(.username)` and `.password`.
+  The bottom bar holds Back (leading, `.buttonStyle(.glass)`,
+  `.keyboardShortcut(.cancelAction)`) and Continue (trailing,
+  `.buttonStyle(.glassProminent)`, `.keyboardShortcut(.defaultAction)`), as
+  Setup Assistant places them.
 - Step 1: "Use your Matrix ID, or the address of your server.", one field.
   Continue shows "Looking up example.org…" with a small spinner in place of
   the label. `confirmingServer` is an inline notice under the field with Use
@@ -1666,6 +2513,8 @@ title is the window title; errors are announced. Checks: render of every
 
 ### 3.23 First run
 
+No capture [R].
+
 In the sign-in window after the account exists, one page each, every page
 skippable with "Not Now" or "Skip for Now" (leading) and the primary action
 (trailing): Verify This Mac (only with other devices); Keep Your Messages Safe
@@ -1677,29 +2526,45 @@ render of each page; skipping each leaves the right footer line.
 
 ### 3.24 Settings window
 
+References: 45a (structure and form style only; its options are iMessage's).
+
 - `NSTabViewController` with `tabStyle = .toolbar`, one `NSTabViewItem` per
-  pane with its symbol (section 2.8), each hosting a SwiftUI grouped form
-  [C18] in `NSHostingController` with `sizingOptions = [.preferredContentSize]`
-  so the window resizes per pane. Title follows the pane; the zoom button is
+  pane with its symbol and label; the selected pane's symbol and label take the
+  accent colour on a rounded highlight, as the system draws it [M 45a]. Each
+  pane hosts a SwiftUI form [C18] in `NSHostingController` with
+  `sizingOptions = [.preferredContentSize]`, so the window is 600 pt wide and
+  resizes its height per pane. The title follows the pane; the zoom button is
   disabled; the window restores the last pane; ⌘, opens it; no settings button
-  in the main window (HIG settings).
-- Panes and contents: MAP §24's table (General, Accounts, Notifications,
-  Privacy & Security, Media, Calls, Storage, Advanced). General holds Text
-  size (a slider over the `TranscriptScale` steps with small and large "A"),
-  Send read receipts [D17], Return key behaviour, Show Joins and Leaves
-  default, link previews in unencrypted conversations, Screen invitations from
-  unknown senders. `SettingsPane.appearance` becomes `.general`.
-- Accounts: a Mail-style list (avatar, name, ID) with + and − under it on
-  the left (200 pt), the selected account's grouped form on the right.
+  in the main window (HIG settings). A round Help button sits at the bottom
+  trailing corner of each pane [M 45a], opening Fabric Help at that pane.
+- Pane style (D13): Messages' classic form by default, the grouped form as the
+  checkpoint 1 alternative. Contents follow MAP §24's table (General,
+  Accounts, Notifications, Privacy & Security, Media, Calls, Storage,
+  Advanced), with these Fabric rows:
+  - General: Text size: a seven-step slider with tick marks and a small and a
+    large "A" at its ends, thumb on the middle step by default [M 45a] (D36);
+    Send read receipts (checkbox, help text: also controls typing
+    notifications) [D17]; Return key behaviour; Show joins and leaves
+    (default); Link previews in unencrypted conversations (ES 1.5.8); display
+    density (Standard, Compact).
+  - Privacy & Security: Allow invitations (checkbox, `invite_permission.md`:
+    off sets the default action to block); Blocked People (the
+    `ignore_users.md` list); encryption, recovery and devices [S14].
+  - Accounts: a Mail-style list (avatar, name, ID) with + and − under it on
+    the left (200 pt), the selected account's form on the right; presence
+    ("Show when I'm online", `presence.md`).
+  `SettingsPane.appearance` becomes `.general`.
 
 States: loading values (rows disabled for at most one frame, then filled);
 background delivery needs approval (a row with "Allow in Login Items…" and the
 tier-2 glyph); permission denied (a row with "Open System Settings…").
 VoiceOver: panes are toolbar buttons with their names. Checks: tab style,
-title, restoration, minimum sizes; lint ES4; renders of every pane; optional
-XCUI audit (ES-S7).
+title, restoration, width 600 (M68), seven slider steps; lint ES4; renders of
+every pane in both D13 styles for checkpoint 1; optional XCUI audit (ES-S7).
 
 ### 3.25 Calls
+
+No capture; FaceTime (LANG §12.2) [R].
 
 - Video call window: `NSWindow` with `.fullSizeContentView`, transparent
   titlebar, remote video filling it (`RTCMTLNSVideoView`, aspect fill); a
@@ -1709,8 +2574,8 @@ XCUI audit (ES-S7).
   one `NSGlassEffectContainerView`: microphone and camera (white circles with
   `mic.fill` in `systemOrange` and `video.fill` in `systemGreen` while on;
   clear glass with `mic.slash.fill` and `video.slash.fill` while off), screen
-  share (`rectangle.on.rectangle`), more (`ellipsis`, the device menu), End
-  (`xmark` on `callEnd`).
+  share (`rectangle.on.rectangle`, with CR-W11-5's availability rule), more
+  (`ellipsis`, the device menu), End (`xmark` on `callEnd`).
 - Controls and the name capsule hide after 3 s without pointer movement, and
   stay while VoiceOver or Full Keyboard Access runs or a menu is open.
 - Audio call: a window 360 × 420 with the 96 pt avatar, name in 22 bold,
@@ -1720,29 +2585,35 @@ XCUI audit (ES-S7).
   360 × 72, avatar 40, "Alice Chen" and "Video Call" in two lines, Decline (red
   circle `phone.down.fill`) and Accept (green circle `video.fill` or
   `phone.fill`).
+- Calls exist only in conversations with exactly two members
+  (`voip_events.md`); elsewhere no call control is drawn.
 - Ended: the window keeps the end reason and Call Back until closed.
 - Transcript call events: [C11].
 
 Checks: `callWindowControlsAreLabelledAndActionable` unchanged; controls
-auto-hide rules; render with a still image in place of the video view
-(Metal views do not draw into `cacheDisplay`).
+auto-hide rules; render with a still image in place of the video view (Metal
+views do not draw into `cacheDisplay`).
 
 ### 3.26 Media and gallery
 
-- Click or Space on media opens ES's Quick Look window (CR-W11-2) with Quick
-  Look's own toolbar (title = file name, share, full screen); arrow keys move
-  through the conversation's media.
-- Gallery window ("See All" in Details): Photos' grid style, square
-  thumbnails with 2 pt gaps and day headers (`setupBody` weight semibold),
-  the tabs Photos, Links, Documents in the toolbar as `NSToolbarItemGroup`
-  with `role = .tabs`, "Search Older Messages" at the end.
+References: 27e, 27f, 27g, 28, 34a.
+
+- Click or Space on media opens Quick Look (`QLPreviewPanel`, ES's Quick Look
+  window, CR-W11-2) with its own title bar: the file's kind as the title
+  ("Photo"), share, full screen and "Open with Preview" [M 28]; for a stack
+  [C25] or the gallery, previous and next arrows and the index-sheet button
+  [M 27f]. Arrow keys move through the items.
+- The gallery is the Details Photos and Documents tabs [S13]; a stack's grid is
+  [C25]. There is no separate gallery window (Messages has none).
 - Files open in their default app through the decrypted temporary copy (ES
   1.5.9) with Save… and drag-out.
 
 Checks: `galleryShowsExactlyUnredactedFilesAndEvictsRedacted` unchanged;
-renders.
+Quick Look item order for stacks and tabs; renders.
 
 ### 3.27 Notifications
+
+No capture (system UI).
 
 - Communication notifications when the check of question Q2 passes: the
   poster donates an `INSendMessageIntent` per message (sender `INPerson` with
@@ -1768,61 +2639,80 @@ suites unchanged.
 
 ### 3.29 Menus and keyboard
 
-Menu bar, in the HIG order (app, File, Edit, Format, View, app menus, Window,
-Help):
+References: the menu bar in 10a, 12 and 24a (Messages, File, Edit, View,
+Conversation, Format, Window, Help).
+
+Menu bar in Messages' order:
 
 | Menu | Items and keys |
 |------|----------------|
 | Fabric | About Fabric, Settings… ⌘,, Services, Hide Fabric ⌘H, Hide Others ⌥⌘H, Show All, Quit Fabric ⌘Q |
-| File | New Message ⌘N, New Group or Room… ⇧⌘N, Browse Public Rooms… ⌘J, New Window, Close Window ⌘W, Print… ⌘P |
-| Edit | Undo, Redo, Cut, Copy, Paste, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All, Find (Search ⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find without a key [D16]), Spelling and Grammar, Substitutions, Speech, Emoji & Symbols ⌃⌘Space |
+| File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space…, Browse Public Rooms… ⌘J, Close Window ⌘W, Print… ⌘P |
+| Edit | Undo, Redo, Cut, Copy, Paste, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All, Find (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find without a key [D16]), Spelling and Grammar, Substitutions, Speech, Emoji & Symbols ⌃⌘Space |
+| View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I, Messages ⌃⌘1, spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, People ⌃⌘8, Use Compact Rows, Show Times, Show Joins and Leaves, Bigger ⌘+, Smaller ⌘−, Actual Size, Enter Full Screen ⌃⌘F |
+| Conversation | Reply… ⌘R, Reply in Thread… ⇧⌘R, Tapback… ⌘T, Edit Last Message ⌘E, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M, Pin, Start Video Call, Start Voice Call, Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Pinned 1 to 9 ⌘1 to ⌘9, First Unpinned ⌥⌘1, Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Back ⌘[, Forward ⌘], Verify Alice…, Leave Conversation… |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X, Add Link… ⌘K, Inline Code ⌥⌘K, Quote, Bulleted List, Numbered List, Code Block |
-| View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I, All Conversations ⌃⌘1, People ⌃⌘2, Unknown Senders ⌃⌘3, Unread ⌃⌘4, spaces ⌃⌘5 to ⌃⌘9, Use Compact Rows, Show Times, Show Joins and Leaves, Bigger ⌘+, Smaller ⌘−, Actual Size, Enter Full Screen ⌃⌘F |
-| Conversation | Reply ⌘R, Reply in Thread ⇧⌘R, Tapback ⌘T, Edit Last Message ⌘E, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M, Pin, Start Video Call, Start Voice Call, Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Pinned 1 to 9 ⌘1 to ⌘9, First Unpinned ⌥⌘1, Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Back ⌘[, Forward ⌘], Verify Alice…, Leave Conversation… |
 | Window | Minimize ⌘M, Zoom, Fabric ⌘0, Call Window, Bring All to Front |
 | Help | Fabric Help, Export Logs…, Report a Problem… |
 
-The Go and Room menus of ES go; their items move as listed. ⌥⌘R and ⇧⌘M and
-⇧⌘T are freed. Menu item images stay automatic (hidden on macOS 27) except
-the groups of section 2.8.
+The Go and Room menus of ES go; their items move as listed. ⌥⌘R, ⇧⌘M and ⇧⌘T
+are freed. There is no New Window item and no Open in New Window (untraced,
+section 1.4). Menu item images stay automatic (hidden on macOS 27) except the
+groups of section 2.8. Every item maps to a row of the trace table (1.5).
+
+Ownership (section 4.3): W14.3 builds the whole menu bar in wave B. Every item
+sends a selector declared in `FabricMenuActions` (a protocol in
+`Sources/FabricUI/Menus/`); until a wave-C package registers a responder for
+it, `validateMenuItem(_:)` in the shell returns false, so the item is visible
+and disabled. Each wave-C package implements its selectors in its own
+responders. W14.3's `mainMenuFollowsTheSpecTable` checks titles, keys, order,
+selectors and the trace mapping; W14.15's `everyMenuItemIsReachableAndEnabled`
+checks the responder chain once every package is in.
 
 Checks: the ES menu test, updated by CR-W14-6: unique key equivalents, none
-reserved, the standard text-system equivalents bound to their standard
-actions except ⌘F (Search) and ⌘E (Edit Last Message), every item reachable
-in the responder chain.
+reserved, the standard text-system equivalents bound to their standard actions
+except ⌘F (Search) and ⌘E (Edit Last Message).
 
 ### 3.30 Alerts, sheets and confirmations
 
-- `NSAlert` as a sheet on its window; title states the situation; the
-  informative text only when needed; the default button trailing, Cancel to
-  its leading side; destructive buttons named by their action with
-  `hasDestructiveAction = true`; "Don't ask again" as
+References: 43.
+
+- `NSAlert` as a sheet on its window, which macOS 27 draws as in 43: a
+  left-aligned bold title, the informative text, and two equal-width capsule
+  buttons with the default (accent) one trailing [M 43]. The title states the
+  situation; the informative text only when needed; destructive buttons named
+  by their action with `hasDestructiveAction = true`; "Don't ask again" as
   `showsSuppressionButton`.
-- Wording per MAP §30: Leave "Climbing Club"?; quit sheet "Fabric can't notify
-  you while it's closed" with one row per reason and its fix button; Report
-  Message (reason popup, text, Cancel, Report, then a thank-you sentence);
-  Export Logs as a save panel with an accessory sentence; destructive
-  consents name the consequence and only their button constructs the consent
-  (ES DestructiveConsent).
+- Wording per MAP §30: Leave "Climbing Club"?; Unsend this message for
+  everyone?; End this poll?; the quit sheet "Fabric can't notify you while
+  it's closed" with one row per reason and its fix button; Report Message
+  (reason pop-up, text, Cancel, Report, then a thank-you sentence); Export Logs
+  as a save panel with an accessory sentence; destructive consents name the
+  consequence and only their button constructs the consent (ES
+  DestructiveConsent).
 
 Checks: `alertButtonsFollowTheHIGOrder` over every alert the code builds;
 renders.
 
 ### 3.31 Empty, loading and error states
 
-MAP §31's table is binding, using [C21]: No Conversation Selected
-(`bubble.left.and.bubble.right`); No Conversations (New Message and Browse
-Public Rooms buttons); empty filters; loading skeletons; store cannot open
-(`externaldrive.badge.exclamationmark`, BannerCopy's sentence, its actions);
-no search results; members partial.
+References: 40, 44.
+
+MAP §31's table is binding, using [C21] (D33): in the transcript pane,
+text-only states: No Conversation Selected (title only), "N Conversations
+Selected" style titles where several rows are selected, store cannot open
+(BannerCopy's sentence and its actions as small buttons); in the sidebar,
+symbol states: No Conversations (New Message and Browse Public Rooms buttons),
+empty filters, no search results; loading skeletons; members partial.
 
 ### 3.32 Accessibility shape
 
 ES 1.8.9 stands. The additions of MAP §32 are binding: labels start with the
 sender ("You" for own), then time, text, edit, reactions and state; status,
 reactions and "N Replies" are actions of the message, not separate stops;
-unread marks and seals are in labels; Reduce Transparency and Increase
-Contrast as section 3.0.
+unread marks and seals are in labels; the reply overlay, the edit field and the
+tapback picker are modal groups that return focus where they opened; Reduce
+Transparency and Increase Contrast as section 3.0.
 
 ## 4. Implementation phase
 
@@ -1834,32 +2724,34 @@ The order is:
 W13.1 engine and agent hardening (revised, 4.6)
    │
    ▼
-prototype checks P1 to P8 and owner checkpoint 1 (4.2, 5.7)
+prototype checks P1 to P11 and owner checkpoint 1 (4.2, 5.7)
    │
    ▼
 W14 wave A: W14.1 design system ─┬─ W14.2 verification harness
    │                              │
    ▼                              ▼
-W14 wave B: W14.3 window shell, toolbar, menus, focus
+W14 wave B: W14.3 window shell, toolbar, menus, focus ─┬─ W14.14 notifications and Dock
    │
    ▼
-W14 wave C: W14.4 to W14.13, in parallel (ten packages)
+W14 wave C: W14.4, W14.5, W14.7 to W14.13 in parallel (nine packages);
+            W14.6 starts when W14.5 and W14.7 are done
    │
    ▼
-W14 wave D: W14.14 integration, critic loop, owner checkpoint 2
+W14 wave D: W14.15 integration, critic loop, owner checkpoint 2
    │
    ▼
 W13.2 UI-dependent final gates (new, 4.6)
 ```
 
-W13.2 depends on W14.14, so it runs after wave 14 although its number is
+W13.2 depends on W14.15, so it runs after wave 14 although its number is
 lower. The plan runner executes packages as a dependency graph, and wave
-numbers name packages rather than order them. PLAN's "Dependencies" rule
-gets one sentence: "W13.2 depends on wave 14; it keeps its number because it
-holds the final gates that W13 started." Wave 14 adds no engine work: its
-packages may change FabricPresentation view models and FabricUI, FabricAppRole
-and FabricPlatform presentation code, and request the few data-side changes of
-4.5 as change records.
+numbers name packages rather than order them. PLAN's "Dependencies" rule gets
+one sentence: "W13.2 depends on wave 14; it keeps its number because it holds
+the final gates that W13 started." At most ten packages run at once, the
+standing limit. Wave 14 adds no engine work: its packages may change
+FabricPresentation view models and FabricUI, FabricAppRole and FabricPlatform
+presentation code, and request the few data-side changes of 4.5 as change
+records.
 
 The owner's earlier rule holds: no UI polish lands in any package before
 wave 14.
@@ -1881,27 +2773,33 @@ Rules for every W14 package, in addition to PLAN §0:
   the rubric of 5.6 with no blocker and no major, the audits of 5.5 clean for
   its views, lint, a release build with warnings as errors, and the ES benches
   its row names within budget.
-- A [P] token changes only in W14.1 (or W14.14 later), never in a surface
-  package.
+- A token changes only in W14.1 (or W14.15 later), never in a surface package.
+  A token with an [M] source changes only with a new row in section 2.12.
 
 | ID | Title and goal | Owns | Depends on | Tier | Acceptance checks |
 |----|----------------|------|-----------|------|-------------------|
-| W14.1 | Design system: the tokens of sections 2.2 to 2.10, `DisplayOptions`, `TranscriptScale`, `BubblePalette`, components C1, C3, C5, C15, C18 (wrappers), C20 and C21, the relative-time styles of C4 and C7, and a component gallery renderer that draws every component in every state | `Sources/FabricUI/Design/` (new), `Sources/FabricUI/Forms/FormHosting.swift`, `Sources/FabricPresentation/Formatting/` | W13.1; checkpoint 1 | opus | `designTokensMatchTheSpecTables`; `colourRolesResolveInFourAppearances`; `textPairsMeetContrast` (exemptions exactly D24's four roles); `sentFillInterpolatesBetweenStops`; `oneLineBubbleIsThirtyPointsAtDefaultScale`; `onlyTheLastBubbleOfARunHasATail`; `bubbleWidthNeverExceedsTheMaximum`; `rightToLeftMirrorsSides`; `tailPathMatchesFrozenPoints`; `monogramInitialsFollowTheRules`; `roomMonogramColourIsStableAcrossRuns`; `relativeTimesFollowMessagesRules` (en_US, de_DE, ja_JP, ar_EG, fixed clock and zone); `displayOptionsReachFabricDrawing`; `componentGalleryRendersEveryStateInFourAppearances` (rubric part C); ES-B8 `layout.measure` with bubble insets within budget; the requested lint rule (no literal colour, font size or symbol name for a role of section 2 outside `Design/`) passes on the whole tree |
-| W14.2 | Verification harness: `DesignScene` (the production `AppComposition` over a real transport to tuwunel), the design corpus, the render matrix runner with sidecars and sRGB output, the audits of 5.5, the critic packet builder | `Tests/FabricDesignTests/` (new target), `Sources/FabricTestHarness/Design/` (new), `Tests/Peers/design/` (new), `scripts/design-renders.sh` (new) | W13.1 | opus | `designCorpusSeedsEveryListedState` (each row of 5.2 found in Fabric's store after sync); `rendersAreSRGBAndWindowsNeverShow`; `renderOfTodaysWindowIsNotBlank`; `contrastSamplerFlagsTheDarkModeTextBug` (today's dark-mode render, where message text is near-black on near-black, must fail the sampler); `glassAuditFlagsGlassInContent`; `customViewAuditFlagsUnlistedViews`; `sidecarRecordsFramesColoursAndLabels`; `motionRecorderSeesOnlyOpacityUnderReduceMotion` (fixture view); `renderRunStopsEveryProcessItStarted` |
-| W14.3 | Window shell: window chrome, split items, toolbar and title chip (P1's outcome), content-pane slots, narrow sidebar snap, menu bar of [S29], focus owners of CR-W14-5 | `Sources/FabricAppRole/Window/` (except the two files W14.12 takes in wave C), `Sources/FabricUI/Shell/` (new), `Sources/FabricUI/Menus/`, `Sources/FabricUI/Focus/` | W14.1, W14.2 | opus | `mainWindowChromeMatchesMessages`; `splitItemsAreSidebarContentInspector`; `sidebarSnapsToNarrowBelow220`; `titleChipFitsAndOpensDetails`; `contentPaneSlotsHostComposerCardAndOverlay`; `mainMenuFollowsTheSpecTable` (the updated ES menu test, CR-W14-6); `commandFFocusesSidebarSearchInsideTheShortcut`; `threadComposerFocusIsRestoredOnClose`; `windowTitleIsTheConversationName`; ES-B1 `app.coldLaunch`, `firstFrameMakesZeroRequestsAndZeroDecryptCalls` (C83, C74) and ES-B2 within budget; renders of [S3] at three sizes, light and dark |
-| W14.4 | Sidebar: conversation rows, pinned grid, Filter menu and spaces, sidebar search and its suggestions, Unknown Senders, Low Priority, narrow and compact rows, the accounts section | `Sources/FabricUI/RoomList/` (except `MemberListViewController.swift`), `Sources/FabricUI/Focus/QuickSwitcher.swift` (removed), `Sources/FabricPresentation/RoomList/`, `Sources/FabricPresentation/Search/` | W14.3 | opus | `conversationRowGeometryMatchesTheSpec` (three variants); `rowLabelsCarryCountsAndState`; `everySwipeActionHasAMenuItemAndAKey`; `pinnedGridHoldsNineInTagOrder`; `dragToGridPinsAndDragOutUnpins`; `filterMenuListsFixedListsThenSpaces`; `twoHundredSpacesKeepTheMenuShort`; `outOfScopeMentionMarksTheFilterItem`; `unknownSendersHoldsInvitesFromStrangersWithMediaHidden`; `twentyFastKeysAfterCommandFAllReachSidebarSearch`; kept unchanged: `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `mouseSelectedRoomKeepsListUnfrozenAndReorders` (R2-PERFORMANCE-14), `roomListRendersEachCommittedSkeletonSegment` (R2-PERFORMANCE-09), filter under one frame for 5,000 rooms (SEARCH-06/07); ES-B11 within budget; renders of [S4], [S5], [S6], [S15] list rows, [S19] menu |
-| W14.5 | Transcript: bubbles and runs, content kinds (C6), separators, status lines and receipts, typing, tapbacks and picker, replies and the thread overlay, sending states, decryption and authenticity states, identity cards, system events, room intro, read marker, floating buttons, popovers | `Sources/FabricUI/Timeline/`, `Sources/FabricUI/Accessibility/`, `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Timeline/`, `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Layout/` | W14.3 | opus | `bubbleRowsMatchTheSpecGeometry`; `runsBreakWhereTheSpecSays`; `lullInsertsASeparator`; `sentBubbleFillFollowsScrollPosition`; `plainBubblesInRoomsWithoutEncryption`; `receiptChangesDoNotRelayoutRows` (PERF-15); `everyOutgoingPhaseRendersItsRow` ([S12] table); `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `richReplyQuoteScrollsToOriginal`; `threadOverlayOpensClosesAndReturnsFocus`; `reduceTransparencyMakesTheOverlayOpaque`; `reduceMotionLeavesOnlyOpacityAnimations`; `identityChangeCardSitsAtThePointOfChange`; kept unchanged: `accessibilityAuditFindsLabelsAndActionsOnEveryRow`, `messageFloodStaysWithinAnnouncementLimit`, `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (C53), `fuzzCorpusOf10000EventsRendersEveryRow` (C97), `idleUserIsNotFocusedThroughRealPublisher` (C5); ES-B2, ES-B3, ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 and the new ES-B20 within budget; renders of [S7] intro, [S8] to [S10], [S12], [S14] transcript parts, [S15] intro |
-| W14.6 | Composer: the glass capsule, Add menu, placeholders, context strip, attachment chips, notice line, autocomplete look, replacement bars | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3 | opus | `composerIsOneGlassGroupOfThree`; `composerGrowsToEightLinesThenScrolls`; `placeholderFollowsRoomEncryption`; `contextStripShowsAndEscapeCancels`; `replacementBarPerSituation` (C14 table); kept unchanged: `imeCompositionIsNeverSentOrTransformed` (C103), `returnDuringMarkedTextCommitsAndDoesNotSend`, `composerKeepsTextWhenInboxReportsDiskFull` (C54); ES-B5 and ES-B6 within budget; renders of [S11] |
-| W14.7 | Details panel: the inspector shell, group, person and space content, member grid and full list, threads and pinned lists, media tabs, Change Name and Photo | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3 | opus | `detailsPanelOverlaysTheTranscript` (or resizes, per P3); `detailsContentPerKind`; `memberGridShowsEightThenShowAll`; `hideAlertsMapsToPushRules`; `fiveThousandMembersScrollWithinFrameBudget`; kept unchanged: `partialMemberListIsLabelledPartial`; panel key-view loop and accessibility audit; renders of [S13] per kind and tab |
-| W14.8 | Settings window: toolbar panes, every pane as a grouped form, Accounts in Mail's layout, devices list, text size, read receipts | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` | W14.3 | sonnet | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored); `everyPaneIsAGroupedForm`; `textSizeSliderStepsTheTranscriptScale`; `sendReadReceiptsAlsoControlsTyping` (D17); lint ES4; renders of [S24] every pane; ES-S7's SwiftUI audit recorded when run |
-| W14.9 | Conversation forms: New Message pane with the To field, New Group or Room, Add Member, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3 | sonnet | `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts; kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S16], [S17], [S18], [S21] rows it owns |
-| W14.10 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets, [S22], [S23] |
-| W14.11 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, Quick Look window, gallery window | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3 | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `galleryWindowUsesTabsToolbarGroup`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; renders of [S25] (still image in place of video) and [S26] |
-| W14.12 | Status and alerts: the three health tiers, footer lines, tier-3 cards, migration line, quit sheet, export logs, destructive consents, store-unavailable state | `Sources/FabricUI/Forms/Banners/`, `Sources/FabricUI/Forms/Support/`, `Sources/FabricPresentation/Settings/HealthBanner.swift`, `Sources/FabricAppRole/Window/MigrationProgress.swift`, `Sources/FabricAppRole/Window/ExportLogsSheet.swift` | W14.3 | sonnet | `everyBannerFactMapsToItsTier` (MAP §20 table); `atMostOneTierThreeCardPerAccount`; `footerShowsTwoLinesThenMore`; the W11.4 banner tests per `DeliveryProblem`, updated to tiers; kept unchanged: `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` (R1-IC-15); `alertButtonsFollowTheHIGOrder` for the quit sheet and consents; renders of [S20], [S30], [S31] store state |
-| W14.13 | Notifications and Dock: communication notifications behind the Q2 check, actions per the HIG, Dock badge and menu | `Sources/FabricPlatform/Notifications/`, `Sources/FabricAppRole/Dock/` (new), `Sources/FabricAppRole/AppDelegate.swift` | W14.3 | opus | `communicationNotificationsWorkInTheSignedBundle` (opt-in `platform` suite; its result is recorded as a fact and picks the branch); `communicationIntentCarriesSenderAvatarAndConversation` (recording presenter); `notificationActionsFollowTheHIGTable`; `dockMenuListsMentionsThenNewMessage`; the PN suites that use the presenter pass unchanged |
-| W14.14 | Integration and final review: the full render matrix, the critic loop, cross-surface fixes, the accessibility and contrast sweep, owner checkpoint 2 | while it runs, any file under `Sources/FabricUI/`, `Sources/FabricAppRole/` and `docs/design/` that a finding names (it is alone in its wave), including the checkpoint 2 entry of `docs/design/approvals.md` | W14.1 to W14.13 | opus | every surface of the matrix passes the rubric with no blocker and no major; every audit of 5.5 clean on the whole matrix; `accessibilityAuditPassesOnEverySurface`; the optional XCUI `swiftUIFormsPassAccessibilityAudit` (ES-S7) run once and its result recorded; ES-B1 to ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 and ES-B20 run once in the bench suite as a smoke check (the gate is W13.2); checkpoint 2 approval recorded in `docs/design/approvals.md` |
+| W14.1 | Design system: the tokens of sections 2.2 to 2.10, `DisplayOptions`, `TranscriptScale`, `BubblePalette`, `TapbackGlyphRenderer`, components C1, C3, C5, C15, C18 (wrappers), C20 and C21, the relative-time styles of C4 and C7, the reference measurement data of 2.12, and a component gallery renderer that draws every component in every state | `Sources/FabricUI/Design/` (new), `Sources/FabricUI/Forms/FormHosting.swift`, `Sources/FabricPresentation/Formatting/`, `Tests/FabricDesignTests/Fixtures/ReferenceMeasurements.json` | W13.1; checkpoint 1 | opus | `designTokensMatchTheSpecTables`; `tokensMatchReferenceMeasurements`; `referenceMeasurementsReproduceFromOwnerCaptures` (opt-in); `colourRolesResolveInFourAppearances`; `lightValuesAreSystemDefinitions` (every role's light value is an AppKit colour or a listed ChatKit value); `textPairsMeetContrast` (exemptions exactly D24's list); `sentFillFollowsTheSpanModel`; `oneLineBubbleIsThirtyTwoPointsAtDefaultScale`; `onlyTheLastBubbleOfARunHasATail`; `tailStaysInsideTheBodyWidth`; `bubbleWidthNeverExceedsTheMaximum`; `rightToLeftMirrorsSides`; `tailPathMatchesFrozenPoints`; `monogramInitialsFollowTheRules`; `monogramGradientMatchesReference`; `roomMonogramColourIsStableAcrossRuns`; `timeLinesFollowTheRules` and `relativeTimesFollowMessagesRules` (en_US, de_DE, ja_JP, ar_EG, fixed clock and zone); `transcriptScaleHasSevenStepsWithThirteenInTheMiddle`; `displayOptionsReachFabricDrawing`; `componentGalleryRendersEveryStateInFourAppearances`; ES-B8 `layout.measure` within budget; the requested lint rule (no literal colour, font size or symbol name for a role of section 2 outside `Design/`) passes on the whole tree |
+| W14.2 | Verification harness: `DesignScene` (the production `AppComposition` over a real transport to tuwunel), the design corpus, the render matrix runner with sidecars and sRGB output, the audits of 5.5, the critic packet builder with the reference mapping of 5.6 | `Tests/FabricDesignTests/` (new target, except the W14.1 fixture), `Sources/FabricTestHarness/Design/` (new), `Tests/Peers/design/` (new), `scripts/design-renders.sh` (new) | W13.1 | opus | `designCorpusSeedsEveryListedState`; `rendersAreSRGBAndWindowsNeverShow`; `renderOfTodaysWindowIsNotBlank`; `contrastSamplerFlagsTheDarkModeTextBug`; `glassAuditFlagsGlassInContent`; `customViewAuditFlagsUnlistedViews`; `featureAuditFlagsExcludedItems` (a fixture with a Send Later menu item fails); `sidecarRecordsFramesColoursAndLabels`; `motionRecorderSeesOnlyOpacityUnderReduceMotion`; `criticPacketNeverIncludesOwnerCapturesInTheRepository` (packets reference capture paths outside the repository only); `renderRunStopsEveryProcessItStarted` |
+| W14.3 | Window shell: window chrome, split items with the resizing inspector, toolbar and title chip (P1's outcome), content-pane slots, narrow sidebar snap, the whole menu bar of [S29] with `FabricMenuActions` and stub validation, focus owners of CR-W14-5 | `Sources/FabricAppRole/Window/` (except the two files W14.13 takes), `Sources/FabricUI/Shell/` (new), `Sources/FabricUI/Menus/`, `Sources/FabricUI/Focus/` | W14.1, W14.2 | opus | `mainWindowChromeMatchesMessages`; `toolbarGeometryMatchesReference`; `splitItemsAreSidebarContentInspector`; `detailsPanelResizesTheTranscript`; `sidebarSnapsToNarrowBelow220`; `titleChipGeometryMatchesReference`; `titleChipTakesClicksInItsOverhang`; `titleChipHasOneGlassLayer`; `contentPaneSlotsHostComposerCardAndOverlay`; `mainMenuFollowsTheSpecTable` (titles, keys, order, selectors and trace rows; items without a registered responder are disabled, not missing); `commandFFocusesSidebarSearchInsideTheShortcut`; `overlayComposerFocusIsRestoredOnClose`; `windowTitleIsTheConversationName`; ES-B1 `app.coldLaunch`, `firstFrameMakesZeroRequestsAndZeroDecryptCalls` (C83, C74) and ES-B2 within budget; renders of [S3] at three sizes, light and dark |
+| W14.4 | Sidebar: conversation rows, the height cache, pinned grid, Filter menu and spaces, sidebar search with suggestions and results, Low Priority, narrow and compact rows, the accounts section | `Sources/FabricUI/RoomList/` (except `MemberListViewController.swift`), `Sources/FabricUI/Focus/QuickSwitcher.swift` (removed), `Sources/FabricPresentation/RoomList/`, `Sources/FabricPresentation/Search/` | W14.3 | opus | `conversationRowGeometryMatchesReference`; `heightOfRowIsACacheLookup`; `rowLabelsCarryCountsAndState`; `everySwipeActionHasAMenuItemAndAKey`; `pinnedGridCentresPartialLines`; `pinnedGridHoldsNineInTagOrder`; `dragToGridPinsAndDragOutUnpins`; `filterMenuFollowsMessagesShape`; `filterButtonNeverShowsTheScope`; `twoHundredSpacesKeepTheMenuShort`; `outOfScopeMentionMarksTheFilterItem`; `searchHasNoFilterChips`; `searchSuggestionsShowRecentsAndPhotos`; `messageResultsAreMiniBubbles`; `twentyFastKeysAfterCommandFAllReachSidebarSearch`; kept unchanged: `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `mouseSelectedRoomKeepsListUnfrozenAndReorders` (R2-PERFORMANCE-14), `roomListRendersEachCommittedSkeletonSegment` (R2-PERFORMANCE-09), filter under one frame for 5,000 rooms (SEARCH-06/07); ES-B11 within budget; renders of [S4], [S5], [S6], [S15] rows, [S19] menu |
+| W14.5 | Transcript core: bubbles and runs, content kinds of C6 (text, code, media, stickers, files, audio, location, link cards), date lines, the conversation header and room intro, status lines and receipts, typing, sending states, decryption and authenticity states, identity cards, system events and removal lines, the read marker, floating buttons | `Sources/FabricUI/Timeline/` (except `Timeline/Interactions/`), `Sources/FabricUI/Accessibility/`, `Sources/FabricPresentation/Timeline/`, `Sources/FabricPresentation/Layout/` | W14.3 | opus | `bubbleRowsMatchTheReferenceGeometry`; `runsBreakWhereTheSpecSays`; `lullInsertsATimeLine`; `everyEventHasATimeLine`; `sentBubbleFillFollowsScrollPosition`; `plainBubblesInRoomsWithoutEncryption`; `sentFileAndLinkCardsAreNeutral`; `conversationHeaderShowsAddressAndLock`; `removalIsAnEventLine`; `receiptChangesDoNotRelayoutRows` (PERF-15); `everyOutgoingPhaseRendersItsRow` ([S12] table); `identityChangeCardSitsAtThePointOfChange`; `reduceMotionLeavesOnlyOpacityAnimations`; kept unchanged: `accessibilityAuditFindsLabelsAndActionsOnEveryRow`, `messageFloodStaysWithinAnnouncementLimit`, `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (C53), `fuzzCorpusOf10000EventsRendersEveryRow` (C97), `idleUserIsNotFocusedThroughRealPublisher` (C5); ES-B2, ES-B3, ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; renders of [S7] header, [S8], [S10], [S12], [S14] transcript parts, [S15] intro |
+| W14.6 | Transcript interactions: the message menu with palette rows (C9), tapback clusters, picker and attribution, reply connectors, quotes and counts (C10), the reply overlay for replies and threads (C27), edit in place and edit history (C26), polls with the editor and Poll Details (C24), photo stacks and the photo grid (C25), popovers (C22) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7 | opus | `messageMenuFollowsMessagesOrder`; `paletteRowsHoldClassicsThenRecents`; `recentRowFollowsRecentEmojiAccountData`; `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `pickerDimsAndShowsAttribution`; `richReplyOpensOverlayAndClosesAfterSend`; `threadReplyKeepsTheOverlayOpen`; `overlayUsesTheFullTranscriptWidth`; `connectorAndQuoteFollowAdjacency`; `editFieldReplacesTheBubbleInPlace`; `editHistoryExpandsInline`; `pollWidthsFollowVoteShare`; `pollHasNoAddChoice`; `undisclosedPollHidesVotersUntilEnded`; `pollDetailsListsVotersAndNoVotes`; `photoStackGroupingRule`; `photoGridOpensAndReturns`; `reduceTransparencyMakesOverlaysOpaque`; `threadNotificationOpensTheOverlay`; ES-B20 within budget; renders of [S8.4], [S8.5], [S9], polls, stacks and editing |
+| W14.7 | Composer: the glass capsule, Add menu, sticker picker, placeholders, draft previews inside the field, notice line, autocomplete look, replacement bars, the overlay composer mode | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3 | opus | `composerIsOneGlassGroupOfThree`; `composerGeometryMatchesReference` (M52); `composerGrowsToEightLinesThenScrolls`; `draftPreviewsGrowTheFieldTo300`; `addMenuHasExactlyFabricItems`; `stickerPickerHasOneTabPerPack`; `placeholderFollowsRoomEncryption`; `composerHasNoRecordButton`; `replacementBarPerSituation` (C14 table); kept unchanged: `imeCompositionIsNeverSentOrTransformed` (C103), `returnDuringMarkedTextCommitsAndDoesNotSend`, `composerKeepsTextWhenInboxReportsDiskFull` (C54); ES-B5 and ES-B6 within budget; renders of [S11] |
+| W14.8 | Details panel: the inspector column, group, person and space content, member grid and full list, threads and pinned lists, Photos and Documents tabs, Change Name and Photo | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3 | opus | `detailsContentPerKind`; `detailsGeometryMatchesReference` (M53 to M59); `memberGridComesBeforeTheSwitches`; `memberGridShowsEightThenShowAll`; `detailsTabsAreInfoPhotosDocuments`; `photosTabIsThreeColumnsWithBottomBar`; `hideAlertsMapsToPushRules`; `groupsShowNoCallCircles`; `fiveThousandMembersScrollWithinFrameBudget`; kept unchanged: `partialMemberListIsLabelledPartial`; panel key-view loop and accessibility audit; renders of [S13] per kind and tab |
+| W14.9 | Settings window: toolbar panes, every pane in both D13 styles until checkpoint 1 picks one, Accounts in Mail's layout, devices list, text size, read receipts, invitations | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` | W14.3 | sonnet | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheChosenFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; lint ES4; renders of [S24] every pane; ES-S7's SwiftUI audit recorded when run |
+| W14.10 | Conversation forms: the New Message "To:" capsule and suggestions, New Group or Room, Add, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3 | sonnet | `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`; `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts; kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S16], [S17], [S18], [S21] rows it owns |
+| W14.11 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets, [S22], [S23] |
+| W14.12 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, Quick Look for single items, stacks and the gallery tabs | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3 | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `callsOnlyInTwoMemberConversations`; `quickLookOrderFollowsStackAndTab`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; renders of [S25] (still image in place of video) and [S26] |
+| W14.13 | Status and alerts: the three health tiers, footer lines, tier-3 cards, migration line, quit sheet, export logs, destructive consents, store-unavailable state | `Sources/FabricUI/Forms/Banners/`, `Sources/FabricUI/Forms/Support/`, `Sources/FabricPresentation/Settings/HealthBanner.swift`, `Sources/FabricAppRole/Window/MigrationProgress.swift`, `Sources/FabricAppRole/Window/ExportLogsSheet.swift` | W14.3 | sonnet | `everyBannerFactMapsToItsTier` (MAP §20 table); `atMostOneTierThreeCardPerAccount`; `footerShowsTwoLinesThenMore`; the W11.4 banner tests per `DeliveryProblem`, updated to tiers; kept unchanged: `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` (R1-IC-15); `alertButtonsFollowTheHIGOrder` for the quit sheet and consents; renders of [S20], [S30], [S31] store state |
+| W14.14 | Notifications and Dock: communication notifications behind the Q2 check, actions per the HIG, Dock badge and menu | `Sources/FabricPlatform/Notifications/`, `Sources/FabricAppRole/Dock/` (new), `Sources/FabricAppRole/AppDelegate.swift` | W14.1 | opus | `communicationNotificationsWorkInTheSignedBundle` (opt-in `platform` suite; its result is recorded as a fact and picks the branch); `communicationIntentCarriesSenderAvatarAndConversation` (recording presenter); `notificationActionsFollowTheHIGTable`; `dockMenuListsMentionsThenNewMessage`; the PN suites that use the presenter pass unchanged |
+| W14.15 | Integration and final review: the full render matrix, the critic loop, cross-surface fixes, the accessibility and contrast sweep, menu reachability, owner checkpoint 2 | while it runs, any file under `Sources/FabricUI/`, `Sources/FabricAppRole/` and `docs/design/` that a finding names (it is alone in its wave), including the checkpoint 2 entry of `docs/design/approvals.md` | W14.1 to W14.14 | opus | every surface of the matrix passes the rubric with no blocker and no major; every audit of 5.5 clean on the whole matrix; `everyMenuItemIsReachableAndEnabled`; `accessibilityAuditPassesOnEverySurface`; the optional XCUI `swiftUIFormsPassAccessibilityAudit` (ES-S7) run once and its result recorded; ES-B1 to ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 and ES-B20 run once in the bench suite as a smoke check (the gate is W13.2); checkpoint 2 approval recorded in `docs/design/approvals.md` |
 
-Ten packages run in wave C, the standing limit for concurrent agents.
+W14.6 and W14.5 share the timeline: W14.5 owns the row and layout code and
+exposes decoration slots on bubble rows (a top slot for tapback clusters, a
+leading slot for connectors and quotes, a replaceable body for edit in place,
+a stack item kind); W14.6 fills those slots from `Timeline/Interactions/`
+without editing W14.5's files. W14.6 also uses W14.7's composer controller for
+the overlay and the edit field, so it starts when both are done.
 
 ## 5. Verification
 
@@ -1915,13 +2813,13 @@ owner looks twice, at the two checkpoints of 5.7.
 
 | Layer | Checks | Runs in |
 |-------|--------|---------|
-| Tokens and components | exact values, geometry, contrast of every role pair | `unit` (W14.1) |
+| Tokens and components | exact values, the reference measurements of 2.12, geometry, contrast of every role pair | `unit` (W14.1) |
 | Surfaces with real data | renders of the matrix in 5.3, with sidecars | `design` suite (W14.2's harness, every W14 package's renders) |
 | Structure | the audits of 5.5 over every render's view tree | `design` |
 | Behaviour | keyboard, focus, VoiceOver labels and actions, motion keys | `ui` and `design` |
 | Performance | the ES benches each package names | `bench`, gated again in W13.2 |
-| Look | the vision critic's rubric (5.6) against Messages references | per package, then W14.14 over the whole matrix |
-| Taste and glass on a real screen | owner checkpoints 1 and 2 | 5.7 |
+| Look | the vision critic's rubric (5.6) against the owner's Messages captures | per package, then W14.15 over the whole matrix |
+| Taste, glass and vibrancy on a real screen | owner checkpoints 1 and 2 | 5.7 |
 
 ### 5.2 The design corpus: real synced data
 
@@ -1935,34 +2833,37 @@ account signs in through `SignInModel` with a password. Peers are matrix-nio
 processes (`Tests/Peers/design/`, over the existing JSON-lines peer), with
 end-to-end encryption on.
 
-The harness injects two production constants: `TranscriptRules.lullInterval`
-becomes 2 s (the corpus pauses 3 s where it wants a separator), and
+The harness injects production constants: `TranscriptRules.lullInterval`
+becomes 2 s (the corpus pauses 3 s where it wants a date line),
+`TranscriptRules.photoStackWindow` stays 60 s, and
 `RoomListRules.quietMemberThreshold` becomes 50 (so the 60-member public room
-arrives with Hide Alerts on). For labels such as "Yesterday" and weekday
-names, renders of the same data are repeated with the presentation clock
-advanced by one and by three days.
+arrives with Hide Alerts on). For labels such as "Yesterday" and weekday names,
+renders of the same data are repeated with the presentation clock advanced by
+one, three and ten days.
 
 | # | Content | Made by | Shows |
 |---|---------|---------|-------|
-| 1 | Accounts: Omar Abdulla (`@me`), Alice Chen, Bob Martinez, Priya Nair, Sam Taylor, Mallory Quinn, Release Bot, 60 members `m01` to `m60`, and a second Fabric account "Omar (Work)" | harness registration (raw UIA) | names, monograms, two accounts |
+| 1 | Accounts: Omar Abdulla (`@me`), Alice Chen, Bob Martinez, Priya Nair, Sam Taylor, Mallory Quinn, Release Bot, 60 members `m01` to `m60`, and a second Fabric account "Omar (Work)" | harness registration (raw UIA) | names, monograms, composites, two accounts |
 | 2 | DM with Alice: encrypted, verified (SAS between Fabric and Alice's nio device), 20 messages in runs, a photo, own last message read by Alice | nio and Fabric's composer | verified seal, Read 9:41 AM, gradient over a full transcript |
 | 3 | DM with Bob: encrypted, unverified; Bob typing; own last message rejected by the fault proxy (403) | nio, fault proxy | typing bubble, Not Delivered, red icon menu |
-| 4 | Design Review: encrypted group of 5, runs, a rich reply, a thread of 5 replies with 1 unread, reactions (own heart, three thumbs up, ‼️, 🎉, a message with 12 reactions of 5 kinds), an edit, a redaction, a photo, a PDF, a voice message, a poll, a location, a code block, a mention of you, an `@room`, an emoji-only message, a lull | nio `send_event` with the relation types, uploads through `raw_request` | most of [S8] to [S10] |
-| 5 | Weekend Climbing: unencrypted group of 4 with a link preview (`previews: .localFixtures`) | nio | green own bubbles, "Unencrypted Message", link card |
-| 6 | Fabric Community: unencrypted public room of 60 with joins and leaves and bot notices | nio, harness | large-room rules, collapsed churn, notices, hollow dot |
-| 7 | Space "Fabric Team" with subspace "Design", three joined rooms and one not joined; twelve further small spaces | nio | Filter menu spaces, sections, "1 more conversation to join" |
-| 8 | Invites: Sam to "Book Club" (known), Mallory to "Free Crypto" with an avatar and a topic link (stranger) | nio | invite rows, Unknown Senders with media hidden, invite bar |
-| 9 | Release Planning tagged low priority; six conversations tagged favourite | Fabric's own actions | Low Priority section, pinned grid |
-| 10 | Old Project upgraded (tombstone) | nio `raw_request` to the upgrade endpoint | upgrade card and bar |
-| 11 | Announcements: read-only by power levels | nio | "Only admins can send messages" |
-| 12 | Knock Club: knock join rule, in the directory | nio | Ask to Join, Request sent |
-| 13 | An undecryptable message in Design Review from a second Priya device that never shares its key | nio | `lock.slash` bubble and its Why popover |
-| 14 | DM with Priya: verified, then Priya resets her identity; a send that the trust policy blocks | EI harness helpers, Fabric's composer | identity card, "Not Sent · Priya has a new device", paused composer bar |
-| 15 | A send delayed 5 s; an upload throttled; a period with the network cut | fault proxy | Sending…, pending bubble, progress bar, "Offline · Fabric will reconnect", gap row "Offline" |
-| 16 | Federation faults: a join of `#remote:remote.test` answered 502; a join refused by an ACL; a directory of `remote.test` answered 502 | fault proxy (the harness runs tuwunel without federation, so this is a weaker oracle: real client, real server, injected answers) | the [S21] wording |
-| 17 | Health: a soft logout (401 `M_UNKNOWN_TOKEN` with `soft_logout`), notifications not authorized (presenter double), disk full (BB storage fault) | fault proxy, doubles | tiers 1 to 3 |
-| 18 | Large account: `seeded(.largeAccount)` (3,000 rooms), W13.1's template | harness | list at scale, skeleton segments |
-| 19 | Sign-in variants: password, OAuth (`oauth: .native`), SSO, registration with a token | `InstanceVariant` | every `SignInState` |
+| 4 | Design Review: encrypted group of 5, runs, an adjacent rich reply and one ten messages after its original, a thread of 5 replies with 1 unread, reactions (own heart, three thumbs up, ‼️, 🎉, a message with 12 reactions of 5 kinds), an own message edited twice, an own unsend and a moderator removal, three photos within 10 s, ten photos within 30 s, a PDF, an audio file with a waveform, a sticker from a room image pack, a location, a code block, a mention of you, an `@room`, an emoji-only message, a lull | nio `send_event` with the relation types, uploads through `raw_request` | most of [S8] to [S10], C24 to C27 |
+| 5 | Polls in Design Review: one open with a vote by you, one undisclosed, one ended | nio and Fabric's poll editor | [C24] states |
+| 6 | Weekend Climbing: unencrypted group of 4 with a link preview (`previews: .localFixtures`) | nio | green own bubbles, "Not Encrypted", "Unencrypted Message", link card |
+| 7 | Fabric Community: unencrypted public room of 60 with joins and leaves and bot notices | nio, harness | large-room rules, collapsed churn, notices, hollow dot, room monogram |
+| 8 | Space "Fabric Team" with subspace "Design", three joined rooms and one not joined; twelve further small spaces | nio | Filter menu spaces, sections, scope caption, "1 more conversation to join" |
+| 9 | Invites: Sam to "Book Club"; Mallory to "Free Crypto" with an avatar and a topic link | nio | invite rows, intro, invite bar |
+| 10 | Release Planning tagged low priority; six conversations tagged favourite, one of them a group | Fabric's own actions | Low Priority section, pinned grid with a composite, centred partial line |
+| 11 | Account data: `m.recent_emoji` with five entries; a user image pack with eight stickers | harness through Fabric's account-data writes | palette recents row, sticker picker tabs |
+| 12 | Old Project upgraded (tombstone) | nio `raw_request` to the upgrade endpoint | upgrade card and bar |
+| 13 | Announcements: read-only by power levels | nio | "Only admins can send messages" |
+| 14 | Knock Club: knock join rule, in the directory | nio | Ask to Join, Request sent |
+| 15 | An undecryptable message in Design Review from a second Priya device that never shares its key | nio | `lock.slash` bubble and its Why popover |
+| 16 | DM with Priya: verified, then Priya resets her identity; a send that the trust policy blocks | EI harness helpers, Fabric's composer | identity card, "Not Sent · Priya has a new device", paused composer bar |
+| 17 | A send delayed 5 s; an upload throttled; a period with the network cut | fault proxy | Sending…, pending bubble, progress bar, "Offline · Fabric will reconnect", gap row "Offline" |
+| 18 | Federation faults: a join of `#remote:remote.test` answered 502; a join refused by an ACL; a directory of `remote.test` answered 502 | fault proxy (tuwunel runs without federation, so this is a weaker oracle: real client, real server, injected answers) | the [S21] wording |
+| 19 | Health: a soft logout (401 `M_UNKNOWN_TOKEN` with `soft_logout`), notifications not authorized (presenter double), disk full (BB storage fault) | fault proxy, doubles | tiers 1 to 3 |
+| 20 | Large account: `seeded(.largeAccount)` (3,000 rooms), W13.1's template | harness | list at scale, skeleton segments |
+| 21 | Sign-in variants: password, OAuth (`oauth: .native`), SSO, registration with a token | `InstanceVariant` | every `SignInState` |
 
 `designCorpusSeedsEveryListedState` fails if any row is missing from Fabric's
 store after sync, so a render can never pass on absent data.
@@ -1971,14 +2872,15 @@ store after sync, so a render can never pass on absent data.
 
 | Set | Surfaces and states | Appearances | Sizes | Other |
 |-----|---------------------|-------------|-------|-------|
-| A, every state | every row of every state table in section 3, and every component state in the W14.1 gallery | light, dark | 1100 × 720 | s = 1.0 |
-| B, window sizes | main window with no selection, Design Review, Weekend Climbing, the thread overlay open, Details open, the sidebar narrow | light, dark | 760 × 480, 1100 × 720, 1680 × 1050 | |
-| C, Increase Contrast | every render of set A | HC light, HC dark (`NSAppearance(named: .accessibilityHighContrastAqua)` and `.accessibilityHighContrastDarkAqua`, plus `DisplayOptions.increaseContrast`) | 1100 × 720 | |
-| D, Reduce Transparency | main window, thread overlay, Details, composer, sidebar footer | light, dark | 1100 × 720 | `DisplayOptions.reduceTransparency` |
-| E, text size | the transcript states of set A | light | 1100 × 720 | s = 2.0 and 2.5 |
-| F, row styles | sidebar standard, compact, narrow | light, dark | 1100 × 720 | |
-| G, locales (W13.2) | main window, Settings, sign-in | light | 1100 × 720 | `ar` (right to left), `de_DE` |
-| H, scale | the large account's list at the top, the middle, and while segments commit | light | 1100 × 720 | |
+| A, every state | every row of every state table in section 3, every component state in the W14.1 gallery | dark (judged against the captures), light (judged on structure, 5.6) | 1100 × 720, and 1728 × 1084 for the surfaces with a reference capture of that size | s = 13 pt |
+| B, window sizes | main window with no selection, Design Review, Weekend Climbing, the reply overlay open, Details open, the sidebar narrow | dark, light | 760 × 480, 1100 × 720, 1680 × 1050 | |
+| C, Increase Contrast | every render of set A | HC dark, HC light (`NSAppearance(named: .accessibilityHighContrastDarkAqua)` and `.accessibilityHighContrastAqua`, plus `DisplayOptions.increaseContrast`) | 1100 × 720 | |
+| D, Reduce Transparency | main window, reply overlay, tapback picker, edit in place, Details, composer, sidebar footer | dark, light | 1100 × 720 | `DisplayOptions.reduceTransparency` |
+| E, text size | the transcript states of set A | dark | 1100 × 720 | s = 20 and 26 pt |
+| F, row styles | sidebar standard, compact, narrow | dark, light | 1100 × 720 | |
+| G, locales (W13.2) | main window, Settings, sign-in | dark | 1100 × 720 | `ar` (right to left), `de_DE` |
+| H, scale | the large account's list at the top, the middle, and while segments commit | dark | 1100 × 720 | |
+| R, reference pairs | for each owner capture with a Fabric counterpart (5.6 mapping), the same state from the corpus at the capture's window size | dark | as the capture | side by side with the capture in the critic packet |
 
 Motion is not rendered; the motion recorder of 5.5 checks it.
 
@@ -2003,114 +2905,162 @@ Motion is not rendered; the motion recorder of 5.5 checks it.
    converts the bitmap with `converting(to: .sRGB, renderingIntent:
    .default)`, and writes a PNG to
    `.build/design-renders/<run>/<surface>/<state>.<appearance>.<contrast>.<size>[.<variant>].png`.
-   The conversion matters: the probe showed the raw bitmap is in the
-   display's colour space and is written without a profile, so `systemBlue`
-   reads as (62, 143, 247) instead of (0, 136, 255).
+   The raw bitmap is in the display's colour space and is written without a
+   profile, so `systemBlue` reads as (62, 143, 247) unless converted.
 6. It writes a sidecar JSON next to the PNG: window size, appearance, display
    options, scale, and for every view its class, frame in window
    coordinates, visibility, alpha, whether it is glass (and its style), its
-   resolved layer colours in sRGB, its text runs (string, font, size,
-   weight, colour), its accessibility role, label and actions, and its next
-   key view; for bubbles also the run position, tail flag and fill stops.
+   resolved layer colours in sRGB with the role that produced them, its text
+   runs (string, font, size, weight, colour), its accessibility role, label
+   and actions, and its next key view; for bubbles also the run position,
+   tail flag and fill stops.
 7. Windows stay off screen for the whole run (`isVisible` stays false, as in
    `AppScene`), and the suite stops tuwunel, the proxy and the peers at the
    end.
 
-Known limits, from the probe of 2026-10-08 (`.build/design/probe` in the
-worktree):
+Known render artefacts (probe of 2026-10-08, `.build/design/probe` in the
+worktree). The critic is told these and never fails a render for them:
 
-- Glass and materials draw as opaque fallbacks offscreen: an
-  `NSGlassEffectView` becomes a near-white or near-black shape with a
-  hairline (about #FBFBFB and #1C1C1C), a glass `NSButton` draws only its
-  symbol, and the sidebar material is flat grey (about #F0F0F0 and #282828). Renders therefore prove
-  structure, geometry, content colour and text. Glass is proved by the view
-  tree (`GlassAudit`, sidecar) and judged by eye only at checkpoint 2, on the
-  owner's screen.
+- Glass draws as an opaque fallback: an `NSGlassEffectView` becomes a
+  near-black (dark) or near-white (light) shape with a hairline (about #1C1C1C
+  and #FBFBFB) where the captures show translucent glass (#3D3D3D to #444444
+  over dark content, with highlights); a glass `NSButton` draws only its
+  symbol.
+- Materials draw flat: the sidebar is about #282828 in dark (captures: about
+  #262628 to #27262F, tinted by the wallpaper) and #F0F0F0 in light; the
+  inspector likewise.
+- No vibrancy: secondary text, separators and `systemFill` boxes in the
+  sidebar and inspector render with their plain colours, not the vibrant ones
+  of the captures (#767678 previews, #444446 separators, #414247 boxes).
 - A forced high-contrast appearance switches Fabric's own colours but not the
-  system's (`systemBlue` and `labelColor` resolved unchanged in the probe).
-  Set C therefore checks Fabric's colour pairs; the system controls' own
-  high-contrast drawing is the system's job.
+  system's (`systemBlue` and `labelColor` resolve unchanged). Set C therefore
+  checks Fabric's colour pairs; the system controls' own high-contrast drawing
+  is the system's job.
 - Metal views draw nothing into `cacheDisplay`, so call renders put a still
   image view where `RTCMTLNSVideoView` goes.
-- SwiftUI forms render correctly (today's `settings.png` and `sign-in.png`
-  came from this method), but their accessibility tree is empty in process
-  (ES E8). They are audited by lint ES4 and, optionally, by ES-S7.
+- Open menus and popovers cannot be rendered offscreen; menus are checked by
+  reading the `NSMenu`, popovers by rendering their content view.
+- SwiftUI forms render correctly, but their accessibility tree is empty in
+  process (ES E8). They are audited by lint ES4 and, optionally, by ES-S7.
 - Optional, not required for any Done: renders with the system's real Reduce
   Transparency and Increase Contrast, by letting `FabricTestDriver` switch
   them in System Settings > Accessibility > Display, journaled and restored
-  like its other settings. That needs a new driver command (a change record
-  on W0.7's driver) and runs only in the opt-in `platform` suite.
+  like its other settings. That needs a new driver command (a change record on
+  W0.7's driver) and runs only in the opt-in `platform` suite.
 
 ### 5.5 Automated checks
 
 | Check | Asserts | Over |
 |-------|---------|------|
 | Token tests | every value of sections 2.2 to 2.10 | W14.1 unit tests |
-| Geometry | from sidecars: one-line bubble 30 ± 0.5 pt at s = 1; radius; gaps of 3 and 10 × s; bubble edges at 20 and 55 pt; the maximum-width rule; row heights 78, 52 and 86; avatar sizes; pinned grid metrics; toolbar item order and the centred chip; composer heights per line count; inspector width; card width | every render |
-| `GlassAudit` | every glass view or glass bezel sits inside an allowed host (toolbar, composer container, floating button host, details top bar, tapback picker, call controls, invite bar); none descends from the transcript's document view, a table row, a card or the room intro | every render |
+| Reference measurements | every token with an [M] source equals its 2.12 value within tolerance; optionally re-measured from the owner's captures | W14.1 unit tests |
+| Geometry | from sidecars: one-line bubble 32 ± 0.5 pt at 13 pt; radius 16; tails inside the body width; gaps; bubble edges at 20 and 55 pt; the maximum-width rule; row heights 86 and 52; avatar sizes; pinned grid metrics and centring; toolbar order, circles at y 26, the chip's frame; composer metrics; inspector width and the transcript's narrowing; details metrics | every render |
+| `GlassAudit` | every glass view or glass bezel sits inside an allowed host (toolbar, composer container, edit field group, floating button host, details top bar and tabs, Photos bottom bar, tapback picker panel, photo grid controls, call controls, invite bar, New Message capsule); none descends from the transcript's document view, a table row, a card or the header | every render |
 | `CustomViewAudit` | every `NSView` subclass in the tree is AppKit's, SwiftUI's, or listed in section 2.1 or in a package's registered list with a reason | every render |
-| `ColourAudit` | every resolved colour maps to a role of section 2.6 within ΔE 1 for that appearance, or belongs to an image; `systemRed` appears only on `failure` and destructive buttons | every render |
+| `ColourAudit` | every resolved colour maps to a role of section 2.6 within ΔE 1 for that appearance, or belongs to an image; in light mode every role resolves to a system definition; `systemRed` appears only on `failure` and destructive buttons | every render |
 | `SymbolAudit` | every symbol image is in section 2.8's table and exists on this Mac | every render |
+| `FeatureAudit` | no menu item title, button title, accessibility label or symbol in a render belongs to the exclusion list of section 1.4 (a table of strings and symbols: "Send Later", "Backgrounds", "Text Effects", "Attach Sticker", "Spam", "Recently Deleted", "Unknown Senders", "Translate", `waveform`, `mic` outside calls, and the rest); every menu item maps to a trace row of 1.5 | every render and the menu test |
 | `ContrastSampler` | for each text run: its sidecar colour against the background sampled from the render around the run (median of the run frame's border pixels); 4.5:1 for small text, 3:1 for large text and meaningful glyphs; only D24's exemptions | sets A and C |
 | Role pair contrast | exact ratios for every text and background role pair in four appearances | W14.1 unit tests |
 | `AccessibilityAudit` | ES's audit, extended: every interactive element has a role and a label; row and message labels match [C4] and [S8]; custom actions and rotors present; no hover-only action; announcements capped | every AppKit surface |
 | `KeyViewLoopAudit` | following `nextValidKeyView` from the initial first responder reaches every enabled control of the surface and returns | every surface |
-| Menu test | the updated ES menu test (CR-W14-6) | `unit` |
-| `MotionRecorder` | with `DisplayOptions.reduceMotion` on, the layers that animate during send, receive, tapback, overlay open and typing gain only `opacity` animation keys, and typing gains none; with it off, the expected keys appear | `design` |
+| Menu test | the updated ES menu test (CR-W14-6); in W14.15 also every item reachable and enabled | `unit` |
+| `MotionRecorder` | with `DisplayOptions.reduceMotion` on, the layers that animate during send, receive, tapback, overlay open, edit and typing gain only `opacity` animation keys, and typing gains none; with it off, the expected keys appear | `design` |
 | Lint | no literal colour, font size or symbol name for a role of section 2 outside `Design/`; ES4 labels | `lint` |
 | Benches | the ES rows each package names | `bench` |
 
 ### 5.6 The critic rubric
 
 A vision-capable critic agent applies this rubric to each surface, per
-package and then over the whole matrix in W14.14.
+package and then over the whole matrix in W14.15.
 
-Inputs for one surface: the PNGs of all its states in the matrix, their
-sidecars, its section of this spec and the component sections it uses, and
-the references: the owner's screenshots in `.build/design-refs/owner/` (ground
-truth when present), Apple's guide art kept in the worktree's
-`.build/refs/apple/` (the main window, pinned grid, thread, group details,
-composer and context-menu images, and FaceTime's call and history images),
-and the prototypes the owner approved at checkpoint 1.
+Privacy, binding on the critic: some reference captures show personal
+conversations. The critic uses them only for look and layout. Its findings
+never quote, transcribe, summarise or describe the text, names, photos or
+people in a capture; they cite the capture by number and a region in points
+("09, 340 to 936 x, 217 to 249 y"). Packets reference the captures in place
+(`.build/design-refs/owner/dark/`, outside the repository) and never copy them
+into the repository or into a render folder.
+
+Inputs for one surface: the PNGs of all its states in the matrix with their
+sidecars; the set R pairs; its section of this spec and the components it
+uses; section 2.12; the reference captures mapped below; the list of render
+artefacts of 5.4; the exclusion list of 1.4; and the prototypes the owner
+approved at checkpoint 1.
+
+Reference mapping (primary references first):
+
+| Surface or component | Captures |
+|----------------------|----------|
+| [S3] window, toolbar | 09, 10a, 08, 12, 33 (with Details) |
+| [S4] list, [C2], [C3], [C4] | 08, 09, 42, 50b (pinned selection), 41b (filtered), 28 (inactive selection), 44 (scope caption only) |
+| [S5] Filter menu | 41a, 41b |
+| [S6] search | 38, 39, 40 |
+| [S7], [C16], [C23] chip and header | 09, 50a, 18, 33 |
+| [S8] transcript, [C5], [C6], [C7], [C8], [C11] | 09, 10a, 10b, 19a, 20, 23c, 24d, 24j, 26a, 29b, 30b, 50a |
+| [C9] tapbacks | 12, 13, 14, 50a, 50c |
+| [S9], [C10], [C27] replies and threads | 09, 16, 17, 19b |
+| [C24] polls | 24a, 49a, 49b, 49c, 49d |
+| [C25] stacks and grid | 10a, 27b, 27d, 27e, 27h, 33 |
+| [C26] edit | 18, 19a, 19b |
+| [S10] receipts | 06, 09 (Delivered only) |
+| [S11], [C13] composer | 04, 09, 16, 17, 21, 22, 23a, 24a, 24c, 25, 27a, 29a, 30a |
+| [S12] sending | 06 (Delivered only) |
+| [S13], [C17] details | 33, 34a, 34b, 50b |
+| [S17] New Message | 01, 02, 03 |
+| [S24] Settings | 45a (structure and form style only) |
+| [S26] media | 27e, 27f, 27g, 28 |
+| [S29] menus | 12, 22, 24a, 41a, the menu bar in 10a |
+| [S30] alerts | 43 |
+| [S31], [C21] empty states | 40, 44 |
+| No capture: [S14] verification, [S15], [S16], [S18] to [S23], [S25], [S27], [S28], [C12] typing | judged against this spec, LANG and the HIG only; blockers only for structure, wrong components, glass misuse, red misuse, illegible text |
+| Never imitated (features excluded by 1.4) | 22 (Send Later, Genmoji, Image Playground, Message Effects items), 23a to 23c (Apple stickers, Attach Sticker), 31, 32a, 32b (voice), 35a, 35b, 36a (backgrounds), 37a to 37c (Send Later), 44 (Recently Deleted), 45b, 45c, and the excluded rows of 33 and 50b |
+
+Light mode: no light captures exist (OWNER-RULES 4). Light renders are judged
+on structure (the same regions, components, order and geometry as the dark
+render of the same state) and on colour roles (`ColourAudit` proves they are
+system definitions). A light-mode difference from Messages' look is never more
+than a minor.
 
 Output, structured: for every item below, pass, fail or not applicable; for a
-fail, its severity, the file and the region in points, what is wrong, and the
-token or component that fixes it.
+fail, its severity, the render file and the region in points, the reference
+capture and region it was compared with, what is wrong, and the token or
+component that fixes it.
 
 Severity:
 
-- **Blocker.** Structure or placement differs from Messages or from this spec
-  (a missing or extra element, wrong side, wrong order); a component other
-  than the specified one; glass in the content layer; red misused; text
-  clipped, overlapping or illegible; a state missing or showing wrong or
-  placeholder data; layout broken at one of the matrix sizes; a difference
-  between light and dark other than colour.
-- **Major.** A metric off its token by more than 2 pt or 15 percent,
-  whichever is larger; a wrong type role (size or weight); a wrong colour
-  role; a symbol that is not SF Symbols or not the one in section 2.8;
-  wording that differs from Messages or from this spec; edges or baselines
-  misaligned by more than 1 pt where the spec aligns them; the same thing
-  treated two ways on two surfaces.
+- **Blocker.** Structure or placement differs from the reference captures or
+  this spec (a missing or extra element, wrong side, wrong order); a component
+  other than the specified one; an excluded feature drawn (G17); glass in the
+  content layer; red misused; text clipped, overlapping or illegible; a state
+  missing or showing wrong or placeholder data; layout broken at one of the
+  matrix sizes; a difference between light and dark other than colour.
+- **Major.** A metric off its 2.12 value or token by more than 2 pt or 15
+  percent, whichever is larger; a wrong type role (size or weight); a wrong
+  colour role; a symbol that is not the one in section 2.8; wording that
+  differs from Messages or from this spec; edges or baselines misaligned by
+  more than 1 pt where the spec aligns them; the same thing treated two ways on
+  two surfaces.
 - **Minor.** Polish the critic would change that this spec does not decide.
 
-A surface passes with no blocker and no major. Minors go to W14.14's list.
+A surface passes with no blocker and no major. Minors go to W14.15's list.
 
-The critic never judges glass translucency from a render (5.4); it judges
-that glass is present where section 2.9 says, with the right shape.
+The critic never judges translucency or vibrancy from a render (5.4); it
+judges that glass is present where section 2.9 says, with the right shape.
 
 Global items, for every surface:
 
 | Item | Question |
 |------|----------|
-| G1 | Next to Apple's main window art, are the same regions in the same places: sidebar (Filter top trailing, search, pins, rows), transcript (Compose leading, chip centred, Call trailing), composer at the bottom? |
-| G2 | Is the sidebar edge to edge, with no inset slab and no gap at the window edges? |
+| G1 | Next to 09, are the same regions in the same places: sidebar (Filter circle top trailing, search capsule, pins, rows), transcript (Compose circle 8 pt inside the leading edge, chip centred, Video Call circle 8 pt inside the trailing edge), composer 11 pt from the bottom? |
+| G2 | Is the sidebar edge to edge, 320 pt, with no inset slab and no gap at the window edges? |
 | G3 | Is there no visible window title, and a title chip only with a conversation open? |
 | G4 | Is glass present exactly on the elements of section 2.9 and absent elsewhere? |
-| G5 | Are bubbles, rows and cards flat colours without shadows or borders (except Increase Contrast edges)? |
-| G6 | In healthy states, are there no lock icons (except the room intro), no banners and no warning glyphs? |
+| G5 | Are bubbles, rows and cards flat colours without shadows or borders (except Increase Contrast edges and pinned avatar shadows)? |
+| G6 | In healthy states, is the only encryption mark the header's lock line, with no banners and no warning glyphs? |
 | G7 | Is red used only for Not Delivered and destructive buttons? |
 | G8 | Does every text use a role of section 2.2, with no Light weights and no all-caps (except "HA HA")? |
-| G9 | Do margins and gaps match section 2.3 within tolerance? |
+| G9 | Do margins and gaps match section 2.3 and 2.12 within tolerance? |
 | G10 | Do names, previews and times share baselines and columns, and do bubble edges align per side? |
 | G11 | Are symbols SF Symbols, template on glass, matching the weight of the text beside them? |
 | G12 | Do light and dark have the same layout, with no dark-on-dark or light-on-light text? |
@@ -2118,28 +3068,36 @@ Global items, for every surface:
 | G14 | Are the words Messages' where Messages has them, title case on buttons and menus, sentence case in descriptions, "conversation" per D14, names instead of Matrix IDs where a name exists? |
 | G15 | Is every state of the surface's table rendered, and is each distinct? |
 | G16 | Is there no more chrome than Messages has, apart from the tunings of section 1.3? |
+| G17 | Is nothing from the exclusion list of section 1.4 drawn, stubbed, disabled or hinted at? |
 
 Surface items:
 
 | Surface | Items |
 |---------|-------|
-| [S3] | Toolbar items exactly Filter, Compose, chip, Call (Show Sidebar only when collapsed); chip avatar above capsule, or the D6 fallback; transcript visibly continues under the toolbar area; composer floats with the transcript visible behind its row; at 760 × 480 nothing overlaps and the inspector overlays. |
-| [S4] | Row height and avatar size per D5; unread dot in the gutter, centred on the avatar; time on the name's baseline; two preview lines; hairline starts at the text column; selected row is the system's rounded accent selection with white text; pinned grid three columns with names under; Low Priority closed. |
-| [S5], [S6] | The Filter button is a glass circle at the sidebar's top trailing corner; scope name shown only when scoped; search field capsule across the sidebar; results grouped with headings; coverage note once at the end. |
-| [S8] | Sent bubbles trailing, received leading; one-line bubbles are capsules; tails only on run ends; sender name above the first bubble, avatar beside the last (groups only); 3 pt gaps inside runs, larger between; separators centred with a bold day; status line only under the newest own message; sent bubbles lighter near the top than near the composer (or flat, if D2's fallback was taken); green own bubbles only in Weekend Climbing; no per-person name colours. |
-| [S9] | Rich reply: outlined quote on the original sender's side, connector line, smaller text; thread root "N Replies" in accent; overlay blurs the transcript (or is opaque under Reduce Transparency) with the thread column centred and the composer reading "Reply". |
+| [S3] | Toolbar items exactly Filter, Compose, chip, Video Call (Show Sidebar only when collapsed; no Video Call in groups); circles 36 pt at y 26; chip avatar 40 over capsule 29 per P1, overhanging the toolbar row; transcript visibly continues under the toolbar area; composer floats with the transcript visible behind its row; with Details open the transcript narrows and the chip re-centres. |
+| [S4] | Rows 86 pt with 40 pt avatars at 28 pt; unread dot centred at 19 pt; time on the name's baseline 22 pt from the edge; `bell.slash` under the time; two preview lines; separator from 74 pt; the selected row is the system's rounded accent selection inset 10 pt with white text and a white dot; pinned grid on a 104 pt pitch with partial lines centred, grey names, composites for groups; Low Priority closed. |
+| [S5] | The Filter circle never changes; the menu has scopes with images, a "Filter By" header, no key equivalents shown; no Spam, Recently Deleted or Unknown Senders. |
+| [S6] | Suggestions show recent avatars and Photos; results are mini bubbles with the conversation and time above and a chevron; no filter chips; no results uses the symbol state. |
+| [S8] | Sent bubbles trailing, received leading, 20 pt from the edges; one-line bubbles are 32 pt capsules; tails curl under the run's last bubble; sender name above the first bubble, avatar beside the last (groups only); date lines in 10 pt semibold, also above every system event; the status line only under the newest own message, "Delivered • Edited" with Edited in accent; sent bubbles slightly lighter near the top; green own bubbles only in Weekend Climbing; files and link cards neutral; no per-person name colours. |
+| [S9] | The overlay dims and blurs the transcript, shows the content at full width, centred vertically when short, with its own date lines; the composer reads "Reply"; no Done button; connectors and quotes per adjacency; "N Replies" in accent. |
+| [C9] | Badges 28 pt, centred 8 pt above the top near the corner away from the sender; own badge blue with a white glyph, others grey with coloured glyphs; picker capsule 44 pt with 36 pt circles, the current reaction on accent, a separate emoji circle, the window dimmed, the attribution panel near the top centre. |
+| [C24] | Option capsules above the question, widths by vote share, voted filled orange with avatars, others tinted with an empty circle; no Add Choice. |
+| [C25] | Two to four photos fanned; five or more as a pile with "N Photos"; the grid with back, Reply and Save and the count at the bottom. |
+| [C26] | The edit field at the bubble's own place with cancel and confirm circles; the rest dimmed; history as faded bubbles above with "Hide Edits". |
 | [S10], [S12] | Typing bubble at the end with three dots; Read and Delivered texts; Not Delivered in red with the icon outside the bubble on the leading side; waiting states never red. |
-| [S9] tapbacks ([C9]) | Badges overlap the top corner away from the sender; own reaction blue, others grey; at most three badges then a count; heart pink on grey. |
-| [S11] | Plus circle, capsule field, emoji circle, all the same height on one line; placeholder per D4; the field grows upward with the circles staying at the bottom; context strip inside the field. |
-| [S13] | Close top leading, Edit top trailing; large avatar and bold name centred; three round action buttons; tabs as a capsule segmented control; grouped boxes with concentric corners; member grid three across with Add. |
+| [S11] | Plus circle 30, field 32, emoji circle 30, one line, 11 pt margins and 10 pt gaps; placeholder per D4; the field grows upward into a rounded rectangle with 176 × 124 previews, circles staying at the bottom; no record button; Add menu exactly Photos…, Stickers, Files…, Location, Poll. |
+| [S13] | A 300 pt column that narrows the transcript; close top leading, Edit top trailing; avatar 60 (composite for groups) and a 22 pt bold name; 36 pt action circles 16 apart; text tabs Info, Photos, Documents with a pill; the member grid (70 pt avatars and Add) before 47 pt switch rows in boxes 16 apart; Photos in three columns with the bottom bar. |
 | [S14] | Identity card in the transcript, not a banner; verification sheet one column with the default button trailing; emoji large with names under. |
+| [S17] | The "To:" capsule fills the toolbar row with a trailing plus; Compose, chip and Video Call are gone; the "New Message" row is selected in the list. |
 | [S20] | Tier 1 and 2 in the sidebar footer, tier 3 as one card above the transcript; nothing red. |
 | [S22], [S23] | One task per page; large title; Back bottom leading, Continue bottom trailing and prominent; app icon at the top. |
-| [S24] | Toolbar panes with symbols and labels; the title is the pane's name; grouped forms with switches trailing and footers in secondary text. |
+| [S24] | Toolbar panes with symbols and labels, the selected pane in accent; the title is the pane's name; 600 pt wide; the chosen form style; a seven-step text size slider with small and large A. |
 | [S25] | Remote video full bleed; name capsule top leading; self view bottom leading; control circles bottom trailing with red End. |
-| [S26] | Quick Look's own window; the gallery as a square grid with day headers. |
+| [S26] | Quick Look's own panel with the kind as its title and, for stacks, arrows and the index sheet. |
+| [S30] | The system alert: left-aligned bold title, two equal capsule buttons, default trailing. |
+| [S31] | Text-only states in the transcript pane; symbol states in the sidebar. |
 | Others | Each bullet of the surface's section in 3 is one item. |
-| Component gallery | Each component's metrics and states from section 2.11 as items; the bubble path is smooth with a single cusp at the tail tip; the monogram initials are optically centred. |
+| Component gallery | Each component's metrics and states from section 2.11 as items; the bubble path is smooth with the tail as its only curl; monogram initials are optically centred. |
 
 Process: a package runs its renders and the critic; it fixes and re-renders
 until its surfaces pass, at most five rounds, then it stops and reports the
@@ -2150,112 +3108,146 @@ open findings to the orchestrator instead of looping.
 **Checkpoint 1: direction, before W14.1.** After the prototype phase, the
 owner receives, in one message:
 
-- the prototype renders: main window light and dark, the details panel,
-  Settings on the Notifications pane, sign-in;
-- variant renders for D2 (gradient and flat), D3 (green and blue own bubbles
-  in an unencrypted room), D5 (78 and 52 pt rows) and D6 (chip and fallback),
-  where the prototype phase produced them;
-- the [CP1] decisions of section 1.4, each with its default;
+- the prototype renders: main window dark and light, the main window with
+  Details open, the reply overlay, the tapback picker, edit in place, a poll,
+  a photo stack and grid, Settings on the General pane in both D13 styles,
+  sign-in;
+- each next to its reference capture where one exists (set R);
+- variant renders for D3 (green and blue own bubbles in an unencrypted room),
+  D6 (only if P1 fell back to step 3), D13 (classic and grouped), D35 (the
+  monogram in light mode with the dark gradient, and with a grey alternative
+  derived from `systemGray`);
+- the P7 tapback glyph board;
+- the [CP1] decisions of section 1.7, each with its default;
 - one paste-ready prompt, in the approval format the owner asked for, that
   their computer-use agent can follow, asking for "approve" or a change per
-  item, and asking for the Messages screenshots listed below.
+  item, and asking for the captures listed below.
 
-The answers go into section 1.4 (the Confirm column) and into
-`docs/design/approvals.md`, which the checkpoint step creates. Screenshots the owner provides go into
-`.build/design-refs/owner/` and replace [P] values in W14.1.
+The answers go into section 1.7 (the Confirm column) and into
+`docs/design/approvals.md`, which the checkpoint step creates. Captures the
+owner provides go into `.build/design-refs/owner/` (never committed) and become
+rows of section 2.12 in W14.1.
 
-Screenshots requested from the owner, of their own Messages on macOS 27 (only
-conversations they are happy to share, or a test conversation; Fabric's
-tooling never captures the screen):
+Captures requested from the owner, dark mode only (no light captures will
+come, OWNER-RULES 4), of their own Messages on macOS 27, of test
+conversations they are happy to share (Fabric's tooling never captures the
+screen). These are the states no current capture shows:
 
-1. The main window with a group conversation, light and dark.
-2. A long one-to-one transcript scrolled so sent bubbles sit near the top and
-   near the composer (gradient check, D2).
-3. A group's details panel, and the Photos tab.
-4. A message with tapbacks from several people, and the ⌘T picker open.
-5. A thread opened from "N Replies".
-6. The Control-click menu on a message.
-7. The composer with three lines of text, and while editing a sent message.
-8. The sidebar dragged narrow.
-9. View > Show Times turned on.
-10. Messages Settings > General.
+1. A Read receipt under an own message (state 07 of their checklist).
+2. The typing indicator, in the transcript and in the sidebar row (11).
+3. Sending… and Not Delivered with the red icon, and its retry menu open (05,
+   46, 47), if they can be produced safely, for example by sending with Wi-Fi
+   off.
+4. An offline or account error state (48), if it occurs naturally.
+5. The sidebar dragged to its narrow width.
+6. A pinned conversation with an unread message, and one where someone is
+   typing.
+7. View > Show Times turned on.
+8. A received message with tapbacks from two or more people, and a message
+   with four or more different tapbacks.
+9. An inline reply sent to a message several messages back, so the quote
+   shows in the transcript.
+10. A received photo (26, incoming).
+11. The main window with no conversation selected.
+12. A received message long enough to wrap at the maximum bubble width.
 
-**Checkpoint 2: final screenshots, end of W14.14.** After the rubric passes
-over the whole matrix, the owner receives contact sheets per surface (light
-and dark), the Increase Contrast and window-size sets, the rubric summary,
-and the signed `build/Fabric.app` to run against the corpus server or their
-own account. They approve or list changes, and drop their own screenshots of
-Fabric's main window in light and dark, at both ends of the Liquid Glass
-slider, into `.build/design-refs/owner/fabric/`. The critic compares those
-with the references for glass fidelity, the one thing renders cannot show.
-Changes become one W14.14 round; approval is recorded in
-`docs/design/approvals.md`, and W13.2 starts after it.
+**Checkpoint 2: final screenshots, end of W14.15.** After the rubric passes
+over the whole matrix, the owner receives contact sheets per surface (dark,
+light, set R pairs), the Increase Contrast and window-size sets, the rubric
+summary, and the signed `build/Fabric.app` to run against the corpus server or
+their own account. They approve or list changes, and drop their own
+screenshots of Fabric's main window, at both ends of the Liquid Glass slider
+and in light and dark, into `.build/design-refs/owner/fabric/`. The critic
+compares those with the references for glass and vibrancy fidelity, the one
+thing offscreen renders cannot show. Changes become one W14.15 round; approval
+is recorded in `docs/design/approvals.md`, and W13.2 starts after it.
 
 ### 5.8 Verification map
 
 | Surface | Package | Renders (sets) | Specific checks beyond the audits |
 |---------|---------|----------------|-----------------------------------|
-| [S3] window, toolbar | W14.3 | A, B, C, D | chrome and toolbar assertions, sidebar snap, ES-B1, ES-B2 |
-| [S4] list | W14.4 | A, C, F, H | row geometry, labels, swipe and menu parity, ES freeze tests |
-| [S5] Filter, spaces | W14.4 | A, C | menu contents and keys, mention indicator |
-| [S6] search | W14.4 | A, C | first responder in the shortcut, one-frame filter |
-| [S7] chip, intro | W14.3, W14.5 | A, B, C | chip fit (P1) |
-| [S8] transcript | W14.5 | A, B, C, E | bubble geometry, gradient by scroll, ES-B2 to B4, B6, B8, B11, B13, B14 |
-| [S9] threads | W14.5 | A, B, C, D | open, close, focus return, ES-B20 |
+| [S3] window, toolbar | W14.3 | A, B, C, D, R | chrome and toolbar geometry, the resizing inspector, sidebar snap, ES-B1, ES-B2 |
+| [S4] list | W14.4 | A, C, F, H, R | row geometry, height cache, labels, swipe and menu parity, ES freeze tests |
+| [S5] Filter, spaces | W14.4 | A, C | menu shape and keys, unchanged button, mention indicator |
+| [S6] search | W14.4 | A, C, R | first responder in the shortcut, one-frame filter, no chips |
+| [S7] chip, header | W14.3, W14.5 | A, B, C, R | chip geometry and clicks (P1) |
+| [S8] transcript | W14.5 | A, B, C, E, R | bubble geometry, gradient by scroll, ES-B2 to B4, B6, B8, B11, B13, B14 |
+| [S8.4], [S8.5], [S9] interactions | W14.6 | A, B, C, D, R | message menu order, picker, overlay, edit, polls, stacks, ES-B20 |
 | [S10] receipts, typing | W14.5 | A, C | PERF-15, announcements |
-| [S11] composer | W14.6 | A, C, D, E | IME rules, heights, ES-B5, ES-B6 |
+| [S11] composer | W14.7 | A, C, D, E, R | IME rules, heights, Add menu contents, ES-B5, ES-B6 |
 | [S12] sending states | W14.5 | A, C | the phase table |
-| [S13] details | W14.7 | A, B, C, D | content per kind, member scale |
-| [S14] encryption | W14.5, W14.10 | A, C | identity card, every verification step |
-| [S15] invites | W14.4, W14.5, W14.6 | A, C | media hidden for strangers |
-| [S16] directory | W14.9 | A, C | federation wording |
-| [S17], [S18] forms | W14.9 | A, C | lint ES4, alert order |
+| [S13] details | W14.8 | A, B, C, D, R | content per kind, geometry, member scale |
+| [S14] encryption | W14.5, W14.11 | A, C | identity card, every verification step |
+| [S15] invites | W14.4, W14.5, W14.7 | A, C | intro and invite bar |
+| [S16] directory | W14.10 | A, C | federation wording |
+| [S17], [S18] forms | W14.10 | A, C, R | To capsule, lint ES4, alert order |
 | [S19] accounts | W14.4 | A | menu section, title |
-| [S20] health | W14.12 | A, C, D | tier mapping |
-| [S21] federation | W14.9, W14.5 | A | wording table |
-| [S22], [S23] sign-in, first run | W14.10 | A, C, G | every state, skip paths |
-| [S24] settings | W14.8 | A, C, G | toolbar panes, restoration |
-| [S25] calls | W14.11 | A, C | controls hiding |
-| [S26] media | W14.11 | A, C | gallery tests |
-| [S27] notifications | W14.13 | none (system UI) | content and action tables, the Q2 platform check |
-| [S28] Dock | W14.13 | none | Dock menu test |
-| [S29] menus | W14.3 | none | menu test |
-| [S30] alerts | W14.9, W14.12 | A, C | HIG button order |
-| [S31] empty states | each owner | A, C | present for every empty case |
-| [S32] accessibility | W14.5, W14.14 | all | `AccessibilityAudit`, key-view loop |
+| [S20] health | W14.13 | A, C, D | tier mapping |
+| [S21] federation | W14.10, W14.5 | A | wording table |
+| [S22], [S23] sign-in, first run | W14.11 | A, C, G | every state, skip paths |
+| [S24] settings | W14.9 | A, C, G, R | toolbar panes, restoration, both D13 styles until CP1 |
+| [S25] calls | W14.12 | A, C | controls hiding |
+| [S26] media | W14.12 | A, C, R | Quick Look order, gallery tests |
+| [S27] notifications | W14.14 | none (system UI) | content and action tables, the Q2 platform check |
+| [S28] Dock | W14.14 | none | Dock menu test |
+| [S29] menus | W14.3, W14.15 | none | menu test; reachability in W14.15 |
+| [S30] alerts | W14.10, W14.13 | A, C, R | HIG button order |
+| [S31] empty states | each owner | A, C, R | present for every empty case, right kind per pane |
+| [S32] accessibility | W14.5, W14.6, W14.15 | all | `AccessibilityAudit`, key-view loop |
 
 ## Appendix A. API verification
 
 The language doc's probes (LANG appendix) cover the window, split view,
 toolbar, glass, corner, list, text, colour, accessibility, symbol, menu,
-media, motion and SwiftUI APIs it names. This spec's probes,
-`.build/design/probe/spec_check.swift` and `spec_check2.swift`, typecheck
-with `xcrun swiftc -typecheck -target arm64-apple-macos27.0` against
-MacOSX27.0.sdk (exit status 0), and cover the APIs this spec adds:
+media, motion and SwiftUI APIs it names. Revision 1's probes,
+`.build/design/probe/spec_check.swift` to `spec_check4.swift`, and this
+revision's `.build/design/m2/probe/spec_check5.swift` typecheck with `xcrun
+swiftc -typecheck -target arm64-apple-macos27.0` against MacOSX27.0.sdk (exit
+status 0). Together they cover:
 
 - Split view and window: overriding
   `splitView(_:constrainSplitPosition:ofSubviewAt:)` in an
-  `NSSplitViewController` subclass; `NSSplitViewItem.preferredThicknessFraction`
-  and `holdingPriority`; `NSWindow.setFrameAutosaveName`, `minSize`,
-  `subtitle`, `titlebarAppearsTransparent`, `standardWindowButton(_:)`,
-  `toolbar?.isVisible`; `NSToolbar.insertItem(withItemIdentifier:at:)` and
-  `removeItem(at:)`; `NSToolbarItem.view` and `badge = .indicator`;
-  `NSMenuToolbarItem.menu`; `NSToolbarItem.style = .prominent` with
-  `backgroundTintColor`; `NSToolbarItemGroup.role = .tabs`;
+  `NSSplitViewController` subclass; `NSSplitViewItem(sidebarWithViewController:)`
+  and `(inspectorWithViewController:)` with `minimumThickness`,
+  `maximumThickness`, `allowsFullHeightLayout`, `isCollapsed` and
+  `automaticallyAdjustsSafeAreaInsets`; `addTopAlignedAccessoryViewController`
+  and `addBottomAlignedAccessoryViewController` with
+  `NSSplitViewItemAccessoryViewController.preferredScrollEdgeEffectStyle` and
+  `automaticallyAppliesContentInsets`; `NSWindow.setFrameAutosaveName`,
+  `minSize`, `subtitle`, `titlebarAppearsTransparent`,
+  `standardWindowButton(_:)`, `toolbar?.isVisible`;
+  `NSToolbar.centeredItemIdentifiers`, `insertItem(withItemIdentifier:at:)` and
+  `removeItem(at:)`; `NSToolbarItem.view`, `isBordered`,
+  `visibilityPriority` and `badge = .indicator`; `NSMenuToolbarItem.menu`;
+  `NSToolbarItem.style = .prominent` with `backgroundTintColor`;
   `NSTitlebarAccessoryViewController.preferredScrollEdgeEffectStyle`;
+  `NSView.mouseDownCanMoveWindow` and `hitTest(_:)` overrides;
   `NSVisualEffectView` `blendingMode = .withinWindow`, `material =
   .contentBackground` and `.menu`, `state`.
+- Corners: overriding the read-only `NSView.cornerConfiguration` getter with
+  `NSViewCornerConfiguration.uniformCorners(radius:)`, `.capsule` and
+  `NSViewCornerRadius.containerConcentric(_:)`; `viewDidChangeEffectiveCornerRadii()`;
+  `effectiveCornerRadii` (`NSViewCornerRadii.topLeft`);
+  `invalidateCornerConfiguration()`.
+- Glass: `NSGlassEffectView` (`cornerRadius`, `effectIsInteractive`,
+  `contentView`, `style = .clear`), `NSGlassEffectContainerView.spacing`;
+  `NSButton.bezelStyle = .glass` with `borderShape = .circle` and `.capsule`,
+  `tintProminence = .primary` and `bezelColor`; `NSSegmentedControl` with
+  `segmentStyle` and `borderShape`.
 - Controls: `NSTabViewController.tabStyle = .toolbar`,
   `NSTabViewItem(viewController:)` with `image`;
   `NSHostingController.sizingOptions = [.preferredContentSize]`; `NSPopover`
   `behavior = .transient`; `NSTokenField.tokenStyle = .rounded`;
   `NSProgressIndicator` `.bar` and `.spinning`; `NSSwitch`; `NSAlert` with
   `showsSuppressionButton` and `NSButton.hasDestructiveAction`;
+  `NSMenu.presentationStyle = .palette`, `selectionMode`, `selectedItems`;
+  `NSMenuItem.sectionHeader(title:)`, `preferredImageVisibility = .visible`,
   `NSMenuItemBadge(count:)`, `NSMenuItem.badge`, `subtitle`,
-  `keyEquivalentModifierMask`; `NSButton.setButtonType(.pushOnPushOff)` with
-  `bezelStyle = .glass`, `borderShape = .capsule`; `NSCollectionViewFlowLayout`;
-  `NSTableViewRowAction` with `image` and `backgroundColor`;
-  `NSTableView.style = .sourceList`, `rowSizeStyle = .custom`;
+  `keyEquivalentModifierMask`; `NSTableViewRowAction` with `image` and
+  `backgroundColor`; `NSTableView.style = .sourceList`, `rowSizeStyle =
+  .custom`, `usesAutomaticRowHeights`, `noteHeightOfRows(withIndexesChanged:)`,
+  `refusesFirstResponder`, `floatsGroupRows`; the delegate's
+  `tableView(_:heightOfRow:)` and `tableView(_:rowActionsForRow:edge:)`;
   `NSTableCellView.backgroundStyle`; `NSScrollView.drawsBackground`;
   `NSApplication.orderFrontCharacterPalette(_:)`; `NSSharingServicePicker`;
   `NSCursor.pointingHand`; `NSWorkspace.icon(for:)`;
@@ -2264,7 +3256,8 @@ MacOSX27.0.sdk (exit status 0), and cover the APIs this spec adds:
   `focusRingType`; `NSAccessibility.post(element:notification: .layoutChanged)`;
   `NSAppearance(named:)` with `.accessibilityHighContrastAqua` and
   `.accessibilityHighContrastDarkAqua`; `NSApp.userInterfaceLayoutDirection`;
-  `NSDockTile.badgeLabel`.
+  `NSDockTile.badgeLabel`; dragging (`registerForDraggedTypes`,
+  `draggingEntered`, `performDragOperation`).
 - Drawing: `CAShapeLayer` with `NSBezierPath.cgPath`; `CAGradientLayer` with
   a mask; `CALayer.cornerCurve = .continuous`; `CASpringAnimation` (mass,
   stiffness, damping, `settlingDuration`); `CAKeyframeAnimation`;
@@ -2272,52 +3265,62 @@ MacOSX27.0.sdk (exit status 0), and cover the APIs this spec adds:
   `NSClipView.postsBoundsChangedNotifications` and
   `NSView.boundsDidChangeNotification`; `NSView.displayLink(target:selector:)`;
   `NSTextField.maximumNumberOfLines`, `lineBreakMode`; every
-  `NSFont.preferredFont(forTextStyle:)` style; `monospacedSystemFont`;
-  `NSColor.systemIndigo`, `.systemTeal`, `.systemMint`, `.systemCyan`,
-  `.systemBrown`, `.systemPink`, `.systemPurple`, `.systemOrange`,
-  `.systemGray`, `blended(withFraction:of:)`, `placeholderTextColor`,
-  `linkColor`; `NSBitmapImageRep.converting(to:renderingIntent:)` and
-  `retagging(with:)`; `NSNotification.Name.NSCalendarDayChanged`.
-- Media and system: `QLPreviewPanel.shared()`, `QLThumbnailGenerator`,
-  `AVPlayerView.controlsStyle`, `CIFilter.qrCodeGenerator()`,
-  `LPLinkView`, `ASWebAuthenticationSession`; `INPerson`, `INImage`,
-  `INSendMessageIntent` with `speakableGroupName` and
-  `conversationIdentifier`, `INInteraction.donate`,
-  `UNMutableNotificationContent.updating(from:)`.
-- SwiftUI: `Form` with `Section` header and footer and
-  `.formStyle(.grouped)`; `Toggle` `.toggleStyle(.switch)`; `Picker`
-  `.pickerStyle(.menu)`; `LabeledContent`; `.textSelection(.enabled)`;
-  `.buttonStyle(.glassProminent)` and `.glass`; `.controlSize(.large)`;
-  `.keyboardShortcut(.defaultAction)` and `.cancelAction`;
-  `.font(.largeTitle.bold())`; `TextField` and `SecureField` with
-  `.textContentType(.username)` and `.password`; `ProgressView`;
-  `ContentUnavailableView(_:systemImage:description:)`; `.monospacedDigit()`;
+  `NSFont.preferredFont(forTextStyle:)` style; `monospacedSystemFont`,
+  `monospacedDigitSystemFont`; `NSFontDescriptor.withDesign(.rounded)` with
+  `.heavy`; `NSColor(name:dynamicProvider:)` with `bestMatch(from:)`;
+  `NSColor.systemFill` and its secondary to quinary variants, `systemIndigo`,
+  `.systemTeal`, `.systemMint`, `.systemCyan`, `.systemBrown`, `.systemPink`,
+  `.systemPurple`, `.systemOrange`, `.systemYellow`, `.systemGray`,
+  `findHighlightColor`, `placeholderTextColor`, `linkColor`;
+  `NSImage.SymbolConfiguration(pointSize:weight:scale:)`,
+  `(paletteColors:)`, `(colorRenderingMode: .gradient)` and `applying(_:)`;
+  `NSBitmapImageRep.converting(to:renderingIntent:)` and `retagging(with:)`;
+  `NSNotification.Name.NSCalendarDayChanged`;
+  `PersonNameComponentsFormatter` with `style = .abbreviated`.
+- Media and system: `QLPreviewPanel.shared()`, `QLThumbnailGenerator` with
+  `QLThumbnailGenerator.Request(fileAt:size:scale:representationTypes:)`,
+  `AVPlayerView.controlsStyle`, `CIFilter.qrCodeGenerator()`, `LPLinkView`,
+  `ASWebAuthenticationSession`; `INPerson`, `INImage`, `INSendMessageIntent`
+  with `speakableGroupName` and `conversationIdentifier`,
+  `INInteraction.donate`, `UNMutableNotificationContent.updating(from:)`.
+- SwiftUI: `Form` with `.formStyle(.columns)` and `.formStyle(.grouped)`;
+  `Section` header and footer; `Toggle` with `.toggleStyle(.checkbox)` and
+  `.switch`; `Picker` `.pickerStyle(.menu)`;
+  `Slider(value:in:step:label:minimumValueLabel:maximumValueLabel:)`;
+  `LabeledContent`; `.textSelection(.enabled)`; `.buttonStyle(.glassProminent)`
+  and `.glass`; `.controlSize(.large)`; `.keyboardShortcut(.defaultAction)` and
+  `.cancelAction`; `.font(.largeTitle.bold())`; `TextField` and `SecureField`
+  with `.textContentType(.username)` and `.password`; `ProgressView`;
+  `ContentUnavailableView(_:systemImage:description:)`,
+  `ContentUnavailableView.search` and `.search(text:)`; `.monospacedDigit()`;
   `.symbolRenderingMode(.hierarchical)`;
-  `.contentTransition(.symbolEffect(.replace))`; `.accessibilityLabel`;
-  `ConcentricRectangle` and `.containerShape(.rect(cornerRadius:))`.
+  `.contentTransition(.symbolEffect(.replace))`; `.accessibilityLabel`.
 
-Two probe lines needed adjusting, both mistakes in the probe and not missing
-API: `#selector(NSView.display)` is ambiguous in Swift (it was replaced by an
-unambiguous selector), and `containerShape(_:)` takes a
-`RoundedRectangularShape`, which `ConcentricRectangle` is not (the spec uses
-`ConcentricRectangle` only as a shape to fill).
+Two notes from the probes. `NSView.cornerConfiguration` has no setter in this
+SDK; the override pattern of section 2.4 is the way to use it. The image
+palette menus of C9 are built by hand (`presentationStyle = .palette` on a
+menu of image items): `NSMenu.palette(colors:titles:template:onSelectionChange:)`
+takes colours only.
 
-All 73 SF Symbol names this spec uses exist on this Mac (each checked with
-`NSImage(systemSymbolName:accessibilityDescription:)`).
+Every SF Symbol name in this spec exists on this Mac (each checked with
+`NSImage(systemSymbolName:accessibilityDescription:)` by
+`.build/design/m2/probe/syms`).
 
 ## Appendix B. Questions for the owner
 
-1. Approve or change each [CP1] decision of section 1.4: D2 gradient, D3
-   green bubbles in rooms without encryption, D4 placeholders, D5 row height,
-   D7 Details as an inspector without a toolbar button, D8 spaces in the
-   Filter menu, D13 Settings as toolbar panes, D14 "conversation", D15 ⌘K for
-   links and the switcher in ⌘F, D16 ⌘E for Edit Last Message, D17 one switch
-   for receipts and typing, D20 no hover bar, D24 Messages' bubble contrast in
-   standard contrast.
-2. Provide the screenshots of 5.7, above all the dark-mode received bubble
-   colour (#3A3A3C is a guess) and the gradient check.
-3. Approve the plan change of 4.6 (W13.1 split, new W13.2 after wave 14), so
+1. Approve or change each [CP1] decision of section 1.7: D3 green bubbles in
+   rooms without encryption, D4 placeholders, D8 spaces in the Filter menu, D13
+   the Settings form style (Messages' classic form, which the screenshot shows,
+   or System Settings' grouped form, which your original brief named), D14
+   "conversation", D15 ⌘K for links and the switcher in ⌘F, D16 ⌘E for Edit
+   Last Message, D17 one checkbox for receipts and typing, D20 no hover bar,
+   D24 Messages' bubble contrast in standard contrast.
+2. D35: the monogram gradient (violet-grey in your dark captures) has no
+   system definition, so a light value cannot be taken from the system. Keep
+   the dark gradient in light mode, or name the light look you want.
+3. Provide the captures of section 5.7 that you can; each settles an [R] item.
+4. Approve the plan change of 4.6 (W13.1 split, new W13.2 after wave 14), so
    the rows can be written into `docs/PLAN.md` on `develop`.
-4. Question Q2 of the surface map stays open until W14.13's platform check:
+5. Question Q2 of the surface map stays open until W14.14's platform check:
    do communication notifications work in Fabric's signed bundle without an
    embedded provisioning profile?

@@ -37,8 +37,10 @@ Every fact about Messages is tagged with its source:
   (copies in the worktree's `.build/refs/hig`, which is not committed).
 - **(recall)**: how Messages on macOS 15 and 26 looked, from memory. Treat it as
   a hypothesis. It must be checked against the owner's screenshots in
-  `.build/design-refs/owner/`, which was empty when this was written. Where an
-  owner screenshot disagrees, the screenshot wins.
+  `.build/design-refs/owner/`, which was empty when this was written and now
+  holds 80 dark-mode captures of macOS 27.0.1 Messages. Where an owner
+  screenshot disagrees, the screenshot wins; section 0.1 lists the
+  corrections.
 
 Every API named here was checked in the macOS 27 SDK (MacOSX27.0.sdk, Xcode
 27): AppKit headers, the SwiftUI and SwiftUICore `.swiftinterface` files, and
@@ -51,6 +53,37 @@ window: an untitled sidebar of 52 pt rows with letter avatars and numeric
 counts, a flat timeline with bold sender names and right-aligned times, a
 borderless composer line, a System Settings-style sidebar Settings window and
 a bare sign-in form. Every surface below starts from that state.
+
+## 0.1 Corrections from the owner's screenshots
+
+The owner's 80 dark-mode captures of Messages on macOS 27.0.1 arrived after
+this map was written. `docs/design/DESIGN.md` revision 2 measures them (its
+section 2.12) and applies the owner's rules: the captures set the look and
+interaction, never the features; Fabric's features come only from the Matrix
+specification and Fabric's documents; captures are cited by number and their
+personal content is never described. Where a section below disagrees with this
+table, this table and DESIGN.md win.
+
+| Section | Was | Now |
+|---------|-----|-----|
+| 2 (decision 2), 5 | Filter menu with All, Unread, People, Unknown Senders, Low Priority and spaces; the button names the scope | Messages' shape (41a): scopes with icons (Messages, then spaces), a "Filter By" header with Unread and People, no key equivalents shown; the circle never names the scope (41b); a space scope shows a caption row at the top of the list |
+| 2 (decision 6), 9 | Threads in a centred overlay column with a Done capsule; replies through a "Replying to" strip | Reply… and Reply in Thread… both open Messages' overlay over the dimmed, blurred transcript, at full transcript width with its own date lines, placeholder "Reply", no Done (16, 17); rich replies show Messages' connector, and the quoted bubble when the original is not just above |
+| 2 (decision 9), 24 | System Settings grouped forms | Messages 27 keeps the classic form with right-aligned labels and a seven-step text size slider (45a); DESIGN.md D13 defaults to it, grouped forms are the checkpoint 1 alternative |
+| 3 | Details toolbar button; title capsule | no Details button; the chip is a 40 pt avatar over a 29 pt capsule overhanging the 52 pt toolbar row (09); New Message puts a full-width "To:" capsule with a trailing `plus` in the toolbar row and hides Compose, chip and call (01 to 03) |
+| 4 | Rows 52 pt (ES) or 78 pt; `bell.slash` after the name; unread mark centred in the gutter | 86 pt rows (08, 09), compact 52 pt kept from ES; `bell.slash` at the end of the first preview line under the time (09); a 10 pt dot centred 19 pt from the edge (08); pinned grid with centred partial rows, grey names and group composites (09, 42); the table needs per-kind heights from a cache |
+| 6 | Filter tokens (People, Photos, Links, Files) under the field; text results | focused empty field shows suggestions (recent conversations, Photos) (38); message results are mini bubbles with conversation and time above and a chevron (39); no tokens or chips; no Links (Fabric has no link collection); no results uses the symbol empty state (40) |
+| 7 | Room intro block at the top of every conversation | a compact two-line header (address, then lock and "Encrypted" or "Not Encrypted") above the first date line (09); the full intro only for empty rooms and previews |
+| 8 | Separators with a bold day; stroked "Message deleted" bubbles | date lines entirely 10 pt semibold ("Fri, Aug 28 at 11:30 AM"), one above every system event (10a, 50a); removals are centred lines, "You unsent a message" (20) or "Alice unsent a message", "Bob removed a message" |
+| 8.4 | One-row palette, grey glyphs | two palette rows (classics, recent emoji from `m.recent_emoji`), Tapback Details…, colourful Fabric-drawn glyphs, a picker that dims the window with an attribution panel (12, 13, 14, 50c) |
+| 8.5 | Edit through the composer | edit in place in the transcript, history inline with "Hide Edits" (18, 19b) |
+| 11 | Context strip for reply and edit; 56 pt attachment chips; record button | no strip; drafts show as 176 × 124 pt previews inside the grown field (25, 27a); no voice recording (Fabric has none); Add menu Photos…, Stickers (image packs), Files…, Location, Poll |
+| 13 | Details overlays below 900 pt; tabs Photos, Links, Files; member grid after the boxes | a 300 pt column that narrows the transcript (33, 50b); text tabs Info, Photos, Documents; the member grid of 70 pt avatars comes before the switch boxes; 47 pt rows in boxes 16 pt apart (50b); Photos in three columns with a bottom bar (34a) |
+| 15 | Unknown Senders list, media hidden, a new DC query | withdrawn: no Fabric document defines it; invites are list rows; DC 9.2 already hides invites that `m.invite_permission_config` blocks, and Settings gets "Allow invitations" |
+| 19, 29 | File > New Window, Open in New Window | withdrawn: no source in Fabric's documents; one window shows one account at a time |
+| 26 | A gallery window | the Details Photos and Documents tabs plus Quick Look; consecutive photos form stacks with an in-transcript grid (27b, 27e) |
+| 31 | `ContentUnavailableView` everywhere | sidebar states use it (40); transcript-pane states are text only, a 26 pt bold secondary title with small buttons (44) |
+| Throughout | Polls as a single bubble with bars; "Add Choice" | option capsules above the question whose widths show the vote share, Poll Details, an options editor in the composer, no Add Choice (Matrix polls cannot gain options) (24a, 49a to 49d) |
+| Throughout | Messages features listed as possible tunings (Unknown Senders, voice messages, Show Times placement) | DESIGN.md section 1.4 excludes every Messages feature without a Fabric source; Show Times stays because ES 1.8.9 shows message times |
 
 ## 1. Inventory
 
@@ -99,6 +132,10 @@ Each decision is summarised here and argued in its own section.
    the sidebar" (guide). It holds the fixed lists (All, Unread, People,
    Unknown Senders, Low Priority), then the account's spaces. The chosen scope
    names the list. Subspaces become sections inside the list (section 5).
+   (Corrected in 0.1: Messages' menu is scopes plus a "Filter By" section;
+   Fabric's is Messages and the spaces as scopes, Unread and People as
+   filters; Unknown Senders is withdrawn; Low Priority is a list section; the
+   button never names the scope.)
 3. **Search lives in the sidebar.** "Click in the search field at the top of
    the sidebar" (guide). Its suggestions cover the quick switcher's job, and
    its results replace the conversation list instead of opening in the
@@ -124,7 +161,9 @@ Each decision is summarised here and argued in its own section.
    definitive failure (section 12).
 9. **Settings is a toolbar-pane window**, like the Settings of Messages and
    Mail, with System Settings-style grouped forms inside each pane. This
-   departs from today's sidebar Settings window (section 24).
+   departs from today's sidebar Settings window (section 24). (Corrected in
+   0.1: Messages 27 uses the classic form; DESIGN.md D13 defaults to it and
+   offers grouped forms at checkpoint 1.)
 10. **The vocabulary is "conversation".** The visible word is "conversation",
     as in Messages, and the menu is named Conversation. "Room" is kept only
     where Matrix users need it to find something: Public Rooms, room address,
@@ -996,7 +1035,9 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
 - An inspector split item, as ES says. It opens from the title capsule, the
   Details toolbar button or ⌥⌘I, and closes the same ways. Below about 900 pt
   of window width it overlays the transcript instead of resizing it, which is
-  the split view's own inspector behaviour. The panel is a SwiftUI form
+  the split view's own inspector behaviour. (Corrected in 0.1: Messages'
+  details is a 300 pt column that always narrows the transcript, and there is
+  no Details toolbar button.) The panel is a SwiftUI form
   hosted in `NSHostingController` for the static parts and the existing
   AppKit member table for the list (members can number in thousands).
 - For a DM, the panel is a person panel: large avatar, name with verification
@@ -1182,7 +1223,8 @@ sender (recall).
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with
-the inviter" (DC query).
+the inviter" (DC query). (Withdrawn in 0.1: no Fabric document defines
+Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
 
 ## 16. Room directory, space browser and joining
 
@@ -1316,7 +1358,8 @@ and −, details on the right), and mailboxes per account in the sidebar
   than one, with a checkmark on the current one (section 5 sketch). Switching
   keeps each account's last scope and conversation.
 - File > New Window opens a second window. A window's account is chosen in its
-  own Filter menu, so two accounts can sit side by side. When there are several
+  own Filter menu, so two accounts can sit side by side. (Withdrawn in 0.1:
+  multiple windows have no source in Fabric's documents.) When there are several
   accounts, the window title (Window menu, Mission Control) is the account's
   user ID.
 - With more than one account, the sidebar search's placeholder names the
@@ -1874,7 +1917,9 @@ SF Symbols named here, all present in CoreGlyphs on this Mac:
   notifications, as one privacy switch?
 - **Q6 Details as inspector or popover.** The guide does not say which the
   macOS 27 details view is. The inspector is recommended for long member
-  lists. Owner screenshots will settle what Messages does.
+  lists. Owner screenshots will settle what Messages does. (Answered in 0.1:
+  a 300 pt column that narrows the transcript.)
 - **Q7 Timestamps.** Per-message time on hover only, or always visible for
   large rooms? The owner's screenshots of a busy Messages group will show
-  Messages' own behaviour.
+  Messages' own behaviour. (Still open: no capture shows Show Times; times sit
+  in date lines and status lines only, 0.1.)
