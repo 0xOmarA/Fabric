@@ -7,7 +7,8 @@ package import FabricWork
 /// `sync.notificationGapFill` (DC 7.4, PN 1.7.7): pages backward through a gap that PN's ledger placed after a
 /// room's notification horizon, so the events hidden in it are evaluated before the room's notification state
 /// is final. `mustSucceed`, lane `.independent`, never parks, run by whichever process owns the account (the
-/// agent included), at most two pages in flight per account by `GapPriority` (`GapFillThrottle`).
+/// agent included), started in `GapPriority` order (`startOrder(in:)`, from PN's work rows) and at most two
+/// pages in flight per account by `GapPriority` (`GapFillThrottle`).
 ///
 /// The intent addresses its work only through its own ID (attack R3-INTEGRITY-04). Its one step, `page`,
 /// asks `GapFillWorkSource.assignment(for:)` in a snapshot first: `.ended` (no work row carries the intent:
@@ -137,6 +138,13 @@ package struct NotificationGapFillKind: IntentKind {
         throws(StoreFailure) -> ObservationState
     {
         .notYet
+    }
+
+    /// PN's work rows' order (`GapFillWorkSource.fillOrder(in:)`): the engine starts the fills of two-member rooms
+    /// before those of highlighted batches, those before the rest, and a deep walk's next page after every other
+    /// gap's first pages, rather than the fills created first (PN-S48, DC 7.4).
+    package func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder {
+        .ranked(try work.fillOrder(in: snapshot))
     }
 
     /// A page is simply requested again, from the gap the work row names then.
