@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricCrypto
 package import FabricJSON
 package import FabricProtocol
+package import FabricWork
 
 /// The terminal result of a verification flow shown to the user (EI 1.24, E6, E7); the UI switches over it
 /// exhaustively.
@@ -79,6 +80,10 @@ package enum VerificationFailure: Sendable, Equatable {
     case inRoomUnavailable
     /// The store holds no Olm account (before device bootstrap).
     case accountMissing
+    /// An in-room event of the flow (or its request) failed for good in DC's send pipeline (the user left the
+    /// chat, the server refused it), with the send's reason; the peer is not told, since the chat cannot carry
+    /// the cancellation either (EI 1.24, CR-W7-9).
+    case notSent(TerminalReason)
 }
 
 /// `verification_flow.outcome`: the terminal case of a flow.

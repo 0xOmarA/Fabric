@@ -2,6 +2,7 @@ internal import FabricCore
 internal import FabricCrypto
 internal import FabricJSON
 internal import FabricProtocol
+internal import FabricWork
 
 /// The JSON form of a flow's machine state inside the sealed `verification_flow.phase` (EI 1.5).
 ///
@@ -208,6 +209,7 @@ enum PhaseCoding {
         case .homeserverTimeUnknown: return ["failure": "homeserverTimeUnknown"]
         case .inRoomUnavailable: return ["failure": "inRoomUnavailable"]
         case .accountMissing: return ["failure": "accountMissing"]
+        case .notSent(let reason): return ["failure": "notSent", "reason": reason.jsonValue()]
         }
     }
 
@@ -223,6 +225,7 @@ enum PhaseCoding {
         case "homeserverTimeUnknown": return .homeserverTimeUnknown
         case "inRoomUnavailable": return .inRoomUnavailable
         case "accountMissing": return .accountMissing
+        case "notSent": return .notSent(try json.decode(TerminalReason.self, at: "reason"))
         default: throw violation("failure")
         }
     }

@@ -44,8 +44,42 @@ enum IntentWrites {
             try park(header, reason: reason, in: &txn)
             return .settled(.parked(reason))
         case .failed(let reason):
-            try fail(header, reason: reason, kinds: kinds, in: &txn)
+            switch try handling(of: loaded, kind: kind, reason: reason, in: &txn) {
+            case .awaitsUser:
+                try fail(header, reason: reason, kinds: kinds, in: &txn)
+            case .handledByOwner(let discarded):
+                try delete(header, kinds: kinds, in: &txn)
+                try discard(discarded, kinds: kinds, in: &txn)
+            }
             return .settled(.failed(reason))
+        }
+    }
+
+    /// Who answers a definitive failure (`IntentKind.failing`): the kind, asked with the row's payload; a payload
+    /// this build cannot decode (a corrupt row, itself a local fault) stays with the user, so the failure is
+    /// still written.
+    private static func handling(of loaded: LoadedIntent, kind: RegisteredKind, reason: TerminalReason, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> FailureHandling
+    {
+        let payload: ErasedPayload
+        do {
+            payload = try StepRunner.payload(of: loaded, kind: kind)
+        } catch {
+            return .awaitsUser
+        }
+        return try kind.behaviour.failing(payload, because: reason, in: &txn)
+    }
+
+    /// Removes the intents a kind's failure owner discarded, as a cancel does: one with frozen bytes, settled
+    /// or of a kind this build does not know is left as it is.
+    private static func discard(_ ids: [IntentID], kinds: IntentKindRegistry, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let control = IntentControl(kinds: kinds)
+        for id in ids {
+            switch try control.cancel(id, in: &txn) {
+            case .cancelled, .noRow: continue
+            case .bytesFrozen, .alreadySettled, .notThisBuild:
+                Log.intents.notice("intent \(id.description, privacy: .public) kept: a failure owner discarded it after its bytes froze")
+            }
         }
     }
 

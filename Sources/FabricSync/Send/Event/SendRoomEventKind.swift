@@ -103,6 +103,18 @@ package struct SendRoomEventKind: IntentKind {
         .failure
     }
 
+    /// A room or call item waits for the user's retry or cancel (C54); a verification item has neither an echo
+    /// nor a preview to offer them, so its failure goes to the flow's owner, EI, and leaves the lane
+    /// (`VerificationLaneFailures`, CR-W7-9).
+    package func failing(_ payload: SendRoomEventPayload, because reason: TerminalReason, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> FailureHandling
+    {
+        switch payload.lane {
+        case .room, .call: .awaitsUser
+        case .verification(let send): try VerificationLaneFailures(verification: context.verification).handle(send, payload, because: reason, in: &txn)
+        }
+    }
+
     /// Never asked: every remote step is idempotent and confirmed by its response.
     package func verify(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload, trace: TraceID) async
         -> VerificationOutcome<SendResponse>

@@ -51,6 +51,9 @@ protocol ErasedIntentKind: Sendable {
     func watchedChanges(for step: String, _ payload: ErasedPayload) -> ObservationWatch
     /// The order the kind's due intents start in.
     func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder
+    /// Who answers a definitive failure.
+    func failing(_ payload: ErasedPayload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> FailureHandling
 }
 
 /// A decoded payload of some kind.
@@ -226,6 +229,13 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
     /// The kind's start order.
     func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder {
         try kind.startOrder(in: snapshot)
+    }
+
+    /// The kind's answer to a definitive failure.
+    func failing(_ payload: ErasedPayload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> FailureHandling
+    {
+        try kind.failing(try typed(payload), because: reason, in: &txn)
     }
 
     /// The step result with raw steps and the payload encoded at the current version.
