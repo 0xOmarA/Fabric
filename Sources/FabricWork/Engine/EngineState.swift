@@ -192,7 +192,7 @@ enum EngineExit: Sendable {
 
 /// What the loop learns from one snapshot.
 struct EngineSnapshot: Sendable {
-    /// Every live row (pending, awaiting, parked, failed) in creation order.
+    /// Every live row (pending, awaiting, parked, failed) in start order (`StartOrdering`).
     let headers: [IntentHeader]
     /// Every dependency row.
     let dependencies: [DependencyRow]
