@@ -117,6 +117,16 @@ package final class AppComposition {
         return .quit
     }
 
+    /// The process's operating-system parts could not be described (`AppSystem.production` threw: not an assembled
+    /// bundle, no data root), so `run(_:)` never starts: the window says so and the composition is `failed`, so a quit
+    /// terminates at once instead of waiting for a run that does not exist. The notification router's accounts are
+    /// failed by the caller (`DeferredAccounts.fail()`), which answers waiting responses `unavailable`.
+    package func failBeforeComposing(_ failure: AppCompositionFailure) {
+        Log.launch.fault("the app role could not be composed: \(String(describing: failure), privacy: .public)")
+        prepareWindow().showStatus(AppCopy.startupFailed)
+        phase = .failed
+    }
+
     /// The app is quitting (`applicationShouldTerminate`): every account yields and `run(_:)` returns once every lease
     /// ended. During the launch the runtime is never started and `run(_:)` returns once the first frame was drawn.
     /// Returns whether `run(_:)` is still to end (otherwise the app can terminate at once).

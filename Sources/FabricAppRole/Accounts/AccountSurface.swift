@@ -13,7 +13,8 @@ internal import os
 /// through the current lease, echoes from this process's submissions, the inbox and the store, and the send path.
 ///
 /// Opening it reads nothing from the network and decrypts nothing (C74, C83): the pool is query-only over the store
-/// the last owner wrote, so the first frame can be drawn from it before the runtime starts.
+/// the last owner wrote, so the first frame can be drawn from it before the runtime starts. It reads the store's version
+/// before any model exists, which is where the relay's feed position starts: every model reads at that version or later.
 ///
 /// ```swift
 /// guard case .opened(let surface) = await AccountSurface.open(account, process: process) else { showUnavailable() }
@@ -58,9 +59,10 @@ nonisolated package struct AccountSurface: Sendable {
             return .unavailable
         }
         let feed = ChangeFeed()
+        let position = await FeedPosition.current(of: readers)
         let relay = AccountFeedRelay(
-            account: account.key, coordinator: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,
-            sealing: environment.custodian.sealingKey(for: account.key), clock: environment.time.continuous)
+            account: account.key, ownership: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,
+            sealing: environment.custodian.sealingKey(for: account.key), clock: environment.time.continuous, position: position)
         let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
         let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)

@@ -99,9 +99,11 @@ package enum AppRole {
         do {
             system = try AppSystem.production(options: options, bundle: .main, presenter: presenter)
         } catch {
-            Log.launch.fault("the app role could not be composed: \(String(describing: error), privacy: .public)")
-            composition.prepareWindow().showStatus(AppCopy.startupFailed)
+            composition.failBeforeComposing(error)
+            Task { await composition.deferred.fail() }
             application.run()
+            withExtendedLifetime(delegate) {}
+            withExtendedLifetime(responses) {}
             exit(EX_CONFIG)
         }
         Task {
