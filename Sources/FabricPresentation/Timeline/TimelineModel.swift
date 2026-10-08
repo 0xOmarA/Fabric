@@ -297,14 +297,14 @@ package final class TimelineModel: Observable {
     }
 
     /// The echo row of an outgoing item that shows as a row: messages, media, stickers and polls; reactions, edits
-    /// and redactions show on the rows they change instead.
+    /// and redactions show on the rows they change instead, and verification events through their flow (EI 1.24).
     private static func echo(_ item: OutgoingItem) -> TimelineItem? {
         switch item.kind {
         case .message, .media, .sticker, .poll, .location:
             let body: UserText? = if case .string(let text)? = item.content["body"] { UserText(text) } else { nil }
             let echo = OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
             return TimelineItem(id: .item(.outgoing(item.transaction)), content: .outgoing(echo))
-        case .reaction, .edit, .redaction, .stateChange, .callSignal:
+        case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
             return nil
         }
     }

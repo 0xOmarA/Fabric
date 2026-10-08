@@ -34,6 +34,10 @@ package enum LaneKey: Sendable, Hashable, JSONCodable {
     case room(RoomId)
     /// Call signalling of one call, ordered among itself and never behind a parked room message (ES 1.6.4).
     case call(RoomId, CallID)
+    /// In-room verification events of one room, in send order and never behind a parked room message: verification
+    /// never depends on the sharing policy, and verifying a user is one way to release a message parked on that
+    /// user's identity change (EI 1.18, 1.24; userInteractive, as the room-event send kind runs on it).
+    case verification(RoomId)
     /// Edits of one shared server document (m.direct, push rules, a state key) (userInteractive).
     case sharedDocument(SharedDocumentKey)
     /// User-driven account security operations: identity operations, device deletion, password change,
@@ -49,6 +53,7 @@ package enum LaneKey: Sendable, Hashable, JSONCodable {
         switch self {
         case .room: .room
         case .call: .call
+        case .verification: .verification
         case .sharedDocument: .sharedDocument
         case .accountSecurity: .accountSecurity
         case .identityGate: .identityGate
@@ -59,7 +64,7 @@ package enum LaneKey: Sendable, Hashable, JSONCodable {
     /// The lane's class (backbone 4.3), the same as its kind's `ordering`.
     package var laneClass: LaneClass {
         switch self {
-        case .room, .call, .sharedDocument, .accountSecurity: .userInteractive
+        case .room, .call, .verification, .sharedDocument, .accountSecurity: .userInteractive
         case .identityGate, .signatureUploads: .automatic
         }
     }
@@ -84,6 +89,7 @@ package enum LaneKey: Sendable, Hashable, JSONCodable {
         switch self {
         case .room(let room): [.string(LaneKind.room.name), room.jsonValue()]
         case .call(let room, let call): [.string(LaneKind.call.name), room.jsonValue(), call.jsonValue()]
+        case .verification(let room): [.string(LaneKind.verification.name), room.jsonValue()]
         case .sharedDocument(let document): [.string(LaneKind.sharedDocument.name), document.jsonValue()]
         case .accountSecurity: [.string(LaneKind.accountSecurity.name)]
         case .identityGate: [.string(LaneKind.identityGate.name)]
@@ -102,6 +108,7 @@ package enum LaneKey: Sendable, Hashable, JSONCodable {
         switch (LaneKind(name: name), rest.count) {
         case (.room, 1): self = .room(try RoomId(json: rest[0]))
         case (.call, 2): self = .call(try RoomId(json: rest[0]), try CallID(json: rest[1]))
+        case (.verification, 1): self = .verification(try RoomId(json: rest[0]))
         case (.sharedDocument, 1): self = .sharedDocument(try SharedDocumentKey(json: rest[0]))
         case (.accountSecurity, 0): self = .accountSecurity
         case (.identityGate, 0): self = .identityGate
@@ -128,6 +135,8 @@ package enum LaneKind: Sendable, Hashable, CaseIterable {
     case room
     /// `LaneKey.call`.
     case call
+    /// `LaneKey.verification`.
+    case verification
     /// `LaneKey.sharedDocument`.
     case sharedDocument
     /// `LaneKey.accountSecurity`.
@@ -145,7 +154,7 @@ package enum LaneKind: Sendable, Hashable, CaseIterable {
     package var ordering: LaneOrdering {
         switch self {
         case .independent: .independent
-        case .room, .call, .sharedDocument, .accountSecurity: .serial(.userInteractive)
+        case .room, .call, .verification, .sharedDocument, .accountSecurity: .serial(.userInteractive)
         case .identityGate, .signatureUploads: .serial(.automatic)
         }
     }
@@ -156,6 +165,7 @@ package enum LaneKind: Sendable, Hashable, CaseIterable {
         case .independent: "independent"
         case .room: "room"
         case .call: "call"
+        case .verification: "verification"
         case .sharedDocument: "sharedDocument"
         case .accountSecurity: "accountSecurity"
         case .identityGate: "identityGate"

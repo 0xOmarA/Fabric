@@ -1,5 +1,6 @@
 internal import FabricAPI
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricStore
 internal import FabricWork
 
@@ -81,13 +82,16 @@ struct SendRecording {
     }
 
     /// The `record` step: `sent(eventId)`, the `event_txn` link, dependents pointed at the event, the staged media
-    /// handed to the media repository's import window, and reconciliation at once when sync already stored the
-    /// event (DC 12.6).
+    /// handed to the media repository's import window, this device's in-room verification request handed to EI as
+    /// its flow's ID (EI 1.24), and reconciliation at once when sync already stored the event (DC 12.6).
     private func sent(_ event: EventId, _ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) {
         try OutgoingRows.resolvePendingTargets(of: payload.transaction, to: event, room: payload.room, in: &txn)
         let nid = try txn.intern(payload.room)
         let eventNid = try txn.intern(event, receivedIn: nid).nid
         try txn.execute(EventTransactionInsert.link, Parameters(payload.transaction.rawValue, eventNid, [UInt8]?.none), effect: .bookkeeping)
+        if case .verification(.request(let user)) = payload.lane {
+            try context.verification.recordInRoomRequest(event, room: payload.room, to: user, in: &txn)
+        }
         if case .files(let uploads) = payload.media {
             try StagedMediaKind.hold(uploads, transaction: payload.transaction, creator: creator, in: &txn)
         }

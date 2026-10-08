@@ -10,7 +10,7 @@ package import FabricWork
 /// the room it made.
 ///
 /// ```swift
-/// try kinds.register(CreateRoomKind(device: own, sender: coordinator, documents: SharedDocumentImport(kinds: kinds)))
+/// try kinds.register(CreateRoomKind(device: own, sender: coordinator, kinds: kinds))
 /// ```
 package struct CreateRoomKind: IntentKind {
     /// `sync.createRoom`.
@@ -31,9 +31,10 @@ package struct CreateRoomKind: IntentKind {
     /// The shared steps.
     private let steps: RoomCreationSteps
 
-    /// A kind sending for `device` through `sender`.
-    package init(device: OwnDevice, sender: any RequestSender, documents: SharedDocumentImport) {
-        steps = RoomCreationSteps(device: device, sender: sender, documents: documents)
+    /// A kind sending for `device` through `sender`, creating its follow-up intents through `kinds` (the
+    /// shared-document edit kinds and `SendRoomEventKind`).
+    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry) {
+        steps = RoomCreationSteps(device: device, sender: sender, documents: SharedDocumentImport(kinds: kinds), sends: IntentCreator(kinds: kinds))
     }
 
     /// See `RoomCreationSteps`.
@@ -86,7 +87,8 @@ package struct CreateRoomKind: IntentKind {
 }
 
 /// `sync.openDM` (DC 9.5): as `sync.createRoom` for an encrypted trusted private chat with one invited user,
-/// plus the `m.direct` edit that lists it (DC 13).
+/// plus the `m.direct` edit that lists it (DC 13), and, when EI asked for the chat to verify its user, this
+/// device's verification request (EI 1.24).
 package struct OpenDMKind: IntentKind {
     /// `sync.openDM`.
     package static let id = IntentKindID("sync.openDM")
@@ -98,17 +100,19 @@ package struct OpenDMKind: IntentKind {
     package static let userParking = UserParking.never
     /// Independent.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds the purpose `verificationRequest`; version 1 payloads read unchanged, and a build that knows
+    /// only version 1 never runs a chat created for a verification without sending its request (backbone 4.2).
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
     /// Kept so the created room can be read.
     package static let succeededRetention = SucceededRetention.keepForDisplay
 
     /// The shared steps.
     private let steps: RoomCreationSteps
 
-    /// A kind sending for `device` through `sender`.
-    package init(device: OwnDevice, sender: any RequestSender, documents: SharedDocumentImport) {
-        steps = RoomCreationSteps(device: device, sender: sender, documents: documents)
+    /// A kind sending for `device` through `sender`, creating its follow-up intents through `kinds` (the
+    /// shared-document edit kinds and `SendRoomEventKind`).
+    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry) {
+        steps = RoomCreationSteps(device: device, sender: sender, documents: SharedDocumentImport(kinds: kinds), sends: IntentCreator(kinds: kinds))
     }
 
     /// The request of a direct chat with `user`: `is_direct`, `trusted_private_chat`, `m.room.encryption` in the

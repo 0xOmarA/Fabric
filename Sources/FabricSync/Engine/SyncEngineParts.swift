@@ -5,12 +5,13 @@ package import FabricStore
 package import FabricWork
 
 /// Everything a sync engine is built from (DC 6.3 `SyncEngine.init`): the account's writer, which proves ownership
-/// (backbone 3.4), its readers, the coordinator, EI's ingest, the intent kinds the applier creates work through, the
-/// role, the clocks and the observer of activity and liveness.
+/// (backbone 3.4), its readers, the coordinator, EI's ingest and verification flows, the intent kinds the applier
+/// creates work through, the role, the clocks and the observer of activity and liveness.
 ///
 /// ```swift
 /// let parts = SyncEngineParts(store: location, writer: writer, readers: readers, sender: coordinator, bytes: board,
-///                             crypto: ingest, kinds: kinds, user: me, role: .app, time: .system, observer: watchdog)
+///                             crypto: ingest, verification: flows, kinds: kinds, user: me, role: .app, time: .system,
+///                             observer: watchdog)
 /// ```
 package struct SyncEngineParts: Sendable {
     /// The store, for its spill file.
@@ -25,6 +26,8 @@ package struct SyncEngineParts: Sendable {
     package let bytes: any ResponseByteSource
     /// EI's ingest.
     package let crypto: CryptoIngest
+    /// EI's verification flows, which take the batch's in-room verification events (EI 1.24).
+    package let verification: VerificationService
     /// The intent kinds: repairs, refreshes, sender lookups and EI's kinds are created through them.
     package let kinds: IntentKindRegistry
     /// The account's user.
@@ -47,7 +50,7 @@ package struct SyncEngineParts: Sendable {
     /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions.
     package init(
         store: StoreLocation, writer: FencedWriter, readers: ReaderPool, sender: any RequestSender, bytes: any ResponseByteSource,
-        crypto: CryptoIngest, kinds: IntentKindRegistry, user: UserId, role: SyncRole, time: TimeSource, observer: any SyncObserver,
+        crypto: CryptoIngest, verification: VerificationService, kinds: IntentKindRegistry, user: UserId, role: SyncRole, time: TimeSource, observer: any SyncObserver,
         contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(), jitter: SyncJitter = .random,
         activity: any ActivityAssertions = NoActivityAssertions()
     ) {
@@ -57,6 +60,7 @@ package struct SyncEngineParts: Sendable {
         self.sender = sender
         self.bytes = bytes
         self.crypto = crypto
+        self.verification = verification
         self.kinds = kinds
         self.user = user
         self.role = role

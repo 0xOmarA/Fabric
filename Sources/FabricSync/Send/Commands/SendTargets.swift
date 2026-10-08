@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricE2EE
 package import FabricJSON
 internal import FabricStore
 package import FabricWork
@@ -76,21 +77,35 @@ package enum SendThread: Sendable, Hashable, JSONCodable {
     }
 }
 
-/// The queue a room event is sent in (DC 12.1, backbone 4.3): the room's lane, or one call's signalling lane,
-/// which a parked room message never holds up (ES 1.6.4).
+/// The queue a room event is sent in (DC 12.1, backbone 4.3): the room's lane, one call's signalling lane, which a
+/// parked room message never holds up (ES 1.6.4), or the room's verification lane, which carries the events of
+/// this device's verification flows with another user (EI 1.18, 1.24) and is never held up by a message parked on
+/// the sharing policy either.
 ///
-/// JSON form `"room"` or `{"call": id}`.
+/// JSON form `"room"`, `{"call": id}`, or `{"verification": "request" | "event", "peer": user}`.
 package enum SendLane: Sendable, Hashable, JSONCodable {
     /// The room's serial lane.
     case room
     /// The signalling lane of one call.
     case call(CallID)
+    /// The room's verification lane, for an event of a flow with another user.
+    case verification(VerificationSend)
 
     /// The engine's lane for `room`.
     package func lane(in room: RoomId) -> Lane {
         switch self {
         case .room: .serial(.room(room))
         case .call(let call): .serial(.call(room, call))
+        case .verification: .serial(.verification(room))
+        }
+    }
+
+    /// What EI encrypts the event for (EI 1.17): verification events are shared with both users' devices only and
+    /// never wait on the sharing policy.
+    var purpose: SendPurpose {
+        switch self {
+        case .room, .call: .roomEvent
+        case .verification(let send): .verification(peer: send.peer)
         }
     }
 
@@ -103,7 +118,11 @@ package enum SendLane: Sendable, Hashable, JSONCodable {
             }
             self = .room
         default:
-            self = .call(try json.decode(CallID.self, at: "call"))
+            if json["verification"] != nil {
+                self = .verification(try VerificationSend(json: json))
+            } else {
+                self = .call(try json.decode(CallID.self, at: "call"))
+            }
         }
     }
 
@@ -112,6 +131,44 @@ package enum SendLane: Sendable, Hashable, JSONCodable {
         switch self {
         case .room: "room"
         case .call(let call): ["call": call.jsonValue()]
+        case .verification(let send): send.jsonValue()
+        }
+    }
+}
+
+/// Which event of a verification flow with another user a send carries (EI 1.24): the request, whose event ID
+/// the send hands to EI as the flow's ID once the server answers, or one of the flow's later events.
+///
+/// JSON form `{"verification": "request" | "event", "peer": user}`.
+package enum VerificationSend: Sendable, Hashable, JSONCodable {
+    /// This device's `m.key.verification.request` to `user`.
+    case request(to: UserId)
+    /// Another event of a flow with `peer`.
+    case flowEvent(peer: UserId)
+
+    /// The other user of the flow.
+    package var peer: UserId {
+        switch self {
+        case .request(let user): user
+        case .flowEvent(let peer): peer
+        }
+    }
+
+    /// Decodes the JSON form.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        let peer = try json.decode(UserId.self, at: "peer")
+        switch try json.decode(String.self, at: "verification") {
+        case "request": self = .request(to: peer)
+        case "event": self = .flowEvent(peer: peer)
+        default: throw SendText.violation("sync.send.verification")
+        }
+    }
+
+    /// Encodes the JSON form.
+    package func jsonValue() -> JSONValue {
+        switch self {
+        case .request(let user): ["verification": "request", "peer": user.jsonValue()]
+        case .flowEvent(let peer): ["verification": "event", "peer": peer.jsonValue()]
         }
     }
 }
