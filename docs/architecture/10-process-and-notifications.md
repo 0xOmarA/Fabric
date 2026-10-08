@@ -1931,7 +1931,9 @@ DC keeps it on the intent, and if that intent parks (`blockedByPolicy`,
 `interactiveAuthRequired`, `signedOut`) or fails, the ledger presents a
 `responseNotSent` alert (1.7.3) naming the room and the reason, withdrawn when
 the intent succeeds or is cancelled, so a reply typed into a notification is
-never silently stuck (attack R1-B10). The inbox never refuses a writer of any
+never silently stuck (attack R1-B10). A reply parked `blockedByPolicy` needs no
+retry: acknowledging the identity change or verifying the user reopens it in
+the transaction that settles the pin (EI 1.18), and it goes out. The inbox never refuses a writer of any
 build (backbone 3.8: `min_writer_build` pinned at 0, `payload_version` per
 row), so a response received by an outdated headless process is committed
 like any other and imported exactly once through the inbox tombstone (backbone 4.2);
@@ -2255,7 +2257,7 @@ CREATE TABLE health_notice (
   scope        INTEGER NOT NULL,        -- 1 agent, 2 account
   account_key  BLOB,
   problem      TEXT    NOT NULL,
-  shown        INTEGER NOT NULL,        -- 1 shown, 2 withdrawn
+  shown        INTEGER NOT NULL,        -- 1 shown, 2 withdrawn (recovered), 3 set aside while the app holds app.lock (CR-W9-5)
   CHECK ((scope = 2) = (account_key IS NOT NULL))
 ) STRICT;
 ```
@@ -2287,8 +2289,42 @@ neither recreation nor a rollback can lose or repeat a message notification
 | Situation | Visible as |
 |-----------|-----------|
 | App running | A banner naming the cause and its fix (ES), the per-account `EffectiveNotificationState` in Settings. |
-| App closed, the agent runs and the permission allows posting | `HealthNoticer` posts one notification per scope ("Fabric can't deliver new messages for @alice:example.org. Open Fabric to fix this.") with an identifier under `fab1.h.`, withdraws it on recovery, re-posts only for a different problem, and withdraws all of them as soon as it sees `app.lock` held (the banner takes over). It reconciles only the `fab1.h.` prefix against `health_notice` with the same read order as 1.8.3 (each notice carries its scope and problem code in `userInfo`, so a recreated or rolled-back `agent.sqlite` never re-alerts, 1.10.2), needs no sealing key and no account store. `catchingUp` states never produce a notice. |
+| App closed, the agent runs and the permission allows posting | `HealthNoticer` posts one notification per scope ("Fabric can't deliver new messages for @alice:example.org. Open Fabric to fix this.") with an identifier under `fab1.h.`, withdraws it on recovery, re-posts with an alert only for a different problem, and removes all of them as soon as it sees `app.lock` held (the banner takes over), recording them set aside: once the app quits, a notice whose problem is still there returns without an alert, and one the user removed stays removed (CR-W9-5). It reconciles only the `fab1.h.` prefix against `health_notice` with the same read order as 1.8.3 (each notice carries its scope and problem code in `userInfo`, so a recreated or rolled-back `agent.sqlite` never re-alerts, 1.10.2), needs no sealing key and no account store. `catchingUp` states never produce a notice. |
 | App closed, the agent is not running, or the permission is denied or lost | Nothing on macOS can show it, so it is prevented at quit where it can be (1.10.4) and shown at the next launch. A permission revoked while the app is closed cannot be announced by any process (summary of residual risks). |
+
+How the agent's notices run (FabricRuntime `Health/`; the planner is
+FabricNotify's pure `HealthNoticePlanner`):
+
+- What is wanted: one `HealthNotice` per registry account whose stage still
+  concerns the user (`active`, `softLoggedOut`, `retired`; never `creating`,
+  `loggingOut` or a stage of a newer build), saying the most important problem
+  the account's own sources reported on the process's `HealthBoard`
+  (`accountProblem(of:)`, its `DeliveryProblem.code` as the notice's problem
+  code). The shared permission is left out: a permission that does not allow
+  posting cannot be announced by a notification, it stops every add instead.
+- One pass (`HealthNotices.reconcile`): the delivered list, then the
+  `health_notice` rows, then the planner; removals always run; adds only when
+  the plan has some and the permission read `beforeAdds` (1.8.1) allows
+  posting, so a pass without adds never reads the permission; an add that is
+  not made leaves its row as it was, so the next pass makes it; only rows whose
+  content changed are written, so a pass that confirms what is shown writes
+  nothing to `agent.sqlite`.
+- When (`HealthNoticer`, run by the agent's `ProcessRuntime` only, as the
+  writer of `agent.sqlite`): at start; on every `HealthBoard` change and every
+  ownership change; on every cross-process signal, operating-system event and
+  safety pass the process runtime handles; when the app quits (a
+  `flock(app.lock, LOCK_SH)` wait on a dedicated thread, started when a pass
+  finds `app.lock` held and abandoned on cancellation); and 60 s of awake time
+  after a pass that could not finish (presenter, store or registry failure),
+  never otherwise on a timer. A pass that finds `app.lock` held removes every
+  notice and records it set aside (`HealthNoticePlanner.setAside`); until the
+  app quits, later passes touch neither the presenter nor `agent.sqlite`. The
+  first pass after the quit can still see a problem the ownership coordinator
+  is about to clear (a `catchUpKeepsFailing` block the app synced past): the
+  notice then returns silently and is withdrawn by the next pass, so the user
+  is never alerted twice for one problem. Passes never overlap: one that starts while another runs
+  waits for it, so no pass adds on the strength of a delivered list or an
+  `app.lock` state another pass has changed.
 
 #### 1.10.4 Quitting while background delivery is unavailable
 

@@ -1,0 +1,277 @@
+package import AppKit
+internal import FabricCore
+package import FabricPresentation
+internal import FabricRichText
+internal import FabricSync
+package import FabricTextLayout
+package import FabricUI
+internal import os
+
+/// The content pane of the main window (ES 1.8.2): the banner area on top (one banner at a time, highest severity
+/// first), the shown room's timeline, and its composer at the bottom, or a status line when no room is shown or the
+/// account's store cannot be read (C81: a visible state, never an empty or memory-only UI).
+///
+/// It is the timeline's action handler and the composer's host and prompter for whichever room is shown; the account
+/// session gives it each room's composer and timeline model.
+///
+/// ```swift
+/// let pane = RoomPaneController(timeline: timeline)
+/// pane.showRoom(composer: composer)
+/// ```
+package final class RoomPaneController: NSViewController {
+    /// The composer's height, notice line excluded.
+    package static let composerHeight: CGFloat = 64
+    /// The notice line's height while it shows.
+    package static let noticeHeight: CGFloat = 20
+
+    /// The window's timeline controller.
+    package let timeline: TimelineViewController
+    /// What the pane shows.
+    package private(set) var content = PaneContent.status("")
+    /// The banner shown above the timeline, if any.
+    private var banner: NSView?
+    /// The composer's scroll view.
+    private let composerScroll = NSScrollView()
+    /// The status line shown instead of a room.
+    private let status = NSTextField(wrappingLabelWithString: "")
+    /// The window the pane is in, set by the window controller (a view's own `window` is an unowned reference).
+    package weak var hostWindow: NSWindow?
+    /// Opens destinations a link or pill names.
+    package var navigate: (LinkResolution) -> Void = { _ in }
+
+    /// A pane over the window's timeline controller.
+    package init(timeline: TimelineViewController) {
+        self.timeline = timeline
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The composer of the shown room, if a room is shown.
+    package var composer: ComposerController? {
+        guard case .room(let composer) = content else {
+            return nil
+        }
+        return composer
+    }
+
+    /// Builds the views: the timeline, the composer area and the status line.
+    package override func loadView() {
+        let container = NSView()
+        addChild(timeline)
+        container.addSubview(timeline.view)
+        composerScroll.hasVerticalScroller = true
+        composerScroll.autohidesScrollers = true
+        composerScroll.borderType = .noBorder
+        container.addSubview(composerScroll)
+        status.alignment = .center
+        status.textColor = .secondaryLabelColor
+        status.setAccessibilityRole(.staticText)
+        container.addSubview(status)
+        view = container
+        apply(content)
+    }
+
+    /// Frames the banner, the timeline, the notice, the composer and the status line.
+    package override func viewDidLayout() {
+        super.viewDidLayout()
+        let bounds = view.bounds
+        var top = bounds.height
+        if let banner {
+            let height = max(banner.fittingSize.height, 28)
+            banner.frame = NSRect(x: 0, y: top - height, width: bounds.width, height: height)
+            top -= height
+        }
+        switch content {
+        case .room(let composer):
+            let notice = composer.noticeLabel.isHidden ? 0 : Self.noticeHeight
+            composerScroll.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.composerHeight)
+            composer.noticeLabel.frame = NSRect(x: 12, y: Self.composerHeight, width: max(bounds.width - 24, 0), height: notice)
+            timeline.view.frame = NSRect(x: 0, y: Self.composerHeight + notice, width: bounds.width, height: max(top - Self.composerHeight - notice, 0))
+            status.frame = .zero
+        case .status:
+            timeline.view.frame = .zero
+            composerScroll.frame = .zero
+            status.frame = NSRect(x: 24, y: bounds.height / 2 - 20, width: max(bounds.width - 48, 0), height: 40)
+        }
+    }
+
+    /// Shows a room: its composer below the window's timeline (the session has already shown the room's model there).
+    package func showRoom(composer: ComposerController) {
+        composer.host = self
+        composer.prompts = self
+        composer.window = hostWindow
+        apply(.room(composer))
+    }
+
+    /// Shows `text` instead of a room.
+    package func showStatus(_ text: String) {
+        timeline.hide()
+        apply(.status(text))
+    }
+
+    /// Shows `view` as the banner above the timeline, or removes the banner.
+    package func showBanner(_ view: NSView?) {
+        banner?.removeFromSuperview()
+        banner = view
+        if let view {
+            self.view.addSubview(view)
+        }
+        self.view.needsLayout = true
+    }
+
+    /// Puts `content` on screen.
+    private func apply(_ content: PaneContent) {
+        if case .room(let previous) = self.content {
+            previous.noticeLabel.removeFromSuperview()
+        }
+        self.content = content
+        guard isViewLoaded else {
+            return
+        }
+        switch content {
+        case .room(let composer):
+            composer.textView.isVerticallyResizable = true
+            composer.textView.autoresizingMask = [.width]
+            composerScroll.documentView = composer.textView
+            view.addSubview(composer.noticeLabel)
+            timeline.view.isHidden = false
+            composerScroll.isHidden = false
+            status.isHidden = true
+        case .status(let text):
+            status.stringValue = text
+            status.setAccessibilityLabel(text)
+            composerScroll.documentView = nil
+            timeline.view.isHidden = true
+            composerScroll.isHidden = true
+            status.isHidden = false
+        }
+        view.needsLayout = true
+    }
+}
+
+/// The timeline's row actions and link activations.
+extension RoomPaneController: TimelineActionHandling {
+    /// Reply and Reply in Thread go to the composer; Copy Link puts the event's matrix.to link on the pasteboard; the
+    /// actions this window does not offer yet are logged and do nothing.
+    package func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
+        guard case .item(let identity) = item.id, case .event(let event) = identity else {
+            return
+        }
+        switch action {
+        case .reply:
+            composer?.beginReply(to: event, thread: timeline.thread)
+            focusComposer()
+        case .replyInThread:
+            composer?.beginReply(to: event, thread: .thread(root: event))
+            focusComposer()
+        case .copyLink:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("https://matrix.to/#/\(timeline.room.rawValue)/\(event.rawValue)", forType: .string)
+        case .react, .edit, .copy, .delete, .viewSource, .loadMissing:
+            Log.ui.info("timeline action not offered by this window: \(String(describing: action), privacy: .public)")
+        }
+    }
+
+    /// A pill opens its destination in the timeline's account; a web link opens in the default browser.
+    package func open(_ target: RegionTarget, in timeline: TimelineKey) {
+        switch target {
+        case .mention(let mention):
+            navigate(DestinationParser.resolve(mention, in: timeline.account))
+        case .link(let link):
+            navigate(.external(link.url))
+        case .spoiler, .disclosure:
+            break
+        }
+    }
+
+    /// Moves keyboard focus into the composer.
+    private func focusComposer() {
+        guard let composer else {
+            return
+        }
+        hostWindow?.makeFirstResponder(composer.textView)
+    }
+}
+
+/// The composer's host: the parts of a key's effect that reach beyond the composer.
+extension RoomPaneController: ComposerHost {
+    /// Up in an empty composer: no message is offered for editing by this window yet.
+    package func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
+        .none
+    }
+
+    /// Slash commands that are not messages are logged; their forms are opened from the Room menu.
+    package func composer(_ composer: ComposerController, perform action: SlashAction) {
+        Log.ui.info("slash command not carried out by this window: \(String(describing: action), privacy: .public)")
+    }
+
+    /// Escape with nothing to cancel gives focus back to the timeline.
+    package func composerReturnFocus(_ composer: ComposerController) {
+        hostWindow?.makeFirstResponder(timeline.table)
+    }
+
+    /// Tab and Shift-Tab move along the window's key-view loop.
+    package func composer(_ composer: ComposerController, moveFocus direction: FocusDirection) {
+        switch direction {
+        case .forward: hostWindow?.selectNextKeyView(nil)
+        case .backward: hostWindow?.selectPreviousKeyView(nil)
+        }
+    }
+
+    /// Sending pasted text as a file is offered only where attachments are sent (not by this window yet).
+    package func composer(_ composer: ComposerController, sendAsFile text: String) {
+        Log.ui.info("sending pasted text as a file is not offered by this window")
+    }
+
+    /// The attachment chips changed: the composer area keeps its height.
+    package func composerAttachmentsChanged(_ composer: ComposerController) {
+        view.needsLayout = true
+    }
+}
+
+/// The composer's questions, as sheets on the window.
+extension RoomPaneController: ComposerPrompting {
+    /// "/name isn't a command. Send it as text?"
+    package func composerAsksToSendUnknownCommand(_ name: String, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        ask("/\(name) isn't a command. Send it as text?", confirm: "Send as Text", answer: answer)
+    }
+
+    /// "This text is too long to paste. Send it as a file?"
+    package func composerAsksToSendAsFile(byteCount: Int, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        ask("This text is too long to paste. Send it as a file?", confirm: "Send as File", answer: answer)
+    }
+
+    /// The address of a link for the selection: cancelled until this window offers the link sheet.
+    package func composerAsksForLink(answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        answer(.cancelled)
+    }
+
+    /// A yes-or-no sheet on the window, or a cancellation when the pane is not in a window.
+    private func ask(_ question: String, confirm: String, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        guard let window = hostWindow else {
+            answer(.cancelled)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = question
+        alert.addButton(withTitle: confirm)
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { response in
+            MainActor.assumeIsolated {
+                answer(response == .alertFirstButtonReturn ? .confirmed : .cancelled)
+            }
+        }
+    }
+}
+
+/// What the room pane shows.
+package enum PaneContent {
+    /// A room, with its composer.
+    case room(ComposerController)
+    /// A status line instead of a room.
+    case status(String)
+}

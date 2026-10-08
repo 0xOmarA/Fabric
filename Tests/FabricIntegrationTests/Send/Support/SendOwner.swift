@@ -96,10 +96,11 @@ struct SendOwner: Sendable {
                 uploadLimit: FixedUploadLimit(limit: setup.uploadLimit))
         }
         var complete = kinds
-        try SendPipeline(context: context(Self.unwired(own, kinds: kinds))).register(into: &complete)
+        try SendPipeline(context: context(Self.unwired(own, kinds: kinds, encryption: encryptionContext))).register(into: &complete)
         let creator = IntentCreator(kinds: complete)
         let verification = VerificationService(
-            device: own, creator: creator, clock: LocalHomeserverClock(), room: VerificationRoomSends(account: me, creator: creator))
+            device: own, creator: creator, clock: LocalHomeserverClock(), room: VerificationRoomSends(account: me, creator: creator),
+            release: BlockedSendRelease(context: encryptionContext, kinds: complete))
         let pipeline = SendPipeline(context: context(verification))
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
@@ -116,8 +117,10 @@ struct SendOwner: Sendable {
 
     /// The verification flows of the first registration pass, which only completes the registry the real flows'
     /// creator needs (as the account runtime's assembly does in two passes).
-    private static func unwired(_ own: OwnDevice, kinds: IntentKindRegistry) -> VerificationService {
-        VerificationService(device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport())
+    private static func unwired(_ own: OwnDevice, kinds: IntentKindRegistry, encryption: EncryptionContext) -> VerificationService {
+        VerificationService(
+            device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
+            release: BlockedSendRelease(context: encryption, kinds: kinds))
     }
 
     /// Writes the identity binding and Alice's Olm account the first time the store is owned.

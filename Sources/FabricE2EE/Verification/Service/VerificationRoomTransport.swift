@@ -15,7 +15,8 @@ package import FabricStore
 /// (`SendPurpose.verification`).
 ///
 /// ```swift
-/// let service = VerificationService(device: own, creator: creator, clock: clock, room: VerificationRoomSends(account: me, creator: creator))
+/// let service = VerificationService(
+///     device: own, creator: creator, clock: clock, room: VerificationRoomSends(account: me, creator: creator), release: release)
 /// ```
 package protocol VerificationRoomTransport: Sendable {
     /// Queues one verification event of a flow with `peer` in `room`, inside the caller's transaction.

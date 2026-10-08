@@ -5,6 +5,7 @@ import FabricJSON
 import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricWork
 import Foundation
 import Testing
 
@@ -12,7 +13,7 @@ import Testing
 /// reset of that identity shows at Fabric's next sync, without a restart. bob is a nio peer whose identity the
 /// cross-signing driver publishes and replaces (with user-interactive auth); tuwunel reports the change in
 /// `device_lists.changed` because bob shares an encrypted room with alice. Level L1 for the server's change
-/// signal and key objects.
+/// signal and key objects. Verifying a changed identity releases the sends its change blocked (EI 1.18).
 @Suite(.scratchDirectory)
 struct IdentityPinIntegrationTests {
     /// bob's identity is pinned on first sight; bob resets it; the next sync shows the change unacknowledged, and
@@ -79,6 +80,49 @@ struct IdentityPinIntegrationTests {
             await driver.nio.stop()
             #expect(marked == .written)
             #expect(after == .verifiedThenChanged)
+        }
+    }
+
+    /// bob resets his identity, which blocks alice's send to him (a send gated as DC's is, parked
+    /// `blockedByPolicy`); bob's driver then requests verification by to-device and alice verifies bob by SAS, the
+    /// driver's MAC covering the new master key: the verification marks the new key verified and, in the same
+    /// transaction, reopens the send, which then goes out (EI 1.18: verifying unparks it). Level L2 for the SAS
+    /// MACs (vodozemac), L1 for the identity change.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func verifyingAChangedPeerReleasesTheSendItBlocked() async throws {
+        try await VerificationScenario.with { scenario in
+            // Arrange
+            let bob = try await scenario.register("bob")
+            let driver = try await scenario.driver(bob)
+            _ = try await driver.identity()
+            try await Self.shareEncryptedRoom(scenario, with: driver)
+            let device = scenario.device
+            try await device.track([bob.userID])
+            let reset = try await driver.identity(password: bob.password)
+            try await device.syncUntil("the reset to show") { txn throws(StoreFailure) in
+                try TrustGraph.userIdentity(of: bob.userID, in: txn) == .changedUnacknowledged
+            }
+            let room = try RoomId("!direct:fabric.test")
+            device.rooms.set(room, joined: [scenario.alice.userID, bob.userID])
+            let send = try await GatedSends.insert(in: room, gatedBy: [bob.userID], parking: .blockedByPolicy, kinds: device.kinds, store: device.store)
+            let parked = try await GatedSends.settle(send, kinds: device.kinds, store: device.store)
+            let macKeys = [
+                MacEntry(id: "ed25519:\(bob.deviceID.rawValue)", value: reset.deviceKey), MacEntry(id: "ed25519:\(reset.master)", value: reset.master),
+            ]
+
+            // Act
+            let run = try await DriverRequestRun.throughMacs(scenario, driver: driver, txn: "release-by-verification", macKeys: macKeys)
+            try await device.waitForPhase(run.flow, "verified") { if case .done = $0 { true } else { false } }
+            try await GatedSends.runIfPending(send, kinds: device.kinds, store: device.store)
+            let afterVerification = try await GatedSends.state(of: send, in: device.store)
+
+            // Assert
+            await driver.nio.stop()
+            let master = try Ed25519PublicKey(base64: reset.master)
+            #expect(parked == .parked(.blockedByPolicy))
+            #expect(try await device.flow(run.flow)?.phase == .done(.verified(VerifiedSubjects(user: bob.userID, device: bob.deviceID, masterKey: master))))
+            #expect(try await Self.identity(of: bob.userID, on: device) == .verified)
+            #expect(afterVerification == nil)
         }
     }
 

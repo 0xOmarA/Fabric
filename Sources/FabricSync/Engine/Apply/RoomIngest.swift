@@ -75,7 +75,7 @@ struct RoomIngest {
         let planned = try plan(room, membership: state, delivery: delivery, ledger: ledger, in: &txn)
         try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
         try detectAfterProjections(room, delivery: delivery, in: &txn)
-        return RoomIngestOutcome(planned: planned)
+        return RoomIngestOutcome(planned: planned, malformed: events.malformed)
     }
 
     /// Applies one state part of an oversized room. A stream delta's first part first keeps the room's member
@@ -214,6 +214,8 @@ struct RoomIngest {
 struct RoomIngestOutcome {
     /// Whether the room was planned for the bootstrap job.
     let planned: Bool
+    /// The malformed items of the room's timeline, for the unit's `error` line (PN-S15).
+    let malformed: MalformedTimelineItems
 }
 
 /// Whether a bootstrap chunk's timeline overlaps the room's main sequence (DC 6.5 "Timeline by overlap only").

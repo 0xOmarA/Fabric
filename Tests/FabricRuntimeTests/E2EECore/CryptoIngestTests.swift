@@ -41,6 +41,44 @@ struct CryptoIngestTests {
         #expect(try await unit.intents(of: QueryKeysKind.id) == 1)
     }
 
+    /// An account in no encrypted room still follows its own list: the first batch tracks it and asks for one
+    /// query, `device_lists.changed` naming it (a new own device, PN-S49) keeps it pending, a `left` entry
+    /// naming it does not untrack it, and a re-applied batch creates no second query loop.
+    @Test func ownListIsFollowedWithoutAnyEncryptedRoom() async throws {
+        // Arrange
+        let unit = try await CoreUnitStore.make()
+        let ingest = unit.ingest
+        let alice = unit.own.user
+        let lists = try DeviceListChanges(
+            json: try JSONDocument.parse(Array(#"{"changed": ["@alice:fabric.test"], "left": ["@alice:fabric.test"]}"#.utf8)).root)
+        let counts = try OneTimeKeyCounts(json: try JSONDocument.parse(Array(#"{"signed_curve25519": 50}"#.utf8)).root)
+        let metadata = KeyMetadata(deviceLists: .known(lists), oneTimeKeyCounts: .known(counts), unusedFallbackKeyTypes: .known(["signed_curve25519"]))
+        let context = IngestContext(
+            continuity: .incremental(since: try SyncToken("s1")), nextBatch: try SyncToken("s2"), issuedAtCommit: try CommitSeq(0),
+            serverTime: .known(ServerInstant(milliseconds: 1_760_000_000_000)), toDeviceCount: 0)
+
+        // Act
+        try await unit.write { txn throws(StoreFailure) in
+            try ingest.applyKeyMetadata(metadata, context: context, in: &txn)
+            try ingest.applyKeyMetadata(metadata, context: context, in: &txn)
+        }
+
+        // Assert
+        let record = try await unit.read { txn throws(StoreFailure) -> TrackedUserLookup in
+            guard case .interned(let nid) = try txn.lookup(alice) else { return .confirmedAbsent }
+            return try TrackedUserStore.user(nid, in: txn)
+        }
+        guard case .found(let tracked) = record else {
+            Issue.record("the own user is not tracked")
+            return
+        }
+        #expect(tracked.tracking == .tracked)
+        #expect(tracked.listState == .neverQueried)
+        let pending = try await unit.read { txn throws(StoreFailure) in try TrackedUserStore.pendingQueries(limit: 10, in: txn) }
+        #expect(pending.map(\.user) == [alice])
+        #expect(try await unit.intents(of: QueryKeysKind.id) == 1)
+    }
+
     /// A member leaving retires the room's outbound session (S5); so does a non-join membership in a limited
     /// timeline; a join in a continuous timeline does not.
     @Test func departuresAndLimitedNonJoinsRetireTheOutboundSession() async throws {

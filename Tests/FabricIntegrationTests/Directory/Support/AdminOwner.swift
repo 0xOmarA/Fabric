@@ -89,7 +89,9 @@ struct AdminOwner: Sendable {
         let context = SendContext(
             device: own, sender: sender, transfers: net.coordinator, facts: DCRoomFacts(account: me),
             encryption: EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds)),
-            verification: VerificationService(device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport()),
+            verification: VerificationService(
+                device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
+                release: BlockedSendRelease(context: encryptionContext, kinds: kinds)),
             custody: custody, readers: readers,
             feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit))
         let pipeline = SendPipeline(context: context)
@@ -153,8 +155,16 @@ struct AdminOwner: Sendable {
     private func parts() -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: setup.sender, bytes: CoordinatorBytes(coordinator: fixture.net.coordinator),
-            crypto: crypto, verification: VerificationService(device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport()),
+            crypto: crypto, verification: unwiredVerification(),
             kinds: kinds, user: fixture.alice, role: .app, time: .system, observer: SilentSyncObserver(), ephemeral: EphemeralState(), jitter: .none)
+    }
+
+    /// Verification flows whose room events go nowhere: the directory tests never verify in a room.
+    private func unwiredVerification() -> VerificationService {
+        let context = EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), homeserverClock: LocalHomeserverClock())
+        return VerificationService(
+            device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
+            release: BlockedSendRelease(context: context, kinds: kinds))
     }
 
     /// Submits `send` as the UI does (echo first, then the inbox) and imports it as the owner does.

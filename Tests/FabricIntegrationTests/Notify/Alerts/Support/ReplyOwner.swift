@@ -13,7 +13,7 @@ import FabricWork
 import Foundation
 
 /// The send tests' owner of Alice's store (`SendOwner`: DC's projections, the sync engine's kinds, EI's kinds with
-/// the encryption service, the send pipeline and its command handlers, the inbox) with PN's ledger and its alert
+/// the encryption service, the send pipeline and its command handlers, EI's `e2ee.pin` handler, the inbox) with PN's ledger and its alert
 /// sources registered after DC's projections, over the ledger's store (`LedgerEngine`: DC's modules, `account`,
 /// `e2ee`, `voip`, `notify`). A reply typed into a notification is then imported, parked and sent exactly as the
 /// account runtime does it, and the alert sources see each intent change in the transaction that records it.
@@ -73,7 +73,9 @@ enum ReplyOwner {
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
         let staging = fixture.store.paths.staging
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        let verification = VerificationService(device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport())
+        let verification = VerificationService(
+            device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
+            release: BlockedSendRelease(context: encryptionContext, kinds: kinds))
         let context = SendContext(
             device: own, sender: sender, transfers: net.coordinator, facts: DCRoomFacts(account: me),
             encryption: EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds)),
@@ -84,6 +86,7 @@ enum ReplyOwner {
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
+        try handlers.register(PinCommandHandler(release: BlockedSendRelease(context: encryptionContext, kinds: kinds)))
         let inbox = try await InboxWriter.open(fixture.store.paths, profile: ConnectionProfile(.app), sealing: fixture.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(inbox: inbox, account: net.account, role: .app, signals: SendQuietSignals(), localImports: ImportTrigger())
         let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: VisibleMembershipAtEvent(), relevance: NotifyingRelevance(), backup: NoKeyBackup())

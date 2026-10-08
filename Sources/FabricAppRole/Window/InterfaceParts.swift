@@ -1,0 +1,96 @@
+package import AppKit
+package import FabricRuntime
+package import FabricUI
+package import Foundation
+
+/// The AppKit side of the app role's composition: where frames come from, whether windows go on screen, the log
+/// exporter and file panels, how the app is brought forward, and where launch milestones go. Production fills it from
+/// the running application; in-process tests keep windows off screen and drive frames by hand, so the launch path,
+/// navigation and menus they check are the production code (ES E8: AppKit lays out and builds accessibility trees in
+/// process without showing anything).
+@MainActor
+package struct InterfaceParts {
+    /// Makes a window's frame source.
+    package let frames: any FrameSourceMaking
+    /// Whether windows are ordered on screen.
+    package let presentation: WindowPresentation
+    /// Writes the log file of Export Logs.
+    package let exporter: any LogExporting
+    /// The save panel of Export Logs.
+    package let chooser: any FileChoosing
+    /// Brings the app forward after a navigation.
+    package let activator: any ApplicationActivating
+    /// Where launch milestones go.
+    package let recording: any LaunchRecording
+    /// The continuous clock of the attention facts and pointer holds.
+    package let clock: any InstantClock
+    /// The locale texts are formatted in.
+    package let locale: Locale
+
+    /// Parts from their values.
+    package init(
+        frames: any FrameSourceMaking, presentation: WindowPresentation, exporter: any LogExporting, chooser: any FileChoosing,
+        activator: any ApplicationActivating, recording: any LaunchRecording, clock: any InstantClock, locale: Locale
+    ) {
+        self.frames = frames
+        self.presentation = presentation
+        self.exporter = exporter
+        self.chooser = chooser
+        self.activator = activator
+        self.recording = recording
+        self.clock = clock
+        self.locale = locale
+    }
+
+    /// The running application's parts: display links, windows on screen, the unified log, the system panels.
+    package static func production(recording: any LaunchRecording) -> InterfaceParts {
+        InterfaceParts(
+            frames: DisplayLinkFrames(), presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
+            activator: SystemActivation(), recording: recording, clock: SystemInstantClock(), locale: .autoupdatingCurrent)
+    }
+}
+
+/// Makes the frame source of a window's view (ES 1.8.3).
+@MainActor
+package protocol FrameSourceMaking: AnyObject {
+    /// A paused frame source over `view`.
+    func makeSource(for view: NSView) -> any FrameSource
+}
+
+/// The display link of the window's content view.
+package final class DisplayLinkFrames: FrameSourceMaking {
+    /// The factory.
+    package init() {}
+
+    /// `DisplayLinkFrameSource` over `view`.
+    package func makeSource(for view: NSView) -> any FrameSource {
+        DisplayLinkFrameSource(view: view)
+    }
+}
+
+/// Whether the app's windows are ordered on screen.
+nonisolated package enum WindowPresentation: Sendable, Equatable {
+    /// The running app: windows are shown.
+    case onScreen
+    /// In-process tests: windows are laid out but never shown.
+    case offscreen
+}
+
+/// Brings the app forward with `NSApp.activate()` and, when macOS leaves another app frontmost, bounces the Dock tile
+/// once (`requestUserAttention(.informationalRequest)`), the W0-3 fallback order of PN 0.3.
+package final class SystemActivation: ApplicationActivating {
+    /// The activator.
+    package init() {}
+
+    /// Activates; asks for attention on the next turn of the run loop if the app is still not active.
+    package func activateForDestination() {
+        NSApplication.shared.activate()
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if !NSApplication.shared.isActive {
+                    _ = NSApplication.shared.requestUserAttention(.informationalRequest)
+                }
+            }
+        }
+    }
+}

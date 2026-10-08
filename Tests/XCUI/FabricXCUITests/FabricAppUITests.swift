@@ -1,0 +1,67 @@
+import XCTest
+
+/// ES-S7, the optional `gui-automation` layer (ES 1.10.1): the already assembled `Fabric.app` driven out of process
+/// through its accessibility tree, with `performAccessibilityAudit()` over the surfaces SwiftUI builds no in-process
+/// tree for (ES E8).
+///
+/// The bundle imports no Fabric module: it sees only the app, so it cannot test Fabric against itself.
+/// `scripts/gui-automation.sh` passes the bundle's path and a scratch data root through `TEST_RUNNER_` variables
+/// (`FABRIC_XCUI_APP`, `FABRIC_XCUI_ROOT`); the app is a suite bundle, so it honours the data root and skips agent
+/// registration.
+@MainActor
+final class FabricAppUITests: XCTestCase {
+    /// The app under test, launched on the scratch root.
+    private var app: XCUIApplication!
+
+    /// Launches the app of `FABRIC_XCUI_APP` on `FABRIC_XCUI_ROOT`, or skips when the runner did not provide them.
+    override func setUp() async throws {
+        continueAfterFailure = false
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment["FABRIC_XCUI_APP"], let root = environment["FABRIC_XCUI_ROOT"] else {
+            throw XCTSkip("FABRIC_XCUI_APP and FABRIC_XCUI_ROOT are set by scripts/gui-automation.sh")
+        }
+        app = XCUIApplication(url: URL(filePath: path, directoryHint: .isDirectory))
+        app.launchArguments = ["--no-agent-registration"]
+        app.launchEnvironment = ["FABRIC_DATA_ROOT": root, "FABRIC_KEYCHAIN_RUN": "xcui"]
+        app.launch()
+    }
+
+    /// Quits the app.
+    override func tearDown() async throws {
+        app?.terminate()
+    }
+
+    /// The main window appears with its title, and its accessibility tree passes the audit: every element has a role
+    /// and a label, contrast and hit regions hold.
+    func testMainWindowPassesTheAccessibilityAudit() throws {
+        let window = app.windows["Fabric"]
+        XCTAssertTrue(window.waitForExistence(timeout: 20))
+        try app.performAccessibilityAudit()
+    }
+
+    /// Help › Export Logs… opens the export sheet with its explanation and buttons, which pass the audit
+    /// (`swiftUIFormsPassAccessibilityAudit`, the Export Logs form), and Close dismisses it.
+    func testExportLogsSheetOpensFromTheHelpMenuAndPassesTheAudit() throws {
+        XCTAssertTrue(app.windows["Fabric"].waitForExistence(timeout: 20))
+        app.menuBars.menuBarItems["Help"].click()
+        app.menuItems["Export Logs…"].click()
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10))
+        XCTAssertTrue(sheet.buttons["Export Logs…"].exists)
+        try app.performAccessibilityAudit()
+        sheet.buttons["Close"].click()
+        XCTAssertFalse(sheet.waitForExistence(timeout: 2))
+    }
+
+    /// Settings opens with ⌘, and every pane's form passes the audit (`swiftUIFormsPassAccessibilityAudit`).
+    func testSettingsFormsPassTheAccessibilityAudit() throws {
+        XCTAssertTrue(app.windows["Fabric"].waitForExistence(timeout: 20))
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.windows["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        for pane in ["Accounts", "Notifications", "Security", "Appearance", "Media", "Calls", "Storage", "Advanced"] {
+            settings.staticTexts[pane].click()
+            try app.performAccessibilityAudit()
+        }
+    }
+}

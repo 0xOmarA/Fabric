@@ -9,15 +9,20 @@ package import FabricCore
 ///
 /// | Wanted notice | Delivered with its problem | Delivered with another problem or no tag | Not delivered |
 /// |---------------|----------------------------|------------------------------------------|---------------|
-/// | record says this problem | recorded, no add | replaced silently | not re-added (the user removed it) |
-/// | record says another problem | recorded, no add | replaced with an alert | added with an alert |
+/// | record shows this problem | recorded, no add | replaced silently | not re-added (the user removed it) |
+/// | record set this problem aside | recorded, no add | replaced silently | restored silently |
+/// | record shows or set aside another problem | recorded, no add | replaced with an alert | added with an alert |
 /// | no record (or withdrawn) | recorded, no add | replaced silently | added with an alert |
 ///
-/// A delivered notice whose scope is not wanted (healthy again, or the app holds `app.lock`) is removed and
-/// recorded withdrawn. `catchingUp` states never produce a wanted notice, so they never appear here.
+/// A delivered notice whose scope is not wanted (healthy again) is removed and recorded withdrawn. While the app
+/// holds `app.lock`, `setAside` removes every delivered notice and records it set aside, so a notice the user saw
+/// comes back without a second alert once the app quits if its problem is still there (PN 1.10.3: re-posted with an
+/// alert only for a different problem); a notice the user removed stays removed. `catchingUp` states never produce a
+/// wanted notice, so they never appear here.
 ///
 /// ```swift
 /// let plan = HealthNoticePlanner.plan(delivered: try await presenter.delivered(), wanted: notices, records: rows)
+/// let forApp = HealthNoticePlanner.setAside(delivered: try await presenter.delivered(), records: rows)
 /// ```
 package enum HealthNoticePlanner {
     /// The plan for `wanted` given the delivered list and the records.
@@ -37,18 +42,22 @@ package enum HealthNoticePlanner {
         var outcome: [HealthNoticeRecord] = []
         for notice in wanted {
             let record = recorded[notice.scope]
-            let sameAsRecord = record.map { $0.state == .shown && $0.problem == notice.problem } ?? false
+            let lastVisible = record.flatMap { $0.state == .withdrawn ? nil : $0.problem }
             switch deliveredTags[notice.scope] {
             case .healthNotice(let tag)? where tag.problem == notice.problem:
                 break
             case .healthNotice?, .plain?:
-                let newProblem = record.map { $0.state == .shown && $0.problem != notice.problem } ?? false
+                let newProblem = lastVisible.map { $0 != notice.problem } ?? false
                 adds.append(HealthNoticeAdd(notice: notice, alerting: newProblem ? .alert : .silent))
             case nil:
-                guard !sameAsRecord else {
+                switch (record?.state, lastVisible == notice.problem) {
+                case (.shown?, true):
                     continue
+                case (.setAside?, true):
+                    adds.append(HealthNoticeAdd(notice: notice, alerting: .silent))
+                case (.shown?, false), (.setAside?, false), (.withdrawn?, _), (nil, _):
+                    adds.append(HealthNoticeAdd(notice: notice, alerting: .alert))
                 }
-                adds.append(HealthNoticeAdd(notice: notice, alerting: .alert))
             }
             outcome.append(HealthNoticeRecord(scope: notice.scope, problem: notice.problem, state: .shown))
         }
@@ -56,10 +65,38 @@ package enum HealthNoticePlanner {
         for (scope, identifier) in deliveredIdentifiers where !wantedScopes.contains(scope) {
             removals.append(identifier)
         }
-        for record in records where !wantedScopes.contains(record.scope) && record.state == .shown {
+        for record in records where !wantedScopes.contains(record.scope) && record.state != .withdrawn {
             outcome.append(HealthNoticeRecord(scope: record.scope, problem: record.problem, state: .withdrawn))
         }
         return HealthNoticePlan(adds: adds, removals: removals.sorted { $0.rawValue < $1.rawValue }, records: outcome)
+    }
+
+    /// The plan while the app holds `app.lock`: every delivered notice removed, and recorded set aside with the
+    /// problem it showed (its tag; the record's problem for a notice without one), so it can return quietly after
+    /// the app quits. Records of notices that are not delivered (removed by the user, or withdrawn) are kept.
+    package static func setAside(delivered: [DeliveredNotification], records: [HealthNoticeRecord]) -> HealthNoticePlan {
+        let recorded = Dictionary(records.map { ($0.scope, $0) }, uniquingKeysWith: { first, _ in first })
+        var removals: [NotificationIdentifier] = []
+        var outcome: [HealthNoticeRecord] = []
+        var covered: Set<HealthScope> = []
+        for notification in delivered {
+            guard let scope = try? notification.identifier.healthScope else {
+                continue
+            }
+            removals.append(notification.identifier)
+            guard covered.insert(scope).inserted else {
+                continue
+            }
+            let shownProblem: HealthProblemCode?
+            switch notification.marker {
+            case .healthNotice(let tag): shownProblem = tag.problem
+            case .plain: shownProblem = recorded[scope].flatMap { $0.state == .withdrawn ? nil : $0.problem }
+            }
+            if let problem = shownProblem {
+                outcome.append(HealthNoticeRecord(scope: scope, problem: problem, state: .setAside))
+            }
+        }
+        return HealthNoticePlan(adds: [], removals: removals.sorted { $0.rawValue < $1.rawValue }, records: outcome)
     }
 }
 
@@ -102,6 +139,8 @@ package struct HealthNoticeRecord: Sendable, Equatable {
 package enum HealthNoticeState: Int64, Sendable, Equatable, CaseIterable {
     /// Shown.
     case shown = 1
-    /// Withdrawn.
+    /// Withdrawn: the scope recovered.
     case withdrawn = 2
+    /// Removed because the app holds `app.lock`; restored without an alert for the same problem once it quits.
+    case setAside = 3
 }

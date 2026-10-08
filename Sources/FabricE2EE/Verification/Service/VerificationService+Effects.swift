@@ -30,8 +30,8 @@ extension VerificationService {
                     try IdentityPins.markVerified(device.user, master: master, in: &txn)
                 }
             case .verifyPeerMaster(let user, let key):
-                if let master = try? Ed25519PublicKey(validating: key.bytes) {
-                    try IdentityPins.markVerified(user, master: master, in: &txn)
+                if let master = try? Ed25519PublicKey(validating: key.bytes), case .written = try IdentityPins.markVerified(user, master: master, in: &txn) {
+                    try release.release(in: &txn)
                 }
             case .refreshDeviceLists(let users):
                 let tracker = DeviceTracker(creator: creator)

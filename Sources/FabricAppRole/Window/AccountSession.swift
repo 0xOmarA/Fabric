@@ -1,0 +1,289 @@
+package import AppKit
+package import FabricCore
+package import FabricPresentation
+package import FabricRuntime
+internal import FabricStore
+internal import FabricSync
+internal import FabricAccount
+package import FabricUI
+internal import os
+
+/// The shown account of the main window (ES 1.8.2 to 1.8.7): its room list, the room shown in the timeline with its
+/// composer, the migration banner, and the selection kept in `ui.sqlite`.
+///
+/// Every model reads the account's UI reader pool and change feed (`AccountSurface`), which outlive handovers, so the
+/// window drawn at launch from the last owner's store keeps updating when this process or the agent owns. A room
+/// opened by a pointer click moves focus to its composer; one opened from the keyboard keeps focus in the list
+/// (ES 1.8.7). A navigation (a notification click, a link) shows its room at the asked anchor, selects the row without
+/// opening it a second time, and reports the event once the timeline shows it (`LaunchMilestone.eventShown`).
+///
+/// ```swift
+/// let session = AccountSession(surface: surface, services: services, window: windowParts)
+/// session.show(room, anchor: .around(event), thread: .main)
+/// ```
+package final class AccountSession {
+    /// The account's surface.
+    package let surface: AccountSurface
+    /// The window's shared parts.
+    private let services: SessionServices
+    /// The room list.
+    package let list: RoomListViewController
+    /// The room list's model.
+    package let listModel: RoomListModel
+    /// The migration progress of the account.
+    private var migration: MigrationProgressModel?
+    /// The banner of a running migration.
+    package let migrationBanner = MigrationBannerView()
+    /// The room shown.
+    package private(set) var shown = ShownRoom.none
+    /// Watches the timeline for an event a navigation asked for.
+    private var eventWatch: EventShownWatch?
+    /// Draft restores and selection writes.
+    private let tasks = ModelTasks()
+
+    /// The session of `surface` in the window whose shared parts are `services`.
+    package init(surface: AccountSurface, services: SessionServices) {
+        self.surface = surface
+        self.services = services
+        listModel = RoomListModel(
+            account: surface.key, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness,
+            locale: services.locale)
+        var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
+        list = RoomListViewController(
+            environment: RoomListEnvironment(
+                scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .comfortable,
+                open: { room, origin in opener(room, origin) }))
+        opener = { [weak self] room, origin in
+            self?.open(room, origin: origin)
+        }
+        list.show(listModel)
+        migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
+            self?.migrationChanged(progress)
+        }
+    }
+
+    /// Whether the window shows the account's launch content (ES 1.9 steps 3 and 4): the first page of rooms applied to
+    /// the list (or the account's empty or unreadable list) and, when a room was selected at launch, its cached window
+    /// applied to the timeline.
+    package var firstFrameReadiness: FirstFrameReadiness {
+        let rooms: Int
+        if !list.displayed.isEmpty {
+            rooms = list.displayed.count
+        } else {
+            switch listModel.content {
+            case .loaded(let loaded) where loaded.output.items.isEmpty: rooms = 0
+            case .failed: rooms = 0
+            case .loading, .loaded, .failedKeeping: return .waiting
+            }
+        }
+        guard case .room(_, let model, _) = shown else {
+            return .shown(rooms: rooms)
+        }
+        switch model.content {
+        case .loading:
+            return .waiting
+        case .loaded, .failedKeeping, .failed:
+            return services.timeline.displayed.isEmpty && !model.rows.isEmpty ? .waiting : .shown(rooms: rooms)
+        }
+    }
+
+    /// The running migration's banner, when one runs.
+    package var banner: NSView? {
+        guard let migration, case .running = migration.progress else {
+            return nil
+        }
+        return migrationBanner
+    }
+
+    /// The room list chose `room`: it opens at its live end, unless it is already shown.
+    package func open(_ room: RoomId, origin: OpenOrigin) {
+        if case .room(let current, _, _) = shown, current == room {
+            return
+        }
+        show(room, anchor: .liveEnd, thread: .main)
+        services.focus.roomOpened(room, by: origin == .pointer ? .pointerInList : .keyboardInList)
+        services.recording.record(.navigated(.room(surface.key, room)))
+    }
+
+    /// Shows `room` at `anchor` in the timeline with its composer, selects its row and keeps it as the selection.
+    package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection) {
+        let model = TimelineModel(context: services.context(for: surface), room: room, thread: thread, anchor: anchor)
+        let composer = ComposerController(
+            configuration: ComposerConfiguration(
+                model: ComposerModel(room: room, sender: surface.sends), draftKey: DraftKey(account: surface.key, room: room, thread: thread),
+                drafts: services.drafts, suggestions: SlashCommandSuggestions()))
+        if case .room(let previous, _, _) = shown {
+            services.focus.unregister(.mainComposer(previous))
+            services.focus.unregister(.timeline(previous))
+        }
+        shown = .room(room, model, composer)
+        services.timeline.show(model, history: surface.pagination)
+        services.pane.showRoom(composer: composer)
+        if let window = services.pane.hostWindow {
+            services.focus.register(composer.textView, as: .mainComposer(room), in: window)
+            services.focus.register(services.timeline.table, as: .timeline(room), in: window)
+        }
+        selectRow(of: room)
+        watchForEvent(of: anchor, in: room)
+        let selection = services.selection
+        let account = surface.key
+        tasks.spawn {
+            await composer.restoreDraft()
+            do {
+                try await selection.select(room, of: account)
+            } catch {
+                Log.ui.error("the selection could not be kept: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Shows the status line instead of a room.
+    package func showNoRoom() {
+        shown = .none
+        services.pane.showStatus(AppCopy.noRoomSelected)
+    }
+
+    /// Selects `room`'s row when the list shows it; the selection change finds the room already shown.
+    private func selectRow(of room: RoomId) {
+        guard let index = list.displayed.firstIndex(where: { $0.id == room }), list.table.selectedRow != index else {
+            return
+        }
+        list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+    }
+
+    /// Reports the event of an `around` anchor once the timeline shows its row.
+    private func watchForEvent(of anchor: TimelineAnchor, in room: RoomId) {
+        guard case .around(let event) = anchor else {
+            eventWatch = nil
+            return
+        }
+        let watch = EventShownWatch(scheduler: services.scheduler, timeline: services.timeline, room: room, event: event) { [weak self] in
+            self?.services.recording.record(.eventShown(room: room, event: event))
+            self?.eventWatch = nil
+        }
+        eventWatch = watch
+        watch.arm()
+    }
+
+    /// Puts the migration banner up or down.
+    private func migrationChanged(_ progress: MigrationProgress) {
+        migrationBanner.show(progress)
+        services.pane.showBanner(banner)
+    }
+}
+
+/// The room a session shows.
+package enum ShownRoom {
+    /// None.
+    case none
+    /// This room, its timeline model and its composer.
+    case room(RoomId, TimelineModel, ComposerController)
+}
+
+/// The main window's parts every session uses.
+package struct SessionServices {
+    /// The window's frame scheduler.
+    package let scheduler: any FrameScheduling
+    /// The window's timeline controller.
+    package let timeline: TimelineViewController
+    /// The window's content pane.
+    package let pane: RoomPaneController
+    /// The window's focus owners.
+    package let focus: FocusCoordinator
+    /// Accessibility notifications.
+    package let poster: any AccessibilityPosting
+    /// The continuous clock of pointer holds.
+    package let clock: any InstantClock
+    /// The locale texts are formatted in.
+    package let locale: Locale
+    /// The freshness reports of the accounts.
+    package let freshness: FreshnessBoard
+    /// The warm windows of recently shown rooms.
+    package let warm: WarmTimelines
+    /// The composer's drafts in `ui.sqlite`.
+    package let drafts: any DraftStoring
+    /// The window's selection in `ui.sqlite`.
+    package let selection: SelectionStore
+    /// Where navigation milestones go.
+    package let recording: any LaunchRecording
+
+    /// Parts from their values.
+    package init(
+        scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
+        poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
+        drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording
+    ) {
+        self.scheduler = scheduler
+        self.timeline = timeline
+        self.pane = pane
+        self.focus = focus
+        self.poster = poster
+        self.clock = clock
+        self.locale = locale
+        self.freshness = freshness
+        self.warm = warm
+        self.drafts = drafts
+        self.selection = selection
+        self.recording = recording
+    }
+
+    /// The timeline context of `surface`'s account.
+    func context(for surface: AccountSurface) -> TimelineContext {
+        TimelineContext(
+            account: surface.key, ownUser: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
+            pagination: surface.pagination, echoes: surface.echoes, freshness: freshness, warm: warm,
+            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale))
+    }
+}
+
+/// Reports once that the timeline shows an event's row (PN-S40: the clicked event is rendered from the store).
+///
+/// It checks the table at frames while the timeline is still loading and stops when the row is shown or the
+/// timeline shows rows without it, so it never keeps the display link running.
+package final class EventShownWatch: FrameClient {
+    /// Where frames come from.
+    private let scheduler: any FrameScheduling
+    /// The window's timeline.
+    private let timeline: TimelineViewController
+    /// The room.
+    private let room: RoomId
+    /// The event.
+    private let event: EventId
+    /// Called once when the row is shown.
+    private let shown: () -> Void
+
+    /// A watch for `event` of `room` in `timeline`.
+    package init(scheduler: any FrameScheduling, timeline: TimelineViewController, room: RoomId, event: EventId, shown: @escaping () -> Void) {
+        self.scheduler = scheduler
+        self.timeline = timeline
+        self.room = room
+        self.event = event
+        self.shown = shown
+    }
+
+    /// Starts watching at the next frame.
+    package func arm() {
+        scheduler.requestFrame(for: self)
+    }
+
+    /// One frame: reports the row, waits for the window, or stops.
+    package func frame(_ tick: FrameTick) {
+        guard let model = timeline.model, model.room == room else {
+            return
+        }
+        if timeline.displayed.contains(where: { $0.id == .item(.event(event)) }) {
+            shown()
+            return
+        }
+        switch model.content {
+        case .loading:
+            scheduler.requestFrame(for: self)
+        case .loaded, .failedKeeping, .failed:
+            if timeline.displayed.isEmpty || timeline.displayed.count != model.rows.count {
+                scheduler.requestFrame(for: self)
+            } else {
+                Log.ui.notice("a navigation's event is not among the rows the store holds around it")
+            }
+        }
+    }
+}

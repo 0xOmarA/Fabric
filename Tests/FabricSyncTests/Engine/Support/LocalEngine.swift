@@ -64,7 +64,10 @@ struct LocalEngine: Sendable {
         return LocalEngine(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
             crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources),
-            verification: VerificationService(device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport()),
+            verification: VerificationService(
+                device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport(),
+                release: BlockedSendRelease(
+                    context: EncryptionContext(device: own, facts: SyncRoomFacts(account: me), homeserverClock: FixedHomeserverClock()), kinds: kinds)),
             server: server)
     }
 
