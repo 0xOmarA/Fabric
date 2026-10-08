@@ -86,7 +86,7 @@ package enum AppRole {
             Log.launch.fault("the app role runs outside an application bundle: \(String(describing: error), privacy: .public)")
             exit(EX_CONFIG)
         }
-        let composition = AppComposition(parts: .production(recording: recording), interval: interval)
+        let composition = AppComposition(parts: .production(recording: recording), interval: interval, signIn: options.signIn)
         let events = AppEvents()
         let delegate = AppDelegate(composition: composition, events: events)
         application.delegate = delegate
@@ -190,7 +190,7 @@ enum AppMain {
     private static func handle(_ event: AppEvent, composition: AppComposition, application: NSApplication) async {
         switch event {
         case .open(let urls):
-            await composition.queue.open(urls: urls)
+            await composition.queue.open(urls: composition.takeSignInCallbacks(urls))
         case .becameActive:
             await composition.queue.checkRequests()
         case .terminate:

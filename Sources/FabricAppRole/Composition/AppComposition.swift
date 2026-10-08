@@ -4,6 +4,7 @@ internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
 internal import FabricUI
+internal import Foundation
 internal import os
 
 /// The app role's composition root (backbone 10.3; ES 1.9; PN 1.8.7, 1.13): the runtime in role `.app` plus the UI.
@@ -24,7 +25,7 @@ internal import os
 /// A store that cannot be opened is a visible state with its message, never an empty or memory-only UI (C81).
 ///
 /// ```swift
-/// let composition = AppComposition(parts: .production(recording: recording), interval: interval)
+/// let composition = AppComposition(parts: .production(recording: recording), interval: interval, signIn: options.signIn)
 /// composition.prepareWindow()                      // applicationWillFinishLaunching
 /// let status = await composition.run(system)      // the role's one task
 /// ```
@@ -51,13 +52,18 @@ package final class AppComposition {
     private let relayStarts: AsyncStream<AccountFeedRelay>.Continuation
     /// The sessions opened for accounts, by key.
     private var sessions: [AccountKey: AccountSession] = [:]
+    /// The sign-in, while the window shows it.
+    package private(set) var signIn: SignInSurface?
+    /// The sign-in a suite bundle starts by itself (ES-S1).
+    private let suiteSignIn: SuiteSignInChoice
     /// The freshness reports of the accounts.
     private let freshness = FreshnessBoard()
 
-    /// A composition over `parts`, whose first frame ends `interval`.
-    package init(parts: InterfaceParts, interval: ActiveSignpost) {
+    /// A composition over `parts`, whose first frame ends `interval`, starting `signIn` by itself when no account exists.
+    package init(parts: InterfaceParts, interval: ActiveSignpost, signIn: SuiteSignInChoice) {
         self.parts = parts
         self.interval = interval
+        suiteSignIn = signIn
         router = NotificationResponseRouter(routing: .ui(queue), resolver: StoreDestinationResolver(readers: deferred), submitters: deferred)
         (relays, relayStarts) = AsyncStream.makeStream(of: AccountFeedRelay.self)
     }
@@ -149,8 +155,8 @@ package final class AppComposition {
         }
     }
 
-    /// Puts the shown account's content into the window: its room list and the last selected room, the sign-in state
-    /// when no account exists, or the unreadable state.
+    /// Puts the shown account's content into the window: its room list and the last selected room, the sign-in when no
+    /// account exists, or the unreadable state.
     private func showLaunchContent(_ process: AppProcess, in window: MainWindowController) async {
         let accounts = await process.ownableAccounts()
         let selection: StoredSelection
@@ -166,7 +172,7 @@ package final class AppComposition {
             case .room, .none: nil
             }
         guard let shown = selectedAccount ?? accounts.first?.key else {
-            window.showStatus(AppCopy.noAccount)
+            presentSignIn(process, in: window)
             return
         }
         guard let session = await session(for: shown) else {
@@ -176,6 +182,46 @@ package final class AppComposition {
         window.show(session: session)
         if case .room(let account, let room) = selection, account == shown {
             session.show(room, anchor: .liveEnd, thread: .main)
+        }
+    }
+
+    /// Shows the sign-in in place of an account (no account is signed in on this Mac).
+    private func presentSignIn(_ process: AppProcess, in window: MainWindowController) {
+        let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler) { [weak self] account in
+            await self?.signedIn(account)
+        }
+        signIn = surface
+        window.showForm(surface.controller)
+        if case .oauth(let server) = suiteSignIn {
+            surface.startOAuth(on: server)
+        }
+    }
+
+    /// Sign-in created `account`: the window shows it in place of the sign-in.
+    private func signedIn(_ account: AccountKey) async {
+        guard let window else {
+            return
+        }
+        signIn = nil
+        guard let session = await session(for: account) else {
+            window.showStatus(AppCopy.storeUnavailable)
+            return
+        }
+        window.show(session: session)
+        parts.recording.record(.signedIn(account, session.surface.account.deviceId))
+    }
+
+    /// The URLs of `application(_:open:)` that are not a browser session's callback: a callback goes to the sign-in's
+    /// waiting session, everything else to the activation queue.
+    package func takeSignInCallbacks(_ urls: [String]) -> [String] {
+        guard let signIn else {
+            return urls
+        }
+        return urls.filter { text in
+            guard let url = URL(string: text) else {
+                return true
+            }
+            return !signIn.takeCallback(url)
         }
     }
 

@@ -4,7 +4,7 @@ package import FabricUI
 package import Foundation
 
 /// The AppKit side of the app role's composition: where frames come from, whether windows go on screen, the log
-/// exporter and file panels, how the app is brought forward, and where launch milestones go. Production fills it from
+/// exporter and file panels, how the app is brought forward, where launch milestones go, and how browser sheets open. Production fills it from
 /// the running application; in-process tests keep windows off screen and drive frames by hand, so the launch path,
 /// navigation and menus they check are the production code (ES E8: AppKit lays out and builds accessibility trees in
 /// process without showing anything).
@@ -26,11 +26,14 @@ package struct InterfaceParts {
     package let clock: any InstantClock
     /// The locale texts are formatted in.
     package let locale: Locale
+    /// Opens the system browser sheet of OAuth and single sign-on.
+    package let webSessions: any WebAuthSessionStarting
 
     /// Parts from their values.
     package init(
         frames: any FrameSourceMaking, presentation: WindowPresentation, exporter: any LogExporting, chooser: any FileChoosing,
-        activator: any ApplicationActivating, recording: any LaunchRecording, clock: any InstantClock, locale: Locale
+        activator: any ApplicationActivating, recording: any LaunchRecording, clock: any InstantClock, locale: Locale,
+        webSessions: any WebAuthSessionStarting
     ) {
         self.frames = frames
         self.presentation = presentation
@@ -40,13 +43,16 @@ package struct InterfaceParts {
         self.recording = recording
         self.clock = clock
         self.locale = locale
+        self.webSessions = webSessions
     }
 
-    /// The running application's parts: display links, windows on screen, the unified log, the system panels.
+    /// The running application's parts: display links, windows on screen, the unified log, the system panels and the
+    /// system browser sheet.
     package static func production(recording: any LaunchRecording) -> InterfaceParts {
         InterfaceParts(
             frames: DisplayLinkFrames(), presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
-            activator: SystemActivation(), recording: recording, clock: SystemInstantClock(), locale: .autoupdatingCurrent)
+            activator: SystemActivation(), recording: recording, clock: SystemInstantClock(), locale: .autoupdatingCurrent,
+            webSessions: SystemWebAuthSessionStarter())
     }
 }
 

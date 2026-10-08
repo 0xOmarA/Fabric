@@ -5,8 +5,6 @@
 nonisolated package enum AppCopy {
     /// The window title.
     package static let windowTitle = "Fabric"
-    /// The window while no account is signed in on this Mac.
-    package static let noAccount = "No account is signed in on this Mac yet."
     /// The pane while the shown account has no room selected.
     package static let noRoomSelected = "Select a room to read its messages."
     /// The pane while the account's store cannot be read (C81).
@@ -17,6 +15,8 @@ nonisolated package enum AppCopy {
     package static let loadingRooms = "Loading rooms…"
     /// The banner of a running data migration.
     package static let migrationRunning = "Updating your messages for this version of Fabric. You can keep using Fabric meanwhile."
+    /// The title of the button that leaves a form for the one before it.
+    package static let back = "Back"
     /// The title of the Export Logs sheet's close button.
     package static let done = "Done"
     /// The title of the Settings window.

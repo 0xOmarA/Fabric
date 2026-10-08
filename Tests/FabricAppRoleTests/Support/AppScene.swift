@@ -57,6 +57,8 @@ final class AppScene {
     let exports = RecordedExports()
     /// The file the save panel chooses.
     let exportFile: URL
+    /// The browser sheets the sign-in opens.
+    let browser = ScriptedBrowser()
     /// The operating-system parts.
     let system: AppSystem
     /// The AppKit parts.
@@ -75,20 +77,20 @@ final class AppScene {
             registration: .skipped, migrations: migrations, time: .system)
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
-            recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"))
+            recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser)
     }
 
-    /// A composition of the scene.
-    func composition() -> AppComposition {
-        AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame))
+    /// A composition of the scene, starting `signIn` by itself when no account exists.
+    func composition(signIn: SuiteSignInChoice = .none) -> AppComposition {
+        AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
     /// A composition of the scene whose milestones go to `recording` (one launch of several).
-    func composition(recording: any LaunchRecording) -> AppComposition {
+    func composition(recording: any LaunchRecording, signIn: SuiteSignInChoice = .none) -> AppComposition {
         let parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
-            recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"))
-        return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame))
+            recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser)
+        return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
     /// Prepares `composition`'s window as `applicationWillFinishLaunching` does and starts its run.

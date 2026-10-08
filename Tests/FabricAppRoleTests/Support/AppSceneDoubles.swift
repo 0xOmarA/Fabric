@@ -1,7 +1,9 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricNet
 import FabricNotify
 import FabricPlatform
@@ -59,12 +61,20 @@ final class MemoryKeychain: KeychainBackend {
 }
 
 /// The wire with no network: it counts every request the coordinator starts and fails each as not connected, so a test
-/// can say exactly when the first request left (C83: none before the first frame).
+/// can say exactly when the first request left (C83: none before the first frame). A test that needs a homeserver's
+/// answer scripts it per method and path (`answer(_:_:status:body:)`); every other request still fails.
 final class CountingTransport: HTTPTransport {
     /// The requests started, by URL path.
     private let started = Mutex<[String]>([])
     /// Woken by each start.
     private let arrived = WakeSignal()
+    /// The scripted answers, by method and path.
+    private let answers = Mutex<[String: ScriptedAnswer]>([:])
+
+    /// Answers every later `method` request to `path` with `status` and the JSON text `body`.
+    func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
+        answers.withLock { $0["\(method) \(path)"] = ScriptedAnswer(status: status, body: Array(body.utf8)) }
+    }
 
     /// A wire that has seen nothing.
     init() {}
@@ -79,12 +89,21 @@ final class CountingTransport: HTTPTransport {
         started.withLock { $0 }
     }
 
-    /// Counts the request and fails it as not connected, after the call returns.
+    /// Counts the request and answers it as scripted, or fails it as not connected, after the call returns.
     func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
-        started.withLock { $0.append(request.url.path(percentEncoded: false)) }
+        let path = request.url.path(percentEncoded: false)
+        started.withLock { $0.append(path) }
         arrived.notify()
+        let answer = answers.withLock { $0["\(request.method) \(path)"] }
         DispatchQueue.global().async {
-            observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
+            guard let answer else {
+                observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
+                return
+            }
+            observer.transportReceivedHead()
+            observer.transportReceived(byteCount: answer.body.count)
+            let headers = ResponseHeaders(fields: [ResponseHeaders.Field(name: "Content-Type", value: "application/json")])
+            observer.transportFinished(.response(TransportResponse(status: answer.status, headers: headers, body: .memory(answer.body))))
         }
         return InertHandle()
     }
@@ -102,6 +121,14 @@ final class CountingTransport: HTTPTransport {
             await arrived.wait(since: generation)
         }
     }
+}
+
+/// One scripted answer of the wire.
+private struct ScriptedAnswer: Sendable {
+    /// The HTTP status.
+    let status: Int
+    /// The body bytes.
+    let body: [UInt8]
 }
 
 /// The handle of a request that already failed.
@@ -348,5 +375,36 @@ final class HandFrameSource: FrameSource {
         let waiting = waiters
         waiters.removeAll()
         waiting.forEach { $0.resume() }
+    }
+}
+
+/// The system browser sheet as a test scripts it: each session the sign-in opens is recorded and ends with the
+/// callback URL the test hands it, or never, so OAuth and single sign-on run without a browser.
+final class ScriptedBrowser: WebAuthSessionStarting {
+    /// The sessions started, in order.
+    private(set) var requests: [WebAuthRequest] = []
+    /// The end handler of the session started last, until it ends.
+    private var ending: (@MainActor (WebAuthSessionEnd) -> Void)?
+
+    /// A browser with no session.
+    init() {}
+
+    /// Records the session; it ends when the test calls `end(_:)`.
+    func start(_ request: WebAuthRequest, ended: @escaping @MainActor (WebAuthSessionEnd) -> Void) -> Bool {
+        requests.append(request)
+        ending = ended
+        return true
+    }
+
+    /// Forgets the session without ending it.
+    func cancel() {
+        ending = nil
+    }
+
+    /// Ends the session started last as `end`.
+    func end(_ end: WebAuthSessionEnd) {
+        let ended = ending
+        ending = nil
+        ended?(end)
     }
 }

@@ -28,6 +28,22 @@ struct LifecycleTests {
         #expect(try URL(filePath: fixture.root.accounts.path()).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
     }
 
+    /// A store created with the identity login chose before it existed (the sealing item names it first, C29) carries
+    /// exactly that store ID (CR-W12-2).
+    @Test func storeCreatedWithAChosenIdentityCarriesIt() async throws {
+        // Arrange
+        let fixture = try StoreFixture(rootURL: try TestScratch.newFolder(named: "store"), creation: .useExisting)
+        let chosen = try StoreID(bytes: Array(1...16))
+
+        // Act
+        try AccountStoreFile.create(fixture.store, identity: chosen, modules: fixture.modules, creator: .app)
+        let meta = try await fixture.readers().read { snapshot throws(StoreFailure) in try snapshot.storeMeta() }
+
+        // Assert
+        #expect(meta.value.storeID == chosen)
+        #expect(meta.value.lifecycle == .awaitingFirstSync)
+    }
+
     /// Creating a store where one already exists is refused as a `storeInvariant` constraint, so a login can never
     /// replace an existing store.
     @Test func creatingASecondStoreForTheSameAccountIsRefused() throws {

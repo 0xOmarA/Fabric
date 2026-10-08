@@ -15,6 +15,7 @@ package import Foundation
 /// | `--no-agent-registration` (argument, PN 4.4) | the registrar never runs, so a suite never touches the user's Login Items |
 /// | `--perf-scenario <name> --perf-root <folder>` (arguments, ES 1.10) | an `app.*` benchmark scenario over the seeded data root `<folder>`; bench bundles only (`BuildIdentity.benchmarks`) |
 /// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
+/// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`).
@@ -41,15 +42,18 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let scenario: PerfScenarioChoice
     /// The self-test to run instead of the UI, if any.
     package let selfTest: SelfTestChoice
+    /// The sign-in the form starts by itself, if any.
+    package let signIn: SuiteSignInChoice
 
-    /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test.
+    /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
+    /// no sign-in started by itself.
     package static let production = AppLaunchOptions(
-        root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none)
+        root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none, signIn: .none)
 
     /// Options from their parts.
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
-        selfTest: SelfTestChoice
+        selfTest: SelfTestChoice, signIn: SuiteSignInChoice
     ) {
         self.root = root
         self.keychain = keychain
@@ -57,6 +61,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.report = report
         self.scenario = scenario
         self.selfTest = selfTest
+        self.signIn = signIn
     }
 
     /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
@@ -91,8 +96,14 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .some, .none: .none
             }
         let registration: AgentRegistrationChoice = arguments.dropFirst().contains(noAgentRegistration) ? .skipped : .reconcile
+        let signIn: SuiteSignInChoice =
+            switch environment["FABRIC_SIGN_IN_SERVER"] {
+            case .some(let server) where !server.isEmpty: .oauth(server: server)
+            case .some, .none: .none
+            }
         return AppLaunchOptions(
-            root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments))
+            root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
+            signIn: signIn)
     }
 
     /// The data root's paths.
@@ -179,6 +190,15 @@ nonisolated package enum PerfScenarioChoice: Sendable, Equatable {
     case none
     /// The scenario of this name over the data root at `root`, whose results are written beside it.
     case scenario(name: String, root: URL)
+}
+
+/// The sign-in a suite bundle's form starts by itself (ES-S1), so the `gui` check needs the owner only in the system
+/// browser sheet.
+nonisolated package enum SuiteSignInChoice: Sendable, Equatable {
+    /// None: the form waits for the user.
+    case none
+    /// Look up `server` and start its OAuth sign-in.
+    case oauth(server: String)
 }
 
 /// The self-test a suite bundle runs instead of the UI (ES-S2).

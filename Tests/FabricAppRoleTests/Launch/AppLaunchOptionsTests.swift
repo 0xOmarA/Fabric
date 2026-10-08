@@ -10,7 +10,10 @@ struct AppLaunchOptionsTests {
     /// argument can never move a user's app onto another data root or skip agent registration.
     @Test func productionBundleIgnoresEverySuiteSetting() {
         // Arrange
-        let environment = ["FABRIC_DATA_ROOT": "/Users/someone/elsewhere", "FABRIC_KEYCHAIN_RUN": "run", "FABRIC_APP_REPORT": "/Users/someone/report"]
+        let environment = [
+            "FABRIC_DATA_ROOT": "/Users/someone/elsewhere", "FABRIC_KEYCHAIN_RUN": "run", "FABRIC_APP_REPORT": "/Users/someone/report",
+            "FABRIC_SIGN_IN_SERVER": "https://example.org",
+        ]
         let arguments = ["/Applications/Fabric.app/Contents/MacOS/Fabric", "--no-agent-registration", "--self-test", "webrtc"]
 
         // Act
@@ -20,10 +23,14 @@ struct AppLaunchOptionsTests {
         #expect(options == .production)
     }
 
-    /// A suite bundle reads the data root, the Keychain run, the report file, the registration switch and the self-test.
+    /// A suite bundle reads the data root, the Keychain run, the report file, the registration switch, the self-test and
+    /// the sign-in server of ES-S1.
     @Test func suiteBundleReadsItsSettings() {
         // Arrange
-        let environment = ["FABRIC_DATA_ROOT": "/Users/someone/root", "FABRIC_KEYCHAIN_RUN": "w121", "FABRIC_APP_REPORT": "/Users/someone/report.jsonl"]
+        let environment = [
+            "FABRIC_DATA_ROOT": "/Users/someone/root", "FABRIC_KEYCHAIN_RUN": "w121", "FABRIC_APP_REPORT": "/Users/someone/report.jsonl",
+            "FABRIC_SIGN_IN_SERVER": "http://127.0.0.1:8448",
+        ]
         let arguments = ["Fabric", "--no-agent-registration", "--self-test", "webrtc"]
 
         // Act
@@ -36,6 +43,7 @@ struct AppLaunchOptionsTests {
         #expect(options.registration == .skipped)
         #expect(options.selfTest == .webrtc)
         #expect(options.scenario == .none)
+        #expect(options.signIn == .oauth(server: "http://127.0.0.1:8448"))
     }
 
     /// The benchmark scenario needs both arguments and a bench build; its seeded root becomes the data root.

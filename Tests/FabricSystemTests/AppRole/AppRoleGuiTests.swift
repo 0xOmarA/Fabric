@@ -1,4 +1,5 @@
 import AppKit
+import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricStore
@@ -13,10 +14,45 @@ import Testing
 ///
 /// The `gui` suite runs them (`scripts/test.sh gui --opt-in`, the owner at the Mac: windows come on screen, the bundle
 /// is signed with the owner's identity and sealing items are placed in the login keychain); everywhere else they are
-/// skipped. ES-S1 (OAuth sign-in in the bundle, the owner clicking Continue) and ES-S5 (`calls-mic`) are not here: the
-/// app role does not offer sign-in completion or calls yet (see the package report).
+/// skipped. ES-S1 needs the owner in the system browser sheet: it prints what to do and waits for the account.
 @Suite(.scratchDirectory, .serialized, .timeLimit(.minutes(30)), .enabled(if: GuiSuite.isOptedIn))
 struct AppRoleGuiTests {
+    /// ES-S1: on a Mac with no account, the bundled app started with `FABRIC_SIGN_IN_SERVER` (a suite setting) looks up
+    /// tuwunel with native OAuth and opens its authorisation page in `ASWebAuthenticationSession`; the owner continues
+    /// and signs in with the printed user. The app reports the account it created, and tuwunel lists the device ID of
+    /// that account for the user, which is the ID Fabric put in the OAuth scope (the server takes it from the scope).
+    @Test @MainActor func oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount() async throws {
+        // Arrange
+        let bundle = try AppBundleRig.assemble(suite: "gui")
+        defer { AppBundleRig.unregister(bundle) }
+        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "es-s1", listening: .reserved, oauth: .native))
+        let owner = try await instance.registerUser(prefix: "owner")
+        let root = try TestScratch.newFolder(named: "app-root")
+        let run = "w121-signin-\(UUID().uuidString.prefix(8).lowercased())"
+        let report = try AppReport.make(named: "signin")
+        print("ES-S1: in the sign-in sheet, choose Continue, then sign in as \(owner.userID.rawValue) with password \(owner.password)")
+
+        // Act
+        let app = try await AppBundleRig.open(
+            bundle, root: root, keychainRun: run, report: report.file, environment: ["FABRIC_SIGN_IN_SERVER": instance.baseURL.absoluteString])
+        defer { app.forceTerminate() }
+        let signedIn = try await report.waitFor("signedIn", timeout: .seconds(900))
+        let account = try signedIn.decode(String.self, at: "account")
+        let device = try signedIn.decode(String.self, at: "deviceId")
+        await AppBundleRig.quit(app)
+        KeychainCopy(service: KeychainNamespace.testRun(run).sealingKeyItem(try AccountKey(account)).service, account: account, hex: "").remove()
+        let listed = try await HarnessHTTP(baseURL: instance.baseURL).send(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/devices"), bearer: owner.accessToken
+        ).requiring(status: 200..<300, path: "devices").document()
+        let devices = try listed.root.member("devices").elements().compactMap { try? $0.decode(String.self, at: "device_id") }
+        await instance.stop()
+
+        // Assert
+        #expect(devices.contains(device))
+        #expect(device != owner.deviceID.rawValue)
+        #expect(report.events.firstIndex(of: "firstFrame") ?? Int.max < report.events.firstIndex(of: "signedIn") ?? Int.min)
+    }
+
     /// PN-S40 `notificationClickOpensTheEventOfflineOnColdLaunch`: an account signed in and filled through an app-role
     /// host that then quits; with the proxy refusing every connection, the bundled app launched by `NSWorkspace` with the
     /// clicked event's `ActivationURL` reports navigation to that event and shows its row, rendered from the store, and
