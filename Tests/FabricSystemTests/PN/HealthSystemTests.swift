@@ -38,10 +38,15 @@ struct HealthSystemTests {
         }
     }
 
-    /// PN-S14: for ten minutes of awake time every `/sync` gets a 500, a reset or a stall: exactly one `syncStalled`
-    /// health notice, removed once sync recovers, and the five messages nio sent during the outage are posted. Then a
-    /// computed request (the fresh account's first sync) whose first byte is held six minutes over three attempts:
-    /// the account reports `catchingUp(serverPreparing)` and no notice is shown.
+    /// PN-S14: every `/sync` gets a 500, then a reset, then a stall: exactly one `syncStalled` health notice, removed
+    /// once sync recovers, and the five messages nio sent during the stall are posted. Then a computed request (the
+    /// fresh account's first sync) whose first byte is held six minutes over three attempts: the account reports
+    /// `catchingUp(serverPreparing)` and no notice is shown.
+    ///
+    /// Every request of the outage follows the wake or a reset, so it is `timeout=0`, a computed request: its
+    /// first-byte wait is excluded from the stall time up to 30 minutes (PN 1.10.2), and the stall needs 41 minutes of
+    /// awake time (the 10-minute threshold, the 30 excluded minutes, one minute of margin). The faults are applied one
+    /// after another because the proxy applies every matching rule to a request at once.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
     func stalledSyncRaisesOneHealthNoticeAndWithdrawsIt() async throws {
         try await SystemScenario.with(proxyClock: .virtual) { scenario in
@@ -51,13 +56,17 @@ struct HealthSystemTests {
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
             let center = CenterRecords(file: scenario.center)
-            let faults = [
-                try await scenario.proxy.addRule(SystemSync.continuation, .replace(ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN"])), forward: .never), times: 3),
-                try await scenario.proxy.addRule(SystemSync.continuation, .dropAfterForward, times: 3),
-                try await scenario.proxy.addRule(SystemSync.continuation, .blackHole),
-            ]
             try await agent.command("path", ["interface": "en0"])
+            let serverErrors = try await scenario.addSyncFault(
+                .replace(ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN"])), forward: .never), times: 3)
             try await agent.command("wake")
+            try await scenario.waitForSyncFault(serverErrors, times: 3) { $0.status == 500 }
+            let resets = try await scenario.addSyncFault(.dropAfterForward, times: 3)
+            try await scenario.waitForSyncFault(resets, times: 3) { $0.faults.contains("drop_after_forward") }
+            let stall = try await scenario.proxy.addRule(SystemSync.continuation, .blackHole)
+            try await eventually("a /sync request is black-holed", timeout: .seconds(90), interval: .milliseconds(100)) {
+                try await scenario.proxy.pending().blackHoles >= 1
+            }
 
             // Act
             var sent: [String] = []
@@ -66,12 +75,10 @@ struct HealthSystemTests {
                 try await bob.sendText(text, to: room)
                 sent.append(text)
             }
-            try await agent.advanceAwake(by: .seconds(700))
+            try await agent.advanceAwake(by: .seconds(2_460))
             try await agent.waitForHealth("syncStalled", of: account.key)
             let notice = try await center.waitForHealthNotice("syncStalled")
-            for rule in faults {
-                try await scenario.proxy.removeRule(rule)
-            }
+            try await scenario.proxy.removeRule(stall)
             try await agent.command("wake")
             try await center.waitForEvents(sent)
             try await eventually("the notice is removed", timeout: .seconds(60), interval: .milliseconds(200)) {
