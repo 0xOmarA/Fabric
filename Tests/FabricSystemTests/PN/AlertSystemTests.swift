@@ -203,22 +203,23 @@ struct VerificationOutcome: Sendable {
 
 /// A nio peer logged in as Fabric's user on a second device (another Fabric device's stand-in), with EI's verification
 /// driver: it publishes the user's cross-signing identity and signs itself with it (as the W8.5 integration variant's
-/// driver does), and the body runs once Fabric has queried the user's keys again (or after 20 s); started and stopped
-/// around the body so it never outlives it.
+/// driver does), and the body runs once the agent's store holds the device signed by that identity's self-signing key,
+/// so its requests are judged as coming from a cross-signed own device (EI 1.24) whatever order the key change and
+/// the agent's queries took; started and stopped around the body so it never outlives it.
 struct SecondDevicePeer: Sendable {
     /// The peer.
     let peer: NioPeer
 
     /// Runs `body` with a second device of `account`'s user.
     static func with<Result: Sendable>(_ account: SystemAccount, in scenario: SystemScenario, _ body: (SecondDevicePeer) async throws -> Result) async throws -> Result {
-        let mark = try await scenario.logMark()
         let session = try await SecondSession.login(account.user, in: scenario)
         let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
         let peer = try await NioPeer.start(account: session.account, homeserver: scenario.instance.baseURL, extensions: [extensions])
         do {
             try await peer.syncOnce()
-            _ = try await peer.peer.send("ext_ei_verify_identity", ["password": .string(account.user.password)])
-            try? await scenario.waitForKeyQuery(since: mark, timeout: .seconds(20))
+            let identity = try await peer.peer.send("ext_ei_verify_identity", ["password": .string(account.user.password)])
+            try await scenario.waitForCrossSigned(
+                session.account.deviceID, of: account, selfSigning: try identity.decode(String.self, at: "self_signing"))
             let result = try await body(SecondDevicePeer(peer: peer))
             await peer.stop()
             return result
@@ -254,10 +255,22 @@ struct SecondDevicePeer: Sendable {
 }
 
 extension SystemScenario {
-    /// Waits until a host queried device keys (`/keys/query`) after log position `mark`: it learned of a key change.
-    func waitForKeyQuery(since mark: Int, timeout: Duration = .seconds(60)) async throws {
-        try await eventually("a host queries the changed keys", timeout: timeout, interval: .milliseconds(200)) {
-            try await proxy.log(since: mark).contains { $0.path == "/_matrix/client/v3/keys/query" && $0.progress == .finished }
+    /// Waits until `account`'s store holds `device` of the account's user with a signature by the self-signing key
+    /// `selfSigning` (unpadded base64), and that key as the user's valid self-signing key: the owner queried the
+    /// user's keys after the device signed itself. A query having happened is not enough, since the one that ran
+    /// after the device's own keys appeared can precede its cross-signature.
+    func waitForCrossSigned(_ device: DeviceId, of account: SystemAccount, selfSigning: String) async throws {
+        let rows = StoreRows(account, in: self)
+        let query = """
+            SELECT COUNT(*) FROM device AS d JOIN user_ref AS u ON u.user_nid = d.user_nid
+            WHERE u.user_id = '\(account.user.userID.rawValue)' AND d.device_id = '\(device.rawValue)' AND d.listing = 1
+              AND instr(CAST(d.signed_json AS TEXT), 'ed25519:\(selfSigning)') > 0
+              AND EXISTS (
+                SELECT 1 FROM cross_signing_key AS k
+                WHERE k.user_nid = d.user_nid AND k.usage = 2 AND k.validity = 1 AND instr(CAST(k.signed_json AS TEXT), '\(selfSigning)') > 0)
+            """
+        try await eventually("the second device is stored cross-signed", timeout: .seconds(60), interval: .milliseconds(200)) {
+            try rows.integer(query) == 1
         }
     }
 

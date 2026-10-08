@@ -4,7 +4,8 @@ package import FabricStore
 package import FabricWork
 
 /// `sync.sendRoomEvent` (DC 12.1, 12.4, 12.5): every room event Fabric sends, in queue order on the room's lane
-/// (or a call's signalling lane), with its media uploads as steps of the same item.
+/// (or a call's signalling lane, or the room's verification lane for EI's in-room verification events), with its
+/// media uploads as steps of the same item.
 ///
 /// | Step | Placement | Does |
 /// |------|-----------|------|
@@ -35,10 +36,12 @@ package struct SendRoomEventKind: IntentKind {
     package static let initialStep = SendRoomEventStep.prepare
     /// A trust-policy block parks in order (C69).
     package static let userParking = UserParking.mayPark
-    /// Room and call lanes.
-    package static let permittedLanes: Set<LaneKind> = [.room, .call]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Room, call and verification lanes.
+    package static let permittedLanes: Set<LaneKind> = [.room, .call, .verification]
+    /// Version 2 adds the verification lane (`SendLane.verification`); version 1 payloads read unchanged, and a
+    /// build that knows only version 1 neither runs nor writes a version 2 payload (backbone 4.2), so it never
+    /// sends a verification event without handing its request's event ID to EI.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
     /// The steps' dependencies.
     let context: SendContext
@@ -60,7 +63,7 @@ package struct SendRoomEventKind: IntentKind {
         }
     }
 
-    /// The room's lane or the call's.
+    /// The room's lane, the call's or the room's verification lane.
     package func lane(for payload: SendRoomEventPayload) -> Lane {
         payload.lane.lane(in: payload.room)
     }

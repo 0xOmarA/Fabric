@@ -12,8 +12,9 @@ package import FabricStore
 /// }
 /// ```
 package enum DirectRooms {
-    /// The most recently active direct room shared with `user` alone.
-    package static func existing(with user: UserId, account: UserId, in snapshot: borrowing ReadTransaction)
+    /// The most recently active direct room shared with `user` alone, read from a reader's snapshot or inside the
+    /// writer's transaction (the in-room verification transport looks the chat up in EI's transaction, EI 1.24).
+    package static func existing<Store: RelationsReading & ~Copyable>(with user: UserId, account: UserId, in snapshot: borrowing Store)
         throws(StoreFailure) -> DirectRoomLookup
     {
         guard case .interned(let userNid) = try snapshot.lookup(user) else {

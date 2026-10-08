@@ -73,6 +73,13 @@ package struct AgentProcess: Sendable {
             appVersion: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development")
     }
 
+    /// The parts each episode's runtime is built over: this process's adapters, stores and running build.
+    var episodeParts: AgentEpisodeParts {
+        AgentEpisodeParts(
+            options: options, paths: paths, signals: signals, registry: registry, logouts: logouts, agentStore: agentStore, presenter: presenter,
+            systemEvents: systemEvents, build: builds.running, appVersion: appVersion)
+    }
+
     /// The lifecycle's parts over this process, its episodes built by `runtimes`.
     package func lifecycleParts(runtimes: AgentRuntimes) -> AgentLifecycleParts {
         AgentLifecycleParts(

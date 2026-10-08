@@ -4,7 +4,8 @@ internal import os
 
 /// Scheduling of `IntentEngine`: one snapshot per reconcile decides what starts (DC 5.2, 5.4).
 extension IntentEngine {
-    /// Reads a snapshot and starts every plan the lanes, dependencies, path and slots allow; a snapshot that
+    /// Reads a snapshot and starts every plan the lanes, dependencies, path and slots allow, in the snapshot's
+    /// start order (creation order, with each ranking kind's intents in the kind's order); a snapshot that
     /// cannot be read is logged and the next event tries again. A loop cancelled while the snapshot was read
     /// starts nothing: the owner is yielding and the next owner schedules from the store. The slots in use are
     /// counted once and kept current as plans start, so a reconcile costs one pass over the live rows however
@@ -12,10 +13,11 @@ extension IntentEngine {
     func reconcile(mailbox: EngineMailbox, group: inout DiscardingTaskGroup) async {
         statistics.reconciled()
         let waited = Set(waiters.keys)
+        let kinds = kinds
         let snapshot: EngineSnapshot
         do {
             snapshot = try await readers.read { snapshot throws(StoreFailure) in
-                try EngineSnapshotReader.read(waitingFor: waited, in: snapshot)
+                try EngineSnapshotReader.read(waitingFor: waited, kinds: kinds, in: snapshot)
             }.value
         } catch {
             Log.intents.error("intent engine could not read the store: \(String(describing: error), privacy: .public)")
@@ -210,7 +212,7 @@ extension IntentEngine {
             return .independent
         case .serial(let text, _):
             switch LaneKind(storedText: text) {
-            case .room, .call: return .roomLanes
+            case .room, .call, .verification: return .roomLanes
             case .independent, .sharedDocument, .accountSecurity, .identityGate, .signatureUploads, .none:
                 return .otherSerialLanes
             }

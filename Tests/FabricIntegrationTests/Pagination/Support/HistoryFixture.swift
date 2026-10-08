@@ -310,26 +310,39 @@ enum StoredItemsQuery: StoreQuery {
 
 /// PN's `notify_gap_work`, faked with PN's rules: a row names a gap until the gap is closed or `unavailable`.
 final class IntegrationGapWork: GapFillWorkSource {
-    /// The rows by intent.
-    private let rows = Mutex<[IntentID: GapID]>([:])
+    /// The rows, oldest first.
+    private let rows = Mutex<[IntegrationWorkRow]>([])
 
     /// No rows.
     init() {}
 
     /// Inserts the row of `intent`.
     func assign(_ intent: IntentID, to gap: GapID) {
-        rows.withLock { $0[intent] = gap }
+        rows.withLock { $0.append(IntegrationWorkRow(intent: intent, gap: gap)) }
     }
 
     /// The row of `intent`, ended when its gap is gone or `unavailable`.
     func assignment(for intent: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GapFillAssignment {
-        guard let gap = rows.withLock({ $0[intent] }), let fill = try snapshot.query(GapFillCodeQuery.byID, gap.value).first,
+        guard let gap = rows.withLock({ $0.first { $0.intent == intent }?.gap }), let fill = try snapshot.query(GapFillCodeQuery.byID, gap.value).first,
             fill != GapFill.unavailable.rawValue
         else {
             return .ended
         }
         return .assigned(gap: gap, priority: .other)
     }
+
+    /// Every row has priority `other`, so the oldest work first.
+    func fillOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID] {
+        rows.withLock { $0.map(\.intent) }
+    }
+}
+
+/// One fake work row.
+private struct IntegrationWorkRow: Sendable {
+    /// The intent that fills it.
+    let intent: IntentID
+    /// The gap.
+    let gap: GapID
 }
 
 /// Reads a gap's fill code.

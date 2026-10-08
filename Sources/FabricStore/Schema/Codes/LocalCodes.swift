@@ -62,6 +62,9 @@ package enum OutgoingKind: Int64, PersistedCode, CaseIterable {
     case callSignal = 9
     /// A location.
     case location = 10
+    /// An in-room verification event of a flow with another user (EI 1.24): sent on the room's verification lane
+    /// and never shown as an echo row or a preview, since the flow itself is what the user sees.
+    case verification = 11
 }
 
 /// `outgoing.target_kind`: what an outgoing item relates to (DC 12.2).

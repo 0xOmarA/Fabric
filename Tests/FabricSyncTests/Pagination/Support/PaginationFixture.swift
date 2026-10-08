@@ -173,7 +173,8 @@ final class ManualClock: ContinuousInstantClock, Sendable {
 }
 
 /// PN's `notify_gap_work`, faked with PN's rules: a row names a gap until the gap is closed or `unavailable`,
-/// when PN deletes it (PN 1.7.7 step 4), and coalescing re-points it (step 5).
+/// when PN deletes it (PN 1.7.7 step 4), coalescing re-points it (step 5), and the rows' fill order is the most
+/// urgent priority first, then the oldest row.
 final class FakeGapWork: GapFillWorkSource {
     /// The rows by intent.
     private let rows = Mutex<[IntentID: FakeWorkRow]>([:])
@@ -181,16 +182,16 @@ final class FakeGapWork: GapFillWorkSource {
     /// An empty set of rows.
     init() {}
 
-    /// Inserts the row of `intent`.
+    /// Inserts the row of `intent`, after every row inserted before.
     func assign(_ intent: IntentID, to gap: GapID, priority: GapPriority) {
-        rows.withLock { $0[intent] = FakeWorkRow(gap: gap, priority: priority) }
+        rows.withLock { $0[intent] = FakeWorkRow(gap: gap, priority: priority, arrival: $0.count) }
     }
 
     /// Re-points the rows of `deleted` to `survivor`, keeping their intents.
     func repoint(_ deleted: GapID, to survivor: GapID) {
         rows.withLock { rows in
             for (intent, row) in rows where row.gap == deleted {
-                rows[intent] = FakeWorkRow(gap: survivor, priority: row.priority)
+                rows[intent] = FakeWorkRow(gap: survivor, priority: row.priority, arrival: row.arrival)
             }
         }
     }
@@ -204,6 +205,14 @@ final class FakeGapWork: GapFillWorkSource {
         }
         return .assigned(gap: row.gap, priority: row.priority)
     }
+
+    /// The rows' intents, most urgent priority first, then the oldest row.
+    func fillOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID] {
+        rows.withLock { rows in
+            rows.sorted { $0.value.priority == $1.value.priority ? $0.value.arrival < $1.value.arrival : $0.value.priority < $1.value.priority }
+                .map(\.key)
+        }
+    }
 }
 
 /// One fake work row.
@@ -212,6 +221,8 @@ private struct FakeWorkRow: Sendable {
     let gap: GapID
     /// Its priority.
     let priority: GapPriority
+    /// How many rows were inserted before it.
+    let arrival: Int
 }
 
 /// A gap's fill columns.

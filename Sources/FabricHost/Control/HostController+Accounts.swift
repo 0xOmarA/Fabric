@@ -1,6 +1,7 @@
 internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
+internal import FabricNet
 internal import FabricJSON
 internal import FabricNotify
 internal import FabricRuntime
@@ -10,7 +11,10 @@ internal import FabricWork
 
 /// The control lines that act on accounts: sign-in, commands, store probes and notification responses.
 extension HostController {
-    /// Signs a device in as an account of the root; answers `{"account": key}`.
+    /// Signs a device in as an account of the root; answers `{"account": key}`. The tokens are the login answer's:
+    /// `accessToken`, and when the server issued them `refreshToken`, `expiresInMilliseconds` (`expires_in_ms`) and
+    /// `issuedAt` (the answer's `Date` header), which together schedule the proactive refresh at half the lifetime (EI
+    /// 1.10); without `issuedAt` the issue instant is unknown and the token is refreshed only at its first rejection.
     func provision(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let text = try arguments.required(String.self, "homeserver", of: "provision")
         let homeserver: HomeserverURL
@@ -19,10 +23,22 @@ extension HostController {
         } catch {
             throw .badRequest("provision has a homeserver that is not a homeserver URL: \(text)")
         }
+        let issuedAt: Knowledge<ServerInstant>
+        if let date = try arguments.optional(String.self, "issuedAt", of: "provision") {
+            guard let instant = HTTPDate.parse(date) else {
+                throw .badRequest("provision issuedAt is not an HTTP date: \(date)")
+            }
+            issuedAt = .known(instant)
+        } else {
+            issuedAt = .unknown(.notReportedByServer)
+        }
+        let tokens = IssuedTokens(
+            access: AccessToken(try arguments.required(String.self, "accessToken", of: "provision")),
+            refresh: RefreshTokenGrant(try arguments.optional(String.self, "refreshToken", of: "provision").map(RefreshToken.init)),
+            lifetime: TokenLifetime(milliseconds: try arguments.optional(Int64.self, "expiresInMilliseconds", of: "provision")), issuedAt: issuedAt)
         let request = ProvisionRequest(
             user: try arguments.required(UserId.self, "user", of: "provision"),
-            device: try arguments.required(DeviceId.self, "device", of: "provision"),
-            accessToken: try arguments.required(String.self, "accessToken", of: "provision"), homeserver: homeserver)
+            device: try arguments.required(DeviceId.self, "device", of: "provision"), tokens: tokens, homeserver: homeserver)
         let account = try await HostProvisioner(environment: environment).provision(request)
         return ["account": .string(account.rawValue)]
     }
@@ -35,16 +51,7 @@ extension HostController {
     func submit(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let account = try arguments.required(AccountKey.self, "account", of: "submit")
         let built = try SubmittedCommand(arguments: arguments)
-        await ensureSealingKey(of: account)
-        guard case .submitter(let submitter) = await runtime.accounts.submitter(for: account) else {
-            throw .hostFailure("the account's inbox could not be opened")
-        }
-        let receipt: CommandReceipt
-        do {
-            receipt = try await submitter.submit(built.command)
-        } catch {
-            throw .hostFailure("the inbox refused the command: \(error)")
-        }
+        let receipt = try await submitToInbox(built.command, of: account)
         let placement: JSONValue =
             switch receipt.placement {
             case .appended(let sequence): .string("appended \(sequence)")

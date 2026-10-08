@@ -1443,7 +1443,10 @@ state is final (N13, U6).
    DC's intent `sync.notificationGapFill` at the next drain (CR-W7-6)
    (DC 7.4: `mustSucceed`, lane `.independent`, executed by whichever process
    owns the account, the agent included, ordered by `priority`, at most 2 in
-   flight per account). Both commit with the gap, so a crash, handover or yield
+   flight per account). The order decides which fills start, not only which
+   started fill pages next: FabricNotify's `GapFillWorkSource.fillOrder(in:)`
+   lists the rows by `priority`, then `origin_commit`, then `intent_id`, and the
+   intent engine starts the fill intents in that order (DC 5.2, 7.4; PN-S48). Both commit with the gap, so a crash, handover or yield
    cannot lose the work (the row and the mark commit with the gap; critic gap of v1), and the agent executes it (attack
    R1-B1). The intent's payload holds only the room: before each page it asks
    `GapFillWorkSource.assignment(for: intentID)` (DC 7.4, implemented by
@@ -2795,7 +2798,7 @@ System (`FabricSystemTests`: `FabricHost` processes, tuwunel with `client_sync_t
 | PN-S12 | `withdrawalsAndEditsReachNotificationsPostedByTheOtherRole` | The agent cannot read the sealing key, the app posts five DMs and quits with Quit Anyway; the key becomes readable and the agent owns: the second session reads the DMs and all five are removed while the app stays closed; Bob edits one the user had dismissed: nothing reappears (round 2: R2-NOTIFICATIONS-10). |
 | PN-S12a | `dismissedNotificationsAreNeverPresentedAgain` | 40 notifications, 3 summaries and one quarantine alert posted; 25 individual ones, 2 summaries and the alert dismissed through `RecordingPresenter.dismiss`, then: an edit of a dismissed message, handovers in each direction, an app update (W0-6 primary and `codeIdentityBoundList` modes), the next night's catch-up into the rooms with dismissed summaries, a repeated quarantine an hour later on the homeserver clock, and a run of `notify.prune` with lowered retention between the steps: no dismissed subject is presented again; the rooms with dismissed summaries show a new summary generation with only the new messages; the quarantined room shows a new alert generation; the 15 others are present exactly once after each step; a summary dismissed in the middle of a gap fill (before the next pass) is followed by a new generation carrying the later pages' messages (attacks R1-IC-05, R1-B9; round 2: R2-NOTIFICATIONS-05, R2-INTEGRITY-06; round 3: R3-NOTIFICATIONS-03, R3-NOTIFICATIONS-08). |
 | PN-S13 | `missingPermissionStopsPostingInBothRolesAndIsVisible` | Permission `denied`: no adds in either role, never-added rows rejected after 120 s, removals continue, health `notificationsNotAuthorized` in both roles, the quit check reports it; re-granted: new messages post, nothing stale appears. `notDetermined`: the app requests at activation; the headless role requests once and records the problem; 200 messages over a simulated two days, then a grant: no notification for them appears, the next message posts with its sound. A presenter failing for an hour, then recovering: every still-open decision of that hour is added `.passive` and silent, no sound (round 3: R3-NOTIFICATIONS-04). |
-| PN-S14 | `stalledSyncRaisesOneHealthNoticeAndWithdrawsIt` | Proxy 500, resets and stalls for 10 minutes: one notice, withdrawn on recovery, 5 messages from the window posted. A first byte delayed 6 minutes on a computed request (three attempts): `catchingUp(.serverPreparing)`, no notice (round 2: R2-PERFORMANCE-12). |
+| PN-S14 | `stalledSyncRaisesOneHealthNoticeAndWithdrawsIt` | Proxy 500s, then resets, then every `/sync` swallowed, one fault after another (the proxy applies every matching rule to a request at once): every request after the wake and the resets is `timeout = 0`, a computed request, so `syncStalled` comes after the 10-minute threshold plus the 30 minutes of computed first-byte waiting that 1.10.2 excludes, and the scenario advances 41 minutes of awake time: one notice, withdrawn on recovery, 5 messages sent during the stall posted. A first byte delayed 6 minutes on a computed request (three attempts): `catchingUp(.serverPreparing)`, no notice (round 2: R2-PERFORMANCE-12). |
 | PN-S15 | `malformedEventDoesNotDropOthersInItsBatch` | 3 good events and one malformed: 3 posts and an `error` log entry. |
 | PN-S16 | `incomingCallRingsBeforeQueuedMessagesDespiteDelayedKey` | Encrypted DM, 50 messages then an invite, key held 5 s, a malformed event in the batch: ring within 6 s, before pending message posts, lasting until the lifetime. |
 | PN-S17 | `endedOrExpiredCallsNeverRing` | Invite plus hangup while offline: no ring; invite 2 minutes after a 60 s lifetime: missed call only; age stripped from a catch-up invite: no ring. Under the fault proxy's `skewed-age` profile (`unsigned.age` and `origin_server_ts` shifted by +70 s and −300 s, the way a federated sender's clock would shift them on tuwunel): a live invite rings 50 s and 60 s respectively, never less than 10 s and never longer than the 120 s cap. |
@@ -2960,6 +2963,7 @@ FabricHost --host-role=app|agent --root <dir> --build-id <hex> --presenter recor
            --notification-center <file> --presenter-authorization authorized|denied|alertsOff|notDetermined
            --response-routing ui|headless --timing production|accelerated
            --health-thresholds production|fast --homeserver <url>
+           --ignore-yields true|false
 ```
 
 Control lines on stdin (JSON): `attention` (a full `AttentionFacts` value whose
@@ -2972,6 +2976,49 @@ seconds, or `growWithClock`), `advanceClock` (test time source), `sleep`,
 `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `quit`,
 `crashAt`, `setAuthorization`, `dismiss` (an identifier), `respond` (a typed
 `NotificationResponse`, delivered to the host the routing flag names), `status`.
+
+Round-four additions (W11.6's requests of W10.3), each standing for a user action
+or a platform failure the system suites drive; the lines marked *owner* write
+the account's store and need the host to own the account, as the app does
+while it runs:
+
+| Line or option | Stands for |
+|---|---|
+| `provision` with `refreshToken`, `expiresInMilliseconds`, `issuedAt` | a login answer with a refresh token, `expires_in_ms` and its `Date` header; the credentials row schedules the proactive refresh at half the lifetime (EI 1.10); without `issuedAt` the issue instant is unknown and refresh is reactive only, as for an answer without `Date` |
+| `logout` (`account`) | the user's "Sign out" confirmation: the registry, opened as the app's writer in either role, moves the account to `loggingOut(.stoppingOwners)` through `RegistryJournalRunner.beginLogout`; every host's journal runs the steps (EI 1.11; PN-S41, C66) |
+| `notificationSettings` (`account` and `deviceDelivery`, *owner*; or `backgroundDelivery`, app only) | "Notifications on this Mac" as the local `notify_prefs` row, never a push rule (1.12, PN-S27); background delivery as `DevicePreferences` in `registry.sqlite` (1.2.3, PN-S56) |
+| `presenterFailure` (`adds`: `unavailable`, `refused`, `none`) | a notification center that fails every add until cleared (4.3 "hour-long presenter failure"; PN-S13); a failed add is the event `presenter` with `call: addFailed` |
+| `identity` (`account`, `operation`, `password`; *owner*) | EI 1.28's `bootstrapCrossSigning`, `setupRecovery`, `resetIdentity`, `enableBackup`, `resetBackup` (restore first), started in one owner transaction with the sealed material as an import handler does, the identity upload's challenge answered with the password; `status` waits for the account's last operation. The recovery key a sheet shows is noted with its operation in the root's `host-recovery-keys.jsonl`, as the user writes it down, and is entered as the default key for the backup operations (EI 4.1 system tests) |
+| `repair` (`account`, `room`) | "Repair room": DC's `sync.repairRoom` command in the inbox (DC 6.9; PN-S46) |
+| `paginate` (`account`, `room`, `pages`, `visibleItems`; *owner*) | `pages` scrolls into the room's newest gap of main, each a `visibleGap` demand of the lease's one `PaginationController` (DC 7.4; PN-S46, PN-S47) |
+| `prune` (`account`, `retainedDecisions`, `retainedCommits`; *owner*) | `notify.prune` (1.7.1) run until drained at lowered retention (PN-S12a) |
+| `--ignore-yields true\|false` | an owner whose loop never handles `yieldRequested`: the host drops those signals, so only the requester's escalation ends its ownership (1.3.3; PN-S34) |
+| `leases` (W11.1) | the runtime's lease census (`LeaseCensus`): every watched lease's generation, whether it ended, and the names of its owner components still allocated, held through weak references; PN-S28 checks after each handover that nothing of the previous lease is left (MP14). The same census logs a fault at each safety pass for a lease that ended before the previous pass and still has a live component, which is how the bundled agent's run of PN-S28 sees it |
+
+The agent host also models 1.2.4's standing with the background-delivery
+preference only (a host has no bundle path, so no `notTheRegisteredCopy`, and
+it runs without accounts so `provision` can sign one in): started while the
+preference is off it is `dormant` (event `dormant`, nothing owned) until a
+re-read on `agentStatusChanged` or `accountsChanged` finds it on; switched off
+while its runtime runs, it quits, as the agent whose job the app unregisters
+ends (F-PN4). Like the agent role on launchd's `SIGTERM` (1.2.4, backbone 3.3),
+an agent host that receives `SIGTERM` or is switched off ends at most 5 s
+after it began to quit, even when a lease has not ended by then (an account
+standing by on `app.lock` waits in a lock call only the app's quit ends); its
+`exited` event then carries `bounded: true`. The app host confirms a lock holder
+before escalating with `HostHolderProbe`, the host's `RunningProcessProbe`: from
+the process table, a running process of the host's own executable started with
+`--host-role=agent` is the headless role, another role of it is a UI role, and
+a stopped process is never confirmed, so `SIGTERM` is never sent while the
+holder is stopped (PN-S34). Every host records its lock holder role as `host`,
+so `OwnershipCoordinator`'s escalation leaves a `host` holder, like an `agent`
+one, to the probe; no production process records `host`. PN-S47's eviction step
+has no line: DC 16's eviction is not implemented yet, so there is nothing for a
+host to drive. The `identity` line runs only the operation it names: EI 1.12's
+`crossSigningReady` item (the silent `bootstrapCrossSigning` of a fresh
+account) is run by no runtime part yet, so on a fresh account `setupRecovery`
+ends `crossSigningKeysNotHeld` until a `bootstrapCrossSigning` line ran.
+
 Events on stdout: presenter calls with role and timestamp, ownership
 transitions, observation window, arrival class and episode per response,
 reconciler passes, activation requests and launches, health changes, receipts

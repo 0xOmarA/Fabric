@@ -32,6 +32,9 @@ struct LocalEngine: Sendable {
     let kinds: IntentKindRegistry
     /// EI's ingest.
     let crypto: CryptoIngest
+    /// EI's verification flows, which take the batches' in-room verification events (no in-room transport: these
+    /// tests send nothing).
+    let verification: VerificationService
     /// The scripted server.
     let server: ScriptedSyncServer
 
@@ -60,7 +63,12 @@ struct LocalEngine: Sendable {
         let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: LocalMembership(), relevance: LocalRelevance(), backup: NoKeyBackup())
         return LocalEngine(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
-            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), server: server)
+            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources),
+            verification: VerificationService(
+                device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport(),
+                release: BlockedSendRelease(
+                    context: EncryptionContext(device: own, facts: SyncRoomFacts(account: me), homeserverClock: FixedHomeserverClock()), kinds: kinds)),
+            server: server)
     }
 
     /// The engine's parts, with the attention facts of `contexts`.
@@ -68,8 +76,8 @@ struct LocalEngine: Sendable {
         observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system, contexts: CommitContextSource = .withoutAttention
     ) -> SyncEngineParts {
         SyncEngineParts(
-            store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto, kinds: kinds,
-            user: Self.me, role: .app, time: time, observer: observer, contexts: contexts, jitter: .none)
+            store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto,
+            verification: verification, kinds: kinds, user: Self.me, role: .app, time: time, observer: observer, contexts: contexts, jitter: .none)
     }
 
     /// Runs an engine until `condition` holds on a snapshot, then stops it as a terminating process would.

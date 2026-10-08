@@ -100,7 +100,12 @@ struct EngineOwner: Sendable {
     ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: sender ?? fixture.net.coordinator,
-            bytes: CoordinatorBytes(coordinator: fixture.net.coordinator), crypto: crypto, kinds: kinds, user: fixture.alice, role: role,
+            bytes: CoordinatorBytes(coordinator: fixture.net.coordinator), crypto: crypto,
+            verification: VerificationService(
+                device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
+                release: BlockedSendRelease(
+                    context: EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), homeserverClock: LocalHomeserverClock()), kinds: kinds)),
+            kinds: kinds, user: fixture.alice, role: role,
             time: time ?? fixture.net.clocks.timeSource, observer: observer, ephemeral: ephemeral, jitter: .none)
     }
 

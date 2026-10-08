@@ -12,8 +12,16 @@ internal import Foundation
 /// standard input, which is its lifeline: a test process that dies takes its hosts with it. The `ready` event names how
 /// the crash-safe files opened (`agent.sqlite`, and `ui.sqlite` in the app), and with `--runtime held` the runtime
 /// starts only at the `start` line; a quit releases the hold too, so a held host that is asked to quit (or loses its
-/// lifeline) runs its already-quitting runtime to its immediate end and exits.
+/// lifeline) runs its already-quitting runtime to its immediate end and exits. An agent host's runtime starts only
+/// while background delivery is wanted, and the host quits when the preference is switched off while it runs
+/// (`HostStanding`); a quit during that dormancy exits without running the runtime. An agent host stops as the agent
+/// role does on launchd's `SIGTERM` (PN 1.2.4, backbone 3.3): on `SIGTERM` or a switch-off it quits and ends at most
+/// `agentStopBound` later even when a lease has not ended by then (an account standing by on `app.lock` waits in a
+/// lock call that only the app's quit ends), with the `exited` event's `bounded: true`.
 enum HostProcess {
+    /// How long an agent host's launchd-style stop may take before the process ends (backbone 3.3: at most 5 s).
+    static let agentStopBound = Duration.seconds(5)
+
     /// Runs the host of `options` until it quits; returns its exit status.
     static func run(_ options: HostOptions, output: HostOutput) async -> Int32 {
         let environment: HostEnvironment
@@ -37,12 +45,24 @@ enum HostProcess {
             routing: routing(of: options, relay: relay, output: output), accounts: runtime.accounts, role: options.role, idle: environment.idle,
             time: environment.time.source, output: output)
         let started = WakeSignal()
+        let quitRequested = WakeSignal()
+        let running = WakeSignal()
         let quit: @Sendable () async -> Void = {
+            quitRequested.notify()
             await runtime.quit(.terminating)
             started.notify()
         }
+        let stopRequested = WakeSignal()
+        let stop: @Sendable () async -> Void = {
+            if case .agent = options.role {
+                stopRequested.notify()
+            }
+            await quit()
+        }
+        let standing = standing(of: options, environment: environment, output: output)
         let controller = HostController(
-            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() })
+            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() },
+            paginations: HostPaginations())
         let reporter = HostReporter(coordinator: runtime.coordinator, board: environment.runtime.board, output: output)
         output.event(
             "ready",
@@ -57,8 +77,34 @@ enum HostProcess {
                 if case .held = options.start {
                     await started.wait(since: 0)
                 }
+                if let standing, case .quitting = await standing.waitUntilWanted(quit: quitRequested) {
+                    return .runtime
+                }
+                running.notify()
                 await runtime.run()
                 return .runtime
+            }
+            if let standing {
+                let signals = environment.signals.incoming()
+                group.addTask {
+                    await running.wait(since: 0)
+                    if case .switchedOff = await standing.watchWhileRunning(signals) {
+                        await stop()
+                    }
+                    return .helper
+                }
+                group.addTask {
+                    await stopRequested.wait(since: 0)
+                    do {
+                        try await Task.sleep(for: agentStopBound)
+                    } catch {
+                        return .helper
+                    }
+                    environment.events.finish()
+                    roleLock.release()
+                    output.event("exited", JSONObject(members: [JSONObject.Member(key: "bounded", value: true)]))
+                    exit(EXIT_SUCCESS)
+                }
             }
             group.addTask {
                 await reporter.run()
@@ -71,7 +117,7 @@ enum HostProcess {
             }
             group.addTask {
                 await terminationRequested()
-                await quit()
+                await stop()
                 return .helper
             }
             group.addTask {
@@ -97,6 +143,14 @@ enum HostProcess {
             exit(EXIT_SUCCESS)
         }
         return EXIT_SUCCESS
+    }
+
+    /// The background-delivery standing of an agent host (PN 1.2.4); an app host runs whatever the preference says.
+    private static func standing(of options: HostOptions, environment: HostEnvironment, output: HostOutput) -> HostStanding? {
+        switch options.role {
+        case .app: nil
+        case .agent: HostStanding(preferences: environment.preferences, platform: environment.platformSignals, output: output)
+        }
     }
 
     /// Takes the role's lock: `app.lock` for the app (another app host is refused), `agent.lock` for the agent.

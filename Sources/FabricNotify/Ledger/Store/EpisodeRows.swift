@@ -291,6 +291,39 @@ enum GapWorkByIntentQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
+/// The intent of one work row.
+struct GapWorkIntent: Sendable, Equatable, SQLRowDecodable {
+    /// `intent_id`.
+    let intent: IntentID
+
+    /// Decodes `intent_id`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        intent = try row.intentID(0)
+    }
+}
+
+/// Reads the order in which gap fills start (`GapFillWorkSource.fillOrder(in:)`).
+enum GapWorkOrderQuery: StoreQuery {
+    /// Every row's intent, most urgent priority first, then the oldest origin commit, then the intent ID.
+    case byUrgency
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The intent.
+    typealias Row = GapWorkIntent
+
+    /// The SQL; reads the whole table, one row per gap that may still hide notifications.
+    var sql: StaticString {
+        """
+        SELECT intent_id FROM notify_gap_work ORDER BY priority, origin_commit, intent_id
+        """
+    }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
+    /// Runs in every engine scheduling snapshot while gap fills are live.
+    var heat: StatementHeat { .hot }
+}
+
 /// Writes gap work.
 enum GapWorkWrite: StoreStatement {
     /// Inserts a row.

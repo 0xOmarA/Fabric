@@ -197,7 +197,7 @@ struct OwnerParts: Sendable {
         return SyncEngineParts(
             store: context.store, writer: writer, readers: readers,
             sender: WatchedSender(base: context.sender, watchdog: watchdog, beforeRequest: teardownCheck), bytes: context.bytes,
-            crypto: assembly.services.ingest, kinds: assembly.kinds, user: context.user, role: context.role.syncRole, time: environment.time,
+            crypto: assembly.services.ingest, verification: assembly.services.verification, kinds: assembly.kinds, user: context.user, role: context.role.syncRole, time: environment.time,
             observer: SyncWatch(watchdog: watchdog, liveness: liveness), contexts: environment.attention.syncContexts,
             activity: environment.activity)
     }

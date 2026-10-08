@@ -11,9 +11,9 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct TokenRefreshSystemTests {
     /// C57: tuwunel issues 60 s access tokens with refresh tokens; the user signs in with a refresh token through an app
-    /// host (the host's `provision` line with `refreshToken` and `expiresInMilliseconds`); the app quits before the
-    /// half-life and the agent owns: at about the half-life the agent refreshes (one `/refresh` from it), and no request
-    /// was answered 401 before that refresh.
+    /// host (the host's `provision` line with `refreshToken`, `expiresInMilliseconds` and the login answer's `Date` as
+    /// `issuedAt`); the app quits before the half-life and the agent owns: at about the half-life the agent refreshes
+    /// (one `/refresh` from it), and no request was answered 401 before that refresh.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
     func proactiveRefreshFiresInAgentAfterHandoverAtHalfLife() async throws {
         try await TokenScenario.with { scenario in
@@ -33,9 +33,10 @@ struct TokenRefreshSystemTests {
             }
             let entries = try await scenario.proxy.log(since: mark)
             let refreshIndex = entries.firstIndex { $0.path == "/_matrix/client/v3/refresh" } ?? entries.endIndex
+            let unauthorized = entries[..<refreshIndex].filter { $0.status == 401 }.map(\.path)
 
             // Assert
-            #expect(entries[..<refreshIndex].allSatisfy { $0.status != 401 })
+            #expect(unauthorized.isEmpty, "answered 401 before the refresh: \(unauthorized)")
             #expect(entries.filter { $0.path == "/_matrix/client/v3/refresh" }.count == 1)
         }
     }
@@ -118,9 +119,12 @@ final class TokenScenario: Sendable {
             as: nil
         ).requiring(status: 200..<300, path: "login")
         let root = try response.document().root
+        guard let date = response.headers["date"] else {
+            throw HarnessFailure.malformed(what: "login answer", reason: "no Date header")
+        }
         return RefreshLogin(
             user: user.userID, device: try root.decode(DeviceId.self, at: "device_id"), accessToken: try root.decode(String.self, at: "access_token"),
-            refreshToken: try root.decode(String.self, at: "refresh_token"), expiresIn: try root.decode(Int64.self, at: "expires_in_ms"))
+            refreshToken: try root.decode(String.self, at: "refresh_token"), expiresIn: try root.decode(Int64.self, at: "expires_in_ms"), issuedAt: date)
     }
 
     /// Signs `login` in through `host` with the proxy as homeserver; returns the account key.
@@ -129,7 +133,7 @@ final class TokenScenario: Sendable {
             "provision",
             [
                 "user": .string(login.user.rawValue), "device": .string(login.device.rawValue), "accessToken": .string(login.accessToken),
-                "refreshToken": .string(login.refreshToken), "expiresInMilliseconds": .number(JSONNumber(login.expiresIn)),
+                "refreshToken": .string(login.refreshToken), "expiresInMilliseconds": .number(JSONNumber(login.expiresIn)), "issuedAt": .string(login.issuedAt),
                 "homeserver": .string(proxy.url.absoluteString),
             ])
         return try result.decode(AccountKey.self, at: "account")
@@ -148,6 +152,8 @@ struct RefreshLogin: Sendable {
     let refreshToken: String
     /// The access token's lifetime in milliseconds.
     let expiresIn: Int64
+    /// The login answer's `Date` header: when the server issued the tokens, on its clock.
+    let issuedAt: String
 }
 
 /// The hosts a `TokenScenario` started, stopped at teardown.

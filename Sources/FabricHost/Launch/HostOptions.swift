@@ -13,7 +13,7 @@ internal import Foundation
 ///            --notification-center <file> --presenter-authorization authorized|denied|alertsOff|notDetermined
 ///            --response-routing ui|headless --timing production|accelerated --homeserver <url>
 ///            --delivered-list shared|codeIdentityBound --boot-session <32 hex digits> --runtime immediate|held
-///            --registrations current|next
+///            --registrations current|next --ignore-yields true|false
 /// ```
 ///
 /// Every option but `--host-role` and `--root` has a default: build `01`, the root's `notification-center.jsonl`,
@@ -49,6 +49,8 @@ struct HostOptions: Sendable {
     let start: RuntimeStart
     /// Which release's kinds and handlers the accounts register.
     let registrations: RegistrationRelease
+    /// Whether the host handles the yield requests other hosts post.
+    let yieldRequests: YieldRequestHandling
 
     /// The options of `arguments` (without the executable's own path).
     static func parse(_ arguments: [String]) throws(HostOptionError) -> HostOptions {
@@ -73,7 +75,8 @@ struct HostOptions: Sendable {
             deliveredList: try values.take("delivered-list").map(Self.deliveredList(parsing:)) ?? .shared,
             bootSession: try values.take("boot-session").map(BootSessionChoice.init(parsing:)) ?? .system,
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
-            registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current)
+            registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
+            yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled)
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }
@@ -241,6 +244,24 @@ enum RuntimeStart: Sendable, Equatable {
         case "immediate": self = .immediate
         case "held": self = .held
         default: throw .malformed("--runtime", text)
+        }
+    }
+}
+
+/// Whether a host handles the `yieldRequested` signals other hosts post (`--ignore-yields`).
+enum YieldRequestHandling: Sendable, Equatable {
+    /// Each request reaches the runtime, which yields as the role does.
+    case handled
+    /// Requests are dropped where they arrive, as by an owner whose loop never runs them (PN-S34): only the
+    /// requester's escalation (`SIGTERM`) ends its ownership.
+    case ignored
+
+    /// The handling of `--ignore-yields true` or `false`.
+    init(parsing text: String) throws(HostOptionError) {
+        switch text {
+        case "true": self = .ignored
+        case "false": self = .handled
+        default: throw .malformed("--ignore-yields", text)
         }
     }
 }

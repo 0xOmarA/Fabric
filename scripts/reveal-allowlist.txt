@@ -67,3 +67,5 @@ Sources/FabricRuntime/Responses/ReplyContent.swift
 
 # FabricHost: the host keychain double stores item values with withSecretBytes (W10.3).
 Sources/FabricHost/Environment/HostKeychain.swift
+# FabricHost: the identity control line notes the recovery key a sheet shows, in both spellings (W10.3, EI 1.25).
+Sources/FabricHost/Control/HostController+Identity.swift
