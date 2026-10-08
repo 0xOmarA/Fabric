@@ -1,6 +1,7 @@
 internal import FabricCore
 internal import FabricCrypto
 package import FabricProtocol
+internal import FabricWork
 
 /// The pure, total transition function of verification flows (EI 1.24; verification report mode 4, spec S9).
 ///
@@ -15,6 +16,7 @@ package import FabricProtocol
 /// | Both sides start the same method | the start from the larger user ID, then device ID, is ignored |
 /// | Both start different methods | cancel `m.unexpected_message` |
 /// | No progress for 10 minutes | `done(.timedOut)` and `m.timeout` |
+/// | One of our in-room events failed for good before the keys were verified | `done(.failed(.notSent))`, nothing sent |
 /// | One own device accepts a fan-out request | the others get `m.accepted` |
 /// | User declines | `m.user` to every device asked |
 /// | Starting SAS | needs a user action on this side (`startSas`, `accept`); never automatic |
@@ -51,6 +53,21 @@ package enum VerificationMachine {
             return secretStored(name, in: phase)
         case .deadlinePassed:
             return deadlinePassed(phase, context: context)
+        case .sendFailed(let reason):
+            return sendFailed(reason, in: phase)
+        }
+    }
+
+    /// One of our in-room events did not go out: an open flow cannot continue without it and fails, without a
+    /// cancellation the same chat could not carry either; once the keys are verified a lost event changes nothing.
+    private static func sendFailed(_ reason: TerminalReason, in phase: VerificationPhase) -> VerificationTransition {
+        switch phase {
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging:
+            return .moving(to: .done(.failed(.notSent(reason))))
+        case .confirmingSignatures, .awaitingSecrets:
+            return .ignoring(phase, .notApplicable)
+        case .done:
+            return .ignoring(phase, .flowClosed)
         }
     }
 

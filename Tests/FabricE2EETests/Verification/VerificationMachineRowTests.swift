@@ -2,14 +2,16 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricProtocol
+import FabricWork
 import Testing
 
 /// Rows of the EI 1.24 transition table whose direction a Fabric-against-Fabric simulation cannot check, because
 /// both sides apply the same rule: which of two simultaneous starts is ignored, read against the spec ("the
 /// `m.key.verification.start` event sent by the user with the lexicographically largest user ID should be
 /// ignored", then the device ID for one user, end_to_end_encryption.md), with fixed IDs whose device order
-/// disagrees with their user order; and when self-verification counts as verified (C68). Weaker oracle: the
-/// spec's text read by Fabric; neither nio nor the vodozemac driver resolves simultaneous starts.
+/// disagrees with their user order; when self-verification counts as verified (C68); and what an in-room event
+/// DC could not send does to the flow (CR-W7-9), which no peer ever sees. Weaker oracle: the spec's text read by
+/// Fabric; neither nio nor the vodozemac driver resolves simultaneous starts.
 struct VerificationMachineRowTests {
     /// Alice (`@alice`, device `ZZZDEV`) started SAS and bob (`@bob`, device `AAADEV`) started too: bob's user ID
     /// is the larger, so alice ignores bob's start, sends nothing and keeps waiting for the accept of hers.
@@ -145,5 +147,46 @@ struct VerificationMachineRowTests {
         // Assert
         #expect(timedOut.phase == .done(.verifiedWithoutSecrets(missing: [.crossSigningMaster])))
         #expect(retried.effects.first == .requestSecrets([.crossSigningMaster], from: other.device))
+    }
+
+    /// One of our in-room events of a ready flow failed for good in DC's send pipeline: the flow ends
+    /// `done(.failed(.notSent))` with the send's reason and sends nothing, since the chat that refused the event
+    /// cannot carry a cancellation either.
+    @Test func unsentEventEndsAnOpenFlowWithoutSendingAnything() throws {
+        // Arrange
+        var generator = SplitMix(seed: 26)
+        let alice = try PartyKeys(user: "@alice:fabric.test", device: "ALICEDEV", using: &generator)
+        let bob = try PartyKeys(user: "@bob:fabric.test", device: "BOBDEV", using: &generator)
+        var party = try MachineFixtures.party(alice, peer: bob, peerDevice: bob.device, pinned: nil, phase: MachineFixtures.readyForEverything, using: &generator)
+        let reason = TerminalReason.rejected(try ErrorCode("M_FORBIDDEN"))
+
+        // Act
+        let transition = party.apply(.sendFailed(reason))
+
+        // Assert
+        #expect(transition.disposition == .applied)
+        #expect(transition.effects.isEmpty)
+        #expect(party.state.phase == .done(.failed(.notSent(reason))))
+    }
+
+    /// The keys are already verified and the self-signature is uploading when one of our in-room events (the
+    /// `done`) fails to send: the flow keeps its phase, since a lost event does not undo a verification.
+    @Test func unsentEventAfterTheKeysAreVerifiedChangesNothing() throws {
+        // Arrange
+        var generator = SplitMix(seed: 27)
+        let alice = try MachineFixtures.alice(using: &generator)
+        let other = PartyKeys(user: alice.user, device: try DeviceId("OTHERDEV"), deviceKey: alice.deviceKey, master: alice.master)
+        let subjects = VerifiedSubjects(user: alice.user, device: other.device, masterKey: alice.master.publicKey)
+        let waiting = VerificationPhase.awaitingSecrets(
+            PendingSecrets(subjects: subjects, requested: [.crossSigningMaster], received: [], selfSignature: .uploading))
+        var party = try MachineFixtures.party(alice, peer: other, peerDevice: other.device, pinned: nil, phase: waiting, using: &generator)
+
+        // Act
+        let transition = party.apply(.sendFailed(.rejected(try ErrorCode("M_FORBIDDEN"))))
+
+        // Assert
+        #expect(transition.disposition == .ignored(.notApplicable))
+        #expect(transition.effects.isEmpty)
+        #expect(party.state.phase == waiting)
     }
 }

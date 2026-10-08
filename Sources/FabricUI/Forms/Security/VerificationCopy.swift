@@ -97,6 +97,7 @@ nonisolated package enum VerificationCopy {
         case .homeserverTimeUnknown: "Fabric could not start because the server's time is not known yet."
         case .inRoomUnavailable: "Verifying with another person is not available yet."
         case .accountMissing: "This device is not set up for verification yet."
+        case .notSent: "The verification could not be sent to your chat with them. Check that you are both still in it and try again."
         }
     }
 }

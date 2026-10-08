@@ -2,6 +2,7 @@ package import FabricCore
 internal import FabricCrypto
 internal import FabricProtocol
 package import FabricStore
+package import FabricWork
 internal import os
 
 /// Starting flows (EI 1.24, `startVerification`): own devices by to-device request, another user in the DM,
@@ -85,6 +86,23 @@ extension VerificationService {
                 state: VerificationFlowState(phase: .requested(request), seen: []), expiresAt: expiresAt, secrets: try Self.freshSecrets())
             try create(flow, effects: [], in: &txn)
         }
+    }
+
+    /// DC's send of this device's in-room request to `user` in `room` failed for good (CR-W7-9): no event ID, so no
+    /// flow under it; the failure is recorded as a flow that is already `done(.failed(.notSent))` under a fresh
+    /// ID, so the user who asked sees why nothing happened instead of waiting. Without the homeserver's time there
+    /// is no deadline to store, so it is only logged, as for a refused start.
+    package func recordUnsentInRoomRequest(to user: UserId, room roomId: RoomId, reason: TerminalReason, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        guard case .known(let now) = clock.now() else {
+            Log.verification.notice("an in-room request was not sent before the homeserver's time is known")
+            return
+        }
+        let flow = StoredFlow(
+            identity: FlowIdentity(id: FlowID.generate(), transport: .inRoom(roomId), role: .initiator, peerUser: user, peerDevice: nil, pinned: nil),
+            state: VerificationFlowState(phase: .done(.failed(.notSent(reason))), seen: []), expiresAt: now, secrets: try Self.freshSecrets())
+        try create(flow, effects: [], in: &txn)
     }
 
     /// A to-device request to `targets` (a fan-out when several).

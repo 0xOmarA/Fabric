@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricProtocol
+package import FabricWork
 
 /// One input of the verification machine: a peer message, a user action, or the outcome of work the flow
 /// started (EI 1.24). Key requests and other to-device traffic never become inputs: only events carrying the
@@ -17,6 +18,8 @@ package enum VerificationInput: Sendable, Equatable {
     case secretStored(SecretName)
     /// The flow's deadline passed on the homeserver clock.
     case deadlinePassed
+    /// One of this device's in-room events of the flow failed for good in DC's send pipeline (CR-W7-9).
+    case sendFailed(TerminalReason)
 }
 
 /// A verification event as the flow sees it.

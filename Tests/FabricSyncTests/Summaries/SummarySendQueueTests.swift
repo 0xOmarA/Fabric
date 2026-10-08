@@ -28,6 +28,25 @@ struct SummarySendQueueTests {
         // Assert
         #expect(summary?.sendQueue == row.expected, "\(row)")
     }
+
+    /// In-room verification items (a failed one and a queued one) leave the room's send queue empty: the user sees
+    /// the flow, not its events, and has no Retry or Cancel for them (CR-W7-9).
+    @Test func verificationItemsLeaveTheSendQueueEmpty() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("queue")
+        try await fixture.join(room, state: try SummaryState.room(room))
+        let content: JSONValue = ["from_device": "DEVICE", "m.relates_to": ["rel_type": "m.reference", "event_id": "$request"]]
+
+        // Act
+        try await fixture.queue("t0", kind: .verification, content: content, phase: 7, in: room)
+        try await fixture.queue("t1", kind: .verification, content: content, phase: 1, in: room)
+        try await fixture.touch(.outgoing, scope: .room(room))
+        let summary = try await fixture.summary(room)
+
+        // Assert
+        #expect(summary?.sendQueue == .empty)
+    }
 }
 
 /// One set of outgoing phases with the state it yields.

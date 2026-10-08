@@ -11,11 +11,13 @@ package import FabricWork
 /// the sharing policy), never waits behind a message parked on that policy, and is retried with its transaction
 /// ID like any send.
 ///
-/// A request goes to the user's direct chat (`DirectRooms.existing`, DC 9.5's lookup); when there is none,
-/// `sync.openDM` creates one and queues the request once the room exists, and the request's send waits for the
-/// own join, the encryption and the members like every send (DC 12.4), so it never goes into a room not yet
-/// confirmed in room state (element-web#23819). The send's recording hands the request's event ID to EI
-/// (`VerificationService.recordInRoomRequest`), which creates the flow.
+/// A request goes to a direct chat with the user that this account has joined (`DirectRooms.existing`, DC 9.5's
+/// lookup with `.joined`: a chat the user was only invited to would hold the send at its own-join prerequisite
+/// forever); when there is none, `sync.openDM` creates one and queues the request once the room exists, and the
+/// request's send waits for the own join, the encryption and the members like every send (DC 12.4), so it never
+/// goes into a room not yet confirmed in room state (element-web#23819). The send's recording hands the
+/// request's event ID to EI (`VerificationService.recordInRoomRequest`), which creates the flow; a send that
+/// fails for good is handed to EI instead (`VerificationLaneFailures`), so it never blocks the lane.
 ///
 /// ```swift
 /// let flows = VerificationService(device: own, creator: creator, clock: clock, room: VerificationRoomSends(account: me, creator: creator))
@@ -53,7 +55,7 @@ package struct VerificationRoomSends: VerificationRoomTransport {
         guard case .object(let content) = RoomMessageContent(body: Self.fallbackBody, kind: .keyVerificationRequest(request)).jsonValue() else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a verification request's content is not an object"))
         }
-        switch try DirectRooms.existing(with: user, account: account, in: txn) {
+        switch try DirectRooms.existing(with: user, account: account, presence: .joined, in: txn) {
         case .existing(let room):
             try Self.queue(try Self.requestType, content: content, send: .request(to: user), room: room, creator: creator, in: &txn)
         case .none:
