@@ -87,7 +87,7 @@ struct SendFixtureTests {
         },
     ]
 
-    /// Version 2 payloads of `sync.sendRoomEvent` and `sync.openDM` (CR-W7-8), frozen at release: an in-room
+    /// Version 2 payloads of `sync.sendRoomEvent` and `sync.openDM` (CR-W7-9), frozen at release: an in-room
     /// verification request and flow event on the room's verification lane, and a direct chat created to send a
     /// verification request.
     static let releasedVersionTwo: [Fixture] = [

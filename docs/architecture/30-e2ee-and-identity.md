@@ -2102,7 +2102,7 @@ Security properties (C70):
   (`.serial(.verification(room))`), so it never waits behind a message parked
   on the sharing policy, and the request's recording calls
   `recordInRoomRequest`; DC's batch hands every placed in-room verification
-  event to `receiveInRoom` (CR-W7-8).
+  event to `receiveInRoom` (CR-W7-9).
 
 After the MACs (or the QR check) pass:
 
@@ -2913,7 +2913,7 @@ From DC:
 | D11 | The post-commit `CommitObserver` of DC 15 on the owner's writer, so EI's `CustodyMirror` starts the Keychain watermark write right after a commit that advanced the watermark; `StoreIdentity` keeps carrying `commitSeq` for diagnostics only | 1.7 |
 | D12 | Media send steps that use the staged ciphertext and the `EncryptedFile` from the command payload (DC 12.5): upload it as-is when the decision is `encrypt`, decrypt it into a temporary file for the upload when the decision is `plaintext`; no `encryptAttachment` step | 1.29 |
 | D13 | `EncryptedEventSource` (declared in FabricE2EE's `DecryptionSources` with `EventMembershipSource`, which is D1's membership at an event, PN's `NotificationRelevance` and the key backup's `SessionBackupStatus`): the stored encrypted events among a set of `event_nid`s with their container room, read inside the writer transaction, so a late key and `e2ee.redecrypt` decrypt events of earlier transactions | 1.20 |
-| D14 | In-room verification (1.24): `VerificationRoomTransport` implemented by DC's `VerificationRoomSends` (the request into the user's direct chat, creating it through `sync.openDM` when there is none, and every flow event on the room's verification lane, encrypted with `SendPurpose.verification(peer:)`; the request's event ID handed to `recordInRoomRequest` in the send's recording transaction); inside each room savepoint of a stream response, after decryption, every event the merge placed in main that is an `m.room.message` request or an `m.key.verification.*` event (decrypted, with the envelope's cleartext `m.relates_to`) handed in timeline order to `receiveInRoom` | 1.24, CR-W7-8 |
+| D14 | In-room verification (1.24): `VerificationRoomTransport` implemented by DC's `VerificationRoomSends` (the request into the user's direct chat, creating it through `sync.openDM` when there is none, and every flow event on the room's verification lane, encrypted with `SendPurpose.verification(peer:)`; the request's event ID handed to `recordInRoomRequest` in the send's recording transaction); inside each room savepoint of a stream response, after decryption, every event the merge placed in main that is an `m.room.message` request or an `m.key.verification.*` event (decrypted, with the envelope's cleartext `m.relates_to`) handed in timeline order to `receiveInRoom` | 1.24, CR-W7-9 |
 
 From PN:
 
