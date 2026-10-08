@@ -2960,6 +2960,7 @@ FabricHost --host-role=app|agent --root <dir> --build-id <hex> --presenter recor
            --notification-center <file> --presenter-authorization authorized|denied|alertsOff|notDetermined
            --response-routing ui|headless --timing production|accelerated
            --health-thresholds production|fast --homeserver <url>
+           --ignore-yields true|false
 ```
 
 Control lines on stdin (JSON): `attention` (a full `AttentionFacts` value whose
@@ -2968,6 +2969,48 @@ seconds, or `growWithClock`), `advanceClock` (test time source), `sleep`,
 `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `quit`,
 `crashAt`, `setAuthorization`, `dismiss` (an identifier), `respond` (a typed
 `NotificationResponse`, delivered to the host the routing flag names), `status`.
+
+Round-four additions (W11.6's requests of W10.3), each standing for a user action
+or a platform failure the system suites drive; the lines marked *owner* write
+the account's store and need the host to own the account, as the app does
+while it runs:
+
+| Line or option | Stands for |
+|---|---|
+| `provision` with `refreshToken`, `expiresInMilliseconds`, `issuedAt` | a login answer with a refresh token, `expires_in_ms` and its `Date` header; the credentials row schedules the proactive refresh at half the lifetime (EI 1.10); without `issuedAt` the issue instant is unknown and refresh is reactive only, as for an answer without `Date` |
+| `logout` (`account`) | the user's "Sign out" confirmation: the registry, opened as the app's writer in either role, moves the account to `loggingOut(.stoppingOwners)` through `RegistryJournalRunner.beginLogout`; every host's journal runs the steps (EI 1.11; PN-S41, C66) |
+| `notificationSettings` (`account` and `deviceDelivery`, *owner*; or `backgroundDelivery`, app only) | "Notifications on this Mac" as the local `notify_prefs` row, never a push rule (1.12, PN-S27); background delivery as `DevicePreferences` in `registry.sqlite` (1.2.3, PN-S56) |
+| `presenterFailure` (`adds`: `unavailable`, `refused`, `none`) | a notification center that fails every add until cleared (4.3 "hour-long presenter failure"; PN-S13); a failed add is the event `presenter` with `call: addFailed` |
+| `identity` (`account`, `operation`, `password`; *owner*) | EI 1.28's `bootstrapCrossSigning`, `setupRecovery`, `resetIdentity`, `enableBackup`, `resetBackup` (restore first), started in one owner transaction with the sealed material as an import handler does, the identity upload's challenge answered with the password; `status` waits for the account's last operation. The recovery key a sheet shows is noted with its operation in the root's `host-recovery-keys.jsonl`, as the user writes it down, and is entered as the default key for the backup operations (EI 4.1 system tests) |
+| `repair` (`account`, `room`) | "Repair room": DC's `sync.repairRoom` command in the inbox (DC 6.9; PN-S46) |
+| `paginate` (`account`, `room`, `pages`, `visibleItems`; *owner*) | `pages` scrolls into the room's newest gap of main, each a `visibleGap` demand of the lease's one `PaginationController` (DC 7.4; PN-S46, PN-S47) |
+| `prune` (`account`, `retainedDecisions`, `retainedCommits`; *owner*) | `notify.prune` (1.7.1) run until drained at lowered retention (PN-S12a) |
+| `--ignore-yields true\|false` | an owner whose loop never handles `yieldRequested`: the host drops those signals, so only the requester's escalation ends its ownership (1.3.3; PN-S34) |
+
+The agent host also models 1.2.4's standing with the background-delivery
+preference only (a host has no bundle path, so no `notTheRegisteredCopy`, and
+it runs without accounts so `provision` can sign one in): started while the
+preference is off it is `dormant` (event `dormant`, nothing owned) until a
+re-read on `agentStatusChanged` or `accountsChanged` finds it on; switched off
+while its runtime runs, it quits, as the agent whose job the app unregisters
+ends (F-PN4). Like the agent role on launchd's `SIGTERM` (1.2.4, backbone 3.3),
+an agent host that receives `SIGTERM` or is switched off ends at most 5 s
+after it began to quit, even when a lease has not ended by then (an account
+standing by on `app.lock` waits in a lock call only the app's quit ends); its
+`exited` event then carries `bounded: true`. The app host confirms a lock holder
+before escalating with `HostHolderProbe`, the host's `RunningProcessProbe`: from
+the process table, a running process of the host's own executable started with
+`--host-role=agent` is the headless role, another role of it is a UI role, and
+a stopped process is never confirmed, so `SIGTERM` is never sent while the
+holder is stopped (PN-S34). Every host records its lock holder role as `host`,
+so `OwnershipCoordinator`'s escalation leaves a `host` holder, like an `agent`
+one, to the probe; no production process records `host`. PN-S47's eviction step
+has no line: DC 16's eviction is not implemented yet, so there is nothing for a
+host to drive. The `identity` line runs only the operation it names: EI 1.12's
+`crossSigningReady` item (the silent `bootstrapCrossSigning` of a fresh
+account) is run by no runtime part yet, so on a fresh account `setupRecovery`
+ends `crossSigningKeysNotHeld` until a `bootstrapCrossSigning` line ran.
+
 Events on stdout: presenter calls with role and timestamp, ownership
 transitions, observation window, arrival class and episode per response,
 reconciler passes, activation requests and launches, health changes, receipts

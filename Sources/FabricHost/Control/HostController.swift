@@ -10,7 +10,7 @@ internal import Foundation
 /// | Command | Arguments | Effect |
 /// |---|---|---|
 /// | `status` | | role, pid and each registered account's ownership state |
-/// | `provision` | `user`, `device`, `accessToken`, `homeserver` | signs a device in as an account of the root |
+/// | `provision` | `user`, `device`, `accessToken`, `homeserver`, `refreshToken`, `expiresInMilliseconds`, `issuedAt` | signs a device in as an account of the root |
 /// | `submit` | `account` and one of `send`, `createRoom`, `raw` | writes a command to the account's inbox |
 /// | `probe` | `account`, `probe`, `room` | reads the account's store (`HostProbes`) |
 /// | `respond` | `identifier`, `category`, `action`, `text`, `activation` | a notification response, through the router |
@@ -25,6 +25,16 @@ internal import Foundation
 /// | `yield` | `account` | asks this host's owner of the account to yield, as a `yieldRequested` does |
 /// | `quit` | | yields every account and exits once every lease ended |
 /// | `start` | | starts a runtime held by `--runtime held` |
+/// | `logout` | `account` | the user confirms "Sign out": the account enters the logout journal |
+/// | `notificationSettings` | `account` and `deviceDelivery`, or `backgroundDelivery` | "Notifications on this Mac" (owner), or background delivery (app) |
+/// | `presenterFailure` | `adds` | this host's notification center fails every later add (`unavailable`, `refused`) or none |
+/// | `identity` | `account`, `operation`, `password` | an identity operation of EI 1.28, answered when it ended (owner) |
+/// | `repair` | `account`, `room` | the user's "Repair room" (DC's `sync.repairRoom` command) |
+/// | `paginate` | `account`, `room`, `pages`, `visibleItems` | scrolls into the room's newest gap of main (owner) |
+/// | `prune` | `account`, `retainedDecisions`, `retainedCommits` | runs `notify.prune` at lowered retention until drained (owner) |
+///
+/// Lines marked "owner" write the account's store and need this host to own the account, as the app does while it
+/// runs; the others work in any host.
 struct HostController: Sendable {
     /// The environment.
     let environment: HostEnvironment
@@ -38,6 +48,8 @@ struct HostController: Sendable {
     let quit: @Sendable () async -> Void
     /// Starts a held runtime.
     let start: @Sendable () -> Void
+    /// Each owned account's pagination controller.
+    let paginations: HostPaginations
 
     /// Handles one line: parses it, carries it out, writes its answer.
     func handle(line: String) async {
@@ -86,6 +98,13 @@ struct HostController: Sendable {
         case "start":
             start()
             return [:]
+        case "logout": return try await logout(arguments)
+        case "notificationSettings": return try await notificationSettings(arguments)
+        case "presenterFailure": return try await presenterFailure(arguments)
+        case "identity": return try await identity(arguments)
+        case "repair": return try await repair(arguments)
+        case "paginate": return try await paginate(arguments)
+        case "prune": return try await prune(arguments)
         default: throw .unknownCommand(request.command)
         }
     }
