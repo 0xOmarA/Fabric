@@ -82,7 +82,8 @@ struct HostLauncher: FreshInstanceLauncher {
     }
 }
 
-/// The receipt gate's sink in an app host: an opened room resets its marked-unread flag (`setMarkedUnread(room, false)`),
+/// The receipt gate's sink in an app host: an opened room resets its marked-unread flag (`setMarkedUnread(room, false)`)
+/// and records its opening (`sync.roomOpened`, DC 16),
 /// each receipt becomes DC's mark-read command and each read-marker move DC's `setFullyRead`, written to the account's
 /// inbox with the gate's evidence, and all three are reported as events.
 struct HostReceipts: ReceiptSink {
@@ -95,6 +96,7 @@ struct HostReceipts: ReceiptSink {
     func gateDecided(_ decision: GateDecision) async {
         if let opened = decision.openedRoom {
             await submit(SetMarkedUnreadCommand(room: opened.room, flag: .no), account: opened.account)
+            await submit(RoomOpenedCommand(room: opened.room), account: opened.account)
             output.event(
                 "roomOpened",
                 JSONObject(members: [

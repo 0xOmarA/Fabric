@@ -135,7 +135,7 @@ package actor SharedDatabase {
             try createParent(of: url)
             let connection = try opener.open(url, as: .writer, mode: .createIfMissing)
             if !exists {
-                try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL", on: connection)
+                try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL; VACUUM", on: connection)
             }
             let checkpointer = try BackgroundCheckpointer.attached(to: connection, file: url, kind: kind, profile: profile, policy: .standard)
             try applyPending(verdict.pending, on: connection)

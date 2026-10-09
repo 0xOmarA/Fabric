@@ -42,6 +42,13 @@ struct StoreRows: Sendable {
             "SELECT COUNT(*) FROM notify_candidate AS c JOIN event_ref AS e ON e.event_nid = c.subject_nid WHERE e.event_id IN (\(list))")
     }
 
+    /// How many of `events` hold a timeline slot (main sequence or island): evicted events hold none (DC 16).
+    func placedCount(of events: [EventId]) throws -> Int64 {
+        let list = events.map { "'\($0.rawValue)'" }.joined(separator: ",")
+        return try integer(
+            "SELECT COUNT(*) FROM timeline_item AS i JOIN event_ref AS e ON e.event_nid = i.event_nid WHERE e.event_id IN (\(list))")
+    }
+
     /// The candidates of `events` that are shown individually, as placeholders or rings, or summarised (states 4, 5
     /// and 6, and the withdrawn ones that were shown).
     func notifiedCount(of events: [EventId]) throws -> Int64 {

@@ -1,4 +1,5 @@
 package import FabricAPI
+package import FabricE2EE
 package import FabricCore
 internal import FabricJSON
 internal import FabricProtocol
@@ -14,8 +15,11 @@ package import FabricStore
 ///   any other fetched event, unplaced (8.9).
 /// - The member events a lazy-loading response returns are display knowledge: they go to
 ///   `member_profile_seen`, never to the room's current state (D7).
-/// - Redactions are settled last, over every event the response stored, so no unredacted copy of an event
-///   Fabric has seen redacted is ever committed (8.7, `RedactionCascade`).
+/// - Redactions are settled over every event the response stored, so no unredacted copy of an event Fabric has
+///   seen redacted is ever committed (8.7, `RedactionCascade`).
+/// - The response's encrypted events are decrypted last, with the stored inbound sessions, as a sync batch's are
+///   (`FetchedEventDecryption`; DC 16: a re-paginated evicted page re-decrypts locally). A redacted event never
+///   enters the decryptor.
 ///
 /// ```swift
 /// let outcome = try TimelineMerge.apply(batch, at: .gap(gap, .backward), evidence: evidence, in: &txn)
@@ -26,11 +30,14 @@ package struct FetchedEventSettlement: Sendable {
     package let account: UserId
     /// The redaction cascade, with EI's payload eraser.
     private let cascade: RedactionCascade
+    /// EI's decryption of fetched events.
+    private let decryption: any FetchedEventDecryption
 
-    /// A settlement for `account` erasing redacted payloads through `eraser`.
-    package init(account: UserId, eraser: any RedactedPayloadEraser) {
+    /// A settlement for `account` erasing redacted payloads through `payloads` and decrypting fetched events with it.
+    package init(account: UserId, eraser payloads: some RedactedPayloadEraser & FetchedEventDecryption) {
         self.account = account
-        cascade = RedactionCascade(eraser: eraser)
+        cascade = RedactionCascade(eraser: payloads)
+        decryption = payloads
     }
 
     /// Settles a merged response: receipts of the placed events, bundled events, member profiles, redactions.
@@ -39,6 +46,7 @@ package struct FetchedEventSettlement: Sendable {
     ) throws(StoreFailure) {
         try ReceiptResolution.resolve(after: outcome, room: sorted.room, account: account, in: &txn)
         try settle(sorted, members: members, in: &txn)
+        try decrypt(sorted, in: &txn)
     }
 
     /// Stores events no order places yet (fetched by ID, thread replies of a `/relations` page), then settles
@@ -48,6 +56,20 @@ package struct FetchedEventSettlement: Sendable {
     {
         try store(sorted.events, room: sorted.room, arrival: sorted.arrival, in: &txn)
         try settle(sorted, members: members, in: &txn)
+        try decrypt(sorted, in: &txn)
+    }
+
+    /// Decrypts the response's encrypted events of its room that are not redacted.
+    private func decrypt(_ sorted: ReceivedRoomEvents, in txn: inout WriteTransaction) throws(StoreFailure) {
+        var refs: [EncryptedEventRef] = []
+        for ref in try SyncEncryptedEvents.refs(sorted.envelopes, room: sorted.room, in: txn)
+        where try txn.query(FetchedRedactionProbe.byNid, ref.nid).first != RedactionState.redacted.rawValue {
+            refs.append(ref)
+        }
+        guard !refs.isEmpty else {
+            return
+        }
+        try decryption.decryptFetched(refs, room: sorted.room, in: &txn)
     }
 
     /// Bundles, member profiles and redactions of a response whose events are stored.
@@ -128,4 +150,27 @@ private enum MemberProfileUpsert: StoreStatement {
     var module: SchemaModuleID { .sync }
     /// Per member of a page.
     var heat: StatementHeat { .hot }
+}
+
+/// EI's decryption of events fetched outside the stream (EI 1.20 `DecryptionService.decryptFetched`), declared here so
+/// the settlement can call it whatever stands in for EI.
+package protocol FetchedEventDecryption: Sendable {
+    /// Decrypts `events` of `room` inside the fetch's transaction.
+    func decryptFetched(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure)
+}
+
+/// Reads an event's redaction state.
+enum FetchedRedactionProbe: StoreQuery {
+    /// By integer.
+    case byNid
+
+    /// The event.
+    typealias Bindings = EventNid
+    /// The `RedactionState` code.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT redaction FROM event WHERE event_nid = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

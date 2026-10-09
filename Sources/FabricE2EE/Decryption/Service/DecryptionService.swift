@@ -100,6 +100,27 @@ package struct DecryptionService: Sendable {
         }
     }
 
+    /// Decrypts events a fetch placed or stored (a `/messages` page, a `/context` island, a fetch by ID) inside the
+    /// fetch's transaction, as step 5 decrypts a sync batch's (DC 7.4, 8.8; DC 16 "a re-paginated page re-decrypts
+    /// locally"): the room's stored inbound sessions decrypt them without any request, an event already decrypted is
+    /// left alone, and one whose session is not held is recorded undecryptable like a synced one. `room` is the
+    /// container room, the only room a payload may name.
+    package func decryptFetched(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        for event in events {
+            _ = try decrypt(event, in: room, prepared: nil, txn: &txn)
+        }
+    }
+
+    /// DC's forgotten-room chunk (DC 16 "Forgotten rooms"): deletes the events' decryption rows and index uses, as
+    /// eviction does, and their undecryptable rows too, because a forgotten room's history goes whole and no later page
+    /// brings it back. The room's sessions stay (EI never deletes inbound sessions).
+    package func eventsForgotten(_ events: [EventNid], in txn: inout WriteTransaction) throws(StoreFailure) {
+        try eventsEvicted(events, in: &txn)
+        for event in events {
+            try UndecryptableStore.delete(event, effect: .bookkeeping, in: &txn)
+        }
+    }
+
     /// Delivers session copies from one source (backup fetch and restore, import, history bundles, own outbound
     /// sessions, retired-store salvage) in their own transaction: each is merged (EI 1.21), and the waiting
     /// events of every delivered session decrypt within this transaction's 200-event budget, the rest marked for

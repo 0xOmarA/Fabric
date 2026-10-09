@@ -106,6 +106,7 @@ struct HostController: Sendable {
         case "repair": return try await repair(arguments)
         case "paginate": return try await paginate(arguments)
         case "prune": return try await prune(arguments)
+        case "evict": return try await evict(arguments)
         default: throw .unknownCommand(request.command)
         }
     }

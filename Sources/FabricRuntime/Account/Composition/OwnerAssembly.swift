@@ -163,6 +163,7 @@ package struct OwnerAssembly: Sendable {
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
             try handlers.register(VerificationCommandHandler(service: services.verification))
             try handlers.register(PinCommandHandler(release: services.release))
+            try StorageCommandImport(clock: context.homeserverClock).register(into: &handlers)
         } catch {
             throw .handlers(error)
         }
@@ -196,6 +197,10 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
             try jobs.register(AnswerSecretRequestsJob(device: context.own, creator: creator))
             try jobs.register(E2EEPruneJob(own: context.user, clock: context.homeserverClock))
+            try jobs.register(
+                AccountCompaction.job(
+                    account: context.user, decryption: services.decryption, clock: context.homeserverClock,
+                    checkpointer: WALCheckpointer(store: context.store, profile: context.role.connectionProfile)))
             try context.migrations.register(into: &jobs)
         } catch {
             throw .jobs(error)

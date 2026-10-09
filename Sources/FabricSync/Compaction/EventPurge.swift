@@ -1,0 +1,358 @@
+internal import FabricCore
+internal import FabricStore
+
+/// Deletes events and everything derived from them inside a compaction chunk (DC 16 "Events of encrypted rooms",
+/// "Interning"): the raw event, its relation, effective-content, thread and reaction rows, its own transaction ID, and
+/// through the participants its search rows, decrypted payload and replay-guard row; then its `event_ref` row unless a
+/// kept row still names its integer.
+///
+/// For eviction, some events must keep their row although they leave the timeline (pins): a state event (the room's state and
+/// member tables name it), the room's latest event, an event the outbox names, a redaction (a kept event's
+/// `redacted_by`), an event a participant still reads, and, for eviction, every event joined by a relation to an
+/// event that stays, in either direction, so no kept relation, aggregate or edit ever names a deleted row. A pinned
+/// event is "known but unplaced" (DC 3.3): a later page places it again. A forgotten room pins nothing: its whole
+/// non-state history goes, and the caller never hands over a state event.
+///
+/// Every deletion here is bookkeeping: the derived rows go with their inputs in the same statement set, so no
+/// projection has anything left to recompute, and the timeline's own writes mark the room.
+struct EventPurge {
+    /// The room.
+    let room: RoomId
+    /// Its integer.
+    let roomNid: RoomNid
+    /// Why the events go.
+    let cause: DeletionCause
+    /// The targets whose rows follow.
+    let participants: [any EvictionParticipant]
+
+    /// Deletes `events` (pinned ones keep their rows) and reports what happened.
+    func delete(_ events: [EventNid], in txn: inout WriteTransaction) throws(StoreFailure) -> PurgeReport {
+        guard !events.isEmpty else {
+            return PurgeReport(deleted: [], pinned: [], releasedIntegers: 0)
+        }
+        let pinned = try pins(of: events, in: txn)
+        let doomed = events.filter { !pinned.contains($0) }
+        for event in doomed {
+            for statement in EventPurgeStatement.allCases {
+                try txn.execute(statement, event, effect: statement == .timelineItem ? .changes([.timeline: [.room(room)]]) : .bookkeeping)
+            }
+        }
+        let deletion = EventDeletion(room: room, roomNid: roomNid, events: doomed, cause: cause)
+        for participant in participants {
+            try participant.eventsDeleted(deletion, in: &txn)
+        }
+        let kept = try referenced(doomed, in: txn)
+        var released = 0
+        for event in doomed where !kept.contains(event) {
+            try txn.releaseEventReference(event)
+            released += 1
+        }
+        return PurgeReport(deleted: doomed, pinned: pinned, releasedIntegers: released)
+    }
+
+    /// The events among `events` that keep their row.
+    private func pins(of events: [EventNid], in txn: borrowing WriteTransaction) throws(StoreFailure) -> Set<EventNid> {
+        if case .forgottenRoom = cause {
+            return []
+        }
+        var pinned = Set<EventNid>()
+        for event in events {
+            if let shape = try txn.query(EventShapeQuery.byNid, event).first, shape.keepsRow {
+                pinned.insert(event)
+            }
+        }
+        for row in try txn.query(RoomEventReferenceQuery.latestEvent, roomNid) {
+            pinned.insert(row)
+        }
+        for row in try txn.query(RoomEventReferenceQuery.outgoing, roomNid) {
+            pinned.insert(row)
+        }
+        for participant in participants {
+            pinned.formUnion(try participant.pinnedRows(among: events, room: roomNid, in: txn))
+        }
+        return try closed(pinned, over: Set(events), in: txn)
+    }
+
+    /// Extends the pins along relations until stable: an event related to a kept event (outside `events`, or pinned)
+    /// in either direction keeps its row too.
+    private func closed(_ pinned: Set<EventNid>, over events: Set<EventNid>, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> Set<EventNid>
+    {
+        var result = pinned
+        var edges: [EventNid: [EventNid]] = [:]
+        for event in events {
+            let neighbours = try txn.query(RelationNeighbourQuery.target, event) + txn.query(RelationNeighbourQuery.relating, event)
+            edges[event] = neighbours
+            if neighbours.contains(where: { !events.contains($0) }) {
+                result.insert(event)
+            }
+        }
+        var pending = Array(result.intersection(events))
+        while let next = pending.popLast() {
+            for neighbour in edges[next] ?? [] where events.contains(neighbour) && result.insert(neighbour).inserted {
+                pending.append(neighbour)
+            }
+        }
+        return result
+    }
+
+    /// The deleted events whose integer a kept row still names: an own receipt or marker, the fully-read marker, a
+    /// relation, a thread, an `event_fetch` row, or a participant's row (a notification candidate).
+    private func referenced(_ events: [EventNid], in txn: borrowing WriteTransaction) throws(StoreFailure) -> Set<EventNid> {
+        guard !events.isEmpty else {
+            return []
+        }
+        var kept = Set<EventNid>()
+        var roomNamed = Set<EventNid>()
+        for query in RoomEventReferenceQuery.integerNames {
+            roomNamed.formUnion(try txn.query(query, roomNid))
+        }
+        if case .forgottenRoom = cause {
+            roomNamed.formUnion(try txn.query(RoomEventReferenceQuery.redactions, roomNid))
+        }
+        for event in events where try isNamed(event, roomNamed: roomNamed, in: txn) {
+            kept.insert(event)
+        }
+        for participant in participants {
+            kept.formUnion(try participant.referencedIntegers(among: events, room: roomNid, in: txn))
+        }
+        return kept
+    }
+}
+
+extension EventPurge {
+    /// Whether a kept row of the store names `event`'s integer.
+    fileprivate func isNamed(_ event: EventNid, roomNamed: Set<EventNid>, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        if roomNamed.contains(event) {
+            return true
+        }
+        for probe in EventReferenceProbe.allCases where !(try txn.query(probe, event)).isEmpty {
+            return true
+        }
+        for probe in RoomEventReferenceProbe.allCases where !(try txn.query(probe, Parameters(roomNid, event))).isEmpty {
+            return true
+        }
+        return false
+    }
+}
+
+/// What one purge did.
+struct PurgeReport: Sendable, Equatable {
+    /// Events whose rows were deleted.
+    let deleted: [EventNid]
+    /// Events that kept their rows.
+    let pinned: Set<EventNid>
+    /// `event_ref` rows deleted.
+    let releasedIntegers: Int
+}
+
+/// Whether an event's row must stay because of what it is.
+struct EventShape: Sendable, SQLRowDecodable {
+    /// A state event: the room's state and member tables name it.
+    let isState: Bool
+    /// `m.room.redaction`: a kept event's `redacted_by` may name it.
+    let isRedaction: Bool
+
+    /// Decodes `state_key IS NOT NULL, type = 'm.room.redaction'`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        isState = try row.int64(0) != 0
+        isRedaction = try row.int64(1) != 0
+    }
+
+    /// Whether the row stays.
+    var keepsRow: Bool {
+        isState || isRedaction
+    }
+}
+
+/// Reads an event's shape.
+enum EventShapeQuery: StoreQuery {
+    /// By integer.
+    case byNid
+
+    /// The event.
+    typealias Bindings = EventNid
+    /// The shape.
+    typealias Row = EventShape
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT state_key IS NOT NULL, type = 'm.room.redaction' FROM event WHERE event_nid = ?1"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The events a room's rows name, read once per chunk (each through the room's own key or index).
+enum RoomEventReferenceQuery: StoreQuery {
+    /// The room's latest event.
+    case latestEvent
+    /// Events the room's outbox names (sent events and edit targets).
+    case outgoing
+    /// Events of receipts in the room.
+    case receipts
+    /// The room's fully-read marker.
+    case fullyRead
+    /// Events the room's desired own markers name.
+    case receiptOutbox
+    /// Roots and latest replies of the room's threads.
+    case threadSummaries
+    /// Thread roots of receipts in the room.
+    case receiptThreads
+    /// Thread roots of the room's desired own markers.
+    case outboxThreads
+    /// Redactions named by the room's redacted events (read for a forgotten room only: eviction keeps every
+    /// redaction's row, and this read walks the room's events).
+    case redactions
+
+    /// The queries whose rows name integers that keep an `event_ref` row.
+    static let integerNames: [RoomEventReferenceQuery] = [.receipts, .fullyRead, .receiptOutbox, .threadSummaries, .receiptThreads, .outboxThreads]
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// An event.
+    typealias Row = EventNid
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .latestEvent: "SELECT latest_event_nid FROM room_summary WHERE room_nid = ?1 AND latest_event_nid IS NOT NULL"
+        case .outgoing:
+            """
+            SELECT event_nid FROM outgoing WHERE room_nid = ?1 AND event_nid IS NOT NULL
+            UNION SELECT target_event_nid FROM outgoing WHERE room_nid = ?1 AND target_event_nid IS NOT NULL
+            """
+        case .receipts: "SELECT event_nid FROM receipt WHERE room_nid = ?1"
+        case .fullyRead: "SELECT event_nid FROM fully_read WHERE room_nid = ?1"
+        case .receiptOutbox: "SELECT event_nid FROM receipt_outbox WHERE room_nid = ?1"
+        case .threadSummaries:
+            "SELECT root_nid FROM thread_summary WHERE room_nid = ?1 UNION SELECT latest_nid FROM thread_summary WHERE room_nid = ?1"
+        case .receiptThreads: "SELECT thread_root_nid FROM receipt WHERE room_nid = ?1 AND thread = 3"
+        case .outboxThreads: "SELECT thread_root_nid FROM receipt_outbox WHERE room_nid = ?1 AND thread = 3"
+        case .redactions: "SELECT redacted_by FROM event WHERE room_nid = ?1 AND redacted_by IS NOT NULL"
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Whether one deleted event's integer is still named elsewhere.
+enum EventReferenceProbe: StoreQuery, CaseIterable {
+    /// A relation targets it.
+    case relationTarget
+    /// A thread order is rooted at it.
+    case threadRoot
+
+    /// The event.
+    typealias Bindings = EventNid
+    /// A hit.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .relationTarget: "SELECT 1 FROM event_relation WHERE target_nid = ?1 LIMIT 1"
+        case .threadRoot: "SELECT 1 FROM thread_item WHERE root_nid = ?1 LIMIT 1"
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Whether one deleted event's integer is still named by a row of its room.
+enum RoomEventReferenceProbe: StoreQuery, CaseIterable {
+    /// A fetch-by-ID record of the room names its ID.
+    case fetchRecord
+    /// A thread unread scope of the room is rooted at it.
+    case unreadRoot
+
+    /// The room and the event.
+    typealias Bindings = Parameters<RoomNid, EventNid>
+    /// A hit.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .fetchRecord:
+            "SELECT 1 FROM event_fetch WHERE room_nid = ?1 AND event_id = (SELECT event_id FROM event_ref WHERE event_nid = ?2) LIMIT 1"
+        case .unreadRoot: "SELECT 1 FROM room_unread WHERE room_nid = ?1 AND thread = 3 AND root_nid = ?2 LIMIT 1"
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Reads the events one relation step away.
+enum RelationNeighbourQuery: StoreQuery {
+    /// The event this one relates to.
+    case target
+    /// The events relating to this one.
+    case relating
+
+    /// The event.
+    typealias Bindings = EventNid
+    /// A neighbour.
+    typealias Row = EventNid
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .target: "SELECT target_nid FROM event_relation WHERE relating_nid = ?1"
+        case .relating: "SELECT relating_nid FROM event_relation WHERE target_nid = ?1"
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The deletions of one doomed event, in an order that never leaves a row naming a deleted one.
+enum EventPurgeStatement: StoreStatement, CaseIterable {
+    /// Its relation row.
+    case relation
+    /// Reactions aggregated on it (every relating event goes with it).
+    case aggregates
+    /// Its effective content.
+    case effective
+    /// Its thread assignment.
+    case thread
+    /// Its slot in a thread order.
+    case threadItem
+    /// A thread rooted at it.
+    case threadSummary
+    /// The thread order rooted at it.
+    case threadOrder
+    /// The thread gaps rooted at it.
+    case threadGaps
+    /// The thread continuity rooted at it.
+    case threadState
+    /// Its slot in the room's timeline, when it still has one.
+    case timelineItem
+    /// Its own transaction ID.
+    case transaction
+    /// The raw event.
+    case event
+
+    /// The event.
+    typealias Bindings = EventNid
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .relation: "DELETE FROM event_relation WHERE relating_nid = ?1"
+        case .aggregates: "DELETE FROM reaction_aggregate WHERE target_nid = ?1"
+        case .effective: "DELETE FROM event_effective WHERE event_nid = ?1"
+        case .thread: "DELETE FROM event_thread WHERE event_nid = ?1"
+        case .threadItem: "DELETE FROM thread_item WHERE event_nid = ?1"
+        case .threadSummary: "DELETE FROM thread_summary WHERE root_nid = ?1"
+        case .threadOrder: "DELETE FROM thread_item WHERE root_nid = ?1"
+        case .threadGaps: "DELETE FROM thread_gap WHERE root_nid = ?1"
+        case .threadState: "DELETE FROM thread_state WHERE root_nid = ?1"
+        case .timelineItem: "DELETE FROM timeline_item WHERE event_nid = ?1"
+        case .transaction: "DELETE FROM event_txn WHERE event_nid = ?1"
+        case .event: "DELETE FROM event WHERE event_nid = ?1"
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}

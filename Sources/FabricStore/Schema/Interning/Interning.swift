@@ -51,6 +51,14 @@ extension WriteTransaction {
     package func identifier(of event: EventNid) throws(StoreFailure) -> InternLookup<EventId> {
         try Interning.identifier(of: event, .event, on: connection)
     }
+
+    /// Deletes the `event_ref` row of an evicted event that no kept row references any more (DC 16, attack
+    /// R2-PERFORMANCE-07); a later page that brings the event back interns it again under a new integer. The row
+    /// holding the greatest integer stays, so no integer is ever handed out twice (`InternEventReleaseStatement`).
+    /// The caller has checked the references; interning is bookkeeping, so the deletion marks nothing.
+    package mutating func releaseEventReference(_ event: EventNid) throws(StoreFailure) {
+        try execute(InternEventReleaseStatement.event, InternedRowID(value: event.value), effect: .bookkeeping)
+    }
 }
 
 extension ReadTransaction {

@@ -22,7 +22,9 @@ package enum AccountStoreFile {
 
     /// Creates the store of `store` with the identity `storeID` chosen before it exists: login creates the sealing
     /// item that names the store first (EI 1.6, 1.9; C29: key before database), so the store must carry that ID
-    /// (CR-W12-2).
+    /// (CR-W12-2). `auto_vacuum = INCREMENTAL` takes effect through a `VACUUM` of the still empty file: the writer
+    /// connection has already switched it to WAL, which wrote its header with auto-vacuum off, and the compaction job's
+    /// `incremental_vacuum` chunks return nothing to the file system without it (DC 2.1, 16; CR-W12-11).
     package static func create(
         _ store: StoreLocation, identity storeID: StoreID, modules: SchemaModuleSet, creator: ProcessRole,
         build: BuildNumber = BuildIdentity.buildNumber
@@ -37,7 +39,7 @@ package enum AccountStoreFile {
         let connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(creator))
             .open(paths.creatingStore, as: .writer, mode: .createIfMissing)
         defer { connection.close() }
-        try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL", on: connection)
+        try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL; VACUUM", on: connection)
         try inTransaction(connection) { () throws(StoreFailure) in
             try StatementRunner.script(SchemaCatalog.creation, on: connection)
             for module in modules.modules {

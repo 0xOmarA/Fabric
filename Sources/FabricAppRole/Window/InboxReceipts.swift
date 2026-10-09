@@ -6,7 +6,8 @@ internal import FabricWork
 internal import os
 
 /// The receipt gate's sink in the UI role (PN 1.11.3): a room the user opened resets its marked-unread flag through DC's
-/// `setMarkedUnread(room, false)` (a no-op unless the flag is set), each receipt the gate decides becomes DC's mark-read
+/// `setMarkedUnread(room, false)` (a no-op unless the flag is set) and records the opening for eviction's "rooms not
+/// opened for 30 days" (`sync.roomOpened`, DC 16), each receipt the gate decides becomes DC's mark-read
 /// command and each read-marker move DC's `setFullyRead`, written to the account's inbox with the gate's own evidence;
 /// the owner sends them. The receipt kind is the user's choice (`notify_prefs.receipt_visibility`), read at the moment of reading.
 ///
@@ -26,6 +27,7 @@ nonisolated package struct InboxReceipts: ReceiptSink {
     package func gateDecided(_ decision: GateDecision) async {
         if let opened = decision.openedRoom {
             await submit(SetMarkedUnreadCommand(room: opened.room, flag: .no), account: opened.account)
+            await submit(RoomOpenedCommand(room: opened.room), account: opened.account)
         }
         let resolver = StoreDestinationResolver(readers: accounts)
         for target in decision.receipts {

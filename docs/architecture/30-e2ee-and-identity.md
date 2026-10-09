@@ -1834,7 +1834,13 @@ events only. A different event that reuses the index of an evicted original is
 not flagged when it arrives, but the original is not shown, and if a later
 page brings the original back it is the one flagged against the retained
 event. A digest collision (2^-64 per pair) can only make a replay look like a
-re-delivery, never the reverse.
+re-delivery, never the reverse. A forgotten room's chunk calls
+`eventsForgotten`, which also deletes the undecryptable rows (its history goes
+whole). Events a fetch outside the stream placed or stored (a `/messages` page,
+a `/context` island, a fetch by ID) are decrypted in the fetch's transaction by
+`decryptFetched` with the stored sessions, exactly as step 5 decrypts a sync
+batch's, so an evicted page that comes back decrypts locally (DC 16;
+CR-W12-11).
 
 ```swift
 /// Why an event cannot be read now (backbone 5.5: closed enum, `unknown` last).
@@ -2919,7 +2925,7 @@ meaningful number; its result is recorded with the baselines.
 | Interface | Declared in | Consumer | Isolation | Shape |
 |-----------|-------------|----------|-----------|-------|
 | `CryptoIngest` (`applyToDevice`, `applyKeyMetadata`, `applyMembershipChanges`, `decryptRoomEvents`, `continuityLost`) | FabricE2EE | DC sync batch, steps 2, 3, 5; DC's continuity-loss transaction (DC 6.8) | inside the writer | 1.16 |
-| `DecryptionService.preDecrypt`, `eventRedacted`, `eventsEvicted` | FabricE2EE | DC prepare stage, redaction step and eviction chunk | `@concurrent`; writer | 1.20 |
+| `DecryptionService.preDecrypt`, `eventRedacted`, `eventsEvicted`, `eventsForgotten`, `decryptFetched` | FabricE2EE | DC prepare stage, redaction step, eviction and forgotten-room chunks, fetched-event settlement (pages, islands, fetch by ID; CR-W12-11) | `@concurrent`; writer | 1.20 |
 | `VerificationFlowReader` (open requested flows with `expiresAt: ServerInstant`) | FabricE2EE | PN `verificationRequest` alert | readers | 1.24 |
 | `EncryptionService` (`decide`, `prepareShares`, `encrypt`) and `SendPurpose`, `SharePreparation`, `PolicyOutcome`, `PolicyBlock` | FabricE2EE | DC room-send kind (text, media, reactions, edits, call events, verification) | inside transactions | 1.17, 1.18 |
 | `DecryptedPayloadReader` | FabricE2EE | DC timeline, summaries, search; PN notification bodies | readers | `decrypted(event) -> DecryptedRead` with cases `.decrypted(DecryptedPayload, MessageAuthenticity)`, `.undecryptable(UndecryptableReason)`, `.notEncrypted`, `.redacted` |

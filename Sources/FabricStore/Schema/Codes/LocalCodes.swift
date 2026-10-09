@@ -128,3 +128,19 @@ package enum RoomHealthState: Int64, PersistedCode, CaseIterable {
     /// A repair is running.
     case repairing = 3
 }
+
+/// `compaction_state.checkpoint`: how the compaction job's last `wal_checkpoint(TRUNCATE)` ended (DC 16).
+package enum CheckpointStanding: Int64, PersistedCode, CaseIterable, Sendable {
+    /// No checkpoint is owed: the last one truncated the log, or none has run yet.
+    case current = 1
+    /// A reader in some process held the log; the next run retries (`checkpointDeferred`).
+    case deferred = 2
+}
+
+/// `compaction_state.encrypted_history`: the per-account setting "Keep all encrypted history on this Mac" (DC 16).
+package enum EncryptedHistoryRetention: Int64, PersistedCode, CaseIterable, Sendable {
+    /// Events of encrypted rooms are evictable under the same rule as unencrypted ones (attack R1-P13).
+    case evictable = 1
+    /// Eviction never touches encrypted rooms.
+    case keptAll = 2
+}

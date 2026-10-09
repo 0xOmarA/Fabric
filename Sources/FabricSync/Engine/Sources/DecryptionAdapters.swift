@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
@@ -71,8 +71,9 @@ package struct DecryptedRelationPlaintext: RelationPlaintextSource {
     }
 }
 
-/// Erases a redacted event's decryption results in the redacting transaction (DC 8.7 step 1, EI 1.20, C90).
-package struct DecryptionPayloadEraser: RedactedPayloadEraser {
+/// Erases a redacted event's decryption results in the redacting transaction (DC 8.7 step 1, EI 1.20, C90), and
+/// decrypts the events a fetch outside the stream stored (`FetchedEventDecryption`, EI 1.20).
+package struct DecryptionPayloadEraser: RedactedPayloadEraser, FetchedEventDecryption {
     /// EI's decryption service.
     private let decryption: DecryptionService
 
@@ -89,6 +90,11 @@ package struct DecryptionPayloadEraser: RedactedPayloadEraser {
             return
         }
         try decryption.eventRedacted(event, room: room, event: id, in: &txn)
+    }
+
+    /// Decrypts fetched events with the stored sessions.
+    package func decryptFetched(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try decryption.decryptFetched(events, room: room, in: &txn)
     }
 }
 

@@ -1,7 +1,7 @@
 extension SyncTables {
     /// DC 3.4: receipts and the fully-read marker, account data, ignored users, decoded `m.direct`, outgoing
     /// items and own receipts, shared-document echoes, bulk operations, fetch and lookup caches, the bootstrap
-    /// plan and room health.
+    /// plan, room health, and the compaction job's record and the rooms' last openings (DC 16).
     ///
     /// `account_data.room_nid`, `receipt.thread_root_nid` and `receipt_outbox.thread_root_nid` hold `-1` for
     /// rows outside a room or thread: SQLite treats `NULL`s in a key as distinct, so a nullable key column would
@@ -108,6 +108,7 @@ extension SyncTables {
           event_id    TEXT    NOT NULL,
           outcome     INTEGER NOT NULL,           -- FetchOutcome
           attempts    INTEGER NOT NULL,
+          recorded_commit INTEGER NOT NULL,       -- commit of the last outcome write (DC 16 prunes old negatives)
           PRIMARY KEY (room_nid, event_id)
         ) STRICT, WITHOUT ROWID
         """,
@@ -145,6 +146,25 @@ extension SyncTables {
           reason          INTEGER NOT NULL,       -- RoomAnomaly code (DC 6.9)
           detected_commit INTEGER NOT NULL,
           repairs         INTEGER NOT NULL
+        ) STRICT
+        """,
+        """
+        CREATE TABLE compaction_state (
+          id                 INTEGER PRIMARY KEY CHECK (id = 1),
+          last_run_commit    INTEGER NOT NULL,       -- commit at which the last compaction run finished
+          over_budget_bytes  INTEGER,                -- present iff that run ended over budget (DC 16)
+          over_budget_commit INTEGER,                -- present iff over_budget_bytes
+          checkpoint         INTEGER NOT NULL,       -- CheckpointStanding
+          budget_bytes       INTEGER NOT NULL,
+          encrypted_history  INTEGER NOT NULL,       -- EncryptedHistoryRetention
+          CHECK ((over_budget_bytes IS NULL) = (over_budget_commit IS NULL)),
+          CHECK (budget_bytes > 0)
+        ) STRICT
+        """,
+        """
+        CREATE TABLE room_opened (
+          room_nid   INTEGER PRIMARY KEY,
+          opened_ms  INTEGER NOT NULL               -- homeserver time of the newest opening (DC 16)
         ) STRICT
         """,
     ]
