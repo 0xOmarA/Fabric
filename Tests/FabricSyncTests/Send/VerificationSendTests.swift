@@ -198,6 +198,38 @@ struct VerificationSendTests {
         #expect(rows.isEmpty)
     }
 
+    /// A request to a user with no direct chat whose chat the server refuses to create (M_FORBIDDEN: the user does
+    /// not exist, the invite is refused) never leaves the user waiting for a flow that cannot appear (E7,
+    /// CR-W7-10): the failed `sync.openDM` is handed to EI, which records a failed flow with bob naming the chat
+    /// that could not be created, nothing is sent, and no failed intent is left for a user who could neither see
+    /// nor retry it.
+    @Test func requestWhoseDirectChatCannotBeCreatedFailsVisibly() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(projections: .relationsAndSummaries)
+        let bob = try UserId("@bob:example.org")
+        let reader = try Self.reader(harness)
+        let transport = VerificationRoomSends(account: SendHarness.me, creator: IntentCreator(kinds: harness.kinds))
+        let request = InRoomVerificationRequest(fromDevice: try DeviceId("SENDDEVICE"), methods: [.sasV1], to: bob)
+        harness.server.refuseRoomCreations(with: .forbidden, status: 403)
+        _ = try await harness.write { txn throws(StoreFailure) in try transport.request(request, to: bob, in: &txn) }
+        let failed = VerificationPhase.done(.failed(.chatNotCreated(.rejected(try ErrorCode("M_FORBIDDEN")))))
+
+        // Act
+        try await harness.runEngine(until: "the unsent request is recorded") {
+            try await harness.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }.count == 1
+        }
+        let flows = try await harness.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }
+        let intents = try await harness.intents()
+
+        // Assert
+        #expect(harness.server.roomCreations == 1)
+        #expect(harness.server.puts.isEmpty)
+        #expect(flows.map(\.peerUser) == [bob])
+        #expect(flows.first?.role == .initiator)
+        #expect(flows.first?.phase == failed)
+        #expect(intents.isEmpty)
+    }
+
     /// A request to a user whose direct chat the user has joined is queued in that chat, on its verification lane.
     @Test func requestToAUserWithAJoinedDirectChatIsQueuedInIt() async throws {
         // Arrange

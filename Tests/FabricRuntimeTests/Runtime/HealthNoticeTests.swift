@@ -316,6 +316,52 @@ struct HealthNoticeTests {
         #expect(await rig.center.deliveredIdentifiers.isEmpty)
     }
 
+    /// A restarted agent (a new process: a fresh health board and a recreated `agent.sqlite`) whose account no source
+    /// has reported on yet leaves the notice an earlier instance showed in place, and once the account's check
+    /// reports the same problem it records it shown without a second add or a removal (PN 1.10.3, PN-S42).
+    @Test(.timeLimit(.minutes(1)))
+    func restartedAgentKeepsTheNoticeUntilItsAccountIsReported() async throws {
+        // Arrange
+        let rig = try await NoticeRig.make()
+        await rig.report(.storageUnavailable(.full), from: .ownership)
+        await rig.noticer.pass()
+        let board = HealthBoard()
+        let restarted = try await rig.restartedAgent(board: board)
+
+        // Act
+        let beforeReport = await restarted.noticer.pass()
+        await board.report(.problem(.storageUnavailable(.full)), from: .custody, account: rig.account.key)
+        let afterReport = await restarted.noticer.pass()
+
+        // Assert
+        #expect(beforeReport.removed.isEmpty)
+        #expect(afterReport.removed.isEmpty)
+        #expect(afterReport.added.isEmpty)
+        #expect(await rig.center.adds.count == 1)
+        #expect(await rig.center.deliveredIdentifiers == [try rig.identifier.rawValue])
+        #expect(try await restarted.store.healthNoticeRecords() == [try rig.record("storageUnavailable.full", .shown)])
+    }
+
+    /// A restarted agent whose account's first check reports it healthy withdraws the notice an earlier instance
+    /// showed: holding lasts only until the account is reported.
+    @Test(.timeLimit(.minutes(1)))
+    func restartedAgentWithdrawsTheNoticeOnceItsAccountIsReportedHealthy() async throws {
+        // Arrange
+        let rig = try await NoticeRig.make()
+        await rig.report(.storageUnavailable(.full), from: .ownership)
+        await rig.noticer.pass()
+        let board = HealthBoard()
+        let restarted = try await rig.restartedAgent(board: board)
+        await board.report(.clear, from: .custody, account: rig.account.key)
+
+        // Act
+        let pass = await restarted.noticer.pass()
+
+        // Assert
+        #expect(pass.removed == [try rig.identifier])
+        #expect(await rig.center.deliveredIdentifiers.isEmpty)
+    }
+
     /// The agent's process runtime (writing `agent.sqlite`) shows the notice of an account it cannot own whose problem
     /// is on its health board, without anything but the runtime running.
     @Test(.timeLimit(.minutes(1)))

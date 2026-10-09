@@ -14,8 +14,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct HealthSystemTests {
     /// PN-S13, one scenario per permission state. `denied`: neither the agent nor the app adds anything, a never-added
-    /// row is rejected after 120 s of awake time, a removal of an earlier notification still happens, both roles report
-    /// `notificationsNotAuthorized`, and after the grant a new message posts while nothing rejected appears.
+    /// row is rejected after 120 s of awake time in either role, a removal of an earlier notification still happens, both
+    /// roles report `notificationsNotAuthorized`, and after the grant a new message posts while nothing rejected appears.
     /// `notDetermined`: the app host asks at start; the agent, with the user away, does not ask and reports the problem;
     /// 200 messages over two simulated days and then a grant: none of them appears and the next message posts with its
     /// sound. `presenterFailure`: adds fail for an hour, then recover: every decision of that hour still open is added
@@ -168,12 +168,15 @@ struct HealthSystemTests {
     }
 
     /// PN-S42. The account store on a full disk (its directory moved to a small disk image that is then filled): the
-    /// account reports `storageUnavailable`, and once space is freed the messages sent meanwhile are posted once each.
-    /// Then `agent.sqlite` is damaged while no host runs, one case each: `torn` (bytes flipped), recreated; or
-    /// `rolledBack` (returned to its state before the disk-full host ran, as a log restarted over unflushed pages
-    /// leaves it), opened and written again. Either way the health notice shown before the damage is not repeated (no
-    /// second alerting add) and the next message is posted. The account store's corruption and integrity variants are
-    /// `StoreDamageSystemTests`.
+    /// account reports `storageUnavailable` and its notice is shown. With the disk still full, so the notice is still
+    /// wanted, `agent.sqlite` is damaged while no host runs, one case each: `torn` (bytes flipped), renamed aside and
+    /// recreated; or `rolledBack` (returned to its state before the disk-full host ran, as a log restarted over
+    /// unflushed pages leaves it), opened and written again. The next agent reports the problem again and records the
+    /// notice as shown without touching it: no second add, no removal, still delivered. Once space is freed the
+    /// messages sent meanwhile are posted once each and the notice is withdrawn. Clicks relayed before the disk fills
+    /// and one relayed after the damage: the request of the recreated file is newer than the position a running UI consumed in the
+    /// old file (a new file identity), and a rolled-back file keeps its identity (PN 1.8.7, 1.10.2). The account
+    /// store's corruption and integrity variants are `StoreDamageSystemTests`.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)), arguments: AgentFileDamage.allCases)
     func storeFailuresBecomeHealthAndLoseNothing(damage: AgentFileDamage) async throws {
         try await SystemScenario.with { scenario in
@@ -183,33 +186,49 @@ struct HealthSystemTests {
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
             let center = CenterRecords(file: scenario.center)
+            let agentFile = AgentFileRows(root: scenario.root)
+            try await bob.sendText("click-s42", to: room)
+            let click = try #require(try await center.waitForEvents(["click-s42"])["click-s42"]?.first)
+            try await agent.relayClick(on: click)
+            let consumed = try agentFile.position(of: try await agent.relayClick(on: click))
             try await agent.quit()
             let copy = try damage.keep(in: scenario.root, at: scenario.folder.appending(path: "agent-file-copy", directoryHint: .isDirectory))
             let image = try DiskImage.create(in: try TestScratch.newFolder(named: "disk"))
             defer { image.detach() }
-            let moved = try MovedAccount.move(account, in: scenario, to: image.mountPoint)
+            try MovedAccount.move(account, in: scenario, to: image.mountPoint)
 
             // Act
             let full = try await scenario.launch(.agent)
             try await full.waitForOwning(account.key)
             _ = try image.exhaustSpace()
+            try DiskRemainder.fill(image.mountPoint)
             var sent: [String] = []
-            for index in 0..<3 {
+            for index in 0..<DiskRemainder.messages {
                 let text = BurstText.text("diskfull-s42", index)
-                try await bob.sendText(text, to: room)
+                try await bob.sendText("\(text) \(DiskRemainder.padding())", to: room)
                 sent.append(text)
             }
             try await full.waitForHealth("storageUnavailable", of: account.key)
-            try image.releaseSpace()
-            try await full.command("wake")
-            let posted = try await center.waitForEvents(sent, timeout: .seconds(120))
             let notice = try await center.waitForHealthNotice("storageUnavailable")
             try await full.quit()
-            try moved.restore()
             try damage.apply(in: scenario.root, rollingBackTo: copy)
+            let restartMark = try center.journal().count
             let recreated = try await scenario.launch(.agent)
             let ready = try await recreated.channel.waitForEvent(named: "ready")
+            try await recreated.waitForHealth("storageUnavailable", of: account.key)
+            try await eventually("the notice is recorded shown again", timeout: .seconds(60), interval: .milliseconds(200)) {
+                try agentFile.notice(notice.add.request.identifier) == NoticeRow(problem: notice.problem, shown: 1)
+            }
+            let touchedWhileWanted = try center.journal().dropFirst(restartMark).filter { $0.concerns(notice.add.request.identifier) }
+            let deliveredWhileWanted = try center.state().isDelivered(notice.add.request.identifier)
+            try image.releaseSpace()
+            try await recreated.command("wake")
             try await recreated.waitForOwning(account.key)
+            let posted = try await center.waitForEvents(sent, timeout: .seconds(120))
+            try await eventually("the notice is withdrawn", timeout: .seconds(60), interval: .milliseconds(200)) {
+                try !center.state().isDelivered(notice.add.request.identifier)
+            }
+            let request = try agentFile.position(of: try await recreated.relayClick(on: click))
             try await bob.sendText("after-s42", to: room)
             try await center.waitForEvents(["after-s42"])
             let noticeAdds = try center.adds().filter { $0.request.identifier == notice.add.request.identifier }
@@ -217,7 +236,11 @@ struct HealthSystemTests {
             // Assert
             #expect(posted.values.allSatisfy { $0.identifiers.count == 1 && $0.alerting.count <= 1 })
             #expect(try ready.data.decode(String.self, at: "agentStatus") == damage.expectedOpening)
+            #expect(touchedWhileWanted.isEmpty)
+            #expect(deliveredWhileWanted)
             #expect(noticeAdds.alerting.count == 1)
+            #expect((request.file == consumed.file) == damage.keepsFileIdentity)
+            #expect(damage.positionAfterDamage(consumed).isOlder(than: request))
         }
     }
 
@@ -274,9 +297,15 @@ struct HealthSystemTests {
         }
     }
 
-    /// BB-A21 (system variant): the long poll is swallowed for ten minutes of awake time, then answered with a 500, an
-    /// HTML 429 and malformed JSON: the loop keeps restarting (new `/sync` requests after the swallowed one), health
-    /// shows the stall, and nio's next message is posted within two polls after the faults clear.
+    /// BB-A21 (system variant): the long poll is swallowed, then answered with a 500, an HTML 429 and malformed JSON:
+    /// the loop keeps restarting (new `/sync` requests after the swallowed one), health shows the stall, and nio's next
+    /// message is posted within two polls after the faults clear.
+    ///
+    /// The request swallowed after the wake, and every request of a restarted loop (a fresh engine asks the server not
+    /// to wait), is `timeout=0`, a computed request: its first-byte wait is excluded from the stall time up to 30
+    /// minutes (PN 1.10.2), so the stall needs 41 minutes of awake time (the 10-minute threshold, the 30 excluded
+    /// minutes, one minute of margin), as in PN-S14. The three faulty answers are applied one after another, each
+    /// awaited in the proxy log, because the proxy applies every matching rule to a request at once.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func supervisorRestartsStalledSyncAndReportsIt() async throws {
         try await SystemScenario.with { scenario in
@@ -292,18 +321,19 @@ struct HealthSystemTests {
             let mark = try await scenario.logMark()
 
             // Act
-            try await agent.advanceAwake(by: .seconds(700))
+            try await agent.advanceAwake(by: .seconds(2_460))
             try await agent.waitForHealth("syncStalled", of: account.key)
             let restartsDuringStall = try await scenario.syncLog(since: mark).count
             try await scenario.proxy.removeRule(swallow)
-            try await scenario.proxy.addRule(SystemSync.continuation, .replace(ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN"])), forward: .never), times: 1)
-            try await scenario.proxy.addRule(
-                SystemSync.continuation, .replace(ReplacementResponse(status: 429, body: .text("<html>slow down</html>"), contentType: "text/html"), forward: .never), times: 1)
-            try await scenario.proxy.addRule(SystemSync.continuation, .replace(ReplacementResponse(status: 200, body: .text("{not json")), forward: .never), times: 1)
+            let serverError = try await scenario.addSyncFault(
+                .replace(ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN"])), forward: .never), times: 1)
             try await agent.command("wake")
-            try await eventually("the three faulty answers are consumed", timeout: .seconds(120), interval: .milliseconds(200)) {
-                try await scenario.syncLog(since: mark).filter { [500, 429].contains($0.status ?? 0) }.count >= 2
-            }
+            try await scenario.waitForSyncFault(serverError, times: 1) { $0.status == 500 }
+            let html = try await scenario.addSyncFault(
+                .replace(ReplacementResponse(status: 429, body: .text("<html>slow down</html>"), contentType: "text/html"), forward: .never), times: 1)
+            try await scenario.waitForSyncFault(html, times: 1) { $0.status == 429 }
+            let malformed = try await scenario.addSyncFault(.replace(ReplacementResponse(status: 200, body: .text("{not json")), forward: .never), times: 1)
+            try await scenario.waitForSyncFault(malformed, times: 1) { $0.status == 200 && !$0.faults.isEmpty }
             let cleared = try await scenario.logMark()
             try await bob.sendText("after-s21", to: room)
             try await center.waitForEvents(["after-s21"], timeout: .seconds(120))
@@ -349,6 +379,7 @@ enum PermissionCase: String, Sendable, CaseIterable, CustomTestStringConvertible
             let earlier = try await setup.bob.sendText("earlier-s13", to: setup.room)
             try await center.waitForEvents(["earlier-s13"])
             try center.setAuthorization(.denied)
+            try await setup.agent.outlastPermissionReading()
             let addsBefore = try center.adds().count
             let blocked = try await setup.bob.sendText("blocked-agent-s13", to: setup.room)
             try await scenario.waitForPlaced([blocked], account: setup.account, through: setup.agent)
@@ -364,8 +395,13 @@ enum PermissionCase: String, Sendable, CaseIterable, CustomTestStringConvertible
             let appBlocked = try await setup.bob.sendText("blocked-app-s13", to: setup.room)
             try await scenario.waitForPlaced([appBlocked], account: setup.account, through: app)
             try await app.waitForHealth("notificationsNotAuthorized", of: setup.account.key)
+            try await app.advanceAwake(by: .seconds(130))
+            try await eventually("the app's never-added row is rejected", timeout: .seconds(60), interval: .milliseconds(200)) {
+                try store.presentedStates().values.filter { $0 == 5 }.count >= 2
+            }
             let addsWhileBlocked = try center.adds().count - addsBefore
             try center.setAuthorization(.authorized)
+            try await app.outlastPermissionReading()
             try await setup.bob.sendText("granted-s13", to: setup.room)
             try await center.waitForEvents(["granted-s13"])
             return PermissionOutcome(
@@ -375,6 +411,7 @@ enum PermissionCase: String, Sendable, CaseIterable, CustomTestStringConvertible
         case .notDetermined:
             try await setup.agent.command("idle", ["seconds": 400])
             try center.setAuthorization(.notDetermined)
+            try await setup.agent.outlastPermissionReading()
             let requestsBefore = try center.state().requests
             let addsBefore = try center.adds().count
             var events: [EventId] = []
@@ -470,27 +507,45 @@ struct ComputedHoldOutcome: Sendable {
     let noticesDuringHold: Int
 }
 
-/// An account directory moved onto another volume and linked back by a symbolic link, while no host runs (PN-S42).
-struct MovedAccount: Sendable {
-    /// The original place.
-    let original: URL
-    /// The place on the other volume.
-    let moved: URL
+/// What PN-S42 needs for the account store's writes to fail on the full image: the space `DiskImage.exhaustSpace` leaves
+/// (its 256 KB writes stop at the first one that does not fit) filled too, and more message bytes than the store's
+/// files already hold allocated, since SQLite rewrites its write-ahead log and free pages in place without asking the
+/// volume for space.
+enum DiskRemainder {
+    /// The messages sent while the disk is full.
+    static let messages = 24
+    /// Characters of incompressible padding per message: 24 of them carry about 1.1 MB, more than the store's
+    /// write-ahead log and free pages.
+    static let paddingLength = 48_000
 
+    /// Random letters and digits, so neither the server nor the store can compress them away.
+    static func padding() -> String {
+        let alphabet = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        return String((0..<paddingLength).compactMap { _ in alphabet.randomElement() })
+    }
+
+    /// Fills what is left of the volume at `volume` with 4 KB writes until one fails with no space left.
+    static func fill(_ volume: URL) throws {
+        let file = volume.appending(path: ".ballast-remainder", directoryHint: .notDirectory)
+        guard FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil) else {
+            throw HarnessFailure.diskImage(command: "create remainder ballast", reason: file.path(percentEncoded: false))
+        }
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        let chunk = Data(count: 4_096)
+        while (try? handle.write(contentsOf: chunk)) != nil {}
+    }
+}
+
+/// An account directory moved onto another volume and linked back by a symbolic link, while no host runs (PN-S42).
+enum MovedAccount {
     /// Moves `account`'s directory to `volume` and links it back.
-    static func move(_ account: SystemAccount, in scenario: SystemScenario, to volume: URL) throws -> MovedAccount {
+    static func move(_ account: SystemAccount, in scenario: SystemScenario, to volume: URL) throws {
         let original = scenario.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
         let moved = volume.appending(path: account.key.rawValue, directoryHint: .isDirectory)
         try FileManager.default.copyItem(at: original, to: moved)
         try FileManager.default.removeItem(at: original)
         try FileManager.default.createSymbolicLink(at: original, withDestinationURL: moved)
-        return MovedAccount(original: original, moved: moved)
-    }
-
-    /// Moves the directory back in place of the link.
-    func restore() throws {
-        try FileManager.default.removeItem(at: original)
-        try FileManager.default.copyItem(at: moved, to: original)
     }
 }
 

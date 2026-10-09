@@ -53,8 +53,8 @@ struct IdentityOperationSystemTests {
             // Arrange
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("rebackup", through: app)
-            let recovery = try await app.identity("setupRecovery", account: account).decode(String.self, at: "key")
-            try await app.identity("enableBackup", account: account)
+            let recovery = try await app.setUpRecovery(account)
+            try await app.succeededIdentity("enableBackup", account: account)
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
             for index in 0..<5 {
@@ -72,13 +72,14 @@ struct IdentityOperationSystemTests {
             let during = try await IdentityChecker.with(account.user, in: scenario) { checker in try await checker.opened(with: recovery) }
             try await scenario.proxy.removeRule(held)
             _ = try await scenario.proxy.release(name: "c71")
-            _ = try await reset
+            let resetOutcome = try await reset.decode(String.self, at: "outcome")
             let newPublic = try await BackupVersions.publicKey(of: account.user, in: scenario)
             let after = try await IdentityChecker.with(account.user, in: scenario) { checker in
                 AfterReset(opened: try await checker.opened(with: recovery), verdict: try await checker.check(keys: [recovery]))
             }
 
             // Assert
+            #expect(resetOutcome == "succeeded")
             #expect(during["m.megolm_backup.v1"] == oldPublic)
             #expect(oldPublic != newPublic)
             #expect(after.opened["m.megolm_backup.v1"] == newPublic)
@@ -94,7 +95,7 @@ struct IdentityOperationSystemTests {
             // Arrange
             let app = try await scenario.launch(.app)
             let first = try await scenario.signedIn("twodevices", through: app)
-            try await app.identity("setupRecovery", account: first)
+            try await app.setUpRecovery(first)
             let session = try await SecondSession.login(first.user, in: scenario)
             let second = try await scenario.provision(session.account, through: app)
 
@@ -120,8 +121,8 @@ struct IdentityOperationSystemTests {
             // Arrange
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("serveronly", through: app)
-            try await app.identity("setupRecovery", account: account)
-            try await app.identity("enableBackup", account: account)
+            try await app.setUpRecovery(account)
+            try await app.succeededIdentity("enableBackup", account: account)
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
             let other = try await SecondSession.login(account.user, in: scenario)
@@ -159,8 +160,8 @@ struct IdentityOperationSystemTests {
             let agent = try await scenario.launch(.agent)
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("backupall", through: app)
-            try await app.identity("setupRecovery", account: account)
-            try await app.identity("enableBackup", account: account)
+            try await app.setUpRecovery(account)
+            try await app.succeededIdentity("enableBackup", account: account)
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
 
@@ -206,10 +207,15 @@ extension BackupVersions {
             .requiring(status: 200..<300, path: "room_keys/version").document().root.member("auth_data").decode(String.self, at: "public_key")
     }
 
-    /// Every version the server holds, probing versions 1 to 20 (tuwunel numbers them).
+    /// Every version the server holds for `user`, probing every number up to the current version's: tuwunel numbers
+    /// versions from one counter shared with its other records, so a user's versions are neither 1, 2, … nor
+    /// consecutive, and none is above the current (newest) one.
     static func all(of user: TestAccount, in scenario: SystemScenario) async throws -> [String] {
+        guard let current = try await current(of: user, in: scenario), let newest = Int(current) else {
+            return []
+        }
         var versions: [String] = []
-        for number in 1...20 {
+        for number in 1...newest {
             let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/room_keys/version/\(number)"), as: user)
             if response.status == 200 {
                 versions.append(String(number))

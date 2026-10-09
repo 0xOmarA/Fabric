@@ -98,6 +98,7 @@ nonisolated package enum VerificationCopy {
         case .inRoomUnavailable: "Verifying with another person is not available yet."
         case .accountMissing: "This device is not set up for verification yet."
         case .notSent: "The verification could not be sent to your chat with them. Check that you are both still in it and try again."
+        case .chatNotCreated: "Fabric could not start a chat with them to send the verification. Check their user ID and try again."
         }
     }
 }

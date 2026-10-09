@@ -226,7 +226,9 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         return .ended(end)
     }
 
-    /// The custody check (EI 1.7) and what its verdict means for health and the registry.
+    /// The custody check (EI 1.7) and what its verdict means for health and the registry. A check that cannot read
+    /// the store's binding because the store cannot be read (a full disk, an I/O failure, a damaged file) shows that
+    /// storage problem until a later check finds the store usable (backbone 5.2: storage failures are visible).
     private func custody(_ context: AccountContext) async -> CustodyStanding {
         let check = StoreCustody(custodian: environment.custodian, host: environment.host, bindings: environment.bindings, root: environment.paths)
         let deadline: KeychainDeadline =
@@ -254,6 +256,11 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
                 _ = try await AccountRetirement(registry: environment.registry).retire(key, reason: reason)
             } catch {
                 Log.identity.error("a custody retirement could not be recorded: \(String(describing: error), privacy: .public)")
+            }
+            return .refused
+        case .undecided(.binding(.store(let failure))):
+            if let problem = StorageProblem(failure) {
+                await board.report(.problem(.storageUnavailable(problem)), from: .custody, account: key)
             }
             return .refused
         case .undecided:

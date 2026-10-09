@@ -210,6 +210,7 @@ enum PhaseCoding {
         case .inRoomUnavailable: return ["failure": "inRoomUnavailable"]
         case .accountMissing: return ["failure": "accountMissing"]
         case .notSent(let reason): return ["failure": "notSent", "reason": reason.jsonValue()]
+        case .chatNotCreated(let reason): return ["failure": "chatNotCreated", "reason": reason.jsonValue()]
         }
     }
 
@@ -226,6 +227,7 @@ enum PhaseCoding {
         case "inRoomUnavailable": return .inRoomUnavailable
         case "accountMissing": return .accountMissing
         case "notSent": return .notSent(try json.decode(TerminalReason.self, at: "reason"))
+        case "chatNotCreated": return .chatNotCreated(try json.decode(TerminalReason.self, at: "reason"))
         default: throw violation("failure")
         }
     }

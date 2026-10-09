@@ -2049,7 +2049,8 @@ package enum VerificationResult: Sendable, Equatable {
     /// No progress within 10 minutes (S9).
     case timedOut
     /// A typed failure (signature rejected, key mismatch, upload confirmation failed, an in-room event not
-    /// sent: `notSent(TerminalReason)`, CR-W7-9).
+    /// sent: `notSent(TerminalReason)`, CR-W7-9; the DM a request needed not
+    /// created: `chatNotCreated(TerminalReason)`, CR-W7-10).
     case failed(VerificationFailure)
 }
 
@@ -2116,7 +2117,12 @@ Security properties (C70):
   phase), and the flow's later events still queued are discarded; a request's
   failure is recorded by `recordUnsentInRoomRequest` as a flow already
   `done(.failed(.notSent(reason)))` with its peer, so the user sees why nothing
-  happened (CR-W7-9).
+  happened (CR-W7-9). When the DM the request needed cannot be created
+  (`sync.openDM` fails for good: the server refuses the invite, the user does
+  not exist), DC hands that failure over the same way (`chat: .notCreated`)
+  and the flow is recorded `done(.failed(.chatNotCreated(reason)))`, stored
+  like a refused start (`.toDevice`, no room to name, nothing sent), so the
+  user never waits for a flow that cannot appear (E7, CR-W7-10).
 
 After the MACs (or the QR check) pass:
 
@@ -2927,7 +2933,7 @@ From DC:
 | D11 | The post-commit `CommitObserver` of DC 15 on the owner's writer, so EI's `CustodyMirror` starts the Keychain watermark write right after a commit that advanced the watermark; `StoreIdentity` keeps carrying `commitSeq` for diagnostics only | 1.7 |
 | D12 | Media send steps that use the staged ciphertext and the `EncryptedFile` from the command payload (DC 12.5): upload it as-is when the decision is `encrypt`, decrypt it into a temporary file for the upload when the decision is `plaintext`; no `encryptAttachment` step | 1.29 |
 | D13 | `EncryptedEventSource` (declared in FabricE2EE's `DecryptionSources` with `EventMembershipSource`, which is D1's membership at an event, PN's `NotificationRelevance` and the key backup's `SessionBackupStatus`): the stored encrypted events among a set of `event_nid`s with their container room, read inside the writer transaction, so a late key and `e2ee.redecrypt` decrypt events of earlier transactions | 1.20 |
-| D14 | In-room verification (1.24): `VerificationRoomTransport` implemented by DC's `VerificationRoomSends` (the request into the user's direct chat, creating it through `sync.openDM` when there is none, and every flow event on the room's verification lane, encrypted with `SendPurpose.verification(peer:)`; the request's event ID handed to `recordInRoomRequest` in the send's recording transaction); inside each room savepoint of a stream response, after decryption, every event the merge placed in main that is an `m.room.message` request or an `m.key.verification.*` event (decrypted, with the envelope's cleartext `m.relates_to`) handed in timeline order to `receiveInRoom`; a verification send's definitive failure handed back through `SendRoomEventKind.failing` (`VerificationLaneFailures`): `report(.sendFailed(reason), to: flow)` for a flow event, with the flow's later queued events discarded, `recordUnsentInRoomRequest(to:room:reason:)` for a request | 1.24, CR-W7-9 |
+| D14 | In-room verification (1.24): `VerificationRoomTransport` implemented by DC's `VerificationRoomSends` (the request into the user's direct chat, creating it through `sync.openDM` when there is none, and every flow event on the room's verification lane, encrypted with `SendPurpose.verification(peer:)`; the request's event ID handed to `recordInRoomRequest` in the send's recording transaction); inside each room savepoint of a stream response, after decryption, every event the merge placed in main that is an `m.room.message` request or an `m.key.verification.*` event (decrypted, with the envelope's cleartext `m.relates_to`) handed in timeline order to `receiveInRoom`; a verification send's definitive failure handed back through `SendRoomEventKind.failing` (`VerificationLaneFailures`): `report(.sendFailed(reason), to: flow)` for a flow event, with the flow's later queued events discarded, `recordUnsentInRoomRequest(to:chat:reason:)` for a request (`chat: .room(room)`), and a `sync.openDM` for a request that fails for good handed back through `OpenDMKind.failing` (`chat: .notCreated` before the room exists) | 1.24, CR-W7-9, CR-W7-10 |
 
 From PN:
 
