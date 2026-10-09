@@ -2004,6 +2004,19 @@ runs:
 | The headless role while the UI runs (W0-1, observed) | the same | `ActivationRelay`, warm path |
 | The headless role while no UI runs (W0-2, observed) | the same | `ActivationRelay`, cold path |
 
+A process that does not own the account reaches its inbox and readers through
+`ProcessAccounts`, and both are sealed under the account's key, which a process
+holds only after a custody check found the Keychain item matched to the store
+(EI 1.7). The ownership loop runs that check before it acquires, but the
+agent's loop waits on `app.lock` before its check, so an agent that receives a
+response while the app owns the account has never run one. `ProcessAccounts`
+therefore runs the custody check itself before it hands out a non-owner's inbox
+or readers whenever the key is not available: the check only reads, publishes
+the key on a match and writes nothing; its verdict (health, retirement) stays
+the ownership loop's to act on. Without the key the command could not be
+sealed, the router would open the UI instead, and the reply would never reach
+the owner (PN-S57; CR-W9-7).
+
 `ActivationRelay` (headless role only) has one sequence for both paths, so it
 never depends on how LaunchServices picks among processes that share a bundle
 identifier:
@@ -2633,7 +2646,7 @@ platform tests) or to backbone acceptance tests (`A…`).
 | C10 | Ratchet state and position not atomic and durable | … backbone 2.3, 2.4, 2.6; the ledger's decisions and presented rows commit in the batch transaction; every add follows the commit of its row (commit before act) in the same power-safe store. | Per-store ordering patches. One transaction per input. | PN-S4, BB-A4 |
 | C11 | Lease locks fail under suspension | … ownership is `flock` released only by the kernel; PN's escalation sends `SIGTERM`, which a stopped agent handles only when continued; no timer ever transfers ownership; awake time comes from `SuspendingClock`. | rust-sdk lease rows renewed by timers let a suspended holder resume after expiry (#6404). There is no expiry here. | PN-S34, BB-A2, BB-A3 |
 | C12 | Two sync consumers or two instances for one device | … `app.lock` admits one app per channel root; `agent.lock` admits one agent; channels have separate roots; the app re-registers exactly one agent from its own bundle; old builds cannot write. | Single-tab lock in 2023; lingering old processes after updates. Fabric's locks cover every copy of the bundle and every build of a channel. | PN-S33, PN-S35 |
-| C13 | Restored or copied store rolls back Olm (process side) | … EI's detection yields `storeIntegrity`; the runtime builds no owner components for that account and raises the problem in both processes. | No rollback detection in Element. | PN-S42 (integrity variant) |
+| C13 | Restored or copied store rolls back Olm (process side) | … EI's detection yields `storeIntegrity`; the runtime builds no owner components for that account and raises the problem in both processes: the process whose custody check retires the account reports it at once, and every process shows each account in stage `retired(reason)` as `storeIntegrity(.retired(reason))` from the registry, since a process started later runs no ownership loop and no check for it (CR-W9-8). | No rollback detection in Element. | PN-S42 (integrity variant) |
 | C14 | Caches stale after another process writes | … PN holds no cache across transactions; lease-scoped timers are rebuilt from the store; readers are keyed by `StoreVersion` (backbone 3.5). | Cache clears on specific events (foreground, regeneration). Validity here is structural. | PN-S37, BB-A7 |
 | C15 | Broken store kept running or transient errors treated as permanent | … each `StoreFailure` class has a fixed policy (backbone 5.2) and maps to a `DeliveryProblem`; posting waits instead of dropping; nothing is deleted. | Store errors unclassified. One classification point, one health model. | PN-S42, BB-A10 |
 | C42 | Server counts trusted though wrong for E2EE | … counts come from DC's projection over stored events and receipts with PN's single classifier; server counts are hints never used for encrypted rooms; the Dock badge is computed by the app from those rows (1.11). | Element X switched its badge to local counts in Sept 2026 after three years of server-driven badges. Local computation from the start. | PN-S31 |
@@ -2857,7 +2870,7 @@ System (`FabricSystemTests`: `FabricHost` processes, tuwunel with `client_sync_t
 | PN-S25 | `mentionsOnlyEncryptedRoomMatchesTuwunelOnThePlaintextTwin` | Element-style mentions only: posts for intentional mention, keyword, moderator `@room`; none for plain or member `@room`; every decision equals tuwunel's on the twin; run with tuwunel's defaults and with spec defaults. |
 | PN-S26 | `ruleChangeInTheSameBatchAppliesAndMalformedRuleIsSkipped` | nio changes a rule in the batch of a matching message: new rule applies; a rule without `pattern`: others keep notifying; tuwunel's default-rule diff is printed. |
 | PN-S27 | `masterRuleAndDeviceSwitchShowOffWithoutWritingRules` | Master enabled by nio: off state, no posts; device switch: no push-rule write in the proxy log. |
-| PN-S28 | `agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers` | Long suite: 1,000,000 events (nio driven), 200 handovers and one 50 MB catch-up response; physical footprint under 40 MB at every hourly sample and the second-half slope under 1 MB per 100,000 events (backbone 9.1, attack R1-P8); idle CPU and idle request count of 1.15; previous owner components deallocated after each handover (weak references). A 10,000-event variant runs in `system`. |
+| PN-S28 | `agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers` | Long suite: 1,000,000 events (nio driven), 200 handovers and one 50 MB catch-up response; physical footprint under 40 MB at every hourly sample and the second-half slope under 1 MB per 100,000 events (backbone 9.1, attack R1-P8); idle CPU and idle request count of 1.15; previous owner components deallocated after each handover (weak references). A 10,000-event variant runs in `system`; both read the agent host's footprint from its own `footprint` line (4.3), never with a tool that inspects the host from outside (CR-W11-15). |
 | PN-S28b | `agentIdleSoakHasNoTimeDrivenGrowth` | `gui` suite (bundle variant, scratch identifier): the bundled `Fabric` executable started by launchd in the agent role from the rendered plist (the platform plist adds `FABRIC_TIMING=accelerated`, honoured only by bundles signed for the test suites: safety pass every 300 ms, 1 s long polls against tuwunel with `client_sync_timeout_min = 0`, a sleep and wake every 20 s, a path change every 30 s, a handover to a `FabricHost --host-role=app` every 2 minutes), owning one account, with the real `UserNotificationPresenter` (`notificationSettings()`, `deliveredNotifications()`, adds and removals of real notifications) inside `AgentRole`'s run loop and autorelease pools: 2 hours of real time give about 24,000 safety passes, about 7,000 empty polls, 360 wakes and 60 handovers; footprint sampled every minute stays under 40 MB, and the least-squares growth over the last hour stays under 1 MB per hour (backbone 9.1). Runs in PLAN W11.1, after the presenter (W10.1) and the agent role exist (round 2: R2-PERFORMANCE-08; round 3: R3-PERFORMANCE-02). |
 | PN-S28c | `hostIdleSoakHasNoTimeDrivenGrowth` | The same schedule under `FabricHost --host-role=agent --timing accelerated` with `RecordingPresenter`, in the long suite (10-minute variant in `system`), with the same bounds; the footprint is the host's own reading (its `footprint` line, 4.3), and the app host of each handover runs at production timing (an accelerated app escalates after 10 ms of real time and would terminate the agent instead of letting it yield, CR-W11-13). Scope, stated: it covers the runtime, sync, ledger and reconciler logic early (PLAN W11.6), never UserNotifications objects or the agent role's run loop and pools, which only PN-S28b exercises. |
 | PN-S29 | `receiptsOnlyAfterAttentiveDisplay` | Window not key for 120 s: no `/receipt` or `/read_markers`, a post exists; key and scrolled: one receipt; locked, displays-asleep and idle variants. |
@@ -3039,7 +3052,7 @@ while it runs:
 | `prune` (`account`, `retainedDecisions`, `retainedCommits`; *owner*) | `notify.prune` (1.7.1) run until drained at lowered retention (PN-S12a) |
 | `evict` (`account`, `budgetBytes`, optional `keptNewestEvents` (5,000), optional `everyRoom` (false); *owner*) | one run of DC 16's `compaction` job with the store budget lowered to `budgetBytes`, the newest `keptNewestEvents` events of a room kept and, with `everyRoom`, rooms opened recently evictable too, built by the runtime's `AccountCompaction` over the real participants; answers `chunks` and `rows` (PN-S47) |
 | `--ignore-yields true\|false` | an owner whose loop never handles `yieldRequested`: the host drops those signals, so only the requester's escalation ends its ownership (1.3.3; PN-S34) |
-| `footprint` | the host's own physical footprint (`phys_footprint` and its lifetime maximum from `proc_pid_rusage` on its own pid, read in the host's BB 1.6 island `OwnFootprintIsland.swift`), which PN-S28c samples instead of inspecting the host from outside (CR-W11-13) |
+| `footprint` | the host's own physical footprint (`phys_footprint` and its lifetime maximum from `proc_pid_rusage` on its own pid, read in the host's BB 1.6 island `OwnFootprintIsland.swift`), which PN-S28 and PN-S28c sample instead of inspecting the host from outside (CR-W11-13, CR-W11-15) |
 | `leases` (W11.1) | the runtime's lease census (`LeaseCensus`): every watched lease's generation, whether it ended, and the names of its owner components still allocated, held through weak references; PN-S28 checks after each handover that nothing of the previous lease is left (MP14). The same census logs a fault at each safety pass for a lease that ended before the previous pass and still has a live component, which is how the bundled agent's run of PN-S28 sees it |
 
 The agent host also models 1.2.4's standing with the background-delivery
@@ -3059,11 +3072,12 @@ the process table, a running process of the host's own executable started with
 a stopped process is never confirmed, so `SIGTERM` is never sent while the
 holder is stopped (PN-S34). Every host records its lock holder role as `host`,
 so `OwnershipCoordinator`'s escalation leaves a `host` holder, like an `agent`
-one, to the probe; no production process records `host`. The `identity` line runs only the operation it names: EI 1.12's
+one, to the probe; no production process records `host`. The `identity` line runs only the operation it names; EI 1.12's
 `crossSigningReady` item (the silent `bootstrapCrossSigning` of a fresh
-account) is run by no runtime part yet, so on a fresh account `setupRecovery`
-ends `crossSigningKeysNotHeld` until a `bootstrapCrossSigning` line ran; the EI
-system tests run that line first. An app host is activated once its runtime
+account) is driven by the owner itself (CR-W9-9), so the EI system tests wait
+until tuwunel lists the identity and this device signed and the `probe` line's
+`deviceBootstrap` shows the item done before they run `setupRecovery`, and none
+runs a `bootstrapCrossSigning` line on a fresh account. An app host is activated once its runtime
 starts, as the UI role is at launch (`ProcessRuntime.activated()`: the
 permission is read for the activation and asked for while `notDetermined`,
 1.8.1; CR-W11-14).

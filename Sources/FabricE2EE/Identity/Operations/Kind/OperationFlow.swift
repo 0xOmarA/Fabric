@@ -94,10 +94,32 @@ struct OperationFlow {
     /// Ends the operation: the journal drops the material and records the end; an end that changed the own
     /// identity asks for the own device list again, so trust follows at once. Success settles the intent;
     /// `concurrentEditing` is DC 13.2's typed end; every other end is a precondition that did not hold.
+    /// `consentRequired` carries a count, so it ends only through `askConsent`; reaching it here is a Fabric bug.
     func end(_ payload: IdentityOperationPayload, _ end: IdentityOperationEnd, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
+        guard end != .consentRequired else {
+            return .failed(.localFault)
+        }
         try IdentityJournal.end(payload.operation, end, in: &txn)
+        return try settle(payload, end, in: &txn)
+    }
+
+    /// Ends `resetBackup` with `consentRequired`, keeping the server's key count the consent must name (EI 1.27, C73):
+    /// nothing was created, written or deleted.
+    func askConsent(_ payload: IdentityOperationPayload, keysAtRisk: Int64, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        try IdentityJournal.endAskingConsent(payload.operation, keysAtRisk: keysAtRisk, in: &txn)
+        Log.backup.notice("backup reset needs consent: the server holds \(keysAtRisk, privacy: .public) keys of the version it would replace")
+        return try settle(payload, .consentRequired, in: &txn)
+    }
+
+    /// What follows a journal end: the own device list asked for again after an identity change, and the intent's
+    /// outcome.
+    private func settle(_ payload: IdentityOperationPayload, _ end: IdentityOperationEnd, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
         switch payload.kind {
         case .bootstrapCrossSigning, .resetIdentity, .adoptIdentity:
             let tracker = DeviceTracker(creator: context.creator)
@@ -115,7 +137,7 @@ struct OperationFlow {
             Log.identity.notice("identity operation ended: another client kept overwriting the default key")
             return .failed(.concurrentEditing)
         case .concurrentReset, .resetSuperseded, .recoveryCreatedElsewhere, .concurrentRecoveryKeyChange, .crossSigningKeysNotHeld,
-            .secretsDoNotMatchIdentity, .backupKeyUnavailable, .noIdentity, .backupVersionChanged, .deviceSignatureNotVisible:
+            .secretsDoNotMatchIdentity, .backupKeyUnavailable, .noIdentity, .backupVersionChanged, .deviceSignatureNotVisible, .consentRequired:
             Log.identity.notice("identity operation ended: \(String(describing: end), privacy: .public)")
             return .failed(.preconditionFailed)
         }

@@ -155,6 +155,9 @@ struct BackupFacts: Sendable, Equatable, JSONCodable {
     var carry: CarryDecision?
     /// The version whose `auth_data` the trust signature goes to.
     var signTarget: BackupVersionID?
+    /// The stored sessions known to be in the version `resetBackup` replaces (uploaded to it or restored from it),
+    /// counted when its keys-held check is entered.
+    var heldInReplaced: Int64?
 
     /// No backup facts yet.
     init() {}
@@ -170,6 +173,7 @@ struct BackupFacts: Sendable, Equatable, JSONCodable {
         winner = try OperationJSON.optional(BackupWinner.self, json, "winner")
         carry = try OperationJSON.optional(CarryDecision.self, json, "carry")
         signTarget = try OperationJSON.optional(BackupVersionID.self, json, "signTarget")
+        heldInReplaced = try OperationJSON.optional(Int64.self, json, "heldInReplaced")
     }
 
     /// Encodes the JSON form; `before` is wrapped so "not read" and "read: none" differ.
@@ -178,6 +182,7 @@ struct BackupFacts: Sendable, Equatable, JSONCodable {
             "publicKey": publicKey.map { .string($0) } ?? .null, "authData": authData.map { .object($0) } ?? .null,
             "before": before.map { .array([$0.jsonValue()]) } ?? .null, "created": created?.jsonValue() ?? .null,
             "winner": winner?.jsonValue() ?? .null, "carry": carry?.jsonValue() ?? .null, "signTarget": signTarget?.jsonValue() ?? .null,
+            "heldInReplaced": heldInReplaced.map { .number(JSONNumber($0)) } ?? .null,
         ]
     }
 }

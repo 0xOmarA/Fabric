@@ -50,7 +50,8 @@ struct OwnershipSystemTests {
         }
     }
 
-    /// BB-A3: while the agent owns, the test unlinks `owner.lock` and creates a new one; an app host then takes the new
+    /// BB-A3: while the agent owns (its silent cross-signing bootstrap over, so it has nothing left to commit), the
+    /// test unlinks `owner.lock` and creates a new one; an app host then takes the new
     /// file's lock at once and its first transaction bumps the generation. A message nio sends next makes the agent's
     /// long poll return, and the agent's commit of it is fenced: the agent yields as `fenced`, while the app keeps the
     /// account with the next generation and stores the message once. The refused write is the agent's own record
@@ -65,6 +66,7 @@ struct OwnershipSystemTests {
             let stale = try await agent.waitForOwning(account.key)
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
+            try await scenario.waitForCrossSigning(of: account, through: agent)
             let lock = scenario.root.appending(path: "accounts/\(account.key.rawValue)/owner.lock", directoryHint: .notDirectory)
             try FileManager.default.removeItem(at: lock)
             _ = FileManager.default.createFile(atPath: lock.path(percentEncoded: false), contents: Data())

@@ -21,7 +21,7 @@ struct OperationChecks {
         case .seenDefault: [.document(.defaultKey)]
         case .publication, .masterStillOurs: [.ownKeys]
         case .switchConfirmed: [.document(.defaultKey)] + SecretName.held.map { .document(.secret($0)) } + [.ownKeys]
-        case .carryDecision, .backupBefore, .backupAfterCreate: [.version]
+        case .carryDecision, .backupBefore, .backupAfterCreate, .replacedKeysHeld: [.version]
         case .unlockSecrets: SecretName.held.map { .document(.secret($0)) } + [.ownKeys]
         case .winnerKey: [.document(.secret(.megolmBackupV1))]
         case .backupKeyStaleSet: [.document(.defaultKey), .document(.secret(.megolmBackupV1))]
@@ -38,6 +38,11 @@ struct OperationChecks {
             return false
         case .backupKeyStaleSet:
             return payload.facts.target == nil
+        case .replacedKeysHeld:
+            if case .some(.version) = payload.facts.backup.before {
+                return false
+            }
+            return true
         case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .backupBefore, .backupAfterCreate:
             return false
         }
@@ -85,6 +90,48 @@ struct OperationChecks {
             }
             let stale = SecretEntries(content: content(document(results, 1))).keyIds.filter { $0 != target }
             return try flow.advance(payload.updatingFacts { $0.staleSets[.megolmBackupV1] = stale }, in: &txn)
+        case .replacedKeysHeld:
+            return try replacedKeysHeld(version(results, 0), payload, in: &txn)
+        }
+    }
+
+    /// The count of held sessions known to be in the version `resetBackup` replaces, frozen as the keys-held check
+    /// is entered (before its read).
+    static func enteringReplacedKeysHeld(_ payload: IdentityOperationPayload, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> IdentityOperationPayload
+    {
+        guard case .some(.version(let old)) = payload.facts.backup.before else {
+            return payload
+        }
+        let held = try BackupProgressRows.sessionsHeld(in: old.version, in: txn)
+        return payload.updatingFacts { $0.backup.heldInReplaced = held }
+    }
+
+    /// EI 1.27 step 1 (C73): replacing V loses nothing only if this device holds every key the server holds in V;
+    /// `.acceptedLoss` also goes on while the server holds no more keys than the consent named. Otherwise the
+    /// operation ends `consentRequired` with the server's count, before anything is created.
+    private func replacedKeysHeld(_ read: VersionRead, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        let flow = OperationFlow(context: context)
+        guard case .resetBackup(let consent) = payload.kind, case .some(.version(let old)) = payload.facts.backup.before,
+            let held = payload.facts.backup.heldInReplaced
+        else {
+            return .failed(.localFault)
+        }
+        guard case .version(let current) = read, current.version == old.version else {
+            Log.backup.notice("the backup version to replace changed before the reset created its own")
+            return try flow.end(payload, .backupVersionChanged, in: &txn)
+        }
+        guard current.count > held else {
+            return try flow.advance(payload, in: &txn)
+        }
+        switch consent {
+        case .acceptedLoss(let accepted) where current.count <= accepted:
+            Log.backup.notice("backup reset replaces a version holding keys this device lacks, with the user's consent")
+            return try flow.advance(payload, in: &txn)
+        case .acceptedLoss, .restoreFirst:
+            return try flow.askConsent(payload, keysAtRisk: current.count, in: &txn)
         }
     }
 

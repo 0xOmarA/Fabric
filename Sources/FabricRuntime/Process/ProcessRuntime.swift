@@ -42,6 +42,8 @@ package actor ProcessRuntime {
     private let accountsChanged = WakeSignal()
     /// Whether the process quits.
     private var quitting = QuitState.running
+    /// The accounts whose registry retirement this process shows as `storeIntegrity`.
+    private var retirementsShown: Set<AccountKey> = []
 
     /// A runtime over `environment`.
     package init(environment: RuntimeEnvironment, agentStatus: AgentStatusAccess, logouts: PendingServerLogouts) throws(CompositionFailure) {
@@ -76,7 +78,9 @@ package actor ProcessRuntime {
             var running: Set<AccountKey> = []
             while case .running = quitting {
                 let generation = accountsChanged.generation
-                for account in await ownableAccounts() where !running.contains(account.key) {
+                let rows = await registryRows()
+                await showRetirements(rows)
+                for account in Self.ownable(rows) where !running.contains(account.key) {
                     running.insert(account.key)
                     let coordinator = coordinator
                     group.addTask {
@@ -245,17 +249,37 @@ package actor ProcessRuntime {
         }
     }
 
+    /// The registry's accounts, none when it cannot be read (the next wakeup reads it again).
+    private func registryRows() async -> [RegisteredAccount] {
+        (try? await environment.registry.accounts()) ?? []
+    }
+
     /// The accounts this process may own: `active` or `softLoggedOut` in the registry.
-    private func ownableAccounts() async -> [RegisteredAccount] {
-        guard let rows = try? await environment.registry.accounts() else {
-            return []
-        }
-        return rows.filter { row in
+    private static func ownable(_ rows: [RegisteredAccount]) -> [RegisteredAccount] {
+        rows.filter { row in
             switch row.stage {
             case .active, .softLoggedOut: true
             case .creating, .retired, .loggingOut, .unknown: false
             }
         }
+    }
+
+    /// Shows every retired account's retirement as `storeIntegrity` in this process (C13: the problem is raised in
+    /// both processes). The custody check that retires an account reports it in the process that ran the check, but
+    /// a process started afterwards runs no ownership loop for a retired account and so no check; the registry stage
+    /// is what it reads instead. An account that left `retired` (its removal's logout began) stops showing it.
+    private func showRetirements(_ rows: [RegisteredAccount]) async {
+        var retired: Set<AccountKey> = []
+        for row in rows {
+            if case .retired(let reason) = row.stage {
+                retired.insert(row.key)
+                await environment.board.report(.problem(.storeIntegrity(.retired(reason))), from: .custody, account: row.key)
+            }
+        }
+        for key in retirementsShown.subtracting(retired) {
+            await environment.board.report(.clear, from: .custody, account: key)
+        }
+        retirementsShown = retired
     }
 
     /// The launch-time prefix sweep (PN 1.8.5): the delivered notifications of every account no process may own

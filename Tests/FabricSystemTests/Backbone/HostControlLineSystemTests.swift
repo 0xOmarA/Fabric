@@ -138,13 +138,16 @@ struct HostControlLineSystemTests {
     }
 
     /// `--ignore-yields true`: the agent owner never yields on the app's request, so the app's escalation ends it after
-    /// ten seconds of the app's awake time (PN 1.3.3) and the app owns; the agent never yielded as requested.
+    /// ten seconds of the app's awake time (PN 1.3.3) and the app owns; the agent never yielded as requested. The agent
+    /// is left nothing to commit first (`quietOwner`), since a commit while the app holds `app.lock` is a yield of its
+    /// own (backbone 3.3).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func ignoredYieldRequestsEndOnlyAtTheEscalation() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
             let agent = try await scenario.launch(.agent, arguments: ["--ignore-yields", "true"])
             let account = try await scenario.signedIn("ignoreline", through: agent)
+            let quiet = try await StoppedOwner.quietOwner(agent, account: account, scenario: scenario)
 
             // Act
             let app = try await scenario.launch(.app)
@@ -153,6 +156,7 @@ struct HostControlLineSystemTests {
             try await app.waitForOwning(account.key)
             let exit = await agent.controller.process.waitForExit(timeout: .seconds(30))
             let requestedYields = try HostLog.messages(of: agent.pid, containing: "YieldReason.requested")
+            try await quiet.end(waking: [app])
 
             // Assert
             #expect(exit != nil)
@@ -308,9 +312,9 @@ struct HostControlLineSystemTests {
         }
     }
 
-    /// `identity`: `bootstrapCrossSigning` publishes an identity (EI 1.12's checklist item, which no runtime part runs
-    /// yet), then `setupRecovery` runs in the owner and answers the new key, the key a host started later answers for
-    /// `status`; that key is the server's default key and holds the cross-signing secrets (EI's checker).
+    /// `identity`: once the owner's silent bootstrap (EI 1.12's `crossSigningReady` item) published the identity,
+    /// `setupRecovery` runs in the owner and answers the new key, the key a host started later answers for `status`;
+    /// that key is the server's default key and holds the cross-signing secrets (EI's checker).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
     func identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart() async throws {
         try await SystemScenario.with { scenario in
@@ -318,8 +322,9 @@ struct HostControlLineSystemTests {
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("identityline", through: app)
 
+            try await scenario.waitForCrossSigning(of: account, through: app)
+
             // Act
-            let bootstrap = try await app.identity("bootstrapCrossSigning", account: account)
             let setup = try await app.identity("setupRecovery", account: account)
             try await app.quit()
             let restarted = try await scenario.launch(.app)
@@ -329,7 +334,6 @@ struct HostControlLineSystemTests {
             let verdict = try await IdentityChecker.with(account.user, in: scenario) { checker in try await checker.check(keys: [key]) }
 
             // Assert
-            #expect(try bootstrap.decode(String.self, at: "outcome") == "succeeded")
             #expect(try setup.decode(String.self, at: "outcome") == "succeeded")
             #expect(try status.decode(String.self, at: "outcome") == "succeeded")
             #expect(try status.decode(String.self, at: "key") == key)

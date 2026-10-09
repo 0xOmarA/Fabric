@@ -691,7 +691,9 @@ CREATE TABLE identity_operation (        -- journal (1.28)
   operation_id   BLOB    PRIMARY KEY,    -- equals the intent ID
   kind           INTEGER NOT NULL,       -- IdentityOperationKind
   step           INTEGER NOT NULL,       -- step code of that kind
-  material       BLOB    NOT NULL        -- sealed generated keys and pending secrets
+  material       BLOB    NOT NULL,       -- sealed generated keys and pending secrets
+  keys_at_risk   INTEGER,                -- the server's key count a consentRequired end names; NULL otherwise (1.27)
+  CHECK ((step = 1013) = (keys_at_risk IS NOT NULL))
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE pending_bundle (            -- history sharing receive side (1.30)
@@ -1334,6 +1336,20 @@ A7).
 | `backupDecided` | backup trusted and enabled, or declined by the user, honouring `m.key_backup` (S8) | none until the user acts, unless `m.key_backup.enabled` is true and the key is obtainable |
 | `retiredSessionsOffered` | old devices of retired stores were offered for removal (UIA `DELETE /devices/{id}`) | `account.deleteDevices` |
 | `agentRegistered`, `notificationPermission` | reported by PN | PN's intents |
+
+`crossSigningReady` needs the own `/keys/query`, which a new account has not
+run at its first acquisition, so whether an identity exists is unknown then and
+nothing is started. The owner therefore reads the own cross-signing again
+after each commit that changes trust inputs or account data and evaluates this
+item (and only this item, so no other item's work restarts) when that records
+something: while no master key is published the evaluation starts the silent
+`bootstrapCrossSigning` (or finds it running), and once this device reads back
+as verified by the new identity it marks the item done. An identity that has
+not verified this device waits for the verification prompt (`awaitingUser`,
+recorded at the next acquisition); the user's deferral is recorded as
+`declined`. Reading first keeps the owner from adding a commit to every trust
+commit (FabricRuntime's `CrossSigningDriver` and `CrossSigningReadinessLoop`,
+CR-W9-9).
 
 ### 1.13 Olm account, one-time and fallback keys
 
@@ -2292,7 +2308,7 @@ package enum BackupTrust: Sendable, Equatable {
 | Import strictness | Lenient for `sender_claimed_keys` (optional) and a string-encoded forwarding chain; strict for MAC, padding and key lengths exactly as vodozemac `PkDecryption` decides (element-meta#2338). A failed session is surfaced on its events as `backupCopyUnusable`. |
 | Creating a version | Only inside `setupRecovery`, `enableBackup` or `resetBackup` identity operations started by the user, never from login or verification (element-web#26814). The operation reads the current version, posts the new one with `auth_data` signed by the master key and this device, reads the current version again, and if a concurrent device's version won it deletes its own still-empty version and adopts the winner (needs that version's key from secret storage). Exactly one version remains (C73 test). |
 | Trust by key match | When the held key matches and the master key is held, Fabric adds its master-key signature to `auth_data` (`PUT /room_keys/version/{v}`) so other devices trust the version. The step reads the version's latest `auth_data` immediately before the PUT, adds only its own signature (every other signature kept), reads back, and resumes after any failure by re-reading (`.rebaseFrom` its read step), the same shape as DC 13.2, so a concurrent device's signature is never overwritten. |
-| Replacing a usable backup (`resetBackup`) | Only after the full restore of the old version completed, or with consent that names the server's `count` of keys at risk (C73). The steps keep one rule: the key in `m.megolm_backup.v1` always opens a version that holds every key, so no device's history depends on this Mac's store at any instant (attack R3-NOTIFICATIONS-06). (1) Full restore of the old version V (`e2ee.backupRestore`, which needs the app) or the consent. (2) Create the new version V' with a new key, signed by the master key and this device (the create rules above). (3) Upload every held session to V' (`generation + 1` makes all eligible; `e2ee.backupUpload` drains). (4) Only when nothing remains eligible: re-read `m.megolm_backup.v1` and freeze its key IDs other than the default as the stale set (a check step), then `addEncryption(default)` with the new key, which overwrites only the default key's entry, plus `removeEncryption(stale set)` in one patch, read back, resuming from the check step after any failure (`.rebaseFrom`). (5) Delete V. Until step 4, secret storage still opens V, which still holds every key it ever held; a device that signs in meanwhile restores from V. Between steps 2 and 4 another device sees the newest version V' without its key in secret storage (`backupKeyMismatchesBackupVersion` for the length of the upload drain); its repairs are "adopt the key from secret storage", which succeeds once step 4 lands, or a `resetBackup` that itself needs consent, so nothing destructive follows from the transient verdict. |
+| Replacing a usable backup (`resetBackup`) | Only after the full restore of the old version completed, or with consent that names the server's `count` of keys at risk (C73). The steps keep one rule: the key in `m.megolm_backup.v1` always opens a version that holds every key, so no device's history depends on this Mac's store at any instant (attack R3-NOTIFICATIONS-06). (1) Full restore of the old version V (`e2ee.backupRestore`, which needs the app) or the consent. The restore is made for this reset: `restore_progress` rows of an earlier restore of V, finished or not, are replaced by fresh pending ones, because keys other devices uploaded after that restore are in V and not in the store (C73). When no held key opens V, or the store does not know V as the current version, nothing can be restored and nothing is waited for. Then a check (still before anything is created): count the stored sessions known to be in V (`backed_up_gen` equal to V's generation: uploaded to V, or stored by a restore from V), frozen before the read, then read V's `count`. If V is no longer current, the operation ends `backupVersionChanged`. If the server holds more keys than that count (copies the restore could not store because no sender is known for them or the copy is unusable, rooms the store does not know, keys uploaded after the restore), replacing V would lose them: without consent, and with a consent `acceptedLoss(keysAtRisk:)` that names fewer keys than the server's `count`, the operation ends `consentRequired` and the journal row keeps that `count` (`identity_operation.keys_at_risk`), the number a later consent must name; nothing is created, written or deleted. Freezing the local count before the read means an upload in flight can only add to the keys at risk, never hide one. (2) Create the new version V' with a new key, signed by the master key and this device (the create rules above). (3) Upload every held session to V' (`generation + 1` makes all eligible; `e2ee.backupUpload` drains). (4) Only when nothing remains eligible: re-read `m.megolm_backup.v1` and freeze its key IDs other than the default as the stale set (a check step), then `addEncryption(default)` with the new key, which overwrites only the default key's entry, plus `removeEncryption(stale set)` in one patch, read back, resuming from the check step after any failure (`.rebaseFrom`). (5) Delete V. Until step 4, secret storage still opens V, which still holds every key it ever held; a device that signs in meanwhile restores from V. Between steps 2 and 4 another device sees the newest version V' without its key in secret storage (`backupKeyMismatchesBackupVersion` for the length of the upload drain); its repairs are "adopt the key from secret storage", which succeeds once step 4 lands, or a `resetBackup` that itself needs consent, so nothing destructive follows from the transient verdict. |
 | Identity reset | `resetIdentity` does not replace the backup: it carries the existing version forward under the new secret-storage key and signs it with the new master key (1.28 step 12). Nothing is restored, uploaded or deleted, so the reset needs no consent about keys at risk and no step waits for the app. Replacing the backup key as well is the separate `resetBackup` above, offered on the reset's completion sheet. |
 | `m.key_backup` | Written `{enabled: true}` or `{enabled: false}` whenever the user toggles backup (S8); at login, `enabled: true` with an obtainable key enables backup in the bootstrap checklist, `enabled: false` keeps it off until the user acts. |
 
@@ -2301,7 +2317,14 @@ package enum BackupTrust: Sendable, Equatable {
 Bootstrap, reset, recovery-key change and backup changes are long sequences
 across the network. Each is an intent kind in lane `.serial(.accountSecurity)`
 whose generated material is committed sealed before the first request, whose
-steps are idempotent, and which resumes after any crash (Law 3, C67).
+steps are idempotent, and which resumes after any crash (Law 3, C67). An
+operation whose journal recorded its end (a precondition that did not hold,
+`concurrentEditing`, `consentRequired`) is finished: its journal row shows the
+end until the user dismisses it, and its failing intent is handed to its owner
+(`IntentKind.failing` returns `.handledByOwner`, CR-W7-9) so it never blocks the
+lane as a failed head (C54) in front of the user's next operation, such as
+`resetBackup` with the consent a `consentRequired` end asked for. A failure
+before the journal ended stays with the user, whose retry resumes the journal.
 
 ```swift
 /// The journaled identity operations.
