@@ -68,6 +68,8 @@ package final class AppComposition {
     private let suiteTasks = ModelTasks()
     /// Whether the first frame was drawn: sessions opened from then on start watching at once.
     private var firstFrameDrawn = false
+    /// Whether the app became active while the runtime did not run yet, which the runtime hears once it starts.
+    private var earlyActivation = EarlyActivation.none
 
     /// A composition over `parts`, whose first frame ends `interval`, starting `signIn` by itself when no account exists,
     /// placing `call` by itself and driving `scenario` once the runtime runs.
@@ -135,11 +137,31 @@ package final class AppComposition {
         }
         phase = .running
         parts.recording.record(.runtimeStarted(.now()))
+        if case .heard = earlyActivation {
+            earlyActivation = .none
+            await process.runtime.activated()
+        }
         placeSuiteCall(in: window)
         driveScenario(in: window, process: process)
         await runRuntime(process, receipts: receipts)
         phase = .ended
         return .quit
+    }
+
+    /// The app became active (`applicationDidBecomeActive`, the launch's first activation included; PN 1.8.1): while the
+    /// runtime runs it reads the permission for the activation at once. AppKit activates the app before the process is
+    /// opened and the first frame drawn, so an activation heard during the launch is kept and given to the runtime when it
+    /// starts (after the first frame, so no permission prompt precedes it, C83); without that the launch's activation,
+    /// usually the only one, would never ask for a permission that is still `notDetermined`.
+    package func activated() async {
+        switch phase {
+        case .running:
+            await process?.runtime.activated()
+        case .launching:
+            earlyActivation = .heard
+        case .quitting, .ended, .failed:
+            break
+        }
     }
 
     /// The process's operating-system parts could not be described (`AppSystem.production` threw: not an assembled
@@ -427,6 +449,14 @@ nonisolated package enum AppRunEnd: Sendable, Equatable {
     case quit
     /// The process could not be composed: the window shows why and stays until the user quits.
     case notComposed
+}
+
+/// Whether the app became active before the runtime ran.
+nonisolated private enum EarlyActivation: Sendable, Equatable {
+    /// No activation waits for the runtime.
+    case none
+    /// The app became active during the launch; the runtime hears it when it starts.
+    case heard
 }
 
 /// What a quit request found.

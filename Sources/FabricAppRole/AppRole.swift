@@ -209,7 +209,7 @@ enum AppMain {
         case .open(let urls):
             await composition.queue.open(urls: composition.takeSignInCallbacks(urls))
         case .becameActive:
-            await composition.process?.runtime.activated()
+            await composition.activated()
             await composition.queue.checkRequests()
         case .terminate:
             switch await composition.quit() {

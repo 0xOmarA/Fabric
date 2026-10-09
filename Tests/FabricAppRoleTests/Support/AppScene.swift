@@ -71,15 +71,15 @@ final class AppScene {
     /// The AppKit parts.
     let parts: InterfaceParts
 
-    /// A scene over a new scratch root whose accounts register `migrations`.
-    init(migrations: DataMigrationSet = .current) throws {
+    /// A scene over a new scratch root whose accounts register `migrations`, posting through `presenter`.
+    init(migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter()) throws {
         let root = try TestScratch.newFolder(named: "app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         namespace = KeychainNamespace.testRun("w121-\(UUID().uuidString.prefix(8))")
         custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
         exportFile = try TestScratch.newFolder(named: "export").appending(path: "fabric-logs.txt")
         system = AppSystem(
-            paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: QuietPresenter(), platformSignals: LocalOnlySignals(),
+            paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: LocalOnlySignals(),
             systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: NoHolderProbe(),
             registration: .skipped, migrations: migrations, time: .system)
         parts = InterfaceParts(
