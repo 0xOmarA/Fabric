@@ -1,6 +1,7 @@
 import FabricCore
 import FabricRuntime
 import FabricStore
+@testable import FabricWork
 import Testing
 
 /// The runtime's instants come from the process's injected continuous clock (backbone 3.7, CR-W6-4): the commit
@@ -22,6 +23,31 @@ struct AttentionClockTests {
 
         // Assert
         #expect(start.duration(to: context.now) == .seconds(3_600))
+        guard case .app(let facts) = context.attention else {
+            Issue.record("no app facts: \(context.attention)")
+            return
+        }
+        #expect(facts.lastInput == .last(start.advanced(by: .seconds(3_599))))
+    }
+
+    /// The work contexts the owner gives its intent engine, job drain and command importer, taken after the process
+    /// clock moved an hour, begin and are received at the moved instant, with input recency refreshed there.
+    @Test func workContextBeginsAtTheInjectedClocksInstant() {
+        // Arrange
+        let clock = ManualClock()
+        let time = TimeSource(continuous: clock, suspending: clock)
+        let attention = AttentionSource(idle: RecentInput(), time: time)
+        let start = time.continuousNow
+        attention.publish(.app(AppAttention(window: .keyAndVisible, session: .active, lastInput: .last(start), timeline: .none)))
+        let contexts = attention.workContexts
+        clock.advance(by: .seconds(3_600))
+
+        // Act
+        let context = contexts.context()
+
+        // Assert
+        #expect(start.duration(to: context.now) == .seconds(3_600))
+        #expect(start.duration(to: context.receivedAt) == .seconds(3_600))
         guard case .app(let facts) = context.attention else {
             Issue.record("no app facts: \(context.attention)")
             return
