@@ -1374,6 +1374,19 @@ process applied which segment (round 2: R2-INTEGRITY-07). Gap-fill pages and
 other transactions outside a sync response decide their own candidates under
 the page rules below.
 
+The final segment's ranking holds only what can still change
+(`FinalSegmentRanker`). It reads the pending candidates room by room and
+evaluates each as it is read; once a room is read, every candidate beyond the
+individual slots the room has left, or older than 24 h, joins the room's
+summary at once, because no other room can change that, and the ranking keeps
+only the room's best candidate (which places the room among the rooms) and its
+candidates that may still take a slot. The grants, their order and the sound
+are those of the whole-response rule in the table below. A catch-up of 30,000
+candidates in 1,500 rooms therefore holds a few candidates per room in the
+position-advancing transaction, not a view and a grant per candidate grouped
+and sorted at once, which raised the agent's footprint by about 25 MB in that
+one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
+
 | Rule | Detail |
 |------|--------|
 | Classification | `ArrivalClass.catchUp` from 1.3.4; `live` candidates are never limited and are presented in their own segment. |

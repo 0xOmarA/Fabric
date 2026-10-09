@@ -5,23 +5,30 @@ import FabricSync
 import FabricTestScratch
 import Foundation
 
-/// A catch-up response large enough that holding every evaluated candidate during the final segment's ranking shows
-/// in the process footprint (PN 1.7.5; backbone 9.1; BB-A22): 150 rooms of 20 messages with 8 KB bodies, applied as
-/// segments of 10 rooms, the last one advancing the position and ranking all 3,000 pending candidates at once.
+/// A catch-up response whose final segment ranks every pending candidate at once (PN 1.7.5; backbone 9.1; BB-A22),
+/// in one of two shapes: `evaluated`, 150 rooms of 20 messages with 8 KB bodies, large enough that holding every
+/// evaluated candidate shows in the process footprint; and `wide`, BB-A22's 1,500 rooms of 20 short messages, large
+/// enough that holding a view and a grant per candidate shows. Each is applied as segments of rooms, the last one
+/// advancing the position.
 ///
 /// It runs in an exit-test child and prints a `RankingFootprintReport` behind `reportMarker`, so the footprint it
 /// reads is the child's alone. The bound reads `phys_footprint_peak`, the kernel's high-water mark of the process's
 /// physical footprint, before and after the final segment: no sampling, so a short peak inside the transaction is
 /// never missed.
-enum RankingWorkload {
+struct RankingWorkload {
     /// Rooms in the response.
-    static let rooms = 150
+    let rooms: Int
     /// Messages per room.
-    static let eventsPerRoom = 20
+    let eventsPerRoom: Int
     /// Rooms per segment.
-    static let roomsPerSegment = 10
-    /// The size of each message body, so each evaluated candidate holds kilobytes of content.
-    static let bodyBytes = 8_192
+    let roomsPerSegment: Int
+    /// The size of each message body.
+    let bodyBytes: Int
+
+    /// 3,000 candidates with 8 KB bodies, so each evaluated candidate holds kilobytes of content.
+    static let evaluated = RankingWorkload(rooms: 150, eventsPerRoom: 20, roomsPerSegment: 10, bodyBytes: 8_192)
+    /// BB-A22's 30,000 candidates in 1,500 rooms, with short bodies.
+    static let wide = RankingWorkload(rooms: 1_500, eventsPerRoom: 20, roomsPerSegment: 100, bodyBytes: 24)
     /// The sender of every message.
     static let alice = try! UserId("@alice:example.org")
     /// The third member of every room, so no room is a two-member room.
@@ -31,13 +38,16 @@ enum RankingWorkload {
     /// The prefix of the report line the child prints.
     static let reportMarker = "ranking-footprint-report="
 
+    /// The candidates of the response.
+    var candidates: Int { rooms * eventsPerRoom }
+
     /// Builds the store, applies the response and reports the final segment's footprint growth and decisions.
-    static func run() async throws -> RankingFootprintReport {
+    func run() async throws -> RankingFootprintReport {
         try await withScratchDirectory(named: "ranking") { _ in
             let fixture = try await LedgerFixture.make()
             let roomIds = try (0..<rooms).map { index in try RoomId("!ranked\(index):example.org") }
             for room in roomIds {
-                try await fixture.createRoom(room, members: [alice, bob])
+                try await fixture.createRoom(room, members: [Self.alice, Self.bob])
             }
             let body = String(repeating: "x", count: bodyBytes)
             let segments = stride(from: 0, to: rooms, by: roomsPerSegment).map { start in Array(roomIds[start..<min(start + roomsPerSegment, rooms)]) }
@@ -46,7 +56,8 @@ enum RankingWorkload {
             for (index, segment) in segments.enumerated() {
                 let timelines = segment.map { room in
                     RoomTimeline(
-                        room: room, events: (0..<eventsPerRoom).map { TestEvent.text("$\(room.rawValue.dropFirst())_\($0)", from: alice, body, age: hour) },
+                        room: room,
+                        events: (0..<eventsPerRoom).map { TestEvent.text("$\(room.rawValue.dropFirst())_\($0)", from: Self.alice, body, age: Self.hour) },
                         limited: false)
                 }
                 let isLast = index == segments.count - 1
@@ -56,7 +67,7 @@ enum RankingWorkload {
                 try await fixture.syncMany(timelines, origin: LedgerOrigins.catchUp(isLast ? .final(index: index) : .partial(index: index)))
             }
             let peak = try probe.peak()
-            let report = try await decisions(fixture, rooms: roomIds, baseline: baseline, peak: peak)
+            let report = try await Self.decisions(fixture, rooms: roomIds, baseline: baseline, peak: peak)
             await fixture.release()
             return report
         }
