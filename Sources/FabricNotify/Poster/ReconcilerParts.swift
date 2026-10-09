@@ -66,7 +66,8 @@ package enum ReconcileTrigger: Sendable, Equatable {
 
 /// What one pass did, and when the next is due.
 package struct PassOutcome: Sendable {
-    /// The plan; absent when the delivered list could not be read, so no plan was made.
+    /// The plan; absent when the delivered list could not be read, or the pass was cancelled before it planned, so no
+    /// plan was made.
     package let plan: ReconcilerPlan?
     /// The requests the presenter accepted.
     package let added: [PresenterRequest]

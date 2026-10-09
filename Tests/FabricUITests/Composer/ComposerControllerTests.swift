@@ -54,6 +54,25 @@ struct ComposerControllerTests {
         #expect(fixture.drafts.deletes == [ComposerFixture.draftKey])
     }
 
+    /// Return with attachment chips and no text hands the chips to the host to send as files and empties the chips, so
+    /// a pasted file is sent and never sent twice.
+    @Test func returnHandsTheAttachmentChipsToTheHostOnce() async {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let file = URL(filePath: "/Users/someone/Pictures/beach.jpg")
+        fixture.controller.composer(fixture.controller.textView, didPasteAttachments: [.file(file)], changeCount: 3)
+
+        // Act
+        fixture.pressReturn()
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+
+        // Assert
+        #expect(fixture.host.sentAttachments == [[.file(file)]])
+        #expect(fixture.controller.attachments.isEmpty)
+        #expect(fixture.sender.sent.isEmpty)
+    }
+
     /// An unknown slash command is not sent until the user confirms; confirmed, it is sent as the literal text.
     @Test func unknownCommandIsSentAsTextOnlyAfterConfirmation() async {
         // Arrange

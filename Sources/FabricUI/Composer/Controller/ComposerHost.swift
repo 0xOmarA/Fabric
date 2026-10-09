@@ -16,6 +16,9 @@ package protocol ComposerHost: AnyObject {
     func composer(_ composer: ComposerController, sendAsFile text: String)
     /// The attachment chips changed.
     func composerAttachmentsChanged(_ composer: ComposerController)
+    /// The user sent the composer with these attachment chips: the host sends each as a file (ES 1.5.7); the chips are
+    /// already gone from the composer.
+    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment])
 }
 
 /// The answer to "which message would Up edit".

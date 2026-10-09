@@ -1,0 +1,103 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The room forms Room Info and a profile open (ES 1.8.1): Invite queues `sync.membership` invites, Report sends the
+/// server's report request, and the space explorer lists a space's children from `/hierarchy` (read back from the store
+/// and from the requests the wire saw).
+@MainActor
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+struct RoomFormsCompositionTests {
+    /// Room Info's Invite People opens the invite form; inviting someone queues their invitation on the room's lane, and
+    /// someone already joined is answered as a member at once.
+    @Test func inviteFormQueuesTheInvitationAndKnowsMembers() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        open.window.perform(.roomInfo)
+        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
+        guard case .invite(let model) = open.window.form?.kind else {
+            Issue.record("the invite form is not shown")
+            return
+        }
+
+        // Act
+        model.invite("@bob:fabric.test, @alice:fabric.test")
+        try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
+        await open.scene.settle {
+            if case .finished = model.state { true } else { false }
+        }
+        let state = model.state
+        await open.close()
+
+        // Assert
+        guard case .finished(let results) = state else {
+            Issue.record("the invitations did not finish")
+            return
+        }
+        #expect(results.map(\.user) == [try UserId("@bob:fabric.test"), AppScene.alice])
+        #expect(results.map(\.outcome) == [.invited, .alreadyMember])
+    }
+
+    /// A profile's Report User sends the server's report request for that user and ends `sent` when the server takes it.
+    @Test func reportUserSendsTheReportRequest() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.scene.transport.answer(.post, "/_matrix/client/v3/users/@alice:fabric.test/report", status: 200, body: "{}")
+        open.window.navigate(to: .user(open.account.key, AppScene.alice))
+        await open.scene.settle { open.window.inspector.shown is UserProfileController }
+        (open.window.inspector.shown as? UserProfileController)?.report(nil)
+        guard case .report(let model) = open.window.form?.kind else {
+            Issue.record("the report form is not shown")
+            return
+        }
+
+        // Act
+        model.send(reason: "Spam")
+        await open.scene.settle { model.state == .sent }
+        await open.close()
+
+        // Assert
+        #expect(model.state == .sent)
+        #expect(open.scene.transport.paths.contains("/_matrix/client/v3/users/@alice:fabric.test/report"))
+    }
+
+    /// Room Info of a space offers Explore Space, whose explorer lists the space's children from `/hierarchy` and marks
+    /// the ones the account joined.
+    @Test func spaceExplorerListsTheChildrenOfTheSpace() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
+        let space = try RoomId("!space:fabric.test")
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200,
+            body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!room0:fabric.test","name":"Room 0","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[]},{"room_id":"!other:fabric.test","name":"Other","num_joined_members":5,"world_readable":true,"guest_can_join":false,"children_state":[]}]}"#)
+        open.session.show(space, anchor: .liveEnd, thread: .main)
+        open.window.perform(.roomInfo)
+        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        let info = try #require(open.window.inspector.shown as? RoomInfoController)
+
+        // Act
+        info.explore(nil)
+        guard case .spaceExplorer(let model) = open.window.form?.kind else {
+            Issue.record("the space explorer is not shown")
+            return
+        }
+        await open.scene.settle { model.state.activity == .idle && (!model.state.children.isEmpty || model.state.notice != nil) }
+        let state = model.state
+        await open.close()
+
+        // Assert
+        #expect(info.isSpace)
+        #expect(state.notice == nil)
+        #expect(state.children.map(\.id) == [open.rooms[0], try RoomId("!other:fabric.test")])
+        #expect(state.children.map(\.joined) == [true, false])
+    }
+}

@@ -20,7 +20,7 @@ extension OwnershipCoordinator {
 
     /// Readers of `context`'s store (any process may read).
     nonisolated func openReaders(_ context: AccountContext) throws(StoreFailure) -> ReaderPool {
-        try ReaderPool(store: context.store, connections: ReaderCount.forRole(context.role.processRole), profile: ConnectionProfile(context.role.processRole), sealing: context.sealing)
+        try ReaderPool(store: context.store, connections: context.role.readerCount, profile: context.role.connectionProfile, sealing: context.sealing)
     }
 
     /// Waits until no UI role holds `app.lock`, or the loop is woken or cancelled.

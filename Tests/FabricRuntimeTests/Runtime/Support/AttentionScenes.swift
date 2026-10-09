@@ -17,15 +17,21 @@ struct AttentionScene {
         VisibleRowFact(event: EventKey(room: Self.room, event: try! EventId(event)), visibleSince: now - .seconds(seconds), authorship: authorship)
     }
 
-    /// The facts of a key, active window showing `rows` in `thread`, with the last input `inputAgo` seconds before now.
+    /// The facts of a key, active window showing `rows` of `room` in `thread`, with the last input `inputAgo` seconds
+    /// before now.
     func facts(
-        rows: [VisibleRowFact], thread: ThreadSelection = .main, inputAgo: Double = 1, window: WindowAttention = .keyAndVisible,
-        session: SessionAttention = .active
+        rows: [VisibleRowFact], room: RoomId = Self.room, thread: ThreadSelection = .main, inputAgo: Double = 1,
+        window: WindowAttention = .keyAndVisible, session: SessionAttention = .active
     ) -> AttentionFacts {
         .app(
             AppAttention(
                 window: window, session: session, lastInput: .last(now - .seconds(inputAgo)),
-                timeline: .showing(VisibleTimeline(account: Self.account, room: Self.room, thread: thread, liveEdge: .visible, rows: rows))))
+                timeline: .showing(VisibleTimeline(account: Self.account, room: room, thread: thread, liveEdge: .visible, rows: rows))))
+    }
+
+    /// The facts of a key, active window showing no timeline.
+    func noTimeline() -> AttentionFacts {
+        .app(AppAttention(window: .keyAndVisible, session: .active, lastInput: .last(now - .seconds(1)), timeline: .none))
     }
 }
 

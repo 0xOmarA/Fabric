@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricStore
 
 /// What one reconciler pass does, decided from the delivered list read first and the store snapshot read second
 /// (PN 1.8.3 steps 3 to 5). Pure, so every rule of the pass is a table a test can check without a presenter.
@@ -9,17 +10,19 @@ package import FabricCore
 /// | pending first present | recorded without a second add (added before a crash) | posting withheld: waits, rejected once stale; stale: added silently; otherwise added as decided |
 /// | pending update or re-alert | added (replaces in place) | dismissed, never re-added (attack R1-B9) |
 ///
-/// The plan reads row headers only (`LiveRow`): an add names the revision and how it sounds, and the pass opens the
-/// payloads of the planned adds afterwards (`PresentedSnapshot.open`), so a pass over thousands of live rows opens
-/// at most `addLimit` payloads. A payload that does not open or decode costs only its row: a pending row is
-/// rejected `presenterRejected`, a delivered row being re-added is dismissed.
+/// The plan works on what `LiveScan` kept of `L` (PresentedSnapshot.scan): an add names the revision and how it
+/// sounds, and the pass opens the payloads of the planned adds afterwards (`PresentedSnapshot.open`), so a pass over
+/// thousands of live rows opens at most `addLimit` payloads. A payload that does not open or decode costs only its
+/// row: a pending row is rejected `presenterRejected`, a delivered row being re-added is dismissed. The scan keeps the
+/// first `addLimit` adds under either answer of the permission and the keys of the pending first presents, so the
+/// plan is made after the permission is read without holding a header per live row (BB 9.1, BB-A22).
 ///
 /// Every identifier of the account's prefix the store does not list as live is removed (`D − L`): withdrawn rows,
 /// leftovers of a crash, notifications of a recreated store (another store tag).
 ///
 /// ```swift
-/// let plan = ReconcilerPlan(delivered: d, live: rows, posting: .allowed, sightings: { sightings.state(of: $0) },
-///                           list: .shared)
+/// let plan = try ReconcilerPlan(summary: summary, posting: .allowed, sightings: { sightings.state(of: $0, at: now) },
+///                               under: NotificationIdentifier.accountPrefix(account))
 /// ```
 package struct ReconcilerPlan: Sendable, Equatable {
     /// The most adds one pass gives the presenter; further pending rows wait for the next pass, which follows at once.
@@ -40,76 +43,43 @@ package struct ReconcilerPlan: Sendable, Equatable {
     /// Whether pending rows were left for the next pass by the add limit.
     package let remainder: PlanRemainder
 
-    /// Plans a pass.
+    /// Plans a pass from `summary` (what the scan of `L` against `D` decided) under `posting`, deciding first
+    /// presents by `sightings`; throws only when an identifier cannot be spelled out from its key, a broken invariant
+    /// of the ledger's encoder.
     package init(
-        delivered: Set<NotificationIdentifier>, live: [LiveRow], posting: PostingPermission,
-        sightings: (NotificationIdentifier) -> PendingSighting, list: DeliveredListMode
-    ) {
-        var unlisted = delivered
-        var dismissals: [NotificationIdentifier] = []
-        var recorded: [PresentedRevision] = []
-        var adds: [PlannedAdd] = []
+        summary: LiveSummary, posting: PostingPermission, sightings: (PresentedKey) -> PendingSighting, under prefix: String
+    ) throws(StoreFailure) {
         var rejections: [PresentedRejection] = []
         var waiting: [NotificationIdentifier] = []
-        var remainder = PlanRemainder.none
-        for row in live {
-            let listed = unlisted.remove(row.identifier) != nil
-            let revision = PresentedRevision(identifier: row.identifier, revision: row.revision)
-            switch (row.state, row.addition) {
-            case (.delivered, .added(let build)):
-                guard !listed else {
-                    continue
+        let run: AddRun
+        switch posting {
+        case .allowed:
+            run = summary.addsIfAllowed
+        case .withheld:
+            run = summary.addsIfWithheld
+            for firstPresent in summary.firstPresents where firstPresent.listing == .unlisted {
+                switch sightings(firstPresent.key) {
+                case .stale:
+                    rejections.append(PresentedRejection(identifier: try firstPresent.key.identifier(under: prefix), reason: .notAuthorized))
+                case .fresh:
+                    waiting.append(try firstPresent.key.identifier(under: prefix))
                 }
-                switch list.relists(addedBy: build) {
-                case .yes where adds.count < Self.addLimit:
-                    adds.append(PlannedAdd(revision: revision, voice: .quiet, record: .deliveredRow))
-                case .yes:
-                    remainder = .more
-                case .no:
-                    dismissals.append(row.identifier)
-                }
-            case (.pending, .never):
-                if listed {
-                    recorded.append(revision)
-                    continue
-                }
-                switch (posting, sightings(row.identifier)) {
-                case (.withheld, .stale):
-                    rejections.append(PresentedRejection(identifier: row.identifier, reason: .notAuthorized))
-                case (.withheld, .fresh):
-                    waiting.append(row.identifier)
-                case (.allowed, let sighting):
-                    guard adds.count < Self.addLimit else {
-                        remainder = .more
-                        continue
-                    }
-                    switch sighting {
-                    case .stale: adds.append(PlannedAdd(revision: revision, voice: .quiet, record: .pendingRow))
-                    case .fresh: adds.append(PlannedAdd(revision: revision, voice: .asDecided, record: .pendingRow))
-                    }
-                }
-            case (.pending, .added(let build)):
-                switch (listed, list.relists(addedBy: build)) {
-                case (true, _), (false, .yes):
-                    guard adds.count < Self.addLimit else {
-                        remainder = .more
-                        continue
-                    }
-                    adds.append(PlannedAdd(revision: revision, voice: listed ? .asDecided : .quiet, record: .pendingRow))
-                case (false, .no):
-                    dismissals.append(row.identifier)
-                }
-            case (.delivered, .never):
-                continue
             }
         }
-        removals = unlisted.sorted { $0.rawValue < $1.rawValue }
-        self.dismissals = dismissals
-        recordedWithoutAdd = recorded
-        self.adds = adds
+        removals = summary.unlisted
+        dismissals = summary.dismissed
+        recordedWithoutAdd = summary.recordedWithoutAdd
+        adds = run.adds.map { add in
+            let voice: AddVoice
+            switch add.voice {
+            case .fixed(let fixed): voice = fixed
+            case .firstPresent(let key): voice = sightings(key) == .stale ? .quiet : .asDecided
+            }
+            return PlannedAdd(revision: add.revision, voice: voice, record: add.record)
+        }
         self.rejections = rejections
         self.waiting = waiting
-        self.remainder = remainder
+        remainder = run.remainder
     }
 }
 

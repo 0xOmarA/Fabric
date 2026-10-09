@@ -49,21 +49,17 @@ package struct CatchUpPolicy: Sendable, Equatable {
     /// `individualMaxAge` or unknown, and the episode has granted fewer than `individualPerEpisode`; every
     /// other candidate is summarised. The one catch-up sound goes to the best individual grant that has a
     /// sound (highlight first) when the episode's sound is unused.
+    ///
+    /// The ranking is made by a `FinalSegmentRanker` fed room by room; the grants list the candidates it kept in
+    /// rank order, then the ones it summarised as their rooms were added.
     package func rankFinalSegment(_ candidates: [CatchUpCandidate], budget: EpisodeBudget) -> CatchUpRanking {
-        var budget = budget
-        var grants: [CatchUpGrant] = []
-        let rooms = Dictionary(grouping: candidates, by: \.room).compactMap { room, members in
-            RankedRoom(room: room, members: members.sorted(by: Self.withinRoom))
-        }.sorted(by: Self.acrossRooms)
-        for room in rooms {
-            for candidate in room.members {
-                let individual =
-                    budget.roomCount(candidate.room) < individualPerRoom && budget.used < individualPerEpisode
-                    && isYoungEnoughForIndividual(candidate.age)
-                grants.append(budget.grant(candidate, individual: individual))
-            }
+        var ranker = FinalSegmentRanker(policy: self, budget: EpisodeBudget(used: budget.used, perRoom: [:], sound: budget.sound))
+        var summarised: [CatchUpGrant] = []
+        for (room, members) in Dictionary(grouping: candidates, by: \.room).sorted(by: { $0.key < $1.key }) {
+            summarised += ranker.add(members, roomGrants: budget.roomCount(room)).map(CatchUpGrant.summarised)
         }
-        return Self.withSound(grants, budget: budget, allowed: .anyIndividual)
+        let ranking = ranker.finish()
+        return CatchUpRanking(grants: ranking.grants + summarised, budget: ranking.budget)
     }
 
     /// A gap-fill page of an episode (PN 1.7.5): individual slots only for highlights, within the same per-room
@@ -94,7 +90,7 @@ package struct CatchUpPolicy: Sendable, Equatable {
     }
 
     /// Whether the age allows an individual slot: at most `individualMaxAge`, or unknown.
-    private func isYoungEnoughForIndividual(_ age: Knowledge<EventAge>) -> Bool {
+    fileprivate func isYoungEnoughForIndividual(_ age: Knowledge<EventAge>) -> Bool {
         guard case .known(let known) = age else {
             return true
         }
@@ -102,7 +98,7 @@ package struct CatchUpPolicy: Sendable, Equatable {
     }
 
     /// Marks the best sounding individual grant, when the episode's sound is unused and the grant qualifies.
-    private static func withSound(_ grants: [CatchUpGrant], budget: EpisodeBudget, allowed: SoundEligibility) -> CatchUpRanking {
+    fileprivate static func withSound(_ grants: [CatchUpGrant], budget: EpisodeBudget, allowed: SoundEligibility) -> CatchUpRanking {
         var budget = budget
         guard budget.sound == .unused else {
             return CatchUpRanking(grants: grants, budget: budget)
@@ -135,7 +131,7 @@ package struct CatchUpPolicy: Sendable, Equatable {
     }
 
     /// Candidates of one room: highlights first, then newest stream order.
-    private static func withinRoom(_ lhs: CatchUpCandidate, _ rhs: CatchUpCandidate) -> Bool {
+    fileprivate static func withinRoom(_ lhs: CatchUpCandidate, _ rhs: CatchUpCandidate) -> Bool {
         if lhs.highlight != rhs.highlight {
             return lhs.highlight == .highlight
         }
@@ -147,7 +143,7 @@ package struct CatchUpPolicy: Sendable, Equatable {
 
     /// Rooms by their best candidate: a highlight, then a two-member room, then the newest (the smallest known
     /// clamped age; an unknown age ranks after known ones), then the room integer for a total order.
-    private static func acrossRooms(_ lhs: RankedRoom, _ rhs: RankedRoom) -> Bool {
+    fileprivate static func acrossRooms(_ lhs: RankedRoom, _ rhs: RankedRoom) -> Bool {
         let left = lhs.best
         let right = rhs.best
         if left.highlight != right.highlight {
@@ -229,6 +225,11 @@ package struct EpisodeBudget: Sendable, Equatable {
         perRoom[room] ?? 0
     }
 
+    /// Notes the individual grants `room` had before this ranking (read when the room's candidates are ranked).
+    fileprivate mutating func note(_ room: RoomNid, grants: Int) {
+        perRoom[room] = grants
+    }
+
     /// Records one decision and returns its grant.
     fileprivate mutating func grant(_ candidate: CatchUpCandidate, individual: Bool) -> CatchUpGrant {
         guard individual else {
@@ -248,6 +249,11 @@ package struct CatchUpGrant: Sendable, Equatable {
     package let presentation: Presentation
     /// Whether this present carries the episode's sound.
     package let sound: GrantSound
+
+    /// A summarised grant of `candidate`.
+    fileprivate static func summarised(_ candidate: CatchUpCandidate) -> CatchUpGrant {
+        CatchUpGrant(candidate: candidate, presentation: .summarised, sound: .silent)
+    }
 
     /// The same grant carrying the episode's sound.
     fileprivate func sounding() -> CatchUpGrant {
@@ -279,22 +285,79 @@ private enum SoundEligibility {
     case highlightsOnly
 }
 
-/// One room's candidates in rank order.
-private struct RankedRoom {
+/// The final segment's ranking of PN 1.7.5 (`CatchUpPolicy.rankFinalSegment`), fed one room at a time, holding only
+/// what can still change: each room's best candidate, which places the room, and the candidates that may yet take an
+/// individual slot.
+///
+/// A room can grant at most `individualPerRoom` less its earlier grants, and only to candidates young enough, taken
+/// in the room's order; whether it grants them depends only on the rooms ranked before it, through the episode's
+/// budget. So when a room is added, every other candidate of it is summarised whatever comes later, and `add`
+/// returns those at once. A final segment that ranks a 30,000-candidate catch-up therefore holds a few views per
+/// room, not a view and a grant per candidate grouped and sorted at once, which raised the agent's footprint by
+/// about 12 MB in one transaction (BB 9.1, BB-A22).
+///
+/// ```swift
+/// var ranker = FinalSegmentRanker(policy: .standard, budget: budget)
+/// for room in rooms { summarise(ranker.add(room.candidates, roomGrants: room.earlierGrants)) }
+/// let ranking = ranker.finish()   // the kept candidates' grants in rank order, and the budget
+/// ```
+package struct FinalSegmentRanker: Sendable {
+    /// The limits.
+    private let policy: CatchUpPolicy
+    /// The episode's budget, with the earlier grants of every room added so far.
+    private var budget: EpisodeBudget
+    /// The rooms added, each with what it keeps.
+    private var rooms: [RankedRoom] = []
+
+    /// A ranking over an episode that has spent `budget` (its per-room counts come with each room).
+    package init(policy: CatchUpPolicy, budget: EpisodeBudget) {
+        self.policy = policy
+        self.budget = budget
+    }
+
+    /// Adds one room's candidates (all of them, in any order; `roomGrants` is the room's individual grants before
+    /// this ranking) and returns the ones that are summarised whatever the other rooms hold.
+    package mutating func add(_ members: [CatchUpCandidate], roomGrants: Int) -> [CatchUpCandidate] {
+        let ordered = members.sorted(by: CatchUpPolicy.withinRoom)
+        guard let best = ordered.first else {
+            return []
+        }
+        budget.note(best.room, grants: roomGrants)
+        let open = max(policy.individualPerRoom - roomGrants, 0)
+        var eligible: [CatchUpCandidate] = []
+        var summarised: [CatchUpCandidate] = []
+        for candidate in ordered {
+            if eligible.count < open, policy.isYoungEnoughForIndividual(candidate.age) {
+                eligible.append(candidate)
+            } else {
+                summarised.append(candidate)
+            }
+        }
+        rooms.append(RankedRoom(room: best.room, best: best, eligible: eligible))
+        return summarised
+    }
+
+    /// The grants of the kept candidates in rank order (rooms by their best candidate, each room's in its order),
+    /// individual while the episode has budget, with the episode's sound marked; and the budget after them.
+    package func finish() -> CatchUpRanking {
+        var budget = budget
+        var grants: [CatchUpGrant] = []
+        for room in rooms.sorted(by: CatchUpPolicy.acrossRooms) {
+            for candidate in room.eligible {
+                grants.append(budget.grant(candidate, individual: budget.used < policy.individualPerEpisode))
+            }
+        }
+        return CatchUpPolicy.withSound(grants, budget: budget, allowed: .anyIndividual)
+    }
+}
+
+/// One room of a final segment's ranking: its best candidate, which places it among the rooms, and the candidates
+/// that may take one of its individual slots, best first.
+private struct RankedRoom: Sendable {
     /// The room.
     let room: RoomNid
-    /// Its candidates, best first.
-    let members: [CatchUpCandidate]
     /// The best candidate.
     let best: CatchUpCandidate
-
-    /// A ranked room; nil without members, which grouping never produces.
-    init?(room: RoomNid, members: [CatchUpCandidate]) {
-        guard let best = members.first else {
-            return nil
-        }
-        self.room = room
-        self.members = members
-        self.best = best
-    }
+    /// The candidates young enough for an individual slot, as many as the room has slots open, best first.
+    let eligible: [CatchUpCandidate]
 }

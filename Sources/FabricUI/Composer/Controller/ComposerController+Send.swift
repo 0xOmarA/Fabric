@@ -10,18 +10,28 @@ internal import os
 /// or in a power-safe inbox row: the composer clears only when the model holds the document, and a failed commit
 /// puts it back.
 extension ComposerController {
-    /// Sends what the composer shows: clears the composer at once and hands the document to the model; a send still
-    /// being recorded keeps the text where it is.
+    /// Sends what the composer shows: the attachment chips go to the host, which sends each as a file, and the text is
+    /// cleared at once and handed to the model; a send still being recorded keeps the text and the chips where they are.
     package func send() {
         guard case .editing = model.phase, !textView.hasMarkedText() else {
             return
         }
+        sendAttachments()
         let document = textView.document
         guard !document.blocks.isEmpty else {
             return
         }
         clearForSend()
         submit(document) { model in await model.send(document) }
+    }
+
+    /// Hands the attachment chips to the host and removes them from the composer.
+    private func sendAttachments() {
+        let sent = takeAttachments()
+        guard !sent.isEmpty else {
+            return
+        }
+        host?.composer(self, sendAttachments: sent)
     }
 
     /// Waits until every send has its outcome (tests and the quit path wait on this real signal).

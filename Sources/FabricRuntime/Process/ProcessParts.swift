@@ -30,7 +30,7 @@ struct ProcessParts: Sendable {
             parts: JournalParts(
                 registry: environment.registry, logouts: logouts, custodian: environment.custodian,
                 planner: StoreServerLogoutPlanner(
-                    custody: custody, custodian: environment.custodian, paths: environment.paths, profile: ConnectionProfile(environment.role.processRole)),
+                    custody: custody, custodian: environment.custodian, paths: environment.paths, profile: environment.role.connectionProfile),
                 leases: coordinator, notifications: NotificationWipeAdapter(wipe: NotificationWipe(presenter: environment.presenter)),
                 sender: environment.network.sender, signals: environment.signals, paths: environment.paths, time: environment.time, jitter: .random))
         return ProcessParts(

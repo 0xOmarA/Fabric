@@ -219,7 +219,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         table.endUpdates()
         for index in plan.updates {
             (table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView)?.configure(
-                list[index], density: environment.density, locale: environment.locale)
+                list[index], density: environment.density, locale: environment.locale, avatars: environment.avatars)
         }
         if let selected, let index = list.firstIndex(where: { $0.id == selected }), table.selectedRow != index {
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
@@ -301,7 +301,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return nil
         }
         let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
-        view.configure(displayed[row], density: environment.density, locale: environment.locale)
+        view.configure(displayed[row], density: environment.density, locale: environment.locale, avatars: environment.avatars)
         view.onAccessibilityFocus = { [weak self] focus in
             self?.rowAccessibilityFocus(focus)
         }
@@ -343,17 +343,20 @@ package struct RoomListEnvironment {
     package let density: RoomListDensity
     /// Opens a room chosen in the list.
     package let open: (RoomId, OpenOrigin) -> Void
+    /// The rooms' avatar images.
+    package let avatars: any RoomAvatarImages
 
     /// An environment from its parts.
     package init(
         scheduler: any FrameScheduling, clock: any InstantClock, poster: any AccessibilityPosting, locale: Locale, density: RoomListDensity,
-        open: @escaping (RoomId, OpenOrigin) -> Void
+        avatars: any RoomAvatarImages, open: @escaping (RoomId, OpenOrigin) -> Void
     ) {
         self.scheduler = scheduler
         self.clock = clock
         self.poster = poster
         self.locale = locale
         self.density = density
+        self.avatars = avatars
         self.open = open
     }
 }

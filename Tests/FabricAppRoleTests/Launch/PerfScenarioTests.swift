@@ -113,20 +113,39 @@ struct PerfScenarioTests {
         #expect(try result.decode(Int64.self, at: "physicalFootprintBytes") > 10_000_000)
     }
 
-    /// `app.mediaScroll` is refused with its reason, and an unknown name as unknown, so a launcher never waits.
-    @Test func mediaScrollIsRefusedWithItsReasonAndUnknownNamesAsUnknown() throws {
+    /// An unknown scenario name is refused as unknown, so a launcher never waits for a run that cannot happen.
+    @Test func unknownScenarioNamesAreRefusedAsUnknown() throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "perf-root")
 
         // Act
-        let media = PerfScenarioRecording(base: RecordedMilestones(), name: "app.mediaScroll", root: root) {}
         let unknown = PerfScenarioRecording(base: RecordedMilestones(), name: "app.nothing", root: root) {}
-        let mediaResult = try JSONDocument.parse(try Data(contentsOf: media.result)).root
         let unknownResult = try JSONDocument.parse(try Data(contentsOf: unknown.result)).root
 
         // Assert
-        #expect(try mediaResult.decode(String.self, at: "error").hasPrefix("not measurable"))
         #expect(try unknownResult.decode(String.self, at: "error") == "unknown scenario")
+    }
+
+    /// `app.mediaScroll` scrolls a room of photos and voice messages to its oldest row and back, and reports the footprint
+    /// before, at its peak and after, with the most media interest held at once beside the rows one screen shows: the
+    /// interest stays within a few screens of the viewport.
+    @Test func mediaScrollWalksTheMediaRoomBothWaysAndReportsFootprintAndInterest() async throws {
+        // Arrange
+        let run = try await ScenarioRun.startMedia(photosAndVoices: 150)
+
+        // Act
+        let result = try await run.result()
+        let held = try result.decode(Int64.self, at: "maxHeldInterest")
+        let perScreen = try result.decode(Int64.self, at: "rowsPerScreen")
+
+        // Assert
+        #expect(try result.decode(Bool.self, at: "reachedOldest"))
+        #expect(try result.decode(Bool.self, at: "reachedNewest"))
+        #expect(try result.decode(Int64.self, at: "rows") >= 300)
+        #expect(held > 0)
+        #expect(held <= 5 * perScreen)
+        #expect(try result.decode(Int64.self, at: "peakFootprintBytes") >= result.decode(Int64.self, at: "startFootprintBytes"))
+        #expect(try result.decode(Int64.self, at: "endFootprintBytes") > 0)
     }
 }
 
@@ -141,6 +160,32 @@ struct ScenarioRun {
     let launch: ScenarioLaunch
     /// Its run.
     let run: Task<AppRunEnd, Never>
+
+    /// Seeds one room of `count` photos and `count` voice messages, alternating, and starts the composition driving
+    /// `app.mediaScroll` with a pacing whose scroll may run long enough to walk the room both ways.
+    static func startMedia(photosAndVoices count: Int) async throws -> ScenarioRun {
+        let scene = try AppScene()
+        let account = try await scene.signIn()
+        let room = try RoomId("!media:fabric.test")
+        try await scene.join([SceneRoom(room: room, name: "Media")], in: account.key)
+        let messages = (0..<count).flatMap { index in
+            [
+                SceneMessage(
+                    room: room, id: "$photo\(index):fabric.test", type: "m.room.message",
+                    content: #"{"msgtype":"m.image","body":"photo\#(index).jpg","url":"mxc://fabric.test/photo\#(index)","info":{"mimetype":"image/jpeg","w":4000,"h":3000,"size":3500000}}"#,
+                    timestamp: 1_700_000_100_000 + Int64(index) * 2_000),
+                SceneMessage(
+                    room: room, id: "$voice\(index):fabric.test", type: "m.room.message",
+                    content: #"{"msgtype":"m.audio","body":"voice\#(index).ogg","url":"mxc://fabric.test/voice\#(index)","info":{"mimetype":"audio/ogg","duration":4000,"size":20000},"org.matrix.msc3245.voice":{},"org.matrix.msc1767.audio":{"duration":4000,"waveform":[0,256,512,768,1024,512,256,0]}}"#,
+                    timestamp: 1_700_000_101_000 + Int64(index) * 2_000),
+            ]
+        }
+        try await scene.sync(messages, in: account.key)
+        let pacing = PerfScenarioPacing(samples: 1, gap: .milliseconds(10), settle: .milliseconds(20), run: .seconds(10))
+        let launch = scene.composition(scenario: .mediaScroll, root: try TestScratch.newFolder(named: "perf-root"), pacing: pacing)
+        let run = scene.launch(launch.composition)
+        return ScenarioRun(scene: scene, account: account, launch: launch, run: run)
+    }
 
     /// Seeds `rooms` rooms of `messages` messages each and starts the composition driving `scenario`.
     static func start(_ scenario: PerfScenarioName, rooms: Int, messages: Int) async throws -> ScenarioRun {

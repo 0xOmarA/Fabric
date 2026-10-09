@@ -440,11 +440,11 @@ struct OpenWindow {
 
     /// Launches over `rooms` rooms named "Room n" joined by the account's user and Alice (and Carol in the rooms of
     /// `crowdedIn`), each with `messages` text messages from Alice (at least one in the rooms of `unreadIn`) and the
-    /// `extra` events, plus the space `space` of the rooms at `spaceChildren` when named, and waits until the runtime
-    /// started.
+    /// `extra` events, plus the space `space` of the rooms at `spaceChildren` when named, then lets `prepare` write what else
+    /// the store should hold, launches and waits until the runtime started.
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
-        extra: [SceneMessage] = []
+        extra: [SceneMessage] = [], prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene()
         let account = try await scene.signIn()
@@ -465,6 +465,7 @@ struct OpenWindow {
         if !texts.isEmpty || !extra.isEmpty {
             try await scene.sync(texts + extra, in: account.key)
         }
+        try await prepare(scene, account)
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()

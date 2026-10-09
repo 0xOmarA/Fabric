@@ -9,7 +9,7 @@ internal import os
 ///
 /// A command naming an event that is not placed in the room's main sequence, or a thread the store has never
 /// seen, changes nothing: the read position and the outbox are main-sequence keys, and the UI only marks
-/// events it displayed.
+/// events it displayed. A marked-unread command whose value the room's flag already has changes nothing either.
 ///
 /// ```swift
 /// var handlers = CommandHandlerRegistry()
@@ -68,11 +68,16 @@ package struct MarkerImport: Sendable {
         try ensureIntent(room: room, target: .fullyRead, command: command, in: &txn)
     }
 
-    /// Imports the marked-unread flag.
+    /// Imports the marked-unread flag; a flag that already has the value changes nothing, so the reset the app
+    /// submits each time the user opens a room (PN 1.11.3) writes account data only for a room marked unread.
     func markedUnread(room: RoomId, flag: MarkedUnread, command: ImportedCommandContext, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        try MarkedUnreadEcho.write(flag, room: room, nid: try txn.intern(room), in: &txn)
+        let nid = try txn.intern(room)
+        guard try MarkedUnreadFlag.read(room: nid, in: txn) != flag else {
+            return
+        }
+        try MarkedUnreadEcho.write(flag, room: room, nid: nid, in: &txn)
         try ensureIntent(room: room, target: .markedUnread, command: command, in: &txn)
     }
 

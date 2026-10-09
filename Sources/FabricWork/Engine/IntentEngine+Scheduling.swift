@@ -52,19 +52,30 @@ extension IntentEngine {
         }
     }
 
-    /// Records a snapshot's live set and resolves handles of intents that settled.
+    /// Records a snapshot's live set and resolves handles of intents that settled. It keeps the identifiers of the
+    /// live rows, the headers of the waited-for ones only, and forgets the tracking of rows no longer live in place:
+    /// a dictionary of every live header and a rebuilt tracking table were blocks of hundreds of kilobytes on every
+    /// reconcile of a large catch-up (backbone 9.1).
     func absorbSnapshot(_ snapshot: EngineSnapshot) {
-        lastLive = snapshot.headers
-        let live = Dictionary(snapshot.headers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        seen.formUnion(live.keys)
+        var live = Set<IntentID>(minimumCapacity: snapshot.headers.count)
+        var waitedLive: [IntentID: IntentHeader] = [:]
+        for header in snapshot.headers {
+            live.insert(header.id)
+            if waiters[header.id] != nil, waitedLive[header.id] == nil {
+                waitedLive[header.id] = header
+            }
+        }
+        seen.formUnion(live)
         let busy = checking.union(controlled).union(
             tracking.compactMap { id, entry in
                 guard case .running = entry.activity else { return nil }
                 return id
             })
-        tracking = tracking.filter { live[$0.key] != nil || busy.contains($0.key) }
+        for id in tracking.keys.filter({ !live.contains($0) && !busy.contains($0) }) {
+            tracking[id] = nil
+        }
         for id in waiters.keys where !busy.contains(id) {
-            if let header = live[id] {
+            if let header = waitedLive[id] {
                 switch (header.state, header.parkReason, header.terminalReason) {
                 case (.parked, .known(let reason), _): settle(id, .parked(reason))
                 case (.failed, _, .known(let reason)): settle(id, .failed(reason))

@@ -60,14 +60,18 @@ extension LedgerPass {
 
     /// Ranks every pending candidate of episode `episodeId` into `episode` with the final segment's rules.
     ///
-    /// The whole response is ranked at once, but only its ranking views are held: the candidates are read room by
-    /// room and each is evaluated, kept as its small view and dropped, so a catch-up of 30,000 candidates holds
-    /// 30,000 views rather than 30,000 evaluated events with their content (BB-A22's 40 MB agent footprint). The
-    /// few candidates granted an individual present are evaluated again when it is drafted (`apply`).
+    /// The whole response is ranked at once, but the ranking holds only what can still change
+    /// (`FinalSegmentRanker`): the candidates are read room by room, each is evaluated and kept as its small view
+    /// while its room is read, and once the room is added every candidate that cannot take an individual slot joins
+    /// the room's summary at once. A catch-up of 30,000 candidates therefore holds a few views per room rather than
+    /// 30,000 views and grants (BB-A22's 40 MB agent footprint), let alone 30,000 evaluated events with their content.
+    /// The few candidates granted an individual present are evaluated again when it is drafted (`apply`).
     private mutating func rankPending(of episodeId: Int64, into episode: inout EpisodeContext, in txn: inout WriteTransaction) throws(StoreFailure) {
-        var views: [CatchUpCandidate] = []
+        var ranker = FinalSegmentRanker(
+            policy: configuration.policy, budget: EpisodeBudget(used: Int(episode.individualUsed), perRoom: [:], sound: episode.sound))
         var rooms: [RoomNid: RoomId] = [:]
         for room in try txn.query(PendingRoomsQuery.ofEpisode, episodeId) {
+            var views: [CatchUpCandidate] = []
             for row in try txn.query(CandidateQuery.pendingOfEpisodeRoom, Parameters(episodeId, room.value)) {
                 guard let ranked = try rankable(row.key, in: &txn) else {
                     continue
@@ -75,9 +79,15 @@ extension LedgerPass {
                 views.append(ranked.view)
                 rooms[row.room] = ranked.roomId
             }
+            guard let roomId = rooms[room] else {
+                continue
+            }
+            let grants = Int(try txn.query(EpisodeRoomGrantsQuery.count, Parameters(episode.id, room)).first ?? 0)
+            for summarised in ranker.add(views, roomGrants: grants) {
+                summaries.join(CandidateKey(room: summarised.room, subject: summarised.subject), roomId: roomId, highlight: summarised.highlight)
+            }
         }
-        let budget = try budget(of: episode, rooms: Set(rooms.keys), in: txn)
-        let ranking = configuration.policy.rankFinalSegment(views, budget: budget)
+        let ranking = ranker.finish()
         try apply(ranking, rooms: rooms, in: &txn)
         episode.record(ranking.budget)
     }

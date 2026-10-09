@@ -293,6 +293,8 @@ final class RecordingComposerHost: ComposerHost {
     private(set) var actions: [SlashAction] = []
     /// Other requests by name.
     private(set) var requests: [String] = []
+    /// The attachment chips of each send, in order.
+    private(set) var sentAttachments: [[ComposerAttachment]] = []
 
     /// The message Up edits.
     func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
@@ -322,6 +324,11 @@ final class RecordingComposerHost: ComposerHost {
     /// Records the request.
     func composerAttachmentsChanged(_ composer: ComposerController) {
         requests.append("attachments")
+    }
+
+    /// Records the attachments sent.
+    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment]) {
+        sentAttachments.append(attachments)
     }
 }
 

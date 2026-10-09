@@ -140,4 +140,41 @@ struct ReceiptGateTests {
         // Assert
         #expect(decisions.map { $0.readMarkers.map(\.event.event.rawValue) } == [["$b"], [], ["$c"]])
     }
+
+    /// PN 1.11.3 "Marked unread": a room is reported opened once each time its timeline becomes the one shown to an
+    /// attending user. Showing it in a window that is not key reports nothing until the window is key; losing and
+    /// regaining the window, or moving into one of its threads, keeps it open; another room, and the same room after
+    /// no timeline was shown, are opened again.
+    @Test func driverReportsEachRoomOpeningOnce() async throws {
+        // Arrange
+        let clock = ManualInstantClock(manual: ManualClock())
+        let sink = RecordingReceiptSink()
+        let driver = ReceiptGateDriver(idle: SettableIdle(.seconds(1)), clock: clock, sink: sink)
+        let scene = AttentionScene(now: clock.now())
+        let other = try RoomId("!other:example.org")
+        let sequence: [AttentionFacts] = [
+            scene.facts(rows: [], window: .notAttended),
+            scene.facts(rows: []),
+            scene.facts(rows: [], window: .notAttended),
+            scene.facts(rows: []),
+            scene.facts(rows: [], thread: .thread(root: try EventId("$root"))),
+            scene.facts(rows: [], room: other),
+            scene.noTimeline(),
+            scene.facts(rows: [], room: other),
+        ]
+        let running = Task { await driver.run() }
+        _ = await sink.waitFor(1)
+
+        // Act
+        for (index, facts) in sequence.enumerated() {
+            driver.factsChanged(facts)
+            _ = await sink.waitFor(index + 2)
+        }
+        let opened = sink.recorded.dropFirst().map { $0.openedRoom?.room.rawValue ?? "-" }
+        running.cancel()
+        await running.value
+
+        // Assert
+        #expect(opened == ["-", "!room:example.org", "-", "-", "-", "!other:example.org", "-", "!other:example.org"])
+    }
 }

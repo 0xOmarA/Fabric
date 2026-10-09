@@ -1,6 +1,8 @@
 import AppKit
 import FabricCore
+import FabricMedia
 import FabricPresentation
+import FabricProtocol
 import FabricRuntime
 import FabricSync
 import FabricUI
@@ -33,6 +35,8 @@ final class RoomListWindow {
     let list: RoomListViewController
     /// The model shown.
     let model: RoomListModel
+    /// The avatar images the rows ask for.
+    let avatars = RecordingRoomAvatars()
 
     /// A window showing `store`'s room list.
     init(store: ListsStore, clock: SteppedClock = SteppedClock()) {
@@ -43,7 +47,7 @@ final class RoomListWindow {
         var opened: (RoomId, OpenOrigin) -> Void = { _, _ in }
         let environment = RoomListEnvironment(
             scheduler: scheduler, clock: clock, poster: poster, locale: Locale(identifier: "en_US_POSIX"), density: .comfortable,
-            open: { room, origin in opened(room, origin) })
+            avatars: avatars, open: { room, origin in opened(room, origin) })
         list = RoomListViewController(environment: environment)
         model = RoomListModel(
             account: ListsStore.account, reader: store.readers, feed: store.feed, scheduler: scheduler, freshness: board,
@@ -88,4 +92,37 @@ struct OpenedRoom: Equatable {
     let room: RoomId
     /// How it was chosen.
     let origin: OpenOrigin
+}
+
+/// Avatar images that record what rows asked for and deliver nothing until told to.
+@MainActor
+final class RecordingRoomAvatars: RoomAvatarImages {
+    /// The URIs asked for, in order.
+    private(set) var asked: [MxcUri] = []
+    /// The tokens released, in order.
+    private(set) var released: [MediaInterestToken] = []
+    /// The deliveries waiting, by token.
+    private var waiting: [MediaInterestToken: (CGImage) -> Void] = [:]
+    /// The number of the last token.
+    private var last: UInt64 = 0
+
+    /// Records the request.
+    func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+        last += 1
+        let token = MediaInterestToken(value: last)
+        asked.append(uri)
+        waiting[token] = deliver
+        return token
+    }
+
+    /// Records the release.
+    func release(_ token: MediaInterestToken) {
+        released.append(token)
+        waiting[token] = nil
+    }
+
+    /// Delivers `image` to every subscription still held.
+    func deliverToAll(_ image: CGImage) {
+        waiting.values.forEach { $0(image) }
+    }
 }

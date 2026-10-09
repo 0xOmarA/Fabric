@@ -191,11 +191,12 @@ struct ReadElsewhereSystemTests {
         }
     }
 
-    /// PN-S30: three rooms, each marked unread by the second session, are read in the app while it is offline (the
-    /// receipt gate sees each room's newest row visible to an attentive user); the app quits and the network comes
-    /// back with only the agent running: the agent sends the three receipts, which the server shows for the second
-    /// session, and the three marked-unread flags are cleared in the account (DC 11.3: cleared locally by an own
-    /// unthreaded receipt).
+    /// PN-S30: three rooms, each marked unread by the second session, are opened and read in the app while it is
+    /// offline (the receipt gate sees each room's newest row visible to an attentive user); the app quits and the
+    /// network comes back with only the agent running: the agent sends the three receipts, which the server shows for
+    /// the second session, and the three marked-unread flags are cleared in the account and on the server (PN 1.11.3:
+    /// opening a room resets its flag, applied locally at import and published by whichever process owns the
+    /// account).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func offlineReadsAreFlushedByTheAgentAfterQuit() async throws {
         try await SystemScenario.with { scenario in
@@ -249,11 +250,20 @@ struct ReadElsewhereSystemTests {
                 let values = try rooms.map { try store.counts(of: $0)?.markedUnread ?? true }
                 return values.allSatisfy { !$0 } ? values : nil
             }
+            let serverFlags = try await eventuallyFinds("the server's flags are cleared", timeout: .seconds(90), interval: .milliseconds(500)) {
+                () async throws -> [Bool]? in
+                var values: [Bool] = []
+                for room in rooms {
+                    values.append(try await scenario.markedUnread(room, as: second.account))
+                }
+                return values.allSatisfy { !$0 } ? values : nil
+            }
 
             // Assert
             #expect(markedBefore == [true, true, true])
             #expect(receipts == newest)
             #expect(flags == [false, false, false])
+            #expect(serverFlags == [false, false, false])
         }
     }
 
@@ -353,6 +363,17 @@ extension SystemScenario {
                 body: ["unread": true]),
             as: user
         ).requiring(status: 200..<300, path: "account_data")
+    }
+
+    /// The `unread` value of `user`'s `m.marked_unread` on `room` as the server holds it (false when absent, spec).
+    func markedUnread(_ room: RoomId, as user: TestAccount) async throws -> Bool {
+        let response = try await instance.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(user.userID.rawValue)/rooms/\(room.rawValue)/account_data/m.marked_unread"),
+            as: user)
+        guard response.status != 404 else {
+            return false
+        }
+        return try response.requiring(status: 200..<300, path: "account_data").document().root.decode(Bool.self, at: "unread")
     }
 }
 

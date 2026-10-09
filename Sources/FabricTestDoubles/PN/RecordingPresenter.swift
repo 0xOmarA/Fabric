@@ -103,8 +103,10 @@ package actor RecordingPresenter: NotificationPresenter {
         } catch {
             throw .unavailable(.centerError)
         }
-        let list = listing.delivered.filter(isListed).map { notification in
-            DeliveredNotification(identifier: notification.identifier, marker: notification.marker)
+        var list: [DeliveredNotification] = []
+        list.reserveCapacity(listing.delivered.count)
+        for notification in listing.delivered where isListed(notification) {
+            list.append(DeliveredNotification(identifier: notification.identifier, marker: notification.marker))
         }
         if let hold = nextHold {
             nextHold = nil
@@ -141,13 +143,24 @@ package actor RecordingPresenter: NotificationPresenter {
         await withCheckedContinuation { addWaiters.append(AddWaiter(count: count, continuation: $0)) }
     }
 
-    /// Records the removal of the listed identifiers among `identifiers`.
+    /// Records the removal of the listed identifiers among `identifiers`. It asks the center which of them are
+    /// delivered rather than listing every delivered notification (a reconciler removes a few identifiers while
+    /// thousands are delivered); only a presenter listing its own build's notifications reads the full list.
     package func remove(_ identifiers: [NotificationIdentifier]) async {
-        guard let listing = try? center.listing() else {
+        guard let delivered = try? center.delivered(among: identifiers) else {
             return
         }
-        let listed = Set(listing.delivered.filter(isListed).map(\.identifier))
-        let removable = identifiers.filter { listed.contains($0) }
+        let removable: [NotificationIdentifier]
+        switch listing {
+        case .shared:
+            removable = delivered
+        case .codeIdentityBoundList:
+            guard let listing = try? center.listing() else {
+                return
+            }
+            let listed = Set(listing.delivered.filter(isListed).map(\.identifier))
+            removable = delivered.filter { listed.contains($0) }
+        }
         guard !removable.isEmpty else {
             return
         }

@@ -5,14 +5,16 @@ internal import FabricStore
 /// changes of commits (DC 5.2, 5.4).
 enum EngineSnapshotReader {
     /// Live rows in start order (`StartOrdering`), dependencies, watches, and the stored state of waited-for
-    /// intents that are not live.
+    /// intents that are not live. The rows are put in start order where they were read, and the live identifiers are
+    /// collected only when a handle waits: a reconcile runs after every batch of commits, and with thousands of live
+    /// intents each extra copy of the rows was a block of hundreds of kilobytes (backbone 9.1).
     static func read(waitingFor waited: Set<IntentID>, kinds: IntentKindRegistry, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> EngineSnapshot
     {
-        let created = try snapshot.query(IntentHeaderQuery.live, NoBindings())
-        let headers = try StartOrdering.apply(to: created, kinds: kinds, in: snapshot)
-        let live = Set(headers.map(\.id))
-        let settled = try waited.subtracting(live).map { id throws(StoreFailure) -> (IntentID, SettledWait) in
+        var headers = try snapshot.query(IntentHeaderQuery.live, NoBindings())
+        try StartOrdering.apply(to: &headers, kinds: kinds, in: snapshot)
+        let notLive = waited.isEmpty ? waited : waited.subtracting(headers.lazy.map(\.id))
+        let settled = try notLive.map { id throws(StoreFailure) -> (IntentID, SettledWait) in
             switch try IntentRecords.header(of: id, in: snapshot) {
             case .found(let header):
                 return (id, .kept(header.state))
@@ -61,37 +63,58 @@ enum EngineSnapshotReader {
 /// Puts each kind's live intents in the order the kind ranks them (`IntentKind.startOrder(in:)`, DC 5.2,
 /// CR-W0-12), so a reconcile, which starts due intents in list order until the slots are full, starts the most
 /// urgent first. Each kind's intents keep the places they hold in creation order, so no kind moves ahead of
-/// another; a kind with `.creation` order costs nothing.
+/// another; a kind with `.creation` order costs nothing. The rows are reordered in place, through the positions and
+/// ranks of a ranking kind's rows: a reconcile follows every batch of commits, and copying the live rows to reorder
+/// them made a block of hundreds of kilobytes each time (backbone 9.1).
 enum StartOrdering {
-    /// `headers` (creation order) with every ranking kind's intents reordered within their own places.
-    static func apply(to headers: [IntentHeader], kinds: IntentKindRegistry, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> [IntentHeader]
+    /// Reorders `headers` (creation order): every ranking kind's intents within their own places, those the ranking
+    /// leaves out first in creation order, then the ranked ones in rank order.
+    static func apply(to headers: inout [IntentHeader], kinds: IntentKindRegistry, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure)
     {
-        var ordered = headers
-        for kind in Set(headers.map(\.kind)) {
+        var present: [IntentKindID] = []
+        for header in headers where !present.contains(header.kind) {
+            present.append(header.kind)
+        }
+        for kind in present {
             guard let registered = kinds.kind(kind), case .ranked(let list) = try registered.behaviour.startOrder(in: snapshot) else {
                 continue
             }
             let rank = Dictionary(list.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
             let places = headers.indices.filter { headers[$0].kind == kind }
-            let members = places.map { headers[$0] }
-            let unranked = members.filter { rank[$0.id] == nil }
-            let ranked = members.compactMap { header in rank[header.id].map { RankedHeader(rank: $0, header: header) } }
-                .sorted { $0.rank < $1.rank }.map(\.header)
-            for (place, header) in zip(places, unranked + ranked) {
-                ordered[place] = header
+            let keys = places.map { rank[headers[$0].id].map(RankPlace.ranked) ?? .unranked }
+            let order = keys.indices.sorted { lhs, rhs in keys[lhs] == keys[rhs] ? lhs < rhs : keys[lhs] < keys[rhs] }
+            permute(&headers, at: places, taking: order)
+        }
+    }
+
+    /// Moves the row at `places[order[i]]` to `places[i]` for every `i`, following each cycle of the permutation so
+    /// that one row at a time is held aside instead of a copy of the kind's rows.
+    private static func permute(_ headers: inout [IntentHeader], at places: [Int], taking order: [Int]) {
+        var moved = [Bool](repeating: false, count: order.count)
+        for start in order.indices where !moved[start] {
+            let held = headers[places[start]]
+            var current = start
+            while true {
+                moved[current] = true
+                let source = order[current]
+                guard source != start else {
+                    headers[places[current]] = held
+                    break
+                }
+                headers[places[current]] = headers[places[source]]
+                current = source
             }
         }
-        return ordered
     }
 }
 
-/// A live intent with its place in its kind's ranking.
-private struct RankedHeader {
-    /// The place, 0 first.
-    let rank: Int
-    /// The intent.
-    let header: IntentHeader
+/// Where a live intent sorts within its kind's places: those the ranking leaves out first, then by rank.
+private enum RankPlace: Comparable {
+    /// Not in the kind's ranking.
+    case unranked
+    /// At this place of the ranking, 0 first.
+    case ranked(Int)
 }
 
 /// A watch row's matching key.
@@ -106,19 +129,24 @@ private struct WatchKey: Hashable {
 struct LaneSchedule {
     /// The head of each serial lane: the live row with the lowest position, whatever its state, so a parked or
     /// failed head blocks its lane (C54) and a foreign head holds it in this build.
-    private let heads: [String: IntentID]
+    private let heads: [String: LaneHead]
     /// Intents with at least one dependency row.
     private let waiting: Set<IntentID>
 
-    /// The schedule of a snapshot.
+    /// The schedule of a snapshot, in one pass over its rows that keeps one head per lane (not a copy of every
+    /// serial row).
     init(_ snapshot: EngineSnapshot) {
-        let serial = snapshot.headers.compactMap { header -> (String, IntentHeader)? in
-            guard case .serial(let lane, _) = header.lane else { return nil }
-            return (lane, header)
+        var heads: [String: LaneHead] = [:]
+        for header in snapshot.headers {
+            guard case .serial(let lane, let position) = header.lane else {
+                continue
+            }
+            if let head = heads[lane], head.position <= position {
+                continue
+            }
+            heads[lane] = LaneHead(id: header.id, position: position)
         }
-        heads = Dictionary(serial, uniquingKeysWith: { first, second in
-            Self.position(of: first) <= Self.position(of: second) ? first : second
-        }).mapValues(\.id)
+        self.heads = heads
         waiting = Set(snapshot.dependencies.map(\.dependent))
     }
 
@@ -129,15 +157,16 @@ struct LaneSchedule {
         }
         switch header.lane {
         case .independent: return true
-        case .serial(let lane, _): return heads[lane] == header.id
+        case .serial(let lane, _): return heads[lane]?.id == header.id
         }
     }
 
-    /// A row's lane position.
-    private static func position(of header: IntentHeader) -> Int64 {
-        switch header.lane {
-        case .independent: 0
-        case .serial(_, let position): position
-        }
-    }
+}
+
+/// The lowest-positioned row of a serial lane seen so far.
+private struct LaneHead {
+    /// The row.
+    let id: IntentID
+    /// Its lane position.
+    let position: Int64
 }

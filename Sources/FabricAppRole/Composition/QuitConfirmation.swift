@@ -1,0 +1,109 @@
+internal import AppKit
+internal import FabricAccount
+internal import FabricCore
+internal import FabricNotify
+internal import FabricRuntime
+internal import FabricStore
+internal import FabricUI
+internal import os
+
+/// PN's quit sheet (PN 1.10.4, ES 1.8.11): before the app quits, every account whose notifications would stop or
+/// worsen once Fabric is closed (`EffectiveNotificationState.isWorseAfterQuit`) is named with its reason; the user
+/// fixes the most important reason instead of quitting, or quits anyway, silencing the reasons ticked "Don't ask
+/// again". Nothing is asked while the runtime does not run, or when no account has a reason the user has not silenced.
+extension AppComposition {
+    /// Asks whether to quit, when quitting would leave an account's notifications worse; returns how to go on.
+    package func confirmQuit() async -> QuitConfirmation {
+        guard case .running = phase, let process, let window, let agentStatus, let bannerActions else {
+            return .quit
+        }
+        let concerns = await Self.concerns(of: process, agent: agentStatus)
+        guard let model = await QuitSheetModel.prepare(concerns: concerns, suppression: parts.preferences.quitSuppression) else {
+            return .quit
+        }
+        switch await window.askToQuit(model) {
+        case .quit:
+            return .quit
+        case .fix(let button):
+            bannerActions.perform(button)
+            return .stay
+        }
+    }
+
+    /// The notification state of every account the window can show.
+    private static func concerns(of process: AppProcess, agent: AgentStatusBoard) async -> [QuitConcern] {
+        var concerns: [QuitConcern] = []
+        for account in await process.ownableAccounts() {
+            guard case .readers(let readers) = await process.runtime.accounts.readers(for: account.key) else {
+                Log.platform.notice("an account's store could not be read for the quit sheet")
+                continue
+            }
+            let facts = NotificationFacts(
+                user: account.userId, account: account.key, readers: readers, board: process.environment.board, preferences: process.preferences,
+                agent: agent)
+            guard case .read(let snapshot) = await facts.snapshot() else {
+                continue
+            }
+            concerns.append(QuitConcern(account: account.key, name: account.userId.rawValue, state: snapshot.effective))
+        }
+        return concerns
+    }
+}
+
+/// How the app goes on after the quit question.
+nonisolated package enum QuitConfirmation: Sendable, Equatable {
+    /// Quit.
+    case quit
+    /// Do not quit: the user chose to fix the reason.
+    case stay
+}
+
+/// The quit sheet on the main window.
+extension MainWindowController {
+    /// Shows `model`'s sheet and returns the user's decision.
+    func askToQuit(_ model: QuitSheetModel) async -> QuitDecision {
+        statistics.quitSheets += 1
+        quitSheet = model
+        let controller = FormHosting.quitSheet(model)
+        let sheet = NSWindow(contentViewController: controller)
+        switch parts.presentation {
+        case .onScreen: window?.beginSheet(sheet, completionHandler: nil)
+        case .offscreen: _ = controller.view
+        }
+        let decision = await QuitDecisionWait.decision(of: model)
+        if let attached = window?.attachedSheet, attached === sheet {
+            window?.endSheet(attached)
+        }
+        quitSheet = nil
+        return decision
+    }
+}
+
+/// Waits for a quit sheet's decision through Observation.
+@MainActor
+private enum QuitDecisionWait {
+    /// The decision `model` reaches.
+    static func decision(of model: QuitSheetModel) async -> QuitDecision {
+        await withCheckedContinuation { continuation in
+            watch(model, continuation: continuation)
+        }
+    }
+
+    /// Resumes `continuation` once `model` decided, watching its state until then.
+    private static func watch(_ model: QuitSheetModel, continuation: CheckedContinuation<QuitDecision, Never>) {
+        let state = withObservationTracking {
+            model.state
+        } onChange: {
+            MainActor.assumeIsolated {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        watch(model, continuation: continuation)
+                    }
+                }
+            }
+        }
+        if case .decided(let decision) = state {
+            continuation.resume(returning: decision)
+        }
+    }
+}

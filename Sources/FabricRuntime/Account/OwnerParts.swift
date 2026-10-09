@@ -1,5 +1,5 @@
 internal import FabricAPI
-internal import FabricAccount
+package import FabricAccount
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricNotify
@@ -65,11 +65,11 @@ struct OwnerParts: Sendable {
         context: AccountContext, environment: RuntimeEnvironment, composition: AccountComposition, writer: FencedWriter, feed: ChangeFeed,
         identity: BoundIdentity, conditions: ProcessConditions, crashLoop: CrashLoopTracking
     ) async throws(AccountStartFailure) -> OwnerParts {
-        let role = context.role.processRole
+        let role = context.role
         let readers: ReaderPool
         do {
             _ = try await writer.runPendingMigrations(composition.modules, trace: TraceID.random(), context: Self.plainContext(environment.time))
-            readers = try ReaderPool(store: context.store, connections: .forRole(role), profile: ConnectionProfile(role), sealing: context.sealing)
+            readers = try ReaderPool(store: context.store, connections: role.readerCount, profile: role.connectionProfile, sealing: context.sealing)
         } catch {
             throw .store(error)
         }
@@ -97,7 +97,7 @@ struct OwnerParts: Sendable {
         let inbox: InboxWriter
         do {
             try await reconciler.prepare()
-            inbox = try await InboxWriter.open(context.store.paths, profile: ConnectionProfile(role), sealing: context.sealing, modules: try Self.inboxModules())
+            inbox = try await InboxWriter.open(context.store.paths, profile: role.connectionProfile, sealing: context.sealing, modules: try Self.inboxModules())
         } catch {
             throw .store(error)
         }
@@ -128,7 +128,7 @@ struct OwnerParts: Sendable {
             verificationDeadlines: VerificationDeadlines(
                 service: assembly.services.verification, writer: writer, readers: readers, feed: feed, continuous: environment.time.continuous),
             refresher: refresher,
-            submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role, signals: environment.signals, localImports: trigger),
+            submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger),
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: assembly.handlers, context: environment.attention.workContexts),
             importTrigger: trigger, importWakeups: RuntimeBroadcast(buffer: 1), drainWakeups: RuntimeBroadcast(buffer: 1),
             refreshMoments: RuntimeBroadcast(), conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
@@ -207,8 +207,11 @@ struct OwnerParts: Sendable {
             activity: environment.activity)
     }
 
-    /// The owner's other supervised loops, each returning when stopped or fenced.
-    func otherLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
+    /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12)
+    /// and, in the app, the bootstrap, each returning when stopped or fenced. A yielding owner stops them with the
+    /// reconciler's loop, before the last pass (backbone 3.3, 9.1): a stopped loop finishes the step or chunk in hand and starts nothing, so the last pass does
+    /// not share the one reader and the writer with a backlog the next owner resumes from the store anyway.
+    func workLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
         let writer = writer
         let readers = readers
         let feed = feed
@@ -218,22 +221,15 @@ struct OwnerParts: Sendable {
         let time = environment.time
         let contexts = environment.attention.workContexts
         let role = context.role.drainRole
-        let importer = importer
-        let importWakeups = importWakeups
         let drainWakeups = drainWakeups
-        let ledgerDeadlines = ledgerDeadlines
-        let verificationDeadlines = verificationDeadlines
         let own = context.own
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
                 IntentLoop { IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, context: contexts) }
             },
-            Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups, clock: time.continuous) },
             Self.supervised(supervisor) {
                 DrainLoop(drain: { JobDrain(writer: writer, readers: readers, jobs: jobs, role: role, time: time, context: contexts) }, wakeups: drainWakeups)
             },
-            Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
-            Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
             Self.supervised(supervisor) {
                 CrossSigningReadinessLoop(
                     writer: writer, readers: readers, feed: feed, own: own, kinds: kinds, context: { Self.plainContext(time) })
@@ -245,6 +241,21 @@ struct OwnerParts: Sendable {
             loops.append(Self.supervised(supervisor) { BootstrapLoop(parts: parts, stop: stop, feed: feed) })
         }
         return loops
+    }
+
+    /// The owner's other supervised loops (command import and the ledger's and verification's deadlines), each
+    /// returning when stopped or fenced; they run until the last pass is done.
+    func otherLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
+        let time = environment.time
+        let importer = importer
+        let importWakeups = importWakeups
+        let ledgerDeadlines = ledgerDeadlines
+        let verificationDeadlines = verificationDeadlines
+        return [
+            Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups, clock: time.continuous) },
+            Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
+            Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
+        ]
     }
 
     /// A supervised loop as a child: returns `stopped` when cancelled, `fenced` when ownership was lost.
@@ -277,7 +288,7 @@ enum FirstSegment: Sendable {
 }
 
 /// The owner's token refresher, or why there is none.
-enum RefresherStanding: Sendable {
+package enum RefresherStanding: Sendable {
     /// Running.
     case running(TokenRefresher)
     /// The store holds no credentials (a test store, or creation unfinished): requests use whatever the credential
