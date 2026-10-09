@@ -88,8 +88,9 @@ enum TestRoomAccountData: StoreStatement {
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (2, ?1, ?2, ?3, 1, 1)
-        ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content
+        INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit)
+        VALUES (2, ?1, ?2, ?3, 1, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+        ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content, updated_commit = excluded.updated_commit
         """
     }
     /// `sync`.

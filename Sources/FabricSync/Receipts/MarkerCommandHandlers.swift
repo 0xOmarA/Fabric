@@ -9,7 +9,8 @@ internal import os
 ///
 /// A command naming an event that is not placed in the room's main sequence, or a thread the store has never
 /// seen, changes nothing: the read position and the outbox are main-sequence keys, and the UI only marks
-/// events it displayed. A marked-unread command whose value the room's flag already has changes nothing either.
+/// events it displayed. A marked-unread command whose value the account already holds changes nothing either, and an
+/// unthreaded receipt that clears the room's marked-unread flag also publishes the reset.
 ///
 /// ```swift
 /// var handlers = CommandHandlerRegistry()
@@ -47,14 +48,32 @@ package struct MarkerImport: Sendable {
         try receipt(kind, placed: placed, scope: scope, thread: thread, command: command, in: &txn)
     }
 
-    /// Imports a receipt at an event known to be placed.
+    /// Imports a receipt at an event known to be placed. An unthreaded receipt whose echo clears the room's
+    /// marked-unread flag (DC 11.3) also publishes the reset: the spec asks a client that marks a room read with a
+    /// receipt to reset the flag at the same time, so the server and the user's other clients stop showing the room
+    /// as marked unread (PN 1.11.3).
     func receipt(
         _ kind: OwnReceiptKind, placed: PlacedMarkerEvent, scope: ReceiptScope, thread: MarkerThread, command: ImportedCommandContext,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
+        let markedBefore = try markedUnreadBeforeEcho(of: scope, room: placed.roomNid, in: txn)
         try ReceiptOutbox.desire(OutboxKey(room: placed.roomNid, kind: kind.markerKind, scope: scope), event: placed.event, at: placed.key, in: &txn)
         try ReceiptIngest(account: account).echoOwnReceipt(kind, scope: scope, event: placed.event, room: placed.room, in: &txn)
         try ensureIntent(room: placed.room, target: .receipt(kind, thread), command: command, in: &txn)
+        if case .marked = markedBefore, try MarkedUnreadFlag.read(room: placed.roomNid, in: txn) == .no {
+            try ensureResetIntent(room: placed.room, command: command, in: &txn)
+        }
+    }
+
+    /// Whether the room was marked unread before a receipt's echo in `scope`; only an unthreaded receipt can
+    /// clear the flag, so other scopes skip the read.
+    private func markedUnreadBeforeEcho(of scope: ReceiptScope, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> FlagBeforeEcho
+    {
+        guard case .unthreaded = scope, try MarkedUnreadFlag.read(room: room, in: txn) == .yes else {
+            return .notClearable
+        }
+        return .marked
     }
 
     /// Imports a fully-read marker at `event`.
@@ -68,13 +87,15 @@ package struct MarkerImport: Sendable {
         try ensureIntent(room: room, target: .fullyRead, command: command, in: &txn)
     }
 
-    /// Imports the marked-unread flag; a flag that already has the value changes nothing, so the reset the app
-    /// submits each time the user opens a room (PN 1.11.3) writes account data only for a room marked unread.
+    /// Imports the marked-unread flag; a flag the account already holds changes nothing, so the reset the app
+    /// submits each time the user opens a room (PN 1.11.3) writes account data only for a room the server may still
+    /// show as marked unread: one marked locally or on the server, or one an own unthreaded receipt cleared only
+    /// locally (DC 11.3, `MarkedUnreadStanding`).
     func markedUnread(room: RoomId, flag: MarkedUnread, command: ImportedCommandContext, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
         let nid = try txn.intern(room)
-        guard try MarkedUnreadFlag.read(room: nid, in: txn) != flag else {
+        if case .agreed(let held) = try MarkedUnreadStanding.read(room: nid, account: account, in: txn), held == flag {
             return
         }
         try MarkedUnreadEcho.write(flag, room: room, nid: nid, in: &txn)
@@ -101,6 +122,17 @@ package struct MarkerImport: Sendable {
         return PlacedMarkerEvent(room: room, roomNid: roomNid, event: reference.nid, key: key)
     }
 
+    /// Inserts the publishing intent of the marked-unread reset a receipt command makes, unless one is live. The
+    /// receipt's own intent holds the command's ID, so this one takes a fresh ID with the command's origin and trace.
+    private func ensureResetIntent(room: RoomId, command: ImportedCommandContext, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let payload = PublishMarkerPayload(room: room, target: .markedUnread, request: .notFrozen)
+        _ = try creator.insert(
+            NewIntent<PublishMarkerKind>(
+                id: IntentID.random(), payload: payload, key: payload.key, source: .command(command.origin), dependencies: [],
+                trace: command.trace),
+            in: &txn)
+    }
+
     /// Inserts the publishing intent unless one is live for the marker.
     private func ensureIntent(room: RoomId, target: MarkerTarget, command: ImportedCommandContext, in txn: inout WriteTransaction)
         throws(StoreFailure)
@@ -108,6 +140,14 @@ package struct MarkerImport: Sendable {
         let payload = PublishMarkerPayload(room: room, target: target, request: .notFrozen)
         _ = try creator.insert(NewIntent<PublishMarkerKind>(command: command, payload: payload, key: payload.key), in: &txn)
     }
+}
+
+/// Whether a receipt's echo can clear the room's marked-unread flag, read before the echo.
+private enum FlagBeforeEcho {
+    /// The receipt is unthreaded and the room is marked unread.
+    case marked
+    /// The receipt is threaded, or the room is not marked unread.
+    case notClearable
 }
 
 /// An event a marker command names, placed in its room's main sequence.

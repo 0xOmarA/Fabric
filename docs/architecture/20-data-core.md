@@ -2648,7 +2648,10 @@ Formula, per room and per scope (main, each thread with activity):
   (U6).
 - Room total (scope 1) = main + all threads (U3).
 - `marked_unread` from room account data `m.marked_unread`, cleared locally
-  when an unthreaded own receipt is sent or received (U13).
+  when an unthreaded own receipt is sent or received (U13). The clear
+  publishes nothing by itself; a sent receipt that clears it comes with the
+  reset intent of 11.5, and a received one leaves the server's value unknown
+  until the reset on the next opening (11.5).
 - Server hints (`server_hint.notification_count`) are used only as the floor
   of an `atLeast` count for an unencrypted room whose own receipt is unknown
   (U1); never for encrypted rooms and never to lower a local value (Law 17,
@@ -2676,9 +2679,21 @@ Commands from presentation (which decides when the user has seen a message,
 ES's attention gate) and from PN's notification actions: `markRead(room,
 thread, upTo: EventId, kind: .read | .readPrivate)`, `setFullyRead(room, event)`,
 `markRoomRead(room)` (one unthreaded receipt at the newest placed event of any
-type, U4), `setMarkedUnread(room, flag)` (a flag that already has the value changes
+type, U4), `setMarkedUnread(room, flag)` (a flag the account already holds changes
 nothing: no echo, no intent, so PN's reset on every room opening costs a request
-only for a room marked unread).
+only for a room the server may still show as marked unread). The local flag is
+the account's when it is the server's document or a value a `sync.publishMarker`
+intent publishes; it is not after 11.3's local clear, which an own unthreaded
+receipt makes in its own transaction. `MarkedUnreadStanding` therefore trusts a
+local `false` only when the `m.marked_unread` row was written in a later
+transaction than every own unthreaded read receipt (`account_data.updated_commit`
+against `receipt.updated_commit`; neither table deletes rows), so a reset after a
+receipt from another client that never resets the flag is still published. An
+imported unthreaded receipt (`markRead` unthreaded, `markRoomRead`) whose echo
+clears a set flag also ensures the `markedUnread` intent, which publishes
+`false` (spec: marking a room read with a receipt resets the flag
+simultaneously); that intent takes a fresh ID with the command's origin and
+trace, since the receipt's intent holds the command's ID.
 
 | Step | Detail |
 |------|--------|
