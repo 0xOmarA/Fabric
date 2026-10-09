@@ -1,13 +1,18 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricNet
 import FabricNotify
 import FabricPlatform
 import FabricPresentation
+import FabricProtocol
 import FabricRuntime
 import FabricUI
+import FabricVoIP
+import QuartzCore
 import Foundation
 import Synchronization
 
@@ -59,12 +64,20 @@ final class MemoryKeychain: KeychainBackend {
 }
 
 /// The wire with no network: it counts every request the coordinator starts and fails each as not connected, so a test
-/// can say exactly when the first request left (C83: none before the first frame).
+/// can say exactly when the first request left (C83: none before the first frame). A test that needs a homeserver's
+/// answer scripts it per method and path (`answer(_:_:status:body:)`); every other request still fails.
 final class CountingTransport: HTTPTransport {
     /// The requests started, by URL path.
     private let started = Mutex<[String]>([])
     /// Woken by each start.
     private let arrived = WakeSignal()
+    /// The scripted answers, by method and path.
+    private let answers = Mutex<[String: ScriptedAnswer]>([:])
+
+    /// Answers every later `method` request to `path` with `status` and the JSON text `body`.
+    func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
+        answers.withLock { $0["\(method) \(path)"] = ScriptedAnswer(status: status, body: Array(body.utf8)) }
+    }
 
     /// A wire that has seen nothing.
     init() {}
@@ -79,12 +92,21 @@ final class CountingTransport: HTTPTransport {
         started.withLock { $0 }
     }
 
-    /// Counts the request and fails it as not connected, after the call returns.
+    /// Counts the request and answers it as scripted, or fails it as not connected, after the call returns.
     func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
-        started.withLock { $0.append(request.url.path(percentEncoded: false)) }
+        let path = request.url.path(percentEncoded: false)
+        started.withLock { $0.append(path) }
         arrived.notify()
+        let answer = answers.withLock { $0["\(request.method) \(path)"] }
         DispatchQueue.global().async {
-            observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
+            guard let answer else {
+                observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
+                return
+            }
+            observer.transportReceivedHead()
+            observer.transportReceived(byteCount: answer.body.count)
+            let headers = ResponseHeaders(fields: [ResponseHeaders.Field(name: "Content-Type", value: "application/json")])
+            observer.transportFinished(.response(TransportResponse(status: answer.status, headers: headers, body: .memory(answer.body))))
         }
         return InertHandle()
     }
@@ -102,6 +124,14 @@ final class CountingTransport: HTTPTransport {
             await arrived.wait(since: generation)
         }
     }
+}
+
+/// One scripted answer of the wire.
+private struct ScriptedAnswer: Sendable {
+    /// The HTTP status.
+    let status: Int
+    /// The body bytes.
+    let body: [UInt8]
 }
 
 /// The handle of a request that already failed.
@@ -349,4 +379,174 @@ final class HandFrameSource: FrameSource {
         waiters.removeAll()
         waiting.forEach { $0.resume() }
     }
+}
+
+/// The system browser sheet as a test scripts it: each session the sign-in opens is recorded and ends with the
+/// callback URL the test hands it, or never, so OAuth and single sign-on run without a browser.
+final class ScriptedBrowser: WebAuthSessionStarting {
+    /// The sessions started, in order.
+    private(set) var requests: [WebAuthRequest] = []
+    /// The end handler of the session started last, until it ends.
+    private var ending: (@MainActor (WebAuthSessionEnd) -> Void)?
+
+    /// A browser with no session.
+    init() {}
+
+    /// Records the session; it ends when the test calls `end(_:)`.
+    func start(_ request: WebAuthRequest, ended: @escaping @MainActor (WebAuthSessionEnd) -> Void) -> Bool {
+        requests.append(request)
+        ending = ended
+        return true
+    }
+
+    /// Forgets the session without ending it.
+    func cancel() {
+        ending = nil
+    }
+
+    /// Ends the session started last as `end`.
+    func end(_ end: WebAuthSessionEnd) {
+        let ended = ending
+        ending = nil
+        ended?(end)
+    }
+}
+
+/// The questions of the window's commands as a test answers them: each answer is set before the command runs, and every
+/// question asked is recorded, so a command's effect is checked without a sheet.
+final class ScriptedPrompts: WindowPrompting {
+    /// The answer to confirmations.
+    var confirmation = PromptAnswer.confirmed
+    /// The answer to the reaction choice.
+    var reaction = ReactionChoice.cancelled
+    /// The answer to the person prompt.
+    var person = PersonAnswer.cancelled
+    /// The confirmations asked, in order.
+    private(set) var confirmations: [Confirmation] = []
+    /// The reaction lists offered, in order.
+    private(set) var reactionChoices: [[String]] = []
+    /// How often the person prompt was shown.
+    private(set) var personPrompts = 0
+
+    /// Prompts answering cancel to everything until told otherwise.
+    init() {}
+
+    /// Records the question and answers it.
+    func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        confirmations.append(question)
+        answer(confirmation)
+    }
+
+    /// Records the offer and answers it.
+    func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
+        reactionChoices.append(choices)
+        answer(reaction)
+    }
+
+    /// Records the prompt and answers it.
+    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
+        personPrompts += 1
+        answer(person)
+    }
+}
+
+/// The call media of the scene: an engine that answers at once and records the media sessions it prepared, and no
+/// pictures, so calls run through the production registry, signalling and surfaces without WebRTC or a device.
+final class ScriptedCallMedia: CallMediaMaking {
+    /// The engine.
+    let engine = ScriptedCallEngine()
+
+    /// Media with no session yet.
+    init() {}
+
+    /// The engine and no pictures.
+    func media() -> CallMediaParts {
+        CallMediaParts(engine: engine, surfaces: NoCallPictures())
+    }
+}
+
+/// A media engine that answers at once and records the sessions it prepared and ended.
+final class ScriptedCallEngine: CallMediaEngine {
+    /// Sessions prepared and ended.
+    private let state = Mutex(ScriptedEngineRecord())
+
+    /// The sessions prepared, in order.
+    var prepared: [MediaSessionID] {
+        state.withLock { $0.prepared }
+    }
+
+    /// The capture plans of the prepared sessions, in order.
+    var plans: [CapturePlan] {
+        state.withLock { $0.plans }
+    }
+
+    /// Creates a session.
+    func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
+        state.withLock { state in
+            let session = MediaSessionID(UInt64(state.prepared.count + 1))
+            state.prepared.append(session)
+            state.plans.append(request.capture)
+            return session
+        }
+    }
+
+    /// An offer with one audio section.
+    func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure) -> SignallingPayload<SessionDescription> {
+        SignallingPayload(SessionDescription(type: .offer, sdp: Self.sdp))
+    }
+
+    /// An answer with one audio section.
+    func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
+        -> SignallingPayload<SessionDescription>
+    {
+        SignallingPayload(SessionDescription(type: .answer, sdp: Self.sdp))
+    }
+
+    /// Accepts any answer.
+    func accept(_ session: MediaSessionID, _ answer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure) {}
+
+    /// Ignores remote candidates.
+    func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
+
+    /// Ignores mute changes.
+    func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+
+    /// A stream that ends at once.
+    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
+        AsyncStream { $0.finish() }
+    }
+
+    /// Records the end.
+    func end(_ session: MediaSessionID) async {
+        state.withLock { $0.ended.append(session) }
+    }
+
+    /// An SDP with one audio section.
+    static let sdp = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\n"
+}
+
+/// What the scripted engine recorded.
+private struct ScriptedEngineRecord: Sendable {
+    /// Sessions prepared, in order.
+    var prepared: [MediaSessionID] = []
+    /// Their capture plans.
+    var plans: [CapturePlan] = []
+    /// Sessions ended, in order.
+    var ended: [MediaSessionID] = []
+}
+
+/// No pictures: the call window shows its controls only.
+struct NoCallPictures: CallVideoSurfaces {
+    /// None.
+    func remoteVideo(for session: MediaSessionID) -> NSView? {
+        nil
+    }
+
+    /// None.
+    func localPreview(for session: MediaSessionID) -> CALayer? {
+        nil
+    }
+
+    /// Nothing to sample.
+    func setQualitySampling(_ visibility: WindowVisibility, for session: MediaSessionID) {}
 }

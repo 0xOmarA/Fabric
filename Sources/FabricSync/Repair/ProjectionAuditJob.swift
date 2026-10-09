@@ -14,7 +14,7 @@ internal import Synchronization
 /// (`RoomAnomalies`, `RepairRoomKind`). The agent never runs it.
 ///
 /// ```swift
-/// let pacing = IdleAuditPacing(idle: inputIdle)
+/// let pacing = IdleAuditPacing(idle: inputIdle, time: time)
 /// try jobs.register(ProjectionAuditJob(audit: ProjectionAudit(registry: registry, readers: readers), anomalies: anomalies, pacing: pacing))
 /// ```
 package struct ProjectionAuditJob: DeferredJob {
@@ -124,13 +124,14 @@ package enum AuditAdmission: Sendable, Equatable {
     case notNow
 }
 
-/// The pacing of DC 4.1: the app idle for 5 minutes, and an hour since the last audited room, on the
-/// continuous clock the caller supplies (never the wall clock).
+/// The pacing of DC 4.1: the app idle for 5 minutes, and an hour since the last audited room, on the injected
+/// continuous clock (backbone 3.7, never the wall clock and never the system clock behind the process's clock), so a
+/// host's or a test's clock decides when the hour has passed.
 package final class IdleAuditPacing: AuditPacing {
     /// The user's input idleness.
     private let idle: any InputIdleSource
-    /// The current instant.
-    private let now: @Sendable () -> ContinuousClock.Instant
+    /// The process's clocks, whose continuous clock measures the interval.
+    private let time: TimeSource
     /// The time between two audited rooms.
     private let interval: Duration
     /// The idleness an audit needs.
@@ -138,13 +139,12 @@ package final class IdleAuditPacing: AuditPacing {
     /// The instant of the last audited room in this process.
     private let last = Mutex<ContinuousClock.Instant?>(nil)
 
-    /// A pacing over `idle`, with DC 4.1's 5 minutes and one hour unless given.
+    /// A pacing over `idle` on the continuous clock of `time`, with DC 4.1's 5 minutes and one hour unless given.
     package init(
-        idle: any InputIdleSource, now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
-        interval: Duration = .seconds(3_600), idleThreshold: Duration = .seconds(300)
+        idle: any InputIdleSource, time: TimeSource, interval: Duration = .seconds(3_600), idleThreshold: Duration = .seconds(300)
     ) {
         self.idle = idle
-        self.now = now
+        self.time = time
         self.interval = interval
         self.idleThreshold = idleThreshold
     }
@@ -154,14 +154,14 @@ package final class IdleAuditPacing: AuditPacing {
         guard idle.idleNow() >= idleThreshold else {
             return .notNow
         }
-        let current = now()
+        let current = time.continuousNow
         let passed = last.withLock { last in last.map { $0.duration(to: current) >= interval } ?? true }
         return passed ? .admitted : .notNow
     }
 
     /// Remembers the audit's instant.
     package func audited() {
-        let current = now()
+        let current = time.continuousNow
         last.withLock { $0 = current }
     }
 }

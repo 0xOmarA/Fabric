@@ -4,6 +4,8 @@ internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
 internal import FabricUI
+internal import FabricVoIP
+internal import Foundation
 internal import os
 
 /// The app role's composition root (backbone 10.3; ES 1.9; PN 1.8.7, 1.13): the runtime in role `.app` plus the UI.
@@ -24,7 +26,7 @@ internal import os
 /// A store that cannot be opened is a visible state with its message, never an empty or memory-only UI (C81).
 ///
 /// ```swift
-/// let composition = AppComposition(parts: .production(recording: recording), interval: interval)
+/// let composition = AppComposition(parts: .production(recording: recording), interval: interval, signIn: options.signIn)
 /// composition.prepareWindow()                      // applicationWillFinishLaunching
 /// let status = await composition.run(system)      // the role's one task
 /// ```
@@ -45,21 +47,37 @@ package final class AppComposition {
     package private(set) var process: AppProcess?
     /// Where the composition stands.
     package private(set) var phase = CompositionPhase.launching
-    /// Starts each opened account's feed relay inside the running task group.
-    private let relays: AsyncStream<AccountFeedRelay>
+    /// Starts each opened account's feed relay and call work inside the running task group.
+    private let helpers: AsyncStream<AccountHelper>
     /// Its continuation.
-    private let relayStarts: AsyncStream<AccountFeedRelay>.Continuation
+    private let helperStarts: AsyncStream<AccountHelper>.Continuation
     /// The sessions opened for accounts, by key.
     private var sessions: [AccountKey: AccountSession] = [:]
+    /// The sign-in, while the window shows it.
+    package private(set) var signIn: SignInSurface?
+    /// The sign-in a suite bundle starts by itself (ES-S1).
+    private let suiteSignIn: SuiteSignInChoice
+    /// The call a suite bundle places by itself (ES-S5).
+    private let suiteCall: SuiteCallChoice
+    /// The benchmark scenario a bench bundle drives (ES-S4).
+    private let scenario: PerfScenarioRun
     /// The freshness reports of the accounts.
     private let freshness = FreshnessBoard()
+    /// The suite's own work (its call).
+    private let suiteTasks = ModelTasks()
 
-    /// A composition over `parts`, whose first frame ends `interval`.
-    package init(parts: InterfaceParts, interval: ActiveSignpost) {
+    /// A composition over `parts`, whose first frame ends `interval`, starting `signIn` by itself when no account exists,
+    /// placing `call` by itself and driving `scenario` once the runtime runs.
+    package init(
+        parts: InterfaceParts, interval: ActiveSignpost, signIn: SuiteSignInChoice, call: SuiteCallChoice = .none, scenario: PerfScenarioRun = .none
+    ) {
         self.parts = parts
         self.interval = interval
+        suiteSignIn = signIn
+        suiteCall = call
+        self.scenario = scenario
         router = NotificationResponseRouter(routing: .ui(queue), resolver: StoreDestinationResolver(readers: deferred), submitters: deferred)
-        (relays, relayStarts) = AsyncStream.makeStream(of: AccountFeedRelay.self)
+        (helpers, helperStarts) = AsyncStream.makeStream(of: AccountHelper.self)
     }
 
     /// The window shell, created once (`applicationWillFinishLaunching`).
@@ -112,9 +130,21 @@ package final class AppComposition {
         }
         phase = .running
         parts.recording.record(.runtimeStarted(.now()))
+        placeSuiteCall(in: window)
+        driveScenario(in: window, process: process)
         await runRuntime(process, receipts: receipts)
         phase = .ended
         return .quit
+    }
+
+    /// The process's operating-system parts could not be described (`AppSystem.production` threw: not an assembled
+    /// bundle, no data root), so `run(_:)` never starts: the window says so and the composition is `failed`, so a quit
+    /// terminates at once instead of waiting for a run that does not exist. The notification router's accounts are
+    /// failed by the caller (`DeferredAccounts.fail()`), which answers waiting responses `unavailable`.
+    package func failBeforeComposing(_ failure: AppCompositionFailure) {
+        Log.launch.fault("the app role could not be composed: \(String(describing: failure), privacy: .public)")
+        prepareWindow().showStatus(AppCopy.startupFailed)
+        phase = .failed
     }
 
     /// The app is quitting (`applicationShouldTerminate`): every account yields and `run(_:)` returns once every lease
@@ -139,8 +169,8 @@ package final class AppComposition {
         }
     }
 
-    /// Puts the shown account's content into the window: its room list and the last selected room, the sign-in state
-    /// when no account exists, or the unreadable state.
+    /// Puts the shown account's content into the window: its room list and the last selected room, the sign-in when no
+    /// account exists, or the unreadable state.
     private func showLaunchContent(_ process: AppProcess, in window: MainWindowController) async {
         let accounts = await process.ownableAccounts()
         let selection: StoredSelection
@@ -156,7 +186,7 @@ package final class AppComposition {
             case .room, .none: nil
             }
         guard let shown = selectedAccount ?? accounts.first?.key else {
-            window.showStatus(AppCopy.noAccount)
+            presentSignIn(process, in: window)
             return
         }
         guard let session = await session(for: shown) else {
@@ -166,6 +196,46 @@ package final class AppComposition {
         window.show(session: session)
         if case .room(let account, let room) = selection, account == shown {
             session.show(room, anchor: .liveEnd, thread: .main)
+        }
+    }
+
+    /// Shows the sign-in in place of an account (no account is signed in on this Mac).
+    private func presentSignIn(_ process: AppProcess, in window: MainWindowController) {
+        let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler) { [weak self] account in
+            await self?.signedIn(account)
+        }
+        signIn = surface
+        window.showForm(surface.controller)
+        if case .oauth(let server) = suiteSignIn {
+            surface.startOAuth(on: server)
+        }
+    }
+
+    /// Sign-in created `account`: the window shows it in place of the sign-in.
+    private func signedIn(_ account: AccountKey) async {
+        guard let window else {
+            return
+        }
+        signIn = nil
+        guard let session = await session(for: account) else {
+            window.showStatus(AppCopy.storeUnavailable)
+            return
+        }
+        window.show(session: session)
+        parts.recording.record(.signedIn(account, session.surface.account.deviceId))
+    }
+
+    /// The URLs of `application(_:open:)` that are not a browser session's callback: a callback goes to the sign-in's
+    /// waiting session, everything else to the activation queue.
+    package func takeSignInCallbacks(_ urls: [String]) -> [String] {
+        guard let signIn else {
+            return urls
+        }
+        return urls.filter { text in
+            guard let url = URL(string: text) else {
+                return true
+            }
+            return !signIn.takeCallback(url)
         }
     }
 
@@ -186,10 +256,53 @@ package final class AppComposition {
             return nil
         }
         let services = window.services(drafts: DraftStore(database: process.uiState.database), selection: SelectionStore(database: process.uiState.database), freshness: freshness)
-        let session = AccountSession(surface: surface, services: services)
+        let start = await CallIntake.start(of: surface.readers)
+        if let open = sessions[account] {
+            return open
+        }
+        let calls = AccountCalls(
+            surface: surface, media: parts.calls.media(), display: parts.callDisplay, time: process.environment.time,
+            sender: process.environment.network.sender, recording: parts.recording, start: start)
+        let session = AccountSession(surface: surface, services: services, calls: calls)
         sessions[account] = session
-        relayStarts.yield(surface.relay)
+        helperStarts.yield(.relay(surface.relay))
+        helperStarts.yield(.calls(calls.runner))
         return session
+    }
+
+    /// A suite bundle's call (ES-S5): a voice call in the room the suite names, of the shown account, once that room is
+    /// a one-to-one room in the store.
+    private func placeSuiteCall(in window: MainWindowController) {
+        guard case .voice(let room) = suiteCall, let session = window.session else {
+            return
+        }
+        let calls = session.calls
+        let feed = session.surface.feed
+        suiteTasks.spawn {
+            let commits = feed.subscribeToEveryCommit()
+            var wakeups = commits.wakeups.makeAsyncIterator()
+            while case .notOneToOne = await calls.peer(in: room) {
+                guard await wakeups.next() != nil else {
+                    return
+                }
+                _ = commits.drain()
+            }
+            let outcome = await calls.start(.voice, in: room)
+            Log.voip.notice("the suite's call: \(String(describing: outcome), privacy: .public)")
+        }
+    }
+
+    /// A bench bundle's scenario (ES-S4): driven in the window once the runtime runs; its result ends the app.
+    private func driveScenario(in window: MainWindowController, process: AppProcess) {
+        guard case .drive(let name, let recording, let meter, let pacing) = scenario else {
+            return
+        }
+        let driver = PerfScenarioDriver(
+            window: window, meter: meter, clock: process.environment.time.continuous, root: recording.result.deletingLastPathComponent(),
+            pacing: pacing)
+        suiteTasks.spawn {
+            recording.complete(await driver.run(name))
+        }
     }
 
     /// Waits for the first display refresh that shows the window's launch content; returns the rooms shown.
@@ -205,7 +318,7 @@ package final class AppComposition {
 
     /// Runs the runtime and the parts beside it until the runtime ended after a quit.
     private func runRuntime(_ process: AppProcess, receipts: ReceiptGateDriver) async {
-        let relays = relays
+        let helpers = helpers
         let queue = queue
         let signals = process.signals.incoming()
         let registrar = Self.registrar(of: process)
@@ -216,8 +329,8 @@ package final class AppComposition {
             }
             group.addTask {
                 await withTaskGroup(of: Void.self) { started in
-                    for await relay in relays {
-                        started.addTask { await relay.run() }
+                    for await helper in helpers {
+                        started.addTask { await helper.run() }
                     }
                 }
                 return .helper
@@ -250,7 +363,7 @@ package final class AppComposition {
                     break
                 }
             }
-            relayStarts.finish()
+            helperStarts.finish()
             group.cancelAll()
         }
     }
@@ -263,6 +376,22 @@ package final class AppComposition {
         return AgentRegistrar(
             registration: registration, preferences: process.preferences, accounts: process.registry, agentStatus: process.agentStore,
             probe: process.system.probe, own: own, awake: process.system.time.suspending)
+    }
+}
+
+/// The work of an opened account that runs beside the runtime: its feed relay and its calls.
+nonisolated private enum AccountHelper: Sendable {
+    /// The account's feed relay.
+    case relay(AccountFeedRelay)
+    /// The account's call work.
+    case calls(AccountCallRunner)
+
+    /// Runs until the calling task is cancelled.
+    func run() async {
+        switch self {
+        case .relay(let relay): await relay.run()
+        case .calls(let calls): await calls.run()
+        }
     }
 }
 

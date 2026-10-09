@@ -277,9 +277,10 @@ package actor TokenRefresher {
     /// The commit job's name.
     static let jobName = JobName("account.refreshCredentials")
 
-    /// The ambient values of the refresher's transactions, which no projection reads, on the process's continuous
-    /// clock.
-    static func commitContext(_ time: TimeSource) -> CommitContext {
+    /// The ambient values of the refresher's transactions, on the process's continuous clock (backbone 3.7): every
+    /// transaction begins at its current reading, so a refresh committed after the process clock jumped begins at the
+    /// jumped instant. The transactions are bookkeeping no projection reads, so the context is checked here.
+    package static func commitContext(_ time: TimeSource) -> CommitContext {
         let now = time.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }

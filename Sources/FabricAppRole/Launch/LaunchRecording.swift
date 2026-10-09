@@ -25,6 +25,10 @@ nonisolated package enum LaunchMilestone: Sendable, Equatable {
     case eventShown(room: RoomId, event: EventId)
     /// A suite self-test ended.
     case selfTest(SelfTestOutcome)
+    /// Sign-in created this account for this device.
+    case signedIn(AccountKey, DeviceId)
+    /// The call of a room moved to this phase.
+    case callPhase(room: RoomId, phase: CallPhaseName)
 }
 
 /// What a navigation opened, as the suite report names it.
@@ -133,6 +137,8 @@ nonisolated extension LaunchMilestone {
         case .navigated: "navigated"
         case .eventShown: "eventShown"
         case .selfTest: "selfTest"
+        case .signedIn: "signedIn"
+        case .callPhase: "callPhase"
         }
     }
 
@@ -163,6 +169,12 @@ nonisolated extension LaunchMilestone {
         case .selfTest(.failed(let reason)):
             object["outcome"] = "failed"
             object["reason"] = .string(reason)
+        case .signedIn(let account, let device):
+            object["account"] = .string(account.rawValue)
+            object["deviceId"] = .string(device.rawValue)
+        case .callPhase(let room, let phase):
+            object["room"] = .string(room.rawValue)
+            object["phase"] = .string(phase.rawValue)
         }
         return .object(object)
     }

@@ -1,0 +1,231 @@
+import FabricAccount
+import FabricAppRole
+import FabricCore
+@testable import FabricRuntime
+import FabricStore
+import FabricTestScratchTesting
+import Foundation
+import Synchronization
+import Testing
+
+/// The account feed relay across ownership changes (backbone 2.5, 3.4; ES 1.8.3): a commit the next owner makes while
+/// the relay switches sources reaches the UI feed, so the window never stays stale until the next commit.
+///
+/// Over a real account store (`AppScene`), real fenced writers for this process's owner and for the agent, and a
+/// scripted ownership source; the handover's timing is fixed by the order of the test's steps, never by sleeps.
+@MainActor
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+struct AccountFeedRelayTests {
+    /// The agent takes over and commits its first sync batch after this process's writer released and before the
+    /// relay's watcher starts, with its `storeCommitted` signal posted while nothing subscribed: the relay compares the
+    /// store with the version the UI feed last carried (the owner's relayed record), not with a version read after the
+    /// owner relay ended, so it publishes the agent's commit before the watcher runs.
+    @Test func agentCommitDuringTheHandoverReachesTheUIFeed() async throws {
+        // Arrange
+        let rig = try await RelayRig.make()
+        let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(rig.store, as: .app, wait: .immediate)
+        let ownerFeed = ChangeFeed()
+        let generation = lease.generation
+        let writer = try FencedWriter(store: rig.store, lease: lease, registry: .empty, sealing: rig.sealing, feed: ownerFeed)
+        rig.ownership.own(OwnerFeed(feed: ownerFeed, generation: generation))
+        let relay = rig.relay(position: await FeedPosition.current(of: rig.readers))
+        let running = Task { await relay.run() }
+        let owned = try await writer.write(.commandImport(TraceID.random()), context: AppScene.context) { _ throws(StoreFailure) in }
+        _ = await rig.waitForRecord(at: owned.record.version)
+
+        // Act
+        await writer.release()
+        try await rig.scene.writeAsOwner(of: rig.account, projections: false) { _ throws(StoreFailure) in }
+        rig.signals.post(.storeCommitted(rig.account))
+        let agentVersion = await FeedPosition.current(of: rig.readers)
+        rig.ownership.handOver(rig.account)
+        while await relay.watchersStarted == 0 {
+            await Task.yield()
+        }
+        let carried = rig.ui.drain().map { FeedPosition.seen($0.version) }
+        let position = await relay.position
+        running.cancel()
+        await running.value
+
+        // Assert
+        #expect(carried.contains(agentVersion))
+        #expect(position == agentVersion)
+    }
+
+    /// The agent commits after the surface read the store's version for the window's models and before the relay
+    /// starts: the relay's first catch-up compares with the version the models read, so the commit is published.
+    @Test func commitBetweenSurfaceOpenAndRelayStartReachesTheUIFeed() async throws {
+        // Arrange
+        let rig = try await RelayRig.make()
+        let opened = await FeedPosition.current(of: rig.readers)
+        try await rig.scene.writeAsOwner(of: rig.account, projections: false) { _ throws(StoreFailure) in }
+        rig.signals.post(.storeCommitted(rig.account))
+        let agentVersion = await FeedPosition.current(of: rig.readers)
+        let relay = rig.relay(position: opened)
+
+        // Act
+        let running = Task { await relay.run() }
+        while await relay.watchersStarted == 0 {
+            await Task.yield()
+        }
+        let carried = rig.ui.drain().map { FeedPosition.seen($0.version) }
+        running.cancel()
+        await running.value
+
+        // Assert
+        #expect(opened != agentVersion)
+        #expect(carried == [agentVersion])
+    }
+
+    /// While the agent owns, a commit whose signal arrives once the watcher runs is published once, by the watcher and
+    /// not as a catch-up, and the relay's position follows it, so the next switch compares with that commit.
+    @Test func watcherRecordMovesTheFeedPosition() async throws {
+        // Arrange
+        let rig = try await RelayRig.make()
+        let relay = rig.relay(position: await FeedPosition.current(of: rig.readers))
+        let running = Task { await relay.run() }
+        while await relay.watchersStarted == 0 {
+            await Task.yield()
+        }
+
+        // Act
+        try await rig.scene.writeAsOwner(of: rig.account, projections: false) { _ throws(StoreFailure) in }
+        rig.signals.post(.storeCommitted(rig.account))
+        let agentVersion = await FeedPosition.current(of: rig.readers)
+        let carried = await rig.waitForRecord(at: agentVersion)
+        let position = await relay.position
+        let catchUps = await relay.catchUps
+        running.cancel()
+        await running.value
+
+        // Assert
+        #expect(carried == [agentVersion])
+        #expect(position == agentVersion)
+        #expect(catchUps == 0)
+    }
+}
+
+/// One account store with a UI reader pool and feed, scripted ownership and signals.
+@MainActor
+private struct RelayRig {
+    /// The scene the account lives in.
+    let scene: AppScene
+    /// The account.
+    let account: AccountKey
+    /// Its store.
+    let store: StoreLocation
+    /// Its sealing key.
+    let sealing: AccountSealingKey
+    /// The UI's reader pool.
+    let readers: ReaderPool
+    /// The UI feed.
+    let feed: ChangeFeed
+    /// The test's subscription to the UI feed.
+    let ui: ChangeSubscription
+    /// The scripted ownership.
+    let ownership: ScriptedOwnership
+    /// The signals of the "other process".
+    let signals: BroadcastSignals
+
+    /// A signed-in account, not owned by this process.
+    static func make() async throws -> RelayRig {
+        let scene = try AppScene()
+        let account = try await scene.signIn().key
+        let store = StoreLocation(root: scene.paths, account: account)
+        let sealing = scene.custodian.sealingKey(for: account)
+        let readers = try ReaderPool(store: store, connections: ReaderCount(1), profile: .host, sealing: sealing)
+        let feed = ChangeFeed()
+        return RelayRig(
+            scene: scene, account: account, store: store, sealing: sealing, readers: readers, feed: feed, ui: feed.subscribeToEveryCommit(),
+            ownership: ScriptedOwnership(), signals: BroadcastSignals())
+    }
+
+    /// A relay over the rig whose models read the store at `position`.
+    func relay(position: FeedPosition) -> AccountFeedRelay {
+        AccountFeedRelay(
+            account: account, ownership: ownership, readers: readers, feed: feed, signals: signals, sealing: sealing, clock: ContinuousClock(),
+            position: position)
+    }
+
+    /// Waits until the UI feed carried a record at `version`; returns every position carried until then.
+    func waitForRecord(at version: StoreVersion) async -> [FeedPosition] {
+        await waitForRecord(at: .seen(version))
+    }
+
+    /// Waits until the UI feed carried a record at `position`; returns every position carried until then.
+    func waitForRecord(at position: FeedPosition) async -> [FeedPosition] {
+        var carried: [FeedPosition] = []
+        for await _ in ui.wakeups {
+            carried += ui.drain().map { FeedPosition.seen($0.version) }
+            if carried.contains(position) {
+                break
+            }
+        }
+        return carried
+    }
+}
+
+/// Ownership as the test scripts it: owning through an owner feed until `handOver`, then observing.
+private final class ScriptedOwnership: OwnerFeedSource {
+    /// The owner feed while owning, and the subscribers of state changes.
+    private let state = Mutex(ScriptedOwnershipState())
+
+    /// Not owning, no subscriber.
+    init() {}
+
+    /// This process owns through `owner` from now on.
+    func own(_ owner: OwnerFeed) {
+        state.withLock { $0.owner = .owning(owner) }
+    }
+
+    /// This process stops owning `account`: every subscriber hears it observes the agent.
+    func handOver(_ account: AccountKey) {
+        let subscribers = state.withLock { state in
+            state.owner = .notOwning
+            return state.subscribers
+        }
+        subscribers.forEach { $0.yield(OwnershipChange(account: account, state: .observing(.lowerPriority))) }
+    }
+
+    /// A fresh subscription to the changes.
+    func stateChanges() -> AsyncStream<OwnershipChange> {
+        let (stream, continuation) = AsyncStream.makeStream(of: OwnershipChange.self)
+        state.withLock { $0.subscribers.append(continuation) }
+        return stream
+    }
+
+    /// The owner feed while owning.
+    func ownerFeed(of account: AccountKey) async -> OwnerFeedLookup {
+        state.withLock { $0.owner }
+    }
+}
+
+/// The scripted ownership's state.
+private struct ScriptedOwnershipState: Sendable {
+    /// Whether this process owns.
+    var owner = OwnerFeedLookup.notOwning
+    /// The subscribers of changes.
+    var subscribers: [AsyncStream<OwnershipChange>.Continuation] = []
+}
+
+/// Signals another process posts: delivered to the subscriptions that exist when posted, as the distributed center
+/// does; a post while nobody listens is lost.
+private final class BroadcastSignals: ProcessSignals {
+    /// The subscriptions.
+    private let subscribers = Mutex<[AsyncStream<ProcessSignal>.Continuation]>([])
+
+    /// No subscriber.
+    init() {}
+
+    /// Delivers `signal` to every current subscription.
+    func post(_ signal: ProcessSignal) {
+        subscribers.withLock { $0 }.forEach { $0.yield(signal) }
+    }
+
+    /// A fresh subscription.
+    func incoming() -> AsyncStream<ProcessSignal> {
+        let (stream, continuation) = AsyncStream.makeStream(of: ProcessSignal.self)
+        subscribers.withLock { $0.append(continuation) }
+        return stream
+    }
+}
