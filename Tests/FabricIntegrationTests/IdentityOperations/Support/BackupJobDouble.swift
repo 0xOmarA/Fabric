@@ -29,9 +29,11 @@ final class BackupJobDouble: BackupVersionRecording {
         try BackupRows.record(version: version.version, authData: version.authData, in: &txn)
     }
 
-    /// Records the request; `restore_progress` gets one pending room, which `finishRestore` completes.
+    /// Records the request; as the real restart does, the version's earlier rows are dropped and `restore_progress`
+    /// gets one pending room, which `finishRestore` completes.
     func startRestore(of version: BackupVersionID, in txn: inout WriteTransaction) throws(StoreFailure) {
         calls.withLock { $0.append(.restoreStarted(version)) }
+        try txn.execute(BackupRowStatement.dropRestore, .version(version.rawValue), effect: .bookkeeping)
         try txn.execute(BackupRowStatement.pendingRestore, .version(version.rawValue), effect: .bookkeeping)
         restoreContinuation.yield(version)
     }
@@ -63,6 +65,12 @@ enum BackupRows {
         try txn.execute(BackupRowStatement.absent, .none, effect: .bookkeeping)
     }
 
+    /// A restore of `version` that finished before anything asked for one: one room, done.
+    static func recordFinishedRestore(of version: BackupVersionID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(BackupRowStatement.pendingRestore, .version(version.rawValue), effect: .bookkeeping)
+        try txn.execute(BackupRowStatement.finishRestore, .version(version.rawValue), effect: .bookkeeping)
+    }
+
     /// Every pending restore room of `version` is done.
     static func finishRestore(of version: BackupVersionID, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(BackupRowStatement.finishRestore, .version(version.rawValue), effect: .bookkeeping)
@@ -80,6 +88,8 @@ enum BackupRowStatement: StoreStatement {
     case known
     /// Upserts a confirmed absence.
     case absent
+    /// Drops a version's restore rows.
+    case dropRestore
     /// Inserts one pending restore room.
     case pendingRestore
     /// Finishes a version's restore.
@@ -105,6 +115,8 @@ enum BackupRowStatement: StoreStatement {
             INSERT INTO backup_state (id, version, read_state, auth_data, trust, generation, preference) VALUES (1, NULL, 3, NULL, 1, 1, 1)
             ON CONFLICT (id) DO UPDATE SET version = NULL, read_state = 3, auth_data = NULL
             """
+        case .dropRestore:
+            "DELETE FROM restore_progress WHERE version = ?1"
         case .pendingRestore:
             "INSERT OR IGNORE INTO restore_progress (version, room_nid, state, imported, rejected) VALUES (?1, 1, 1, 0, 0)"
         case .finishRestore:

@@ -24,7 +24,7 @@ internal import Synchronization
 /// | `setupRecovery` | `PreparedIdentityOperation.setupRecovery(.random)` | `key`: the new secret-storage key |
 /// | `resetIdentity` | `PreparedIdentityOperation.resetIdentity()` | `key`: the new secret-storage key |
 /// | `enableBackup` | `PreparedIdentityOperation.enableBackup(defaultKey:)` | `version`: the backup version the store holds |
-/// | `resetBackup` | `PreparedIdentityOperation.resetBackup(.restoreFirst, defaultKey:)` | `version` |
+/// | `resetBackup` | `PreparedIdentityOperation.resetBackup(.restoreFirst, defaultKey:)` | `version`; after `consentRequired`, `serverOnlyKeys`: the server's key count the consent names |
 /// | `status` | nothing: the account's last operation this root noted, its challenges answered with `password` when one is given | the noted `key` of that operation |
 ///
 /// The operation and its sealed material are committed in one transaction of the owner's writer, as the command
@@ -103,6 +103,9 @@ extension HostController {
         }
         if noted.kind.replacesBackup, let version = try await run.backupVersion() {
             answer["version"] = .string(version)
+        }
+        if case .ended(.consentRequired) = end, case .keysAtRisk(let count) = try await run.consentRequest(noted.operation) {
+            answer["serverOnlyKeys"] = .number(JSONNumber(count))
         }
         return .object(answer)
     }
@@ -282,6 +285,15 @@ private struct IdentityRun: Sendable {
             }.value
         } catch {
             throw .hostFailure("the backup state could not be read: \(error)")
+        }
+    }
+
+    /// The consent operation `id` asks for once it ended `consentRequired`: the server's key count it names.
+    func consentRequest(_ id: IntentID) async throws(ControlFailure) -> BackupConsentRequest {
+        do throws(StoreFailure) {
+            return try await owner.readers.read { snapshot throws(StoreFailure) in try IdentityOperations.consentRequest(of: id, in: snapshot) }.value
+        } catch {
+            throw .hostFailure("the operation's consent request could not be read: \(error)")
         }
     }
 

@@ -89,6 +89,21 @@ package struct IdentityOperationsKind: IntentKind {
         try OperationRecording(context: context).record(step, response, payload, in: &txn)
     }
 
+    /// An operation whose journal recorded its end (a precondition that did not hold, `concurrentEditing`,
+    /// `consentRequired`) is finished: the journal row shows that end until the user dismisses it, and the user's
+    /// next step is a new operation (entering a key, `resetBackup` with consent), so the intent is handed to its
+    /// owner and removed instead of blocking `.serial(.accountSecurity)` as a failed head (C54) that nothing retries.
+    /// A failure before the journal ended (a request refused for good, a local fault) stays with the user, whose
+    /// retry resumes the journal.
+    package func failing(_ payload: IdentityOperationPayload, because reason: TerminalReason, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> FailureHandling
+    {
+        guard case .row(_, .ended) = try IdentityJournal.status(of: payload.operation, in: txn) else {
+            return .awaitsUser
+        }
+        return .handledByOwner(discarding: [])
+    }
+
     /// Every definitive rejection the request layer did not turn into a response is a failure the user sees.
     package func interpret(_ rejection: ErrorCode, at step: IdentityOperationStep) -> RejectionMeaning {
         .failure

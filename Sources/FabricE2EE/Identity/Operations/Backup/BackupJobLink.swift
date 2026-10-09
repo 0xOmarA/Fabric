@@ -12,13 +12,15 @@ package import FabricStore
 ///
 /// ```swift
 /// try backupJobs.adopt(created, in: &txn)           // backup_state: version, auth data, generation + 1
-/// try backupJobs.startRestore(of: old, in: &txn)    // restore_progress rows, e2ee.backupRestore marked
+/// try backupJobs.startRestore(of: old, in: &txn)    // fresh restore_progress rows, e2ee.backupRestore marked
 /// ```
 package protocol BackupVersionRecording: Sendable {
     /// Records `version` as the one uploads go to: `backup_state` holds its version and auth data and the
     /// generation moves on by one, so every stored session becomes eligible for upload (EI 1.27, C72).
     func adopt(_ version: AdoptedBackupVersion, in txn: inout WriteTransaction) throws(StoreFailure)
-    /// Starts the full restore of `version` (`e2ee.backupRestore`, which needs the app).
+    /// Starts a full restore of `version` afresh (`e2ee.backupRestore`, which needs the app): the rows of an earlier
+    /// restore of it, finished or not, are replaced by a pending row for every room the store knows, so the restore
+    /// fetches what the version holds now, including keys other devices uploaded after that earlier restore (C73).
     func startRestore(of version: BackupVersionID, in txn: inout WriteTransaction) throws(StoreFailure)
 }
 
@@ -67,6 +69,23 @@ package enum BackupProgressRows {
     /// "What needs upload"); with no known version nothing waits.
     package static func eligibleSessions<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
         try source.query(EligibleCount.all, NoBindings()).first ?? 0
+    }
+
+    /// Whether `backup_state` knows `version` as the current version, the one the restore job restores and the upload
+    /// job uploads to.
+    package static func isCurrent<Source: CryptoStateSource & ~Copyable>(_ version: BackupVersionID, in source: borrowing Source)
+        throws(StoreFailure) -> Bool
+    {
+        try source.query(CurrentVersionProbe.probe, version.rawValue).first ?? 0 > 0
+    }
+
+    /// How many stored sessions are known to be in `version` (EI 1.27, C73): while it is the current version, the
+    /// sessions whose `backed_up_gen` is the current generation, which the upload job set after the server took them
+    /// or the restore set when it stored them from that version. Another version holds none that this store knows of.
+    package static func sessionsHeld<Source: CryptoStateSource & ~Copyable>(in version: BackupVersionID, in source: borrowing Source)
+        throws(StoreFailure) -> Int64
+    {
+        try source.query(HeldInVersionCount.all, version.rawValue).first ?? 0
     }
 }
 
@@ -128,6 +147,44 @@ private enum EligibleCount: StoreQuery {
         SELECT count(*) FROM inbound_megolm, backup_state
         WHERE backup_state.id = 1 AND backup_state.read_state = 2
           AND (inbound_megolm.backed_up_gen IS NULL OR inbound_megolm.backed_up_gen < backup_state.generation)
+        """
+    }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Whether `backup_state` names a version as current.
+private enum CurrentVersionProbe: StoreQuery {
+    /// The probe.
+    case probe
+
+    /// The version.
+    typealias Bindings = String
+    /// 1 when it is current.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT EXISTS (SELECT 1 FROM backup_state WHERE id = 1 AND read_state = 2 AND version = ?1)" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Counts the stored sessions known to be in the current version.
+private enum HeldInVersionCount: StoreQuery {
+    /// Every such session.
+    case all
+
+    /// The version.
+    typealias Bindings = String
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT count(*) FROM inbound_megolm, backup_state
+        WHERE backup_state.id = 1 AND backup_state.read_state = 2 AND backup_state.version = ?1
+          AND inbound_megolm.backed_up_gen = backup_state.generation
         """
     }
     /// `e2ee`.

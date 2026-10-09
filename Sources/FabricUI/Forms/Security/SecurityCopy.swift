@@ -111,6 +111,7 @@ nonisolated package enum SecurityCopy {
         case .noIdentity: "Your account has no identity yet."
         case .backupVersionChanged: "The key backup changed while this ran. Look at the backup and try again."
         case .deviceSignatureNotVisible: "The server did not show this device as verified yet. Try again in a moment."
+        case .consentRequired: "The key backup holds keys this Mac could not restore. Resetting it would lose them, so nothing was changed."
         }
     }
 

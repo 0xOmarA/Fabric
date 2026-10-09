@@ -265,8 +265,8 @@ package struct SharedDocumentSecretEditor: SecretStorageEditing {
 /// The conformance FabricRuntime gives `BackupVersionRecording` (EI 1.27; W8.2's request): W8.3's `backup_state`
 /// writer and restore starter. A version an identity operation adopts was created or chosen with the backup key in
 /// hand, so its trust is `keyMatchesTrustedKey`; adopting a version other than the one held advances the generation,
-/// so every stored session becomes eligible for upload to it. A restore seeds `restore_progress`, which the app's
-/// `e2ee.backupRestore` drains.
+/// so every stored session becomes eligible for upload to it. A restore replaces the version's `restore_progress` rows
+/// with fresh pending ones, which the app's `e2ee.backupRestore` drains.
 package struct BackupJobs: BackupVersionRecording {
     /// A recorder.
     package init() {}
@@ -282,7 +282,7 @@ package struct BackupJobs: BackupVersionRecording {
         try BackupStateStore.recordRead(.known(known), trust: .keyMatchesTrustedKey, in: &txn)
     }
 
-    /// Starts the full restore of `version`.
+    /// Starts a full restore of `version` afresh.
     package func startRestore(of version: BackupVersionID, in txn: inout WriteTransaction) throws(StoreFailure) {
         let backup: BackupVersion
         do {
@@ -290,6 +290,6 @@ package struct BackupJobs: BackupVersionRecording {
         } catch {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "restore version does not decode"))
         }
-        try RestoreProgressStore.seed(backup, in: &txn)
+        try RestoreProgressStore.restart(backup, in: &txn)
     }
 }

@@ -52,7 +52,9 @@ extension E2EETables {
     /// EI 1.5: backup state and resumable restore progress, the identity-operation journal and received
     /// history bundles (EI 1.27, 1.28, 1.30).
     ///
-    /// `backup_state.version` and `auth_data` are present exactly when the version is known.
+    /// `backup_state.version` and `auth_data` are present exactly when the version is known;
+    /// `identity_operation.keys_at_risk` is present exactly when the operation ended `consentRequired` (code 1013),
+    /// whose answer names that count (EI 1.27, C73).
     static let backupAndJournal: [StaticString] = [
         """
         CREATE TABLE backup_state (
@@ -81,7 +83,9 @@ extension E2EETables {
           operation_id   BLOB    PRIMARY KEY,  -- equals the intent ID
           kind           INTEGER NOT NULL,     -- IdentityOperationKind
           step           INTEGER NOT NULL,     -- step code of that kind
-          material       BLOB    NOT NULL      -- sealed generated keys and pending secrets
+          material       BLOB    NOT NULL,     -- sealed generated keys and pending secrets
+          keys_at_risk   INTEGER,              -- the server's key count a consentRequired end names; NULL otherwise
+          CHECK ((step = 1013) = (keys_at_risk IS NOT NULL))
         ) STRICT, WITHOUT ROWID
         """,
         """

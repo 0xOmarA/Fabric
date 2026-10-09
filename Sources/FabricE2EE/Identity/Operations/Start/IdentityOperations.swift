@@ -129,6 +129,22 @@ package struct IdentityOperations: Sendable {
         case .row(_, .ended(let end)): .ended(end)
         }
     }
+
+    /// The consent `operation` asks for once it ended `consentRequired`: the server's key count the user must accept
+    /// to lose before `resetBackup(.acceptedLoss(keysAtRisk:))` replaces the backup (EI 1.27, C73).
+    package static func consentRequest<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
+        throws(StoreFailure) -> BackupConsentRequest
+    {
+        try IdentityJournal.consentRequest(of: operation, in: source)
+    }
+}
+
+/// The consent an ended identity operation asks for (EI 1.27, C73).
+package enum BackupConsentRequest: Sendable, Equatable {
+    /// None: the operation did not end `consentRequired`, or its row is gone.
+    case none
+    /// Replacing the backup loses keys: the server's key count of the version to replace, which the consent names.
+    case keysAtRisk(Int64)
 }
 
 /// What a UIA reply did.
