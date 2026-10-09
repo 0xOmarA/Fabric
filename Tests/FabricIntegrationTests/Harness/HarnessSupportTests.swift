@@ -27,13 +27,18 @@ import Testing
         #expect(buffer.lines(from: 2) == ["three", "partial"])
     }
 
-    /// `eventuallyFinds` returns the first value the poll produces and keeps polling until then.
+    /// `eventuallyFinds` returns the first value the poll produces and keeps polling until then, pausing one interval
+    /// between polls. The polls run on a stepped clock, so the third poll comes after exactly two intervals however
+    /// late a loaded machine wakes the task (on the continuous clock this test once timed out after 12 s under load).
     @Test func eventuallyFindsReturnsTheValueOnceItAppears() async throws {
         // Arrange
         let attempts = Mutex(0)
+        let clock = SteppedClock()
 
         // Act
-        let value: Int = try await eventuallyFinds("the third attempt", interval: .milliseconds(1)) {
+        let value: Int = try await eventuallyFinds(
+            "the third attempt", timeout: .milliseconds(50), interval: .milliseconds(1), clock: clock
+        ) {
             let attempt = attempts.withLock { count in
                 count += 1
                 return count
@@ -44,20 +49,30 @@ import Testing
         // Assert
         #expect(value == 30)
         #expect(attempts.withLock { $0 } == 3)
+        #expect(clock.slept == .milliseconds(2))
     }
 
-    /// A condition that never holds fails with the name of what was awaited.
+    /// A condition that never holds fails with the name of what was awaited, after one poll at the start, one after
+    /// each interval and the last at the deadline: eleven polls for a 50 ms timeout polled every 5 ms.
     @Test func eventuallyFailsWithTheNameOfTheConditionOnTimeout() async {
         // Arrange
-        let condition: () async throws -> Bool = { false }
+        let polls = Mutex(0)
+        let clock = SteppedClock()
+        let condition: () async throws -> Bool = {
+            polls.withLock { $0 += 1 }
+            return false
+        }
 
         // Act
         let failure = await #expect(throws: HarnessFailure.self) {
-            try await eventually("the impossible", timeout: .milliseconds(50), interval: .milliseconds(5), condition)
+            try await eventually(
+                "the impossible", timeout: .milliseconds(50), interval: .milliseconds(5), clock: clock, condition)
         }
 
         // Assert
         #expect(failure == .timedOut(what: "the impossible"))
+        #expect(polls.withLock { $0 } == 11)
+        #expect(clock.slept == .milliseconds(50))
     }
 
     /// Callers that ask for the same template while it is being built share one build.

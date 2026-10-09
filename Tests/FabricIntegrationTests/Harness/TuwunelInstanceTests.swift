@@ -7,30 +7,21 @@ import FabricTestHarness
 
 /// Acceptance tests of `TuwunelInstance`: template clones, readiness, registration, the server cap.
 struct TuwunelInstanceTests {
-    /// Builds the run's template first, then holds every pool slot so no other test starts a server, and times
-    /// the start of one instance from that template (clone, launch, listening line, `/versions`).
-    @Test func tuwunelStartsFromTemplateUnderOneSecond() async throws {
-        // Arrange
-        let variant = InstanceVariant(suite: "template-timing")
-        try await TuwunelInstance.prepareTemplate(for: variant)
-        let slots = await HarnessPool.shared.acquireAll()
-        let clock = ContinuousClock()
+    /// An instance cloned from the variant's template (built on first use) is a working server: it answers
+    /// `/versions` with the versions it speaks. How fast it starts is `TuwunelTemplateStartBudgetTests`' wall-clock
+    /// budget, which `bench` runs on a quiet machine.
+    @Test func instanceClonedFromTheTemplateAnswersVersions() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "template-start")) { instance in
+            // Arrange
+            let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
 
-        // Act
-        let begin = clock.now
-        let instance = try await TuwunelInstance.start(variant, using: slots[0])
-        let elapsed = clock.now - begin
-        let versions = try await instance.request(
-            RawAdminRequest(method: .get, path: "/_matrix/client/versions"), as: nil)
-        await instance.stop()
-        for slot in slots.dropFirst() {
-            await slot.release()
+            // Act
+            let versions = try await instance.request(request, as: nil)
+
+            // Assert
+            #expect(versions.status == 200)
+            #expect(try versions.document().root.member("versions").elements().isEmpty == false)
         }
-
-        // Assert
-        #expect(elapsed < .seconds(1), "started in \(elapsed)")
-        #expect(versions.status == 200)
-        #expect(try versions.document().root.member("versions").elements().isEmpty == false)
     }
 
     /// Registers through raw UIA and proves the token works by asking the server who it belongs to.
