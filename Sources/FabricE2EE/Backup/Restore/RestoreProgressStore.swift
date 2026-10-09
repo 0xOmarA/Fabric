@@ -19,6 +19,14 @@ package enum RestoreProgressStore {
         try txn.execute(SeedStatement.seed, version.rawValue, effect: Self.effect)
     }
 
+    /// Starts the restore against `version` afresh (a `resetBackup` restoring first, EI 1.27): every row of an earlier
+    /// restore of it is dropped and a pending row is created for every room the store knows, so every room is
+    /// fetched again and keys uploaded since that restore are restored too (C73).
+    package static func restart(_ version: BackupVersion, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(VersionRowsDelete.delete, version.rawValue, effect: Self.effect)
+        try seed(version, in: &txn)
+    }
+
     /// Whether a restore against `version` was started.
     package static func isSeeded<Source: CryptoStateSource & ~Copyable>(_ version: BackupVersion, in source: borrowing Source)
         throws(StoreFailure) -> Bool
@@ -168,6 +176,21 @@ private enum SeedStatement: StoreStatement {
         SELECT ?1, room_nid, 1, 0, 0 FROM room_ref
         """
     }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Drops every row of a version.
+private enum VersionRowsDelete: StoreStatement {
+    /// The delete.
+    case delete
+
+    /// The version.
+    typealias Bindings = String
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM restore_progress WHERE version = ?1" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

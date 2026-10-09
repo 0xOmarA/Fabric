@@ -47,6 +47,26 @@ enum IdentityJournal {
             JournalEndUpdate.ended, Parameters(JournalStepCode.ended(end).rawValue, sealed, operation.bytes), effect: Self.effect)
     }
 
+    /// Ends `resetBackup` with `consentRequired` (EI 1.27, C73): drops the material and keeps the server's key count
+    /// the consent must name. `end(_:_:)` cannot record this end: the row's check ties the count to it.
+    static func endAskingConsent(_ operation: IntentID, keysAtRisk: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let sealed = try CryptoStateCodec.seal(OperationMaterial.empty, at: location(of: operation), in: txn)
+        try txn.execute(
+            JournalConsentUpdate.ended, Parameters(JournalStepCode.ended(.consentRequired).rawValue, sealed, keysAtRisk, operation.bytes),
+            effect: Self.effect)
+    }
+
+    /// The consent an ended operation asks for: the key count of a `consentRequired` end, nothing for every other
+    /// state or a missing row.
+    static func consentRequest<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
+        throws(StoreFailure) -> BackupConsentRequest
+    {
+        guard let count = try source.query(JournalConsentRead.one, operation.bytes).first else {
+            return .none
+        }
+        return .keysAtRisk(count)
+    }
+
     /// Deletes the operation's row (the user dismissed its end, or it was cancelled before it changed anything).
     static func delete(_ operation: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(JournalDeleteOne.one, operation.bytes, effect: Self.effect)
@@ -212,6 +232,36 @@ private enum JournalEndUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE identity_operation SET step = ?1, material = ?2 WHERE operation_id = ?3" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Records a `consentRequired` end with its count.
+private enum JournalConsentUpdate: StoreStatement {
+    /// Step, emptied material and count.
+    case ended
+
+    /// Step, material, count and ID.
+    typealias Bindings = Parameters<Int64, SealedBlob, Int64, [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE identity_operation SET step = ?1, material = ?2, keys_at_risk = ?3 WHERE operation_id = ?4" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Reads the count a `consentRequired` end names.
+private enum JournalConsentRead: StoreQuery {
+    /// By operation ID.
+    case one
+
+    /// The operation ID.
+    typealias Bindings = [UInt8]
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL; only a row that ended `consentRequired` has a count (the table's check).
+    var sql: StaticString { "SELECT keys_at_risk FROM identity_operation WHERE operation_id = ?1 AND keys_at_risk IS NOT NULL" }
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
 }

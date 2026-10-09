@@ -107,6 +107,12 @@ package enum IdentityOperationEnd: Int64, Sendable, Hashable, CaseIterable {
     case backupVersionChanged = 11
     /// This device's signature by the self-signing key never appeared in `/keys/query` (three read-backs).
     case deviceSignatureNotVisible = 12
+    /// `resetBackup` found keys in the version it would replace that this device does not hold (the restore could not
+    /// bring them in: their sender is unknown, their copy is unusable, their room is not in the store, or another
+    /// device uploaded them after the restore), or more keys than the user consented to lose: nothing was created,
+    /// written or deleted, and replacing the backup needs the user's consent naming the server's count of keys, which
+    /// the journal row keeps (`IdentityOperations.consentRequest(of:in:)`; EI 1.27, C73).
+    case consentRequired = 13
 }
 
 /// Why a journal code was refused.

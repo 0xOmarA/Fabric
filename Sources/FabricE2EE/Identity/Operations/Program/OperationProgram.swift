@@ -117,13 +117,15 @@ enum OperationProgram {
         ProgramStep(10, .finish),
     ]
 
-    /// `resetBackup` (EI 1.27): restore or consent, create V' and adopt it, wait until every key is in V', then
+    /// `resetBackup` (EI 1.27): restore V afresh (or take the consent), check that this device now holds every key V
+    /// holds (or no more than the consent named), create V' and adopt it, wait until every key is in V', then
     /// replace the key in secret storage from its check step, then delete V.
     private static let resetBackup: [ProgramStep] = [
         ProgramStep(1, .prepareBackup),
         ProgramStep(1, .check(.seenDefault)),
         ProgramStep(2, .check(.backupBefore)),
         ProgramStep(3, .awaitRestore),
+        ProgramStep(3, .check(.replacedKeysHeld)),
         ProgramStep(4, .createBackup),
         ProgramStep(5, .check(.backupAfterCreate)),
         ProgramStep(6, .deleteBackup(.ourLosingVersion)),
@@ -181,7 +183,8 @@ enum Phase: Sendable, Equatable {
     case deleteBackup(BackupDeletion)
     /// Local: hold the new backup key and record the version uploads go to (W8.3's `backup_state`).
     case adoptBackup
-    /// Wait until the restore of the old version finished (or the user consented to the loss).
+    /// Restore the old version afresh and wait until that restore finished (nothing when the user consented to the
+    /// loss, or when no held key opens the old version).
     case awaitRestore
     /// Wait until no stored session is waiting for upload to the new version.
     case awaitUploads
@@ -214,6 +217,11 @@ enum CheckKind: Sendable, Equatable {
     case winnerKey
     /// The key IDs other than the default in `m.megolm_backup.v1`, frozen as the stale set (EI 1.27 step 4).
     case backupKeyStaleSet
+    /// The version to replace is still current and this device holds every key it holds, or the server holds no
+    /// more keys than the user consented to lose; otherwise `consentRequired` naming the server's count (EI 1.27
+    /// step 1, C73). The count of held sessions known to be in that version is frozen when the check is entered,
+    /// before the read, so an upload that lands between them can only add to the keys at risk, never hide one.
+    case replacedKeysHeld
 }
 
 /// The patches of one patch phase, planned when the phase is entered.

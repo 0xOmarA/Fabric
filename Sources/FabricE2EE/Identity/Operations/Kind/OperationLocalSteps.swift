@@ -66,7 +66,11 @@ struct OperationLocalSteps {
                 guard !OperationChecks.isSkipped(kind, for: payload), let first = OperationChecks.reads(of: kind).first else {
                     return try flow.advance(payload, in: &txn)
                 }
-                return .next(first.step, payload.at(.reading(CheckProgress(results: []))))
+                var entered = payload
+                if kind == .replacedKeysHeld {
+                    entered = try OperationChecks.enteringReplacedKeysHeld(payload, in: txn)
+                }
+                return .next(first.step, entered.at(.reading(CheckProgress(results: []))))
             case .patches(let group, _, _):
                 let material = try IdentityJournal.material(of: payload.operation, in: txn)
                 switch try PatchPlanner.plan(group, for: payload, material: material, in: txn) {
@@ -151,23 +155,34 @@ struct OperationLocalSteps {
         }
     }
 
-    /// `resetBackup` step 1: the full restore of the old version, unless the user consented to the loss.
+    /// `resetBackup` step 1: a full restore of the old version made for this reset, unless the user consented to the
+    /// loss. A restore that finished earlier does not count: keys another device uploaded since then would be lost
+    /// (C73), so the restore starts afresh. When nothing can restore the old version (no held key opens it, or the
+    /// store does not know it as the current version) there is nothing to wait for, and the keys-held check that
+    /// follows asks for consent.
     private func awaitRestore(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
         guard case .resetBackup(.restoreFirst) = payload.kind, case .some(.version(let old)) = payload.facts.backup.before else {
             return try OperationFlow(context: context).advance(payload, in: &txn)
         }
-        switch try BackupProgressRows.restoreFinished(of: old.version, in: txn) {
-        case .finished:
+        guard try Self.heldKeyOpens(old, in: txn), try BackupProgressRows.isCurrent(old.version, in: txn) else {
+            Log.backup.notice("backup reset cannot restore the old version: its key is not held or it is not the stored version")
             return try OperationFlow(context: context).advance(payload, in: &txn)
-        case .notStarted:
-            Log.backup.info("backup reset restores the old version first")
-            try context.backupJobs.startRestore(of: old.version, in: &txn)
-            return .next(.drain, payload.at(.waiting))
-        case .running:
-            return .next(.drain, payload.at(.waiting))
         }
+        Log.backup.info("backup reset restores the old version first")
+        try context.backupJobs.startRestore(of: old.version, in: &txn)
+        return .next(.drain, payload.at(.waiting))
+    }
+
+    /// Whether the held backup key derives `version`'s public key.
+    private static func heldKeyOpens(_ version: ServerBackupVersion, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .found(let held) = try PrivateKeyStore.key(.backupDecryption, in: txn), let key = version.publicKey,
+            let published = try? Curve25519PublicKey(base64: key)
+        else {
+            return false
+        }
+        return published.bytes == held.publicKey
     }
 
     /// After the readiness wait: on once the rows show the condition, otherwise wait again.

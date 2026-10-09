@@ -108,6 +108,7 @@ struct OperationJournalTests {
         base.facts.backup.before = VersionRead.none
         base.facts.backup.winner = .theirs(server)
         base.facts.backup.carry = .carry(version)
+        base.facts.backup.heldInReplaced = 4
         base.facts.pendingEnd = .concurrentReset
         base.pendingCrash = .afterCompensation(2)
         let stages: [PhaseStage] = [
