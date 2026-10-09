@@ -21,6 +21,8 @@ enum HostProbe: Sendable {
     case room(RoomId)
     /// The bootstrap plan.
     case bootstrapPlan
+    /// The device bootstrap checklist (EI 1.12).
+    case deviceBootstrap
     /// The placements and decrypted bodies of these events.
     case events([EventId])
 
@@ -42,6 +44,7 @@ enum HostProbe: Sendable {
         case "megolmSessions": self = .megolmSessions
         case "room": self = .room(try Self.room(arguments))
         case "bootstrapPlan": self = .bootstrapPlan
+        case "deviceBootstrap": self = .deviceBootstrap
         case "events":
             do {
                 self = .events(try arguments.decode([EventId].self, at: "events"))

@@ -136,7 +136,9 @@ struct OwnerParts: Sendable {
     }
 
     /// The owner's first fenced transaction after the schema steps (PN 1.3.2, EI 1.7, 1.12): the identity gate's
-    /// acquisition step with the boot session converted for the store, then the device bootstrap checklist.
+    /// acquisition step with the boot session converted for the store, then the device bootstrap checklist with the
+    /// drivers of the identity gate, the device keys and cross-signing (`CrossSigningReadinessLoop` evaluates the
+    /// cross-signing item again once the own keys are known).
     private static func firstTransaction(
         context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly
     ) async throws(AccountStartFailure) {
@@ -147,7 +149,10 @@ struct OwnerParts: Sendable {
             throw .hostIdentity
         }
         let gate = assembly.services.gate
-        let drivers = BootstrapDrivers([IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys)])
+        let drivers = BootstrapDrivers([
+            IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys),
+            CrossSigningDriver(own: context.own, operations: IdentityOperations(kinds: assembly.kinds), material: .generate()),
+        ])
         do {
             _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext(environment.time)) { txn throws(StoreFailure) in
                 _ = try gate.onAcquire(bootSession: boot, in: &txn)
@@ -202,9 +207,9 @@ struct OwnerParts: Sendable {
             activity: environment.activity)
     }
 
-    /// The owner's background work: the intent engine, the deferred-job drain and, in the app, the bootstrap, each
-    /// returning when stopped or fenced. A yielding owner stops them with the reconciler's loop, before the last pass
-    /// (backbone 3.3, 9.1): a stopped loop finishes the step or chunk in hand and starts nothing, so the last pass does
+    /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12)
+    /// and, in the app, the bootstrap, each returning when stopped or fenced. A yielding owner stops them with the
+    /// reconciler's loop, before the last pass (backbone 3.3, 9.1): a stopped loop finishes the step or chunk in hand and starts nothing, so the last pass does
     /// not share the one reader and the writer with a backlog the next owner resumes from the store anyway.
     func workLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
         let writer = writer
@@ -217,12 +222,17 @@ struct OwnerParts: Sendable {
         let contexts = environment.attention.workContexts
         let role = context.role.drainRole
         let drainWakeups = drainWakeups
+        let own = context.own
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
                 IntentLoop { IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, context: contexts) }
             },
             Self.supervised(supervisor) {
                 DrainLoop(drain: { JobDrain(writer: writer, readers: readers, jobs: jobs, role: role, time: time, context: contexts) }, wakeups: drainWakeups)
+            },
+            Self.supervised(supervisor) {
+                CrossSigningReadinessLoop(
+                    writer: writer, readers: readers, feed: feed, own: own, kinds: kinds, context: { Self.plainContext(time) })
             },
         ]
         if case .app = context.role.behaviour {

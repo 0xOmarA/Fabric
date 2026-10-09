@@ -1337,6 +1337,20 @@ A7).
 | `retiredSessionsOffered` | old devices of retired stores were offered for removal (UIA `DELETE /devices/{id}`) | `account.deleteDevices` |
 | `agentRegistered`, `notificationPermission` | reported by PN | PN's intents |
 
+`crossSigningReady` needs the own `/keys/query`, which a new account has not
+run at its first acquisition, so whether an identity exists is unknown then and
+nothing is started. The owner therefore reads the own cross-signing again
+after each commit that changes trust inputs or account data and evaluates this
+item (and only this item, so no other item's work restarts) when that records
+something: while no master key is published the evaluation starts the silent
+`bootstrapCrossSigning` (or finds it running), and once this device reads back
+as verified by the new identity it marks the item done. An identity that has
+not verified this device waits for the verification prompt (`awaitingUser`,
+recorded at the next acquisition); the user's deferral is recorded as
+`declined`. Reading first keeps the owner from adding a commit to every trust
+commit (FabricRuntime's `CrossSigningDriver` and `CrossSigningReadinessLoop`,
+CR-W9-9).
+
 ### 1.13 Olm account, one-time and fallback keys
 
 Key states (per `prekey` row):

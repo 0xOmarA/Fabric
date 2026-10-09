@@ -1,3 +1,4 @@
+internal import FabricAccount
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricJSON
@@ -18,6 +19,7 @@ internal import FabricSync
 /// | `megolmSessions` | `{"sessions": [{"session", "firstIndex"}]}`: every inbound Megolm session EI stored |
 /// | `room` | `{"members", "joined", "coverage", "health"}`: the room's member rows, joined members, `member|state` coverage codes and `room_health` state (`null` when healthy) |
 /// | `bootstrapPlan` | `{"states": [code]}`: the bootstrap plan's rows by priority |
+/// | `deviceBootstrap` | `{"items": [{"item", "state"}]}`: EI 1.12's checklist, each item and its state by case name (`pending`, `done`, `declined`) |
 /// | `events` | `{"events": [{"event", "placements", "body"}]}`: for each listed event, how many main-sequence items hold it and EI's decrypted body (`null` when none), without reading the rest of its room |
 enum HostProbes {
     /// The answer of probe `name` with `arguments`, read in `snapshot`.
@@ -32,6 +34,7 @@ enum HostProbes {
         case .megolmSessions: try megolmSessions(snapshot)
         case .room(let room): try roomState(of: room, snapshot)
         case .bootstrapPlan: ["states": .array(try snapshot.query(PlanProbe.all, NoBindings()).map { .number(JSONNumber($0)) })]
+        case .deviceBootstrap: try deviceBootstrap(snapshot)
         case .events(let events): try eventStates(events, snapshot)
         }
     }
@@ -73,6 +76,12 @@ enum HostProbes {
             events.append(["event": .string(row.event), "type": .string(row.type), "body": body])
         }
         return ["events": .array(events)]
+    }
+
+    /// The device bootstrap checklist, by case names.
+    private static func deviceBootstrap(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        let rows = try DeviceBootstrap.rows(in: snapshot)
+        return ["items": .array(rows.map { ["item": .string(String(describing: $0.item)), "state": .string(String(describing: $0.state))] })]
     }
 
     /// Every live intent.
