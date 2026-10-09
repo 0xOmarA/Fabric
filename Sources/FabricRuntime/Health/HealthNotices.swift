@@ -44,9 +44,16 @@ package actor HealthNotices {
         self.authorization = authorization
     }
 
-    /// Makes the delivered health notices equal to `wanted`, adding only while the permission allows posting.
-    package func reconcile(wanted: [HealthNotice]) async -> HealthNoticePass {
-        await apply { delivered, known in HealthNoticePlanner.plan(delivered: delivered, wanted: wanted, records: known) }
+    /// Makes the delivered health notices equal to `wanted`, adding only while the permission allows posting. The
+    /// scopes in `holding` are left as they are: their delivered notices are neither removed nor confirmed and their
+    /// records not touched, because whether their problem is still there is not known yet (an account no source has
+    /// reported on since the process started, PN 1.10.3).
+    package func reconcile(wanted: [HealthNotice], holding: Set<HealthScope> = []) async -> HealthNoticePass {
+        await apply { delivered, known in
+            HealthNoticePlanner.plan(
+                delivered: delivered.filter { notification in (try? notification.identifier.healthScope).map { !holding.contains($0) } ?? true },
+                wanted: wanted.filter { !holding.contains($0.scope) }, records: known.filter { !holding.contains($0.scope) })
+        }
     }
 
     /// Removes every delivered health notice because a UI role holds `app.lock`, recording each as set aside so the

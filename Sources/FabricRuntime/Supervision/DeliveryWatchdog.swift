@@ -5,8 +5,8 @@ internal import Synchronization
 internal import os
 
 /// The watchdog of one owned account's sync loop (PN 1.10.2, backbone 6.4): byte-aware liveness on awake time,
-/// the restart of a silent request, and `syncStalled`, `serverResponsesUnreadable` and catch-up progress for the
-/// health model.
+/// the restart of a silent request, and `syncStalled`, `serverResponsesUnreadable`, catch-up progress and a full
+/// disk that blocks the engine (`storageUnavailable(.full)`) for the health model.
 ///
 /// It sees the loop through two adapters the account runtime wires into the sync engine: `SyncWatch` (the engine's
 /// `SyncObserver`: bytes, commits, completions, activity and health) and `WatchedSender` (the engine's sender:
@@ -51,11 +51,16 @@ package final class DeliveryWatchdog: Sendable {
     /// changes and requesting restarts.
     package func watch() async {
         var published = PublishedHealth.none
+        var publishedStorage = StorageWrites.writable
         while !Task.isCancelled {
             let generation = reported.generation
             let now = awake.elapsed()
-            let (verdict, unreadable, next) = state.withLock { state in
-                (state.model.verdict(at: now), state.unreadable, state.model.nextRestartReading(after: now))
+            let (verdict, unreadable, next, storage) = state.withLock { state in
+                (state.model.verdict(at: now), state.unreadable, state.model.nextRestartReading(after: now), state.storage)
+            }
+            if storage != publishedStorage {
+                await publish(storage)
+                publishedStorage = storage
             }
             if case .restart = verdict.restart {
                 Log.sync.fault("sync loop silent for twice its deadline of awake time; restarting it")
@@ -130,6 +135,17 @@ package final class DeliveryWatchdog: Sendable {
         }
     }
 
+    /// Reports whether the engine can write its batches to the board, as the ownership source's storage problem
+    /// (the source a loop that stops for storage reports from, `LoopSupervisor`): a full disk is `storageUnavailable`
+    /// until a segment commits again (backbone 5.2 `diskFull`: "visible"; C15). A transient failure is retried by the
+    /// engine and reported by no one here.
+    private func publish(_ storage: StorageWrites) async {
+        switch storage {
+        case .blockedFull: await board.report(.problem(.storageUnavailable(.full)), from: .ownership, account: account)
+        case .writable: await board.report(.clear, from: .ownership, account: account)
+        }
+    }
+
     /// Waits for a report after `generation` or until the awake clock reads `reading`.
     private func wait(since generation: Int, until reading: Duration) async {
         let reported = reported
@@ -162,6 +178,11 @@ package struct SyncWatch: SyncObserver {
     /// start and completion.
     package func activity(_ activity: SyncActivity) {
         switch activity {
+        case .blocked(.storage(.full)):
+            watchdog.record { state, now in
+                state.model.idle(at: now)
+                state.storage = .blockedFull
+            }
         case .backingOff, .blocked:
             watchdog.record { state, now in state.model.idle(at: now) }
         case .polling, .applying:
@@ -173,7 +194,10 @@ package struct SyncWatch: SyncObserver {
     package func progressed(_ progress: SyncProgress) {
         switch progress {
         case .segmentCommitted:
-            watchdog.record { state, now in state.model.segmentCommitted(at: now) }
+            watchdog.record { state, now in
+                state.model.segmentCommitted(at: now)
+                state.storage = .writable
+            }
         case .requestCompleted:
             watchdog.record { state, now in state.model.requestCompleted(at: now) }
         case .responseBytes:
@@ -245,6 +269,16 @@ struct WatchdogState: Sendable {
     var model: SyncLivenessModel
     /// Whether the engine reports unreadable responses.
     var unreadable = EngineReadability.readable
+    /// Whether the engine's batches can be written: blocked by a full disk until a segment commits again.
+    var storage = StorageWrites.writable
+}
+
+/// Whether the engine's batches reach the store (backbone 5.2).
+enum StorageWrites: Sendable, Equatable {
+    /// The last write committed, or none failed yet.
+    case writable
+    /// A batch could not be written because the disk is full; the engine waits and retries.
+    case blockedFull
 }
 
 /// Whether the engine can read the server's responses (backbone 2.7).

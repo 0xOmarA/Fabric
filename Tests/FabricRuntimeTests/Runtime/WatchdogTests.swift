@@ -1,5 +1,7 @@
 import FabricAPI
+import FabricCore
 import FabricRuntime
+import FabricSync
 import Testing
 
 /// R1-P2 (PN 1.10.2, backbone 6.4): the watchdog restarts a sync request only when it was silent for twice its
@@ -62,6 +64,48 @@ struct WatchdogTests {
                 "backoff between requests for an hour: keep stalled",
                 "failing requests for ten minutes: keep progressing, keep stalled",
             ])
+    }
+
+    /// A sync engine blocked by a full disk makes the account `storageUnavailable(.full)` on the board, and the next
+    /// committed segment clears it (backbone 5.2 `diskFull` is visible; PN-S42): before, the blocker only paused the
+    /// liveness clock and the account stayed healthy.
+    @Test(.timeLimit(.minutes(1)))
+    func fullDiskShowsStorageUnavailableUntilASegmentCommits() async throws {
+        // Arrange
+        let board = HealthBoard()
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let watchdog = DeliveryWatchdog(account: account, board: board, awake: SuspendingClock())
+        let watch = SyncWatch(watchdog: watchdog, liveness: LivenessReporter(loop: LoopName("sync")))
+        let changesWhileBlocked = board.changes()
+        let changesAfterCommit = board.changes()
+        let watching = Task { await watchdog.watch() }
+        defer { watching.cancel() }
+
+        // Act
+        watch.activity(.blocked(.storage(.full)))
+        let blocked = await WatchdogTests.next(storageHealth: true, in: changesWhileBlocked)
+        watch.progressed(.segmentCommitted(index: 0, transaction: .milliseconds(5)))
+        let committed = await WatchdogTests.next(storageHealth: false, in: changesAfterCommit)
+
+        // Assert
+        #expect(blocked == .degraded(.storageUnavailable(.full)))
+        #expect(committed == .healthy)
+        #expect(await board.accountProblem(of: account) == nil)
+    }
+
+    /// The next published health of the board that does (`storageHealth`) or does not show a storage problem.
+    private static func next(storageHealth: Bool, in changes: AsyncStream<HealthSnapshot>) async -> DeliveryHealth? {
+        for await snapshot in changes {
+            let isStorage: Bool =
+                switch snapshot.health {
+                case .degraded(.storageUnavailable): true
+                default: false
+                }
+            if isStorage == storageHealth {
+                return snapshot.health
+            }
+        }
+        return nil
     }
 
     /// A short text of a verdict: the restart decision and the health.
