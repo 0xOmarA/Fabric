@@ -5,9 +5,15 @@ import Foundation
 
 /// PN-S28c's schedule (PN 4.2): an agent host with `--timing accelerated` (its 5-minute safety pass every 300 ms of real
 /// time) owning one account with the recording presenter, a sleep and wake every 20 s, a path change every 30 s and a
-/// handover to an app host every 2 minutes, its physical footprint (`/usr/bin/footprint`, the measure backbone 9.1
-/// names) sampled every minute. Its scope, as PN states it: the runtime, sync, ledger and reconciler; never
-/// UserNotifications objects or the agent role's run loop and pools, which only PN-S28b covers.
+/// handover to an app host every 2 minutes, its physical footprint (`phys_footprint`, the measure backbone 9.1 names,
+/// which the host reads in-process and answers on its `footprint` line) sampled every minute. Its scope, as PN states
+/// it: the runtime, sync, ledger and reconciler; never UserNotifications objects or the agent role's run loop and
+/// pools, which only PN-S28b covers.
+///
+/// Only the agent host runs accelerated. The app host it hands over to runs at production timing: its yield
+/// escalation sends `SIGTERM` after 10 s of its own awake time (PN 1.3.3), which an accelerated app reaches 10 ms after
+/// asking, before the agent's last pass and teardown can end, so the agent would be terminated at a handover instead of
+/// yielding.
 enum HostSoak {
     /// Runs the schedule for `duration`; returns the footprint samples in bytes, one per minute.
     static func run(_ scenario: SystemScenario, for duration: Duration) async throws -> [Int64] {
@@ -27,12 +33,12 @@ enum HostSoak {
                 try await agent.command("path", ["interface": "en0"])
             }
             if tick.isMultiple(of: 12) {
-                let app = try await scenario.launch(.app, arguments: ["--timing", "accelerated"])
+                let app = try await scenario.launch(.app)
                 try await app.waitForOwning(account.key)
                 try await app.quit()
             }
-            if tick.isMultiple(of: 6), let bytes = Footprint.of(agent.pid) {
-                samples.append(bytes)
+            if tick.isMultiple(of: 6) {
+                samples.append(try await agent.ownFootprint())
             }
         }
         return samples
@@ -60,7 +66,15 @@ enum HostSoak {
     }
 }
 
-/// A process's physical footprint read with `/usr/bin/footprint`.
+extension SystemHost {
+    /// The host's physical footprint in bytes as it reads it itself (`footprint` line, `phys_footprint`).
+    func ownFootprint() async throws -> Int64 {
+        try await command("footprint").decode(Int64.self, at: "bytes")
+    }
+}
+
+/// A process's physical footprint read with `/usr/bin/footprint`, which inspects the process from outside; PN-S28c reads
+/// the host's own figure instead (`SystemHost.ownFootprint`). Still used by PN-S28's system variant (W11.1).
 enum Footprint {
     /// The footprint of `pid` in bytes, `nil` when the tool cannot read it.
     static func of(_ pid: Int32) -> Int64? {

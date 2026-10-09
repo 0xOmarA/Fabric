@@ -54,6 +54,14 @@ extension SystemHost {
         }
     }
 
+    /// Jumps the host's awake clock past twice the authorization monitor's reading interval (PN 1.8.1: a read before a
+    /// pass's adds is reused for one second of that clock), so after a permission change in the shared center the
+    /// host's next pass reads the new permission whatever moment its last pass read the old one; a sleep would only
+    /// make that likely.
+    func outlastPermissionReading() async throws {
+        try await command("advanceClock", ["milliseconds": .number(JSONNumber(HostDurations.milliseconds(AuthorizationMonitor.passReadInterval * 2)))])
+    }
+
     /// Jumps the host's clocks forward by `total` of awake time in steps of `step`, so timers due on the way fire in
     /// order (deadlines, the watchdog, the stale-add rule).
     func advanceAwake(by total: Duration, step: Duration = .seconds(30)) async throws {

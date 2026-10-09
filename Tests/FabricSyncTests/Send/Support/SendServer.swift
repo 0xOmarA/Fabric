@@ -10,7 +10,8 @@ import Synchronization
 
 /// A homeserver that answers the send pipeline's requests from a script and records them: a room-event `PUT`
 /// returns `$<txnId>` as its event ID, the encryption state endpoint answers 404 (the room is unencrypted), and a
-/// test can hold the `PUT`s (they wait until released) or have the next ones refused.
+/// test can hold the `PUT`s (they wait until released), have the next ones refused, or have every room creation
+/// refused.
 final class ScriptedSendServer: RequestSender, TransferSender {
     /// The script, the log and the parked `PUT`s.
     private let state = Mutex(SendServerState())
@@ -43,6 +44,16 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.refusals += Array(repeating: SendRefusal(kind: kind, status: status), count: count) }
     }
 
+    /// Refuses every `POST /createRoom` with `kind` and `status`.
+    func refuseRoomCreations(with kind: MatrixErrorKind, status: Int) {
+        state.withLock { $0.creationAnswer = .refused(SendRefusal(kind: kind, status: status)) }
+    }
+
+    /// How many `POST /createRoom` requests were received.
+    var roomCreations: Int {
+        state.withLock { $0.roomCreations }
+    }
+
     /// The room-event `PUT`s received, in order: transaction ID and body.
     var puts: [ServedPut] {
         state.withLock { $0.puts }
@@ -57,6 +68,15 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         if endpoint is CreateContent {
             return try Self.answer(E.self, json: #"{"content_uri":"mxc://example.org/m\#(UUID().uuidString.prefix(8))"}"#, trace: options.trace)
+        }
+        if endpoint is CreateRoom {
+            let answer = state.withLock { state -> RoomCreationAnswer in
+                state.roomCreations += 1
+                return state.creationAnswer
+            }
+            if case .refused(let refusal) = answer {
+                throw .rejected(refusal.kind, status: refusal.status)
+            }
         }
         guard let put = endpoint as? SendMessage else {
             return try Self.answer(E.self, json: "{}", trace: options.trace)
@@ -83,10 +103,14 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         return try Self.answer(E.self, json: #"{"event_id":"$\#(put.txnId.rawValue)"}"#, trace: options.trace)
     }
 
-    /// Answers a read: 404 for any state key, an empty member list otherwise.
+    /// Answers a read: 404 for any state key, no joined room (a room creation's read-back finds none), an empty
+    /// member list otherwise.
     func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
         if endpoint is GetRoomStateWithKey {
             throw .rejected(.notFound, status: 404)
+        }
+        if endpoint is GetJoinedRooms {
+            return try Self.answer(E.self, json: #"{"joined_rooms":[]}"#, trace: options.base.trace)
         }
         return try Self.answer(E.self, json: #"{"chunk":[]}"#, trace: options.base.trace)
     }
@@ -126,6 +150,18 @@ private struct SendServerState: Sendable {
     var refusals: [SendRefusal] = []
     /// The `PUT`s received.
     var puts: [ServedPut] = []
+    /// How room creations are answered.
+    var creationAnswer = RoomCreationAnswer.scripted
+    /// The room creations received.
+    var roomCreations = 0
+}
+
+/// How the server answers `POST /createRoom`.
+private enum RoomCreationAnswer: Sendable {
+    /// As every other request without a script of its own.
+    case scripted
+    /// With this refusal.
+    case refused(SendRefusal)
 }
 
 /// Which room-event `PUT`s the server holds.

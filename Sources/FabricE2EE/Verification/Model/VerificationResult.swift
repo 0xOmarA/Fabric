@@ -84,6 +84,10 @@ package enum VerificationFailure: Sendable, Equatable {
     /// chat, the server refused it), with the send's reason; the peer is not told, since the chat cannot carry
     /// the cancellation either (EI 1.24, CR-W7-9).
     case notSent(TerminalReason)
+    /// The direct chat a request to another user needed could not be created (`sync.openDM` failed for good: the
+    /// server refused the invite, the user does not exist), with the creation's reason; nothing was sent, and
+    /// there is no chat to name (EI 1.24, CR-W7-10).
+    case chatNotCreated(TerminalReason)
 }
 
 /// `verification_flow.outcome`: the terminal case of a flow.

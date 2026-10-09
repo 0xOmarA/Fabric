@@ -359,6 +359,7 @@ Sources/FabricTextLayout/CoreTextBridge.swift
 Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift
 Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift
 Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift
+Sources/FabricHost/Environment/OwnFootprintIsland.swift
 "
 
 rule_L2() {

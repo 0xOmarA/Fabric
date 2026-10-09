@@ -49,8 +49,6 @@ struct HostController: Sendable {
     let quit: @Sendable () async -> Void
     /// Starts a held runtime.
     let start: @Sendable () -> Void
-    /// Each owned account's pagination controller.
-    let paginations: HostPaginations
 
     /// Handles one line: parses it, carries it out, writes its answer.
     func handle(line: String) async {
@@ -94,6 +92,7 @@ struct HostController: Sendable {
         case "keychain": return try keychain(arguments)
         case "yield": return try await yield(arguments)
         case "leases": return leases()
+        case "footprint": return try footprint()
         case "quit":
             await quit()
             return [:]
