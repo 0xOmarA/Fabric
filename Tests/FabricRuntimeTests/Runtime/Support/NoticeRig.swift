@@ -43,6 +43,17 @@ struct NoticeRig: Sendable {
         return Self.noticer(unit: unit, center: center, store: fresh)
     }
 
+    /// A second agent process over the same center and registry: its own health board `board`, on which nothing is
+    /// reported yet, and a new, empty `agent.sqlite`, as after the file was found damaged and recreated.
+    func restartedAgent(board: HealthBoard) async throws -> RestartedAgent {
+        let fresh = try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: "restarted")), profile: .host)
+        let environment = unit.environment
+        let noticer = HealthNoticer(
+            notices: HealthNotices(presenter: center, records: fresh, renderer: environment.renderer, authorization: environment.authorization),
+            inputs: HealthNoticerInputs(board: board, registry: environment.registry, paths: unit.paths, time: environment.time))
+        return RestartedAgent(noticer: noticer, store: fresh)
+    }
+
     /// Reports `problem` for the account from `source`.
     func report(_ problem: DeliveryProblem, from source: HealthSource) async {
         await unit.environment.board.report(.problem(problem), from: source, account: account.key)
@@ -69,4 +80,12 @@ struct NoticeRig: Sendable {
     func marker(_ problem: String) throws -> NotificationMarker {
         .healthNotice(HealthNoticeTag(scope: .account(account.key), problem: try HealthProblemCode(problem)))
     }
+}
+
+/// The noticer of a restarted agent and its `agent.sqlite`.
+struct RestartedAgent: Sendable {
+    /// The noticer.
+    let noticer: HealthNoticer
+    /// Its `agent.sqlite`.
+    let store: AgentStatusStore
 }

@@ -34,7 +34,7 @@ package struct SendPipeline: Sendable {
         try kinds.register(SetStateKind(device: context.device, sender: context.sender))
         try kinds.register(MembershipKind(device: context.device, sender: context.sender))
         try kinds.register(CreateRoomKind(device: context.device, sender: context.sender, kinds: kinds))
-        try kinds.register(OpenDMKind(device: context.device, sender: context.sender, kinds: kinds))
+        try kinds.register(OpenDMKind(device: context.device, sender: context.sender, kinds: kinds, verification: context.verification))
     }
 
     /// Registers the command handlers over the finished `kinds`.

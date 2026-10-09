@@ -22,13 +22,14 @@ internal import os
 /// app role the bootstrap job.
 ///
 /// Teardown (`requestTeardown`), in order: the sync engine's stop (a yield finishes a response that is receiving
-/// bytes and cancels a request that has none; `terminating`, `loggingOut` and `fenced` cancel it), then at most 5 s
-/// for an in-flight token refresh to commit (EI 1.10), then the reconciler's loop stops together with the background
-/// work (the intent engine, the job drain and the app's bootstrap finish the step or chunk in hand and start nothing,
-/// so a catch-up's backlog never delays the last pass: backbone 3.3, 9.1), then the reconciler's last pass bounded
-/// at 1 s (skipped for `loggingOut` and a fenced writer, PN 1.8.5), then every other loop, then the custody mirror
-/// finishes its in-flight Keychain write (EI 1.7), and only then the writer closes, releasing the lock or handing it
-/// to the logout journal's wipe. Nothing about the release is recorded.
+/// bytes and cancels a request that has none; `terminating`, `loggingOut` and `fenced` cancel it), the lease's
+/// attachments end (`leaseScoped`) as soon as the run sees the request, then at most 5 s for an in-flight token
+/// refresh to commit (EI 1.10), then the reconciler's loop stops together with the background work (the intent
+/// engine, the job drain and the app's bootstrap finish the step or chunk in hand and start nothing, so a catch-up's
+/// backlog never delays the last pass: backbone 3.3, 9.1), then the reconciler's last pass bounded at 1 s (skipped
+/// for `loggingOut` and a fenced writer, PN 1.8.5), then every other loop, then the custody mirror finishes its
+/// in-flight Keychain write (EI 1.7), and only then the writer closes, releasing the lock or handing it to the logout
+/// journal's wipe. Nothing about the release is recorded.
 ///
 /// ```swift
 /// let runtime = try await AccountRuntime.start(context: context, environment: environment, lease: lease, identity: identity)
@@ -55,6 +56,8 @@ package actor AccountRuntime {
     let teardown = TeardownBox()
     /// Woken when a teardown is requested.
     let teardownRequested = WakeSignal()
+    /// What other parts of the process keep over this lease, ended when the teardown begins (PN 1.15).
+    let attachments = LeaseAttachments()
 
     /// Builds the owner components over a granted lease (PN 1.3.2 `acquiring → owning`).
     package static func start(
@@ -146,6 +149,14 @@ package actor AccountRuntime {
     /// custody mirror's retry and the proactive refresh timer's moments.
     package nonisolated func systemEvent(_ event: SystemEvent) async {
         await owner.systemEvent(event)
+    }
+
+    /// The value of type `Value` that another part of the process keeps over this lease (one per type), built by
+    /// `build` at the lease's first call and dropped when the lease's teardown begins, so nothing built over the
+    /// lease's components outlives it (PN 1.15, MP14); `leaseEnded` from then on. The host's `paginate` line and the
+    /// app's timelines keep the lease's `PaginationController` here (DC 7.4).
+    package nonisolated func leaseScoped<Value: Sendable>(_ type: Value.Type, build: () -> Value) -> LeaseScoped<Value> {
+        attachments.value(type, build: build)
     }
 
     /// The UI role was activated: the reconciler passes at once (PN 1.8.3).
@@ -254,6 +265,7 @@ package actor AccountRuntime {
                 break
             }
             let request = teardown.current ?? TeardownRequest(reason: .terminating, lock: .release)
+            attachments.end()
             await notice(.yielding(request.reason))
             if request.reason == .requested {
                 _ = await environment.network.control.cancelByteLessSync(of: account)

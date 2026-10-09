@@ -25,7 +25,7 @@ internal import Synchronization
 /// | `resetIdentity` | `PreparedIdentityOperation.resetIdentity()` | `key`: the new secret-storage key |
 /// | `enableBackup` | `PreparedIdentityOperation.enableBackup(defaultKey:)` | `version`: the backup version the store holds |
 /// | `resetBackup` | `PreparedIdentityOperation.resetBackup(.restoreFirst, defaultKey:)` | `version` |
-/// | `status` | nothing: the account's last operation this root noted | the noted `key` of that operation |
+/// | `status` | nothing: the account's last operation this root noted, its challenges answered with `password` when one is given | the noted `key` of that operation |
 ///
 /// The operation and its sealed material are committed in one transaction of the owner's writer, as the command
 /// handler at import does (EI 1.34), and the owner's intent engine runs it. When it parks at the interactive
@@ -53,7 +53,8 @@ extension HostController {
             guard let noted = try notes.last(of: account) else {
                 throw .hostFailure("identity status: no operation of the account was noted")
             }
-            let end = try await run.awaitEnd(noted.operation, password: nil)
+            let password = try arguments.optional(String.self, "password", of: "identity").map(Passphrase.init)
+            let end = try await run.awaitEnd(noted.operation, password: password)
             try notes.recordEnd(of: noted.operation, end)
             return try await answer(noted, end: end, run: run)
         case .start(let kind):
@@ -190,7 +191,8 @@ private struct IdentityRun: Sendable {
     }
 
     /// Waits until operation `id` ended, answering each challenge of its identity upload with `password` (a `status`
-    /// line, which has none, waits through them).
+    /// line without one waits through them). A journal resumed after a kill before its identity upload asks again, as
+    /// the security sheet asks the user again after a restart, so a `status` line with a password answers it.
     func awaitEnd(_ id: IntentID, password: Passphrase?) async throws(ControlFailure) -> OperationEndReading {
         let commits = owner.feed.subscribeToEveryCommit()
         let wake = WakeSignal()

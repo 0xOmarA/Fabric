@@ -1,8 +1,10 @@
 import FabricCore
 import FabricJSON
 import FabricNotify
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricWork
 import Foundation
 import Testing
 
@@ -12,8 +14,9 @@ import Testing
 struct CommandKindsSystemTests {
     /// BB-A30 with two builds on one root: hosts of this build are the older build and a host started with
     /// `--registrations next` is the newer one, which knows the command kind `fabric.next.sendRoomEvent` and writes
-    /// `sync.sendRoomEvent` intents one payload version later (CR-W10-3-1; both run one executable, so the inbox's
-    /// `min_writer_build` stamp is the same for both: a weaker oracle for backbone 3.8's acceptance of an older writer).
+    /// `sync.sendRoomEvent` intents one payload version past this build's current one (CR-W10-3-1; both run one
+    /// executable, so the inbox's `min_writer_build` stamp is the same for both: a weaker oracle for backbone 3.8's
+    /// acceptance of an older writer).
     ///
     /// The older agent owns and meets a row of the newer kind in room R, a known send behind it in R and a send in S:
     /// the S send goes out while both R rows stay in the inbox in order, without tombstones. The newer app takes over
@@ -35,6 +38,7 @@ struct CommandKindsSystemTests {
             let roomS = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
             let inbox = scenario.root.appending(path: "accounts/\(account.key.rawValue)/inbox.sqlite", directoryHint: .notDirectory)
             let newerArguments = ["--registrations", "next"]
+            let newerSendVersion = SendRoomEventKind.payloadVersions.current + 1
 
             // Act
             let unknown = try await older.submitSend("newer kind in R", to: roomR, account: account.key, commandKind: "fabric.next.sendRoomEvent")
@@ -87,7 +91,7 @@ struct CommandKindsSystemTests {
             #expect(!tombstonesWhileOlder.contains(unknown.command))
             #expect(!tombstonesWhileOlder.contains(behind.command))
             #expect(leftByNewer?.kind == "sync.sendRoomEvent")
-            #expect(leftByNewer?.payloadVersion == 2)
+            #expect(leftByNewer?.payloadVersion == newerSendVersion)
             #expect(intentsLeftByOlder.first { $0.id == ahead.command } == leftByNewer)
             #expect(intentsLeftByOlder.contains { $0.id == waiting.command })
             #expect(rWhileOlderAgain == ["newer kind in R", "known send behind it in R"])

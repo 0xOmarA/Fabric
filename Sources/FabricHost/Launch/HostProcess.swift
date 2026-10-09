@@ -17,7 +17,9 @@ internal import Foundation
 /// (`HostStanding`); a quit during that dormancy exits without running the runtime. An agent host stops as the agent
 /// role does on launchd's `SIGTERM` (PN 1.2.4, backbone 3.3): on `SIGTERM` or a switch-off it quits and ends at most
 /// `agentStopBound` later even when a lease has not ended by then (an account standing by on `app.lock` waits in a
-/// lock call that only the app's quit ends), with the `exited` event's `bounded: true`.
+/// lock call that only the app's quit ends), with the `exited` event's `bounded: true`. An app host is activated once
+/// its runtime starts, as the UI role is when it launches (PN 1.8.1: the permission is read, and asked for while
+/// `notDetermined`).
 enum HostProcess {
     /// How long an agent host's launchd-style stop may take before the process ends (backbone 3.3: at most 5 s).
     static let agentStopBound = Duration.seconds(5)
@@ -61,8 +63,7 @@ enum HostProcess {
         }
         let standing = standing(of: options, environment: environment, output: output)
         let controller = HostController(
-            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() },
-            paginations: HostPaginations())
+            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() })
         let reporter = HostReporter(coordinator: runtime.coordinator, board: environment.runtime.board, output: output)
         output.event(
             "ready",
@@ -104,6 +105,13 @@ enum HostProcess {
                     roleLock.release()
                     output.event("exited", JSONObject(members: [JSONObject.Member(key: "bounded", value: true)]))
                     exit(EXIT_SUCCESS)
+                }
+            }
+            if case .app = options.role {
+                group.addTask {
+                    await running.wait(since: 0)
+                    await runtime.activated()
+                    return .helper
                 }
             }
             group.addTask {

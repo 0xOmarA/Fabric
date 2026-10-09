@@ -9,7 +9,8 @@ internal import os
 /// over); those return without an alert once the app quits if their problem is still there.
 ///
 /// The noticer only decides what is wanted and when to reconcile; `HealthNotices` does the pass. What is wanted is
-/// each registered account's most important problem on the process's `HealthBoard`, without the shared permission
+/// each registered account's most important problem on the process's `HealthBoard` (an account no source has reported
+/// on since the process started is held, its delivered notice left as it is), without the shared permission
 /// (a permission that does not allow posting stops every add instead), for accounts whose registry stage still
 /// concerns the user (`active`, `softLoggedOut`, `retired`; never one being created or logged out). `catchingUp` is
 /// progress, not a problem, so it never produces a notice.
@@ -96,8 +97,8 @@ package actor HealthNoticer {
         }
         lastPass = .other
         switch await wantedNotices() {
-        case .read(let wanted):
-            return await notices.reconcile(wanted: wanted)
+        case .read(let wants):
+            return await notices.reconcile(wanted: wants.wanted, holding: wants.held)
         case .registryUnreadable(let failure):
             return HealthNoticePass(added: [], removed: [], recorded: 0, shortfalls: [.registryUnreadable(failure)])
         }
@@ -163,7 +164,10 @@ package actor HealthNoticer {
         }
     }
 
-    /// The notices wanted now: one per registered account whose own sources report a problem.
+    /// The notices wanted now: one per registered account whose own sources report a problem. An account no source
+    /// has reported on since this process started is held: its health is not known yet, so a notice an earlier
+    /// instance showed is neither withdrawn nor re-alerted before the account's first check (the custody check or the
+    /// acquisition) reports.
     private func wantedNotices() async -> WantedNotices {
         let rows: [RegisteredAccount]
         do {
@@ -171,18 +175,25 @@ package actor HealthNoticer {
         } catch {
             return .registryUnreadable(error)
         }
-        var wanted: [HealthNotice] = []
+        var wants = NoticeWants()
         for row in rows where Self.concernsTheUser(row.stage) {
-            guard let problem = await inputs.board.accountProblem(of: row.key) else {
+            let problem: DeliveryProblem
+            switch await inputs.board.accountReading(of: row.key) {
+            case .unreported:
+                wants.held.insert(.account(row.key))
                 continue
+            case .healthy:
+                continue
+            case .problem(let reported):
+                problem = reported
             }
             guard let code = try? HealthProblemCode(problem.code) else {
                 Log.notifications.fault("health notices: a problem code is not a valid notice code: \(problem.code, privacy: .public)")
                 continue
             }
-            wanted.append(HealthNotice(scope: .account(row.key), problem: code, text: .accountPaused(AccountLabel(user: row.userId))))
+            wants.wanted.append(HealthNotice(scope: .account(row.key), problem: code, text: .accountPaused(AccountLabel(user: row.userId))))
         }
-        return .read(wanted)
+        return .read(wants)
     }
 
     /// Whether an account at `stage` gets a notice for its problem: never while it is created or logged out (its
@@ -224,9 +235,17 @@ package struct HealthNoticerInputs: Sendable {
 /// The wanted notices, or why they could not be computed.
 private enum WantedNotices {
     /// Computed.
-    case read([HealthNotice])
+    case read(NoticeWants)
     /// The registry could not be read: the pass is retried.
     case registryUnreadable(RegistryFailure)
+}
+
+/// What one pass wants: the notices to show, and the scopes whose health is not known yet and stay as they are.
+private struct NoticeWants {
+    /// One notice per account whose sources report a problem.
+    var wanted: [HealthNotice] = []
+    /// Accounts no source has reported on since the process started.
+    var held: Set<HealthScope> = []
 }
 
 /// What the noticer's last pass left.

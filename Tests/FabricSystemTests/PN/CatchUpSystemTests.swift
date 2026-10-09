@@ -17,6 +17,12 @@ struct CatchUpSystemTests {
     /// the messages sent more than 130 s before it are catch-up (at most 3 of them individual, the rest summarised) and
     /// those sent less than 110 s before it are live (each individual); every message is notified exactly once,
     /// individually or in the summary, and at most one message notification sounds.
+    ///
+    /// "Before it" is bounded on both sides, so the split does not depend on how long the machine takes to send the
+    /// first request after the outage: with the path unsatisfied (no request leaves), the black hole gives way to a hold
+    /// of the next answer, so the server made that answer after `before` (the path coming back) and before `restored`
+    /// (the hold seen); each message was stamped after its send began and before it returned. A message counted live is
+    /// younger than 110 s at the answer, one counted caught up older than 130 s.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
     func blackholedNetworkWhileAwakeNotifiesEveryEventOnceUnderThe120sRule() async throws {
         try await SystemScenario.with { scenario in
@@ -36,21 +42,30 @@ struct CatchUpSystemTests {
                 let due = start + .seconds(11 * index)
                 try await Task.sleep(until: due)
                 let text = BurstText.text("s5", index)
-                sends.append(TimedSend(text: text, event: try await bob.sendText(text, to: room), at: ContinuousClock.now))
+                let began = ContinuousClock.now
+                let event = try await bob.sendText(text, to: room)
+                sends.append(TimedSend(text: text, event: event, began: began, at: ContinuousClock.now))
             }
             try await Task.sleep(until: start + .seconds(240))
-            try await scenario.proxy.removeRule(offline.rule)
-            let restored = ContinuousClock.now
             try await app.command("path")
+            let answer = try await scenario.proxy.addRule(SystemSync.continuation, .hold(name: "s5-restored", until: .release), times: 1)
+            try await scenario.proxy.removeRule(offline.rule)
+            let before = ContinuousClock.now
             try await app.command("path", ["interface": "en1"])
+            try await eventually("the first answer after the outage is held", timeout: .seconds(60), interval: .milliseconds(20)) {
+                !(try await scenario.proxy.pending().holds.isEmpty)
+            }
+            let restored = ContinuousClock.now
+            try await scenario.proxy.removeRule(answer)
+            _ = try await scenario.proxy.release(name: "s5-restored")
             let store = StoreRows(account, in: scenario)
             try await scenario.waitForPlaced(sends.map(\.event), account: account, through: app)
             try await eventually("every message is decided", timeout: .seconds(60), interval: .milliseconds(200)) {
                 try store.notifiedCount(of: sends.map(\.event)) == 20
             }
             let byText = try CenterRecords(file: scenario.center).eventAdds(byText: sends.map(\.text))
-            let live = sends.filter { $0.at.duration(to: restored) < .seconds(110) }
-            let caughtUp = sends.filter { $0.at.duration(to: restored) > .seconds(130) }
+            let live = sends.filter { $0.began.duration(to: restored) < .seconds(110) }
+            let caughtUp = sends.filter { $0.at.duration(to: before) > .seconds(130) }
             let sounding = try CenterRecords(file: scenario.center).adds().filter { $0.kind == .event || $0.kind == .summary }.sounding
 
             // Assert
@@ -142,7 +157,7 @@ struct CatchUpSystemTests {
     /// room is
     /// a non-mention message individual while a newer one of the same room is summarised.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
-    func manyBusyRoomsAndTheirGapFillsShareOneEpisodeBudget() async throws {
+    func manyBusyRoomsAndTheirGapFillsShareOneEpisodeCap() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
             let app = try await scenario.launch(.app)
@@ -322,7 +337,9 @@ struct TimedSend: Sendable {
     let text: String
     /// Its event.
     let event: EventId
-    /// When nio's send returned.
+    /// When nio's send began: the server stamped the event later.
+    let began: ContinuousClock.Instant
+    /// When nio's send returned: the server had stamped the event by then.
     let at: ContinuousClock.Instant
 }
 

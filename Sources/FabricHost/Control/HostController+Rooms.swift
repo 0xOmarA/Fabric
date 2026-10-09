@@ -35,8 +35,9 @@ extension HostController {
 
     /// The user scrolls up into the room's newest gap of main `pages` times (DC 7.4): each scroll is one `visibleGap`
     /// demand that pages until `visibleItems` rows that render were added (30 when absent, a screenful), its budget
-    /// ends or the gap closes; a scroll that finds no gap ends the line. Runs in the owner, through the account's one
-    /// `PaginationController` (`HostPaginations`). Answers each demand's result.
+    /// ends or the gap closes; a scroll that finds no gap ends the line. Runs in the owner, through the lease's one
+    /// `PaginationController` (`HostPagination`), which the lease keeps (`leaseScoped`) so it goes with the lease
+    /// (PN 1.15). Answers each demand's result.
     func paginate(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let account = try arguments.required(AccountKey.self, "account", of: "paginate")
         let room = try arguments.required(RoomId.self, "room", of: "paginate")
@@ -51,7 +52,11 @@ extension HostController {
             throw .badRequest("paginate visibleItems is positive")
         }
         let owner = try await owned(account, for: "paginate")
-        let controller = await paginations.controller(of: owner, parts: try await paginationParts(of: account))
+        let parts = try await paginationParts(of: account)
+        guard case .current(let controller) = owner.leaseScoped(PaginationController.self, build: { HostPagination.controller(of: owner, parts: parts) })
+        else {
+            throw .hostFailure("paginate needs this host to own the account")
+        }
         var results: [JSONValue] = []
         for _ in 0..<pages {
             let gap: GapID
@@ -143,21 +148,13 @@ extension HostController {
     }
 }
 
-/// The `PaginationController` of each owned account (DC 7.4: one per account, in the owner, so one request per room
-/// and direction is in flight however many lines ask), built over the owner's writer, readers and kinds the first
-/// time a lease is paginated and replaced when a new lease of the account appears.
-actor HostPaginations {
-    /// The controller of each account's lease.
-    private var controllers: [AccountKey: LeasePagination] = [:]
-
-    /// No controllers yet.
-    init() {}
-
-    /// The controller of `owner`'s lease, built from `parts` when the lease has none yet.
-    func controller(of owner: AccountRuntime, parts: PaginationParts) -> PaginationController {
-        if let existing = controllers[owner.account], existing.generation == owner.generation {
-            return existing.controller
-        }
+/// The `PaginationController` of a lease (DC 7.4: one per account, in the owner, so one request per room and direction
+/// is in flight however many lines ask), built over the owner's writer, readers and kinds. The lease keeps it
+/// (`AccountRuntime.leaseScoped`), never the host: a controller the host kept would hold the lease's writer, feed and
+/// custody after a handover, which PN 1.15's lease census reports as owner components outliving their lease.
+enum HostPagination {
+    /// A controller over `owner`'s lease, from `parts`.
+    static func controller(of owner: AccountRuntime, parts: PaginationParts) -> PaginationController {
         let creator = IntentCreator(kinds: owner.kinds)
         let decryption = DecryptionService(
             device: parts.own, creator: creator,
@@ -170,9 +167,7 @@ actor HostPaginations {
             time: parts.time)
         let focus = ContextLoader(
             sender: parts.sender, account: owner.account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: parts.time)
-        let controller = PaginationController(exchange: exchange, readers: owner.readers, focus: focus)
-        controllers[owner.account] = LeasePagination(generation: owner.generation, controller: controller)
-        return controller
+        return PaginationController(exchange: exchange, readers: owner.readers, focus: focus)
     }
 }
 
@@ -184,14 +179,6 @@ struct PaginationParts: Sendable {
     let sender: any RequestSender
     /// The host's clocks: every page and context commit begins at their continuous reading (backbone 3.7, CR-W6-4).
     let time: TimeSource
-}
-
-/// One lease's controller.
-private struct LeasePagination: Sendable {
-    /// The lease.
-    let generation: OwnershipGeneration
-    /// Its controller.
-    let controller: PaginationController
 }
 
 /// The answer of one pagination demand.
