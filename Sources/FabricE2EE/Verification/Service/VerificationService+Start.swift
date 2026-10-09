@@ -88,20 +88,32 @@ extension VerificationService {
         }
     }
 
-    /// DC's send of this device's in-room request to `user` in `room` failed for good (CR-W7-9): no event ID, so no
-    /// flow under it; the failure is recorded as a flow that is already `done(.failed(.notSent))` under a fresh
-    /// ID, so the user who asked sees why nothing happened instead of waiting. Without the homeserver's time there
-    /// is no deadline to store, so it is only logged, as for a refused start.
-    package func recordUnsentInRoomRequest(to user: UserId, room roomId: RoomId, reason: TerminalReason, in txn: inout WriteTransaction)
+    /// DC could not send this device's in-room request to `user` (CR-W7-9, CR-W7-10): its send in `chat` failed for
+    /// good, or the direct chat it needed could not be created. No event ID, so no flow under it; the failure is
+    /// recorded as a flow that is already `done(.failed)` under a fresh ID, so the user who asked sees why nothing
+    /// happened instead of waiting (E7). A chat that was never created has no room to name, so that flow is
+    /// stored as a refused start's is (`recordRefusal`): `.toDevice`, nothing ever sent. Without the homeserver's
+    /// time there is no deadline to store, so it is only logged, as for a refused start.
+    package func recordUnsentInRoomRequest(to user: UserId, chat: UnsentRequestChat, reason: TerminalReason, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
         guard case .known(let now) = clock.now() else {
             Log.verification.notice("an in-room request was not sent before the homeserver's time is known")
             return
         }
+        let transport: FlowTransport
+        let failure: VerificationFailure
+        switch chat {
+        case .room(let roomId):
+            transport = .inRoom(roomId)
+            failure = .notSent(reason)
+        case .notCreated:
+            transport = .toDevice
+            failure = .chatNotCreated(reason)
+        }
         let flow = StoredFlow(
-            identity: FlowIdentity(id: FlowID.generate(), transport: .inRoom(roomId), role: .initiator, peerUser: user, peerDevice: nil, pinned: nil),
-            state: VerificationFlowState(phase: .done(.failed(.notSent(reason))), seen: []), expiresAt: now, secrets: try Self.freshSecrets())
+            identity: FlowIdentity(id: FlowID.generate(), transport: transport, role: .initiator, peerUser: user, peerDevice: nil, pinned: nil),
+            state: VerificationFlowState(phase: .done(.failed(failure)), seen: []), expiresAt: now, secrets: try Self.freshSecrets())
         try create(flow, effects: [], in: &txn)
     }
 
@@ -180,6 +192,14 @@ package enum StartOutcome: Sendable, Equatable {
     case requestedInRoom
     /// Nothing was started.
     case refused(StartRefusal)
+}
+
+/// Where this device's in-room request was to go when DC could not send it (`recordUnsentInRoomRequest`, CR-W7-10).
+package enum UnsentRequestChat: Sendable, Hashable {
+    /// The direct chat it was queued in, whose send failed for good.
+    case room(RoomId)
+    /// The direct chat it needed could not be created (`sync.openDM` failed for good), so it was never queued.
+    case notCreated
 }
 
 /// Why a flow could not be started.

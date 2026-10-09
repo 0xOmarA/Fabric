@@ -89,6 +89,10 @@ package struct CreateRoomKind: IntentKind {
 /// `sync.openDM` (DC 9.5): as `sync.createRoom` for an encrypted trusted private chat with one invited user,
 /// plus the `m.direct` edit that lists it (DC 13), and, when EI asked for the chat to verify its user, this
 /// device's verification request (EI 1.24).
+///
+/// A chat created for a verification is EI's internal work with no echo and no form: when it fails for good (the
+/// server refuses the invite, the user does not exist), nobody could see, retry or cancel it, so `failing` hands
+/// the failure to EI as an unsent request (CR-W7-10) instead of leaving the user waiting for a flow.
 package struct OpenDMKind: IntentKind {
     /// `sync.openDM`.
     package static let id = IntentKindID("sync.openDM")
@@ -108,11 +112,15 @@ package struct OpenDMKind: IntentKind {
 
     /// The shared steps.
     private let steps: RoomCreationSteps
+    /// EI's flows, told when a chat created for a verification request cannot be made.
+    private let verification: VerificationService
 
     /// A kind sending for `device` through `sender`, creating its follow-up intents through `kinds` (the
-    /// shared-document edit kinds and `SendRoomEventKind`).
-    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry) {
+    /// shared-document edit kinds and `SendRoomEventKind`), and handing a verification chat's failure to
+    /// `verification`.
+    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry, verification: VerificationService) {
         steps = RoomCreationSteps(device: device, sender: sender, documents: SharedDocumentImport(kinds: kinds), sends: IntentCreator(kinds: kinds))
+        self.verification = verification
     }
 
     /// The request of a direct chat with `user`: `is_direct`, `trusted_private_chat`, `m.room.encryption` in the
@@ -149,8 +157,31 @@ package struct OpenDMKind: IntentKind {
         steps.record(step, response, payload)
     }
 
-    /// A definitive rejection is a failure the user sees.
+    /// A definitive rejection is a failure: the user's to see for a chat they opened, EI's for one created for a
+    /// verification (`failing`).
     package func interpret(_ rejection: ErrorCode, at step: RoomCreationStep) -> RejectionMeaning { .failure }
+
+    /// A chat the user opened waits for their retry or cancel (C54). A chat created for a verification request has
+    /// no echo or form to offer them, so its failure goes to EI, which records the request as a failed flow with
+    /// its user (`recordUnsentInRoomRequest`, E7, CR-W7-10). The request was never queued: the settle step queues
+    /// it in the transaction that leaves the intent awaiting the local observation of the join, which has no
+    /// deadline and never fails. A chat created but not settled is named; one never created is not.
+    package func failing(_ payload: RoomCreationPayload, because reason: TerminalReason, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> FailureHandling
+    {
+        switch payload.purpose {
+        case .room, .direct:
+            return .awaitsUser
+        case .verificationRequest(let user, _):
+            let chat: UnsentRequestChat =
+                switch payload.stage {
+                case .requested: .notCreated
+                case .created(let room): .room(room)
+                }
+            try verification.recordUnsentInRoomRequest(to: user, chat: chat, reason: reason, in: &txn)
+            return .handledByOwner(discarding: [])
+        }
+    }
 
     /// See `RoomCreationSteps`.
     package func verify(_ step: RoomCreationStep, _ payload: RoomCreationPayload, trace: TraceID) async -> VerificationOutcome<RoomId> {
