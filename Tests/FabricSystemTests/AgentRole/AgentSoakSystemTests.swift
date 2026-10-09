@@ -60,9 +60,10 @@ struct AgentSoakBudgetTests {
     }
 }
 
-/// PN-S28's schedule against an agent-role `FabricHost`: each batch stored, the footprint read, a handover to an
-/// app-role host and back (the middle one with the catch-up), the census read once the agent owns the account again;
-/// then a last batch and the idle window.
+/// PN-S28's schedule against an agent-role `FabricHost`: each batch stored, the footprint read (the host's own figure
+/// from its `footprint` line, so no tool inspects the host from outside), a handover to an app-role host and back (the
+/// middle one with the catch-up), the census read once the agent owns the account again; then a last batch and the
+/// idle window.
 enum HostSoakRun {
     /// Runs `plan` in `scenario`.
     static func run(_ plan: SoakPlan, scenario: SystemScenario) async throws -> SoakRun {
@@ -75,7 +76,7 @@ enum HostSoakRun {
             for handover in 0..<plan.handovers {
                 let newest = try await traffic.send(perRoom: plan.perRoomPerHandover, label: "batch \(handover)")
                 try await agent.waitForStored(newest, account: account.key)
-                let footprint = Footprint.of(agent.pid) ?? .max
+                let footprint = try await agent.ownFootprint()
                 let app = try await scenario.launch(.app)
                 try await app.waitForOwning(account.key)
                 if handover == plan.catchUpHandover {
