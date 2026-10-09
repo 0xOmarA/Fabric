@@ -1,7 +1,9 @@
 package import FabricAccount
+internal import FabricCore
 package import FabricE2EE
 package import FabricStore
 internal import FabricWork
+internal import os
 
 /// The `identityGateConfirmed` item of the device bootstrap checklist (EI 1.12; W7.4 request): done once the
 /// identity gate is confirmed in this boot session (`IdentityGate.standing(in:)`), driven by the one live
@@ -59,6 +61,71 @@ package struct DeviceKeysDriver: BootstrapItemDriver {
     package func start(in txn: inout WriteTransaction) throws(StoreFailure) -> BootstrapStart {
         switch try keys.requestUpload(.replenish(.asNeeded), in: &txn) {
         case .inserted(let id), .alreadyLive(let id), .alreadyPresent(let id): .intent(id)
+        }
+    }
+}
+
+/// The `crossSigningReady` item (EI 1.12, 1.28): done once this device is verified by the own identity, driven by
+/// the silent `e2ee.identityOperation(.bootstrapCrossSigning)` when the own `/keys/query` shows that no master key
+/// is published. While an identity exists that has not verified this device, the verification prompt is the user's
+/// to answer (`awaitingUser`); a deferral is recorded as `declined` by the prompt. Before the own keys were ever
+/// queried nothing can be decided, and nothing is started: `CrossSigningReadinessLoop` evaluates the item again
+/// once the own keys arrive.
+package struct CrossSigningDriver: BootstrapItemDriver {
+    /// This device.
+    private let own: OwnDevice
+    /// Starts the identity operation.
+    private let operations: IdentityOperations
+    /// The bootstrap's keys, generated before the transaction.
+    private let material: BootstrapMaterial
+
+    /// A driver for `own`'s account, starting `material` through `operations`.
+    package init(own: OwnDevice, operations: IdentityOperations, material: BootstrapMaterial) {
+        self.own = own
+        self.operations = operations
+        self.material = material
+    }
+
+    /// `crossSigningReady`.
+    package var item: BootstrapItem { .crossSigningReady }
+
+    /// Met when this device is verified by the own identity (a finished bootstrap leaves it so once the own keys are
+    /// read back).
+    package func condition(in txn: borrowing WriteTransaction) throws(StoreFailure) -> BootstrapCondition {
+        switch try OwnCrossSigning.standing(of: own, in: txn) {
+        case .verified: .met
+        case .unknown, .noIdentity, .needsUser: .unmet
+        }
+    }
+
+    /// The bootstrap when no identity is published; otherwise nothing runs until the user (or the own keys) moves.
+    package func start(in txn: inout WriteTransaction) throws(StoreFailure) -> BootstrapStart {
+        guard case .noIdentity = try OwnCrossSigning.standing(of: own, in: txn) else {
+            return .awaitingUser
+        }
+        switch material {
+        case .prepared(let prepared):
+            return .intent(try operations.start(prepared, in: &txn))
+        case .unavailable(let failure):
+            Log.identity.error("the cross-signing bootstrap could not generate its keys: \(String(describing: failure), privacy: .public)")
+            return .awaitingUser
+        }
+    }
+}
+
+/// The keys of a silent bootstrap, generated outside the transaction that may start it (EI 1.28 step 1).
+package enum BootstrapMaterial: Sendable {
+    /// The prepared operation.
+    case prepared(PreparedIdentityOperation)
+    /// The keys could not be generated.
+    case unavailable(OperationPreparationError)
+
+    /// Fresh keys for one evaluation; unused keys are dropped with the value and never stored.
+    package static func generate() -> BootstrapMaterial {
+        do {
+            return .prepared(try PreparedIdentityOperation.bootstrapCrossSigning())
+        } catch {
+            return .unavailable(error)
         }
     }
 }

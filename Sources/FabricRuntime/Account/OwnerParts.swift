@@ -136,7 +136,9 @@ struct OwnerParts: Sendable {
     }
 
     /// The owner's first fenced transaction after the schema steps (PN 1.3.2, EI 1.7, 1.12): the identity gate's
-    /// acquisition step with the boot session converted for the store, then the device bootstrap checklist.
+    /// acquisition step with the boot session converted for the store, then the device bootstrap checklist with the
+    /// drivers of the identity gate, the device keys and cross-signing (`CrossSigningReadinessLoop` evaluates the
+    /// cross-signing item again once the own keys are known).
     private static func firstTransaction(
         context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly
     ) async throws(AccountStartFailure) {
@@ -147,7 +149,10 @@ struct OwnerParts: Sendable {
             throw .hostIdentity
         }
         let gate = assembly.services.gate
-        let drivers = BootstrapDrivers([IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys)])
+        let drivers = BootstrapDrivers([
+            IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys),
+            CrossSigningDriver(own: context.own, operations: IdentityOperations(kinds: assembly.kinds), material: .generate()),
+        ])
         do {
             _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext(environment.time)) { txn throws(StoreFailure) in
                 _ = try gate.onAcquire(bootSession: boot, in: &txn)
@@ -218,6 +223,7 @@ struct OwnerParts: Sendable {
         let drainWakeups = drainWakeups
         let ledgerDeadlines = ledgerDeadlines
         let verificationDeadlines = verificationDeadlines
+        let own = context.own
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
                 IntentLoop { IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, context: contexts) }
@@ -228,6 +234,9 @@ struct OwnerParts: Sendable {
             },
             Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
             Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
+            Self.supervised(supervisor) {
+                CrossSigningReadinessLoop(writer: writer, feed: feed, own: own, kinds: kinds, context: { Self.plainContext(time) })
+            },
         ]
         if case .app = context.role.behaviour {
             let parts: @Sendable (LivenessReporter) -> SyncEngineParts = { liveness in syncParts(liveness) }

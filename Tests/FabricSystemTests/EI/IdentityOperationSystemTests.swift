@@ -11,6 +11,25 @@ import Testing
 /// the operation's outcome and, for operations that make one, the new secret-storage key (`key`, unpadded Base64).
 @Suite(.serialized, .scratchDirectory)
 struct IdentityOperationSystemTests {
+    /// EI 1.12's `crossSigningReady` item on a fresh account, owned by either role: nobody starts an identity
+    /// operation, yet the owner bootstraps cross-signing silently once its own `/keys/query` finds no master key; the
+    /// server then lists a master key and this device signed by the published self-signing key.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)), arguments: BootstrapOwner.allCases)
+    func freshAccountBootstrapsCrossSigningWithoutTheUser(owner: BootstrapOwner) async throws {
+        try await SystemScenario.with { scenario in
+            // Arrange
+            let host = try await scenario.launch(owner.role)
+            let account = try await scenario.signedIn("silent", through: host)
+
+            // Act
+            let after = try await scenario.waitForCrossSigning(of: account)
+
+            // Assert
+            #expect(after.master != nil)
+            #expect(after.deviceSigned)
+        }
+    }
+
     /// C67: `resetIdentity` in an app host killed at a crash point; a fresh app host resumes the journal from the store,
     /// and the checker judges the end with the key that should be the default. At `e2ee.afterIdentityStep(k)` of each
     /// of the 13 steps (an account with recovery and a backup) the reset converges under its new key: published keys,
@@ -25,7 +44,7 @@ struct IdentityOperationSystemTests {
             // Arrange
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("reset", through: app)
-            try await point.prepare(account, through: app)
+            try await point.prepare(account, through: app, in: scenario)
             try await app.quit()
             let doomed = try await scenario.launch(.app, crashPoints: [point.rule])
             try await doomed.waitForOwning(account.key)
@@ -53,7 +72,7 @@ struct IdentityOperationSystemTests {
             // Arrange
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("rebackup", through: app)
-            let recovery = try await app.setUpRecovery(account)
+            let recovery = try await app.setUpRecovery(account, in: scenario)
             try await app.succeededIdentity("enableBackup", account: account)
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
@@ -95,7 +114,7 @@ struct IdentityOperationSystemTests {
             // Arrange
             let app = try await scenario.launch(.app)
             let first = try await scenario.signedIn("twodevices", through: app)
-            try await app.setUpRecovery(first)
+            try await app.setUpRecovery(first, in: scenario)
             let session = try await SecondSession.login(first.user, in: scenario)
             let second = try await scenario.provision(session.account, through: app)
 
@@ -121,7 +140,7 @@ struct IdentityOperationSystemTests {
             // Arrange
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("serveronly", through: app)
-            try await app.setUpRecovery(account)
+            try await app.setUpRecovery(account, in: scenario)
             try await app.succeededIdentity("enableBackup", account: account)
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
@@ -160,7 +179,7 @@ struct IdentityOperationSystemTests {
             let agent = try await scenario.launch(.agent)
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("backupall", through: app)
-            try await app.setUpRecovery(account)
+            try await app.setUpRecovery(account, in: scenario)
             try await app.succeededIdentity("enableBackup", account: account)
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
@@ -188,6 +207,27 @@ struct IdentityOperationSystemTests {
             // Assert
             #expect(local.count >= 10)
             #expect(local.isSubset(of: backed))
+        }
+    }
+}
+
+/// The role that owns the account whose cross-signing is bootstrapped.
+enum BootstrapOwner: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// The app.
+    case app
+    /// The agent.
+    case agent
+
+    /// The name in test results.
+    var testDescription: String {
+        rawValue
+    }
+
+    /// The host role.
+    var role: HostRoleArgument {
+        switch self {
+        case .app: .app
+        case .agent: .agent
         }
     }
 }

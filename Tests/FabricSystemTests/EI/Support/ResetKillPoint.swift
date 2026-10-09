@@ -71,9 +71,10 @@ enum ResetKillPoint: Sendable, CustomTestStringConvertible {
         }
     }
 
-    /// Sets up the identity and recovery (and, for the journal steps, the backup) for `account` through `app`.
-    func prepare(_ account: SystemAccount, through app: SystemHost) async throws {
-        try await app.setUpRecovery(account)
+    /// Sets up recovery over the identity the owner bootstraps (and, for the journal steps, the backup) for `account`
+    /// through `app`.
+    func prepare(_ account: SystemAccount, through app: SystemHost, in scenario: SystemScenario) async throws {
+        try await app.setUpRecovery(account, in: scenario)
         if hasBackup {
             try await app.succeededIdentity("enableBackup", account: account)
         }

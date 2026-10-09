@@ -112,15 +112,51 @@ extension SystemHost {
         return answer
     }
 
-    /// Gives a fresh account the identity and secret storage the user's first security sheet makes: the silent
-    /// `bootstrapCrossSigning` of EI 1.12's `crossSigningReady` item, which no runtime part runs yet (PN 4.3: on a fresh
-    /// account `setupRecovery` ends `crossSigningKeysNotHeld` without it), then `setupRecovery`; returns the recovery
-    /// key (unpadded Base64).
+    /// Gives a fresh account the secret storage the user's first security sheet makes: waits until the owner's silent
+    /// `bootstrapCrossSigning` (EI 1.12's `crossSigningReady` item) published the identity and signed this device at
+    /// the server, then runs `setupRecovery`; returns the recovery key (unpadded Base64).
     @discardableResult
-    func setUpRecovery(_ account: SystemAccount) async throws -> String {
-        try await succeededIdentity("bootstrapCrossSigning", account: account)
+    func setUpRecovery(_ account: SystemAccount, in scenario: SystemScenario) async throws -> String {
+        _ = try await scenario.waitForCrossSigning(of: account)
         return try await succeededIdentity("setupRecovery", account: account).decode(String.self, at: "key")
     }
+}
+
+extension SystemScenario {
+    /// Waits until tuwunel lists a cross-signing identity for `account`'s user that signed this device
+    /// (`publishedCrossSigning(of:)`); returns it.
+    @discardableResult
+    func waitForCrossSigning(of account: SystemAccount, timeout: Duration = .seconds(90)) async throws -> PublishedCrossSigning {
+        try await eventuallyFinds("the cross-signing identity of \(account.user.userID.rawValue) is published", timeout: timeout, interval: .milliseconds(200)) {
+            () async throws -> PublishedCrossSigning? in
+            let published = try await publishedCrossSigning(of: account)
+            return published.master != nil && published.deviceSigned ? published : nil
+        }
+    }
+
+    /// `account`'s cross-signing as tuwunel's `/keys/query` lists it: the master key, and whether this device carries
+    /// a signature by the published self-signing key. The answer is the server's, so it holds whatever Fabric believes.
+    func publishedCrossSigning(of account: SystemAccount) async throws -> PublishedCrossSigning {
+        let user = account.user
+        let userKey = JSONKey(user.userID.rawValue)
+        let response = try await instance.request(
+            RawAdminRequest(method: .post, path: "/_matrix/client/v3/keys/query", body: ["device_keys": [userKey: []]]), as: user
+        ).requiring(status: 200..<300, path: "keys/query")
+        let root = try response.document().root
+        let master = try root["master_keys"]?[userKey]?["keys"]?.members().first.map { try $0.value.string() }
+        let selfSigning = try root["self_signing_keys"]?[userKey]?["keys"]?.members().first?.key
+        let signatures = root["device_keys"]?[userKey]?[JSONKey(user.deviceID.rawValue)]?["signatures"]?[userKey]
+        let deviceSigned = selfSigning.map { signatures?[$0] != nil } ?? false
+        return PublishedCrossSigning(master: master, deviceSigned: deviceSigned)
+    }
+}
+
+/// A user's cross-signing as the server publishes it.
+struct PublishedCrossSigning: Sendable, Equatable {
+    /// The master public key (unpadded Base64), `nil` when none is published.
+    let master: String?
+    /// Whether the device carries a signature by the published self-signing key.
+    let deviceSigned: Bool
 }
 
 /// The server's backup versions as tuwunel lists them.

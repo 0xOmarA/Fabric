@@ -308,9 +308,9 @@ struct HostControlLineSystemTests {
         }
     }
 
-    /// `identity`: `bootstrapCrossSigning` publishes an identity (EI 1.12's checklist item, which no runtime part runs
-    /// yet), then `setupRecovery` runs in the owner and answers the new key, the key a host started later answers for
-    /// `status`; that key is the server's default key and holds the cross-signing secrets (EI's checker).
+    /// `identity`: once the owner's silent bootstrap (EI 1.12's `crossSigningReady` item) published the identity,
+    /// `setupRecovery` runs in the owner and answers the new key, the key a host started later answers for `status`;
+    /// that key is the server's default key and holds the cross-signing secrets (EI's checker).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
     func identityLineSetsUpRecoveryAndAnswersTheNotedKeyAfterARestart() async throws {
         try await SystemScenario.with { scenario in
@@ -318,8 +318,9 @@ struct HostControlLineSystemTests {
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("identityline", through: app)
 
+            try await scenario.waitForCrossSigning(of: account)
+
             // Act
-            let bootstrap = try await app.identity("bootstrapCrossSigning", account: account)
             let setup = try await app.identity("setupRecovery", account: account)
             try await app.quit()
             let restarted = try await scenario.launch(.app)
@@ -329,7 +330,6 @@ struct HostControlLineSystemTests {
             let verdict = try await IdentityChecker.with(account.user, in: scenario) { checker in try await checker.check(keys: [key]) }
 
             // Assert
-            #expect(try bootstrap.decode(String.self, at: "outcome") == "succeeded")
             #expect(try setup.decode(String.self, at: "outcome") == "succeeded")
             #expect(try status.decode(String.self, at: "outcome") == "succeeded")
             #expect(try status.decode(String.self, at: "key") == key)
