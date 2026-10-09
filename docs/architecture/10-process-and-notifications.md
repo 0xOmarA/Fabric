@@ -86,6 +86,7 @@ Appendix. Superseded facts
 | F-PN30 | F-PN12, F-PN13 and F-PN15 hold on the one-bundle layout; F-PN15's open point is answered (shell-launched writes succeed silently), and tests still write only through LaunchServices or launchd (EI). |
 | F-PN31 | Quiet delivery behaves as 1.7.9 assumes; Do Not Disturb itself is not yet verified on this Mac and PN-M6 records it in a run without an active Focus. |
 | F-PN32 | The rule of 1.8.1 (post only under `.authorized` or `.provisional`) is enforced by reading the setting before every post, never by an `add` failure; the loss is a health state of both roles (PN-D11). |
+| F-PN33 | The agent's plist sets `MallocSpaceEfficient=1` (1.2.1, 1.15). In the default mode BB-A22's agent peaked at 143.7 MB with 12 to 18 MB in use; in the space-efficient mode its peak follows what it uses. |
 
 ### 0.3 Platform checks run in wave 0, unattended
 
@@ -202,6 +203,7 @@ with the label and bundle identifier from `Identity.plist`; backbone 1.4.1):
 | `BundleProgram` | `Contents/MacOS/Fabric` | The main executable, so the process has the main bundle identifier and its permission (F-PN12). |
 | `ProgramArguments` | The literal array of the checked-in template `Packaging/agent.plist.template` (backbone 1.4.1): the executable path and `LaunchRole.agentArgument` | Selects the headless role through `LaunchRole.select`; LaunchServices launches (Finder, Dock, notification clicks, `NSWorkspace`) never carry it, so they always start the UI role. `bundle.sh` renders only the label and the bundle identifier and fails unless the rendered array equals the template's; BB-A32 parses that array with `LaunchRole.parse`, so plist and parser can never disagree. |
 | `AssociatedBundleIdentifiers` | `[<id>]` | System Settings shows the item under Fabric (0.3 W0-4). |
+| `EnvironmentVariables` | `MallocSpaceEfficient = 1` | The system allocator's space-efficient mode, the mode Apple's own launchd jobs run in (F-PN33): freed memory leaves the footprint at once, so the agent's footprint follows what it uses (1.15). Read by the allocator when the process starts, so it is a launch setting rather than code; `bundle.sh` fails unless the rendered dictionary equals the template's, and a test host or launchd job a suite starts in the agent role gets the template's dictionary. |
 | `RunAtLoad` | `true` | Starts at login and at registration. |
 | `KeepAlive` | `true` | Restarted after any exit, including `SIGTERM` escalation (F-PN4). |
 | `ProcessType` | `Standard` | `Background` throttles I/O, which would slow full-fsync commits and miss the delivery budget (1.15). |
@@ -2580,6 +2582,7 @@ No phase needs the network, a keychain prompt or another server to advance
 |-----------------------|--------------------|
 | SQLite | `cache_size = -2048` (2 MB) per connection, `mmap_size = 0`, one reader per account, a writer only per owned account |
 | Threads | one lock-wait thread per account for `owner.lock`, one for `app.lock`, one signal queue |
+| Allocator | the system allocator's space-efficient mode (`MallocSpaceEfficient = 1` in the plist's `EnvironmentVariables`, 1.2.1; F-PN33): in its default mode, tuned for apps, the allocator keeps the memory a process frees for later allocations of the same size, so the transient structures of a catch-up (network buffers, response indexes, decoded rows, a final segment's ranking, a poster pass's lists) stay in the footprint at their largest; BB-A22's agent peaked at 143.7 MB that way with 12 to 18 MB in use. The app keeps the default mode. |
 | Memory | no caches across transactions beyond backbone 3.5 (2 MiB byte cap per account in the agent); the `LedgerDeadlines` set bounded by open candidates (≤ 50 pending per room), rings and open alerts; every run-loop callback inside an `autoreleasepool` (1.2.4); sync bodies above 4 MiB spill to a staging file and are parsed as a stream, applied in bounded segments (backbone 2.1, 2.2) |
 | Deferred work | `DrainPolicy.appOnly` for search back-fill and verification, bootstrap, unread prefetch, the projection audit and media prefetch; the agent runs notify pruning, notification gap fill (an intent), re-decryption chunks, commit-count-triggered compaction and data migration jobs (`anyOwner`, chunks under 50 ms within the agent's cache sizes, DC 2.6) |
 | Scheduling | batch processing at `.utility`, reconciler passes at `.userInitiated`; activity assertion only around batches and reconciler passes |
