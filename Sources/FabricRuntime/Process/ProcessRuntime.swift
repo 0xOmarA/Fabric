@@ -95,6 +95,16 @@ package actor ProcessRuntime {
         }
     }
 
+    /// The UI role became active (PN 1.8.1, 1.8.3): the permission is read for the activation, which asks for it while
+    /// it is `notDetermined` (the interface role's rule), and every owned account's reconciler passes at once. The app
+    /// role calls it at each activation, its launch included; the agent role is never activated.
+    package func activated() async {
+        _ = await environment.authorization.read(.activation)
+        for runtime in await coordinator.ownedRuntimes() {
+            runtime.activated()
+        }
+    }
+
     /// Yields every account for `reason` and ends `run()` once every lease ended (the app quits, the agent stops).
     package func quit(_ reason: YieldReason) async {
         quitting = .quitting
