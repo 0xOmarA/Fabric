@@ -1337,15 +1337,17 @@ A7).
 
 `crossSigningReady` needs the own `/keys/query`, which a new account has not
 run at its first acquisition, so whether an identity exists is unknown then and
-nothing is started. The owner therefore evaluates this item again (and only
-this item, so no other item's work restarts) after each commit that changes
-trust inputs or account data, for as long as the own keys are unknown or the
-bootstrap runs: once the query shows no master key, the silent
-`bootstrapCrossSigning` starts, and the item is done when this device reads
-back as verified by the new identity. An identity that has not verified this
-device waits for the verification prompt (`awaitingUser`); the user's deferral
-is recorded as `declined` (FabricRuntime's `CrossSigningDriver` and
-`CrossSigningReadinessLoop`, CR-W9-9).
+nothing is started. The owner therefore reads the own cross-signing again
+after each commit that changes trust inputs or account data and evaluates this
+item (and only this item, so no other item's work restarts) when that records
+something: while no master key is published the evaluation starts the silent
+`bootstrapCrossSigning` (or finds it running), and once this device reads back
+as verified by the new identity it marks the item done. An identity that has
+not verified this device waits for the verification prompt (`awaitingUser`,
+recorded at the next acquisition); the user's deferral is recorded as
+`declined`. Reading first keeps the owner from adding a commit to every trust
+commit (FabricRuntime's `CrossSigningDriver` and `CrossSigningReadinessLoop`,
+CR-W9-9).
 
 ### 1.13 Olm account, one-time and fallback keys
 

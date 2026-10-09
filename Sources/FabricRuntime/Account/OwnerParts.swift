@@ -235,7 +235,8 @@ struct OwnerParts: Sendable {
             Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
             Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
             Self.supervised(supervisor) {
-                CrossSigningReadinessLoop(writer: writer, feed: feed, own: own, kinds: kinds, context: { Self.plainContext(time) })
+                CrossSigningReadinessLoop(
+                    writer: writer, readers: readers, feed: feed, own: own, kinds: kinds, context: { Self.plainContext(time) })
             },
         ]
         if case .app = context.role.behaviour {

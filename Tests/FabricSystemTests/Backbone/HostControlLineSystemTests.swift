@@ -138,13 +138,16 @@ struct HostControlLineSystemTests {
     }
 
     /// `--ignore-yields true`: the agent owner never yields on the app's request, so the app's escalation ends it after
-    /// ten seconds of the app's awake time (PN 1.3.3) and the app owns; the agent never yielded as requested.
+    /// ten seconds of the app's awake time (PN 1.3.3) and the app owns; the agent never yielded as requested. The agent
+    /// is left nothing to commit first (`quietOwner`), since a commit while the app holds `app.lock` is a yield of its
+    /// own (backbone 3.3).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func ignoredYieldRequestsEndOnlyAtTheEscalation() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
             let agent = try await scenario.launch(.agent, arguments: ["--ignore-yields", "true"])
             let account = try await scenario.signedIn("ignoreline", through: agent)
+            let quiet = try await StoppedOwner.quietOwner(agent, account: account, scenario: scenario)
 
             // Act
             let app = try await scenario.launch(.app)
@@ -153,6 +156,7 @@ struct HostControlLineSystemTests {
             try await app.waitForOwning(account.key)
             let exit = await agent.controller.process.waitForExit(timeout: .seconds(30))
             let requestedYields = try HostLog.messages(of: agent.pid, containing: "YieldReason.requested")
+            try await quiet.end(waking: [app])
 
             // Assert
             #expect(exit != nil)
