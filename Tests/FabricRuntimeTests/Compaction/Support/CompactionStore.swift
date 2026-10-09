@@ -110,14 +110,65 @@ struct CompactionStore: Sendable {
         return try messages.map { try EventId($0.id) }
     }
 
-    /// Places `events` at the live end in sync batches of `batch` events with `prev_batch` `<prefix>-p<k>`.
-    func syncBatches(_ events: [TestEvent], prefix: String, in room: RoomId, batch: Int = 100) async throws {
+    /// Places `count` messages from Alice encrypted by `session` (continuing its indexes) at the live end, delivers the
+    /// session's inbound copy at index 0 the first time (`deliverFrom`), and decrypts them with `CryptoIngest`;
+    /// returns the event IDs oldest first.
+    @discardableResult
+    func encryptedHistory(
+        _ count: Int, prefix: String, in room: RoomId, session: inout MegolmOutboundState, deliverFrom initial: MegolmOutboundState?
+    ) async throws -> [EventId] {
+        let sessionId = try FabricCore.MegolmSessionId(session.sessionId.value)
+        var events: [TestEvent] = []
+        for index in 0..<count {
+            let payload: JSONValue = [
+                "type": "m.room.message", "content": ["msgtype": "m.text", "body": .string("\(prefix) secret\(index)")], "room_id": room.jsonValue(),
+            ]
+            let encryption = try Megolm.encrypt(session, payload.encoded())
+            session = encryption.successor
+            let content = EncryptedEventContent(payload: .megolm(MegolmCiphertext(ciphertext: encryption.message.base64, sessionId: sessionId)))
+            events.append(
+                TestEvent(
+                    id: "$\(prefix)\(index)", sender: Self.alice, type: "m.room.encrypted", content: String(decoding: content.jsonValue().encoded(), as: UTF8.self),
+                    timestamp: 1_700_000_300_000 + Int64(index)))
+        }
+        try await syncBatches(events, prefix: prefix, in: room)
+        let decryption = crypto.decryption
+        if let initial {
+            let state = try Megolm.inbound(importing: try Megolm.export(Megolm.inbound(fromOutbound: initial), at: MessageIndex(0)))
+            let secrets = try OlmAccountSecrets.generate()
+            let version = try BackupVersion("1")
+            try await write { txn throws(StoreFailure) in
+                let sender = InboundSender(curve: secrets.identityKey.publicKey, user: try txn.intern(Self.alice), claimedEd25519: secrets.signingKey.publicKey)
+                _ = try decryption.deliver(
+                    [InboundCopy(state: state, room: try txn.intern(room), sender: sender, provenance: .backup(version), sharedHistory: .notShared)],
+                    in: &txn)
+            }
+        }
+        let crypto = self.crypto
+        let ids = try events.map { try EventId($0.id) }
+        let contents = try events.map { try EncryptedEventContent(json: try JSONDocument.parse(Array($0.content.utf8)).root) }
+        try await write { txn throws(StoreFailure) in
+            var refs: [EncryptedEventRef] = []
+            for (id, content) in zip(ids, contents) {
+                guard case .interned(let reference) = try txn.lookup(id) else {
+                    throw .constraint(ConstraintName(kind: .storeInvariant, detail: "an encrypted test event is not stored"))
+                }
+                refs.append(EncryptedEventRef(nid: reference.nid, id: id, sender: Self.alice, originServerTimestamp: ServerInstant(milliseconds: 1_700_000_300_000), content: content))
+            }
+            _ = try crypto.decryptRoomEvents(refs, room: room, prepared: .none, in: &txn)
+        }
+        return ids
+    }
+
+    /// Places `events` at the live end in sync batches of `batch` events with `prev_batch` `<prefix>-p<k>`; the first
+    /// batch is `limited` when asked, so the merge records a gap before it.
+    func syncBatches(_ events: [TestEvent], prefix: String, in room: RoomId, batch: Int = 100, firstLimited: LimitedFlag = .notLimited) async throws {
         var start = 0
         var index = 0
         while start < events.count {
             let slice = Array(events[start..<min(start + batch, events.count)])
             let edges = SyncTimelineEdges(
-                limited: .notLimited, prevBatch: try PaginationToken("\(prefix)-p\(index)"), requestedLimit: try TimelineLimit(10_000),
+                limited: index == 0 ? firstLimited : .notLimited, prevBatch: try PaginationToken("\(prefix)-p\(index)"), requestedLimit: try TimelineLimit(10_000),
                 since: try SyncToken("\(prefix)-s\(index)"), epoch: 1)
             let batchEvents = try slice.map { try $0.batchEvent(in: room) }
             let merged = try ServerOrderedBatch(room: room, events: batchEvents, arrival: .liveSync, edges: .sync(edges))
@@ -151,9 +202,14 @@ struct CompactionStore: Sendable {
 
     /// Records the account's own `m.read` receipt at `event`, resolved at its key in the main sequence.
     func read(upTo event: EventId, in room: RoomId) async throws {
+        try await receipt(of: Self.me, at: event, in: room)
+    }
+
+    /// Records `reader`'s unthreaded `m.read` receipt at `event`, resolved at its key in the main sequence.
+    func receipt(of reader: UserId, at event: EventId, in room: RoomId) async throws {
         try await write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
-            let user = try txn.intern(Self.me)
+            let user = try txn.intern(reader)
             guard case .interned(let reference) = try txn.lookup(event) else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the read event is not stored"))
             }
@@ -165,6 +221,72 @@ struct CompactionStore: Sendable {
     /// first sync batch left before the history.
     func endGapWork() async throws {
         try await write { txn throws(StoreFailure) in try txn.execute(TestGapWorkDelete.all, NoBindings(), effect: .bookkeeping) }
+    }
+
+    /// Sets `room`'s notification horizon at `event`'s key (cause `joined`).
+    func setHorizon(of room: RoomId, at event: EventId) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            guard case .interned(let reference) = try txn.lookup(event) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the horizon event is not stored"))
+            }
+            try txn.execute(TestNotifyWrite.horizon, Parameters(roomNid, reference.nid.value), effect: .bookkeeping)
+        }
+    }
+
+    /// `room`'s horizon key and cause code.
+    func horizon(of room: RoomId) async throws -> HorizonProbeRow? {
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(HorizonProbe.ofRoom, room.rawValue).first }
+    }
+
+    /// Opens a notification gap fill on `gap` of `room` (PN's work row).
+    func openGapWork(on gap: Int64, in room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            try txn.execute(TestNotifyWrite.gapWork, Parameters(roomNid, gap), effect: .bookkeeping)
+        }
+    }
+
+    /// Prunes every notification candidate, as `notify.prune` does once they are old enough (PN 1.7.1).
+    func pruneCandidates() async throws {
+        try await write { txn throws(StoreFailure) in try txn.execute(TestNotifyDelete.candidates, NoBindings(), effect: .bookkeeping) }
+    }
+
+    /// Records a fetch-by-ID outcome for `event` in `room` (DC 8.8).
+    func recordFetch(of event: EventId, in room: RoomId, outcome: FetchOutcome, atCommit commit: Int64) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            try txn.execute(TestFetchWrite.row, Parameters(roomNid, event.rawValue, outcome, commit), effect: .bookkeeping)
+        }
+    }
+
+    /// Records that the account left `room` and forgot it on the server (the `forget` command's record step).
+    func forget(_ room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            try txn.execute(TestRoomWrite.left, roomNid, effect: .changes([.membership: [.room(room)]]))
+            try ForgottenRooms.schedule(room, in: &txn)
+        }
+    }
+
+    /// Marks `room` encrypted, its create event standing for the settings event.
+    func markEncrypted(_ room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            try txn.execute(TestRoomWrite.encrypted, roomNid, effect: .bookkeeping)
+        }
+    }
+
+    /// A per-room count.
+    func count(_ probe: RoomCountProbe, in room: RoomId) async throws -> Int64 {
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(probe, room.rawValue).first ?? 0 }
+    }
+
+    /// Commits `count` empty transactions (each moves `commit_seq` on).
+    func commitEmpty(_ count: Int) async throws {
+        for _ in 0..<count {
+            try await write { _ throws(StoreFailure) in }
+        }
     }
 
     /// Runs the job until it reports drained; returns the outcomes of the chunks it committed.
@@ -428,6 +550,14 @@ enum CountProbe: StoreQuery {
     case gapWork
     /// Notification candidates.
     case candidates
+    /// The greatest event integer.
+    case maxEventNid
+    /// Fetch-by-ID records.
+    case fetchRecords
+    /// Search rows whose event row is gone.
+    case orphanSearchRows
+    /// Derived rows whose event row is gone (relations, effective content, thread assignments, decrypted payloads).
+    case orphanDerivedRows
 
     /// No parameters.
     typealias Bindings = NoBindings
@@ -447,6 +577,21 @@ enum CountProbe: StoreQuery {
         case .inboundSessions: "SELECT count(*) FROM inbound_megolm"
         case .gapWork: "SELECT count(*) FROM notify_gap_work"
         case .candidates: "SELECT count(*) FROM notify_candidate"
+        case .maxEventNid: "SELECT max(event_nid) FROM event_ref"
+        case .fetchRecords: "SELECT count(*) FROM event_fetch"
+        case .orphanSearchRows:
+            """
+            SELECT (SELECT count(*) FROM search_pending AS p WHERE NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = p.event_nid))
+              + (SELECT count(*) FROM search_doc AS d WHERE NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = d.event_nid))
+            """
+        case .orphanDerivedRows:
+            """
+            SELECT (SELECT count(*) FROM event_relation AS r WHERE NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = r.relating_nid))
+              + (SELECT count(*) FROM event_effective AS f WHERE NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = f.event_nid))
+              + (SELECT count(*) FROM event_thread AS t WHERE NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = t.event_nid))
+              + (SELECT count(*) FROM decrypted_event AS d WHERE NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = d.event_nid))
+              + (SELECT count(*) FROM timeline_item AS i WHERE i.kind = 1 AND NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = i.event_nid))
+            """
         }
     }
     /// `sync`.
@@ -485,4 +630,168 @@ enum TestGapWorkDelete: StoreStatement {
     var sql: StaticString { "DELETE FROM notify_gap_work" }
     /// `notify`.
     var module: SchemaModuleID { .notify }
+}
+
+/// One horizon row.
+struct HorizonProbeRow: Sendable, Equatable, SQLRowDecodable {
+    /// The key.
+    let key: [UInt8]
+    /// The cause code.
+    let cause: Int64
+
+    /// Decodes `horizon_key, cause`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        key = try row.blob(0)
+        cause = try row.int64(1)
+    }
+}
+
+/// Reads a room's horizon.
+enum HorizonProbe: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The row.
+    typealias Row = HorizonProbeRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT h.horizon_key, h.cause FROM notify_horizon AS h JOIN room_ref AS r ON r.room_nid = h.room_nid WHERE r.room_id = ?1"
+    }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
+}
+
+/// Writes PN's rows directly, as the ledger would have.
+enum TestNotifyWrite: StoreStatement {
+    /// A horizon at a placed event's key.
+    case horizon
+    /// An open gap work row on a gap.
+    case gapWork
+
+    /// The room and the event or gap.
+    typealias Bindings = Parameters<RoomNid, Int64>
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .horizon:
+            """
+            INSERT OR REPLACE INTO notify_horizon (room_nid, horizon_key, cause, set_commit, membership_epoch)
+            SELECT ?1, order_key, 3, 0, 1 FROM timeline_item WHERE event_nid = ?2
+            """
+        case .gapWork:
+            """
+            INSERT INTO notify_gap_work (intent_id, room_nid, gap_id, gap_key, priority, origin_commit, pages_done, episode)
+            SELECT randomblob(16), ?1, gap_id, order_key, 3, 0, 0, NULL FROM timeline_item WHERE gap_id = ?2
+            """
+        }
+    }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
+}
+
+/// Deletes PN's rows directly.
+enum TestNotifyDelete: StoreStatement {
+    /// Every candidate.
+    case candidates
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM notify_candidate" }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
+}
+
+/// Writes a fetch-by-ID record.
+enum TestFetchWrite: StoreStatement {
+    /// One record.
+    case row
+
+    /// Room, event ID, outcome, commit.
+    typealias Bindings = Parameters<RoomNid, String, FetchOutcome, Int64>
+
+    /// The SQL.
+    var sql: StaticString {
+        "INSERT OR REPLACE INTO event_fetch (room_nid, event_id, outcome, attempts, recorded_commit) VALUES (?1, ?2, ?3, 1, ?4)"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Writes `room_meta` and `room_encryption` directly.
+enum TestRoomWrite: StoreStatement {
+    /// The account left the room.
+    case left
+    /// The room is encrypted.
+    case encrypted
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .left: "UPDATE room_meta SET own_membership = 4 WHERE room_nid = ?1"
+        case .encrypted:
+            """
+            INSERT OR REPLACE INTO room_encryption (room_nid, state, confirmed_by, confirmed_commit, algorithm, settings_event_nid, downgrade,
+                                                    rotation_period_ms, rotation_period_msgs)
+            SELECT ?1, 2, 1, 0, 'm.megolm.v1.aes-sha2', event_nid, 1, NULL, NULL FROM event WHERE room_nid = ?1 AND type = 'm.room.create'
+            """
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Counts of one room's rows.
+enum RoomCountProbe: StoreQuery {
+    /// Non-state events.
+    case messages
+    /// State events.
+    case stateEvents
+    /// Timeline items in any sequence.
+    case items
+    /// Sequences.
+    case sequences
+    /// Search documents and pending rows of the room's events.
+    case searchRows
+    /// Raw bytes of the room's events.
+    case eventBytes
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .messages:
+            "SELECT count(*) FROM event WHERE state_key IS NULL AND room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)"
+        case .stateEvents:
+            "SELECT count(*) FROM event WHERE state_key IS NOT NULL AND room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)"
+        case .items:
+            """
+            SELECT count(*) FROM timeline_item WHERE sequence_id IN (
+              SELECT sequence_id FROM timeline_sequence WHERE room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1))
+            """
+        case .sequences: "SELECT count(*) FROM timeline_sequence WHERE room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)"
+        case .searchRows:
+            """
+            SELECT (SELECT count(*) FROM search_doc WHERE room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1))
+              + (SELECT count(*) FROM search_pending AS p JOIN event AS e ON e.event_nid = p.event_nid
+                 WHERE e.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1))
+            """
+        case .eventBytes:
+            "SELECT coalesce(sum(raw_size), 0) FROM event WHERE room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)"
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

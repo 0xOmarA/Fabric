@@ -350,6 +350,7 @@ package protocol CompactionCheckpointer: Sendable {
     func truncate() async throws(StoreFailure) -> CheckpointOutcome
 }
 
+/// FabricStore's checkpointer is the production one: a fresh connection with `busy_timeout = 0`.
 extension WALCheckpointer: CompactionCheckpointer {}
 
 /// The rooms eviction may touch, oldest-touched first: never opened, then by the newest opening, then by the last

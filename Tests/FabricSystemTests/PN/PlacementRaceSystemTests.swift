@@ -93,13 +93,13 @@ struct PlacementRaceSystemTests {
         }
     }
 
-    /// PN-S47. The eviction step (the store's budget lowered so DC evicts a range of an old room) is recorded as
-    /// missing: DC 16's eviction is not implemented, so no host line drives it (PN 4.3). What exists is checked: the
-    /// user paginates back into an old room history the store never held below its horizon, as an evicted range is
-    /// (150 messages sent before the user joined, behind the gap of the join's limited batch; the host's `paginate`
-    /// line), and none of them gets a candidate; meanwhile a notification gap fill pending in another room (30
-    /// messages while offline, a mention among the ten behind the reconnecting batch's gap, its `/messages` request held
-    /// in flight) is left alone and, once its page goes through, notifies its mention exactly once.
+    /// PN-S47. The user paginates an old room's history back (150 messages sent before the user joined, behind the gap
+    /// of the join's limited batch; the host's `paginate` line), and DC evicts a range of it (the host's `evict` line: a
+    /// 1-byte budget, the newest 20 events kept, every room evictable, DC 16), while a notification gap fill pending in
+    /// another room (30 messages while offline, a mention among the ten behind the reconnecting batch's gap, its
+    /// `/messages` request held in flight) waits. The user paginates the evicted range back again: none of the history
+    /// gets a candidate (it lies below the horizon the eviction moved, PN 1.7.3); the other room's pending fill is never
+    /// evicted, keeps its work, and once its page goes through it notifies its mention exactly once.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func evictedAndRepaginatedHistoryNeverNotifies() async throws {
         try await SystemScenario.with { scenario in
@@ -117,6 +117,8 @@ struct PlacementRaceSystemTests {
             try await scenario.join(old, as: account)
             try await scenario.waitForJoined([old], account: account, through: app)
             try await eventually("the join's gap work ends", timeout: .seconds(120), interval: .milliseconds(200)) { try store.gapWork(in: old).isEmpty }
+            try await app.command("paginate", ["account": .string(account.key.rawValue), "room": .string(old.rawValue), "pages": 10])
+            try await scenario.waitForPlaced(history, account: account, through: app, timeout: .seconds(120))
             let other = try await scenario.groupRoom(named: "Other", by: bob.account, members: [account.user, carol])
             try await scenario.waitForJoined([other], account: account, through: app)
             let network = try await Offline.begin(scenario, account: account, through: app) {
@@ -137,14 +139,16 @@ struct PlacementRaceSystemTests {
                 let held = !(try await scenario.proxy.pending().holds.isEmpty)
                 return try held && !store.gapWork(in: other).isEmpty
             }
+            let otherPlacedBefore = try store.placedCount(of: offline)
 
             // Act
-            withKnownIssue("PN-S47's eviction step: DC 16's eviction is not implemented, so no host line lowers the store's budget (PN 4.3)") {
-                Issue.record("no range of the old room was evicted")
-            }
+            let eviction = try await app.command(
+                "evict", ["account": .string(account.key.rawValue), "budgetBytes": 1, "keptNewestEvents": 20, "everyRoom": true])
+            let historyPlacedAfterEviction = try store.placedCount(of: history)
+            let otherPlacedAfterEviction = try store.placedCount(of: offline)
+            let fillPendingAfterEviction = try !store.gapWork(in: other).isEmpty
             let pages = try await app.command("paginate", ["account": .string(account.key.rawValue), "room": .string(old.rawValue), "pages": 10])
             try await scenario.waitForPlaced(history, account: account, through: app, timeout: .seconds(120))
-            let fillPendingAfterPagination = try !store.gapWork(in: other).isEmpty
             try await scenario.proxy.removeRule(fill)
             _ = try await scenario.proxy.release(name: "s47-fill")
             try await scenario.waitForPlaced(offline, account: account, through: app, timeout: .seconds(120))
@@ -152,9 +156,12 @@ struct PlacementRaceSystemTests {
             try await eventually("the other room's gap work ends", timeout: .seconds(120), interval: .milliseconds(200)) { try store.gapWork(in: other).isEmpty }
 
             // Assert
+            #expect(try eviction.decode(Int64.self, at: "chunks") > 0)
+            #expect(historyPlacedAfterEviction < 150)
+            #expect(otherPlacedAfterEviction == otherPlacedBefore)
+            #expect(fillPendingAfterEviction)
             #expect(try pages.member("demands").elements().contains { ((try? $0.decode(Int64.self, at: "placed")) ?? 0) > 0 })
             #expect(try store.candidateCount(of: history) == 0)
-            #expect(fillPendingAfterPagination)
             #expect(try store.candidateCount(of: [offline[3]]) == 1)
             #expect(mention[BurstText.text("other-s47", 3)]?.identifiers.count == 1)
         }

@@ -721,6 +721,7 @@ CREATE TABLE event_fetch (               -- by-ID loader cache, including negati
   event_id    TEXT    NOT NULL,
   outcome     INTEGER NOT NULL,           -- FetchOutcome: 1 stored, 2 notFound, 3 forbidden, 4 failing
   attempts    INTEGER NOT NULL,
+  recorded_commit INTEGER NOT NULL,       -- commit of the last outcome write; negative rows pruned after 100,000 (16)
   PRIMARY KEY (room_nid, event_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -754,6 +755,23 @@ CREATE TABLE room_health (
   reason          INTEGER NOT NULL,       -- RoomAnomaly code (6.9)
   detected_commit INTEGER NOT NULL,
   repairs         INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE compaction_state (          -- the compaction job's record and the user's storage settings (16); absent: defaults
+  id                 INTEGER PRIMARY KEY CHECK (id = 1),
+  last_run_commit    INTEGER NOT NULL,    -- commit at which the last run finished
+  over_budget_bytes  INTEGER,             -- present iff that run ended over budget: StorageHealth.overBudget(reached:)
+  over_budget_commit INTEGER,             -- present iff over_budget_bytes
+  checkpoint         INTEGER NOT NULL,    -- CheckpointStanding: 1 current, 2 deferred (checkpointDeferred)
+  budget_bytes       INTEGER NOT NULL,    -- default 4 GB
+  encrypted_history  INTEGER NOT NULL,    -- EncryptedHistoryRetention: 1 evictable, 2 keptAll ("Keep all encrypted history")
+  CHECK ((over_budget_bytes IS NULL) = (over_budget_commit IS NULL)),
+  CHECK (budget_bytes > 0)
+) STRICT;
+
+CREATE TABLE room_opened (               -- the newest opening of a room for display (16 "rooms not opened for 30 days")
+  room_nid   INTEGER PRIMARY KEY,
+  opened_ms  INTEGER NOT NULL             -- homeserver time of the opening; moves forward only
 ) STRICT;
 ```
 
@@ -1135,7 +1153,7 @@ package enum JobOutcome: Sendable, Equatable {
 | `searchVerification` (14.8) | `appOnly`, app idle 5 minutes | 6 | cursor | weekly |
 | `recount` (4.2) | `anyOwner` | 2 | `job_mark` | marks |
 | `gapPrefetch` (7.4, rooms with unread activity) | `appOnly` | 2 | `job_mark` | marks; stops per room once 1,000 counted events lie after the gap or the gap closes, and skips gaps with an open `sync.notificationGapFill` (attack R1-P4) |
-| `compaction` (16) | `anyOwner` | 5 | none (scans by cursor) | every 20,000 commits, or when the store exceeds its budget and has grown by at least 5% since the last compaction that could not bring it under budget (16, attack R2-PERFORMANCE-07); never on a timer (backbone 9.1 agent idle rule) |
+| `compaction` (16) | `anyOwner` | 5 | `job_mark` of forgotten rooms; everything else scans | every 20,000 commits, when the store exceeds its budget and has grown by at least 5% since the last compaction that could not bring it under budget (16, attack R2-PERFORMANCE-07), or when a forgotten room waits; never on a timer (backbone 9.1 agent idle rule) |
 | `projectionAudit` (4.1) | `appOnly`, app idle 5 minutes | 6 | cursor | one room per hour while the app runs |
 | data migrations (2.6) | `anyOwner`, chunks under 50 ms with the agent's memory caps | 1 | `migration_job` | marks; each job declares its `DataJobReadiness` (2.6) |
 
@@ -3143,6 +3161,23 @@ shown in settings. Pages are tracked for eviction by recording, for each
 back-pagination page, its `end` token on the page's oldest item
 (`timeline_page_boundary(sequence_id, order_key, token)`), so an evicted range
 can always be paginated again.
+
+How the job does it (W12.3, BB CR-W12-11):
+
+| Part | Rule |
+|------|------|
+| Page boundaries | A back-pagination page records its `end` on its oldest event in the main sequence (`TimelineMerge`, step 5). A sync timeline's `prev_batch` is the same kind of token for the batch's oldest event, and most history arrives by sync, so a live batch records one too, unless the newest boundary before it is fewer than 100 main items away (one token per page of a busy room, not per event). An island's boundaries are dropped when it folds, because folding re-keys its items. |
+| Run | A run starts when `CompactionTrigger` says so (the commit counter, the job's record in `compaction_state`, the store's live pages and the forgotten-room marks; no clock is an input) and goes through its phases one chunk per transaction: forgotten rooms, pruning, eviction (while the live bytes exceed the budget), vacuum, one maintenance step per participant (FabricSearch's FTS `merge`), then the `TRUNCATE` checkpoint off the writer and the run's record (`last_run_commit`, `checkpoint`, `over_budget_bytes`). Where a run stands lives in the job's memory only: each phase re-reads what is left, so a run cut short by a crash or a handover simply runs again when the trigger next fires, which it does because the unfinished run wrote no record. The budget compares live pages (`page_count - freelist_count`), not the file, so the job never evicts more to pay for pages it already freed. |
+| Evictable rooms | Rooms whose newest opening (`room_opened`, written on the homeserver's clock by the `sync.roomOpened` command the UI role submits when the receipt gate reports a room shown, PN 1.11.3) is older than 30 days, and rooms never opened, oldest-touched first (never opened, then by opening, then by `last_stream_commit`); encrypted rooms only while `encrypted_history` is `evictable`. The budget and that setting are the user's (`sync.setStorageSettings`); the host's `evict` line replaces them for one run (PN 4.3). |
+| Ranges | A range is a run of events of the main sequence that ends right before an event holding a boundary token, starts after the last gap, boundary or held event before it (or at the boundary event that ended the previous range), and gathers consecutive pages up to 200 events (a page is never split). It never reaches the newest 5,000 events, nor past the user's read position (the receipt and join terms of DC 11.3, a lower bound of the position, so unread counts never change), nor an undecryptable event or an event of a thread (thread order and counts live outside the main sequence). A range whose older neighbour is a gap with open `notify_gap_work` is refused (PN), and the walk goes on after it. |
+| Eviction | The range's items and page boundaries go; a room-start or visibility boundary that opened the sequence goes too (search coverage then reads `gapsRemain` from the top item); the gap takes its place, or the older gap right before it takes the range's token and the cause `eviction` and keeps its ID (7.3: gaps never sit next to each other). The room's `notify_horizon` moves up to the key of the first kept item: every event a later page brings back is placed below that key, which is stricter than "the newest evicted key" (a re-placed event can sort between the newest evicted key and the first kept item). |
+| Pins | An event leaves the timeline but keeps its `event` row and everything derived from it when its row is still read: a state event, the room's latest event, an event the outbox names, a redaction (a kept event's `redacted_by`), a call's event (the call history), and every event joined by a relation, in either direction, to an event that stays, so no kept relation, aggregate or edit names a deleted row. A pinned event is "known but unplaced" and a later page places it again. |
+| Deleted rows | For every other evicted event: its `event` row, `event_txn`, relation rows (as the relating event), reaction aggregates, effective content, thread assignment, search rows (with the coverage counters' exact deltas) and, through EI, its decrypted payload and replay-guard row (`eventsEvicted`). Its `event_ref` row goes unless a kept row names the integer (receipts, the fully-read marker, desired own markers, relations, threads, `event_fetch`, a notification candidate) or it holds the greatest integer: `event_nid` has no `AUTOINCREMENT`, and keeping the greatest row means no integer is ever handed out twice. |
+| Participants | `EvictionParticipant` (FabricSync) is implemented by PN's ledger (refusal beside open gap work, the horizon move, candidates' integers), FabricSearch (documents, coverage, FTS `merge`, adapted by the runtime because FabricSearch cannot import FabricSync), EI's decryption (undecryptable events held in place, `eventsEvicted`, `eventsForgotten`) and the call history; the runtime composes them (`AccountCompaction`). |
+| Forgotten rooms | The forget step of `sync.membership` writes a compaction `job_mark` keyed by the room ID in the transaction that records the server's forget; the job deletes the room's non-state events (500 per chunk), their derived rows, its timeline items, gaps, boundaries and sequences, and keeps its state. A room joined again before the deletion finished keeps what is left. |
+| Re-paginated pages | Events a fetch places or stores (pages, `/context` islands, fetch by ID) are decrypted in the fetch's transaction with the stored inbound sessions (`FetchedEventSettlement`, EI `decryptFetched`), so an evicted encrypted page decrypts locally when it comes back. |
+| Free pages | New account stores run `VACUUM` right after `auto_vacuum = INCREMENTAL` (2.1): the writer connection had already switched the empty file to WAL, which left auto-vacuum off, and `incremental_vacuum` returns nothing without it. A vacuum chunk that frees no page ends the phase. |
+| Storage use | `StorageReport` reads SQLite's `dbstat` on a reader snapshot (a walk of the file, asked for by settings only): bytes per class (history, search, rooms, crypto, notifications, interning, work, bookkeeping; every table of this build named), the free pages, the raw bytes of all events and of encrypted rooms' events, and the compaction record (settings, `overBudget(reached:)`). |
 
 ---
 
