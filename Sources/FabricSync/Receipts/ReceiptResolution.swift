@@ -81,6 +81,85 @@ enum MarkedUnreadEcho {
     }
 }
 
+/// Whether the room's local `m.marked_unread` flag can be taken as the account's (DC 11.5): the import of
+/// `setMarkedUnread` is a no-op only for a flag the account already holds, so the reset PN submits on every room
+/// opening (PN 1.11.3) costs a request only when the server may still say the room is marked unread.
+///
+/// The local flag is the server's document (sync writes it as received) or a value a `sync.publishMarker` intent
+/// publishes (the command's echo), except after DC 11.3's local clear: an own unthreaded receipt, sent or received,
+/// clears the flag in the receipt's own transaction without publishing anything, so the server may still hold
+/// `unread: true` (a mark-read elsewhere by a client that never resets the flag). A local `no` written in or before
+/// the transaction of the newest own unthreaded read receipt is therefore not trusted; one written after it is.
+/// Receipt and account-data rows are never deleted, so the comparison cannot lose a clear.
+enum MarkedUnreadStanding: Sendable, Equatable {
+    /// The account holds this value, or an intent publishes it.
+    case agreed(MarkedUnread)
+    /// The flag reads `no` only because an own unthreaded receipt may have cleared it locally.
+    case clearedLocally
+
+    /// The standing of `room`'s flag for `account`'s store.
+    static func read(room: RoomNid, account: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MarkedUnreadStanding {
+        let flag = try MarkedUnreadFlag.read(room: room, in: txn)
+        guard flag == .no, case .interned(let own) = try txn.lookup(account),
+            let order = try txn.query(
+                MarkedUnreadOrderQuery.ofRoom,
+                Parameters(
+                    room, own, FabricStore.ReceiptThread.unthreaded, FabricStore.ReceiptType.read, FabricStore.ReceiptType.readPrivate,
+                    AccountDataScopeKind.room, AccountDataTypes.markedUnread)
+            ).first
+        else {
+            return .agreed(flag)
+        }
+        switch order {
+        case .newerThanOwnUnthreadedReceipts: return .agreed(flag)
+        case .notNewerThanAnOwnUnthreadedReceipt: return .clearedLocally
+        }
+    }
+}
+
+/// When the room's `m.marked_unread` row was last written, relative to the user's own unthreaded read receipts.
+enum MarkedUnreadWriteOrder: Sendable, Equatable, SQLRowDecodable {
+    /// In a later transaction than every own unthreaded read receipt (or there is none).
+    case newerThanOwnUnthreadedReceipts
+    /// In the transaction of an own unthreaded read receipt, or before it.
+    case notNewerThanAnOwnUnthreadedReceipt
+
+    /// Decodes column 0, SQL's `EXISTS` over the receipts written in or after the flag's transaction.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        self = try row.int64(0) == 0 ? .newerThanOwnUnthreadedReceipts : .notNewerThanAnOwnUnthreadedReceipt
+    }
+}
+
+/// Reads whether the room's `m.marked_unread` row is newer than the user's own unthreaded read receipts; no row
+/// when the room has no `m.marked_unread` document.
+enum MarkedUnreadOrderQuery: StoreQuery {
+    /// For one room.
+    case ofRoom
+
+    /// Room, own user, the unthreaded code, the two read-receipt types, the room scope, the type name.
+    typealias Bindings = Parameters<
+        RoomNid, UserNid, FabricStore.ReceiptThread, FabricStore.ReceiptType, FabricStore.ReceiptType, AccountDataScopeKind, String
+    >
+    /// The order.
+    typealias Row = MarkedUnreadWriteOrder
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT EXISTS (
+          SELECT 1 FROM receipt AS r
+          WHERE r.room_nid = ?1 AND r.user_nid = ?2 AND r.thread = ?3 AND r.receipt_type IN (?4, ?5)
+            AND r.updated_commit >= a.updated_commit
+        )
+        FROM account_data AS a WHERE a.scope = ?6 AND a.room_nid = ?1 AND a.type = ?7
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per marked-unread command (each room opening).
+    var heat: StatementHeat { .hot }
+}
+
 /// Writes one room account-data document.
 enum AccountDataUpsert: StoreStatement {
     /// A room document, decoded as valid (Fabric wrote it).

@@ -92,10 +92,18 @@ final class ScriptedMarkerServer: RequestSender {
         state.withLock { $0.requests }
     }
 
+    /// The bodies of the room account-data writes received, in order.
+    var accountDataWrites: [JSONObject] {
+        state.withLock { $0.accountDataWrites }
+    }
+
     /// Answers one request from the script.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let answer = state.withLock { state in
             state.requests.append(endpoint.target)
+            if let write = endpoint as? SetAccountDataPerRoom {
+                state.accountDataWrites.append(write.content)
+            }
             return state.answers.isEmpty ? ScriptedAnswer.succeed : state.answers.removeFirst()
         }
         switch answer {
@@ -124,6 +132,8 @@ private struct ServerState {
     var answers: [ScriptedAnswer] = []
     /// Targets received.
     var requests: [String] = []
+    /// Bodies of the room account-data writes received.
+    var accountDataWrites: [JSONObject] = []
 }
 
 /// One scripted answer.
