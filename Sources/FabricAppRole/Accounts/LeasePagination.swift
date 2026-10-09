@@ -3,19 +3,19 @@ package import FabricCore
 package import FabricE2EE
 package import FabricPresentation
 package import FabricRuntime
-internal import FabricStore
 package import FabricSync
-internal import FabricWork
 
 /// Where a timeline asks for history (DC 7.4, ES 1.8.5): the account's `PaginationController` while this process owns
 /// the account. Pages are owner work (they commit through the fenced writer), so a demand made while another process
 /// owns answers `failing(.ownershipLost)`; the timeline shows the gap as waiting and asks again at its next scroll,
 /// which after the handover reaches this process's own controller.
 ///
-/// The controller of a lease is built from the lease's writer, readers and intent kinds, with DC's settlement and EI's
-/// payload eraser as the owner's assembly builds them, at the lease's first demand. The lease keeps it
-/// (`AccountRuntime.leaseScoped`), not this actor, so it goes when the lease's teardown begins and never holds the
-/// writer of a lease that ended (PN 1.15); a demand made from then on answers as if another process owned.
+/// The controller of a lease is the runtime's (`AccountRuntime.paginationController`): the lease's writer, readers and
+/// intent kinds, with DC's settlement decrypting through the lease's own decryption service and its owner sources, so a
+/// page the app fetches classifies and requests keys for undecryptable events as sync does (EI 1.20, 1.22). It is
+/// built at the lease's first demand. The lease keeps it (`AccountRuntime.leaseScoped`), not this actor, so it goes
+/// when the lease's teardown begins and never holds the writer of a lease that ended (PN 1.15); a demand made from
+/// then on answers as if another process owned.
 ///
 /// ```swift
 /// let pagination = LeasePagination(device: own, coordinator: runtime.coordinator, sender: environment.network.sender, time: environment.time)
@@ -42,23 +42,11 @@ package actor LeasePagination: PaginationRequesting {
     /// Runs `demand` on the current lease's controller.
     package func paginate(_ demand: PaginationDemand) async -> PaginationResult {
         guard let runtime = await coordinator.runtime(of: device.account),
-            case .current(let controller) = runtime.leaseScoped(PaginationController.self, build: { controller(of: runtime) })
+            case .current(let controller) = runtime.leaseScoped(PaginationController.self, build: { runtime.paginationController(sender: sender, time: time) })
         else {
             return Self.notOwned(demand)
         }
         return await controller.paginate(demand)
-    }
-
-    /// A controller over `runtime`'s lease.
-    private nonisolated func controller(of runtime: AccountRuntime) -> PaginationController {
-        let decryption = DecryptionService(device: device, creator: IntentCreator(kinds: runtime.kinds), sources: .detached)
-        let settlement = FetchedEventSettlement(account: device.user, payloads: DecryptionPayloads(decryption: decryption))
-        let exchange = PageExchange(
-            sender: sender, account: device.account, writer: runtime.writer, settlement: settlement, anomalies: RoomAnomalies(kinds: runtime.kinds),
-            time: time)
-        let focus = ContextLoader(
-            sender: sender, account: device.account, readers: runtime.readers, writer: runtime.writer, settlement: settlement, time: time)
-        return PaginationController(exchange: exchange, readers: runtime.readers, focus: focus)
     }
 
     /// What a demand answers while another process owns the account.
