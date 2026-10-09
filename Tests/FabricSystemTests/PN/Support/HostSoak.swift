@@ -67,32 +67,23 @@ enum HostSoak {
 }
 
 extension SystemHost {
-    /// The host's physical footprint in bytes as it reads it itself (`footprint` line, `phys_footprint`).
+    /// The host's physical footprint in bytes as it reads it itself (`footprint` line, `phys_footprint`): what PN-S28
+    /// and PN-S28c sample, so no test inspects the host from outside.
     func ownFootprint() async throws -> Int64 {
-        try await command("footprint").decode(Int64.self, at: "bytes")
+        try await footprintReading().bytes
+    }
+
+    /// The host's whole `footprint` line: its footprint now and its lifetime maximum.
+    func footprintReading() async throws -> HostFootprintReading {
+        let line = try await command("footprint")
+        return HostFootprintReading(bytes: try line.decode(Int64.self, at: "bytes"), lifetimeMaximum: try line.decode(Int64.self, at: "lifetimeMaximum"))
     }
 }
 
-/// A process's physical footprint read with `/usr/bin/footprint`, which inspects the process from outside; PN-S28c reads
-/// the host's own figure instead (`SystemHost.ownFootprint`). Still used by PN-S28's system variant (W11.1).
-enum Footprint {
-    /// The footprint of `pid` in bytes, `nil` when the tool cannot read it.
-    static func of(_ pid: Int32) -> Int64? {
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/footprint")
-        process.arguments = ["--pid", String(pid), "-f", "bytes", "--noCategories"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else {
-            return nil
-        }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let text = String(decoding: data, as: UTF8.self)
-        guard let range = text.range(of: "Footprint: ") else {
-            return nil
-        }
-        return Int64(text[range.upperBound...].prefix { $0.isNumber })
-    }
+/// One answer of a host's `footprint` line (PN 4.3), in bytes.
+struct HostFootprintReading: Sendable, Equatable {
+    /// The host's `phys_footprint` when it answered.
+    let bytes: Int64
+    /// The largest `phys_footprint` of the host since it started.
+    let lifetimeMaximum: Int64
 }
