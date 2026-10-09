@@ -117,21 +117,37 @@ extension SystemHost {
     /// the server, then runs `setupRecovery`; returns the recovery key (unpadded Base64).
     @discardableResult
     func setUpRecovery(_ account: SystemAccount, in scenario: SystemScenario) async throws -> String {
-        _ = try await scenario.waitForCrossSigning(of: account)
+        try await scenario.waitForCrossSigning(of: account, through: self)
         return try await succeededIdentity("setupRecovery", account: account).decode(String.self, at: "key")
+    }
+
+    /// The state (`pending`, `done`, `declined`) of EI 1.12's checklist item `item` in `account`'s store, read through
+    /// the `deviceBootstrap` probe; `nil` when the store has no such row.
+    func checklistState(of item: String, account: AccountKey) async throws -> String? {
+        try await probe("deviceBootstrap", account: account).member("items").elements()
+            .first { (try? $0.decode(String.self, at: "item")) == item }
+            .map { try $0.decode(String.self, at: "state") }
     }
 }
 
 extension SystemScenario {
-    /// Waits until tuwunel lists a cross-signing identity for `account`'s user that signed this device
-    /// (`publishedCrossSigning(of:)`); returns it.
+    /// Waits until the owner's silent bootstrap is over: tuwunel lists a cross-signing identity for `account`'s user
+    /// that signed this device (`publishedCrossSigning(of:)`), and `owner`'s store records EI 1.12's
+    /// `crossSigningReady` item done, so nothing of the bootstrap commits afterwards. Returns what tuwunel lists.
     @discardableResult
-    func waitForCrossSigning(of account: SystemAccount, timeout: Duration = .seconds(90)) async throws -> PublishedCrossSigning {
-        try await eventuallyFinds("the cross-signing identity of \(account.user.userID.rawValue) is published", timeout: timeout, interval: .milliseconds(200)) {
-            () async throws -> PublishedCrossSigning? in
+    func waitForCrossSigning(of account: SystemAccount, through owner: SystemHost, timeout: Duration = .seconds(90)) async throws
+        -> PublishedCrossSigning
+    {
+        let published = try await eventuallyFinds(
+            "the cross-signing identity of \(account.user.userID.rawValue) is published", timeout: timeout, interval: .milliseconds(200)
+        ) { () async throws -> PublishedCrossSigning? in
             let published = try await publishedCrossSigning(of: account)
             return published.master != nil && published.deviceSigned ? published : nil
         }
+        try await eventually("the crossSigningReady item of \(account.user.userID.rawValue) is done", timeout: timeout, interval: .milliseconds(200)) {
+            try await owner.checklistState(of: "crossSigningReady", account: account.key) == "done"
+        }
+        return published
     }
 
     /// `account`'s cross-signing as tuwunel's `/keys/query` lists it: the master key, and whether this device carries

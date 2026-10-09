@@ -348,7 +348,7 @@ extension StoppedOwner {
     /// the escalation window would otherwise trigger at a moment no test controls; without commits only the escalation
     /// can end its ownership.
     static func quietOwner(_ agent: SystemHost, account: SystemAccount, scenario: SystemScenario) async throws -> Offline {
-        try await scenario.waitForCrossSigning(of: account)
+        try await scenario.waitForCrossSigning(of: account, through: agent)
         let carol = try await scenario.registerUser("carol")
         let room = try await scenario.groupRoom(named: "Quiet", by: carol, members: [account.user])
         try await scenario.waitForJoined([room], account: account, through: agent)

@@ -40,10 +40,12 @@ enum OwnCrossSigning: Sendable, Equatable {
 ///
 /// The checklist is evaluated in the acquisition's first transaction, but on a new account the own `/keys/query` has
 /// not run yet then, so whether an identity exists is unknown and the bootstrap cannot start. This loop reads the own
-/// cross-signing after each commit that changes trust inputs (an own key query applied) or account data, and writes
-/// only when there is something to record: while no identity is published it evaluates the `crossSigningReady` item
-/// (which starts the bootstrap, or finds it running), and once this device reads back as verified it evaluates the
-/// item a last time, which marks it done. An identity that has not verified this device is the user's to answer, so
+/// cross-signing and the item after each commit that changes trust inputs (an own key query applied) or account data,
+/// and writes only when there is something to record: while no identity is published and no bootstrap runs it
+/// evaluates the `crossSigningReady` item (which starts the bootstrap), and once this device reads back as verified it
+/// evaluates the item a last time, which marks it done. Between the bootstrap's publication and the own keys' next
+/// query this device is not yet verified locally, so the loop keeps watching while its bootstrap runs or has
+/// succeeded. An identity this loop did not create that has not verified this device is the user's to answer, so
 /// the loop ends there without writing, and the next acquisition evaluates the item again. Reading first keeps the
 /// loop from adding a commit to every trust commit. It evaluates only this item, so no other item's work restarts.
 /// Both roles run it: the bootstrap needs no interactive authentication on an account without an identity.
@@ -97,25 +99,29 @@ package struct CrossSigningReadinessLoop: SupervisedLoop {
         }
     }
 
-    /// Reads the own cross-signing and evaluates the item when that records something.
+    /// Reads the own cross-signing and the item, and evaluates the item when that records something.
     private func step() async throws(LoopExit) -> LoopProgress {
         let own = own
-        let standing: OwnCrossSigning
+        let reading: ReadinessReading
         do {
-            standing = try await readers.read { snapshot throws(StoreFailure) in try OwnCrossSigning.standing(of: own, in: snapshot) }.value
+            reading = try await readers.read { snapshot throws(StoreFailure) in
+                ReadinessReading(standing: try OwnCrossSigning.standing(of: own, in: snapshot), item: try BootstrapRecord.of(in: snapshot))
+            }.value
         } catch {
             throw LoopExit(error)
         }
-        switch standing {
-        case .unknown:
-            return .watching
-        case .needsUser:
+        switch (reading.item, reading.standing) {
+        case (.settled, _):
             return .finished
-        case .noIdentity:
+        case (_, .unknown), (.bootstrapRunning, .noIdentity), (.bootstrapRunning, .needsUser), (.bootstrapSucceeded, .needsUser):
+            return .watching
+        case (.bootstrapSucceeded, .noIdentity), (.noBootstrap, .noIdentity):
             try await evaluate()
             return .watching
-        case .verified:
+        case (_, .verified):
             try await evaluate()
+            return .finished
+        case (.noBootstrap, .needsUser):
             return .finished
         }
     }
@@ -134,6 +140,46 @@ package struct CrossSigningReadinessLoop: SupervisedLoop {
 
     /// The origin of the evaluations.
     private static let job = JobName("runtime.crossSigningReadiness")
+}
+
+/// What one read found: the own cross-signing and the item's record.
+private struct ReadinessReading: Sendable {
+    /// The own cross-signing.
+    let standing: OwnCrossSigning
+    /// The `crossSigningReady` row.
+    let item: BootstrapRecord
+}
+
+/// The `crossSigningReady` row as the loop needs it: settled, or pending with the bootstrap it recorded.
+private enum BootstrapRecord: Sendable {
+    /// Done or declined.
+    case settled
+    /// Pending; the recorded bootstrap is still running (or compensating).
+    case bootstrapRunning
+    /// Pending; the recorded bootstrap ended `succeeded`, and this device reads back as verified once the own keys
+    /// are queried again.
+    case bootstrapSucceeded
+    /// Pending without a bootstrap, or with one that ended otherwise or is gone.
+    case noBootstrap
+
+    /// The record in `snapshot`.
+    static func of(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> BootstrapRecord {
+        guard let row = try DeviceBootstrap.rows(in: snapshot).first(where: { $0.item == .crossSigningReady }) else {
+            return .noBootstrap
+        }
+        switch row.state {
+        case .done, .declined: return .settled
+        case .pending: break
+        }
+        guard case .running(let operation) = row.work else {
+            return .noBootstrap
+        }
+        switch try IdentityOperations.status(of: operation, in: snapshot) {
+        case .running, .compensating: return .bootstrapRunning
+        case .ended(.succeeded): return .bootstrapSucceeded
+        case .ended, .unknown: return .noBootstrap
+        }
+    }
 }
 
 /// Whether the loop keeps watching the own cross-signing.

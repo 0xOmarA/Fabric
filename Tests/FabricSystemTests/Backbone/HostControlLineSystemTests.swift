@@ -322,7 +322,7 @@ struct HostControlLineSystemTests {
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("identityline", through: app)
 
-            try await scenario.waitForCrossSigning(of: account)
+            try await scenario.waitForCrossSigning(of: account, through: app)
 
             // Act
             let setup = try await app.identity("setupRecovery", account: account)

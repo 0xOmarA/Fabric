@@ -13,7 +13,8 @@ import Testing
 struct IdentityOperationSystemTests {
     /// EI 1.12's `crossSigningReady` item on a fresh account, owned by either role: nobody starts an identity
     /// operation, yet the owner bootstraps cross-signing silently once its own `/keys/query` finds no master key; the
-    /// server then lists a master key and this device signed by the published self-signing key.
+    /// server then lists a master key and this device signed by the published self-signing key, and the owner's
+    /// checklist records the item done.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)), arguments: BootstrapOwner.allCases)
     func freshAccountBootstrapsCrossSigningWithoutTheUser(owner: BootstrapOwner) async throws {
         try await SystemScenario.with { scenario in
@@ -22,11 +23,13 @@ struct IdentityOperationSystemTests {
             let account = try await scenario.signedIn("silent", through: host)
 
             // Act
-            let after = try await scenario.waitForCrossSigning(of: account)
+            let after = try await scenario.waitForCrossSigning(of: account, through: host)
+            let item = try await host.checklistState(of: "crossSigningReady", account: account.key)
 
             // Assert
             #expect(after.master != nil)
             #expect(after.deviceSigned)
+            #expect(item == "done")
         }
     }
 

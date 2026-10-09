@@ -3037,9 +3037,9 @@ has no line: DC 16's eviction is not implemented yet, so there is nothing for a
 host to drive. The `identity` line runs only the operation it names; EI 1.12's
 `crossSigningReady` item (the silent `bootstrapCrossSigning` of a fresh
 account) is driven by the owner itself (CR-W9-9), so the EI system tests wait
-until tuwunel lists the identity and this device signed before they run
-`setupRecovery`, and none runs a `bootstrapCrossSigning` line on a fresh
-account. An app host is activated once its runtime
+until tuwunel lists the identity and this device signed and the `probe` line's
+`deviceBootstrap` shows the item done before they run `setupRecovery`, and none
+runs a `bootstrapCrossSigning` line on a fresh account. An app host is activated once its runtime
 starts, as the UI role is at launch (`ProcessRuntime.activated()`: the
 permission is read for the activation and asked for while `notDetermined`,
 1.8.1; CR-W11-14).
