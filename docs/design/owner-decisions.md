@@ -18,3 +18,8 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
    The dark gradient is never reused in light mode.
 7. **Schedule.** The redesign is its own phase, W14. It runs after W13.1 (engine and agent hardening). The UI-dependent final gates move to
    W13.2 after W14. The owner delegated the scheduling, so this split stands as planned.
+
+8. **Checkpoint 1.** The direction shown in the prototype renders (main window dark and light, a group conversation, Details,
+   Settings, sign-in) is approved. The [CP1] defaults of DESIGN.md 1.7 that the owner did not change stand.
+9. **Green bubbles (D3).** Own messages in a conversation without end-to-end encryption use the green bubble pair.
+10. **Spaces (D8).** Spaces are scopes in the sidebar's Filter menu. There is no spaces rail.
