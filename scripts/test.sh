@@ -7,6 +7,15 @@
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
 #                       FABRIC_SCRATCH_PATH environment value does the same, the option wins
 #
+# A `--filter PATTERN` after `--` narrows the suite: it runs the tests of the suite that PATTERN also matches, never
+# tests of another suite (`scripts/test.sh integration -- --filter TuwunelInstanceTests` runs that one integration
+# suite, `-- --filter 'TuwunelInstanceTests/registeredUser'` one test of it). PATTERN is a Swift regex matched, like
+# Swift Testing's own --filter, against a test's ID (`Module.Suite/test()/File.swift:line:column`), which holds the
+# IDs of its suites; several --filter options select the tests any of them matches. `swift test` itself ORs its
+# --filter options, so the runner ANDs each of the suite's own patterns with each of these into one lookahead pattern
+# (`^(?=.*(?:SUITE))(?=.*(?:PATTERN))`) instead of passing PATTERN on beside them. A --skip after `--` passes on as it
+# is and narrows as well. `bench` narrows its Budget run this way and hands the other extra arguments to bench.sh.
+#
 # Suites that run under `swift test` (a test target or name filter each, see `run_suite`):
 #   unit         every library's tests plus the tooling tests
 #   integration  one runtime against tuwunel (FabricIntegrationTests)
@@ -84,6 +93,21 @@ for argument in ${EXTRA[@]+"${EXTRA[@]}"}; do
         --scratch-path | --scratch-path=*) fail "pass --scratch-path before the -- separator, not after it" ;;
     esac
 done
+# The caller's --filter patterns, taken out of EXTRA: `narrow` ANDs them with each suite's own (see the header).
+USER_FILTERS=()
+PASSED_ON=()
+set -- ${EXTRA[@]+"${EXTRA[@]}"}
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --filter)
+            [[ $# -ge 2 ]] || fail "--filter needs a pattern"
+            USER_FILTERS+=("$2"); shift 2 ;;
+        --filter=*) USER_FILTERS+=("${1#--filter=}"); shift ;;
+        *) PASSED_ON+=("$1"); shift ;;
+    esac
+done
+EXTRA=(${PASSED_ON[@]+"${PASSED_ON[@]}"})
+
 if [[ -n "$SCRATCH_PATH" ]]; then
     case "$SCRATCH_PATH" in /*) ;; *) SCRATCH_PATH="$PWD/$SCRATCH_PATH" ;; esac
     export FABRIC_SCRATCH_PATH="$SCRATCH_PATH"
@@ -589,11 +613,39 @@ case "$SUITE" in
     keychain | platform | gui) export FABRIC_OPT_IN_SUITE="$SUITE" ;;
 esac
 
-# swift_test LABEL ARGS...: one `swift test` run; a filter that matches nothing is announced, not hidden.
+# narrow ARGS...: sets NARROWED to ARGS with the suite's own --filter patterns ANDed with the caller's (USER_FILTERS,
+# see the header): one lookahead pattern per pair, so a test runs only when its ID matches both. A suite selected by
+# skips alone (unit) takes the caller's patterns as they are; without caller patterns ARGS stay as they were. Every
+# suite pattern matches a selected test's own ID, which holds its suites' IDs: each is an unanchored name, and the
+# long suites' pattern also matches the IDs inside such a suite (LONG_SUITES).
+narrow() {
+    local own=() pattern mine
+    NARROWED=()
+    while [[ $# -gt 0 ]]; do
+        if [[ "$1" == --filter && $# -ge 2 ]]; then
+            own+=("$2"); shift 2
+        else
+            NARROWED+=("$1"); shift
+        fi
+    done
+    if [[ ${#USER_FILTERS[@]} -eq 0 ]]; then
+        for pattern in ${own[@]+"${own[@]}"}; do NARROWED+=(--filter "$pattern"); done
+    elif [[ ${#own[@]} -eq 0 ]]; then
+        for mine in "${USER_FILTERS[@]}"; do NARROWED+=(--filter "$mine"); done
+    else
+        for pattern in "${own[@]}"; do
+            for mine in "${USER_FILTERS[@]}"; do NARROWED+=(--filter "^(?=.*(?:$pattern))(?=.*(?:$mine))"); done
+        done
+    fi
+}
+
+# swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`); a filter that
+# matches nothing is announced, not hidden.
 swift_test() {
     local label="$1"; shift
     local log="$FABRIC_RUN_DIR/swift-test-$label.log" status
-    (cd "$REPO_ROOT" && swift test --skip-build "${SWIFT_FLAGS[@]}" "$@" ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
+    narrow "$@"
+    (cd "$REPO_ROOT" && swift test --skip-build "${SWIFT_FLAGS[@]}" ${NARROWED[@]+"${NARROWED[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
     status="${PIPESTATUS[0]}"
     if grep -q "No matching test cases were run" "$log"; then
         echo "test.sh: NOTICE suite $label matched no tests" >&2
@@ -605,8 +657,9 @@ swift_test() {
 # a selector as an unanchored regex against the ID of every test and of each suite above it (`Module.Suite` for a suite,
 # `Module.Suite/test()/File.swift:line:column` for a test), so a bare `Long` also caught every test whose name or file
 # held the word (`blackHoledLongPoll...`) and left it out of the integration suite. Only a suite's own ID ends in its
-# type name, so the anchored pattern selects exactly those suites with every test in them.
-LONG_SUITES='LongTests$'
+# type name, and only the IDs inside such a suite continue it with `/`, so the pattern selects exactly those suites with
+# every test in them; matching the IDs inside as well lets `narrow` AND it with a caller's pattern on one test ID.
+LONG_SUITES='LongTests(/|$)'
 
 # Everything `unit` leaves to another suite: the four integration-style targets, the opt-in and long suites that
 # are selected by name (an opt-in test in a library test target must not run without the owner present) and the
@@ -645,8 +698,9 @@ run_suite() {
         bench)
             [[ -x "$SCRIPT_DIR/bench.sh" ]] || { echo "test.sh: scripts/bench.sh is not present yet (owned by W0.6)" >&2; return 1; }
             local status=0 log="$FABRIC_RUN_DIR/swift-test-budget.log"
+            narrow --filter Budget
             if (cd "$REPO_ROOT" && swift build --build-tests "${BUDGET_FLAGS[@]}"); then
-                (cd "$REPO_ROOT" && swift test --skip-build "${BUDGET_FLAGS[@]}" --filter Budget --no-parallel) 2>&1 | tee "$log"
+                (cd "$REPO_ROOT" && swift test --skip-build "${BUDGET_FLAGS[@]}" "${NARROWED[@]}" --no-parallel) 2>&1 | tee "$log"
                 [[ "${PIPESTATUS[0]}" -eq 0 ]] || status=1
                 grep -q "No matching test cases were run" "$log" && echo "test.sh: NOTICE suite budget matched no tests" >&2
             else

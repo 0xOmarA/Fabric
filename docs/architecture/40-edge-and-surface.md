@@ -3377,7 +3377,15 @@ dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand al
    warning (E16).
 4. `swift test --skip-build --filter <suite regex>` with the same flags; the
    `locale` suite reruns the interop wire-bytes test with hosts under `tr_TR`,
-   `ar_EG`, `fa_IR` (C105).
+   `ar_EG`, `fa_IR` (C105). A `--filter PATTERN` among the extra arguments
+   narrows the suite to its tests that PATTERN also matches
+   (`scripts/test.sh integration -- --filter TuwunelInstanceTests` runs that
+   one suite): `swift test` ORs its `--filter` options, so the runner takes the
+   caller's out of the extra arguments and ANDs each with each of the suite's
+   own patterns into one lookahead pattern `^(?=.*(?:SUITE))(?=.*(?:PATTERN))`
+   matched against a test's ID, which holds its suites' IDs; a suite selected
+   by skips alone (`unit`) takes them as they are, and `bench` narrows its
+   Budget run and hands its other extra arguments to `bench.sh` (CR-W0-13).
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays
    changed is named and fails the run); kill any process still holding a
@@ -3394,7 +3402,9 @@ dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand al
    the final restore was complete into `<run>/platform-facts/summary.json`
    and copies it to `build/platform-facts-summary.json`.
 
-Conventions: polling only through `eventually(timeout:)` (no sleeps);
+Conventions: polling only through `eventually(timeout:)` (no sleeps; its
+deadline and pauses run on a `clock:` that defaults to `ContinuousClock`, and
+the harness's own tests of polling hand in a clock they drive, CR-W0-13);
 `// Arrange`, `// Act`, `// Assert`; failing tests attach the last 200 lines of
 every server and peer log.
 

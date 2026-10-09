@@ -85,6 +85,76 @@ struct RunnerSuiteSelectionTests {
         #expect((SampleTests.library + [longSuite]).filter(selection.selects) == SampleTests.library)
     }
 
+    /// A `--filter` after `--` narrows the integration suite to the integration tests it matches: `swift test` ORs
+    /// its filters, so passing the pattern on beside the suite's own ran the whole suite plus every other module's
+    /// tests the pattern matched. A Budget or long suite the pattern matches stays out, as in the whole suite.
+    @Test(arguments: [["--filter", "SyncEngineYieldTests"], ["--filter=SyncEngineYieldTests"]])
+    func filterAfterSeparatorNarrowsTheIntegrationSuite(extra: [String]) throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let otherModule = TestID(
+            module: "FabricSyncTests", suites: ["SyncEngineYieldTests"], function: "yieldsAtOnce()", file: "SyncEngineYieldTests.swift")
+        let budget = TestID(
+            module: "FabricIntegrationTests", suites: ["SyncEngineYieldBudgetTests"],
+            function: "yieldWithinTenMilliseconds()", file: "SyncEngineYieldBudgetTests.swift")
+        let long = TestID(
+            module: "FabricIntegrationTests", suites: ["SyncEngineYieldLongTests"],
+            function: "yieldsAMillionTimes()", file: "SyncEngineYieldLongTests.swift")
+
+        // Act
+        let selection = try repository.selection(of: "integration", extra: extra)
+
+        // Assert
+        #expect((SampleTests.integration + [otherModule, budget, long]).filter(selection.selects) == [
+            SampleTests.lateLongPoll, SampleTests.integrationPlain,
+        ])
+    }
+
+    /// A filter naming one test narrows `long` to that test of the long suites, although the suite's own pattern
+    /// matches the long suite's ID and the caller's matches only the test's.
+    @Test func filterAfterSeparatorNarrowsTheLongSuiteToOneTest() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let sibling = TestID(
+            module: "FabricIntegrationTests", suites: ["MediaTransferLongTests"],
+            function: "plainFourGigabyteFileRoundTripsLong()", file: "MediaTransferLongTests.swift")
+        let namesake = TestID(
+            module: "FabricIntegrationTests", suites: ["MediaTransferTests"],
+            function: "encryptedFourGigabyteFileRoundTripsWithinFootprintLong()", file: "MediaTransferTests.swift")
+
+        // Act
+        let selection = try repository.selection(of: "long", extra: ["--filter", "encryptedFourGigabyte"])
+
+        // Assert
+        #expect([SampleTests.transferLong, sibling, namesake].filter(selection.selects) == [SampleTests.transferLong])
+    }
+
+    /// W0.5's template-start timing is a wall-clock budget, so `integration` runs only the functional template test
+    /// and leaves the timing to `bench`, whose Budget run a filter narrows to that one suite.
+    @Test func templateStartTimingRunsWithBenchAndItsFunctionalTestWithIntegration() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        let benchRepository = try RunnerStandIns.make()
+        defer {
+            try? FileManager.default.removeItem(at: repository.scratch)
+            try? FileManager.default.removeItem(at: benchRepository.scratch)
+        }
+        let otherBudget = TestID(
+            module: "FabricIntegrationTests", suites: ["SendEchoBudgetTests"],
+            function: "echoWithin100msDuring300RoomCatchUp()", file: "SendEchoBudgetTests.swift")
+        let candidates = [SampleTests.templateStartFunctional, SampleTests.templateStartTiming, otherBudget]
+
+        // Act
+        let integration = try repository.selection(of: "integration")
+        let bench = try benchRepository.selection(of: "bench", extra: ["--filter", "Tuwunel"])
+
+        // Assert
+        #expect(candidates.filter(integration.selects) == [SampleTests.templateStartFunctional])
+        #expect(candidates.filter(bench.selects) == [SampleTests.templateStartTiming])
+    }
+
     /// `long` runs every test of a long suite, nested ones included, and nothing whose name or file merely mentions
     /// `Long`.
     @Test func longSuiteRunsExactlyTheLongSuites() throws {
@@ -161,6 +231,15 @@ enum SampleTests {
         module: "FabricIntegrationTests", suites: ["MediaTransferLongTests"],
         function: "encryptedFourGigabyteFileRoundTripsWithinFootprintLong()", file: "MediaTransferLongTests.swift")
 
+    /// W0.5's functional template test in the integration suite.
+    static let templateStartFunctional = TestID(
+        module: "FabricIntegrationTests", suites: ["TuwunelInstanceTests"],
+        function: "instanceClonedFromTheTemplateAnswersVersions()", file: "TuwunelInstanceTests.swift")
+    /// W0.5's PLAN-named template-start budget, which only `bench` runs.
+    static let templateStartTiming = TestID(
+        module: "FabricIntegrationTests", suites: ["TuwunelTemplateStartBudgetTests"],
+        function: "tuwunelStartsFromTemplateUnderOneSecond()", file: "TuwunelTemplateStartBudgetTests.swift")
+
     /// The integration samples, in declaration order.
     static let integration = [wakeLongPoll, deadlineLongPoll, lateLongPoll, transferLong, integrationPlain]
 
@@ -200,9 +279,11 @@ struct SwiftTestingSelection {
 }
 
 extension RunnerStandIns {
-    /// Runs `suite` through the runner and returns the selection of the `swift test` call it made.
-    func selection(of suite: String) throws -> SwiftTestingSelection {
-        let result = try Tooling.run(runner, arguments: [suite], environment: environment)
+    /// Runs `suite` through the runner, with `extra` after `--` when given, and returns the selection of the
+    /// `swift test` call it made.
+    func selection(of suite: String, extra: [String] = []) throws -> SwiftTestingSelection {
+        let arguments = extra.isEmpty ? [suite] : [suite, "--"] + extra
+        let result = try Tooling.run(runner, arguments: arguments, environment: environment)
         guard result.status == 0 else { throw ToolingError.runnerCallsUnexpected("runner failed: \(result.standardError)") }
         let calls = try lines(of: swiftLog).filter { $0.hasPrefix("test ") }
         guard calls.count == 1, let call = calls.first else {
