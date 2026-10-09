@@ -176,6 +176,9 @@ package final class MainWindowController: NSWindowController {
         pane.sendFiles = { [weak self] files in
             self?.sendFiles(files)
         }
+        pane.slashCommand = { [weak self] action, room in
+            self?.performSlashCommand(action, in: room)
+        }
     }
 
     /// Controllers are built in code only.
@@ -487,4 +490,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var sourcesShown = 0
     /// Room links whose alias the server did not resolve.
     package var unresolvedLinks = 0
+    /// Composer room commands handed to the window (`/invite`, `/topic`, `/leave` and the others of ES 1.8.6 rule 10).
+    package var slashCommands = 0
 }

@@ -41,11 +41,16 @@ struct LaunchActivationTests {
 }
 
 /// A presenter whose permission is `notDetermined` until a request was made, telling waiters about each request.
+///
+/// A wait ends at the first request or when the waiting task is cancelled (the suite's time limit), so a launch that
+/// never requests fails the test instead of hanging the suite.
 private actor UndecidedPresenter: NotificationPresenter {
     /// Requests made so far.
     private(set) var requests = 0
-    /// Waiters for a request.
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    /// Waiters for a request, by number.
+    private var waiters: [Int: CheckedContinuation<Void, Never>] = [:]
+    /// The number of the last waiter.
+    private var lastWaiter = 0
 
     /// `notDetermined` until a request was made, then `authorized`.
     func authorization() async -> PresenterAuthorization {
@@ -55,17 +60,34 @@ private actor UndecidedPresenter: NotificationPresenter {
     /// Records the request; the user allows.
     func requestAuthorization() async -> AuthorizationRequestOutcome {
         requests += 1
-        waiters.forEach { $0.resume() }
-        waiters = []
+        waiters.values.forEach { $0.resume() }
+        waiters = [:]
         return .granted
     }
 
-    /// Returns once a request was made.
+    /// Returns once a request was made, or once the calling task is cancelled.
     func waitForRequest() async {
         guard requests == 0 else {
             return
         }
-        await withCheckedContinuation { waiters.append($0) }
+        lastWaiter += 1
+        let number = lastWaiter
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard !Task.isCancelled else {
+                    continuation.resume()
+                    return
+                }
+                waiters[number] = continuation
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(number) }
+        }
+    }
+
+    /// Ends the wait of waiter `number`, whose task was cancelled, if no request ended it first.
+    private func cancelWaiter(_ number: Int) {
+        waiters.removeValue(forKey: number)?.resume()
     }
 
     /// Nothing delivered.

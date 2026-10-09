@@ -99,7 +99,7 @@ extension ComposerController {
     }
 
     /// Runs `operation` on the model as one tracked send and handles its outcome; `document` is what the user wrote.
-    /// A recorded send deletes the draft before the send counts as settled.
+    /// A recorded send, or a room command handed to the host, deletes the draft before the send counts as settled.
     private func submit(_ document: RichDocument, _ operation: @escaping @MainActor (ComposerModel) async -> ComposerOutcome) {
         sendsInFlight += 1
         let model = self.model
@@ -108,7 +108,7 @@ extension ComposerController {
             guard let self else {
                 return
             }
-            if case .sent = outcome {
+            if case .usedUp = Self.draftFate(after: outcome) {
                 await self.deleteDraft()
             }
             self.handle(outcome, written: document)
@@ -134,6 +134,18 @@ extension ComposerController {
         let waiters = settleWaiters
         settleWaiters.removeAll()
         waiters.forEach { $0.resume() }
+    }
+
+    /// What becomes of the saved draft after `outcome`: a recorded send and a room command the host carries out used up
+    /// what the user wrote, so its draft would otherwise bring the sent text or the command back when the room opens again;
+    /// every other outcome puts the text back into the composer, whose draft stays.
+    private static func draftFate(after outcome: ComposerOutcome) -> DraftFate {
+        switch outcome {
+        case .sent: .usedUp
+        case .action(.invalidArgument): .kept
+        case .action: .usedUp
+        case .restored, .confirmSendAsText, .busy: .kept
+        }
     }
 
     /// What follows a send.
@@ -185,4 +197,12 @@ extension ComposerController {
         textView.setDocument(RichDocument(blocks: document.blocks + typedSince.blocks))
         scheduleDraftSave()
     }
+}
+
+/// What becomes of a composer's saved draft after a send.
+nonisolated private enum DraftFate {
+    /// The text was sent or carried out as a command: the draft is deleted.
+    case usedUp
+    /// The text is back in the composer: the draft stays.
+    case kept
 }

@@ -1,0 +1,203 @@
+import AppKit
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricProtocol
+import FabricRichText
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import FabricWork
+import Testing
+
+/// The composer's room commands in the composed window (ES 1.8.6 rule 10): a command typed in a room's composer and sent
+/// with Return is carried out for that room through the account's inbox, read back from the store as the intent the owner
+/// imported, never from a mock; what cannot be done is said in a sheet.
+@MainActor
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+struct SlashCommandsCompositionTests {
+    /// `/invite @user` queues the invitation of that person to the composer's room and empties the composer.
+    @Test func inviteCommandQueuesTheInvitationOfTheNamedPerson() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        open.session.open(open.rooms[1], origin: .keyboard)
+        let bob = try UserId("@bob:fabric.test")
+
+        // Act
+        await open.sendInComposer("/invite @bob:fabric.test")
+        let memberships = try await open.payloads(of: MembershipKind.self, count: 1)
+        let composerText = open.window.pane.composer?.textView.string
+        await open.close()
+
+        // Assert
+        #expect(memberships.map(\.room) == [open.rooms[1]])
+        #expect(memberships.map(\.action) == [.invite(bob)])
+        #expect(composerText == "")
+        #expect(open.window.statistics.slashCommands == 1)
+    }
+
+    /// `/topic text` records the room's `m.room.topic` with the typed text, the change Room Info makes.
+    @Test func topicCommandRecordsTheTypedTopic() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.session.open(open.rooms[0], origin: .keyboard)
+
+        // Act
+        await open.sendInComposer("/topic Weekly sync on Fridays")
+        let changes = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
+        await open.close()
+
+        // Assert
+        #expect(changes.map(\.room) == [open.rooms[0]])
+        #expect(changes.map(\.eventType.rawValue) == ["m.room.topic"])
+        #expect(changes.map(\.stateKey.rawValue) == [""])
+        #expect(changes.map { JSONValue.object($0.content) } == [["topic": "Weekly sync on Fridays"]])
+    }
+
+    /// `/myroomnick name` sends the user's own member event of the room again, still joined, with the new display name.
+    @Test func roomNickCommandRenamesTheUserInThatRoomOnly() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.session.open(open.rooms[0], origin: .keyboard)
+
+        // Act
+        await open.sendInComposer("/myroomnick Captain")
+        let changes = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
+        await open.close()
+
+        // Assert
+        #expect(changes.map(\.eventType.rawValue) == ["m.room.member"])
+        #expect(changes.map(\.stateKey.rawValue) == [AppScene.me.rawValue])
+        #expect(changes.map { JSONValue.object($0.content) } == [MemberContent(membership: .join, displayName: "Captain").jsonValue()])
+    }
+
+    /// `/ban @user reason` and `/kick @user` queue the moderation of that member on the room, the ban with the typed reason
+    /// and the kick without one.
+    @Test func banAndKickCommandsQueueTheModerationWithTheTypedReason() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0])
+        open.session.open(open.rooms[0], origin: .keyboard)
+        let carol = try UserId("@carol:fabric.test")
+
+        // Act
+        await open.sendInComposer("/ban @carol:fabric.test posting spam")
+        await open.sendInComposer("/kick @alice:fabric.test")
+        let memberships = try await open.payloads(of: MembershipKind.self, count: 2)
+        await open.close()
+
+        // Assert
+        #expect(memberships.map(\.action) == [.ban(carol), .kick(AppScene.alice)])
+        #expect(memberships.map(\.reason) == [.stated("posting spam"), StatedReason.none])
+        #expect(memberships.map(\.room) == [open.rooms[0], open.rooms[0]])
+    }
+
+    /// `/join` with something that is not a room says so and records nothing; `/join !room` queues the join of that room.
+    @Test func joinCommandQueuesTheJoinOfTheNamedRoomAndExplainsAnInvalidTarget() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        let elsewhere = try RoomId("!elsewhere:fabric.test")
+        await open.sendInComposer("/join nowhere")
+        let informedAfterInvalid = open.scene.prompts.informations
+        let kindsAfterInvalid = try await open.scene.intentKinds(of: open.account.key)
+
+        // Act
+        await open.sendInComposer("/join !elsewhere:fabric.test")
+        let memberships = try await open.payloads(of: MembershipKind.self, count: 1)
+        await open.close()
+
+        // Assert
+        #expect(informedAfterInvalid == [AppCopy.joinTargetInvalid])
+        #expect(kindsAfterInvalid.contains("sync.membership") == false)
+        #expect(memberships.map(\.room) == [elsewhere])
+        #expect(memberships.map(\.action) == [.join(via: [])])
+    }
+
+    /// `/leave` asks as Room › Leave does: cancelled it records nothing; confirmed it queues the leave of the composer's
+    /// room and the window stops showing it.
+    @Test func leaveCommandAsksLikeRoomLeaveBeforeQueuingTheLeave() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        open.scene.prompts.confirmation = .cancelled
+        await open.sendInComposer("/leave")
+        let kindsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
+
+        // Act
+        open.scene.prompts.confirmation = .confirmed
+        await open.sendInComposer("/leave")
+        let memberships = try await open.payloads(of: MembershipKind.self, count: 1)
+        await open.scene.settle { open.session.shownRoom == nil }
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.leaveConfirm, AppCopy.leaveConfirm])
+        #expect(kindsAfterCancel.contains("sync.membership") == false)
+        #expect(memberships.map(\.action) == [.leave])
+        #expect(memberships.map(\.room) == [open.rooms[0]])
+        #expect(open.session.shownRoom == nil)
+    }
+}
+
+extension OpenWindow {
+    /// Puts `text` into the shown room's composer and sends it as Return does, then waits until the composer has the
+    /// send's outcome (a room command has been handed to the window by then).
+    func sendInComposer(_ text: String) async {
+        guard let composer = window.pane.composer else {
+            Issue.record("no room is shown, so there is no composer")
+            return
+        }
+        composer.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText(text))])]))
+        composer.send()
+        await composer.sendsSettled()
+    }
+
+    /// The payloads of the account's intents of `kind`, in creation order, once there are at least `count` of them, read
+    /// again at every commit the window's feed carries; the suite's time limit cancels the wait, which then returns what
+    /// the store holds.
+    func payloads<Kind: IntentKind>(of kind: Kind.Type, count: Int) async throws -> [Kind.Payload] where Kind.Payload: Sendable {
+        let subscription = session.surface.feed.subscribeToEveryCommit()
+        var wakeups = subscription.wakeups.makeAsyncIterator()
+        var found = try await payloads(of: kind)
+        while found.count < count {
+            guard await wakeups.next() != nil else {
+                break
+            }
+            _ = subscription.drain()
+            found = try await payloads(of: kind)
+        }
+        return found
+    }
+
+    /// The payloads of the account's intents of `kind`, in creation order.
+    private func payloads<Kind: IntentKind>(of kind: Kind.Type) async throws -> [Kind.Payload] where Kind.Payload: Sendable {
+        try await scene.read(account.key) { snapshot throws(StoreFailure) -> [Kind.Payload] in
+            var payloads: [Kind.Payload] = []
+            for bytes in try snapshot.query(IntentIDsOfKind.byKind, Parameters(Kind.id.rawValue)) {
+                guard let intent = try? IntentID(bytes: bytes), case .found(let payload) = try IntentRecords.payload(of: intent, as: kind, in: snapshot) else {
+                    continue
+                }
+                payloads.append(payload)
+            }
+            return payloads
+        }
+    }
+}
+
+/// The IDs of the intents of one kind.
+enum IntentIDsOfKind: StoreQuery {
+    /// By kind, in creation order.
+    case byKind
+
+    /// The kind.
+    typealias Bindings = Parameters<String>
+    /// The intent ID.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? ORDER BY created_commit" }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
+}
