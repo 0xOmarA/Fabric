@@ -112,6 +112,27 @@ struct ComposerControllerTests {
         #expect(fixture.sender.sent.isEmpty)
     }
 
+    /// A room command handed to the host used up the text, so its draft is deleted and the command does not come back
+    /// when the room opens again; a command with an invalid argument is back in the composer and keeps its draft.
+    @Test func roomActionDeletesTheDraftAndAnInvalidCommandKeepsIt() async {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        fixture.type("/invite nobody")
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        let deletesAfterInvalid = fixture.drafts.deletes
+        fixture.controller.textView.setDocument(RichDocument(blocks: [.paragraph([.text("/topic Weekly sync")])]))
+
+        // Act
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+
+        // Assert
+        #expect(deletesAfterInvalid.isEmpty)
+        #expect(fixture.host.actions == [.topic(UserText("Weekly sync"))])
+        #expect(fixture.drafts.deletes == [ComposerFixture.draftKey])
+    }
+
     /// A burst of changes saves the draft once, after the last change, with the composer's document at that moment.
     @Test func burstOfChangesSavesTheDraftOnceAfterTheLast() async {
         // Arrange

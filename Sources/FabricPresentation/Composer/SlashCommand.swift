@@ -47,7 +47,7 @@ nonisolated package enum SlashAction: Sendable, Equatable {
 /// Reads a draft's slash command (ES 1.8.6 rule 10).
 ///
 /// A command is the first word of the draft's visible text when it starts with one `/`; `//text` sends `/text`
-/// literally. `/me`, `/shrug`, `/plain` and `/spoiler` become messages; the room actions are handed to the menus;
+/// literally. `/me`, `/shrug`, `/plain` and `/spoiler` become messages; the room actions are handed to the window;
 /// anything else is an unknown command.
 nonisolated package enum SlashCommandParser {
     /// The shrug `/shrug` prepends.

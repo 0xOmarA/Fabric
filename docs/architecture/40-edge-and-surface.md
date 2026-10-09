@@ -2537,7 +2537,20 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
 10. Slash commands are recognised only at the message start: `/me`, `/shrug`,
     `/plain` (sends the literal text), `/spoiler`, `/myroomnick`, `/topic`,
     `/invite`, `/join`, `/leave`, `/ban`, `/kick`; an unknown command asks
-    whether to send it as text.
+    whether to send it as text. A command with a missing or invalid argument
+    stays in the composer with a notice. The room commands are handed to the
+    window (`ComposerHost.composer(_:perform:)`), which carries them out for
+    the composer's room through the menus' and forms' backends, each one
+    command on the room's lane: `/invite` as Invite People, `/topic` as Room
+    Info's topic change, `/myroomnick` as the own `m.room.member` event sent
+    again with the new `displayname` (other members kept), `/ban` and `/kick`
+    as `sync.membership` with the typed reason, `/join #alias` resolved by the
+    server and `/join !room` joined directly, the room shown once joined.
+    Typing the command with its argument is the decision, so none of them
+    asks, except `/leave`, which names nothing and is Room › Leave with its
+    question. What cannot be done is said in a sheet, since the composer is
+    already empty, and a carried-out command deletes the room's draft like a
+    recorded send.
 11. Typing notifications start on the first committed keystroke, refresh every
     20 s and stop on send or clear (a best-effort DC command, at most one per
     4 s). "Started composing in room R" is one debounced signal per room per

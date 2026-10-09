@@ -217,6 +217,12 @@ extension MainWindowController: MenuCommandHandling {
         guard let session, let room = session.shownRoom else {
             return
         }
+        confirmLeave(room, of: session)
+    }
+
+    /// Leaves `room` of `session`'s account once the user confirmed (Room › Leave and the composer's `/leave` alike): the
+    /// leave is queued on the room's lane, and the window stops showing the room and its inspector.
+    func confirmLeave(_ room: RoomId, of session: AccountSession) {
         let question = Confirmation(message: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirmTitle: AppCopy.leaveConfirm)
         parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
             guard case .confirmed = answer, let session else {

@@ -5,7 +5,6 @@ internal import FabricRichText
 internal import FabricSync
 package import FabricTextLayout
 package import FabricUI
-internal import os
 
 /// The content pane of the main window (ES 1.8.2): the banner area on top (one banner at a time, highest severity
 /// first), the shown room's timeline, and its composer at the bottom, or a status line when no room is shown or the
@@ -48,6 +47,9 @@ package final class RoomPaneController: NSViewController {
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
     /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file).
     package var sendFiles: ([FileToSend]) -> Void = { _ in }
+    /// Carries out a composer's room command (`/invite`, `/topic`, `/join`, `/leave`, `/ban`, `/kick`, `/myroomnick`; ES 1.8.6
+    /// rule 10) for the room that composer writes to: the composer has already emptied itself, so the window does it.
+    package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
 
@@ -272,9 +274,9 @@ extension RoomPaneController: ComposerHost {
         return .none
     }
 
-    /// Slash commands that are not messages are logged; their forms are opened from the Room menu.
+    /// A slash command that is not a message goes to the window, for the room of the composer it was typed in.
     package func composer(_ composer: ComposerController, perform action: SlashAction) {
-        Log.ui.info("slash command not carried out by this window: \(String(describing: action), privacy: .public)")
+        slashCommand(action, composer.model.room)
     }
 
     /// Escape with nothing to cancel gives focus back to the timeline.
