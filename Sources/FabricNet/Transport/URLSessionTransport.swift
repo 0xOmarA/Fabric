@@ -128,7 +128,16 @@ private struct URLTaskHandle: TransportHandle {
 }
 
 /// Routes a session's callbacks to the collector of each task.
-private final class SessionDelegate: NSObject, URLSessionDataDelegate, Sendable {
+///
+/// It adopts `URLSessionTaskDelegate` and answers the two data-task callbacks by their Objective-C selectors, so the
+/// body arrives as the `NSData` URLSession delivers: a dispatch data object whose regions are the network buffers it
+/// read since the last callback, which may be discontiguous (Foundation's own note on `didReceiveData`). The Swift
+/// requirement of `URLSessionDataDelegate` takes `Data`, and bridging a discontiguous delivery to `Data` copies it into
+/// one contiguous block as large as the delivery: at local speeds several megabytes per callback, each a block of a
+/// new size that the allocator keeps after it is freed, which held the agent's footprint over its budget while a
+/// catch-up response arrived (backbone 2.1, 9.1; BB-A22). Each region now reaches the collector as a `Data` sharing
+/// its bytes (`NSData.regions`).
+final class SessionDelegate: NSObject, URLSessionTaskDelegate, Sendable {
     /// Collectors by task identifier.
     private let collectors = Mutex<[Int: ResponseCollector]>([:])
 
@@ -137,9 +146,11 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, Sendable 
         collectors.withLock { $0[task.taskIdentifier] = collector }
     }
 
-    /// The head: allowed, reported.
-    func urlSession(
-        _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    /// The head (`URLSessionDataDelegate`'s `urlSession(_:dataTask:didReceive:completionHandler:)`): allowed,
+    /// reported.
+    @objc(URLSession:dataTask:didReceiveResponse:completionHandler:)
+    func receivedHead(
+        _ session: URLSession, dataTask: URLSessionDataTask, response: URLResponse,
         completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
     ) {
         if let http = response as? HTTPURLResponse {
@@ -148,9 +159,11 @@ private final class SessionDelegate: NSObject, URLSessionDataDelegate, Sendable 
         completionHandler(.allow)
     }
 
-    /// Body bytes.
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        collector(of: dataTask)?.received(data: data)
+    /// Body bytes (`URLSessionDataDelegate`'s `urlSession(_:dataTask:didReceive:)`), handed on region by region
+    /// without a copy.
+    @objc(URLSession:dataTask:didReceiveData:)
+    func receivedBody(_ session: URLSession, dataTask: URLSessionDataTask, bytes: NSData) {
+        collector(of: dataTask)?.received(data: bytes)
     }
 
     /// Upload progress.

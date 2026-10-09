@@ -594,7 +594,12 @@ can deliver a complete member list is bounded the same way.
 Spill files are process scratch (attacks R2-INTEGRITY-15, R3-INTEGRITY-06,
 R3-PERFORMANCE-03, R3-PERFORMANCE-07). A body larger than 4 MiB is written to
 `staging/spill/` under one fixed name per concurrent reader, as
-`<name>.partial` renamed when complete:
+`<name>.partial` renamed when complete. FabricNet takes each delivery of body
+bytes as the `NSData` URLSession hands over, whose regions are the network
+buffers read since the last delivery, and keeps or writes those regions one by
+one: bridging a delivery to `Data` would first join it into one block as large
+as the delivery, several megabytes at a time while a catch-up response arrives
+at local speeds (9.1, BB-A22).
 
 | Name | Reader | At most one because |
 |------|--------|---------------------|
