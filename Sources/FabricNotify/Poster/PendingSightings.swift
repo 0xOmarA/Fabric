@@ -9,51 +9,82 @@ internal import FabricCore
 /// instance starts with every pending row inherited, which is the conservative reading.
 ///
 /// ```swift
-/// var sightings = PendingSightings(inherited: firstSnapshotIdentifiers)
-/// sightings.observe(pendingIdentifiers, at: awake.elapsed())
-/// let sighting = sightings.state(of: identifier, at: awake.elapsed())
+/// var sightings = PendingSightings(inherited: firstScan.firstPresents)
+/// sightings.observe(scan.firstPresents, at: awake.elapsed())
+/// let sighting = sightings.state(of: key, at: awake.elapsed())
 /// ```
 struct PendingSightings: Sendable {
     /// How long a first present may wait before it is stale.
     static let staleAfter: Duration = .seconds(120)
 
-    /// Rows pending when the instance prepared.
-    private var inherited: Set<NotificationIdentifier>
-    /// When this instance first saw each other pending first present.
-    private var firstSeen: [NotificationIdentifier: Duration] = [:]
+    /// Each pending first present this instance knows: how it was first seen, and the last pass that saw it.
+    private var rows: [PresentedKey: Sighting] = [:]
+    /// The number of the pass observing now.
+    private var pass = 0
 
-    /// Sightings whose inherited set is `inherited`.
-    init(inherited: Set<NotificationIdentifier>) {
-        self.inherited = inherited
-    }
-
-    /// Records the first sighting of each of `pending` at `now`, and forgets rows that are no longer pending first
-    /// presents (added, withdrawn, rejected), so memory stays bounded by the open rows.
-    mutating func observe(_ pending: Set<NotificationIdentifier>, at now: Duration) {
-        inherited.formIntersection(pending)
-        firstSeen = firstSeen.filter { pending.contains($0.key) }
-        for identifier in pending where !inherited.contains(identifier) && firstSeen[identifier] == nil {
-            firstSeen[identifier] = now
+    /// Sightings whose inherited rows are `inherited`.
+    init(inherited: [FirstPresent]) {
+        for firstPresent in inherited {
+            rows[firstPresent.key] = Sighting(first: .inherited, lastPass: pass)
         }
     }
 
-    /// Whether `identifier` is stale at `now`.
-    func state(of identifier: NotificationIdentifier, at now: Duration) -> PendingSighting {
-        guard !inherited.contains(identifier), let seen = firstSeen[identifier] else {
+    /// Records the first sighting at `now` of each of `pending` (every pending first present of a pass), and forgets
+    /// rows that are no longer pending first presents (added, withdrawn, rejected), so memory stays bounded by the
+    /// open rows. The table is updated in place: a pass over a backlog of thousands of pending rows adds 64 of them,
+    /// and rebuilding the table, or a set of every pending key, on every pass made the reconciler allocate them whole
+    /// each time.
+    mutating func observe(_ pending: [FirstPresent], at now: Duration) {
+        pass &+= 1
+        for firstPresent in pending {
+            if rows[firstPresent.key] != nil {
+                rows[firstPresent.key]?.lastPass = pass
+            } else {
+                rows[firstPresent.key] = Sighting(first: .seen(now), lastPass: pass)
+            }
+        }
+        var gone: [PresentedKey] = []
+        for (key, sighting) in rows where sighting.lastPass != pass {
+            gone.append(key)
+        }
+        for key in gone {
+            rows[key] = nil
+        }
+    }
+
+    /// Whether the row of `key` is stale at `now`.
+    func state(of key: PresentedKey, at now: Duration) -> PendingSighting {
+        guard case .seen(let seen) = rows[key]?.first else {
             return .stale
         }
         return now - seen > Self.staleAfter ? .stale : .fresh
     }
 
-    /// The awake instant at which the earliest of `identifiers` that is still fresh becomes stale.
-    func nextStaleness(of identifiers: [NotificationIdentifier]) -> Duration? {
-        identifiers.compactMap { identifier -> Duration? in
-            guard !inherited.contains(identifier), let seen = firstSeen[identifier] else {
+    /// The awake instant at which the earliest of the rows of `keys` that is still fresh becomes stale.
+    func nextStaleness(of keys: [PresentedKey]) -> Duration? {
+        keys.compactMap { key -> Duration? in
+            guard case .seen(let seen) = rows[key]?.first else {
                 return nil
             }
             return seen + Self.staleAfter
         }.min()
     }
+}
+
+/// What the sightings know of one pending first present.
+private struct Sighting: Sendable {
+    /// How it was first seen.
+    let first: FirstSighting
+    /// The last pass that saw it pending.
+    var lastPass: Int
+}
+
+/// How a pending first present was first seen.
+private enum FirstSighting: Sendable {
+    /// Pending when the instance prepared: decided by a previous owner or process instance, stale at once.
+    case inherited
+    /// First seen by this instance at this awake instant.
+    case seen(Duration)
 }
 
 /// Awake time since an instant, read from the suspending clock of a `TimeSource` (backbone 3.7), which stops while

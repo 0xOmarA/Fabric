@@ -6,32 +6,38 @@ internal import os
 extension IntentEngine {
     /// Resets the attempts of live intents (acquisition: all; path recovery and wake: those not reset in the
     /// last 60 s) in one bookkeeping transaction, and cuts their retry delays short; `.ownershipLost` when fenced.
+    /// Both triggers read the live rows from a snapshot: the engine keeps no copy of them between reconciles, since
+    /// with thousands of live intents that copy stayed alive beside the next reconcile's rows (backbone 9.1).
     func resetAttempts(_ trigger: AttemptResetTrigger) async -> LoopProgress {
         let now = clock.elapsed()
         let rows: [IntentHeader]
-        switch trigger {
-        case .recovery:
-            rows = lastLive
-        case .acquisition:
-            do {
-                rows = try await readers.read { snapshot throws(StoreFailure) in
-                    try snapshot.query(IntentHeaderQuery.live, NoBindings())
-                }.value
-            } catch {
-                return .proceed
+        do {
+            rows = try await readers.read { snapshot throws(StoreFailure) in
+                try snapshot.query(IntentHeaderQuery.live, NoBindings())
+            }.value
+        } catch {
+            return .proceed
+        }
+        var eligible: [IntentID] = []
+        var resetting: [IntentID] = []
+        for header in rows {
+            guard case .known = kinds.compatibility(of: header) else {
+                continue
             }
-        }
-        let known = rows.filter { header in
-            guard case .known = kinds.compatibility(of: header) else { return false }
-            return true
-        }
-        let eligible = known.filter { header in
             switch (trigger, tracking[header.id]?.lastReset ?? .never) {
-            case (.acquisition, _), (.recovery, .never): return true
-            case (.recovery, .at(let instant)): return now - instant >= RetryPolicy.attemptResetInterval
+            case (.acquisition, _), (.recovery, .never):
+                break
+            case (.recovery, .at(let instant)):
+                guard now - instant >= RetryPolicy.attemptResetInterval else {
+                    continue
+                }
+            }
+            eligible.append(header.id)
+            if header.attempts > 0 {
+                resetting.append(header.id)
             }
         }
-        let reset = eligible.filter { $0.attempts > 0 }.map(\.id)
+        let reset = resetting
         let resetIDs = Set(reset)
         if let first = reset.first {
             do {
@@ -48,13 +54,13 @@ extension IntentEngine {
                 return .proceed
             }
         }
-        for header in eligible {
-            var entry = tracking[header.id] ?? IntentTracking()
+        for id in eligible {
+            var entry = tracking[id] ?? IntentTracking()
             entry.lastReset = .at(now)
-            if case .retrying(_, let action) = entry.activity, resetIDs.contains(header.id) {
+            if case .retrying(_, let action) = entry.activity, resetIDs.contains(id) {
                 entry.activity = .due(action)
             }
-            tracking[header.id] = entry
+            tracking[id] = entry
         }
         return .proceed
     }

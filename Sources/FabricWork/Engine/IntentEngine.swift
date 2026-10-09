@@ -50,8 +50,6 @@ package actor IntentEngine {
     var path: PathStatus
     /// The credential generation as last reported.
     var credentials: CredentialEpoch
-    /// The live rows of the last snapshot.
-    var lastLive: [IntentHeader] = []
     /// Intents this process has seen live.
     var seen: Set<IntentID> = []
     /// Changes since the last reconcile, matched against observation watches.

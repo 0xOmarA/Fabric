@@ -15,6 +15,11 @@
 	<array>
 		<string>@BUNDLE_IDENTIFIER@</string>
 	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>MallocSpaceEfficient</key>
+		<string>1</string>
+	</dict>
 	<key>RunAtLoad</key>
 	<true/>
 	<key>KeepAlive</key>

@@ -51,12 +51,16 @@ final class ResponseCollector: Sendable {
         observer.transportReceivedHead()
     }
 
-    /// Body bytes arrived.
-    func received(data: Data) {
+    /// Body bytes arrived, as one delivery of one or more contiguous regions. Each region is kept or written as it
+    /// is, so a discontiguous delivery (URLSession's `NSData` over its network buffers) is never joined into one
+    /// block first; a `Data` is one region.
+    func received<Delivery: DataProtocol>(data delivery: Delivery) where Delivery.Regions.Element == Data {
         state.withLock { state in
-            Self.append(data, to: &state, destination: destination)
+            for region in delivery.regions {
+                Self.append(region, to: &state, destination: destination)
+            }
         }
-        observer.transportReceived(byteCount: data.count)
+        observer.transportReceived(byteCount: delivery.count)
     }
 
     /// Request body bytes went out.

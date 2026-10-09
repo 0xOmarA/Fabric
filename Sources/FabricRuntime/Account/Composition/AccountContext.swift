@@ -129,6 +129,26 @@ package enum RuntimeRole: Sendable, Equatable {
         case .agent: .agent
         }
     }
+
+    /// The sizes of the role's store connections (DC 2.1). The test host behaving as the agent opens its stores
+    /// with the agent's sizes, so the agent's footprint budget measured on it (backbone 9.1, BB-A22, PN-S28c) is
+    /// measured with the agent's page caches and its one reader, not the host's larger ones.
+    package var connectionProfile: ConnectionProfile {
+        switch self {
+        case .app: .app
+        case .agent, .host(.agent): .agent
+        case .host(.app): .host
+        }
+    }
+
+    /// The number of reader connections per store (DC 2.1), by the same rule as `connectionProfile`.
+    package var readerCount: ReaderCount {
+        switch self {
+        case .app: .forRole(.app)
+        case .agent, .host(.agent): .forRole(.agent)
+        case .host(.app): .forRole(.host)
+        }
+    }
 }
 
 /// The behaviour of a role (PN 1.2.5: the only role-specific behaviour is priority, attention source, presence

@@ -32,12 +32,23 @@ final class SystemHost: Sendable {
             arguments: [
                 "--host-role=\(role.rawValue)", "--root", root.path(percentEncoded: false), "--notification-center", center.path(percentEncoded: false),
             ] + arguments,
-            environment: ["TMPDIR": folder.path(percentEncoded: false)], logFile: folder.appending(path: "\(name).log", directoryHint: .notDirectory),
+            environment: try environment(role: role, folder: folder), logFile: folder.appending(path: "\(name).log", directoryHint: .notDirectory),
             input: .commands, output: .lines)
         let controller = try ProcessController.launch(spec, crashPoints: crashPoints)
         let host = SystemHost(role: role, controller: controller, channel: JSONLinePeer(process: controller.process))
         _ = try await host.channel.waitForEvent(named: "ready", timeout: .seconds(60))
         return host
+    }
+
+    /// What a host of `role` gets in its environment besides the test process's own: its temporary folder, and in the
+    /// agent role the variables launchd starts the agent with (`AgentLaunchEnvironment`: the space-efficient
+    /// allocator mode, PN 1.15), so a host standing in for the agent allocates as the agent does.
+    static func environment(role: HostRoleArgument, folder: URL) throws(HarnessFailure) -> [String: String] {
+        let own = ["TMPDIR": folder.path(percentEncoded: false)]
+        switch role {
+        case .app: return own
+        case .agent: return try AgentLaunchEnvironment.variables().merging(own) { _, new in new }
+        }
     }
 
     /// A handle over a started process.

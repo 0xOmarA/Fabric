@@ -183,7 +183,7 @@ changed afterwards, and checked by a store probe test.
 | `SQLITE_DBCONFIG_DQS_DML`, `_DQS_DDL` | `0` | `0` | Double-quoted literals are errors (C7, F7). |
 | `SQLITE_DBCONFIG_DEFENSIVE` | `1` (default, D15) | `1` | Shadow tables and the schema cannot be corrupted through SQL. |
 | `trusted_schema` | `0` | `0` | No functions with side effects from schema. |
-| `cache_size` | app 32 MB, agent 4 MB, host 8 MB | app 16 MB each, agent 2 MB | Agent footprint under 40 MB (backbone 9.1). |
+| `cache_size` | app 32 MB, agent 4 MB, host 8 MB (the test host behaving as the agent: the agent's 4 MB) | app 16 MB each, agent 2 MB (one reader; the test host behaving as the agent likewise), host 4 MB (two readers) | Agent footprint under 40 MB (backbone 9.1); `FabricHost` in the agent role stands in for the agent in BB-A22 and PN-S28c, so it opens its stores with the agent's sizes (CR-W6-5). |
 | `mmap_size` | app 256 MB, agent 0 | app 256 MB, agent 0 | mmap pages count against the agent's footprint. |
 | `temp_store` | `MEMORY` | `MEMORY` | No temp files in the account directory. |
 | `journal_size_limit` | 64 MB | n/a | The writer truncates a log file larger than this when it restarts the log after a complete checkpoint, so the file stays bounded (16). |
@@ -1142,6 +1142,16 @@ package enum JobOutcome: Sendable, Equatable {
 Priority across all writes: sync segment transaction, then command import,
 then intent local steps and recordings, then job chunks by job priority. A job
 chunk never starts while a sync segment is waiting for the writer.
+
+A drain whose task is cancelled (the owner yields or tears down, backbone 3.3)
+finishes the chunk in hand, whose transaction commits or rolls back whole, and
+starts no other: the marks stay for the next owner, so a yield waits for one
+chunk under 50 ms, never for the rest of an `anyOwner` backlog (`recount`,
+notification work, re-decryption, backup upload) left by a large catch-up
+(backbone 9.1 handover budget). A yielding owner cancels the drain, with the
+intent engine, when it stops the reconciler's loop, before the reconciler's
+last pass (PN 1.3.2), so that pass never shares the one reader and the writer
+with the backlog.
 
 ### 5.6 Command import
 

@@ -88,7 +88,7 @@ struct HostEnvironment: Sendable {
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
         let platformSignals = HostSignals(root: paths, yieldRequests: options.yieldRequests)
         let signals = LoopbackSignals(platform: platformSignals)
-        let profile = ConnectionProfile(.host)
+        let profile = RuntimeRole.host(options.role.behaviour).connectionProfile
         let registry: AccountRegistry
         let logouts: PendingServerLogouts
         let agentStore: AgentStatusStore

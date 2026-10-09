@@ -86,6 +86,7 @@ Appendix. Superseded facts
 | F-PN30 | F-PN12, F-PN13 and F-PN15 hold on the one-bundle layout; F-PN15's open point is answered (shell-launched writes succeed silently), and tests still write only through LaunchServices or launchd (EI). |
 | F-PN31 | Quiet delivery behaves as 1.7.9 assumes; Do Not Disturb itself is not yet verified on this Mac and PN-M6 records it in a run without an active Focus. |
 | F-PN32 | The rule of 1.8.1 (post only under `.authorized` or `.provisional`) is enforced by reading the setting before every post, never by an `add` failure; the loss is a health state of both roles (PN-D11). |
+| F-PN33 | The agent's plist sets `MallocSpaceEfficient=1` (1.2.1, 1.15). In the default mode BB-A22's agent peaked at 143.7 MB with 12 to 18 MB in use; in the space-efficient mode its peak follows what it uses. |
 
 ### 0.3 Platform checks run in wave 0, unattended
 
@@ -202,6 +203,7 @@ with the label and bundle identifier from `Identity.plist`; backbone 1.4.1):
 | `BundleProgram` | `Contents/MacOS/Fabric` | The main executable, so the process has the main bundle identifier and its permission (F-PN12). |
 | `ProgramArguments` | The literal array of the checked-in template `Packaging/agent.plist.template` (backbone 1.4.1): the executable path and `LaunchRole.agentArgument` | Selects the headless role through `LaunchRole.select`; LaunchServices launches (Finder, Dock, notification clicks, `NSWorkspace`) never carry it, so they always start the UI role. `bundle.sh` renders only the label and the bundle identifier and fails unless the rendered array equals the template's; BB-A32 parses that array with `LaunchRole.parse`, so plist and parser can never disagree. |
 | `AssociatedBundleIdentifiers` | `[<id>]` | System Settings shows the item under Fabric (0.3 W0-4). |
+| `EnvironmentVariables` | `MallocSpaceEfficient = 1` | The system allocator's space-efficient mode, the mode Apple's own launchd jobs run in (F-PN33): freed memory leaves the footprint at once, so the agent's footprint follows what it uses (1.15). Read by the allocator when the process starts, so it is a launch setting rather than code; `bundle.sh` fails unless the rendered dictionary equals the template's, and a test host or launchd job a suite starts in the agent role gets the template's dictionary. |
 | `RunAtLoad` | `true` | Starts at login and at registration. |
 | `KeepAlive` | `true` | Restarted after any exit, including `SIGTERM` escalation (F-PN4). |
 | `ProcessType` | `Standard` | `Background` throttles I/O, which would slow full-fsync commits and miss the delivery budget (1.15). |
@@ -471,7 +473,7 @@ transition is logged at `notice` with role, generation and reason.
 | `owning(g)` | app `applicationShouldTerminate` | `yielding(.terminating)` | Cancel the long poll and finish only the segment in flight (a quitting app does not wait for a server compute; the agent re-requests from the same `since` and continues the same episode, 1.7.5). Then the common teardown below. |
 | `owning(g)` | segment boundary and `flock(app.lock, LOCK_SH \| LOCK_NB)` fails (agent) | `yielding(.requested)` | Covers a lost `yieldRequested` (backbone 3.3). |
 | `owning(g)` | `StoreFailure.fenced` | `observing(.blocked(...))` then `acquiring` | `fault` log with both generations, teardown (the writer is revoked). |
-| `yielding(r)` | after the `/sync` work above | `yielding(r)` | Common teardown: wait at most 5 s for an in-flight token refresh to commit (EI 1.10), run the reconciler's last pass (at most 1 s, 1.8.3; skipped for `loggingOut`, whose notifications are removed, never added, 1.8.5), let EI's `CustodyMirror` finish its in-flight Keychain watermark write (EI 1.7), tear down owner components, close the writer. Nothing about the release is recorded. |
+| `yielding(r)` | after the `/sync` work above | `yielding(r)` | Common teardown: wait at most 5 s for an in-flight token refresh to commit (EI 1.10), stop the reconciler's loop together with the owner's background work (intent engine, deferred-job drain, the app's bootstrap: each finishes the step or chunk in hand and starts nothing, so a catch-up's backlog never delays what follows; the next owner resumes it from the store, DC 5.5), run the reconciler's last pass (at most 1 s, 1.8.3; skipped for `loggingOut`, whose notifications are removed, never added, 1.8.5), let EI's `CustodyMirror` finish its in-flight Keychain watermark write (EI 1.7), tear down owner components, close the writer. Nothing about the release is recorded. |
 | `yielding(r)` | writer closed | `observing(.lowerPriority)` (agent) or process exit (app) | Post `ownershipReleased(account)`. |
 
 The coordinator implements EI's `WipeLeaseProvider` (EI 1.11, 5.1):
@@ -1378,6 +1380,19 @@ process applied which segment (round 2: R2-INTEGRITY-07). Gap-fill pages and
 other transactions outside a sync response decide their own candidates under
 the page rules below.
 
+The final segment's ranking holds only what can still change
+(`FinalSegmentRanker`). It reads the pending candidates room by room and
+evaluates each as it is read; once a room is read, every candidate beyond the
+individual slots the room has left, or older than 24 h, joins the room's
+summary at once, because no other room can change that, and the ranking keeps
+only the room's best candidate (which places the room among the rooms) and its
+candidates that may still take a slot. The grants, their order and the sound
+are those of the whole-response rule in the table below. A catch-up of 30,000
+candidates in 1,500 rooms therefore holds a few candidates per room in the
+position-advancing transaction, not a view and a grant per candidate grouped
+and sorted at once, which raised the agent's footprint by about 25 MB in that
+one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
+
 | Rule | Detail |
 |------|--------|
 | Classification | `ArrivalClass.catchUp` from 1.3.4; `live` candidates are never limited and are presented in their own segment. |
@@ -1791,11 +1806,34 @@ serial executor off the main thread. One pass:
    withdrawn, so the next candidate or quarantine starts a new generation
 ```
 
+A pass keeps decisions, not rows. During a large catch-up `L` and `D` both
+hold tens of thousands of entries (every message of a 30,000-event flood that
+waited less than 120 s is live, 1.3.4), and a pass that held a header per
+live row, each with its identifier string, sorted them and rebuilt the
+sightings and the delivered set every 64 adds kept the agent's footprint far
+above its budget (backbone 9.1, BB-A22). So step 2 reads `L` a page of 256
+rows at a time in one snapshot: the live rows in identifier order (the
+primary key's, so SQLite sorts nothing), against `D` sorted by the
+identifiers' UTF-8 bytes (the same order), which yields `D − L` and the
+delivered rows `D` lacks in one merge; then each lane's pending rows, ring
+lane first, in `decision_seq` order through `notify_presented_pending`, which
+yields the adds in pass order without a sort. The pass keeps only the
+identifiers it removes, dismisses or records, the first 64 adds under either
+answer of the permission (the permission is read after the snapshot, as
+before), and the key of every pending first present, held as numbers rather
+than text (a canonical identifier is a store tag and integers, 1.7.10); the
+sightings are a table of those keys updated in place. A delivered row
+another build added, re-added under `codeIdentityBoundList` (1.8.5), comes
+after the pending rows' adds within the 64.
+
 A first present is stale when this reconciler instance first saw its row
 `pending` more than 120 s of awake time ago (`SuspendingClock`, held in
 memory, 1.3.5), or when the row was already `pending` when the instance
 started (a previous owner or process instance decided it, so an add may have
-happened without a record). A stale row is still shown once, but never with a
+happened without a record). The instance reads those inherited rows, the
+pending ones alone, when it prepares, which the new owner does before it owns,
+so a backlog of delivered rows never lengthens a handover (backbone 9.1). A
+stale row is still shown once, but never with a
 sound or a banner: a burst after a presenter stall, an owner change or a
 restart can only add quietly to Notification Center (round 3:
 R3-NOTIFICATIONS-04). A yielding owner runs one last pass, bounded at 1 s,
@@ -2566,6 +2604,7 @@ No phase needs the network, a keychain prompt or another server to advance
 |-----------------------|--------------------|
 | SQLite | `cache_size = -2048` (2 MB) per connection, `mmap_size = 0`, one reader per account, a writer only per owned account |
 | Threads | one lock-wait thread per account for `owner.lock`, one for `app.lock`, one signal queue |
+| Allocator | the system allocator's space-efficient mode (`MallocSpaceEfficient = 1` in the plist's `EnvironmentVariables`, 1.2.1; F-PN33): in its default mode, tuned for apps, the allocator keeps the memory a process frees for later allocations of the same size, so the transient structures of a catch-up (network buffers, response indexes, decoded rows, a final segment's ranking, a poster pass's lists) stay in the footprint at their largest; BB-A22's agent peaked at 143.7 MB that way with 12 to 18 MB in use. The app keeps the default mode. |
 | Memory | no caches across transactions beyond backbone 3.5 (2 MiB byte cap per account in the agent); the `LedgerDeadlines` set bounded by open candidates (≤ 50 pending per room), rings and open alerts; every run-loop callback inside an `autoreleasepool` (1.2.4); sync bodies above 4 MiB spill to a staging file and are parsed as a stream, applied in bounded segments (backbone 2.1, 2.2) |
 | Deferred work | `DrainPolicy.appOnly` for search back-fill and verification, bootstrap, unread prefetch, the projection audit and media prefetch; the agent runs notify pruning, notification gap fill (an intent), re-decryption chunks, commit-count-triggered compaction and data migration jobs (`anyOwner`, chunks under 50 ms within the agent's cache sizes, DC 2.6) |
 | Scheduling | batch processing at `.utility`, reconciler passes at `.userInitiated`; activity assertion only around batches and reconciler passes |
@@ -3035,6 +3074,18 @@ transitions, observation window, arrival class and episode per response,
 reconciler passes, activation requests and launches, health changes, receipts
 emitted. It exits on stdin EOF (lifeline). Every host of one test root shares
 the `--notification-center` file, which models the single bundle identifier.
+Presenters append to it under an exclusive `flock` and read it without one (an
+append writes one whole line and a reader folds only complete lines), so a
+listing never waits for an add or makes one wait, as the system's notification
+center serves both roles at once; when reads took the lock, the app's first
+listing at launch parsed a large catch-up's whole journal under it and the
+yielding agent's last adds waited behind it (BB-A22).
+Role `agent` opens its stores with the agent's connection sizes and one
+reader (DC 2.1, 1.15), and the harness starts a host in that role with the
+launch-agent plist's `EnvironmentVariables` (the space-efficient allocator
+mode, 1.2.1, F-PN33), so the agent's footprint budget measured on it (BB-A22,
+PN-S28c) is measured with the agent's SQLite caches (CR-W6-5) and allocator
+(CR-W11-11).
 Role `app` runs the same `ProcessRuntime(role: .app)`, `OwnershipCoordinator`,
 reconciler and gate as the real UI role, minus views; the real executable's
 role dispatch, `applicationShouldTerminate`, `app.lock` activation and URL

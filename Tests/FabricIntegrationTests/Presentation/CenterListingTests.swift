@@ -65,6 +65,30 @@ struct CenterListingTests {
         #expect(fullRead == .malformedLine)
     }
 
+    /// A listing never waits for the journal's lock, which only appends take: while another process holds it in the
+    /// middle of an add, a presenter lists the center and gets every complete line. When reads took the lock too, the
+    /// app's first listing at launch parsed the whole journal of a large catch-up under it, and the yielding agent's
+    /// last adds waited behind it (backbone 9.1 handover, BB-A22); this listing waited until the time limit.
+    @Test(.timeLimit(.minutes(1))) func listingDoesNotWaitForAnAppendHoldingTheJournalLock() async throws {
+        // Arrange
+        let file = try TestScratch.newFolder(named: "center").appending(path: "notification-center.jsonl")
+        let adder = RecordingPresenter(center: SharedNotificationCenter(file: file), build: BuildStamp(bytes: [1]), label: "agent")
+        let reader = RecordingPresenter(center: SharedNotificationCenter(file: file), build: BuildStamp(bytes: [1]), label: "app")
+        let first = try Self.message(1)
+        try await adder.add(first)
+        let appender = try FileHandle(forUpdating: file)
+        defer { try? appender.close() }
+        let locked = flock(appender.fileDescriptor, LOCK_EX)
+
+        // Act
+        let listed = try await reader.delivered()
+        flock(appender.fileDescriptor, LOCK_UN)
+
+        // Assert
+        #expect(locked == 0)
+        #expect(listed.map(\.identifier) == [first.identifier])
+    }
+
     /// A journal file replaced by a shorter one (a new test root at the same path) is folded again from its start.
     @Test func shorterReplacementJournalIsFoldedFromItsStart() async throws {
         // Arrange

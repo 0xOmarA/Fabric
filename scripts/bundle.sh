@@ -150,13 +150,15 @@ render_agent_plist() {
     check_agent_plist "$file"
 }
 
-# check_agent_plist FILE: the rendered plist keeps the literal ProgramArguments array of the template and
-# holds no placeholder.
+# check_agent_plist FILE: the rendered plist keeps the literal ProgramArguments array of the template and its
+# EnvironmentVariables (the agent's space-efficient allocator mode, PN 1.15), and holds no placeholder.
 check_agent_plist() {
-    local file="$1" expected actual
-    expected="$(plutil -extract ProgramArguments json -o - "$TEMPLATE")" || fail "the template has no ProgramArguments"
-    actual="$(plutil -extract ProgramArguments json -o - "$file")" || fail "$file has no ProgramArguments"
-    [[ "$actual" == "$expected" ]] || fail "$file ProgramArguments $actual differ from the template's $expected"
+    local file="$1" expected actual key
+    for key in ProgramArguments EnvironmentVariables; do
+        expected="$(plutil -extract "$key" json -o - "$TEMPLATE")" || fail "the template has no $key"
+        actual="$(plutil -extract "$key" json -o - "$file")" || fail "$file has no $key"
+        [[ "$actual" == "$expected" ]] || fail "$file $key $actual differ from the template's $expected"
+    done
     if grep -q '@[A-Z_]*@' "$file"; then
         fail "$file still holds a template placeholder"
     fi

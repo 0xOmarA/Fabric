@@ -97,6 +97,37 @@ struct ReconcilerLoopTests {
         #expect(try await next.row(identifier)?.state == .delivered)
         await next.release()
     }
+
+    /// A pass of the loop whose task is cancelled while its delivered list is read (the owner yields) stops there:
+    /// it opens no payload, adds and records nothing, and the rows stay pending for the last pass, so a yield waits
+    /// for one pass over a backlog, not two (backbone 9.1 handover budget, PN 1.3.2). Before, the cancelled pass went
+    /// on to read the live rows and open the payloads of its 64 adds before it noticed.
+    @Test func cancelledLoopPassStopsAfterItsListing() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        try await fixture.reconciler.prepare()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.sync(Self.room, (0..<100).map { .text("$m\($0)", from: Self.bob, "message \($0)") })
+        let hold = await fixture.presenter.holdNextListing()
+        let before = fixture.readerKeys.readCount
+        let reconciler = fixture.reconciler
+        let loop = Task { try await reconciler.run() }
+        await hold.reached()
+
+        // Act
+        loop.cancel()
+        hold.release()
+        _ = await loop.result
+        let opened = fixture.readerKeys.readCount - before
+        let state = try fixture.center.state()
+        let pending = try await fixture.presented().filter { $0.row.state == .pending }
+
+        // Assert
+        #expect(opened == 0)
+        #expect(state.adds.isEmpty)
+        #expect(pending.count == 100)
+        await fixture.release()
+    }
 }
 
 /// A health model that records the poster's reports.

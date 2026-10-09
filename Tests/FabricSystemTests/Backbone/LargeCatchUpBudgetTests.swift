@@ -6,21 +6,30 @@ import Foundation
 import Testing
 
 /// The budgets of a large catch-up applied by the agent role (backbone 9.1; DC 6.3, 6.4, 6.5; C20, C76; attacks R1-P3):
-/// every transaction under 200 ms, the agent's footprint under 40 MB, and an app launch during the 40,000-member join
-/// owning within the conditional handover budget. They are wall-clock and footprint budgets of a release build, so this
-/// is a Budget suite: `scripts/test.sh bench` runs it alone from a release build. The kills of BB-A22 need the debug
-/// crash points and are `LargeCatchUpSystemTests`.
+/// every transaction under 200 ms, the agent's footprint under 40 MB, an app launch while the agent still owns after the
+/// catch-up owning within the handover budget, and an app launch during the 40,000-member join owning within the
+/// conditional handover budget. They are wall-clock and footprint budgets of a release build, so this is a Budget
+/// suite: `scripts/test.sh bench` runs it alone from a release build. The kills of BB-A22 need the debug crash points
+/// and are `LargeCatchUpSystemTests`.
 @Suite(.serialized, .scratchDirectory)
 struct LargeCatchUpBudgetTests {
-    /// BB-A22's transaction and footprint budgets: one agent applies `LargeCatchUp`'s catch-up (1,500 rooms of 20
-    /// messages, 3,000 room keys, a join inflated to 40,000 members, a muting push rule), every continuation delivered
-    /// with `rooms` ahead of `to_device` and `account_data`. Every `store.transaction` signpost of the agent is under
-    /// 200 ms (the signpost is Fabric's own measurement around `BEGIN` to `COMMIT`: a weaker oracle) and its physical
-    /// footprint, sampled every half second, stays under 40 MB (the shared notification center of the test double is
-    /// read by the agent's presenter, a cost the production presenter does not have, so the bound is checked on the
-    /// whole process as the budget states it). Then the agent is killed and an app host runs the bootstrap, whose chunks the proxy inflates so
-    /// five encrypted rooms hold 5,000 members each: the members are applied in state parts, so every transaction of the
-    /// app stays under 200 ms too.
+    /// BB-A22's transaction, footprint and handover budgets: one agent applies `LargeCatchUp`'s catch-up (1,500 rooms
+    /// of 20 messages, 3,000 room keys, a join inflated to 40,000 members, a muting push rule), every continuation
+    /// delivered with `rooms` ahead of `to_device` and `account_data`, through the final segment that advances its
+    /// position (the join and the keys can arrive before most rooms). Every `store.transaction` signpost of the agent
+    /// is under 200 ms (the signpost is Fabric's own measurement around `BEGIN` to `COMMIT`: a weaker oracle), and the
+    /// agent's footprint stays under 40 MB: the kernel's high-water mark of its physical footprint (`footprint`'s
+    /// `phys_footprint_peak`) from its start through the final segment, so a peak shorter than any sampling interval
+    /// is not missed (the shared notification center of the test double is read by the agent's presenter, a cost the
+    /// production presenter does not have, so the bound is checked on the whole process as the budget states it). The
+    /// host runs in the agent's allocator mode, with the launch-agent plist's environment (`AgentLaunchEnvironment`). The
+    /// catch-up's messages waited less than 120 s, so most are live and the agent's poster works through a backlog of
+    /// tens of thousands of notifications meanwhile (PN 1.3.4, 1.8.3). Then an app host launches while the agent still
+    /// owns, with that backlog and the deferred jobs and intents of the catch-up in hand: no response is receiving
+    /// bytes, so the app owns within 300 ms of its start (backbone 9.1, PN 1.3.3; the agent's drain stops at the
+    /// chunk in hand, DC 5.5). The app runs the bootstrap, whose chunks the proxy inflates so five encrypted rooms
+    /// hold 5,000 members each: the members are applied in state parts, so every transaction of the app stays under
+    /// 200 ms too.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(120)))
     func largeCatchUpStaysWithinItsTransactionAndFootprintBudgets() async throws {
         try await SystemScenario.with { scenario in
@@ -32,28 +41,27 @@ struct LargeCatchUpBudgetTests {
 
             // Act
             let agent = try await scenario.launch(.agent)
-            let sampler = FootprintSampler()
-            let sampling = RunFlag()
-            let footprint = Task { try await sampler.sample(agent.pid, every: .milliseconds(500), while: sampling) }
             try await agent.waitForOwning(catchUp.account.key)
             try await catchUp.waitUntilApplied(by: agent, scenario: scenario)
-            await sampling.stop()
-            try await footprint.value
+            try await eventually("the catch-up's final segment advanced the position", timeout: .seconds(1_800), interval: .seconds(1)) {
+                (try? await agent.syncToken(of: catchUp.account.key)).map { $0 != catchUp.before } ?? false
+            }
+            let peak = try FootprintPeak.of(agent.pid)
             try await CatchUpRooms.inflateBootstrap(catchUp.bootstrapRooms, members: 5_000, scenario: scenario)
-            try await agent.kill()
             let app = try await scenario.launch(.app)
             try await app.waitForOwning(catchUp.account.key)
+            let handover = try app.acquisitionTime(of: catchUp.account.key)
             _ = try await CatchUpRooms.waitUntilBootstrapped(catchUp.bootstrapRooms, members: 5_000, account: catchUp.account, through: app)
             let transactions = signposts.intervals(named: "store.transaction", of: agent.pid)
             let appTransactions = signposts.intervals(named: "store.transaction", of: app.pid)
             await signposts.stop()
-            let peak = await sampler.peak
 
             // Assert
             #expect(!transactions.isEmpty)
             #expect(transactions.allSatisfy { $0 < .milliseconds(200) }, "slowest transaction: \(transactions.max() ?? .zero)")
             #expect(peak > 0)
             #expect(peak < 40 * 1_024 * 1_024, "peak footprint: \(peak) bytes")
+            #expect(handover < .milliseconds(300), "app launch to owning: \(handover)")
             #expect(!appTransactions.isEmpty)
             #expect(appTransactions.allSatisfy { $0 < .milliseconds(200) }, "slowest app transaction: \(appTransactions.max() ?? .zero)")
         }

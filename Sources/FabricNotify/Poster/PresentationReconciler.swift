@@ -58,6 +58,8 @@ package actor PresentationReconciler {
     private let signal = ReconcileSignal()
     /// Whether the inherited set is fixed.
     private var preparation = Preparation.unprepared
+    /// When this instance first saw each pending first present (updated in place by every pass).
+    private var sightings = PendingSightings(inherited: [])
     /// The passes the presenter failed in a row.
     private var failures = FailureStreak.none
     /// The awake instant of the last pass that made progress.
@@ -78,13 +80,20 @@ package actor PresentationReconciler {
 
     /// Fixes the inherited set: the rows pending now were decided by a previous owner or process instance and count
     /// as stale. The owner calls it right after acquisition, before its first batch; `run()` and `pass()` call it
-    /// when it has not run.
+    /// when it has not run. It reads the pending rows alone (`PresentedSnapshot.inheritedFirstPresents`): the new
+    /// owner prepares before it owns, so the delivered rows of a large backlog would lengthen the handover.
     package func prepare() async throws(StoreFailure) {
         guard case .unprepared = preparation else {
             return
         }
-        let rows = try await liveRows()
-        preparation = .prepared(PendingSightings(inherited: PresentedSnapshot.pendingFirstPresents(rows)))
+        let list = parts.list
+        let build = parts.build
+        let prefix = prefix
+        let inherited = try await parts.readers.read { snapshot throws(StoreFailure) in
+            try PresentedSnapshot.inheritedFirstPresents(list: list, build: build, under: prefix, in: snapshot)
+        }.value
+        sightings = PendingSightings(inherited: inherited)
+        preparation = .prepared
     }
 
     /// Makes the next wait of `run()` end at once.
@@ -144,7 +153,10 @@ package actor PresentationReconciler {
         try await pass(kind: .regular)
     }
 
-    /// One pass of `kind`.
+    /// One pass of `kind`. A pass whose task is cancelled (the loop of a yielding owner) stops after its listing or
+    /// its snapshot without opening a payload, removing, adding or recording: the owner's last pass follows at once and
+    /// does that work, so a yield waits for one pass, not for the rest of a pass over a backlog and then another
+    /// (backbone 9.1 handover budget, PN 1.3.2).
     private func pass(kind: PassKind) async throws(StoreFailure) -> PassOutcome {
         await enterPass()
         let held = parts.activity.begin(.reconcilerPass)
@@ -157,20 +169,21 @@ package actor PresentationReconciler {
         do throws(PresenterFailure) {
             delivered = try await parts.presenter.delivered()
         } catch {
-            let rows = try await liveRows()
-            return await presenterFailed(rows.contains { $0.state == .pending } ? .pending : .nonePending)
+            let rows = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.hasPending(in: snapshot) }.value
+            return await presenterFailed(rows)
         }
-        let prefix = NotificationIdentifier.accountPrefix(parts.account)
-        let listed = Set(delivered.map(\.identifier).filter { $0.rawValue.hasPrefix(prefix) })
-        let live = try await liveRows()
+        guard !Task.isCancelled else {
+            return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal)
+        }
+        let summary = try await scan(DeliveredList(delivered, under: prefix))
+        guard !Task.isCancelled else {
+            return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal)
+        }
         let now = awake.elapsed()
-        var sightings = sightingsNow()
-        sightings.observe(PresentedSnapshot.pendingFirstPresents(live), at: now)
-        preparation = .prepared(sightings)
-        let posting = await posting(live: live, listed: listed)
+        sightings.observe(summary.firstPresents, at: now)
+        let posting = await posting(summary.needsPermission)
         let observed = sightings
-        let plan = ReconcilerPlan(
-            delivered: listed, live: live, posting: posting, sightings: { observed.state(of: $0, at: now) }, list: parts.list)
+        let plan = try ReconcilerPlan(summary: summary, posting: posting, sightings: { observed.state(of: $0, at: now) }, under: prefix)
         let opened = try await open(plan.adds)
         if !plan.removals.isEmpty {
             await parts.presenter.remove(plan.removals)
@@ -192,13 +205,22 @@ package actor PresentationReconciler {
             return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: failed.next)
         }
         await progressed()
-        return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: next(after: plan, opened: opened, sightings: sightings))
+        return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: next(after: plan, opened: opened))
     }
 
-    /// The live rows' headers, read in one snapshot.
-    private func liveRows() async throws(StoreFailure) -> [LiveRow] {
+    /// The account's identifier prefix, under which the pass keys its rows.
+    private var prefix: String {
+        NotificationIdentifier.accountPrefix(parts.account)
+    }
+
+    /// `L` compared with `delivered`, read in one snapshot.
+    private func scan(_ delivered: DeliveredList) async throws(StoreFailure) -> LiveSummary {
         let build = parts.build
-        return try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.live(build: build, in: snapshot) }.value
+        let list = parts.list
+        let prefix = prefix
+        return try await parts.readers.read { snapshot throws(StoreFailure) in
+            try PresentedSnapshot.scan(delivered, list: list, build: build, under: prefix, in: snapshot)
+        }.value
     }
 
     /// The planned adds with their payloads, read in one snapshot (none when nothing is planned).
@@ -210,12 +232,11 @@ package actor PresentationReconciler {
     }
 
     /// The permission for a pass: read (at most once a second) only when a first present waits to be added.
-    private func posting(live: [LiveRow], listed: Set<NotificationIdentifier>) async -> PostingPermission {
-        let needsPermission = live.contains { $0.state == .pending && $0.addition == .never && !listed.contains($0.identifier) }
-        guard needsPermission else {
-            return .allowed
+    private func posting(_ need: PermissionNeed) async -> PostingPermission {
+        switch need {
+        case .needed: await parts.authorization.read(.beforeAdds).posting
+        case .notNeeded: .allowed
         }
-        return await parts.authorization.read(.beforeAdds).posting
     }
 
     /// Gives the presenter the planned adds in order; a refused request is rejected and the lane continues, an
@@ -275,12 +296,13 @@ package actor PresentationReconciler {
     }
 
     /// What follows a pass that completed.
-    private func next(after plan: ReconcilerPlan, opened: OpenedAdds, sightings: PendingSightings) -> NextPass {
+    private func next(after plan: ReconcilerPlan, opened: OpenedAdds) -> NextPass {
         switch (plan.remainder, opened.remainder) {
         case (.more, _), (_, .more): return .immediately
         case (.none, .none): break
         }
-        if let stale = sightings.nextStaleness(of: plan.waiting) {
+        let prefix = prefix
+        if let stale = sightings.nextStaleness(of: plan.waiting.map { PresentedKey($0, under: prefix) }) {
             return .at(stale)
         }
         return .onSignal
@@ -318,14 +340,6 @@ package actor PresentationReconciler {
         if case .stalled = progress {
             progress = .progressing
             await parts.health?.posterProgressChanged(.progressing, account: parts.account)
-        }
-    }
-
-    /// The sightings, prepared.
-    private func sightingsNow() -> PendingSightings {
-        switch preparation {
-        case .prepared(let sightings): sightings
-        case .unprepared: PendingSightings(inherited: [])
         }
     }
 
@@ -402,8 +416,8 @@ package actor PresentationReconciler {
 private enum Preparation: Sendable {
     /// Not yet.
     case unprepared
-    /// Fixed; the sightings since.
-    case prepared(PendingSightings)
+    /// Fixed: the reconciler's `sightings` hold the inherited rows.
+    case prepared
 }
 
 /// The presenter failures of consecutive passes, for the backoff.
@@ -415,7 +429,7 @@ private enum FailureStreak: Sendable {
 }
 
 /// Whether rows wait for the presenter when it fails.
-private enum PendingRows: Sendable {
+enum PendingRows: Sendable {
     /// Rows are pending: the stall clock runs.
     case pending
     /// Nothing is pending.

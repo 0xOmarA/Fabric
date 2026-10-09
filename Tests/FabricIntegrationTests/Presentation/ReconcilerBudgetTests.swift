@@ -77,4 +77,32 @@ struct ReconcilerBudgetTests {
         #expect(Self.p95(durations) < .milliseconds(20), "\(Self.p95(durations))")
         await fixture.release()
     }
+
+    /// Twenty new owners, one after another, of a store with 10,000 notifications delivered and none pending each
+    /// prepare within 2 ms at p95 (0.08 ms measured): preparing reads the pending rows alone (PN 1.3.5), which a new
+    /// owner does before it owns (backbone 9.1 handover). Reading every live row, as a pass does, took 5.6 ms.
+    @Test func preparingOverTenThousandDeliveredNotificationsStaysWithinTwoMilliseconds() async throws {
+        // Arrange
+        var fixture = try await PosterFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        for batch in 0..<200 {
+            try await fixture.sync(Self.room, (0..<50).map { .text("$p\(batch)m\($0)", from: Self.bob, "message \($0)") })
+        }
+        while try await fixture.reconciler.pass().next == .immediately {}
+        let clock = ContinuousClock()
+        var durations: [Duration] = []
+
+        // Act
+        for _ in 0..<20 {
+            fixture = try await fixture.reopened()
+            let started = clock.now
+            try await fixture.reconciler.prepare()
+            durations.append(clock.now - started)
+        }
+
+        // Assert
+        #expect(try fixture.center.state().delivered.count == 10_000)
+        #expect(Self.p95(durations) < .milliseconds(2), "\(Self.p95(durations))")
+        await fixture.release()
+    }
 }

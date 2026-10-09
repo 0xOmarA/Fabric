@@ -24,9 +24,11 @@ internal import os
 /// Teardown (`requestTeardown`), in order: the sync engine's stop (a yield finishes a response that is receiving
 /// bytes and cancels a request that has none; `terminating`, `loggingOut` and `fenced` cancel it), the lease's
 /// attachments end (`leaseScoped`) as soon as the run sees the request, then at most 5 s for an in-flight token
-/// refresh to commit (EI 1.10), then the reconciler's last pass bounded at 1 s (skipped for
-/// `loggingOut` and a fenced writer, PN 1.8.5), then every other loop, then the custody mirror finishes its in-flight
-/// Keychain write (EI 1.7), and only then the writer closes, releasing the lock or handing it to the logout
+/// refresh to commit (EI 1.10), then the reconciler's loop stops together with the background work (the intent
+/// engine, the job drain and the app's bootstrap finish the step or chunk in hand and start nothing, so a catch-up's
+/// backlog never delays the last pass: backbone 3.3, 9.1), then the reconciler's last pass bounded at 1 s (skipped
+/// for `loggingOut` and a fenced writer, PN 1.8.5), then every other loop, then the custody mirror finishes its
+/// in-flight Keychain write (EI 1.7), and only then the writer closes, releasing the lock or handing it to the logout
 /// journal's wipe. Nothing about the release is recorded.
 ///
 /// ```swift
@@ -72,7 +74,9 @@ package actor AccountRuntime {
         let feed = ChangeFeed()
         let writer: FencedWriter
         do {
-            writer = try FencedWriter(store: context.store, lease: lease, registry: composition.registry, sealing: context.sealing, feed: feed)
+            writer = try FencedWriter(
+                store: context.store, lease: lease, profile: context.role.connectionProfile, registry: composition.registry, sealing: context.sealing,
+                feed: feed)
         } catch {
             throw .store(error)
         }
@@ -222,6 +226,7 @@ package actor AccountRuntime {
     package func run() async -> AccountRunEnd {
         let owner = owner
         let reconcilerStop = WakeSignal()
+        let workStop = WakeSignal()
         let othersStop = WakeSignal()
         let teardownSignal = teardownRequested
         let supervisor = LoopSupervisor(account: account, board: environment.board, time: environment.time)
@@ -252,6 +257,9 @@ package actor AccountRuntime {
                     fence.mark()
                 }
                 return .reconcilerEnded
+            }
+            for loop in owner.workLoops(supervisor: supervisor) {
+                group.addTask { await Self.until(workStop, loop) }
             }
             for loop in owner.otherLoops(supervisor: supervisor) {
                 group.addTask { await Self.until(othersStop, loop) }
@@ -305,6 +313,7 @@ package actor AccountRuntime {
             }
             await settleRefresh()
             reconcilerStop.notify()
+            workStop.notify()
             while !reconcilerEnded, let end = await group.next() {
                 switch end {
                 case .reconcilerEnded: reconcilerEnded = true

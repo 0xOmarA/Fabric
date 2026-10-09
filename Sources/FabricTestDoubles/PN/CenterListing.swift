@@ -47,7 +47,7 @@ struct ListingFold: Sendable {
             delivered.add(
                 ListedNotification(identifier: notification.identifier, marker: notification.marker, build: build), for: notification.identifier)
         case .remove(let identifiers):
-            identifiers.forEach { delivered.take($0) }
+            delivered.take(identifiers)
         case .authorization(let value):
             authorization = value
         case .unlisted:
@@ -58,6 +58,11 @@ struct ListingFold: Sendable {
     /// The listing now.
     var listing: CenterListing {
         CenterListing(delivered: delivered.values, authorization: authorization)
+    }
+
+    /// The identifiers of `identifiers` that are delivered, in their order.
+    func delivered(among identifiers: [NotificationIdentifier]) -> [NotificationIdentifier] {
+        identifiers.filter { delivered.contains($0) }
     }
 
     /// The stored copy of `build`, keeping the first one seen.
@@ -72,38 +77,47 @@ struct ListingFold: Sendable {
 
 /// Delivered values keyed by identifier, listed in the order each was first added since it was last taken out: a
 /// replacement keeps its place, a re-add after a removal goes to the end, and no identifier is listed twice.
+///
+/// The values are kept in that order as they arrive, so listing them hands out the stored array (shared, not
+/// copied) instead of sorting every delivered notification again: a presenter lists on every reconciler pass, and
+/// during a large catch-up a pass followed every 64 adds, so sorting and copying thousands of entries per pass was
+/// most of what the poster's passes allocated (BB-A22 measures the whole agent process, BB 9.1).
 struct OrderedDelivery<Value: Sendable>: Sendable {
-    /// Each delivered value with the sequence number of its first add.
-    private var entries: [NotificationIdentifier: Sequenced] = [:]
-    /// The next sequence number.
-    private var next = 0
+    /// The delivered values in first-add order.
+    private(set) var values: [Value] = []
+    /// The identifier of each value, at the same position.
+    private var identifiers: [NotificationIdentifier] = []
+    /// Where each identifier's value is in `values`.
+    private var positions: [NotificationIdentifier: Int] = [:]
 
     /// Adds `value`, replacing a delivered one with the same identifier in place.
     mutating func add(_ value: Value, for identifier: NotificationIdentifier) {
-        guard let existing = entries[identifier] else {
-            entries[identifier] = Sequenced(sequence: next, value: value)
-            next += 1
+        guard let position = positions[identifier] else {
+            positions[identifier] = values.count
+            values.append(value)
+            identifiers.append(identifier)
             return
         }
-        entries[identifier] = Sequenced(sequence: existing.sequence, value: value)
+        values[position] = value
     }
 
-    /// Takes `identifier` out.
-    mutating func take(_ identifier: NotificationIdentifier) {
-        entries[identifier] = nil
+    /// Takes `taken` out, keeping the order of the rest.
+    mutating func take(_ taken: [NotificationIdentifier]) {
+        let removed = Set(taken.compactMap { positions.removeValue(forKey: $0) })
+        guard !removed.isEmpty else {
+            return
+        }
+        let kept = values.indices.filter { !removed.contains($0) }
+        values = kept.map { values[$0] }
+        identifiers = kept.map { identifiers[$0] }
+        for (position, identifier) in identifiers.enumerated() {
+            positions[identifier] = position
+        }
     }
 
-    /// The delivered values in first-add order.
-    var values: [Value] {
-        entries.values.sorted { $0.sequence < $1.sequence }.map(\.value)
-    }
-
-    /// A value with its first add's sequence number.
-    private struct Sequenced: Sendable {
-        /// The sequence number.
-        let sequence: Int
-        /// The value.
-        let value: Value
+    /// Whether `identifier` is delivered.
+    func contains(_ identifier: NotificationIdentifier) -> Bool {
+        positions[identifier] != nil
     }
 }
 
