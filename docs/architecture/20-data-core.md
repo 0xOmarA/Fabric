@@ -1148,7 +1148,10 @@ finishes the chunk in hand, whose transaction commits or rolls back whole, and
 starts no other: the marks stay for the next owner, so a yield waits for one
 chunk under 50 ms, never for the rest of an `anyOwner` backlog (`recount`,
 notification work, re-decryption, backup upload) left by a large catch-up
-(backbone 9.1 handover budget).
+(backbone 9.1 handover budget). A yielding owner cancels the drain, with the
+intent engine, when it stops the reconciler's loop, before the reconciler's
+last pass (PN 1.3.2), so that pass never shares the one reader and the writer
+with the backlog.
 
 ### 5.6 Command import
 

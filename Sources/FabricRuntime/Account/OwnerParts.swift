@@ -202,8 +202,11 @@ struct OwnerParts: Sendable {
             activity: environment.activity)
     }
 
-    /// The owner's other supervised loops, each returning when stopped or fenced.
-    func otherLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
+    /// The owner's background work: the intent engine, the deferred-job drain and, in the app, the bootstrap, each
+    /// returning when stopped or fenced. A yielding owner stops them with the reconciler's loop, before the last pass
+    /// (backbone 3.3, 9.1): a stopped loop finishes the step or chunk in hand and starts nothing, so the last pass does
+    /// not share the one reader and the writer with a backlog the next owner resumes from the store anyway.
+    func workLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
         let writer = writer
         let readers = readers
         let feed = feed
@@ -213,21 +216,14 @@ struct OwnerParts: Sendable {
         let time = environment.time
         let contexts = environment.attention.workContexts
         let role = context.role.drainRole
-        let importer = importer
-        let importWakeups = importWakeups
         let drainWakeups = drainWakeups
-        let ledgerDeadlines = ledgerDeadlines
-        let verificationDeadlines = verificationDeadlines
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
                 IntentLoop { IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, context: contexts) }
             },
-            Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups, clock: time.continuous) },
             Self.supervised(supervisor) {
                 DrainLoop(drain: { JobDrain(writer: writer, readers: readers, jobs: jobs, role: role, time: time, context: contexts) }, wakeups: drainWakeups)
             },
-            Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
-            Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
         ]
         if case .app = context.role.behaviour {
             let parts: @Sendable (LivenessReporter) -> SyncEngineParts = { liveness in syncParts(liveness) }
@@ -235,6 +231,21 @@ struct OwnerParts: Sendable {
             loops.append(Self.supervised(supervisor) { BootstrapLoop(parts: parts, stop: stop, feed: feed) })
         }
         return loops
+    }
+
+    /// The owner's other supervised loops (command import and the ledger's and verification's deadlines), each
+    /// returning when stopped or fenced; they run until the last pass is done.
+    func otherLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
+        let time = environment.time
+        let importer = importer
+        let importWakeups = importWakeups
+        let ledgerDeadlines = ledgerDeadlines
+        let verificationDeadlines = verificationDeadlines
+        return [
+            Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups, clock: time.continuous) },
+            Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
+            Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
+        ]
     }
 
     /// A supervised loop as a child: returns `stopped` when cancelled, `fenced` when ownership was lost.

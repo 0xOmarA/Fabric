@@ -161,6 +161,18 @@ final class RuntimeUnit: Sendable {
         await writer.release()
     }
 
+    /// Starts the data migration `job` with `total` items in `account`'s store, as the schema step that names it does
+    /// (DC 2.6); the store must not be owned.
+    func startMigration(_ job: DataMigrationJobID, total: Int64, of account: AccountKey) async throws {
+        let store = StoreLocation(root: paths, account: account)
+        let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .app, wait: .immediate)
+        let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: custodian.sealingKey(for: account), feed: ChangeFeed())
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            try txn.startMigrationJob(job, total: total)
+        }
+        await writer.release()
+    }
+
     /// Moves `account` from `active` to `loggingOut(.stoppingOwners)`, as the journal's first step does.
     func beginLogout(_ account: AccountKey) async throws {
         guard case .found(let row) = try await registry.account(account),
