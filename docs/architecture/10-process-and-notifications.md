@@ -2523,7 +2523,7 @@ have open in the meantime.
 | Type | `m.read` or `m.read.private` from `notify_prefs.receipt_visibility` at the moment of reading. If the server advertises no v1.4 support, private receipts are never sent (no public fallback) and threaded receipts become unthreaded. |
 | Threads | Main timeline: `thread_id: "main"`; thread view: `thread_id: <root>`; mark room as read: one unthreaded receipt at the newest event of the room, whatever its type (U3, U4). |
 | Read marker | `m.fully_read` moves to the receipt target when every event from the current marker to the target is stored contiguously (no gap) and was scrolled past; sent in the same `/read_markers` request. Never backwards (U10). |
-| Marked unread | Set to false when the room is opened for display and on mark room read (spec). |
+| Marked unread | Set to false when the room is opened for display and on mark room read (spec). Opening is reported by the `ReceiptGateDriver` (`GateDecision.openedRoom`): a room is opened when its timeline (main or a thread) becomes the one shown in a key, visible window of an active session, once per showing; losing and regaining the window or moving into one of its threads keeps it open, showing another room or no timeline ends the showing. The app's sink submits DC's `setMarkedUnread(room, false)` before that evaluation's receipts; DC imports it as a no-op when the flag is already false (11.5), so opening a room writes account data only for a room marked unread, applied locally at import and published by whichever process owns the account, like the receipts (PN-S30). |
 | Durability | DC's receipt intent per (room, thread, type), coalesced to the newest position, never behind the effective position, applied locally at command import (so the ledger withdraws at once), executed by whichever process owns the account (U9). |
 | Rate | At most one command per (room, thread) per second. |
 | Agent | Has no attention source (`AttentionFacts.none`) and no allowlisted file that builds `seen`; its only receipts come from Mark as Read (C5). |
@@ -2705,7 +2705,7 @@ platform tests) or to backbone acceptance tests (`A…`).
 | U10 read marker | Rules of 1.11.3 | PN-T7 |
 | U11 lifecycle phantom counts | Exclusions and tombstone folding (DC) | DC tests |
 | U12 slow receipts | O(changes) projection off the main actor | FabricBench |
-| U13 marked unread | Separate flag, cleared by unthreaded receipts | PN-S30 |
+| U13 marked unread | Separate flag, cleared by unthreaded receipts and reset when the room is opened (1.11.3) | PN-S30 |
 | MP1 to MP9, MP11 | C8, C11, C14, C10, C9, C6, C7, C12, C13, C15 | as above |
 | MP10 SQLite BUSY | One writer per store per process; cross-process exclusion by the lock; BUSY on a writer is a fault | backbone |
 | MP12 undecodable stored value | Unknown enum codes are `corruptRow`; every PN payload is versioned JSON with unknown cases | PN-T5 |

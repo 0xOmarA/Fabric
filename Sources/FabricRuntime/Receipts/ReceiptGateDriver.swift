@@ -14,6 +14,12 @@ package import FabricCore
 /// after the marker it last set in the same contiguous view. The wait is a child of `run()`, which the app's
 /// composition root runs for the life of the UI and cancels when it ends.
 ///
+/// It also reports each room the user opens (PN 1.11.3 "Marked unread"): when a room's timeline, main or a thread,
+/// becomes the one shown in a key, visible window of an active session, once per showing, so the app resets the
+/// room's `m.marked_unread` flag (spec, unread markers). Leaving the window or the session keeps the room open; only
+/// showing another room or no timeline ends the showing, so a room the user marks unread while it stays shown keeps
+/// its flag until it is opened again.
+///
 /// ```swift
 /// let driver = ReceiptGateDriver(idle: SystemInputIdle(), clock: SystemInstantClock(), sink: receipts)
 /// group.addTask { await driver.run() }
@@ -38,6 +44,8 @@ package final class ReceiptGateDriver {
     private var receipts: [TimelineKey: Receipted] = [:]
     /// The event the read marker was last moved to, per room.
     private var markers: [RoomId: EventId] = [:]
+    /// The room whose opening was last reported, while its timeline stays shown; nil once no timeline is shown.
+    private var opened: RoomOpening?
 
     /// A driver reading `idle`, timed by `clock`, deciding into `sink`.
     package init(idle: any InputIdleSource, clock: any InstantClock, sink: any ReceiptSink) {
@@ -66,7 +74,7 @@ package final class ReceiptGateDriver {
         let now = clock.now()
         let refreshed = facts.refreshingLastInput(idle: idle.idleNow(), at: now)
         let evaluation = ReceiptGate.evaluate(refreshed, at: now)
-        var decision = GateDecision(receipts: [], readMarkers: [])
+        var decision = GateDecision(openedRoom: opening(in: refreshed), receipts: [], readMarkers: [])
         var wake = evaluation.wake
         if case .event(let target) = evaluation.target, case .app(let app) = refreshed, case .showing(let timeline) = app.timeline {
             switch admission(of: target, rows: timeline.rows, at: now) {
@@ -85,6 +93,21 @@ package final class ReceiptGateDriver {
         }
         await sink.gateDecided(decision)
         return wake
+    }
+
+    /// The room the user has just opened, if the shown timeline's room is newly displayed to an attending user; keeps
+    /// track of the room shown so each showing is reported once.
+    private func opening(in facts: AttentionFacts) -> RoomOpening? {
+        guard case .app(let app) = facts, case .showing(let timeline) = app.timeline else {
+            opened = nil
+            return nil
+        }
+        let shown = RoomOpening(account: timeline.account, room: timeline.room)
+        guard shown != opened, app.window == .keyAndVisible, app.session == .active else {
+            return nil
+        }
+        opened = shown
+        return shown
     }
 
     /// Whether `target` may be receipted now: not the event last receipted in its timeline, not displayed before
@@ -149,10 +172,20 @@ package final class ReceiptGateDriver {
 /// What the driver decided in one evaluation; empty decisions are reported too, so the sink sees every
 /// evaluation (the app ignores them).
 package struct GateDecision: Sendable, Equatable {
+    /// The room just opened for display, whose marked-unread flag the app resets (PN 1.11.3), if any.
+    package fileprivate(set) var openedRoom: RoomOpening?
     /// Receipts to send, at most one per timeline.
     package fileprivate(set) var receipts: [ReceiptTarget]
     /// Read-marker moves.
     package fileprivate(set) var readMarkers: [ReadMarkerMove]
+}
+
+/// A room the user opened: its timeline became the one shown to an attending user (PN 1.11.3 "Marked unread").
+package struct RoomOpening: Sendable, Equatable {
+    /// The account.
+    package let account: AccountKey
+    /// The room.
+    package let room: RoomId
 }
 
 /// One forward move of a room's `m.fully_read` marker.
@@ -163,8 +196,8 @@ package struct ReadMarkerMove: Sendable, Equatable {
     package let event: EventKey
 }
 
-/// Where the driver's decisions go: the app submits DC's mark-read and read-marker commands, with the receipt
-/// visibility read at that moment (PN 1.11.3 "Type").
+/// Where the driver's decisions go: the app submits DC's marked-unread reset for each opened room, then the mark-read
+/// and read-marker commands, with the receipt visibility read at that moment (PN 1.11.3 "Type", "Marked unread").
 package protocol ReceiptSink: Sendable {
     /// One evaluation's decision.
     func gateDecided(_ decision: GateDecision) async

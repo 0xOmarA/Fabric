@@ -2645,7 +2645,9 @@ Commands from presentation (which decides when the user has seen a message,
 ES's attention gate) and from PN's notification actions: `markRead(room,
 thread, upTo: EventId, kind: .read | .readPrivate)`, `setFullyRead(room, event)`,
 `markRoomRead(room)` (one unthreaded receipt at the newest placed event of any
-type, U4), `setMarkedUnread(room, flag)`.
+type, U4), `setMarkedUnread(room, flag)` (a flag that already has the value changes
+nothing: no echo, no intent, so PN's reset on every room opening costs a request
+only for a room marked unread).
 
 | Step | Detail |
 |------|--------|
