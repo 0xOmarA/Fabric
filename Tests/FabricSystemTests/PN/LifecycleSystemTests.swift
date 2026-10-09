@@ -32,7 +32,7 @@ struct LifecycleSystemTests {
                 _ = try await bob.peer.send("ext_ei_rotate", ["room": .string(room.rawValue)])
                 events.append(try await bob.sendText(BurstText.text("copies-s33", index), to: room))
             }
-            try? await scenario.waitForDecrypted(events, account: account, through: app, timeout: .seconds(180))
+            try await scenario.waitForDecrypted(events, account: account, through: app, timeout: .seconds(180))
             let decrypted = try await app.eventStates(events, account: account.key).filter { $0.body != nil }.count
             let sessions = try await app.probe("megolmSessions", account: account.key).member("sessions").elements().count
             let syncs = try await scenario.proxy.counters().sync(token: account.user.accessToken, since: .present)
@@ -49,7 +49,8 @@ struct LifecycleSystemTests {
     /// PN-S34. `stopped`: the agent owner is stopped (`SIGSTOP`); an app launches and waits through two minutes of its
     /// awake time and a two-hour clock jump without acquiring and without ending the stopped agent; on `SIGCONT` the
     /// agent yields (it never received `SIGTERM`: it is still running) and the app owns. `ignoresYields`: an agent that
-    /// ignores yield requests (the host's `--ignore-yields`) gets `SIGTERM` after 10 s of the app's awake time.
+    /// ignores yield requests (the host's `--ignore-yields`) and has nothing to commit still owns after 8 s of the app's
+    /// awake time since it asked, and gets `SIGTERM` after 10 s.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: StoppedOwner.allCases)
     func stoppedOwnerKeepsOwnershipAndEscalationOnlySignals(owner: StoppedOwner) async throws {
         try await SystemScenario.with { scenario in
@@ -323,12 +324,33 @@ enum StoppedOwner: String, Sendable, CaseIterable, CustomTestStringConvertible {
             try await Task.sleep(for: .seconds(2))
             return StoppedOutcome(appAcquiredWhileBlocked: acquired, appOwnsAtEnd: true, agentEnding: agent.hasExited ? .terminated : .yielded)
         case .ignoresYields:
+            let quiet = try await Self.quietOwner(agent, account: account, scenario: scenario)
             let app = try await scenario.launch(.app)
-            try await app.advanceAwake(by: .seconds(12), step: .seconds(2))
-            let acquired = app.ownership(of: account.key).contains { $0.state == "owning" } && !agent.hasExited
+            try await eventually("the app asks for the account", timeout: .seconds(60), interval: .milliseconds(20)) {
+                app.ownership(of: account.key).contains { $0.state == "acquiring" }
+            }
+            try await app.advanceAwake(by: .seconds(8), step: .seconds(2))
+            let acquired = app.ownership(of: account.key).contains { $0.state == "owning" }
+            try await app.advanceAwake(by: .seconds(4), step: .seconds(2))
             try await app.waitForOwning(account.key, timeout: .seconds(60))
             _ = await agent.controller.process.waitForExit(timeout: .seconds(30))
+            try await quiet.end(waking: [app])
             return StoppedOutcome(appAcquiredWhileBlocked: acquired, appOwnsAtEnd: true, agentEnding: agent.hasExited ? .terminated : .yielded)
+        }
+    }
+}
+
+extension StoppedOwner {
+    /// Leaves the owner `agent` nothing to commit: its long poll is flushed by a message and every later request
+    /// swallowed (`Offline`). An agent that commits while a UI role holds `app.lock` yields at that commit boundary
+    /// (backbone 3.3, the stand-in for a lost `yieldRequested`), which a sync response arriving in the escalation window
+    /// would otherwise trigger at a moment no test controls; without commits only the escalation can end its ownership.
+    static func quietOwner(_ agent: SystemHost, account: SystemAccount, scenario: SystemScenario) async throws -> Offline {
+        let carol = try await scenario.registerUser("carol")
+        let room = try await scenario.groupRoom(named: "Quiet", by: carol, members: [account.user])
+        try await scenario.waitForJoined([room], account: account, through: agent)
+        return try await Offline.begin(scenario, account: account, through: agent) {
+            try await scenario.sendDirect("m.room.message", ["msgtype": "m.text", "body": "flush-s34"], to: room, as: carol)
         }
     }
 }
@@ -460,13 +482,16 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
     private static let platform = "platform"
 
     /// The app posts one notification while it owns, then quits, and the agent owns again: notifications of both roles.
+    /// "Again" is a lease newer than the app's: the agent's ownership events still hold its first lease, so waiting for
+    /// any generation would return at once and the logout could find the agent still acquiring.
     private static func postFromTheApp(scenario: SystemScenario, account: SystemAccount, agent: SystemHost, bob: NioPeer, room: RoomId) async throws {
+        let before = agent.ownership(of: account.key).compactMap(\.generation).last
         let app = try await scenario.launch(.app)
-        try await app.waitForOwning(account.key)
+        let appGeneration = try await app.waitForOwning(account.key)
         try await bob.sendText("app-posted-s41", to: room)
         try await CenterRecords(file: scenario.center).waitForEvents(["app-posted-s41"])
         try await app.quit()
-        try await agent.waitForOwning(account.key)
+        try await agent.waitForOwning(account.key, after: max(appGeneration, before ?? appGeneration))
     }
 }
 

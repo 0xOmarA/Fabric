@@ -111,17 +111,18 @@ struct HandoverNotificationSystemTests {
             let center = CenterRecords(file: scenario.center)
             let earlier = try await bob.sendText("earlier-s4", to: rooms[0])
             try await center.waitForEvents(["earlier-s4"])
-            try await crash.arm(in: agent, center: center)
+            try await crash.arm(in: agent, center: center, account: account)
 
             // Act
             try await second.receipt(earlier, in: rooms[0])
             var texts: [String] = []
+            var events: [EventId] = []
             for index in 0..<20 {
                 let text = BurstText.text("s4", index)
-                try await bob.sendText(text, to: rooms[index % 4])
+                events.append(try await bob.sendText(text, to: rooms[index % 4]))
                 texts.append(text)
             }
-            try await crash.trigger(scenario: scenario, center: center)
+            try await crash.trigger(CrashTarget(scenario: scenario, center: center, agent: agent, account: account, events: events))
             let crashed = try await agent.waitForCrashPoint(timeout: .seconds(90))
             let next = try await scenario.launch(crash.recoveringRole)
             try await next.waitForOwning(account.key)
@@ -185,7 +186,7 @@ struct HandoverNotificationSystemTests {
     /// re-requests): across both processes the catch-up is one episode, at most 20 messages are notified individually
     /// and at most one message notification sounds, every message has exactly one candidate, and no episode row is left.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)), arguments: CatchUpCut.allCases)
-    func yieldInTheMiddleOfACatchUpDoesNotDoubleTheBudget(cut: CatchUpCut) async throws {
+    func yieldInTheMiddleOfACatchUpDoesNotDoubleTheEpisodeCap(cut: CatchUpCut) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
             let night = try await OvernightRooms.prepare(scenario, rooms: 15, cut: cut)
@@ -254,28 +255,51 @@ enum PipelineCrash: String, Sendable, CaseIterable, CustomTestStringConvertible 
         }
     }
 
-    /// Arms the point in the running agent. For the last pass the permission is first taken away, so the messages'
-    /// rows stay pending until the yield's last pass.
-    func arm(in agent: SystemHost, center: CenterRecords) async throws {
+    /// Arms the point in the running agent. For the last pass the permission is first taken away and the agent made
+    /// to read it (a wake reads it afresh, PN 1.8.1) before any message arrives, so no pass reuses an earlier
+    /// `authorized` reading and the messages' rows stay pending until the yield's last pass.
+    func arm(in agent: SystemHost, center: CenterRecords, account: SystemAccount) async throws {
         if case .midLastPass = self {
             try center.setAuthorization(.denied)
+            try await agent.command("wake")
+            try await agent.waitForHealth("notificationsNotAuthorized", of: account.key)
         }
         try await agent.command("crashAt", ["rule": .string(rule)])
     }
 
-    /// What makes the armed point reachable once the messages are sent: for the last pass, the messages' rows wait
-    /// (more than the authorization monitor's one-second reading interval, PN 1.8.1, so the next read is fresh), then
-    /// the permission comes back and an app launches at once, so the agent yields with its rows pending and its last
-    /// pass reads the new permission.
-    func trigger(scenario: SystemScenario, center: CenterRecords) async throws {
+    /// What makes the armed point reachable once the messages are sent. For the last pass: the messages are placed,
+    /// so their rows are committed and wait under the withheld permission; the permission comes back, and the agent's
+    /// awake clock is jumped past twice the authorization monitor's reading interval (PN 1.8.1: a read before adds is
+    /// reused for one second, on that clock), so whatever pass read the withheld permission last, the last pass reads it
+    /// afresh; then an app launches. The app quits only once it
+    /// owns the account: it can acquire only after the agent's lease ended, so by then the agent was asked to yield
+    /// and its last pass ran (PN 1.3.2, 1.8.3), dying at the point or not; an app that quit at once could end before
+    /// it asked the agent to yield, and no last pass would run.
+    func trigger(_ target: CrashTarget) async throws {
         guard case .midLastPass = self else {
             return
         }
-        try await Task.sleep(for: .seconds(3))
-        try center.setAuthorization(.authorized)
-        let app = try await scenario.launch(.app)
+        try await target.scenario.waitForPlaced(target.events, account: target.account, through: target.agent)
+        try target.center.setAuthorization(.authorized)
+        try await target.agent.outlastPermissionReading()
+        let app = try await target.scenario.launch(.app)
+        try await app.waitForOwning(target.account.key, timeout: .seconds(90))
         try await app.quit()
     }
+}
+
+/// What PN-S4's trigger works on: the scenario, its center, the armed agent, its account and the messages sent.
+struct CrashTarget: Sendable {
+    /// The scenario.
+    let scenario: SystemScenario
+    /// The shared notification center.
+    let center: CenterRecords
+    /// The agent the point is armed in.
+    let agent: SystemHost
+    /// The agent's account.
+    let account: SystemAccount
+    /// The messages that must be placed before the trigger.
+    let events: [EventId]
 }
 
 /// How PN-S7 stops the gap fill before the owner is killed.
