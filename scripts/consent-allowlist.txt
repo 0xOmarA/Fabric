@@ -12,3 +12,5 @@ Sources/FabricUI/Forms/Security/SecurityActionModel.swift
 Sources/FabricUI/Forms/Storage/StorageSettingsModel.swift
 # FabricHost: the logout control line stands for the app's confirmation dialog and builds its consent (W10.3, EI 1.11).
 Sources/FabricHost/Control/HostController+Lifecycle.swift
+# FabricAppRole: confirming Clear Media Cache builds the consent for deleting every opened account's media cache (W12.1).
+Sources/FabricAppRole/Settings/LocalPanes.swift

@@ -95,6 +95,30 @@ struct GalleryContentTests {
         await store.release()
     }
 
+    /// The automatic download limit Settings › Media chose is the limit an image without a sender thumbnail is drawn
+    /// under.
+    @Test func imageWithoutAThumbnailIsDrawnUnderTheChosenAutomaticLimit() async throws {
+        // Arrange
+        let store = try await GalleryStore.make()
+        try await store.join(Self.room)
+        try await store.sync(GalleryEvent.thumbnailCases(), in: Self.room)
+        let frames = GalleryFrames()
+        let model = makeModel(store, frames: frames)
+        await frames.run { model.content.entries.count == 5 }
+        let plain = try #require(model.content.entries.first { $0.id.rawValue == "$plain" })
+
+        // Act
+        let plan = GalleryMediaRequests.thumbnail(of: plain, pixels: try TargetPixels(200), automaticLimit: 5_242_880)
+
+        // Assert
+        guard case .request(let original) = plan else {
+            Issue.record("expected a request, got \(plan)")
+            return
+        }
+        #expect(original.demand == .automaticUpTo(try ByteCount(5_242_880), declared: .valid(try ByteCount(64))))
+        await store.release()
+    }
+
     /// A message with a thumbnail has two content URIs, and redacting it evicts both exactly once: a later,
     /// unrelated commit evicts nothing again.
     @Test func redactedFileEvictsItsThumbnailToo() async throws {

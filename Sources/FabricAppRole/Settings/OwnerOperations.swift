@@ -1,0 +1,228 @@
+internal import FabricRuntime
+package import FabricAccount
+package import FabricAPI
+internal import FabricCore
+package import FabricStore
+package import FabricWork
+internal import os
+
+/// Runs one user-started intent in the account's owner to its end (EI 1.34, ES 1.8.11): the intent is inserted by the
+/// owner's writer, as the owner's command import inserts it, then followed through the account's change feed, and every
+/// time it parks for user-interactive authentication the user's answer is asked through a `UIAResponder` (the sheet)
+/// and applied to the parked intent in the owner, as the `account.provideInteractiveAuth` handler applies it.
+///
+/// The intent row exists from the insert's commit on, so a row that is gone afterwards means the intent succeeded (a
+/// succeeded row is deleted in its recording transaction); no timer is involved, every answer comes with the commit that
+/// made it.
+///
+/// ```swift
+/// let end = await OwnerOperations(owner: surface.owner, readers: surface.readers, feed: surface.feed, context: uia)
+///     .run(DeleteDevicesOperation(devices: [old]), responder: sheet)
+/// ```
+nonisolated package struct OwnerOperations: Sendable {
+    /// The account's owner.
+    private let owner: OwnerAccess
+    /// The account's UI reader pool.
+    private let readers: ReaderPool
+    /// The account's UI feed.
+    private let feed: ChangeFeed
+    /// Who the user is and where the fallback pages live, for the authentication sheet.
+    private let context: UIAContext
+
+    /// Operations of the account whose owner is `owner`, followed through `readers` and `feed`, asking with `context`.
+    package init(owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, context: UIAContext) {
+        self.owner = owner
+        self.readers = readers
+        self.feed = feed
+        self.context = context
+    }
+
+    /// Runs the account operation `operation` to its end, answering its authentication through `responder`.
+    package func run<Operation: AccountOperation>(_ operation: Operation, responder: any UIAResponder) async -> OwnerOperationEnd {
+        let id = IntentID.random()
+        guard let runtime = await owner.runtime() else {
+            return .notOwned
+        }
+        let creator = IntentCreator(kinds: runtime.kinds)
+        let intent = NewIntent<AccountOperationKind<Operation>>(
+            id: id, payload: AccountOperationPayload(operation), key: IdempotencyKey(kind: Operation.kindID, natural: id.bytes),
+            source: .command(.ui), dependencies: [], trace: TraceID.random())
+        do throws(OwnerWriteFailure) {
+            try await owner.write { txn throws(StoreFailure) in
+                _ = try creator.insert(intent, in: &txn)
+            }
+        } catch {
+            return Self.end(of: error)
+        }
+        let control = IntentControl(kinds: runtime.kinds)
+        return await follow(id, responder: responder) { snapshot throws(StoreFailure) -> UIAChallenge? in
+            guard case .found(let payload) = try IntentRecords.payload(of: id, as: AccountOperationKind<Operation>.self, in: snapshot),
+                case .awaitingUser(let challenge) = payload.authentication
+            else {
+                return nil
+            }
+            return challenge
+        } answer: { reply throws(OwnerWriteFailure) in
+            try await owner.write { txn throws(StoreFailure) in
+                switch reply {
+                case .cancel:
+                    _ = try control.cancel(id, in: &txn)
+                case .submit(let attempt):
+                    let amended = try control.amend(id, as: AccountOperationKind<Operation>.self, in: &txn) { payload in
+                        guard case .awaitingUser = payload.authentication else {
+                            return payload
+                        }
+                        return payload.with(.submitting(attempt))
+                    }
+                    if case .applied = amended {
+                        _ = try control.reopen(id, in: &txn)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Follows intent `id` until it ends: `challenge` reads the challenge it parked with, and `answer` applies the
+    /// user's reply to it in the owner.
+    package func follow(
+        _ id: IntentID, responder: any UIAResponder, challenge: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> UIAChallenge?,
+        answer: @escaping @Sendable (InteractiveAuthReply) async throws(OwnerWriteFailure) -> Void
+    ) async -> OwnerOperationEnd {
+        var answered: UIAChallenge?
+        var replied = InteractiveAuthReplyRecord.none
+        while !Task.isCancelled {
+            let skipped = answered
+            let reading = await CommitWait.until(feed: feed) { () async -> IntentReading? in
+                let reading = await read(id, challenge: challenge)
+                switch reading {
+                case .running: return nil
+                case .waitingForUser(let parked) where parked == skipped: return nil
+                case .waitingForUser, .ended, .unreadable: return reading
+                }
+            }
+            switch reading {
+            case .none:
+                return .ended(.cancelled)
+            case .some(.running):
+                continue
+            case .some(.ended(.succeeded)) where replied == .cancelled:
+                return .ended(.cancelled)
+            case .some(.ended(let end)):
+                return .ended(end)
+            case .some(.unreadable(let failure)):
+                return .storeUnreadable(failure)
+            case .some(.waitingForUser(let parked)):
+                let prompt = InteractiveAuthPrompt(challenge: parked, context: context)
+                var request = prompt.request
+                var reply: InteractiveAuthReply?
+                while reply == nil {
+                    switch prompt.reply(to: await responder.respond(to: request)) {
+                    case .reply(let made): reply = made
+                    case .askAgain(let again): request = again
+                    }
+                }
+                guard let reply else {
+                    return .ended(.cancelled)
+                }
+                answered = parked
+                if case .cancel = reply {
+                    replied = .cancelled
+                }
+                do throws(OwnerWriteFailure) {
+                    try await answer(reply)
+                } catch {
+                    return Self.end(of: error)
+                }
+            }
+        }
+        return .ended(.cancelled)
+    }
+
+    /// Where intent `id` stands now; a row that is gone reads as succeeded (a succeeded row is deleted in its recording
+    /// transaction), which `follow` corrects to cancelled when the user cancelled.
+    private func read(_ id: IntentID, challenge: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> UIAChallenge?) async -> IntentReading {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> IntentReading in
+                guard case .found(let header) = try IntentRecords.header(of: id, in: snapshot) else {
+                    return .ended(.succeeded)
+                }
+                switch header.state {
+                case .pending, .awaitingObservation: return .running
+                case .succeeded: return .ended(.succeeded)
+                case .cancelled: return .ended(.cancelled)
+                case .failed:
+                    switch header.terminalReason {
+                    case .known(.cancelled): return .ended(.cancelled)
+                    case .known(let reason): return .ended(.failed(reason))
+                    case .absent, .unreadable: return .ended(.failed(.localFault))
+                    }
+                case .parked:
+                    guard case .known(.interactiveAuthRequired) = header.parkReason else {
+                        switch header.parkReason {
+                        case .known(let reason): return .ended(.parked(reason))
+                        case .absent, .unreadable: return .running
+                        }
+                    }
+                    guard let parked = try challenge(snapshot) else {
+                        return .running
+                    }
+                    return .waitingForUser(parked)
+                }
+            }.value
+        } catch {
+            Log.ui.error("an operation could not be read: \(String(describing: error), privacy: .public)")
+            return .unreadable(error)
+        }
+    }
+
+    /// The end of a write that did not happen.
+    private static func end(of failure: OwnerWriteFailure) -> OwnerOperationEnd {
+        switch failure {
+        case .notOwned: .notOwned
+        case .store(let failure): .storeUnreadable(failure)
+        }
+    }
+}
+
+/// What the user last replied to a followed intent's authentication: a cancelled intent's row may be deleted with its
+/// cancellation, so a row that is gone after the user cancelled means cancelled, not succeeded.
+nonisolated private enum InteractiveAuthReplyRecord: Sendable, Equatable {
+    /// No cancellation was replied.
+    case none
+    /// The user cancelled.
+    case cancelled
+}
+
+/// Where a followed intent stands.
+nonisolated private enum IntentReading: Sendable, Equatable {
+    /// It runs.
+    case running
+    /// It waits for the user's answer to this challenge.
+    case waitingForUser(UIAChallenge)
+    /// It ended.
+    case ended(OperationIntentEnd)
+    /// The store could not be read.
+    case unreadable(StoreFailure)
+}
+
+/// How a user-started intent ended.
+nonisolated package enum OperationIntentEnd: Sendable, Equatable {
+    /// It did what it was for.
+    case succeeded
+    /// The user cancelled it (at the authentication sheet or before).
+    case cancelled
+    /// It failed for good.
+    case failed(TerminalReason)
+    /// It waits for something else than the user's authentication (a signed-out session, a restriction, repair).
+    case parked(ParkReason)
+}
+
+/// How running an operation in the owner ended.
+nonisolated package enum OwnerOperationEnd: Sendable, Equatable {
+    /// The intent ended this way.
+    case ended(OperationIntentEnd)
+    /// This process does not own the account now.
+    case notOwned
+    /// The account's store could not be read or written.
+    case storeUnreadable(StoreFailure)
+}

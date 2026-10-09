@@ -66,26 +66,28 @@ final class AppScene {
     let preferences = MemoryWindowPreferences()
     /// The call media engine.
     let callMedia = ScriptedCallMedia()
+    /// The System Settings panes the window asked for.
+    let systemSettings = RecordedSettingsPanes()
     /// The operating-system parts.
     let system: AppSystem
     /// The AppKit parts.
     let parts: InterfaceParts
 
-    /// A scene over a new scratch root whose accounts register `migrations`.
-    init(migrations: DataMigrationSet = .current) throws {
+    /// A scene over a new scratch root whose accounts register `migrations`, posting through `presenter`.
+    init(migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter()) throws {
         let root = try TestScratch.newFolder(named: "app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         namespace = KeychainNamespace.testRun("w121-\(UUID().uuidString.prefix(8))")
         custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
         exportFile = try TestScratch.newFolder(named: "export").appending(path: "fabric-logs.txt")
         system = AppSystem(
-            paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: QuietPresenter(), platformSignals: LocalOnlySignals(),
+            paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: LocalOnlySignals(),
             systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: NoHolderProbe(),
             registration: .skipped, migrations: migrations, time: .system)
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
     }
 
     /// A composition of the scene, starting `signIn` by itself when no account exists.
@@ -98,7 +100,7 @@ final class AppScene {
         let parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
@@ -109,7 +111,7 @@ final class AppScene {
         let parts = InterfaceParts(
             frames: meter, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,
@@ -337,6 +339,12 @@ final class AppScene {
                     #"{"event_id":"$\#(local)-child-\#(child.rawValue.dropFirst().prefix { $0 != ":" })","type":"m.space.child","state_key":"\#(child.rawValue)","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"via":["fabric.test"]}}"#,
                     in: room.room))
         }
+        if let avatar = room.avatar {
+            state.append(
+                try event(
+                    #"{"event_id":"$\#(local)-avatar","type":"m.room.avatar","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"url":"mxc://fabric.test/\#(avatar)"}}"#,
+                    in: room.room))
+        }
         for (index, user) in ([me, alice] + room.others).enumerated() {
             state.append(
                 try event(
@@ -399,13 +407,17 @@ struct SceneRoom: Sendable {
     let children: [RoomId]
     /// Joined members besides the account's user and Alice.
     let others: [UserId]
+    /// The media ID of the room's avatar on `fabric.test`, when it has one.
+    let avatar: String?
 
-    /// A room, or a space of `children` when it names any, joined by the account's user, Alice and `others`.
-    init(room: RoomId, name: String, children: [RoomId] = [], others: [UserId] = []) {
+    /// A room, or a space of `children` when it names any, joined by the account's user, Alice and `others`, with the
+    /// avatar `avatar` when given.
+    init(room: RoomId, name: String, children: [RoomId] = [], others: [UserId] = [], avatar: String? = nil) {
         self.room = room
         self.name = name
         self.children = children
         self.others = others
+        self.avatar = avatar
     }
 }
 
@@ -421,10 +433,18 @@ struct SceneMessage: Sendable {
     let content: String
     /// Its server timestamp in milliseconds.
     let timestamp: Int64
+    /// Its sender.
+    var sender: UserId = AppScene.alice
 
-    /// A text message.
+    /// A text message from Alice.
     static func text(_ id: String, in room: RoomId, body: String, at timestamp: Int64) -> SceneMessage {
         SceneMessage(room: room, id: id, type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(body)"}"#, timestamp: timestamp)
+    }
+
+    /// A text message from the account's own user, as another of its devices sent it.
+    static func ownText(_ id: String, in room: RoomId, body: String, at timestamp: Int64) -> SceneMessage {
+        SceneMessage(
+            room: room, id: id, type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(body)"}"#, timestamp: timestamp, sender: AppScene.me)
     }
 
     /// Alice's voice call invite for the account's user, `call` its call ID.
@@ -445,7 +465,7 @@ struct SceneMessage: Sendable {
 
     /// The batch form DC merges.
     func batchEvent() throws -> BatchEvent {
-        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"@alice:fabric.test","origin_server_ts":\#(timestamp),"content":\#(content)}"#
+        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)}"#
         guard case .valid(let event, let raw) = try AppScene.event(json, in: room) else {
             throw AppSceneError.undecodable(id)
         }

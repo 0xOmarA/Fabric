@@ -5,6 +5,7 @@ package import FabricRuntime
 internal import FabricStore
 internal import FabricSync
 internal import FabricAccount
+internal import FabricE2EE
 package import FabricUI
 internal import os
 
@@ -30,6 +31,8 @@ package final class AccountSession {
     package let list: RoomListViewController
     /// The room list's model.
     package let listModel: RoomListModel
+    /// The room list's avatar images, from the account's media repository.
+    package let avatars: RepositoryRoomAvatars
     /// The spaces rail beside the list.
     package let rail: SpacesRailViewController
     /// The rail and the list, as the window's sidebar shows them.
@@ -38,6 +41,22 @@ package final class AccountSession {
     package let actions: RoomActions
     /// The account's calls.
     package let calls: AccountCalls
+    /// The account's verification flows and their sheets.
+    package let verifications: AccountVerifications
+    /// The account's Settings panes.
+    package let settings: AccountSettings
+    /// The account's health banner.
+    package let health: AccountHealthBanner
+    /// The timeline's image interest in the account's media repository.
+    package let mediaInterest: RepositoryMediaInterest
+    /// Sends the composer's files.
+    package let mediaSends: MediaSends
+    /// Fetches the originals the viewers show.
+    package let mediaOpener: MediaOpener
+    /// Opens media in Quick Look or a player window.
+    package let viewing: MediaViewing
+    /// The gallery windows open, by room.
+    package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Who a call in the shown room would go to, once read.
     package private(set) var callPeer = ShownCallPeer.unknown
     /// The migration progress of the account.
@@ -50,9 +69,12 @@ package final class AccountSession {
     private var eventWatch: EventShownWatch?
     /// Draft restores and selection writes.
     private let tasks = ModelTasks()
+    /// Whether `startWatching()` ran.
+    private var watching = false
 
-    /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`.
-    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls) {
+    /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
+    /// and health banner over the process's `context`.
+    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls, context: SessionContext) {
         self.surface = surface
         self.services = services
         self.calls = calls
@@ -60,16 +82,29 @@ package final class AccountSession {
             account: surface.key, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
+        avatars = RepositoryRoomAvatars(repository: surface.media.repository)
         list = RoomListViewController(
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .comfortable,
-                open: { room, origin in opener(room, origin) }))
+                avatars: avatars, open: { room, origin in opener(room, origin) }))
         let filtered = listModel
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
             choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(rail: rail, list: list)
         actions = RoomActions(user: surface.account.userId, readers: surface.readers, commands: surface.commands, sends: surface.sends)
+        mediaInterest = RepositoryMediaInterest(
+            repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
+        mediaSends = MediaSends(media: surface.media, sends: surface.sends)
+        mediaOpener = MediaOpener(files: surface.media.repository)
+        viewing = MediaViewing(opener: mediaOpener)
+        verifications = AccountVerifications(
+            device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
+            feed: surface.feed, commands: surface.commands)
+        let flows = verifications
+        let settings = AccountSettings(surface: surface, context: context.settings) { target in await flows.request(target) }
+        self.settings = settings
+        health = AccountHealthBanner(account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions)
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }
@@ -77,6 +112,17 @@ package final class AccountSession {
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
             self?.migrationChanged(progress)
         }
+    }
+
+    /// Starts what the session watches beyond the window's launch content (its verification flows), once the first
+    /// frame is drawn: nothing of it may delay the launch (ES 1.9).
+    package func startWatching() {
+        guard !watching else {
+            return
+        }
+        watching = true
+        verifications.start()
+        health.start()
     }
 
     /// Whether the window shows the account's launch content (ES 1.9 steps 3 and 4): the first page of rooms applied to
@@ -133,8 +179,12 @@ package final class AccountSession {
         return true
     }
 
-    /// The running migration's banner, when one runs.
+    /// The banner above the timeline: the health banner while one is selected (it names something wrong), else the
+    /// running migration's progress, else none (ES 1.8.11: one banner at a time).
     package var banner: NSView? {
+        if let view = health.view {
+            return view
+        }
         guard let migration, case .running = migration.progress else {
             return nil
         }
@@ -234,6 +284,23 @@ package final class AccountSession {
     }
 }
 
+/// The process parts an account session's Settings and health banner read.
+package struct SessionContext {
+    /// The Settings panes' parts.
+    package let settings: SettingsContext
+    /// The health banner's facts.
+    package let health: HealthInputs
+    /// The banners' fixes.
+    package let bannerActions: any BannerActions
+
+    /// A context of its values.
+    package init(settings: SettingsContext, health: HealthInputs, bannerActions: any BannerActions) {
+        self.settings = settings
+        self.health = health
+        self.bannerActions = bannerActions
+    }
+}
+
 /// Who a call in the shown room would go to.
 package enum ShownCallPeer: Equatable {
     /// Not read yet, or no room is shown.
@@ -278,12 +345,15 @@ package struct SessionServices {
     package let recording: any LaunchRecording
     /// Hears every room the window shows, for Go › Back and Forward.
     package let visited: (HistoryEntry) -> Void
+    /// The window's automatic download limit, which the account's image rows fetch under.
+    package let downloadLimit: AutomaticDownloadLimit
 
     /// Parts from their values.
     package init(
         scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
-        drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, visited: @escaping (HistoryEntry) -> Void
+        drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
+        visited: @escaping (HistoryEntry) -> Void
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -297,6 +367,7 @@ package struct SessionServices {
         self.drafts = drafts
         self.selection = selection
         self.recording = recording
+        self.downloadLimit = downloadLimit
         self.visited = visited
     }
 

@@ -1,3 +1,8 @@
+package import FabricCallMedia
+package import FabricMedia
+package import FabricVoIP
+internal import Foundation
+
 /// The sentences of the app role's own surfaces (window states, the migration banner, the Export Logs sheet's chrome).
 ///
 /// Like the copies of FabricUI's forms they are base-language text in one place; they carry no user content, so no
@@ -21,8 +26,8 @@ nonisolated package enum AppCopy {
     package static let done = "Done"
     /// The title of the Settings window.
     package static let settingsTitle = "Settings"
-    /// A Settings pane this window does not offer yet.
-    package static let paneUnavailable = "These settings are not available in this version yet."
+    /// The title of the button that closes a message.
+    package static let ok = "OK"
     /// The title of a button that cancels a question.
     package static let cancel = "Cancel"
     /// The title of the reaction menu.
@@ -59,6 +64,115 @@ nonisolated package enum AppCopy {
     package static let threadsLabel = "Threads"
     /// A thread whose root cannot be shown.
     package static let threadRootHidden = "Message not shown"
+
+    /// The question of a row's Delete.
+    package static let deleteQuestion = "Delete this message?"
+    /// What a row's Delete does.
+    package static let deleteDetail = "It is removed for everyone in the room. This can't be undone."
+    /// The confirming button of a row's Delete.
+    package static let deleteConfirm = "Delete"
+    /// A row's View Source when the store no longer holds the event.
+    package static let sourceUnavailable = "Fabric no longer keeps this event's source."
+    /// A room link names an address the server does not know.
+    package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
+    /// The question of a link to a room the account has not joined.
+    package static let joinQuestion = "Join this room?"
+    /// What joining a linked room does.
+    package static let joinDetail = "You'll see its messages, and its members see that you joined."
+    /// The confirming button of joining a linked room.
+    package static let joinConfirm = "Join"
+    /// The profile's button that writes to the user.
+    package static let profileMessage = "Send Message"
+    /// The profile's button that verifies the user.
+    package static let profileVerify = "Verify"
+    /// The label of the profile in the inspector.
+    package static let profileLabel = "Profile"
+    /// The profile's button that reports the user.
+    package static let reportUser = "Report User…"
+    /// Room Info's button that opens the invite form.
+    package static let invitePeople = "Invite People…"
+    /// Room Info's button that opens the room's gallery.
+    package static let mediaAndFiles = "Media and Files"
+    /// Room Info's button that opens the report form.
+    package static let reportRoom = "Report Room…"
+    /// Room Info's button that opens the space explorer.
+    package static let exploreSpace = "Explore Space"
+
+    /// A file whose send could not be recorded.
+    package static let fileNotRecorded = "Fabric couldn't save this file's message. Your file is unchanged; try again."
+
+    /// Why a file could not be sent.
+    package static func fileNotSent(_ failure: MediaPreparationFailure) -> String {
+        switch failure {
+        case .unreadable: "Fabric couldn't read this file."
+        case .tooLarge(let limit): "This file is larger than your server accepts (\(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file)))."
+        case .storage: "Fabric couldn't prepare this file because there isn't enough space."
+        case .cipher: "Fabric couldn't encrypt this file."
+        }
+    }
+
+    /// The Appearance pane's text size label.
+    package static let textSizeLabel = "Text size:"
+    /// A text size in points.
+    package static func points(_ points: Double) -> String {
+        points == 13 ? "13 pt (Actual Size)" : "\(Int(points)) pt"
+    }
+    /// The Media pane's line while the cache is measured.
+    package static let mediaCacheMeasuring = "Measuring the media cache…"
+    /// The Media pane's line when the cache could not be measured.
+    package static let mediaCacheUnreadable = "Fabric couldn't read the media cache's size."
+    /// The media cache's use.
+    package static func mediaCacheUse(_ bytes: Int64) -> String {
+        "Downloaded media uses \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) on this Mac."
+    }
+    /// The Media pane's clear button.
+    package static let clearMediaCache = "Clear Media Cache…"
+    /// The question before the media cache is cleared.
+    package static let clearMediaCacheQuestion = Confirmation(
+        message: "Clear the media cache?", detail: "Downloaded pictures, videos and files are removed from this Mac. Fabric downloads them again when you open them.",
+        confirmTitle: "Clear Media Cache")
+    /// The Media pane's automatic download label.
+    package static let automaticDownloadLabel = "Download encrypted pictures automatically:"
+    /// An automatic download limit.
+    package static func automaticDownload(_ bytes: Int64) -> String {
+        bytes == 0 ? "Never" : "Up to \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"
+    }
+    /// The Calls pane's camera label.
+    package static let cameraLabel = "Camera:"
+    /// The camera menu's first item.
+    package static let systemDefaultCamera = "System Default"
+    /// The button that opens the privacy pane of a capture permission.
+    package static let openPrivacySettings = "Open Privacy Settings…"
+    /// A capture permission's line.
+    package static func access(_ kind: CaptureKind, _ authorization: CaptureAuthorization) -> String {
+        let device =
+            switch kind {
+            case .camera: "Camera"
+            case .microphone: "Microphone"
+            case .screen: "Screen recording"
+            }
+        return switch authorization {
+        case .authorized: "\(device): allowed"
+        case .denied: "\(device): not allowed"
+        case .notDetermined: "\(device): Fabric asks when a call first needs it"
+        }
+    }
+    /// A Settings pane of an account while no account is signed in.
+    package static let paneNeedsAccount = "Sign in to change these settings."
+    /// The notification pane while its settings are read.
+    package static let notificationsLoading = "Reading the notification settings…"
+    /// The notification pane when its settings cannot be read.
+    package static let notificationsUnreadable = "Fabric couldn't read this account's notification settings."
+
+    /// Sign In Again found the account signed in already.
+    package static let reauthenticationNotNeeded = "This account is signed in already."
+    /// Sign In Again cannot be offered now.
+    package static let reauthenticationUnavailable = "Fabric can't sign this account in again right now. Check your connection and try again."
+
+    /// The title of the View Source window of `event`.
+    package static func sourceTitle(_ event: String) -> String {
+        "Source of \(event)"
+    }
 
     /// A thread's reply count.
     package static func threadReplies(_ count: Int64) -> String {

@@ -56,8 +56,8 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
     /// The media fields as sent.
     package let media: MediaMessage
 
-    /// The entry of a timeline media item.
-    init(_ item: MediaItem) {
+    /// The entry of a timeline media item (the gallery's own rows, and a media row the timeline opens).
+    package init(_ item: MediaItem) {
         id = item.header.event
         kind = item.kind
         sender = item.header.senderLabel

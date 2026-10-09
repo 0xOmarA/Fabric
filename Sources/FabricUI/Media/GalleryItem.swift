@@ -50,8 +50,9 @@ final class GalleryItem: NSCollectionViewItem {
         view = root
     }
 
-    /// Shows `entry`; `files` provides the thumbnail and `onOpen` runs when the user opens the cell.
-    func configure(_ entry: GalleryEntry, files: any MediaFiles, onOpen: @escaping (GalleryEntry) -> Void) {
+    /// Shows `entry`; `files` provides the thumbnail (an original only up to `limit` bytes) and `onOpen` runs when the
+    /// user opens the cell.
+    func configure(_ entry: GalleryEntry, files: any MediaFiles, limit: Int64, onOpen: @escaping (GalleryEntry) -> Void) {
         loadViewIfNeeded()
         self.entry = entry
         self.onOpen = onOpen
@@ -60,7 +61,7 @@ final class GalleryItem: NSCollectionViewItem {
         picture.image = Self.symbol(of: entry.kind)
         view.setAccessibilityLabel(entry.spokenDescription)
         guard let pixels = try? TargetPixels(Self.thumbnailSide),
-            case .request(let request) = GalleryMediaRequests.thumbnail(of: entry, pixels: pixels)
+            case .request(let request) = GalleryMediaRequests.thumbnail(of: entry, pixels: pixels, automaticLimit: limit)
         else {
             return
         }

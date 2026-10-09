@@ -17,7 +17,7 @@ package import Foundation
 /// ```
 package actor DraftStore: DraftStoring {
     /// `ui.sqlite`, opened by the composition root with every module of the file.
-    private let database: SharedDatabase
+    let database: SharedDatabase
 
     /// A store over the open `ui.sqlite`, whose sealing provider is the account's.
     package init(database: SharedDatabase) {

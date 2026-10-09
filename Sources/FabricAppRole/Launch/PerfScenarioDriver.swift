@@ -1,4 +1,4 @@
-package import AppKit
+internal import AppKit
 internal import FabricCore
 package import FabricJSON
 internal import FabricPresentation
@@ -11,13 +11,15 @@ internal import os
 /// its result: the window is driven in code as the user would drive it (rooms opened as a click opens them, the
 /// timeline's clip view moved each refresh, keys typed through `NSTextInputClient`, Return pressed through the text
 /// view's command), every time is read on `CLOCK_UPTIME_RAW`, frame times and per-refresh work come from the display
-/// link (`FrameMeter`), CPU time from the kernel's process clock and the footprint from `/usr/bin/footprint`.
+/// link (`FrameMeter`), CPU time from the kernel's process clock and the footprint from the process's own
+/// `proc_pid_rusage` reading (`AppFootprint`, no tool inspects the app from outside).
 ///
 /// Each scenario needs the seeded root its launcher writes (`SeededAppRoot` in the `gui` suite): the rooms it switches
-/// among, a room of 10,000 messages to scroll, a room of 10,000 members to type in beside a second room for the load.
+/// among, a room of 10,000 messages to scroll, a room of 10,000 members to type in beside a second room for the load,
+/// and a room of photos and voice messages whose thumbnails are in the account's media cache.
 ///
 /// ```swift
-/// let result = await PerfScenarioDriver(window: window, meter: meter, clock: time.continuous, root: root).run(.roomSwitchWarm)
+/// let result = await PerfScenarioDriver(window: window, meter: meter, clock: time.continuous).run(.roomSwitchWarm)
 /// ```
 package final class PerfScenarioDriver {
     /// The speed the timeline scrolls at, in points per second.
@@ -26,6 +28,9 @@ package final class PerfScenarioDriver {
     static let keyInterval = Duration.milliseconds(33)
     /// The interval of the sends recorded in the other room while typing: 50 a second.
     static let loadInterval = Duration.milliseconds(20)
+    /// The speed the media room scrolls at, in points per second: a flick through thousands of rows, so a run of a few
+    /// thousand photos and voice messages takes about the scroll run's time each way.
+    static let mediaScrollSpeed = 20_000.0
 
     /// How many samples each scenario takes and how long it waits.
     private let pacing: PerfScenarioPacing
@@ -37,18 +42,12 @@ package final class PerfScenarioDriver {
     private let meter: FrameMeter
     /// The clock the driver waits on.
     private let clock: any Clock<Duration>
-    /// The seeded root, where the footprint tool writes its report.
-    private let root: URL
-
-    /// A driver of `window` timing refreshes with `meter`, waiting on `clock`, writing tool reports under `root`, taking
-    /// samples and pausing as `pacing` says.
-    package init(
-        window: MainWindowController, meter: FrameMeter, clock: any Clock<Duration>, root: URL, pacing: PerfScenarioPacing = .bench
-    ) {
+    /// A driver of `window` timing refreshes with `meter`, waiting on `clock`, taking samples and pausing as `pacing`
+    /// says.
+    package init(window: MainWindowController, meter: FrameMeter, clock: any Clock<Duration>, pacing: PerfScenarioPacing = .bench) {
         self.window = window
         self.meter = meter
         self.clock = clock
-        self.root = root
         self.pacing = pacing
         presentation = window.parts.presentation
     }
@@ -76,6 +75,8 @@ package final class PerfScenarioDriver {
             return await idle(showing: rooms.first, session: session)
         case .memory:
             return await footprint(showing: rooms.first, session: session)
+        case .mediaScroll:
+            return await scrollMedia(rooms.first, in: session)
         }
     }
 
@@ -243,10 +244,49 @@ package final class PerfScenarioDriver {
             _ = await open(room, in: session)
         }
         await pause(pacing.settle)
-        switch FootprintTool.read(reportAt: root.appending(path: "app.memory.footprint.json", directoryHint: .notDirectory)) {
-        case .bytes(let bytes): return ["physicalFootprintBytes": .number(JSONNumber(Int64(clamping: bytes)))]
-        case .failed(let reason): return ["error": .string(reason)]
+        do {
+            return ["physicalFootprintBytes": .number(JSONNumber(Int64(clamping: try AppFootprint.read().current)))]
+        } catch {
+            return ["error": .string("the footprint could not be read: \(error)")]
         }
+    }
+
+    /// ES-B14: the media room scrolled from its newest row to its oldest and back, with the footprint before, at its
+    /// peak and after, and the most media interest the timeline held at once beside the rows one screen shows, so the
+    /// launcher checks that images are fetched and decoded only near the viewport and that memory returns.
+    private func scrollMedia(_ room: RoomId?, in session: AccountSession) async -> [String: JSONValue] {
+        guard let room else {
+            return ["error": "the seeded root has no room"]
+        }
+        _ = await open(room, in: session)
+        await pause(pacing.settle)
+        guard let scrollView = window.timeline.table.enclosingScrollView else {
+            return ["error": "the timeline has no scroll view"]
+        }
+        let start: AppFootprintReading
+        do {
+            start = try AppFootprint.read()
+        } catch {
+            return ["error": .string("the footprint could not be read: \(error)")]
+        }
+        let run = MediaScrollRun(
+            scheduler: window.scheduler, scrollView: scrollView, timeline: window.timeline, interest: window.mediaInterest, speed: Self.mediaScrollSpeed,
+            limit: pacing.run * 3)
+        let walk = await run.run()
+        await pause(pacing.settle)
+        let end: AppFootprintReading
+        do {
+            end = try AppFootprint.read()
+        } catch {
+            return ["error": .string("the footprint could not be read: \(error)")]
+        }
+        return [
+            "startFootprintBytes": .number(JSONNumber(Int64(clamping: start.current))),
+            "peakFootprintBytes": .number(JSONNumber(Int64(clamping: end.lifetimeMaximum))),
+            "endFootprintBytes": .number(JSONNumber(Int64(clamping: end.current))),
+            "maxHeldInterest": .number(JSONNumber(Int64(walk.maxHeldInterest))), "rowsPerScreen": .number(JSONNumber(Int64(walk.rowsPerScreen))),
+            "rows": .number(JSONNumber(Int64(walk.rows))), "reachedOldest": .bool(walk.reachedOldest), "reachedNewest": .bool(walk.reachedNewest),
+        ]
     }
 
     // MARK: Parts
@@ -445,38 +485,159 @@ final class ScrollRun: FrameClient {
     }
 }
 
-/// Reads this process's physical footprint with `/usr/bin/footprint` (the measurement of ES 1.10), writing the tool's
-/// report to a file of the seeded root.
-nonisolated enum FootprintTool {
-    /// The footprint in bytes, or why it could not be read.
-    static func read(reportAt report: URL) -> FootprintReading {
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/footprint")
-        let pid = ProcessInfo.processInfo.processIdentifier
-        process.arguments = ["--pid", String(pid), "--noCategories", "--json", report.path(percentEncoded: false)]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            return .failed("footprint did not start: \(error)")
+/// Scrolls the media room's timeline to its oldest row and back to its newest at a fixed speed, once per refresh,
+/// recording at each refresh the media interest the timeline holds and the rows one screen shows (ES-B14). Going up ends
+/// once the clip view is at the top and the timeline's window holds the oldest stored row (nothing more stored before
+/// it), going down once it is at the bottom and the window reaches the live end again; either end must hold for half a
+/// second of refreshes, so the last rows are laid out, and either direction stops when its time limit runs out.
+final class MediaScrollRun: FrameClient {
+    /// Where frames come from.
+    private let scheduler: any FrameScheduling
+    /// The timeline's scroll view.
+    private let scrollView: NSScrollView
+    /// The timeline.
+    private let timeline: TimelineViewController
+    /// The timeline's media interest.
+    private let interest: WindowMediaInterest
+    /// Points per second.
+    private let speed: Double
+    /// How long each direction may take.
+    private let limit: Duration
+    /// The direction scrolled now.
+    private var direction = MediaScrollDirection.towardsOldest
+    /// When the current direction started.
+    private var started = UptimeInstant.now()
+    /// The previous refresh.
+    private var last = UptimeInstant.now()
+    /// Refreshes in a row at the end of the current direction with no new rows.
+    private var settled = 0
+    /// The rows shown at the previous refresh.
+    private var previousRows = 0
+    /// What the walk saw.
+    private var walk = MediaScrollWalk()
+    /// The waiting scenario.
+    private var waiter: CheckedContinuation<MediaScrollWalk, Never>?
+
+    /// Refreshes at an end before a direction counts as done: half a second at 60 Hz.
+    private static let settledRefreshes = 30
+
+    /// A run over `scrollView` of `timeline` at `speed`, reading `interest`, each direction bounded by `limit`.
+    init(
+        scheduler: any FrameScheduling, scrollView: NSScrollView, timeline: TimelineViewController, interest: WindowMediaInterest, speed: Double,
+        limit: Duration
+    ) {
+        self.scheduler = scheduler
+        self.scrollView = scrollView
+        self.timeline = timeline
+        self.interest = interest
+        self.speed = speed
+        self.limit = limit
+    }
+
+    /// Scrolls to the oldest row and back; returns what it saw.
+    func run() async -> MediaScrollWalk {
+        await withCheckedContinuation { continuation in
+            waiter = continuation
+            started = UptimeInstant.now()
+            last = started
+            scheduler.requestFrame(for: self)
         }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, let data = try? Data(contentsOf: report), let document = try? JSONDocument.parse(data),
-            let processes = try? document.root.member("processes").elements(),
-            let entry = processes.first(where: { (try? $0.decode(Int64.self, at: "pid")) == Int64(pid) }),
-            let bytes = try? entry.member("auxiliary").decode(Int64.self, at: "phys_footprint"), bytes > 0
-        else {
-            return .failed("footprint's report has no footprint for this process")
+    }
+
+    /// One refresh: records, moves the clip view, and turns or ends at the end of a direction.
+    func frame(_ tick: FrameTick) {
+        let now = UptimeInstant.now()
+        let elapsed = Double(now.nanoseconds &- last.nanoseconds) / 1_000_000_000
+        last = now
+        let clip = scrollView.contentView
+        let table = timeline.table
+        walk.maxHeldInterest = max(walk.maxHeldInterest, interest.held)
+        walk.rowsPerScreen = max(walk.rowsPerScreen, table.rows(in: clip.documentVisibleRect).length)
+        walk.rows = max(walk.rows, timeline.displayed.count)
+        let bottom = max(table.bounds.height - clip.bounds.height, 0)
+        let step = CGFloat(speed * elapsed)
+        let window = WindowEnds(timeline.model?.content)
+        let atEnd: Bool
+        switch direction {
+        case .towardsOldest:
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: max(clip.bounds.origin.y - step, 0)))
+            atEnd = clip.bounds.origin.y <= 0 && window.holdsOldest
+        case .towardsNewest:
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: min(clip.bounds.origin.y + step, bottom)))
+            atEnd = clip.bounds.origin.y >= bottom && window.reachesLiveEnd
         }
-        return .bytes(UInt64(bytes))
+        scrollView.reflectScrolledClipView(clip)
+        settled = atEnd && timeline.displayed.count == previousRows ? settled + 1 : 0
+        previousRows = timeline.displayed.count
+        let timedOut = Duration.nanoseconds(Int64(clamping: now.nanoseconds &- started.nanoseconds)) >= limit
+        guard settled >= Self.settledRefreshes || timedOut else {
+            scheduler.requestFrame(for: self)
+            return
+        }
+        switch direction {
+        case .towardsOldest:
+            walk.reachedOldest = settled >= Self.settledRefreshes
+            direction = .towardsNewest
+            settled = 0
+            started = now
+            scheduler.requestFrame(for: self)
+        case .towardsNewest:
+            walk.reachedNewest = settled >= Self.settledRefreshes
+            waiter?.resume(returning: walk)
+            waiter = nil
+        }
     }
 }
 
-/// What reading the footprint found.
-nonisolated enum FootprintReading: Sendable, Equatable {
-    /// The physical footprint in bytes.
-    case bytes(UInt64)
-    /// Why it could not be read.
-    case failed(String)
+/// Where the timeline's window stands at its two ends.
+private struct WindowEnds {
+    /// Whether nothing more is stored before the window's first row (a boundary, an unfillable gap offline, or no
+    /// stored history at all).
+    let holdsOldest: Bool
+    /// Whether the window ends at the live end.
+    let reachesLiveEnd: Bool
+
+    /// The ends of `content` (none while it loads).
+    init(_ content: TimelineContent?) {
+        let output: TimelineOutput? =
+            switch content {
+            case .some(.loaded(let loaded)), .some(.failedKeeping(let loaded, _)): loaded.output
+            case .some(.loading), .some(.failed), .none: nil
+            }
+        guard let output else {
+            holdsOldest = false
+            reachesLiveEnd = false
+            return
+        }
+        switch output.older {
+        case .stored: holdsOldest = false
+        case .gap, .boundary, .nothingStored: holdsOldest = true
+        }
+        switch output.liveEdge {
+        case .notAtLiveEnd: reachesLiveEnd = false
+        case .continuous, .gapAtEnd, .sealed: reachesLiveEnd = true
+        }
+    }
+}
+
+/// The direction a media scroll moves in.
+nonisolated private enum MediaScrollDirection {
+    /// Up, towards the room's oldest row.
+    case towardsOldest
+    /// Down, back to the newest row.
+    case towardsNewest
+}
+
+/// What a media scroll saw.
+nonisolated struct MediaScrollWalk: Sendable {
+    /// The most media interest the timeline held at one refresh.
+    var maxHeldInterest = 0
+    /// The most rows one screen showed.
+    var rowsPerScreen = 0
+    /// The most rows the timeline held.
+    var rows = 0
+    /// Whether the oldest row was reached before the time limit.
+    var reachedOldest = false
+    /// Whether the newest row was reached again before the time limit.
+    var reachedNewest = false
 }

@@ -176,6 +176,12 @@ struct SeededAppRoot: Sendable {
             }
         }
         for (index, room) in rooms.enumerated().reversed() {
+            if index == 0, plan.photosAndVoicesInFirstRoom > 0 {
+                let count = plan.photosAndVoicesInFirstRoom * 2
+                try await seedMessages(count, in: room, roomIndex: index, store: store, custodian: custodian, account: account, user: user, made: MediaMessage.event)
+                try await MediaMessage.cacheThumbnails(of: count, in: paths.account(account).mediaCache)
+                continue
+            }
             let count = index < plan.largeRooms ? plan.largeRoomMessages : plan.messagesPerRoom
             try await seedMessages(count, in: room, roomIndex: index, store: store, custodian: custodian, account: account, user: user)
         }
@@ -191,10 +197,11 @@ struct SeededAppRoot: Sendable {
         return SeededAppRoot(root: root, keychainRun: run, item: item)
     }
 
-    /// Places `count` mixed messages at the live end of `room` in live sync commits of 1,000 events; the room of index 0
-    /// gets the newest timestamps, so the room list shows the rooms in index order.
+    /// Places `count` messages `made` builds (mixed messages unless given) at the live end of `room` in live sync commits
+    /// of 1,000 events; the room of index 0 gets the newest timestamps, so the room list shows the rooms in index order.
     private static func seedMessages(
-        _ count: Int, in room: RoomId, roomIndex: Int, store: StoreLocation, custodian: KeyCustodian, account: AccountKey, user: UserId
+        _ count: Int, in room: RoomId, roomIndex: Int, store: StoreLocation, custodian: KeyCustodian, account: AccountKey, user: UserId,
+        made: (Int, RoomId, Int64) throws -> BatchEvent = MixedMessage.event
     ) async throws {
         guard count > 0 else {
             return
@@ -203,7 +210,7 @@ struct SeededAppRoot: Sendable {
         var token = 0
         for start in stride(from: 0, to: count, by: 1_000) {
             let events = try (start..<min(start + 1_000, count)).map { index in
-                try MixedMessage.event(index, in: room, at: base + Int64(index) * 1_000)
+                try made(index, room, base + Int64(index) * 1_000)
             }
             token += 1
             let edges = SyncTimelineEdges(
