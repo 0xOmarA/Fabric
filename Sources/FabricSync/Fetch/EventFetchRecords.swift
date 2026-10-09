@@ -268,8 +268,10 @@ private enum EventFetchUpsert: StoreStatement {
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO event_fetch (room_nid, event_id, outcome, attempts) VALUES (?1, ?2, ?3, ?4)
-        ON CONFLICT (room_nid, event_id) DO UPDATE SET outcome = excluded.outcome, attempts = excluded.attempts
+        INSERT INTO event_fetch (room_nid, event_id, outcome, attempts, recorded_commit)
+        VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
+        ON CONFLICT (room_nid, event_id) DO UPDATE SET outcome = excluded.outcome, attempts = excluded.attempts,
+          recorded_commit = excluded.recorded_commit
         """
     }
     /// `sync`.

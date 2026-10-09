@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 internal import FabricJSON
 package import FabricProtocol
 package import FabricStore
@@ -186,13 +187,16 @@ package protocol RedactedPayloadEraser: Sendable {
     func eventRedacted(_ event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure)
 }
 
-/// The eraser of a store without decrypted payloads.
-package struct NoStoredPayloads: RedactedPayloadEraser {
+/// The eraser of a store without decrypted payloads, which also decrypts nothing it fetches.
+package struct NoStoredPayloads: RedactedPayloadEraser, FetchedEventDecryption {
     /// The eraser.
     package init() {}
 
     /// Nothing is stored, so nothing is erased.
     package func eventRedacted(_ event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {}
+
+    /// A store without EI's tables keeps no decryption results.
+    package func decryptFetched(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {}
 }
 
 /// Replaces a stored event by its redacted form.

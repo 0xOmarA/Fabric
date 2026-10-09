@@ -95,6 +95,26 @@ enum InternEventInsertStatement: StoreStatement, CaseIterable {
     var heat: StatementHeat { .hot }
 }
 
+/// Deletes an evicted event's `event_ref` row unless it holds the greatest integer (DC 16, attack R2-PERFORMANCE-07).
+///
+/// `event_nid` is an `INTEGER PRIMARY KEY` without `AUTOINCREMENT`, so SQLite gives a new row the greatest rowid
+/// plus one: deleting the greatest row would let the next event take an integer a notification identifier or a pruned
+/// row may still name. Keeping that one row makes every integer ever handed out unique for the store's life.
+enum InternEventReleaseStatement: StoreStatement, CaseIterable {
+    /// From `event_ref`.
+    case event
+
+    /// The integer.
+    typealias Bindings = InternedRowID
+
+    /// The SQL.
+    var sql: StaticString {
+        "DELETE FROM event_ref WHERE event_nid = ?1 AND event_nid < (SELECT max(event_nid) FROM event_ref)"
+    }
+    /// `datacore`.
+    var module: SchemaModuleID { .dataCore }
+}
+
 /// Reads the identifier text behind an integer (repositories rendering rows).
 enum InternReverseQuery: StoreQuery, CaseIterable {
     /// `room_ref.room_id`.
