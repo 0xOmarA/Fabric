@@ -2537,8 +2537,9 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
 10. Slash commands are recognised only at the message start: `/me`, `/shrug`,
     `/plain` (sends the literal text), `/spoiler`, `/myroomnick`, `/topic`,
     `/invite`, `/join`, `/leave`, `/ban`, `/kick`; an unknown command asks
-    whether to send it as text. A command with a missing or invalid argument
-    stays in the composer with a notice. The room commands are handed to the
+    whether to send it as text. A command with a missing argument
+    stays in the composer with a notice; a `/join` target that is neither an
+    alias nor a room ID is checked by the window, which says so in a sheet. The room commands are handed to the
     window (`ComposerHost.composer(_:perform:)`), which carries them out for
     the composer's room through the menus' and forms' backends, each one
     command on the room's lane: `/invite` as Invite People, `/topic` as Room
