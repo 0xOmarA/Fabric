@@ -143,6 +143,12 @@ struct ListsStore: Sendable {
                     #"{"event_id":"$\#(local)-child\#(index)","type":"m.space.child","state_key":"\#(child.rawValue)","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"via":["example.org"]}}"#,
                     in: room.room))
         }
+        if let avatar = room.avatar {
+            state.append(
+                try event(
+                    #"{"event_id":"$\#(local)-avatar","type":"m.room.avatar","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"url":"mxc://example.org/\#(avatar)"}}"#,
+                    in: room.room))
+        }
         for (index, user) in ([me] + room.members).enumerated() {
             let display = String(user.rawValue.dropFirst().prefix { $0 != ":" }).capitalized
             state.append(
@@ -188,10 +194,13 @@ struct ListsRoom: Sendable {
     let children: [RoomId]
     /// Whether the members arrive lazily loaded, which leaves the member list partial.
     let memberLoading: MemberLoading
+    /// The media ID of the room's avatar on `example.org`, when it has one.
+    let avatar: String?
 
     /// A room from its parts.
     init(
-        room: RoomId, name: String, members: [UserId] = [], kind: ListsRoomKind = .room, children: [RoomId] = [], memberLoading: MemberLoading = .complete
+        room: RoomId, name: String, members: [UserId] = [], kind: ListsRoomKind = .room, children: [RoomId] = [], memberLoading: MemberLoading = .complete,
+        avatar: String? = nil
     ) {
         self.room = room
         self.name = name
@@ -199,6 +208,7 @@ struct ListsRoom: Sendable {
         self.kind = kind
         self.children = children
         self.memberLoading = memberLoading
+        self.avatar = avatar
     }
 }
 

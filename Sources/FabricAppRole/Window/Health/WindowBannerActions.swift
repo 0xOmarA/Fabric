@@ -1,0 +1,69 @@
+internal import FabricCore
+internal import AppKit
+package import FabricNotify
+internal import FabricPresentation
+package import FabricRuntime
+package import FabricUI
+internal import os
+
+/// The banners' and the notification pane's one-button fixes (ES 1.8.11) carried out through PN's platform API and the
+/// window: Login Items through the registration's own System Settings call, the notification permission asked through
+/// the interface role's authorization monitor (it asks only while the permission is undecided), Fabric's page in
+/// System Settings › Notifications through the window's opener, Settings panes in the window's Settings, and
+/// re-authentication through the window's sheet.
+///
+/// ```swift
+/// let actions = WindowBannerActions(window: window, registration: registration, authorization: monitor, bundle: "app.fabric")
+/// actions.perform(.openLoginItems)
+/// ```
+package final class WindowBannerActions: BannerActions {
+    /// The window whose Settings and sheets the fixes open.
+    private weak var window: MainWindowController?
+    /// The background item, when this process registers one.
+    private let registration: (any AgentRegistration)?
+    /// The one notification permission's monitor.
+    private let authorization: AuthorizationMonitor
+    /// Fabric's bundle identifier, which names its page in System Settings › Notifications.
+    private let bundle: String
+    /// The fixes that run off the main actor.
+    private let tasks = ModelTasks()
+    /// The fixes carried out, in order (tests and diagnostics).
+    package private(set) var performed: [BannerButton] = []
+
+    /// Fixes over `window`, `registration` (nil when this process never registers an agent), `authorization` and the
+    /// bundle `bundle`.
+    package init(window: MainWindowController, registration: (any AgentRegistration)?, authorization: AuthorizationMonitor, bundle: String) {
+        self.window = window
+        self.registration = registration
+        self.authorization = authorization
+        self.bundle = bundle
+    }
+
+    /// Carries out `button`.
+    package func perform(_ button: BannerButton) {
+        performed.append(button)
+        switch button {
+        case .openLoginItems:
+            guard let registration else {
+                Log.platform.notice("Login Items asked for in a process that registers no agent")
+                return
+            }
+            tasks.spawn {
+                await registration.openLoginItemsSettings()
+            }
+        case .requestNotificationPermission:
+            let authorization = authorization
+            tasks.spawn {
+                await authorization.onboardingCompleted()
+            }
+        case .openNotificationPermissionSettings:
+            window?.parts.systemSettings.open(.notifications(bundleIdentifier: bundle))
+        case .showSettings(let pane):
+            window?.openSettings(pane)
+        case .reauthenticate:
+            window?.presentReauthentication()
+        case .reviewRetiredSession:
+            window?.openSettings(.accounts)
+        }
+    }
+}

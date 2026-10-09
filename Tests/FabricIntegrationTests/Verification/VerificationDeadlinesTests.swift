@@ -83,6 +83,28 @@ struct VerificationDeadlinesTests {
         #expect(try await unit.phase("late") == .done(.timedOut))
     }
 
+    /// A request due an hour from now times out when the process clock moves the hour, in a timer commit that begins
+    /// at the moved instant (backbone 3.7, CR-W6-4), never at the system clock behind the injected one.
+    @Test func timeoutCommitBeginsAtTheInjectedClocksInstant() async throws {
+        // Arrange
+        let probe = TrustCommitProbe()
+        let unit = try await DeadlineUnit.make(projections: [probe])
+        let start = ServerInstant(milliseconds: 1_800_000_000_000)
+        unit.clock.observe(start)
+        try await unit.storeRequest("hour", expiresAt: start.advanced(by: .seconds(3_600)))
+        let begin = unit.continuous.continuousInstant
+
+        // Act
+        try await unit.withDeadlines {
+            unit.continuous.advance(by: .seconds(3_600))
+            try await unit.waitForPhase("hour", "the request times out") { $0 == .done(.timedOut) }
+        }
+
+        // Assert
+        #expect(try await unit.phase("hour") == .done(.timedOut))
+        #expect(probe.beginnings(of: VerificationDeadlines.job).map { begin.duration(to: $0) } == [.seconds(3_600)])
+    }
+
     /// Self-verification of this device got the self-signing key, signed itself and read the signature back, but
     /// the master and user-signing keys never come: at the deadline the flow ends `verifiedWithoutSecrets` naming
     /// exactly those two, so the user is offered to retry the transfer (C68).

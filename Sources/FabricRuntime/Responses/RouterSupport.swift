@@ -8,12 +8,12 @@ internal import FabricVoIP
 internal import FabricWork
 internal import os
 
-/// A resolved room and thread.
+/// A resolved room and the timeline a quick reply goes into.
 struct ResolvedTimeline: Sendable {
     /// The room.
     let room: RoomId
-    /// The thread root, absent for the main timeline.
-    let threadRoot: EventId?
+    /// The main timeline or the notified event's thread.
+    let thread: ReplyThread
 }
 
 /// The event that declines a ring: `m.call.reject` for version 1 and later, `m.call.hangup` for version 0, which

@@ -1,6 +1,6 @@
 package import FabricAccount
 package import FabricCore
-internal import FabricE2EE
+package import FabricE2EE
 internal import FabricNotify
 package import FabricStore
 internal import FabricSync
@@ -157,6 +157,39 @@ package actor AccountRuntime {
     /// app's timelines keep the lease's `PaginationController` here (DC 7.4).
     package nonisolated func leaseScoped<Value: Sendable>(_ type: Value.Type, build: () -> Value) -> LeaseScoped<Value> {
         attachments.value(type, build: build)
+    }
+
+    /// Queues the user's key export (EI 1.31, the security pane's Export Keys) for `e2ee.exportKeys` and wakes the job
+    /// drain; the outcome arrives on `keyExports` by the returned ticket. Requests hold a passphrase, so they live in
+    /// memory only and end with the lease.
+    package nonisolated func exportKeys(_ request: KeyExportRequest) -> KeyTransferTicket {
+        let ticket = context.exports.submit(request)
+        owner.drainWakeups.publish(())
+        return ticket
+    }
+
+    /// Queues the user's key import (EI 1.31, the security pane's Import Keys) for `e2ee.importKeys` and wakes the job
+    /// drain; the outcome arrives on `keyImports` by the returned ticket.
+    package nonisolated func importKeys(_ request: KeyImportRequest) -> KeyTransferTicket {
+        let ticket = context.imports.submit(request)
+        owner.drainWakeups.publish(())
+        return ticket
+    }
+
+    /// This lease's token refresher, the one writer of a new token pair (EI 1.10), which re-authenticating a
+    /// soft-logged-out account hands its new pair to (ES 1.4.5); `absent` for a store that holds no credentials.
+    package nonisolated var refresher: RefresherStanding {
+        owner.refresher
+    }
+
+    /// The key exports of this lease, whose outcomes the security pane waits for.
+    package nonisolated var keyExports: KeyTransfers<KeyExportRequest, KeyExportOutcome> {
+        context.exports
+    }
+
+    /// The key imports of this lease, whose outcomes the security pane waits for.
+    package nonisolated var keyImports: KeyTransfers<KeyImportRequest, KeyImportOutcome> {
+        context.imports
     }
 
     /// The UI role was activated: the reconciler passes at once (PN 1.8.3).

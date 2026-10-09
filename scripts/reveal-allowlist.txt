@@ -24,6 +24,8 @@ Sources/FabricRichText/
 Sources/FabricStrings/L10nFormatter.swift
 Sources/FabricPresentation/
 Sources/FabricUI/
+# FabricAppRole: the one file that takes a message's text out of its wrapper for a timeline row's Copy (W12.1, ES 1.8.5).
+Sources/FabricAppRole/Window/MessagePasteboard.swift
 # FabricAPI: the one file that puts secrets on the wire (login and UIA bodies, OAuth token requests, spec-example JSON).
 Sources/FabricAPI/Auth/AuthenticationSecrets.swift
 # FabricPush: the one file where the push evaluator reads the user display name (contains_display_name), BB 7.3.

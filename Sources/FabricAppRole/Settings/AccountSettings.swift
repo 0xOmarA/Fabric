@@ -1,0 +1,292 @@
+internal import AppKit
+package import FabricAccount
+internal import FabricAPI
+package import FabricCore
+package import FabricE2EE
+internal import FabricNotify
+package import FabricPresentation
+package import FabricRuntime
+internal import FabricStore
+package import FabricUI
+internal import os
+
+/// The Settings panes of one account (ES 1.8.11) over FabricUI's models: Accounts' sessions, Notifications and
+/// Security, built when the Settings window first shows them and kept for the account's session, so a pane keeps its
+/// state while the user switches panes.
+///
+/// The pane models' backends run in the account's owner (`OwnerOperations`, `SecurityGateway`,
+/// `NotificationSettingsBackend`); the one authentication sheet they share (`UIAStageModel`) is shown by the window
+/// whenever an operation asks for the user's authentication (`presentStage`) and closed when it was answered.
+///
+/// ```swift
+/// let settings = AccountSettings(surface: surface, context: context, verify: { target in await verifications.request(target) })
+/// FormHosting.sessions(settings.sessions, links: settings.links, open: open)
+/// ```
+package final class AccountSettings {
+    /// The account's surface.
+    private let surface: AccountSurface
+    /// The process parts the panes read and write.
+    private let context: SettingsContext
+    /// Asks for a verification through the account's flows.
+    private let verify: @Sendable (VerificationTarget) async -> VerificationRequestOutcome
+    /// The authentication sheet every pane's operation asks through.
+    package let stages = UIAStageModel()
+    /// Shows the authentication sheet (the window's form window).
+    package var presentStage: (UIAStageModel) -> Void = { _ in }
+    /// Closes the authentication sheet.
+    package var dismissStage: (UIAStageModel) -> Void = { _ in }
+    /// The sessions pane's model, once shown.
+    private var sessionsModel: SessionsModel?
+    /// The security pane's overview, once shown.
+    private var securityOverview: SecurityModel?
+    /// The security pane's actions, once shown.
+    private var securityActionsModel: SecurityActionModel?
+    /// The account-management links of an OAuth account, once discovered.
+    package private(set) var links: AccountManagementLinks? {
+        didSet { linksChanged() }
+    }
+    /// Called when `links` changed (the sessions pane shows them).
+    package var linksChanged: () -> Void = {}
+    /// Whether the authentication sheet is shown.
+    private var stageShown = false
+    /// The panes' background work.
+    private let tasks = ModelTasks()
+    /// Counts for tests and diagnostics.
+    package private(set) var statistics = AccountSettingsStatistics()
+
+    /// The panes of `surface`'s account over `context`; `verify` asks for a verification through the account's flows.
+    package init(surface: AccountSurface, context: SettingsContext, verify: @escaping @Sendable (VerificationTarget) async -> VerificationRequestOutcome) {
+        self.surface = surface
+        self.context = context
+        self.verify = verify
+        followStages()
+    }
+
+    /// This device.
+    private var device: OwnDevice {
+        OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
+    }
+
+    /// The account's operations in its owner, asking with the account's user and homeserver.
+    private var operations: OwnerOperations {
+        OwnerOperations(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed,
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+    }
+
+    /// Settings › Accounts' sessions, loading the list the first time.
+    package var sessions: SessionsModel {
+        if let sessionsModel {
+            return sessionsModel
+        }
+        let model = SessionsModel(
+            manager: DeviceSessions(device: device, sender: context.environment.network.sender, operations: operations), stages: stages)
+        sessionsModel = model
+        model.load()
+        discoverLinks()
+        return model
+    }
+
+    /// Settings › Notifications: loading until the account's notification facts were first read, then the pane's model,
+    /// which follows the store, the health board and the agent's state from then on.
+    package private(set) var notifications = NotificationsPane.notStarted {
+        didSet { notificationsChanged() }
+    }
+    /// Called when `notifications` changed (the pane's slot swaps its content).
+    package var notificationsChanged: () -> Void = {}
+
+    /// Starts reading the notification facts for the pane, once.
+    package func startNotifications() {
+        guard case .notStarted = notifications else {
+            return
+        }
+        notifications = .loading
+        followNotifications(facts: notificationFacts)
+    }
+
+    /// The account's notification facts (the pane's snapshot and the quit sheet's concern).
+    package var notificationFacts: NotificationFacts {
+        NotificationFacts(
+            user: surface.account.userId, account: surface.key, readers: surface.readers, board: context.environment.board,
+            preferences: context.preferences, agent: context.agent)
+    }
+
+    /// Settings › Security's overview (identity, recovery, flows), shared with the identity banner.
+    package var security: SecurityModel {
+        if let securityOverview {
+            return securityOverview
+        }
+        let model = SecurityModel(device: device, reader: surface.readers, feed: surface.feed, scheduler: context.scheduler)
+        securityOverview = model
+        return model
+    }
+
+    /// Settings › Security's actions.
+    package var securityActions: SecurityActionModel {
+        if let securityActionsModel {
+            return securityActionsModel
+        }
+        let gateway = SecurityGateway(
+            device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands, verify: verify)
+        let model = SecurityActionModel(account: surface.key, gateway: gateway, stages: stages)
+        securityActionsModel = model
+        return model
+    }
+
+    /// Reads the notification facts now and at every commit of the account's feed, every health change of the account and
+    /// every change of the agent's state; the first read builds the pane's model, later ones update it.
+    private func followNotifications(facts: NotificationFacts) {
+        let feed = surface.feed
+        let board = context.environment.board
+        let agent = context.agent
+        let account = surface.key
+        let backend = NotificationSettingsBackend(
+            user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
+            preferences: context.preferences)
+        let commits = feed.subscribeToEveryCommit()
+        let health = board.changes()
+        let agents = agent.changes()
+        let wake = WakeStream()
+        tasks.spawn {
+            for await _ in commits.wakeups {
+                wake.notify()
+            }
+        }
+        tasks.spawn {
+            for await snapshot in health where snapshot.account == account {
+                wake.notify()
+            }
+        }
+        tasks.spawn {
+            for await _ in agents {
+                wake.notify()
+            }
+        }
+        wake.notify()
+        tasks.spawn { [weak self] in
+            for await _ in wake.stream {
+                _ = commits.drain()
+                let reading = await facts.snapshot()
+                guard let self else {
+                    return
+                }
+                self.statistics.notificationReads += 1
+                switch (reading, self.notifications) {
+                case (.read(let snapshot), .ready(let model)):
+                    model.update(snapshot)
+                case (.read(let snapshot), .notStarted), (.read(let snapshot), .loading), (.read(let snapshot), .unreadable):
+                    self.notifications = .ready(NotificationSettingsModel(snapshot: snapshot, controller: backend))
+                case (.unreadable, .ready):
+                    break
+                case (.unreadable(let failure), .notStarted), (.unreadable(let failure), .loading), (.unreadable(let failure), .unreadable):
+                    self.notifications = .unreadable(StoreUnavailability(failure))
+                }
+            }
+        }
+    }
+
+    /// Discovers the homeserver's sign-in methods once, for the account-management links of an OAuth account.
+    private func discoverLinks() {
+        let discovery = context.discovery
+        let homeserver = surface.account.homeserver
+        tasks.spawn { [weak self] in
+            guard case .ready(let profile) = await discovery.discover(.url(homeserver)) else {
+                return
+            }
+            if case .oauth(let metadata, _) = profile.auth {
+                self?.links = AccountManagementLinks(metadata)
+            }
+        }
+    }
+
+    /// Shows the authentication sheet while an operation waits for the user's answer, and closes it afterwards.
+    private func followStages() {
+        let state = withObservationTracking {
+            stages.state
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        self?.followStages()
+                    }
+                }
+            }
+        }
+        switch state {
+        case .asking:
+            guard !stageShown else {
+                return
+            }
+            stageShown = true
+            statistics.stagesShown += 1
+            presentStage(stages)
+        case .idle:
+            guard stageShown else {
+                return
+            }
+            stageShown = false
+            dismissStage(stages)
+        }
+    }
+}
+
+/// The process parts the Settings panes read and write.
+package struct SettingsContext {
+    /// The runtime's environment: the request coordinator, the health board, the registry.
+    package let environment: RuntimeEnvironment
+    /// The background-delivery preference.
+    package let preferences: DevicePreferences
+    /// The agent registration as last seen.
+    package let agent: AgentStatusBoard
+    /// The window's frames, which the security overview's live query applies on.
+    package let scheduler: any FrameScheduling
+    /// Discovers a homeserver's sign-in methods.
+    package let discovery: SignInFlows
+
+    /// The parts of their values.
+    package init(environment: RuntimeEnvironment, preferences: DevicePreferences, agent: AgentStatusBoard, scheduler: any FrameScheduling, discovery: SignInFlows) {
+        self.environment = environment
+        self.preferences = preferences
+        self.agent = agent
+        self.scheduler = scheduler
+        self.discovery = discovery
+    }
+}
+
+/// Counts of one account's Settings panes.
+nonisolated package struct AccountSettingsStatistics: Sendable, Equatable {
+    /// Notification snapshots read and shown.
+    package var notificationReads = 0
+    /// Times the authentication sheet was shown.
+    package var stagesShown = 0
+}
+
+/// One wakeup stream several tasks notify: a wakeup while one is pending coalesces with it.
+nonisolated private final class WakeStream: Sendable {
+    /// The wakeups.
+    let stream: AsyncStream<Void>
+    /// Their continuation.
+    private let continuation: AsyncStream<Void>.Continuation
+
+    /// An empty stream.
+    init() {
+        (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+    }
+
+    /// Wakes the reader.
+    func notify() {
+        continuation.yield()
+    }
+}
+
+/// Where the notification pane stands.
+package enum NotificationsPane {
+    /// Not shown yet.
+    case notStarted
+    /// The account's notification facts are being read for the first time.
+    case loading
+    /// The pane's model.
+    case ready(NotificationSettingsModel)
+    /// The account's store could not be read.
+    case unreadable(StoreUnavailability)
+}

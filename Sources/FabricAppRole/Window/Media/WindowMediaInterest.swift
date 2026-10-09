@@ -1,0 +1,73 @@
+package import AppKit
+package import FabricPresentation
+package import FabricUI
+
+/// The window timeline's media interest source (ES 1.5.2, 1.8.5): the window has one timeline for every account it
+/// shows, so its interest goes to the shown account's media repository (FabricUI's `RepositoryMediaInterest`), and a
+/// token is always released where it was registered, even after the window switched to another account.
+///
+/// ```swift
+/// let media = WindowMediaInterest()
+/// let timeline = TimelineViewController(environment: TimelineEnvironment(..., media: TimelineMediaInterest(source: media), ...))
+/// media.use(RepositoryMediaInterest(repository: surface.media.repository, scale: 2))
+/// ```
+package final class WindowMediaInterest: MediaInterestSource {
+    /// The shown account's source, once an account is shown.
+    package private(set) var current: (any MediaInterestSource)?
+    /// The source and token each of this source's tokens stands for.
+    private var issued: [MediaInterestToken: IssuedInterest] = [:]
+    /// The number of the last token.
+    private var lastToken: UInt64 = 0
+    /// Counts for tests and diagnostics.
+    package private(set) var statistics = WindowMediaStatistics()
+
+    /// A source with no account yet: rows ask for nothing until one is shown.
+    package init() {}
+
+    /// Sends later interest to `source` (the newly shown account's repository).
+    package func use(_ source: any MediaInterestSource) {
+        current = source
+    }
+
+    /// Registers `media` with the shown account's source; without an account the token stands for nothing.
+    package func subscribe(_ media: MediaItem, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+        lastToken &+= 1
+        let token = MediaInterestToken(value: lastToken)
+        guard let current else {
+            return token
+        }
+        issued[token] = IssuedInterest(source: current, token: current.subscribe(media, deliver: deliver))
+        statistics.subscribed += 1
+        return token
+    }
+
+    /// Releases `token` with the source that issued it.
+    package func release(_ token: MediaInterestToken) {
+        guard let interest = issued.removeValue(forKey: token) else {
+            return
+        }
+        interest.source.release(interest.token)
+        statistics.released += 1
+    }
+
+    /// The interests registered and not yet released.
+    package var held: Int {
+        issued.count
+    }
+}
+
+/// One interest of the window: the source it went to and that source's token.
+private struct IssuedInterest {
+    /// The source.
+    let source: any MediaInterestSource
+    /// Its token.
+    let token: MediaInterestToken
+}
+
+/// Counts of the window's media interest.
+nonisolated package struct WindowMediaStatistics: Sendable, Equatable {
+    /// Interests registered with an account's source.
+    package var subscribed = 0
+    /// Interests released.
+    package var released = 0
+}
