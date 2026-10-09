@@ -1808,7 +1808,14 @@ through `DecryptionService.decryptRoomEvents` with nothing prepared. Each
 encrypted event therefore leaves its storing transaction with a
 `decrypted_event` or an `undecryptable` row; an event with neither would never
 be found by late keys, which look waiting events up through `undecryptable`
-alone.
+alone. Every such path decrypts through the owner's service over the owner's
+sources (stored events, membership at the event, the ledger's relevance, the
+backup's state): whichever process or line stores an event, it gets the same
+reason, key request and priority, and a re-stored event never overwrites a
+reason another path recorded with a less certain one. The lease's pagination
+controller (`AccountRuntime.paginationController`, kept by the app's timelines
+and `FabricHost`'s `paginate` line) is built over the lease's own service for
+that reason (CR-W6-7).
 
 Payload validation (every path: sync, `/messages`, `/context`, `/relations`,
 bundled aggregations, thread summaries): the plaintext must be an object with
