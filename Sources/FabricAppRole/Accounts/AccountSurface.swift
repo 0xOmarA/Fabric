@@ -62,7 +62,7 @@ nonisolated package struct AccountSurface: Sendable {
             account: account.key, coordinator: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,
             sealing: environment.custodian.sealingKey(for: account.key), clock: environment.time.continuous)
         let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
-        let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender)
+        let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)
         let submissions = OutgoingSubmissions()
         let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)

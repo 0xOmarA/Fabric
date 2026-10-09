@@ -88,7 +88,7 @@ struct LedgerHistoryFixture: Sendable {
         try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))
         try kinds.register(RefreshRoomStateKind(steps: steps))
         let anomalies = RoomAnomalies(kinds: kinds)
-        let exchange = PageExchange(sender: net.coordinator, account: net.account, writer: writer, settlement: settlement, anomalies: anomalies)
+        let exchange = PageExchange(sender: net.coordinator, account: net.account, writer: writer, settlement: settlement, anomalies: anomalies, time: .system)
         try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
         return LedgerHistoryFixture(
             net: net, bob: bob, aliceElsewhere: elsewhere, writer: writer, readers: readers, feed: feed, kinds: kinds,

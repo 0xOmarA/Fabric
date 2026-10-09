@@ -68,7 +68,7 @@ struct OwnerParts: Sendable {
         let role = context.role.processRole
         let readers: ReaderPool
         do {
-            _ = try await writer.runPendingMigrations(composition.modules, trace: TraceID.random(), context: Self.plainContext())
+            _ = try await writer.runPendingMigrations(composition.modules, trace: TraceID.random(), context: Self.plainContext(environment.time))
             readers = try ReaderPool(store: context.store, connections: .forRole(role), profile: ConnectionProfile(role), sealing: context.sealing)
         } catch {
             throw .store(error)
@@ -149,7 +149,7 @@ struct OwnerParts: Sendable {
         let gate = assembly.services.gate
         let drivers = BootstrapDrivers([IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys)])
         do {
-            _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext()) { txn throws(StoreFailure) in
+            _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext(environment.time)) { txn throws(StoreFailure) in
                 _ = try gate.onAcquire(bootSession: boot, in: &txn)
                 _ = try DeviceBootstrap.evaluate(with: drivers, in: &txn)
             }
@@ -161,9 +161,9 @@ struct OwnerParts: Sendable {
     /// The origin of the acquisition's first transaction.
     static let acquisitionJob = JobName("runtime.acquire")
 
-    /// A context without attention facts, for the runtime's own transactions.
-    static func plainContext() -> CommitContext {
-        let now = ContinuousClock.now
+    /// A context without attention facts, for the runtime's own transactions, on the process's continuous clock.
+    static func plainContext(_ time: TimeSource) -> CommitContext {
+        let now = time.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 

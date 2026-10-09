@@ -15,7 +15,7 @@ extension TokenRefresher {
     private func plannedRefresh(_ trigger: RefreshTrigger) async -> RefreshOutcome {
         let plan: RefreshPlan
         do {
-            plan = try await writer.write(.job(Self.jobName, TraceID.random()), context: Self.commitContext()) {
+            plan = try await writer.write(.job(Self.jobName, TraceID.random()), context: Self.commitContext(time)) {
                 txn throws(StoreFailure) -> RefreshPlan in
                 guard case .found(let row) = try CredentialsRecord.read(in: txn) else {
                     return .noCredentials
@@ -135,7 +135,7 @@ extension TokenRefresher {
         }
         let schedule = TokenSchedule(lifetime: tokens.lifetime, issuedAt: tokens.issuedAt)
         do {
-            _ = try await writer.write(.job(Self.jobName, TraceID.random()), context: Self.commitContext()) {
+            _ = try await writer.write(.job(Self.jobName, TraceID.random()), context: Self.commitContext(time)) {
                 txn throws(StoreFailure) in
                 try CredentialsRecord.rotate(
                     to: tokens, keeping: row.refresh, generation: next, api: row.api, schedule: schedule, in: &txn)

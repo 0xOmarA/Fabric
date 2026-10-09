@@ -139,7 +139,7 @@ extension HostController {
         guard case .found(let row) = lookup else {
             throw .hostFailure("the registry has no row for the account")
         }
-        return PaginationParts(own: OwnDevice(user: row.userId, device: row.deviceId, account: account), sender: environment.runtime.network.sender)
+        return PaginationParts(own: OwnDevice(user: row.userId, device: row.deviceId, account: account), sender: environment.runtime.network.sender, time: environment.time.source)
     }
 }
 
@@ -166,8 +166,10 @@ actor HostPaginations {
                 backup: KeyBackupStatus()))
         let settlement = FetchedEventSettlement(account: parts.own.user, eraser: DecryptionPayloadEraser(decryption: decryption))
         let exchange = PageExchange(
-            sender: parts.sender, account: owner.account, writer: owner.writer, settlement: settlement, anomalies: RoomAnomalies(kinds: owner.kinds))
-        let focus = ContextLoader(sender: parts.sender, account: owner.account, readers: owner.readers, writer: owner.writer, settlement: settlement)
+            sender: parts.sender, account: owner.account, writer: owner.writer, settlement: settlement, anomalies: RoomAnomalies(kinds: owner.kinds),
+            time: parts.time)
+        let focus = ContextLoader(
+            sender: parts.sender, account: owner.account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: parts.time)
         let controller = PaginationController(exchange: exchange, readers: owner.readers, focus: focus)
         controllers[owner.account] = LeasePagination(generation: owner.generation, controller: controller)
         return controller
@@ -180,6 +182,8 @@ struct PaginationParts: Sendable {
     let own: OwnDevice
     /// The request coordinator.
     let sender: any RequestSender
+    /// The host's clocks: every page and context commit begins at their continuous reading (backbone 3.7, CR-W6-4).
+    let time: TimeSource
 }
 
 /// One lease's controller.

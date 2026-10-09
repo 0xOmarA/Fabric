@@ -30,8 +30,8 @@ package actor EventLoader {
     private let writer: FencedWriter
     /// The follow-up writes of a stored event.
     private let settlement: FetchedEventSettlement
-    /// The current instant on the continuous clock, for retry instants.
-    private let now: @Sendable () -> ContinuousClock.Instant
+    /// The process's clocks: retry instants and every commit's `now` are their continuous reading (backbone 3.7).
+    private let time: TimeSource
     /// Loads in flight, by room and event.
     private var flights = SingleFlight<LoadKey, EventLoad>()
     /// The request slots.
@@ -39,17 +39,21 @@ package actor EventLoader {
     /// When each failing ID may be requested again, in this process, and its last failure.
     private var retryAt: [LoadKey: PendingRetry] = [:]
 
-    /// A loader for `account`'s store.
+    /// A loader for `account`'s store, timing retries and commits on `time`'s continuous clock.
     package init(
-        sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement,
-        now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
+        sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement, time: TimeSource
     ) {
         self.sender = sender
         scope = .account(account)
         self.readers = readers
         self.writer = writer
         self.settlement = settlement
-        self.now = now
+        self.time = time
+    }
+
+    /// The current instant on the process's continuous clock.
+    private func now() -> ContinuousClock.Instant {
+        time.continuousNow
     }
 
     /// The stored event, or the outcome of fetching it once.
@@ -117,7 +121,7 @@ package actor EventLoader {
                 case .success(let received): received.receivedAt
                 case .failure: now()
                 }
-            let context = CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: receivedAt)
+            let context = CommitContext(attention: .none, now: now(), receivedAt: receivedAt)
             let result = try await writer.write(.pagination(trace, .focus), context: context) { txn throws(StoreFailure) in
                 try outcome.commit(key, settlement: settlement, in: &txn)
             }.value

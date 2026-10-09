@@ -9,15 +9,81 @@ package struct TimeSource: Sendable {
     package let continuous: any Clock<Duration>
     /// Stops during sleep: awake-time measurements.
     package let suspending: any Clock<Duration>
+    /// The continuous clock read as `ContinuousClock` instants.
+    private let continuousReading: ContinuousReading
 
     /// A source over the given clocks.
     package init(continuous: any Clock<Duration>, suspending: any Clock<Duration>) {
         self.continuous = continuous
         self.suspending = suspending
+        continuousReading = ContinuousReading(continuous)
     }
 
     /// The system clocks.
     package static let system = TimeSource(continuous: ContinuousClock(), suspending: SuspendingClock())
+
+    /// The continuous clock's current reading as a `ContinuousClock` instant (CR-W6-4): the instant that stamps
+    /// `Received.receivedAt`, `CommitContext.now` and attention facts, so arrival classification, the 120 s rules
+    /// and ring timing move with an injected clock exactly as they move with the system clock. Equal to
+    /// `ContinuousClock.now` for the system clocks.
+    package var continuousNow: ContinuousClock.Instant {
+        continuousReading.now
+    }
+}
+
+/// A continuous clock whose readings are also `ContinuousClock` instants (backbone 3.7, CR-W6-4).
+///
+/// `CommitContext`, `Received` and attention facts hold `ContinuousClock.Instant` values, and instants made in
+/// different components are compared (an observation window spans two receipts; a ring's time since receipt is a
+/// later transaction's `now` minus an earlier receipt). A clock that states its own readings this way gives every
+/// component the same instants, however many `TimeSource` values wrap it.
+package protocol ContinuousInstantClock: Clock<Duration> {
+    /// The current reading as a `ContinuousClock` instant.
+    var continuousInstant: ContinuousClock.Instant { get }
+}
+
+/// The system's continuous clock states its readings as they are.
+extension ContinuousClock: ContinuousInstantClock {
+    /// `ContinuousClock.now`.
+    package var continuousInstant: ContinuousClock.Instant {
+        .now
+    }
+}
+
+/// Reads any continuous clock as `ContinuousClock` instants (CR-W6-4).
+///
+/// A `ContinuousInstantClock` answers itself. Any other clock is anchored once, when the reading is made: the
+/// system instant at that moment plus the clock's elapsed time since then, so the readings of one value (and of
+/// every copy of it) are consistent with each other and move exactly as the clock moves.
+///
+/// ```swift
+/// let reading = ContinuousReading(time.continuous)
+/// let receivedAt = reading.now
+/// ```
+package struct ContinuousReading: Sendable {
+    /// Produces the current reading.
+    private let read: @Sendable () -> ContinuousClock.Instant
+
+    /// A reading of `clock`.
+    package init(_ clock: any Clock<Duration>) {
+        if let stating = clock as? any ContinuousInstantClock {
+            read = { stating.continuousInstant }
+        } else {
+            read = Self.anchored(clock)
+        }
+    }
+
+    /// The clock's current reading.
+    package var now: ContinuousClock.Instant {
+        read()
+    }
+
+    /// Readings of a clock that cannot state them: anchored at the system instant of this call.
+    private static func anchored<Concrete: Clock<Duration>>(_ clock: Concrete) -> @Sendable () -> ContinuousClock.Instant {
+        let origin = clock.now
+        let anchor = ContinuousClock.now
+        return { anchor.advanced(by: origin.duration(to: clock.now)) }
+    }
 }
 
 /// A point on the homeserver's clock, persisted as milliseconds (backbone 3.7).

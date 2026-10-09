@@ -23,6 +23,7 @@ internal import Foundation
 /// | `crashAt`, `disarm` | `rule`, `name` | arms or disarms crash points in this process |
 /// | `keychain` | `state` | locks or unlocks this host's view of the shared keychain |
 /// | `yield` | `account` | asks this host's owner of the account to yield, as a `yieldRequested` does |
+/// | `leases` | | the lease census: every watched lease, whether it ended and which owner components of it are alive |
 /// | `quit` | | yields every account and exits once every lease ended |
 /// | `start` | | starts a runtime held by `--runtime held` |
 /// | `logout` | `account` | the user confirms "Sign out": the account enters the logout journal |
@@ -92,6 +93,7 @@ struct HostController: Sendable {
         case "disarm": return try disarm(arguments)
         case "keychain": return try keychain(arguments)
         case "yield": return try await yield(arguments)
+        case "leases": return leases()
         case "quit":
             await quit()
             return [:]
@@ -150,5 +152,23 @@ struct HostController: Sendable {
         let account = try arguments.required(AccountKey.self, "account", of: "yield")
         await runtime.coordinator.yield(account, reason: .requested)
         return [:]
+    }
+
+    /// The lease census (PN 1.15, MP14): `{"leases": [{"account", "generation", "state", "alive"}]}`, `state` being
+    /// `current` or `ended` and `alive` the names of the lease's owner components still allocated, so a system test
+    /// checks after a handover that nothing of the previous owner's lease is left.
+    private func leases() -> JSONValue {
+        let leases: [JSONValue] = runtime.environment.census.snapshot().map { lease in
+            let state: String =
+                switch lease.standing {
+                case .current: "current"
+                case .ended: "ended"
+                }
+            return [
+                "account": .string(lease.account.rawValue), "generation": .number(JSONNumber(lease.generation.value)), "state": .string(state),
+                "alive": .array(lease.alive.map { .string($0) }),
+            ]
+        }
+        return ["leases": .array(leases)]
     }
 }

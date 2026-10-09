@@ -20,9 +20,14 @@ package actor FakeRequestSender {
     private var scripts: [FakeRoute: [ScriptedOutcome]] = [:]
     /// Every request received, in arrival order.
     private var received: [FakeRequest] = []
+    /// The process's clocks, whose continuous reading stamps every answer's `receivedAt` as the coordinator's
+    /// receipts do (backbone 3.7, CR-W6-4).
+    package nonisolated let time: TimeSource
 
-    /// A sender with an empty script.
-    package init() {}
+    /// A sender with an empty script, stamping receipts on `time`.
+    package init(time: TimeSource = .system) {
+        self.time = time
+    }
 
     /// Scripts the next outcome of `route`; with `.once` it is used for one request, with `.always` it stays
     /// at the end of the route's script and answers every later request too.

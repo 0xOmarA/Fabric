@@ -49,45 +49,86 @@ struct AgentSoakGuiTests {
         #expect(FootprintSample.slopePerHour(Array(lastHour)) < megabyte)
     }
 
-    /// PN-S28 `agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers`: a million events from nio in 1,000
-    /// rooms, a handover to an app-role host and back every 5,000 events, and one catch-up of 50 MB; the footprint,
-    /// sampled after every handover, stays under 40 MB, and the least-squares slope over the second half stays under 1 MB
-    /// per 100,000 events.
+    /// PN-S28 `agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers`: nio sends a million events through
+    /// its own `room_send` into 1,000 rooms; every 5,000 events the account goes to an app-role host and back, once (in
+    /// the middle) with a 50 MB catch-up waiting for the agent (`SoakCatchUp`); then the agent idles for 10 minutes.
+    /// The footprint, sampled after every batch, stays under 40 MB and the least-squares slope over the second half
+    /// stays under 1 MB per 100,000 events (backbone 9.1); the agent's lease census logs no owner component that
+    /// outlived its lease (weak references, checked at each safety pass); over the idle window the agent uses under 0.1%
+    /// CPU and makes no request but its long polls, at most one held poll per 30 s period (PN 1.15; `IdleMeasurement`
+    /// tells the polls tuwunel answers early apart).
     @Test func agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers() async throws {
         // Arrange
-        let events = SoakScale.events
-        let perHandover = 5_000
+        let plan = SoakPlan.full(events: SoakScale.events)
         let megabyte = 1_024.0 * 1_024.0
 
         // Act
-        let samples = try await BundledAgentScenario.with(keepAlive: true) { context in
-            let creator = try await context.scenario.instance.registerUser(prefix: "soak")
-            let rooms = try await CatchUpRooms.create(min(1_000, max(events / perHandover, 1)), scenario: context.scenario, creator: creator, user: context.account.user)
-            var samples: [FootprintSample] = []
-            var sent = 0
-            while sent < events {
-                let batch = min(perHandover, events - sent)
-                try await CatchUpRooms.send(max(batch / rooms.count, 1), to: rooms, scenario: context.scenario, creator: creator)
-                sent += batch
-                try await context.waitUntilCaughtUp()
-                let app = try await context.scenario.launch(.app)
-                _ = try await app.waitForOwning(context.account.key)
-                if sent == events / 2 {
-                    try await CatchUpRooms.fillState(rooms.first, scenario: context.scenario, creator: creator)
-                }
-                try await app.quit()
-                try await context.waitUntilOwning()
-                try await context.waitUntilCaughtUp()
-                let pid = try await context.root.waitForPhase(.running, build: context.bundle.build)
-                samples.append(FootprintSample(at: .seconds(sent), bytes: try AgentFootprint.measure(pid).bytes))
+        let run = try await BundledAgentScenario.with(keepAlive: true) { context in
+            let capture = try await LeaseFaultCapture.start(folder: context.scenario.folder)
+            let outcome: Result<BundledSoakRun, any Error>
+            do {
+                outcome = .success(try await Self.soak(plan, context: context))
+            } catch {
+                outcome = .failure(error)
             }
-            return samples
+            let faults = capture.faults
+            await capture.stop()
+            return try outcome.get().with(faults: faults)
         }
 
         // Assert
-        let secondHalf = samples.suffix(max(samples.count / 2, 2))
-        #expect(samples.allSatisfy { Double($0.bytes) < 40 * megabyte })
+        let secondHalf = run.samples.suffix(max(run.samples.count / 2, 2))
+        #expect(run.samples.count == plan.handovers)
+        #expect(run.samples.allSatisfy { Double($0.bytes) < 40 * megabyte })
         #expect(FootprintSample.slopePerHour(Array(secondHalf)) / 3_600 * 100_000 < megabyte)
+        #expect(run.leaseFaults.isEmpty, "owner components outlived their lease: \(run.leaseFaults)")
+        #expect(run.idle.cpuShare < 0.001, "idle CPU \(run.idle.cpu) over \(run.idle.window)")
+        #expect(run.idle.others.isEmpty, "idle requests other than /sync long polls: \(run.idle.others)")
+        #expect(run.idle.heldPolls <= run.idle.allowedHeldPolls, "held long polls: \(run.idle.heldPolls)")
+        #expect(run.idle.earlyPolls <= run.idle.heldPolls + 1, "early long polls: \(run.idle.earlyPolls)")
+    }
+
+    /// PN-S28's schedule against the bundled agent of `context`: the batches, the handovers with the catch-up, the
+    /// footprint samples (against the events sent, written as seconds) and the idle window.
+    private static func soak(_ plan: SoakPlan, context: BundledAgentScenario) async throws -> BundledSoakRun {
+        try await SoakTraffic.with(plan, scenario: context.scenario, user: context.account.user) { traffic in
+            var samples: [FootprintSample] = []
+            var sent = 0
+            for handover in 0..<plan.handovers {
+                _ = try await traffic.send(perRoom: plan.perRoomPerHandover, label: "batch \(handover)")
+                sent += plan.perRoomPerHandover * plan.rooms
+                try await context.waitUntilCaughtUp()
+                let pid = try await context.root.waitForPhase(.running, build: context.bundle.build)
+                samples.append(FootprintSample(at: .seconds(sent), bytes: try AgentFootprint.measure(pid).bytes))
+                let app = try await context.scenario.launch(.app)
+                _ = try await app.waitForOwning(context.account.key)
+                if handover == plan.catchUpHandover {
+                    try await SoakCatchUp.handBack(from: app, traffic: traffic, plan: plan, scenario: context.scenario)
+                } else {
+                    try await app.quit()
+                }
+                try await context.waitUntilOwning()
+            }
+            try await context.waitUntilCaughtUp()
+            let pid = try await context.root.waitForPhase(.running, build: context.bundle.build)
+            let idle = try await IdleMeasurement.measure(pid, proxy: context.scenario.proxy, for: plan.idle)
+            return BundledSoakRun(samples: samples, idle: idle, leaseFaults: [])
+        }
+    }
+}
+
+/// What PN-S28 measured of the bundled agent.
+struct BundledSoakRun: Sendable {
+    /// The footprint after each batch.
+    let samples: [FootprintSample]
+    /// The idle window at the end.
+    let idle: IdleMeasurement
+    /// The lease census's faults the agent logged during the run.
+    let leaseFaults: [String]
+
+    /// The run with `faults` as its census faults.
+    func with(faults: [String]) -> BundledSoakRun {
+        BundledSoakRun(samples: samples, idle: idle, leaseFaults: faults)
     }
 }
 
@@ -120,16 +161,5 @@ struct FootprintSample: Sendable {
         let numerator = points.reduce(0) { $0 + ($1.0 - meanX) * ($1.1 - meanY) }
         let denominator = points.reduce(0) { $0 + ($1.0 - meanX) * ($1.0 - meanX) }
         return denominator > 0 ? numerator / denominator : 0
-    }
-}
-
-/// The 50 MB catch-up of PN-S28.
-extension CatchUpRooms {
-    /// Grows `room`'s state by about 50 MB, so the next `/sync` after a handover carries a response of that size.
-    static func fillState(_ room: RoomId?, scenario: SystemScenario, creator: TestAccount) async throws {
-        guard let room else {
-            return
-        }
-        try await scenario.fillState(of: room, by: creator, count: 5_000, size: 10_000)
     }
 }

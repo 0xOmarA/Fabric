@@ -141,7 +141,7 @@ package actor SyncEngine {
         let loss = ContinuityLoss(crypto: parts.crypto)
         do {
             _ = try await parts.writer.write(
-                .job(JobName("sync.continuityLoss"), TraceID.random()), context: parts.contexts.context(receivedAt: ContinuousClock.now)
+                .job(JobName("sync.continuityLoss"), TraceID.random()), context: parts.currentContext()
             ) { txn throws(StoreFailure) in
                 try loss.apply(cause, in: &txn)
             }

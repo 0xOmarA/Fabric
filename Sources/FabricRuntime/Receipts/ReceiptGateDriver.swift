@@ -194,6 +194,29 @@ package struct SystemInstantClock: InstantClock {
     }
 }
 
+/// The continuous clock of a `TimeSource` as an `InstantClock` (backbone 3.7, CR-W6-4): a process whose clocks are
+/// injected (a test host) judges attention facts on the clock its commit contexts read, so a jump of that clock moves
+/// dwell and idle times as it moves every other instant.
+package struct TimeSourceInstantClock: InstantClock {
+    /// The clocks.
+    private let time: TimeSource
+
+    /// The continuous clock of `time`.
+    package init(_ time: TimeSource) {
+        self.time = time
+    }
+
+    /// The continuous clock's reading as a `ContinuousClock` instant.
+    package func now() -> ContinuousClock.Instant {
+        time.continuousNow
+    }
+
+    /// Sleeps on the continuous clock for the distance to `deadline`; returns at once when it has passed.
+    package func sleep(until deadline: ContinuousClock.Instant) async throws {
+        try await time.continuous.sleep(for: time.continuousNow.duration(to: deadline))
+    }
+}
+
 /// A receipt the driver sent.
 private struct Receipted: Sendable, Equatable {
     /// The event.

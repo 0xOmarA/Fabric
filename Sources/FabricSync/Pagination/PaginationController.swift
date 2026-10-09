@@ -28,8 +28,6 @@ package actor PaginationController {
     private let readers: ReaderPool
     /// Focused views.
     private let focusLoader: ContextLoader
-    /// The current instant on the continuous clock, for retry instants.
-    private let now: @Sendable () -> ContinuousClock.Instant
     /// Loads in flight per room and direction.
     private var flights = SingleFlight<PaginationKey, PaginationResult>()
     /// The state of each room and direction that paginated.
@@ -40,15 +38,11 @@ package actor PaginationController {
     /// The most requests one demand sends (DC 7.4 "up to 10 requests per demand").
     private static let requestBudget = 10
 
-    /// A controller over `exchange`.
-    package init(
-        exchange: PageExchange, readers: ReaderPool, focus: ContextLoader,
-        now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
-    ) {
+    /// A controller over `exchange`, whose clock also times its retry instants.
+    package init(exchange: PageExchange, readers: ReaderPool, focus: ContextLoader) {
         self.exchange = exchange
         self.readers = readers
         focusLoader = focus
-        self.now = now
     }
 
     /// Runs `demand`; returns when its commits (or a typed failure) happened.
@@ -68,7 +62,7 @@ package actor PaginationController {
         if case .unavailable = target.record.fill {
             return .unavailable(target.gap)
         }
-        if let retry = retries[target.gap], now() < retry.at {
+        if let retry = retries[target.gap], exchange.now < retry.at {
             return .failing(target.gap, retry.failure)
         }
         let key = PaginationKey(room: target.room, direction: target.plan.direction)
@@ -134,7 +128,7 @@ package actor PaginationController {
             case .noProgress(.unavailable), .mergeFaulted:
                 return settle(key, .paged(tally.report(.unavailable(current.gap))))
             case .noProgress:
-                retries[current.gap] = GapRetry(at: now() + Self.backoff(attempts: current.record.attempts + 1), failure: .serverTransient)
+                retries[current.gap] = GapRetry(at: exchange.now + Self.backoff(attempts: current.record.attempts + 1), failure: .serverTransient)
                 return settle(key, .paged(tally.report(.noProgress)))
             case .merged(let effect):
                 tally.add(effect)
@@ -183,7 +177,7 @@ package actor PaginationController {
         let decision = RetryPolicy.decide(
             failureClass, profile: .userVisible, attempt: Self.attempt(target.record.attempts + 1), idempotency: .idempotent, jitter: .none)
         if case .retry(let delay) = decision {
-            retries[target.gap] = GapRetry(at: now() + delay, failure: failureClass)
+            retries[target.gap] = GapRetry(at: exchange.now + delay, failure: failureClass)
         }
         states[key] = .failing(target.gap, failureClass)
         return .failing(target.gap, failureClass)

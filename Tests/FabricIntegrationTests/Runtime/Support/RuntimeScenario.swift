@@ -165,16 +165,16 @@ final class RuntimeScenario: Sendable {
         let signals = LoopbackSignals(platform: CountingSignals())
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         let credentials = CredentialStore(registry: registry)
-        let coordinator = RequestCoordinator(
-            configuration: CoordinatorConfiguration(
-                accounts: AnyAccountAt(homeserver: homeserver), credentials: credentials, transport: URLSessionTransport(appVersion: "test"),
-                time: .system, spill: .memoryOnly))
         let awake: TestTimeSource? =
             switch time {
             case .system: nil
             case .virtual: TestTimeSource()
             }
         let clocks = awake?.timeSource ?? .system
+        let coordinator = RequestCoordinator(
+            configuration: CoordinatorConfiguration(
+                accounts: AnyAccountAt(homeserver: homeserver), credentials: credentials, transport: URLSessionTransport(appVersion: "test"),
+                time: .system, receipts: clocks, spill: .memoryOnly))
         let presenter = RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 1]), label: "app")
         let board = HealthBoard()
         let environment = RuntimeEnvironment(
@@ -182,7 +182,7 @@ final class RuntimeScenario: Sendable {
             custodian: custodian, host: LogoutHost(), bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(),
             presenter: presenter,
             authorization: AuthorizationMonitor(presenter: presenter, role: .interface, presence: ScenarioInput(), time: clocks, sink: board),
-            board: board, attention: AttentionSource(idle: ScenarioInput()), time: clocks, build: BuildStamp(bytes: [9, 1]),
+            board: board, attention: AttentionSource(idle: ScenarioInput(), time: clocks), time: clocks, build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),

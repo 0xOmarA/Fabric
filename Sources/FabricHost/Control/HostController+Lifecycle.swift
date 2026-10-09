@@ -93,9 +93,10 @@ extension HostController {
         return owner
     }
 
-    /// The commit context of a line's write: the attention facts this host published, at this instant.
+    /// The commit context of a line's write: the attention facts this host published, at this instant of the host's
+    /// continuous clock (backbone 3.7, CR-W6-4).
     var commitContext: CommitContext {
-        environment.attention.context(receivedAt: ContinuousClock.now)
+        environment.attention.context(receivedAt: environment.time.source.continuousNow)
     }
 }
 
