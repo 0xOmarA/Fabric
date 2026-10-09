@@ -80,8 +80,8 @@ package final class NotificationResponseRouter {
                 return opening(destination)
             }
             let send = SendRoomEventCommand(
-                room: target.room, transaction: .generate(), eventType: messageType, content: ReplyContent.text(text),
-                thread: target.threadRoot.map { SendThread.thread(root: $0) } ?? .main)
+                room: target.room, transaction: .generate(), eventType: messageType, content: ReplyContent.text(text, in: target.thread),
+                thread: target.thread.sendThread)
             return command(send, lane: send.queue, origin: origin, fallback: destination)
         case .markRead(let destination, let scope):
             let receipt = await resolver.receiptKind(of: destination.account)
@@ -200,25 +200,28 @@ package final class NotificationResponseRouter {
         return try? AccountKey(String(key))
     }
 
-    /// The room and thread root of an event or room destination.
+    /// The room and reply timeline of an event or room destination: an event in a thread resolves its root and the
+    /// event itself, which the reply's fallback names.
     private static func timeline(of destination: NotificationDestination, resolver: any DestinationResolving) async -> ResolvedTimeline? {
         switch destination.target {
-        case .event(let room, _, let thread):
+        case .event(let room, let event, let thread):
             guard case .found(let roomID) = await resolver.room(room, of: destination.account) else {
                 return nil
             }
             guard let thread else {
-                return ResolvedTimeline(room: roomID, threadRoot: nil)
+                return ResolvedTimeline(room: roomID, thread: .main)
             }
-            guard case .found(let root) = await resolver.event(thread, of: destination.account) else {
+            guard case .found(let root) = await resolver.event(thread, of: destination.account),
+                case .found(let notified) = await resolver.event(event, of: destination.account)
+            else {
                 return nil
             }
-            return ResolvedTimeline(room: roomID, threadRoot: root)
+            return ResolvedTimeline(room: roomID, thread: .thread(root: root, notified: notified))
         case .room(let room):
             guard case .found(let roomID) = await resolver.room(room, of: destination.account) else {
                 return nil
             }
-            return ResolvedTimeline(room: roomID, threadRoot: nil)
+            return ResolvedTimeline(room: roomID, thread: .main)
         case .call, .callBack, .verification, .account:
             return nil
         }

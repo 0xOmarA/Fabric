@@ -1926,7 +1926,7 @@ package enum ResponseEffect: Sendable, Equatable {
 | Response | Effect |
 |----------|--------|
 | click | `activate` the destination (room, event, thread; or the fix for a health notice) |
-| reply | `submit` DC's send command in the room, with an `m.thread` relation when the notification belongs to a thread (N19); the owner encrypts (C34); the sent event withdraws the notification (1.7.8) |
+| reply | `submit` DC's send command in the room, with an `m.thread` relation when the notification belongs to a thread (N19): the relation is written into the content (`rel_type: m.thread` to the root, `is_falling_back` with `m.in_reply_to` the notified event), because DC sends the content as given and the command's `SendThread` only places the echo; both come from one `ReplyThread`; the owner encrypts (C34); the sent event withdraws the notification (1.7.8) |
 | Mark as Read | `submit` DC's mark-read command at the notified event (unthreaded at the newest event for summaries) with `ReadEvidence(userAction: .notificationAction)` and the user's receipt visibility |
 | Accept / Decline invite | `submit` DC's join or leave command |
 | Answer call | `activate` the call destination; the UI role's VoIP answers (media is UI-only) |

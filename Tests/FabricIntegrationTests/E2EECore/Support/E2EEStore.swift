@@ -23,8 +23,8 @@ struct E2EEStore: Sendable {
     /// The in-process change feed the writer publishes to.
     let feed: ChangeFeed
 
-    /// A fresh store for `account`, acquired as the app, with its identity binding.
-    static func create(account: AccountKey) async throws -> E2EEStore {
+    /// A fresh store for `account`, acquired as the app, with its identity binding and `projections` registered.
+    static func create(account: AccountKey, projections: [any Projection] = []) async throws -> E2EEStore {
         let folder = try TestScratch.newFolder(named: "e2ee")
         let location = StoreLocation(root: FabricPaths(root: folder), account: account)
         let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])
@@ -32,7 +32,7 @@ struct E2EEStore: Sendable {
         let keys = TestSealingKey()
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(location, as: .app, wait: .immediate)
         let feed = ChangeFeed()
-        let writer = try FencedWriter(store: location, lease: lease, registry: .empty, sealing: keys, feed: feed)
+        let writer = try FencedWriter(store: location, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
         let store = E2EEStore(location: location, writer: writer, readers: readers, feed: feed)
         try await store.write { txn throws(StoreFailure) in try txn.execute(TestBinding.insert, NoBindings(), effect: .bookkeeping) }
