@@ -35,7 +35,7 @@ struct VerificationLaneFailures {
         }
         switch send {
         case .request(let user):
-            try verification.recordUnsentInRoomRequest(to: user, room: payload.room, reason: reason, in: &txn)
+            try verification.recordUnsentInRoomRequest(to: user, chat: .room(payload.room), reason: reason, in: &txn)
             return .handledByOwner(discarding: [])
         case .flowEvent:
             guard case .found(let record) = lookup, let flow = Self.flow(of: try OutgoingRows.content(of: record, in: txn)) else {
