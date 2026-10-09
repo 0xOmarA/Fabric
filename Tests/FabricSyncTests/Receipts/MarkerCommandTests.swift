@@ -105,6 +105,46 @@ struct MarkerCommandTests {
         ])
     }
 
+    /// The reset the app submits whenever the user opens a room (PN 1.11.3) changes nothing for a room that is not
+    /// marked unread: no account-data write, no intent and no request.
+    @Test func markedUnreadResetOfAnUnmarkedRoomPublishesNothing() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+
+        // Act
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .no))
+        let intents = try await harness.markerIntents()
+
+        // Assert
+        #expect(intents.isEmpty)
+        #expect(harness.server.requests.isEmpty)
+    }
+
+    /// Opening a room marked unread resets the flag: the reset is applied locally at import and published as room
+    /// account data.
+    @Test func markedUnreadResetOfAMarkedRoomIsPublished() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .yes))
+        try await harness.runEngine(until: "the flag was published") { try await harness.markerIntents().isEmpty }
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .no))
+        guard case .counted(let echoed) = try await harness.fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Act
+        try await harness.runEngine(until: "the reset was published") { try await harness.markerIntents().isEmpty }
+
+        // Assert
+        #expect(echoed.markedUnread == .no)
+        #expect(harness.server.requests.map { $0.removingPercentEncoding } == [
+            "/_matrix/client/v3/user/@me:example.org/rooms/!markers:example.org/account_data/m.marked_unread",
+            "/_matrix/client/v3/user/@me:example.org/rooms/!markers:example.org/account_data/m.marked_unread",
+        ])
+    }
+
     /// A mark-read command at an event of the room's timeline.
     static func markRead(_ event: String) -> MarkReadCommand {
         MarkReadCommand(room: room, event: try! EventId(event), thread: .unthreaded, receipt: .read, evidence: ReadEvidence(userAction: .notificationAction))
