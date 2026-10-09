@@ -11,7 +11,8 @@ import Testing
 /// second snapshot waits at a known point while the test queues events behind it.
 @Suite(.scratchDirectory) struct EngineBacklogTests {
     /// Twenty control operations made while the engine waits for its second snapshot are absorbed as one batch
-    /// and cost exactly one more snapshot, not twenty.
+    /// and cost exactly one more snapshot, not twenty. The batch is exactly their twenty pokes and one store change
+    /// carrying their twenty commits: nothing else is queued behind the held snapshot (`BacklogEngine.start`).
     @Test func eventsQueuedDuringOneSnapshotShareTheNextSnapshot() async throws {
         // Arrange
         let fixture = try WorkFixture.fresh()
@@ -20,13 +21,13 @@ import Testing
 
         // Act
         try await held.hold.release()
-        try await eventually("the queued batch absorbed") { await held.running.engine.statistics.largestBatch >= 20 }
+        try await eventually("the third snapshot") { await held.running.engine.statistics.reconciles >= 3 }
         await held.running.stop()
         let statistics = await held.running.engine.statistics
 
         // Assert
         #expect(statistics.reconciles == 3)
-        #expect((20...21).contains(statistics.largestBatch))
+        #expect(statistics.largestBatch == 21)
     }
 
     /// An engine cancelled while its second snapshot waits, with eight new intents committed and twenty events
@@ -66,6 +67,11 @@ struct BacklogEngine {
 
     /// Starts an engine on `fixture`, lets its first snapshot finish, holds its reader and wakes it, so that its
     /// second snapshot waits for the hold.
+    ///
+    /// The wake is a credential renewal: one condition event, with no commit and no reader of its own, so the
+    /// batch that starts the second snapshot is that event alone and nothing of it is left to join the next batch.
+    /// A control operation would not do: it commits and pokes, the commit's wakeup can start the second snapshot
+    /// before the poke is posted, and the poke then joins the batch the test counts (22 events instead of 21).
     static func start(_ fixture: WorkFixture) async throws -> BacklogEngine {
         let server = FakeServer()
         let owner = try await fixture.owner()
@@ -77,7 +83,7 @@ struct BacklogEngine {
         let hold = ReaderHold()
         hold.start(on: readers)
         try await eventually("the reader held") { hold.isHolding }
-        _ = try await running.engine.cancel(IntentID.random())
+        harness.conditions.renewCredentials()
         try await eventually("the second snapshot waiting") { await running.engine.statistics.reconciles == 2 }
         return BacklogEngine(harness: harness, server: server, running: running, hold: hold)
     }
