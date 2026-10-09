@@ -183,7 +183,7 @@ changed afterwards, and checked by a store probe test.
 | `SQLITE_DBCONFIG_DQS_DML`, `_DQS_DDL` | `0` | `0` | Double-quoted literals are errors (C7, F7). |
 | `SQLITE_DBCONFIG_DEFENSIVE` | `1` (default, D15) | `1` | Shadow tables and the schema cannot be corrupted through SQL. |
 | `trusted_schema` | `0` | `0` | No functions with side effects from schema. |
-| `cache_size` | app 32 MB, agent 4 MB, host 8 MB (the test host behaving as the agent: the agent's 4 MB) | app 16 MB each, agent 2 MB (one reader; the test host behaving as the agent likewise), host 4 MB (two readers) | Agent footprint under 40 MB (backbone 9.1); `FabricHost` in the agent role stands in for the agent in BB-A22 and PN-S28c, so it opens its stores with the agent's sizes (CR-W6-2). |
+| `cache_size` | app 32 MB, agent 4 MB, host 8 MB (the test host behaving as the agent: the agent's 4 MB) | app 16 MB each, agent 2 MB (one reader; the test host behaving as the agent likewise), host 4 MB (two readers) | Agent footprint under 40 MB (backbone 9.1); `FabricHost` in the agent role stands in for the agent in BB-A22 and PN-S28c, so it opens its stores with the agent's sizes (CR-W6-5). |
 | `mmap_size` | app 256 MB, agent 0 | app 256 MB, agent 0 | mmap pages count against the agent's footprint. |
 | `temp_store` | `MEMORY` | `MEMORY` | No temp files in the account directory. |
 | `journal_size_limit` | 64 MB | n/a | The writer truncates a log file larger than this when it restarts the log after a complete checkpoint, so the file stays bounded (16). |
