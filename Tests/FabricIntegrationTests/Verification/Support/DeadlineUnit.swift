@@ -24,10 +24,10 @@ struct DeadlineUnit: Sendable {
     /// The requesting peer.
     let bob: UserId
 
-    /// A fresh store for `@alice:fabric.test` on `ALICEDEV` with its Olm account.
-    static func make() async throws -> DeadlineUnit {
+    /// A fresh store for `@alice:fabric.test` on `ALICEDEV` with its Olm account and `projections` registered.
+    static func make(projections: [any Projection] = []) async throws -> DeadlineUnit {
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
-        let store = try await E2EEStore.create(account: account)
+        let store = try await E2EEStore.create(account: account, projections: projections)
         let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEV"), account: account)
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: FakeRequestSender(), custody: ImmediateCustody()))

@@ -30,6 +30,50 @@ struct FetchClockTests {
         #expect(probe.paginationBeginnings().map { start.duration(to: $0) } == [.seconds(3_600)])
     }
 
+    /// A page request that fails after the process clock moved an hour counts its attempt in a commit that begins at
+    /// the moved instant.
+    @Test func failedPageCommitBeginsAtTheInjectedClocksInstant() async throws {
+        // Arrange
+        let probe = ContextProbe()
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "pf", head: 31), projections: [probe])
+        try await fixture.createRoom()
+        try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
+        let gap = try #require(try await fixture.shape().gaps.first?.id)
+        await fixture.server.script(.messages, .failure(.serverUnavailable(status: 503)))
+        let start = fixture.time.continuousNow
+        fixture.clock.advance(by: .seconds(3_600))
+
+        // Act
+        let result = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(5)))
+
+        // Assert
+        #expect(result == .failing(gap, .serverTransient))
+        #expect(probe.paginationBeginnings().map { start.duration(to: $0) } == [.seconds(3_600)])
+    }
+
+    /// The user's retry of an unavailable gap, an hour of process time after the refusal was committed, resets it in a
+    /// commit that begins at the moved instant.
+    @Test func gapResetCommitBeginsAtTheInjectedClocksInstant() async throws {
+        // Arrange
+        let probe = ContextProbe()
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "gr", head: 31), projections: [probe])
+        try await fixture.createRoom()
+        try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
+        let gap = try #require(try await fixture.shape().gaps.first?.id)
+        await fixture.server.script(.messages, .failure(.rejected(.forbidden, status: 403)))
+        let refused = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(5)))
+        let start = fixture.time.continuousNow
+        fixture.clock.advance(by: .seconds(3_600))
+
+        // Act
+        try await fixture.controller.resetUnavailable(gap)
+
+        // Assert
+        #expect(refused == .unavailable(gap))
+        #expect(try await fixture.fill(of: gap) == GapFillRow(fill: .idle, attempts: 0, lastFailure: nil))
+        #expect(probe.paginationBeginnings().map { start.duration(to: $0) } == [.zero, .seconds(3_600)])
+    }
+
     /// An event fetched by ID after the process clock moved an hour is committed at the moved instant.
     @Test func fetchedEventCommitBeginsAtTheInjectedClocksInstant() async throws {
         // Arrange
@@ -97,6 +141,32 @@ struct FetchClockTests {
         #expect(probe.paginationBeginnings().map { start.duration(to: $0) } == [.seconds(3_600)])
     }
 
+    /// A page of a thread gap fetched after the process clock moved an hour is committed at the moved instant.
+    @Test func threadGapFillCommitBeginsAtTheInjectedClocksInstant() async throws {
+        // Arrange
+        let probe = ContextProbe()
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "tg", head: 31), projections: [probe])
+        try await fixture.createRoom()
+        try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
+        let reply = ThreadLiveReply(event: try fixture.room.eventID(26), root: try fixture.room.eventID(25))
+        let batch = ThreadLiveBatch(room: fixture.room.room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+        try await fixture.write { txn throws(StoreFailure) in try ThreadOrder.appendLive([reply], batch: batch, in: &txn) }
+        let gapID = try #require(try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapIDs.all, NoBindings()).first })
+        await fixture.server.script(.other, .body(["chunk": []]))
+        let loader = ThreadLoader(
+            sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
+            settlement: FetchedEventSettlement(account: PaginationFixture.me, eraser: NoStoredPayloads()), time: fixture.time)
+        let start = fixture.time.continuousNow
+        fixture.clock.advance(by: .seconds(3_600))
+
+        // Act
+        let filled = try await loader.fill(try ThreadGapID(gapID), trace: .random())
+
+        // Assert
+        #expect(filled == .placed(replies: 0, gap: .closed))
+        #expect(probe.paginationBeginnings().map { start.duration(to: $0) } == [.seconds(3_600)])
+    }
+
     /// A space hierarchy page stored after the process clock moved an hour begins at the moved instant and keeps the
     /// instant its response was received.
     @Test func hierarchyPageCommitBeginsAtTheInjectedClocksInstant() async throws {
@@ -132,4 +202,20 @@ struct FetchClockTests {
         #expect(start.duration(to: context.now) == .seconds(3_600))
         #expect(context.receivedAt == context.now)
     }
+}
+
+/// The rowids of every thread gap, oldest first.
+private enum ThreadGapIDs: StoreQuery {
+    /// Every gap.
+    case all
+
+    /// Nothing.
+    typealias Bindings = NoBindings
+    /// One rowid.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT gap_id FROM thread_gap ORDER BY gap_id" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
