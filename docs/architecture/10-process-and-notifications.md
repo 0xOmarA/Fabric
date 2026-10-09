@@ -3060,6 +3060,12 @@ transitions, observation window, arrival class and episode per response,
 reconciler passes, activation requests and launches, health changes, receipts
 emitted. It exits on stdin EOF (lifeline). Every host of one test root shares
 the `--notification-center` file, which models the single bundle identifier.
+Presenters append to it under an exclusive `flock` and read it without one (an
+append writes one whole line and a reader folds only complete lines), so a
+listing never waits for an add or makes one wait, as the system's notification
+center serves both roles at once; when reads took the lock, the app's first
+listing at launch parsed a large catch-up's whole journal under it and the
+yielding agent's last adds waited behind it (BB-A22).
 Role `agent` opens its stores with the agent's connection sizes and one
 reader (DC 2.1, 1.15), so the agent's footprint budget measured on it (BB-A22,
 PN-S28c) is measured with the agent's SQLite caches (CR-W6-5).
