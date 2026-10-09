@@ -63,8 +63,7 @@ enum HostProcess {
         }
         let standing = standing(of: options, environment: environment, output: output)
         let controller = HostController(
-            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() },
-            paginations: HostPaginations())
+            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() })
         let reporter = HostReporter(coordinator: runtime.coordinator, board: environment.runtime.board, output: output)
         output.event(
             "ready",
