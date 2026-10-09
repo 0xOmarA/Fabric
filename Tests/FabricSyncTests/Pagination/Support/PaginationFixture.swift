@@ -49,8 +49,11 @@ struct PaginationFixture {
     /// The registered repair kind, for tests that run its steps by hand.
     let repair: RepairRoomKind
 
-    /// A fresh store whose room is `room`, with `projections` registered.
-    static func make(_ room: ServerRoom, projections: [any Projection] = []) async throws -> PaginationFixture {
+    /// A fresh store whose room is `room`, with `projections` registered and the fetched events' payloads handled
+    /// by `payloads` (none stored unless given).
+    static func make(
+        _ room: ServerRoom, projections: [any Projection] = [], payloads: any FetchedEventPayloads = NoStoredPayloads()
+    ) async throws -> PaginationFixture {
         let schema = try SchemaFixture.fresh()
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber).acquire(schema.store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
@@ -58,7 +61,7 @@ struct PaginationFixture {
             store: schema.store, lease: lease, registry: try ProjectionRegistry(projections), sealing: schema.keys, feed: feed)
         let readers = try schema.readers()
         let server = ScriptedHomeserver(room)
-        let settlement = FetchedEventSettlement(account: me, eraser: NoStoredPayloads())
+        let settlement = FetchedEventSettlement(account: me, payloads: payloads)
         let steps = StateSnapshotSteps(
             sender: server, account: schema.store.account, readers: readers, paths: schema.store.paths, ingest: RoomStateIngest(account: me))
         var kinds = IntentKindRegistry()

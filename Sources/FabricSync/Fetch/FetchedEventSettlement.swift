@@ -1,6 +1,6 @@
 package import FabricAPI
-package import FabricE2EE
 package import FabricCore
+package import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 package import FabricStore
@@ -15,11 +15,12 @@ package import FabricStore
 ///   any other fetched event, unplaced (8.9).
 /// - The member events a lazy-loading response returns are display knowledge: they go to
 ///   `member_profile_seen`, never to the room's current state (D7).
-/// - Redactions are settled over every event the response stored, so no unredacted copy of an event Fabric has
-///   seen redacted is ever committed (8.7, `RedactionCascade`).
-/// - The response's encrypted events are decrypted last, with the stored inbound sessions, as a sync batch's are
-///   (`FetchedEventDecryption`; DC 16: a re-paginated evicted page re-decrypts locally). A redacted event never
-///   enters the decryptor.
+/// - Redactions are settled over every event the response stored, so no unredacted copy of an event
+///   Fabric has seen redacted is ever committed (8.7, `RedactionCascade`).
+/// - Last, every stored encrypted event the response brought (its events and the events bundled in them) that
+///   is still unredacted goes to EI's decryption (EI 1.20 "every path"), which records a decrypted payload or
+///   an undecryptable row for each. Late keys find waiting events through the undecryptable rows alone, so an
+///   encrypted event stored here without either row would stay a placeholder for good, whatever keys arrive.
 ///
 /// ```swift
 /// let outcome = try TimelineMerge.apply(batch, at: .gap(gap, .backward), evidence: evidence, in: &txn)
@@ -28,16 +29,16 @@ package import FabricStore
 package struct FetchedEventSettlement: Sendable {
     /// The account whose own receipts these are.
     package let account: UserId
-    /// The redaction cascade, with EI's payload eraser.
+    /// EI's decryption and erasure of the stored events' payloads.
+    private let payloads: any FetchedEventPayloads
+    /// The redaction cascade, erasing through `payloads`.
     private let cascade: RedactionCascade
-    /// EI's decryption of fetched events.
-    private let decryption: any FetchedEventDecryption
 
-    /// A settlement for `account` erasing redacted payloads through `payloads` and decrypting fetched events with it.
-    package init(account: UserId, eraser payloads: some RedactedPayloadEraser & FetchedEventDecryption) {
+    /// A settlement for `account` decrypting stored events and erasing redacted payloads through `payloads`.
+    package init(account: UserId, payloads: any FetchedEventPayloads) {
         self.account = account
+        self.payloads = payloads
         cascade = RedactionCascade(eraser: payloads)
-        decryption = payloads
     }
 
     /// Settles a merged response: receipts of the placed events, bundled events, member profiles, redactions.
@@ -46,7 +47,6 @@ package struct FetchedEventSettlement: Sendable {
     ) throws(StoreFailure) {
         try ReceiptResolution.resolve(after: outcome, room: sorted.room, account: account, in: &txn)
         try settle(sorted, members: members, in: &txn)
-        try decrypt(sorted, in: &txn)
     }
 
     /// Stores events no order places yet (fetched by ID, thread replies of a `/relations` page), then settles
@@ -56,23 +56,9 @@ package struct FetchedEventSettlement: Sendable {
     {
         try store(sorted.events, room: sorted.room, arrival: sorted.arrival, in: &txn)
         try settle(sorted, members: members, in: &txn)
-        try decrypt(sorted, in: &txn)
     }
 
-    /// Decrypts the response's encrypted events of its room that are not redacted.
-    private func decrypt(_ sorted: ReceivedRoomEvents, in txn: inout WriteTransaction) throws(StoreFailure) {
-        var refs: [EncryptedEventRef] = []
-        for ref in try SyncEncryptedEvents.refs(sorted.envelopes, room: sorted.room, in: txn)
-        where try txn.query(FetchedRedactionProbe.byNid, ref.nid).first != RedactionState.redacted.rawValue {
-            refs.append(ref)
-        }
-        guard !refs.isEmpty else {
-            return
-        }
-        try decryption.decryptFetched(refs, room: sorted.room, in: &txn)
-    }
-
-    /// Bundles, member profiles and redactions of a response whose events are stored.
+    /// Bundles, member profiles, redactions and decryption of a response whose events are stored.
     private func settle(_ sorted: ReceivedRoomEvents, members: [ReceivedEvent], in txn: inout WriteTransaction) throws(StoreFailure) {
         try OutgoingReconciliation.settle(sorted.envelopes, room: sorted.room, account: account, in: &txn)
         let bundled = sorted.envelopes.flatMap { BundledRelatingEvents.of($0).events }
@@ -83,6 +69,10 @@ package struct FetchedEventSettlement: Sendable {
         let roomNid = try txn.intern(sorted.room)
         let rules = try StateValidationRules.stored(room: roomNid, in: txn).rules
         _ = try cascade.settle(stored: sorted.ids + relating.ids + profiles, room: sorted.room, rules: rules, in: &txn)
+        let encrypted = try EncryptedEventRefs.stored(sorted.ids + relating.ids, room: sorted.room, in: txn)
+        if !encrypted.isEmpty {
+            try payloads.decryptStored(encrypted, room: sorted.room, in: &txn)
+        }
     }
 
     /// Stores `events` of `room` unplaced; an event first received in another room is that room's and is left
@@ -97,6 +87,18 @@ package struct FetchedEventSettlement: Sendable {
             try slots.store(event, as: reference.nid, arrival: arrival, &txn)
         }
     }
+}
+
+/// EI's side of the events a response outside the stream stores (EI 1.20, DC 7.3 step 5, 8.8, 8.9): the
+/// decryption of its encrypted events, and the erasure of a redacted event's payload that every redaction
+/// cascade needs.
+///
+/// FabricSync declares it so its tests can run without EI's module; the account runtime, the app's lease
+/// pagination and the host wire `DecryptionPayloads` over EI's decryption service.
+package protocol FetchedEventPayloads: RedactedPayloadEraser {
+    /// Decrypts `events`, stored unredacted in the container `room` by this transaction, recording a decrypted
+    /// payload or an undecryptable row for each.
+    func decryptStored(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure)
 }
 
 /// `member_profile_seen`: the member events pagination, `/context` and by-ID fetches return (D7).
@@ -152,25 +154,3 @@ private enum MemberProfileUpsert: StoreStatement {
     var heat: StatementHeat { .hot }
 }
 
-/// EI's decryption of events fetched outside the stream (EI 1.20 `DecryptionService.decryptFetched`), declared here so
-/// the settlement can call it whatever stands in for EI.
-package protocol FetchedEventDecryption: Sendable {
-    /// Decrypts `events` of `room` inside the fetch's transaction.
-    func decryptFetched(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure)
-}
-
-/// Reads an event's redaction state.
-enum FetchedRedactionProbe: StoreQuery {
-    /// By integer.
-    case byNid
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The `RedactionState` code.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT redaction FROM event WHERE event_nid = ?1" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-}

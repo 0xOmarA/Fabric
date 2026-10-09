@@ -97,7 +97,7 @@ struct EvictionPages: Sendable {
 
     /// A controller over `owner` against `fixture`'s server.
     init(fixture: EngineFixture, owner: EngineOwner) {
-        let settlement = FetchedEventSettlement(account: fixture.alice, eraser: DecryptionPayloadEraser(decryption: owner.crypto.decryption))
+        let settlement = FetchedEventSettlement(account: fixture.alice, payloads: DecryptionPayloads(decryption: owner.crypto.decryption))
         let time = fixture.net.clocks.timeSource
         let exchange = PageExchange(
             sender: fixture.net.coordinator, account: fixture.net.account, writer: owner.writer, settlement: settlement,

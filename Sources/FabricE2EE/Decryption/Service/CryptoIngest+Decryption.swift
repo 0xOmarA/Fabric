@@ -12,9 +12,25 @@ extension CryptoIngest {
     package func decryptRoomEvents(
         _ events: [EncryptedEventRef], room: RoomId, prepared: PreparedDecryptions, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> RoomDecryptionSummary {
+        try decryption.decryptRoomEvents(events, room: room, prepared: prepared, in: &txn)
+    }
+}
+
+/// Decryption of the encrypted events one write stores, whichever response brought them (EI 1.20 "every path").
+extension DecryptionService {
+    /// Decrypts `events` of the container `room` and records an outcome for each: a decrypted payload, or an
+    /// undecryptable row that late keys find again by session. The sync batch's step 5 calls it through
+    /// `CryptoIngest.decryptRoomEvents`, and DC's writes outside the stream (a `/messages` page, a `/context`
+    /// island, an event fetched by ID, a `/relations` or thread page, and the events bundled in any of them) call
+    /// it directly with `.none` prepared, in the transaction that stores the events: an encrypted event stored
+    /// without either row would never be decrypted, since late keys look waiting events up through
+    /// `undecryptable` alone.
+    package func decryptRoomEvents(
+        _ events: [EncryptedEventRef], room: RoomId, prepared: PreparedDecryptions, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> RoomDecryptionSummary {
         var summary = RoomDecryptionSummary()
         for event in events {
-            switch try decryption.decrypt(event, in: room, prepared: prepared.result(for: event.nid), txn: &txn) {
+            switch try decrypt(event, in: room, prepared: prepared.result(for: event.nid), txn: &txn) {
             case .decrypted: summary.decrypted += 1
             case .alreadyDecrypted: summary.alreadyDecrypted += 1
             case .undecryptable(let reason): summary.undecryptable[reason, default: 0] += 1

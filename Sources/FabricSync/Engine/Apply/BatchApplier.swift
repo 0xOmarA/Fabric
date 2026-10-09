@@ -45,7 +45,7 @@ package struct BatchApplier: Sendable {
         rooms = RoomIngest(
             account: account, crypto: crypto, verification: InRoomVerificationIngest(flows: verification), anomalies: anomalies,
             creator: IntentCreator(kinds: kinds),
-            settlement: SyncRoomSettlement(account: account, cascade: RedactionCascade(eraser: DecryptionPayloadEraser(decryption: crypto.decryption))))
+            settlement: SyncRoomSettlement(account: account, cascade: RedactionCascade(eraser: DecryptionPayloads(decryption: crypto.decryption))))
     }
 
     /// Applies `unit` of a response delivered as `delivery`, given what earlier units recorded in `ledger`.

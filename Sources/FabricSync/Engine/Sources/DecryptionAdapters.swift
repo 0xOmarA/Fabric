@@ -5,16 +5,17 @@ internal import FabricProtocol
 package import FabricStore
 
 /// DC's side of EI's decryption contracts (backbone 10.2, G2; EI 1.20; DC 21.2): the stored ciphertext of waiting
-/// events, the decrypted content the projections read, and the erasure of a redacted event's payload.
+/// events, the decrypted content the projections read, the decryption of events stored outside the stream and
+/// the erasure of a redacted event's payload.
 ///
 /// The protocols are declared at the lowest consuming level (`EncryptedEventSource` in FabricE2EE,
-/// `RelationPlaintextSource` and `RedactedPayloadEraser` in FabricSync); the account runtime wires these
-/// implementations, and the sync engine's tests wire them the same way.
+/// `RelationPlaintextSource`, `RedactedPayloadEraser` and `FetchedEventPayloads` in FabricSync); the account
+/// runtime wires these implementations, and the sync engine's tests wire them the same way.
 ///
 /// ```swift
 /// let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: ..., relevance: ..., backup: ...)
 /// let summary = RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: words)
-/// let cascade = RedactionCascade(eraser: DecryptionPayloadEraser(decryption: ingest.decryption))
+/// let settlement = FetchedEventSettlement(account: me, payloads: DecryptionPayloads(decryption: ingest.decryption))
 /// ```
 package struct StoredEncryptedEvents: EncryptedEventSource {
     /// The source.
@@ -71,15 +72,22 @@ package struct DecryptedRelationPlaintext: RelationPlaintextSource {
     }
 }
 
-/// Erases a redacted event's decryption results in the redacting transaction (DC 8.7 step 1, EI 1.20, C90), and
-/// decrypts the events a fetch outside the stream stored (`FetchedEventDecryption`, EI 1.20).
-package struct DecryptionPayloadEraser: RedactedPayloadEraser, FetchedEventDecryption {
+/// EI's decryption service as the writes of events see it: the decryption of encrypted events a response outside
+/// the stream stored (EI 1.20 "every path", DC 7.3 step 5), and the erasure of a redacted event's decryption
+/// results in the redacting transaction (DC 8.7 step 1, C90).
+package struct DecryptionPayloads: FetchedEventPayloads {
     /// EI's decryption service.
     private let decryption: DecryptionService
 
-    /// An eraser over `decryption`.
+    /// The payload side over `decryption`.
     package init(decryption: DecryptionService) {
         self.decryption = decryption
+    }
+
+    /// Decrypts `events` of `room` with nothing prepared: a response outside the stream has no prepare stage, and
+    /// every event is looked up and decrypted inside the transaction that stores it.
+    package func decryptStored(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        _ = try decryption.decryptRoomEvents(events, room: room, prepared: .none, in: &txn)
     }
 
     /// Deletes the decryption and undecryptable rows of `event`, marking `decryption` at the event.
@@ -91,10 +99,34 @@ package struct DecryptionPayloadEraser: RedactedPayloadEraser, FetchedEventDecry
         }
         try decryption.eventRedacted(event, room: room, event: id, in: &txn)
     }
+}
 
-    /// Decrypts fetched events with the stored sessions.
-    package func decryptFetched(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try decryption.decryptFetched(events, room: room, in: &txn)
+/// The encrypted events a write stored, read back from their stored rows as EI decrypts them (DC 6.4 step 5g, 7.3
+/// step 5, 8.7, 8.9; EI 1.20).
+///
+/// Every write that stores events (a sync delta's timeline and the events bundled in it, a `/messages` page, a
+/// `/context` island, a fetch by ID, a `/relations` or thread page) hands its stored encrypted events to EI in the
+/// same transaction, after its redactions are settled. Reading the stored row rather than the received envelope
+/// keeps two rules in one place: an event first stored in another room is that room's and is left out, and an
+/// event the transaction's redactions replaced by its redacted form never becomes a ref, so no plaintext of a
+/// redacted event is ever written (C90).
+enum EncryptedEventRefs {
+    /// The stored, unredacted `m.room.encrypted` events of `room` among `events`, in the given order, each once.
+    static func stored(_ events: [EventId], room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [EncryptedEventRef] {
+        guard case .interned(let roomNid) = try txn.lookup(room) else {
+            return []
+        }
+        var seen = Set<EventNid>()
+        var refs: [EncryptedEventRef] = []
+        for id in events {
+            guard case .interned(let reference) = try txn.lookup(id), reference.container == roomNid, seen.insert(reference.nid).inserted,
+                let row = try txn.query(EncryptedEventQuery.byNid, reference.nid).first, let ref = row.ref(nid: reference.nid, room: room)
+            else {
+                continue
+            }
+            refs.append(ref)
+        }
+        return refs
     }
 }
 
@@ -143,6 +175,6 @@ private enum EncryptedEventQuery: StoreQuery {
     var sql: StaticString { "SELECT room_nid, type, raw, redaction FROM event WHERE event_nid = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
-    /// Per waiting event of a late key.
+    /// Per waiting event of a late key and per encrypted event a write stores.
     var heat: StatementHeat { .hot }
 }

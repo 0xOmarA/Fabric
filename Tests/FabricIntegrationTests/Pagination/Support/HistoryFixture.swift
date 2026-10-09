@@ -89,7 +89,7 @@ struct HistoryFixture: Sendable {
         let feed = ChangeFeed()
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
-        let settlement = FetchedEventSettlement(account: me, eraser: NoStoredPayloads())
+        let settlement = FetchedEventSettlement(account: me, payloads: NoStoredPayloads())
         let steps = StateSnapshotSteps(sender: net.coordinator, account: net.account, readers: readers, paths: store.paths, ingest: RoomStateIngest(account: me))
         var kinds = IntentKindRegistry()
         try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))

@@ -52,7 +52,7 @@ package actor LeasePagination: PaginationRequesting {
     /// A controller over `runtime`'s lease.
     private nonisolated func controller(of runtime: AccountRuntime) -> PaginationController {
         let decryption = DecryptionService(device: device, creator: IntentCreator(kinds: runtime.kinds), sources: .detached)
-        let settlement = FetchedEventSettlement(account: device.user, eraser: DecryptionPayloadEraser(decryption: decryption))
+        let settlement = FetchedEventSettlement(account: device.user, payloads: DecryptionPayloads(decryption: decryption))
         let exchange = PageExchange(
             sender: sender, account: device.account, writer: runtime.writer, settlement: settlement, anomalies: RoomAnomalies(kinds: runtime.kinds),
             time: time)

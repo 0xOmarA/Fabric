@@ -187,16 +187,17 @@ package protocol RedactedPayloadEraser: Sendable {
     func eventRedacted(_ event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure)
 }
 
-/// The eraser of a store without decrypted payloads, which also decrypts nothing it fetches.
-package struct NoStoredPayloads: RedactedPayloadEraser, FetchedEventDecryption {
-    /// The eraser.
+/// The payload side of a store without EI's decryption (DC's own tests, whose stores have no `e2ee` module):
+/// nothing is decrypted, so nothing is stored and nothing is erased.
+package struct NoStoredPayloads: FetchedEventPayloads {
+    /// The payload side.
     package init() {}
 
     /// Nothing is stored, so nothing is erased.
     package func eventRedacted(_ event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {}
 
-    /// A store without EI's tables keeps no decryption results.
-    package func decryptFetched(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {}
+    /// The store cannot hold decryption results, so encrypted events stay as they were stored.
+    package func decryptStored(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {}
 }
 
 /// Replaces a stored event by its redacted form.

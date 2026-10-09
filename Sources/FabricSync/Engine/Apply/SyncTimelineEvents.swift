@@ -1,5 +1,4 @@
 internal import FabricCore
-internal import FabricE2EE
 internal import FabricJSON
 internal import FabricProtocol
 internal import FabricStore
@@ -91,28 +90,6 @@ struct SyncTimelineEvents {
         return BatchEvent(
             id: id, sender: sender, type: type, category: category, originTimestamp: ServerInstant(milliseconds: timestamp), decode: .malformed,
             raw: bytes)
-    }
-}
-
-/// The encrypted events of a timeline, as EI decrypts them (DC 6.4 step 5g).
-enum SyncEncryptedEvents {
-    /// The stored `m.room.encrypted` events of `room` among `envelopes`, in timeline order.
-    static func refs(_ envelopes: [TimelineEvent], room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [EncryptedEventRef] {
-        guard case .interned(let roomNid) = try txn.lookup(room) else {
-            return []
-        }
-        var refs: [EncryptedEventRef] = []
-        for event in envelopes {
-            guard event.type.rawValue == "m.room.encrypted", let content = try? EncryptedEventContent(json: event.content.view),
-                case .interned(let reference) = try txn.lookup(event.eventId), reference.container == roomNid
-            else {
-                continue
-            }
-            refs.append(
-                EncryptedEventRef(
-                    nid: reference.nid, id: event.eventId, sender: event.sender, originServerTimestamp: event.originServerTimestamp, content: content))
-        }
-        return refs
     }
 }
 

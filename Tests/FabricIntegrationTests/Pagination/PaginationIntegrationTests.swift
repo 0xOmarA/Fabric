@@ -227,7 +227,7 @@ struct PaginationIntegrationTests {
             let counters = try await fixture.net.proxy.counters().requests
             let relaunched = EventLoader(
                 sender: fixture.net.coordinator, account: fixture.net.account, readers: fixture.readers, writer: fixture.writer,
-                settlement: FetchedEventSettlement(account: fixture.alice, eraser: NoStoredPayloads()), time: fixture.time)
+                settlement: FetchedEventSettlement(account: fixture.alice, payloads: NoStoredPayloads()), time: fixture.time)
             var again: [EventLoad] = []
             for id in targets + unknown {
                 again.append(await relaunched.load(id, in: room, trace: .random()))

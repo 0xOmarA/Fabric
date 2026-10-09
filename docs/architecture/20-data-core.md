@@ -1843,7 +1843,20 @@ Algorithm for batch B (oldest first) at a site:
 
 5. **Receipts and threads.** Receipts whose event became placed get their
    `resolved_key` (11.1); thread replies are appended to their thread order
-   (8.5).
+   (8.5). **Decryption.** In the same transaction, after redactions are
+   settled (8.7), every stored and unredacted `m.room.encrypted` event the
+   write brought, its bundled relating events included (8.9), goes to EI's
+   decryption with the container room, which records a decrypted payload or
+   an undecryptable row for each (EI 1.20). The sync batch does it in step 5g
+   (`CryptoIngest.decryptRoomEvents`); every write outside the stream (a
+   `/messages` page of any demand, a `/context` island, a fetch by ID, a
+   `/relations` or thread page) does it in `FetchedEventSettlement`, through
+   `FetchedEventPayloads` over `DecryptionService.decryptRoomEvents`. The refs
+   are read back from the stored rows, so an event stored in another room or
+   redacted in this transaction is never decrypted (C90). No path may store an
+   encrypted event without either row: late keys find waiting events only
+   through `undecryptable` (EI 1.20), so such an event would stay a
+   placeholder whatever keys arrive (CR-W6-6).
 6. **Marks.** `timeline` at `.room(id)`; `.event` for placed events.
 
 Gaps never sit next to each other, and coalescing never gives a surviving gap
