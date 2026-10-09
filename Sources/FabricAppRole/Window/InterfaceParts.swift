@@ -4,7 +4,8 @@ package import FabricUI
 package import Foundation
 
 /// The AppKit side of the app role's composition: where frames come from, whether windows go on screen, the log
-/// exporter and file panels, how the app is brought forward, where launch milestones go, and how browser sheets open. Production fills it from
+/// exporter and file panels, how the app is brought forward, where launch milestones go, how browser sheets open, how
+/// commands ask the user and where the window keeps its own settings. Production fills it from
 /// the running application; in-process tests keep windows off screen and drive frames by hand, so the launch path,
 /// navigation and menus they check are the production code (ES E8: AppKit lays out and builds accessibility trees in
 /// process without showing anything).
@@ -28,12 +29,16 @@ package struct InterfaceParts {
     package let locale: Locale
     /// Opens the system browser sheet of OAuth and single sign-on.
     package let webSessions: any WebAuthSessionStarting
+    /// Asks the questions of the window's commands.
+    package let prompts: any WindowPrompting
+    /// The window's own settings (the text size).
+    package let preferences: any WindowPreferences
 
     /// Parts from their values.
     package init(
         frames: any FrameSourceMaking, presentation: WindowPresentation, exporter: any LogExporting, chooser: any FileChoosing,
         activator: any ApplicationActivating, recording: any LaunchRecording, clock: any InstantClock, locale: Locale,
-        webSessions: any WebAuthSessionStarting
+        webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences
     ) {
         self.frames = frames
         self.presentation = presentation
@@ -44,6 +49,8 @@ package struct InterfaceParts {
         self.clock = clock
         self.locale = locale
         self.webSessions = webSessions
+        self.prompts = prompts
+        self.preferences = preferences
     }
 
     /// The running application's parts: display links, windows on screen, the unified log, the system panels and the
@@ -52,7 +59,7 @@ package struct InterfaceParts {
         InterfaceParts(
             frames: DisplayLinkFrames(), presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
             activator: SystemActivation(), recording: recording, clock: SystemInstantClock(), locale: .autoupdatingCurrent,
-            webSessions: SystemWebAuthSessionStarter())
+            webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard))
     }
 }
 

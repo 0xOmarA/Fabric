@@ -408,3 +408,41 @@ final class ScriptedBrowser: WebAuthSessionStarting {
         ended?(end)
     }
 }
+
+/// The questions of the window's commands as a test answers them: each answer is set before the command runs, and every
+/// question asked is recorded, so a command's effect is checked without a sheet.
+final class ScriptedPrompts: WindowPrompting {
+    /// The answer to confirmations.
+    var confirmation = PromptAnswer.confirmed
+    /// The answer to the reaction choice.
+    var reaction = ReactionChoice.cancelled
+    /// The answer to the person prompt.
+    var person = PersonAnswer.cancelled
+    /// The confirmations asked, in order.
+    private(set) var confirmations: [Confirmation] = []
+    /// The reaction lists offered, in order.
+    private(set) var reactionChoices: [[String]] = []
+    /// How often the person prompt was shown.
+    private(set) var personPrompts = 0
+
+    /// Prompts answering cancel to everything until told otherwise.
+    init() {}
+
+    /// Records the question and answers it.
+    func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        confirmations.append(question)
+        answer(confirmation)
+    }
+
+    /// Records the offer and answers it.
+    func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
+        reactionChoices.append(choices)
+        answer(reaction)
+    }
+
+    /// Records the prompt and answers it.
+    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
+        personPrompts += 1
+        answer(person)
+    }
+}

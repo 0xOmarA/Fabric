@@ -59,6 +59,10 @@ final class AppScene {
     let exportFile: URL
     /// The browser sheets the sign-in opens.
     let browser = ScriptedBrowser()
+    /// The answers to the window's questions.
+    let prompts = ScriptedPrompts()
+    /// The window's own settings.
+    let preferences = MemoryWindowPreferences()
     /// The operating-system parts.
     let system: AppSystem
     /// The AppKit parts.
@@ -77,7 +81,8 @@ final class AppScene {
             registration: .skipped, migrations: migrations, time: .system)
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
-            recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser)
+            recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
+            prompts: prompts, preferences: preferences)
     }
 
     /// A composition of the scene, starting `signIn` by itself when no account exists.
@@ -89,7 +94,8 @@ final class AppScene {
     func composition(recording: any LaunchRecording, signIn: SuiteSignInChoice = .none) -> AppComposition {
         let parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
-            recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser)
+            recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
+            prompts: prompts, preferences: preferences)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
@@ -113,9 +119,13 @@ final class AppScene {
     }
 
     /// Runs frames until the first frame was drawn.
+    ///
+    /// The composition records `firstFrame` after the frame that ended the gate, outside any frame, and a window with
+    /// nothing else to draw (the sign-in form) asks for no further frame, so a loop that waits for the next frame could
+    /// wait for one that never comes; this one runs a frame whenever the scheduler wants one and otherwise lets the
+    /// composition's work run, until the milestone is recorded.
     func runUntilFirstFrame() async {
-        await frames.run { milestones.index(of: "firstFrame") != nil }
-        await milestones.waitFor("firstFrame")
+        await settle { milestones.index(of: "firstFrame") != nil }
     }
 
     /// Quits `composition` and waits for its run to end.
@@ -240,6 +250,26 @@ final class AppScene {
         return try await pool.read(body).value
     }
 
+    /// The kinds of the intents `account`'s store holds, in creation order.
+    func intentKinds(of account: AccountKey) async throws -> [String] {
+        try await read(account) { snapshot throws(StoreFailure) in
+            try snapshot.query(IntentKinds.all, NoBindings())
+        }
+    }
+
+    /// Waits until `account`'s store holds an intent of `kind`, reading the store again at every commit `feed` carries
+    /// (the window's feed, which the relay keeps moving whoever owns the store); the suite's time limit bounds the wait.
+    func waitForIntent(_ kind: String, of account: AccountKey, feed: ChangeFeed) async throws {
+        let subscription = feed.subscribeToEveryCommit()
+        var wakeups = subscription.wakeups.makeAsyncIterator()
+        while try await !intentKinds(of: account).contains(kind) {
+            guard await wakeups.next() != nil else {
+                return
+            }
+            _ = subscription.drain()
+        }
+    }
+
     /// The activation URL of `event` in `room` of `account`, with the store's nids, as the poster writes it.
     func activationURL(of event: EventId, in room: RoomId, account: AccountKey) async throws -> ActivationURL {
         let target = try await read(account) { snapshot throws(StoreFailure) -> DestinationTarget? in
@@ -270,12 +300,18 @@ final class AppScene {
         let local = String(room.room.rawValue.dropFirst().prefix { $0 != ":" })
         var state = [
             try event(
-                #"{"event_id":"$\#(local)-create","type":"m.room.create","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"room_version":"11"}}"#,
+                #"{"event_id":"$\#(local)-create","type":"m.room.create","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"room_version":"11"\#(room.children.isEmpty ? "" : #","type":"m.space""#)}}"#,
                 in: room.room),
             try event(
                 #"{"event_id":"$\#(local)-name","type":"m.room.name","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"name":"\#(room.name)"}}"#,
                 in: room.room),
         ]
+        for child in room.children {
+            state.append(
+                try event(
+                    #"{"event_id":"$\#(local)-child-\#(child.rawValue.dropFirst().prefix { $0 != ":" })","type":"m.space.child","state_key":"\#(child.rawValue)","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"via":["fabric.test"]}}"#,
+                    in: room.room))
+        }
         for (index, user) in [me, alice].enumerated() {
             state.append(
                 try event(
@@ -301,12 +337,37 @@ final class AppScene {
     }
 }
 
+/// The kinds of every intent, oldest first.
+enum IntentKinds: StoreQuery {
+    /// Every row.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The kind.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT kind FROM intent ORDER BY created_commit" }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
+}
+
 /// A room a scene joins.
 struct SceneRoom: Sendable {
     /// The room.
     let room: RoomId
     /// Its name.
     let name: String
+    /// The rooms of the space, when the room is a space.
+    let children: [RoomId]
+
+    /// A room, or a space of `children` when it names any.
+    init(room: RoomId, name: String, children: [RoomId] = []) {
+        self.room = room
+        self.name = name
+        self.children = children
+    }
 }
 
 /// One message a scene places.

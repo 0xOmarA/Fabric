@@ -45,8 +45,22 @@ package final class MainWindowController: NSWindowController {
     package let pane: RoomPaneController
     /// The sidebar.
     package let sidebar = SidebarController()
-    /// The split view of sidebar and content.
+    /// The inspector: members, threads, room information or search results.
+    package let inspector = InspectorController()
+    /// The inspector's split item, collapsed until a command shows it.
+    package let inspectorItem: NSSplitViewItem
+    /// The split view of sidebar, content and inspector.
     package let split = NSSplitViewController()
+    /// The timeline's text layout, restyled by the text size commands.
+    package let textLayout: TimelineTextLayout
+    /// The rooms the window showed, for Go › Back and Forward.
+    package internal(set) var history = NavigationHistory()
+    /// The quick switcher, once opened.
+    package internal(set) var quickSwitcher: QuickSwitcherController?
+    /// The form sheet shown (New Room, Join Room), if any.
+    package internal(set) var form: PresentedForm?
+    /// The Help window, once opened.
+    package internal(set) var help: HelpWindowController?
     /// Performs and validates Fabric's menu commands.
     package private(set) var commands: MenuCommandResponder?
     /// The shown account's session.
@@ -63,10 +77,10 @@ package final class MainWindowController: NSWindowController {
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
     private let input: InputActivityMonitor
-    /// Navigations waiting for another account's session.
-    private let tasks = ModelTasks()
+    /// Navigations waiting for another account's session, and the work the window's commands start.
+    let tasks = ModelTasks()
     /// Counts for tests and diagnostics.
-    package private(set) var statistics = MainWindowStatistics()
+    package internal(set) var statistics = MainWindowStatistics()
 
     /// The window shell over `parts`: appearance, background, autosaved frame, an empty sidebar and content.
     package init(parts: InterfaceParts) {
@@ -87,7 +101,11 @@ package final class MainWindowController: NSWindowController {
         publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder)
         let poster = SystemAccessibilityPoster()
         let focusCoordinator = focus
-        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
+        let layout = TimelineTextLayout(
+            heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
+            style: StyleSheet(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance))
+        textLayout = layout
+        inspectorItem = NSSplitViewItem(inspectorWithViewController: inspector)
         let actions = TimelineActionRelay()
         timeline = TimelineViewController(
             environment: TimelineEnvironment(
@@ -103,6 +121,8 @@ package final class MainWindowController: NSWindowController {
         pane.hostWindow = window
         split.addSplitViewItem(NSSplitViewItem(sidebarWithViewController: sidebar))
         split.addSplitViewItem(NSSplitViewItem(viewController: pane))
+        split.addSplitViewItem(inspectorItem)
+        inspectorItem.isCollapsed = true
         split.splitView.autosaveName = "FabricMainSplit"
         window.contentViewController = split
         window.setContentSize(Self.initialSize)
@@ -113,6 +133,9 @@ package final class MainWindowController: NSWindowController {
         pane.showStatus(AppCopy.noRoomSelected)
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
+        }
+        pane.react = { [weak self] event, timeline in
+            self?.react(to: event, in: timeline)
         }
     }
 
@@ -142,13 +165,15 @@ package final class MainWindowController: NSWindowController {
     package func services(drafts: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
         SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
-            locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording)
+            locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
+            visited: { [weak self] entry in self?.history.visit(entry) })
     }
 
     /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
     package func show(session: AccountSession) {
         self.session = session
-        sidebar.show(session.list)
+        sidebar.show(session.sidebar)
+        inspector.clear()
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)
         }
@@ -160,6 +185,7 @@ package final class MainWindowController: NSWindowController {
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start).
     package func showStatus(_ text: String) {
         session = nil
+        inspector.clear()
         sidebar.showStatus(text)
         pane.showStatus(text)
     }
@@ -261,7 +287,7 @@ extension MainWindowController: DestinationNavigating {
     }
 
     /// Shows `room` of `account`, switching the window's account first when needed.
-    private func show(_ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord) {
+    func show(_ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord) {
         if let session, session.surface.key == account {
             session.show(room, anchor: anchor, thread: thread)
             parts.recording.record(.navigated(record))
@@ -277,38 +303,6 @@ extension MainWindowController: DestinationNavigating {
             self?.show(session: opened)
             opened.show(room, anchor: anchor, thread: thread)
             self?.parts.recording.record(.navigated(record))
-        }
-    }
-}
-
-/// Fabric's menu commands of the main window.
-extension MainWindowController: MenuCommandHandling {
-    /// Whether `command` applies now.
-    package func canPerform(_ command: MenuCommand) -> Bool {
-        switch command {
-        case .settings, .exportLogs, .reportProblem, .showMainWindow, .toggleSidebar:
-            true
-        case .jumpToLatest:
-            timeline.model != nil
-        case .newMessage, .newRoom, .joinRoom, .searchAllRooms, .toggleInspector, .threads, .members, .bigger, .smaller, .actualSize,
-            .quickSwitcher, .back, .forward, .previousRoom, .nextRoom, .previousUnread, .nextUnread, .jumpToFirstUnread, .space, .reply,
-            .replyInThread, .react, .markAsRead, .roomInfo, .startVoiceCall, .startVideoCall, .leaveRoom, .showCallWindow, .help:
-            false
-        }
-    }
-
-    /// Carries out `command`.
-    package func perform(_ command: MenuCommand) {
-        guard canPerform(command) else {
-            return
-        }
-        switch command {
-        case .settings: openSettings(settingsModel.pane)
-        case .exportLogs, .reportProblem: presentExportLogs()
-        case .showMainWindow: showWindow(nil)
-        case .toggleSidebar: split.toggleSidebar(nil)
-        case .jumpToLatest: timeline.jumpToLatest(nil)
-        default: break
         }
     }
 }
@@ -421,4 +415,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var exportSheetsPresented = 0
     /// Times Settings was opened.
     package var settingsOpened = 0
+    /// Times Help was opened.
+    package var helpOpened = 0
+    /// Form sheets presented (New Room, Join Room).
+    package var formsPresented = 0
 }

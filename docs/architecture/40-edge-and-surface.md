@@ -2561,6 +2561,24 @@ owned by menus or the text system, and no macOS reserved combination is reused
 | Window | Minimize, Zoom, Bring All to Front, Fabric Main Window, Call Window | ⌘M (system), none |
 | Help | Fabric Help, Export Logs…, Report a Problem (opens the export plus instructions) | none |
 
+Composition of the commands (W12.1, CR-W12-4): the main window's controller is
+the one `MenuCommandHandling` and enables a command exactly when it can act on
+what the window shows. Room commands are commands of the shown account in its
+inbox (Mark as Read `sync.markRoomRead`; Leave `sync.membership` after a
+confirmation; React an `m.annotation` send with the reaction chosen from the
+quick reactions; New Message `sync.openDM` for the Matrix ID typed, whose chat
+opens once created unless the user moved on; New Room `sync.createRoom`; Join
+Room the directory through the account's device and a `sync.membership` join;
+Room Info `sync.setState` per changed setting). New Room and Join Room open
+their forms in a window of their own with a close box (the forms have no
+cancel of their own). Members, Threads, Room Info and Search All Rooms fill the
+inspector and show it; Back and Forward walk the last 100 rooms shown;
+Previous/Next (Unread) Room follow the list as drawn without wrapping; Space 1
+to 9 select the rail's spaces; Bigger, Smaller and Actual Size step the
+timeline's text size from 9 to 40 pt (13 pt actual size), kept in the app's
+user defaults. Fabric ships no help book: Help › Fabric Help opens a window
+listing the commands of the main menu with their shortcuts.
+
 A test enumerates `NSApp.mainMenu`: key equivalents unique, none in the
 reserved list (⌘`, ⇧⌘`, ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌥⌘H, ⌘M as minimise only), the
 text system's standard equivalents (⌘B, ⌘I, ⌘U, ⌘E, ⌘F, ⌘G, ⌘Z) bound only to
