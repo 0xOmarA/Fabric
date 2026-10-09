@@ -31,6 +31,8 @@ package final class AccountSession {
     package let list: RoomListViewController
     /// The room list's model.
     package let listModel: RoomListModel
+    /// The room list's avatar images, from the account's media repository.
+    package let avatars: RepositoryRoomAvatars
     /// The spaces rail beside the list.
     package let rail: SpacesRailViewController
     /// The rail and the list, as the window's sidebar shows them.
@@ -80,10 +82,11 @@ package final class AccountSession {
             account: surface.key, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
+        avatars = RepositoryRoomAvatars(repository: surface.media.repository)
         list = RoomListViewController(
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .comfortable,
-                open: { room, origin in opener(room, origin) }))
+                avatars: avatars, open: { room, origin in opener(room, origin) }))
         let filtered = listModel
         rail = SpacesRailViewController(
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,

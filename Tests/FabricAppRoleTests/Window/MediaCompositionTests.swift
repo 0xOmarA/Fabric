@@ -38,6 +38,28 @@ struct MediaCompositionTests {
         #expect(paths.contains { $0.contains("/media/thumbnail/fabric.test/beach") })
     }
 
+    /// A room with an avatar asks the account's repository for its crop thumbnail from the room list (ES 1.8.4).
+    @Test func roomListAsksTheRepositoryForARoomsAvatar() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let account = try await scene.signIn()
+        try await scene.join([SceneRoom(room: try RoomId("!pictured:fabric.test"), name: "Pictured", avatar: "room-face")], in: account.key)
+        let composition = scene.composition()
+
+        // Act
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let avatars = try #require(composition.window?.session?.avatars)
+        await scene.settle { avatars.statistics.subscribed > 0 && scene.transport.paths.contains { $0.contains("/media/thumbnail/fabric.test/room-face") } }
+        let paths = scene.transport.paths
+        _ = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(avatars.statistics.subscribed == 1)
+        #expect(paths.contains { $0.contains("/media/thumbnail/fabric.test/room-face") })
+    }
+
     /// A double-clicked media row fetches its original through the repository; a download that fails tells the user why
     /// instead of doing nothing.
     @Test func openingAMediaRowFetchesTheOriginalAndExplainsAFailure() async throws {

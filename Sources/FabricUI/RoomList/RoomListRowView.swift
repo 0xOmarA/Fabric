@@ -8,8 +8,13 @@ internal import FabricStore
 package final class RoomListRowView: NSTableRowView {
     /// The title, preview, badge and marker.
     private let texts = RowTextView()
-    /// The avatar's initial.
+    /// The avatar: the room's image, or its initial.
     private let avatar = InitialAvatarView()
+
+    /// Whether the row shows the room's avatar image (tests and diagnostics).
+    package var showsAvatarImage: Bool {
+        avatar.showsImage
+    }
     /// The item shown.
     package private(set) var item: RoomListItem?
     /// The locale texts are formatted in.
@@ -18,6 +23,8 @@ package final class RoomListRowView: NSTableRowView {
     private var density = RoomListDensity.comfortable
     /// Whether accessibility focus sits on the row.
     private var accessibilityFocus = RowFocus.unfocused
+    /// The avatar image the row subscribed to, released when the row shows another room or is reused.
+    private var avatarImage = RowAvatarSubscription.none
     /// Told when accessibility focus moves onto or off the row.
     package var onAccessibilityFocus: (RowFocus) -> Void = { _ in }
 
@@ -37,6 +44,10 @@ package final class RoomListRowView: NSTableRowView {
         nil
     }
 
+    /// The pixels per point avatars are decoded for: a 2× display's, so they stay sharp on every Mac display (the server's
+    /// `crop96` covers both densities).
+    private static let avatarScale: CGFloat = 2
+
     /// The reuse identifier of room rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.row")
 
@@ -50,13 +61,38 @@ package final class RoomListRowView: NSTableRowView {
         texts.shownLines
     }
 
-    /// Shows `item` at `density`.
-    package func configure(_ item: RoomListItem, density: RoomListDensity, locale: Locale) {
+    /// Shows `item` at `density`, its avatar image from `avatars` (its initial until the image is decoded).
+    package func configure(_ item: RoomListItem, density: RoomListDensity, locale: Locale, avatars: any RoomAvatarImages) {
+        let previous = self.item
         self.item = item
         self.density = density
         self.locale = locale
+        guard previous?.id != item.id || previous?.avatar != item.avatar || self.density != density else {
+            needsLayout = true
+            return
+        }
+        releaseAvatar()
         avatar.show(initial: String(RoomListText.title(item.title, locale: locale).prefix(1)))
+        if case .media(let uri) = item.avatar {
+            let pixels = Int((density.avatarSide * Self.avatarScale).rounded())
+            let shown = item.id
+            let token = avatars.subscribe(uri, pixels: pixels) { [weak self] image in
+                guard let self, self.item?.id == shown else {
+                    return
+                }
+                self.avatar.show(image: image)
+            }
+            avatarImage = .subscribed(token, avatars)
+        }
         needsLayout = true
+    }
+
+    /// Gives the avatar subscription back.
+    private func releaseAvatar() {
+        if case .subscribed(let token, let source) = avatarImage {
+            source.release(token)
+        }
+        avatarImage = .none
     }
 
     /// Frames the avatar and the texts.
@@ -105,15 +141,24 @@ package final class RoomListRowView: NSTableRowView {
         onAccessibilityFocus(accessibilityFocus)
     }
 
-    /// Forgets the item before reuse.
+    /// Forgets the item and its avatar before reuse.
     package override func prepareForReuse() {
         super.prepareForReuse()
+        releaseAvatar()
         item = nil
         accessibilityFocus = .unfocused
     }
 }
 
-/// A round avatar showing a name's initial until the room's image is wired in.
+/// The avatar subscription of a row.
+private enum RowAvatarSubscription {
+    /// None.
+    case none
+    /// Subscribed with this token to this source.
+    case subscribed(MediaInterestToken, any RoomAvatarImages)
+}
+
+/// A round avatar showing the room's image once decoded, its name's initial until then.
 final class InitialAvatarView: NSView {
     /// The initial.
     private let label = RowTextView()
@@ -139,8 +184,22 @@ final class InitialAvatarView: NSView {
 
     /// Shows `initial`.
     func show(initial: String) {
+        layer?.contents = nil
+        label.isHidden = false
         label.show([RowLine(text: initial, frame: NSRect(x: 0, y: 0, width: 0, height: 0), style: .sender, alignment: .center)])
         needsLayout = true
+    }
+
+    /// Shows the room's decoded image instead of the initial.
+    func show(image: CGImage) {
+        layer?.contents = image
+        layer?.contentsGravity = .resizeAspectFill
+        label.isHidden = true
+    }
+
+    /// Whether the decoded image is shown (tests and diagnostics).
+    var showsImage: Bool {
+        layer?.contents != nil
     }
 
     /// Centres the initial and rounds the layer.

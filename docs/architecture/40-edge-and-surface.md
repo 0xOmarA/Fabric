@@ -1683,7 +1683,12 @@ as one `sync.sendRoomEvent` each with the plan's content and the staged files
 user why. The automatic download limit of encrypted images and gallery pictures
 (1 MiB by default, 1.5.6) is FabricUI's `AutomaticDownloadLimit`, one instance
 per window shared by the timeline's interest and the galleries, set in Settings
-› Media and kept in the app's user defaults beside the text size.
+› Media and kept in the app's user defaults beside the text size. The room
+list's avatars (1.8.4) come from the same repository: each row of a room with
+an avatar subscribes to its `crop32` or `crop96` server thumbnail
+(`RepositoryRoomAvatars`, role `avatar`, downloaded automatically), shows the
+decoded image in place of the title's initial, and releases the subscription
+when the row shows another room or is reused.
 
 #### 1.5.8 URL previews
 
