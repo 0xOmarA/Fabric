@@ -193,6 +193,17 @@ extension ComposerController: ComposerTextViewActions {
         scheduleDraftSave()
     }
 
+    /// Removes every attachment chip and returns them, in the order they were pasted.
+    func takeAttachments() -> [ComposerAttachment] {
+        let taken = attachments
+        guard !taken.isEmpty else {
+            return []
+        }
+        attachments = []
+        host?.composerAttachmentsChanged(self)
+        return taken
+    }
+
     /// Files or images pasted: each pasteboard content becomes chips once.
     package func composer(_ view: ComposerTextView, didPasteAttachments pasted: [ComposerAttachment], changeCount: Int) {
         guard pastedChangeCounts.insert(changeCount).inserted else {

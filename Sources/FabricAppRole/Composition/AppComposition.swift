@@ -1,5 +1,7 @@
 internal import FabricAccount
+internal import FabricAPI
 package import FabricCore
+internal import FabricMedia
 internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
@@ -65,6 +67,16 @@ package final class AppComposition {
     private let freshness = FreshnessBoard()
     /// The suite's own work (its call).
     private let suiteTasks = ModelTasks()
+    /// Whether the first frame was drawn: sessions opened from then on start watching at once.
+    private var firstFrameDrawn = false
+    /// Whether the app became active while the runtime did not run yet, which the runtime hears once it starts.
+    private var earlyActivation = EarlyActivation.none
+    /// The agent registration as last seen, once the process is open.
+    package private(set) var agentStatus: AgentStatusBoard?
+    /// The banners' and the notification pane's fixes, once the process is open.
+    package private(set) var bannerActions: WindowBannerActions?
+    /// The account-independent parts of the Settings panes and the health banners, once the process is open.
+    private var sessionParts: SessionParts?
 
     /// A composition over `parts`, whose first frame ends `interval`, starting `signIn` by itself when no account exists,
     /// placing `call` by itself and driving `scenario` once the runtime runs.
@@ -112,6 +124,7 @@ package final class AppComposition {
             return quitting ? .quit : .notComposed
         }
         self.process = process
+        composeProcessParts(process, in: window)
         await deferred.resolve(process.runtime.accounts)
         let receipts = ReceiptGateDriver(idle: system.inputIdle, clock: parts.clock, sink: InboxReceipts(accounts: process.runtime.accounts))
         window.attention.connect([process.environment.attention, receipts])
@@ -119,6 +132,8 @@ package final class AppComposition {
         await showLaunchContent(process, in: window)
         let rooms = await firstFrame(in: window)
         parts.recording.record(.firstFrame(.now(), rooms: rooms))
+        firstFrameDrawn = true
+        sessions.values.forEach { $0.startWatching() }
         await queue.windowReady(
             ActivationServices(
                 navigator: window, requests: AgentActivationRequests(store: process.agentStore),
@@ -130,11 +145,31 @@ package final class AppComposition {
         }
         phase = .running
         parts.recording.record(.runtimeStarted(.now()))
+        if case .heard = earlyActivation {
+            earlyActivation = .none
+            await process.runtime.activated()
+        }
         placeSuiteCall(in: window)
         driveScenario(in: window, process: process)
         await runRuntime(process, receipts: receipts)
         phase = .ended
         return .quit
+    }
+
+    /// The app became active (`applicationDidBecomeActive`, the launch's first activation included; PN 1.8.1): while the
+    /// runtime runs it reads the permission for the activation at once. AppKit activates the app before the process is
+    /// opened and the first frame drawn, so an activation heard during the launch is kept and given to the runtime when it
+    /// starts (after the first frame, so no permission prompt precedes it, C83); without that the launch's activation,
+    /// usually the only one, would never ask for a permission that is still `notDetermined`.
+    package func activated() async {
+        switch phase {
+        case .running:
+            await process?.runtime.activated()
+        case .launching:
+            earlyActivation = .heard
+        case .quitting, .ended, .failed:
+            break
+        }
     }
 
     /// The process's operating-system parts could not be described (`AppSystem.production` threw: not an assembled
@@ -225,18 +260,57 @@ package final class AppComposition {
         parts.recording.record(.signedIn(account, session.surface.account.deviceId))
     }
 
-    /// The URLs of `application(_:open:)` that are not a browser session's callback: a callback goes to the sign-in's
-    /// waiting session, everything else to the activation queue.
+    /// The URLs of `application(_:open:)` that are not a browser session's callback: a callback goes to the sign-in's or
+    /// the re-authentication's waiting session, everything else to the activation queue.
     package func takeSignInCallbacks(_ urls: [String]) -> [String] {
-        guard let signIn else {
-            return urls
-        }
+        let reauthentication = sessionParts?.reauthentication.authenticator
         return urls.filter { text in
             guard let url = URL(string: text) else {
                 return true
             }
-            return !signIn.takeCallback(url)
+            if let signIn, signIn.takeCallback(url) {
+                return false
+            }
+            return !(reauthentication?.handleOpened(url) ?? false)
         }
+    }
+
+    /// The process's parts the window's Settings, banners and re-authentication act through, built once the process is
+    /// open and handed to the window (a Settings window asked for during the launch opens now).
+    private func composeProcessParts(_ process: AppProcess, in window: MainWindowController) {
+        let environment = process.environment
+        let agent: AgentStatusBoard
+        let registration: (any AgentRegistration)?
+        switch process.system.registration {
+        case .reconcile(let platform, _):
+            agent = AgentStatusBoard(.reconciling)
+            registration = platform
+        case .skipped:
+            agent = AgentStatusBoard(.skipped)
+            registration = nil
+        }
+        agentStatus = agent
+        let actions = WindowBannerActions(
+            window: window, registration: registration, authorization: environment.authorization, bundle: BuildIdentity.bundleIdentifier)
+        bannerActions = actions
+        let authenticator = SystemWebAuthenticator(starter: parts.webSessions)
+        let flows = SignInFlows(
+            sender: environment.network.sender, authenticator: authenticator, channel: BuildIdentity.channel,
+            estimate: ServerClockEstimate(time: environment.time), time: environment.time)
+        let reauthentication = ReauthenticationParts(flows: flows, authenticator: authenticator, registry: process.registry)
+        sessionParts = SessionParts(
+            settings: SettingsContext(environment: environment, preferences: process.preferences, agent: agent, scheduler: window.scheduler, discovery: flows),
+            health: HealthInputs(
+                board: environment.board, registry: process.registry, credentials: environment.credentials, signals: process.signals,
+                journal: process.runtime.journal, preferences: process.preferences, agent: agent, systemEvents: process.system.systemEvents,
+                time: environment.time),
+            reauthentication: reauthentication)
+        window.openedSessions = { [weak self] in
+            self.map { Array($0.sessions.values) } ?? []
+        }
+        window.processParts = WindowProcessParts(
+            bannerActions: actions, damagedFiles: FileDamagedUIStateAccess(root: process.system.paths.uiStore.deletingLastPathComponent()),
+            drafts: DraftStore(database: process.uiState.database), reauthentication: reauthentication)
     }
 
     /// The session of `account`, opened once: its surface over the process, its relay started in the running group.
@@ -263,10 +337,20 @@ package final class AppComposition {
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), display: parts.callDisplay, time: process.environment.time,
             sender: process.environment.network.sender, recording: parts.recording, start: start)
-        let session = AccountSession(surface: surface, services: services, calls: calls)
+        guard let sessionParts, let bannerActions else {
+            return nil
+        }
+        let session = AccountSession(
+            surface: surface, services: services, calls: calls,
+            context: SessionContext(settings: sessionParts.settings, health: sessionParts.health, bannerActions: bannerActions))
+        window.attach(session)
         sessions[account] = session
+        if firstFrameDrawn {
+            session.startWatching()
+        }
         helperStarts.yield(.relay(surface.relay))
         helperStarts.yield(.calls(calls.runner))
+        helperStarts.yield(.media(surface.media.repository))
         return session
     }
 
@@ -297,9 +381,7 @@ package final class AppComposition {
         guard case .drive(let name, let recording, let meter, let pacing) = scenario else {
             return
         }
-        let driver = PerfScenarioDriver(
-            window: window, meter: meter, clock: process.environment.time.continuous, root: recording.result.deletingLastPathComponent(),
-            pacing: pacing)
+        let driver = PerfScenarioDriver(window: window, meter: meter, clock: process.environment.time.continuous, pacing: pacing)
         suiteTasks.spawn {
             recording.complete(await driver.run(name))
         }
@@ -352,7 +434,14 @@ package final class AppComposition {
                 }
                 return .helper
             }
-            if let registrar {
+            if let registrar, let agent = agentStatus {
+                let states = await registrar.states()
+                group.addTask {
+                    for await state in states {
+                        agent.record(state)
+                    }
+                    return .helper
+                }
                 group.addTask {
                     await registrar.reconcileLogging()
                     return .helper
@@ -379,18 +468,21 @@ package final class AppComposition {
     }
 }
 
-/// The work of an opened account that runs beside the runtime: its feed relay and its calls.
+/// The work of an opened account that runs beside the runtime: its feed relay, its calls and its media repository.
 nonisolated private enum AccountHelper: Sendable {
     /// The account's feed relay.
     case relay(AccountFeedRelay)
     /// The account's call work.
     case calls(AccountCallRunner)
+    /// The account's media fetches, decodes and cache upkeep.
+    case media(MediaRepository)
 
     /// Runs until the calling task is cancelled.
     func run() async {
         switch self {
         case .relay(let relay): await relay.run()
         case .calls(let calls): await calls.run()
+        case .media(let repository): await repository.run(memoryPressure: MemoryPressureFeed.system())
         }
     }
 }
@@ -415,6 +507,24 @@ nonisolated package enum AppRunEnd: Sendable, Equatable {
     case quit
     /// The process could not be composed: the window shows why and stays until the user quits.
     case notComposed
+}
+
+/// The account-independent parts every account session's Settings, health banner and re-authentication share.
+private struct SessionParts {
+    /// The Settings panes' parts.
+    let settings: SettingsContext
+    /// The health banners' facts.
+    let health: HealthInputs
+    /// What re-authentication runs through.
+    let reauthentication: ReauthenticationParts
+}
+
+/// Whether the app became active before the runtime ran.
+nonisolated private enum EarlyActivation: Sendable, Equatable {
+    /// No activation waits for the runtime.
+    case none
+    /// The app became active during the launch; the runtime hears it when it starts.
+    case heard
 }
 
 /// What a quit request found.

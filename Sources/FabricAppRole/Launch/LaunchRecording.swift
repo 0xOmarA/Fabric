@@ -39,6 +39,8 @@ nonisolated package enum NavigationRecord: Sendable, Equatable {
     case event(AccountKey, RoomId, EventId)
     /// A Settings pane.
     case settings(String)
+    /// A user's profile of an account.
+    case profile(AccountKey, UserId)
     /// The window as it was (no destination this build can open offline).
     case lastState
 }
@@ -206,6 +208,10 @@ nonisolated extension NavigationRecord {
         case .settings(let pane):
             object["kind"] = "settings"
             object["pane"] = .string(pane)
+        case .profile(let account, let user):
+            object["kind"] = "profile"
+            object["account"] = .string(account.rawValue)
+            object["user"] = .string(user.rawValue)
         case .lastState:
             object["kind"] = "lastState"
         }

@@ -13,6 +13,8 @@ package protocol WindowPrompting: AnyObject {
     func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void)
     /// Asks on `window` for the Matrix ID of the person to write to and calls `answer` once.
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void)
+    /// Tells the user `message` on `window` (a link that leads nowhere), with one button that closes it.
+    func inform(_ message: String, on window: NSWindow?)
 }
 
 /// A question that confirms or cancels one command.
@@ -89,6 +91,17 @@ package final class SheetPrompts: WindowPrompting {
         let point = NSPoint(x: content.bounds.midX, y: content.bounds.midY)
         menu.popUp(positioning: nil, at: point, in: content)
         answer(picker.chosen.map(ReactionChoice.chosen) ?? .cancelled)
+    }
+
+    /// A sheet with the message and an OK button; without a window there is nobody to tell.
+    package func inform(_ message: String, on window: NSWindow?) {
+        guard let window else {
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: AppCopy.ok)
+        alert.beginSheetModal(for: window) { _ in }
     }
 
     /// A sheet with one text field for the Matrix ID; text that is not a Matrix ID asks again.

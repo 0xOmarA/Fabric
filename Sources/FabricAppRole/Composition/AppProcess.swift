@@ -40,6 +40,8 @@ nonisolated package struct AppProcess: Sendable {
     package let environment: RuntimeEnvironment
     /// The runtime, not yet running.
     package let runtime: ProcessRuntime
+    /// The decoding every account's media repository shares.
+    package let media: SharedMedia
 
     /// Opens the process-long parts of `system` and builds the runtime over them.
     package static func open(_ system: AppSystem) async throws(AppCompositionFailure) -> AppProcess {
@@ -78,7 +80,7 @@ nonisolated package struct AppProcess: Sendable {
         }
         return AppProcess(
             system: system, signals: signals, registry: registry, preferences: preferences, logouts: logouts, agentStore: agentStore,
-            uiState: uiState, sealing: sealing, environment: environment, runtime: runtime)
+            uiState: uiState, sealing: sealing, environment: environment, runtime: runtime, media: SharedMedia())
     }
 
     /// The accounts the window can show: `active` or `softLoggedOut` in the registry, in registry order.

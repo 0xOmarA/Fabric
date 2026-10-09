@@ -1,5 +1,5 @@
 internal import FabricAPI
-internal import FabricAccount
+package import FabricAccount
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricNotify
@@ -267,7 +267,7 @@ enum FirstSegment: Sendable {
 }
 
 /// The owner's token refresher, or why there is none.
-enum RefresherStanding: Sendable {
+package enum RefresherStanding: Sendable {
     /// Running.
     case running(TokenRefresher)
     /// The store holds no credentials (a test store, or creation unfinished): requests use whatever the credential

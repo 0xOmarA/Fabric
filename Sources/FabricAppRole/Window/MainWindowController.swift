@@ -61,6 +61,16 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var form: PresentedForm?
     /// The Help window, once opened.
     package internal(set) var help: HelpWindowController?
+    /// The View Source windows opened.
+    package internal(set) var sources: [SourceWindowController] = []
+    /// The quit sheet while it asks.
+    package internal(set) var quitSheet: QuitSheetModel?
+    /// The verification sheet shown, if any.
+    package internal(set) var verificationSheet = VerificationSheetPresence.none
+    /// The timeline's image interest, sent to the shown account's media repository.
+    package let mediaInterest = WindowMediaInterest()
+    /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
+    package let downloadLimit: AutomaticDownloadLimit
     /// Performs and validates Fabric's menu commands.
     package private(set) var commands: MenuCommandResponder?
     /// The shown account's session.
@@ -68,9 +78,24 @@ package final class MainWindowController: NSWindowController {
     /// The Export Logs sheet while it is presented.
     package private(set) var exportSheet: ExportLogsSheet?
     /// The Settings window, once opened.
-    package private(set) var settings: SettingsWindowController?
+    package internal(set) var settings: SettingsWindowController?
     /// The settings model the Settings window shows.
     package let settingsModel = SettingsModel()
+    /// The process's parts Settings and the banners act through, once the composition opened the process; Settings asked
+    /// for before then opens now.
+    package var processParts: WindowProcessParts? {
+        didSet {
+            guard processParts != nil, settingsPending else {
+                return
+            }
+            settingsPending = false
+            openSettings(settingsModel.pane)
+        }
+    }
+    /// Whether Settings was asked for before the process was open.
+    var settingsPending = false
+    /// The sessions the composition opened, for the panes that cover every opened account (the media caches).
+    package var openedSessions: () -> [AccountSession] = { [] }
     /// Opens the session of another account for a navigation.
     package var openAccount: (AccountKey) async -> AccountSession? = { _ in nil }
     /// Window-tracking and input monitors of the attention publisher.
@@ -85,6 +110,7 @@ package final class MainWindowController: NSWindowController {
     /// The window shell over `parts`: appearance, background, autosaved frame, an empty sidebar and content.
     package init(parts: InterfaceParts) {
         self.parts = parts
+        downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: Self.initialSize), styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
@@ -107,11 +133,12 @@ package final class MainWindowController: NSWindowController {
         textLayout = layout
         inspectorItem = NSSplitViewItem(inspectorWithViewController: inspector)
         let actions = TimelineActionRelay()
+        let media = mediaInterest
         timeline = TimelineViewController(
             environment: TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
                 announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
-                actions: actions, media: nil, locale: parts.locale,
+                actions: actions, media: TimelineMediaInterest(source: media), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }))
         pane = RoomPaneController(timeline: timeline)
         actions.target = pane
@@ -136,6 +163,18 @@ package final class MainWindowController: NSWindowController {
         }
         pane.react = { [weak self] event, timeline in
             self?.react(to: event, in: timeline)
+        }
+        pane.delete = { [weak self] event, timeline in
+            self?.deleteEvent(event, in: timeline)
+        }
+        pane.showSource = { [weak self] event, timeline in
+            self?.showSource(of: event, in: timeline)
+        }
+        pane.openMedia = { [weak self] item, timeline in
+            self?.openMedia(item, in: timeline)
+        }
+        pane.sendFiles = { [weak self] files in
+            self?.sendFiles(files)
         }
     }
 
@@ -166,25 +205,29 @@ package final class MainWindowController: NSWindowController {
         SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
-            visited: { [weak self] entry in self?.history.visit(entry) })
+            downloadLimit: downloadLimit, visited: { [weak self] entry in self?.history.visit(entry) })
     }
 
     /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
     package func show(session: AccountSession) {
         self.session = session
+        mediaInterest.use(session.mediaInterest)
         sidebar.show(session.sidebar)
         inspector.clear()
         if let window {
             focus.register(session.list.table, as: .roomList, in: window)
         }
         pane.showBanner(session.banner)
+        settings?.show(account: session.settings)
         session.showNoRoom()
+        presentVerifications(of: session)
         statistics.sessionsShown += 1
     }
 
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start).
     package func showStatus(_ text: String) {
         session = nil
+        settings?.show(account: nil)
         inspector.clear()
         sidebar.showStatus(text)
         pane.showStatus(text)
@@ -193,6 +236,7 @@ package final class MainWindowController: NSWindowController {
     /// Shows `controller` (the sign-in form) in place of an account.
     package func showForm(_ controller: NSViewController) {
         session = nil
+        settings?.show(account: nil)
         sidebar.showStatus("")
         sidebar.show(controller)
         pane.showStatus("")
@@ -220,17 +264,6 @@ package final class MainWindowController: NSWindowController {
         window.beginSheet(NSWindow(contentViewController: sheet))
     }
 
-    /// Opens Settings on `pane`.
-    package func openSettings(_ pane: SettingsPane) {
-        settingsModel.open(pane)
-        let controller = settings ?? SettingsWindowController(model: settingsModel, exporter: parts.exporter, chooser: parts.chooser)
-        settings = controller
-        statistics.settingsOpened += 1
-        if case .onScreen = parts.presentation {
-            controller.showWindow(nil)
-        }
-    }
-
     /// Ends the Export Logs sheet.
     private func dismissExportLogs(_ sheet: ExportLogsSheet) {
         exportSheet = nil
@@ -250,16 +283,19 @@ package final class MainWindowController: NSWindowController {
                 return
             }
             NSWorkspace.shared.open(target)
-        case .aliasedEvent, .unsupported:
-            Log.ui.info("a link this window does not open offline was activated")
+        case .aliasedEvent(let account, let alias, let event, let via):
+            openAlias(alias, of: account, via: via, event: event)
+        case .unsupported:
+            Log.ui.info("a link to something Fabric cannot open was activated")
         }
     }
 }
 
 /// The activation queue's navigator.
 extension MainWindowController: DestinationNavigating {
-    /// Shows `destination` from the store: a room or event of the shown account at once, another account's after its
-    /// session is opened; Settings panes in the Settings window.
+    /// Shows `destination`: a room or event of the shown account at once from the store, another account's after its
+    /// session is opened; a room named by alias after the server resolved it; a user's profile in the inspector; Settings
+    /// panes in the Settings window.
     package func navigate(to destination: Destination) {
         statistics.navigations += 1
         switch destination {
@@ -274,9 +310,10 @@ extension MainWindowController: DestinationNavigating {
         case .settings(let pane):
             openSettings(pane)
             parts.recording.record(.navigated(.settings(SettingsCopy.title(pane))))
-        case .room(_, .alias(_), _), .user:
-            Log.ui.info("a destination that needs the server was not opened offline")
-            showLastState()
+        case .room(let account, .alias(let alias), let via):
+            openAlias(alias, of: account, via: via, event: nil)
+        case .user(let account, let user):
+            showProfile(user, of: account)
         }
     }
 
@@ -426,4 +463,28 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var helpOpened = 0
     /// Form sheets presented (New Room, Join Room).
     package var formsPresented = 0
+    /// Verification sheets shown.
+    package var verificationSheets = 0
+    /// Account-management links opened.
+    package var externalLinksOpened = 0
+    /// Authentication sheets shown.
+    package var authenticationSheets = 0
+    /// Re-authentication sheets shown.
+    package var reauthenticationSheets = 0
+    /// Quit sheets shown.
+    package var quitSheets = 0
+    /// Media rows asked to open.
+    package var mediaOpens = 0
+    /// Originals fetched into a local file for a viewer.
+    package var mediaFilesOpened = 0
+    /// Media that did not open, with the reason told.
+    package var mediaOpenFailures = 0
+    /// Gallery windows opened.
+    package var galleriesShown = 0
+    /// Files whose media message was recorded.
+    package var filesSent = 0
+    /// View Source windows opened.
+    package var sourcesShown = 0
+    /// Room links whose alias the server did not resolve.
+    package var unresolvedLinks = 0
 }

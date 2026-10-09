@@ -35,13 +35,15 @@ package struct InterfaceParts {
     package let preferences: any WindowPreferences
     /// The process's call media engine, made on first use.
     package let calls: any CallMediaMaking
+    /// Opens the System Settings panes the banners' and the Settings panes' fixes name.
+    package let systemSettings: any SystemSettingsOpening
 
     /// Parts from their values.
     package init(
         frames: any FrameSourceMaking, presentation: WindowPresentation, exporter: any LogExporting, chooser: any FileChoosing,
         activator: any ApplicationActivating, recording: any LaunchRecording, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
-        calls: any CallMediaMaking
+        calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening
     ) {
         self.frames = frames
         self.presentation = presentation
@@ -55,6 +57,7 @@ package struct InterfaceParts {
         self.prompts = prompts
         self.preferences = preferences
         self.calls = calls
+        self.systemSettings = systemSettings
     }
 
     /// Whether call windows and ring panels go on screen.
@@ -72,7 +75,7 @@ package struct InterfaceParts {
             frames: frames, presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
             activator: SystemActivation(), recording: recording, clock: SystemInstantClock(), locale: .autoupdatingCurrent,
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
-            calls: WebRTCMedia())
+            calls: WebRTCMedia(), systemSettings: WorkspaceSettingsOpener())
     }
 }
 
