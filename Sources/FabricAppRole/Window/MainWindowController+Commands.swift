@@ -240,8 +240,7 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// File › New Message: asks for the person, records `sync.openDM`, and shows the chat once the server made it,
-    /// unless the user moved to another room meanwhile.
+    /// File › New Message: asks for the person, then writes to them.
     private func askForNewMessage() {
         guard let session else {
             return
@@ -250,23 +249,29 @@ extension MainWindowController: MenuCommandHandling {
             guard case .person(let user) = answer, let session else {
                 return
             }
-            let shownBefore = session.shownRoom
-            let follower = IntentFollower(readers: session.surface.readers, feed: session.surface.feed)
-            let actions = session.actions
-            self?.tasks.spawn {
-                let intent: IntentID
-                do {
-                    intent = try await actions.openDirectMessage(with: user)
-                } catch {
-                    Log.ui.error("a direct chat could not be recorded: \(String(describing: error), privacy: .public)")
-                    return
-                }
-                guard case .created(let room) = await follower.createdRoom(of: intent), session.shownRoom == shownBefore else {
-                    return
-                }
-                session.show(room, anchor: .liveEnd, thread: .main)
-                self?.parts.recording.record(.navigated(.room(session.surface.key, room)))
+            self?.openDirectMessage(with: user, in: session)
+        }
+    }
+
+    /// Records `sync.openDM` with `user` and shows the chat once the server made it, unless the user moved to another room
+    /// meanwhile (File › New Message, a profile's Send Message).
+    func openDirectMessage(with user: UserId, in session: AccountSession) {
+        let shownBefore = session.shownRoom
+        let follower = IntentFollower(readers: session.surface.readers, feed: session.surface.feed)
+        let actions = session.actions
+        tasks.spawn { [weak self, weak session] in
+            let intent: IntentID
+            do {
+                intent = try await actions.openDirectMessage(with: user)
+            } catch {
+                Log.ui.error("a direct chat could not be recorded: \(String(describing: error), privacy: .public)")
+                return
             }
+            guard case .created(let room) = await follower.createdRoom(of: intent), let session, session.shownRoom == shownBefore else {
+                return
+            }
+            session.show(room, anchor: .liveEnd, thread: .main)
+            self?.parts.recording.record(.navigated(.room(session.surface.key, room)))
         }
     }
 

@@ -23,6 +23,8 @@ nonisolated package enum AppCopy {
     package static let settingsTitle = "Settings"
     /// A Settings pane this window does not offer yet.
     package static let paneUnavailable = "These settings are not available in this version yet."
+    /// The title of the button that closes a message.
+    package static let ok = "OK"
     /// The title of a button that cancels a question.
     package static let cancel = "Cancel"
     /// The title of the reaction menu.
@@ -59,6 +61,34 @@ nonisolated package enum AppCopy {
     package static let threadsLabel = "Threads"
     /// A thread whose root cannot be shown.
     package static let threadRootHidden = "Message not shown"
+
+    /// The question of a row's Delete.
+    package static let deleteQuestion = "Delete this message?"
+    /// What a row's Delete does.
+    package static let deleteDetail = "It is removed for everyone in the room. This can't be undone."
+    /// The confirming button of a row's Delete.
+    package static let deleteConfirm = "Delete"
+    /// A row's View Source when the store no longer holds the event.
+    package static let sourceUnavailable = "Fabric no longer keeps this event's source."
+    /// A room link names an address the server does not know.
+    package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
+    /// The question of a link to a room the account has not joined.
+    package static let joinQuestion = "Join this room?"
+    /// What joining a linked room does.
+    package static let joinDetail = "You'll see its messages, and its members see that you joined."
+    /// The confirming button of joining a linked room.
+    package static let joinConfirm = "Join"
+    /// The profile's button that writes to the user.
+    package static let profileMessage = "Send Message"
+    /// The profile's button that verifies the user.
+    package static let profileVerify = "Verify"
+    /// The label of the profile in the inspector.
+    package static let profileLabel = "Profile"
+
+    /// The title of the View Source window of `event`.
+    package static func sourceTitle(_ event: String) -> String {
+        "Source of \(event)"
+    }
 
     /// A thread's reply count.
     package static func threadReplies(_ count: Int64) -> String {

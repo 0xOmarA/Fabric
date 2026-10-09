@@ -6,8 +6,9 @@ package import FabricSync
 package import FabricWork
 internal import os
 
-/// The Room menu's commands on one account (ES 1.8.8): Mark as Read, Leave and React, File › New Message, recorded as commands in the
-/// account's inbox through whichever process owns it (backbone 3.4), and the read of where Jump to First Unread goes.
+/// The Room menu's commands on one account (ES 1.8.8): Mark as Read, Leave and React, File › New Message, a timeline row's Delete,
+/// recorded as commands in the account's inbox through whichever process owns it (backbone 3.4), and the reads of where Jump to First
+/// Unread goes and of a row's View Source.
 ///
 /// Mark as Read is an explicit user action, so it carries `ReadEvidence(userAction: .markRoomRead)` (PN 1.11.3,
 /// lint L12: this file is on the read-evidence allowlist) with the receipt type the user chose for the account
@@ -74,6 +75,30 @@ nonisolated package struct RoomActions: Sendable {
             content: JSONObject(members: [JSONObject.Member(key: "m.relates_to", value: .object(relation))]), kind: .reaction,
             target: .event(event))
         _ = try await sends.submit(send, origin: .ui)
+    }
+
+    /// A row's Delete: redacts `event` of `room` (`sync.redact` on the room's lane, DC 12.7), so a delete made offline is sent once
+    /// the account is online again.
+    package func redact(_ event: EventId, in room: RoomId) async throws(CommandSubmitFailure) {
+        let redaction = RedactCommand(room: room, target: .event(event), reason: .none, transaction: .generate())
+        _ = try await commands.submit(try RoomCommands.command(redaction, lane: .serial(.room(room))))
+    }
+
+    /// A row's View Source: the event's JSON exactly as the store holds it (the redacted form once redacted, the encrypted
+    /// envelope of an encrypted event), or why it cannot be shown.
+    package func source(of event: EventId) async -> EventSourceReading {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> EventSourceReading in
+                guard case .interned(let reference) = try snapshot.lookup(event), let raw = try snapshot.query(EventSourceQuery.byEvent, Parameters(reference.nid)).first
+                else {
+                    return .notStored
+                }
+                return .source(String(decoding: raw, as: UTF8.self))
+            }.value
+        } catch {
+            Log.ui.error("an event's source could not be read: \(String(describing: error), privacy: .public)")
+            return .unreadable
+        }
     }
 
     /// Go › Jump to First Unread: the first event of the main timeline after the user's read position, walking back
@@ -169,6 +194,32 @@ nonisolated package enum FirstUnread: Sendable, Equatable {
     case event(EventId)
     /// Nothing is unread, or the timeline cannot be read.
     case none
+}
+
+/// What reading an event's source found.
+nonisolated package enum EventSourceReading: Sendable, Equatable {
+    /// The stored JSON text.
+    case source(String)
+    /// The store holds no such event (it was evicted or never arrived).
+    case notStored
+    /// The store cannot be read now.
+    case unreadable
+}
+
+/// The stored bytes of one event.
+nonisolated enum EventSourceQuery: StoreQuery {
+    /// By event integer.
+    case byEvent
+
+    /// The event.
+    typealias Bindings = Parameters<EventNid>
+    /// Its stored bytes.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT raw FROM event WHERE event_nid = ?" }
+    /// The sync module.
+    var module: SchemaModuleID { .sync }
 }
 
 /// Whether a walk back reached the read position.

@@ -61,6 +61,10 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var form: PresentedForm?
     /// The Help window, once opened.
     package internal(set) var help: HelpWindowController?
+    /// The View Source windows opened.
+    package internal(set) var sources: [SourceWindowController] = []
+    /// The verification sheet shown, if any.
+    package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// Performs and validates Fabric's menu commands.
     package private(set) var commands: MenuCommandResponder?
     /// The shown account's session.
@@ -137,6 +141,12 @@ package final class MainWindowController: NSWindowController {
         pane.react = { [weak self] event, timeline in
             self?.react(to: event, in: timeline)
         }
+        pane.delete = { [weak self] event, timeline in
+            self?.deleteEvent(event, in: timeline)
+        }
+        pane.showSource = { [weak self] event, timeline in
+            self?.showSource(of: event, in: timeline)
+        }
     }
 
     /// Controllers are built in code only.
@@ -179,6 +189,7 @@ package final class MainWindowController: NSWindowController {
         }
         pane.showBanner(session.banner)
         session.showNoRoom()
+        presentVerifications(of: session)
         statistics.sessionsShown += 1
     }
 
@@ -250,16 +261,19 @@ package final class MainWindowController: NSWindowController {
                 return
             }
             NSWorkspace.shared.open(target)
-        case .aliasedEvent, .unsupported:
-            Log.ui.info("a link this window does not open offline was activated")
+        case .aliasedEvent(let account, let alias, let event, let via):
+            openAlias(alias, of: account, via: via, event: event)
+        case .unsupported:
+            Log.ui.info("a link to something Fabric cannot open was activated")
         }
     }
 }
 
 /// The activation queue's navigator.
 extension MainWindowController: DestinationNavigating {
-    /// Shows `destination` from the store: a room or event of the shown account at once, another account's after its
-    /// session is opened; Settings panes in the Settings window.
+    /// Shows `destination`: a room or event of the shown account at once from the store, another account's after its
+    /// session is opened; a room named by alias after the server resolved it; a user's profile in the inspector; Settings
+    /// panes in the Settings window.
     package func navigate(to destination: Destination) {
         statistics.navigations += 1
         switch destination {
@@ -274,9 +288,10 @@ extension MainWindowController: DestinationNavigating {
         case .settings(let pane):
             openSettings(pane)
             parts.recording.record(.navigated(.settings(SettingsCopy.title(pane))))
-        case .room(_, .alias(_), _), .user:
-            Log.ui.info("a destination that needs the server was not opened offline")
-            showLastState()
+        case .room(let account, .alias(let alias), let via):
+            openAlias(alias, of: account, via: via, event: nil)
+        case .user(let account, let user):
+            showProfile(user, of: account)
         }
     }
 
@@ -426,4 +441,10 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var helpOpened = 0
     /// Form sheets presented (New Room, Join Room).
     package var formsPresented = 0
+    /// Verification sheets shown.
+    package var verificationSheets = 0
+    /// View Source windows opened.
+    package var sourcesShown = 0
+    /// Room links whose alias the server did not resolve.
+    package var unresolvedLinks = 0
 }

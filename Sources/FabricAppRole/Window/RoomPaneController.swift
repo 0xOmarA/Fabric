@@ -40,6 +40,12 @@ package final class RoomPaneController: NSViewController {
     package var navigate: (LinkResolution) -> Void = { _ in }
     /// Reacts to an event (the window asks which reaction, then sends it).
     package var react: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Deletes an own event (the window asks first, then redacts it).
+    package var delete: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Shows an event's source (the window reads it from the store and opens it in a window).
+    package var showSource: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
+    package var pasteboard = NSPasteboard.general
 
     /// A pane over the window's timeline controller.
     package init(timeline: TimelineViewController) {
@@ -157,9 +163,20 @@ package final class RoomPaneController: NSViewController {
 
 /// The timeline's row actions and link activations.
 extension RoomPaneController: TimelineActionHandling {
-    /// Reply and Reply in Thread go to the composer; React asks the window for the reaction; Copy Link puts the event's
-    /// matrix.to link on the pasteboard; the actions this window does not offer yet are logged and do nothing.
+    /// Reply and Reply in Thread go to the composer; Edit loads the message into it; Copy puts the message's text on the
+    /// pasteboard and Copy Link the event's matrix.to link; React, Delete and View Source go to the window, which asks or
+    /// reads the store first; Load Missing goes back to the timeline, which loads a gap's history itself.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
+        switch action {
+        case .loadMissing:
+            self.timeline.perform(.loadMissing, on: item)
+            return
+        case .copy:
+            copyText(of: item)
+            return
+        case .reply, .replyInThread, .edit, .copyLink, .react, .delete, .viewSource:
+            break
+        }
         guard case .item(let identity) = item.id, case .event(let event) = identity else {
             return
         }
@@ -170,14 +187,30 @@ extension RoomPaneController: TimelineActionHandling {
         case .replyInThread:
             composer?.beginReply(to: event, thread: .thread(root: event))
             focusComposer()
+        case .edit:
+            guard case .message(let message) = item.content, message.header.authorship == .own else {
+                return
+            }
+            composer?.beginEdit(of: EditableMessage(event: event, document: message.document))
+            focusComposer()
         case .copyLink:
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString("https://matrix.to/#/\(timeline.room.rawValue)/\(event.rawValue)", forType: .string)
+            pasteboard.clearContents()
+            pasteboard.setString("https://matrix.to/#/\(timeline.room.rawValue)/\(event.rawValue)", forType: .string)
         case .react:
             react(event, timeline)
-        case .edit, .copy, .delete, .viewSource, .loadMissing:
-            Log.ui.info("timeline action not offered by this window: \(String(describing: action), privacy: .public)")
+        case .delete:
+            delete(event, timeline)
+        case .viewSource:
+            showSource(event, timeline)
+        case .copy, .loadMissing:
+            break
         }
+    }
+
+    /// Copy: the message's text as plain text (pills by their text, links by their address), or the text of a message
+    /// still being sent.
+    private func copyText(of item: TimelineItem) {
+        MessagePasteboard.copyText(of: item, to: pasteboard)
     }
 
     /// A pill opens its destination in the timeline's account; a web link opens in the default browser.
@@ -203,9 +236,17 @@ extension RoomPaneController: TimelineActionHandling {
 
 /// The composer's host: the parts of a key's effect that reach beyond the composer.
 extension RoomPaneController: ComposerHost {
-    /// Up in an empty composer: no message is offered for editing by this window yet.
+    /// Up in an empty composer: the newest own text message the timeline shows, loaded for editing.
     package func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
-        .none
+        for item in timeline.displayed.reversed() {
+            guard case .message(let message) = item.content, message.header.authorship == .own,
+                TimelineRowAction.available(for: item).contains(.edit)
+            else {
+                continue
+            }
+            return .message(EditableMessage(event: message.header.event, document: message.document))
+        }
+        return .none
     }
 
     /// Slash commands that are not messages are logged; their forms are opened from the Room menu.

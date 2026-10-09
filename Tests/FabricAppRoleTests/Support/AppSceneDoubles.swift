@@ -427,6 +427,8 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var reactionChoices: [[String]] = []
     /// How often the person prompt was shown.
     private(set) var personPrompts = 0
+    /// The messages the window told the user, in order.
+    private(set) var informations: [String] = []
 
     /// Prompts answering cancel to everything until told otherwise.
     init() {}
@@ -447,6 +449,11 @@ final class ScriptedPrompts: WindowPrompting {
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
         personPrompts += 1
         answer(person)
+    }
+
+    /// Records the message.
+    func inform(_ message: String, on window: NSWindow?) {
+        informations.append(message)
     }
 }
 

@@ -82,12 +82,14 @@ nonisolated package enum InspectorContent: Sendable, Equatable {
     case roomInfo(RoomId)
     /// The results of Edit › Search All Rooms.
     case search
+    /// A user's profile (a user pill or link).
+    case profile(UserId)
 
     /// The room the content belongs to, if it belongs to one.
     package var room: RoomId? {
         switch self {
         case .members(let room), .threads(let room), .roomInfo(let room): room
-        case .empty, .search: nil
+        case .empty, .search, .profile: nil
         }
     }
 }

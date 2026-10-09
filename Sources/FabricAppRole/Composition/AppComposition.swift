@@ -65,6 +65,8 @@ package final class AppComposition {
     private let freshness = FreshnessBoard()
     /// The suite's own work (its call).
     private let suiteTasks = ModelTasks()
+    /// Whether the first frame was drawn: sessions opened from then on start watching at once.
+    private var firstFrameDrawn = false
 
     /// A composition over `parts`, whose first frame ends `interval`, starting `signIn` by itself when no account exists,
     /// placing `call` by itself and driving `scenario` once the runtime runs.
@@ -119,6 +121,8 @@ package final class AppComposition {
         await showLaunchContent(process, in: window)
         let rooms = await firstFrame(in: window)
         parts.recording.record(.firstFrame(.now(), rooms: rooms))
+        firstFrameDrawn = true
+        sessions.values.forEach { $0.startWatching() }
         await queue.windowReady(
             ActivationServices(
                 navigator: window, requests: AgentActivationRequests(store: process.agentStore),
@@ -265,6 +269,9 @@ package final class AppComposition {
             sender: process.environment.network.sender, recording: parts.recording, start: start)
         let session = AccountSession(surface: surface, services: services, calls: calls)
         sessions[account] = session
+        if firstFrameDrawn {
+            session.startWatching()
+        }
         helperStarts.yield(.relay(surface.relay))
         helperStarts.yield(.calls(calls.runner))
         return session

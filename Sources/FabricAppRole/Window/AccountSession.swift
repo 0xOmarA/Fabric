@@ -5,6 +5,7 @@ package import FabricRuntime
 internal import FabricStore
 internal import FabricSync
 internal import FabricAccount
+internal import FabricE2EE
 package import FabricUI
 internal import os
 
@@ -38,6 +39,8 @@ package final class AccountSession {
     package let actions: RoomActions
     /// The account's calls.
     package let calls: AccountCalls
+    /// The account's verification flows and their sheets.
+    package let verifications: AccountVerifications
     /// Who a call in the shown room would go to, once read.
     package private(set) var callPeer = ShownCallPeer.unknown
     /// The migration progress of the account.
@@ -50,6 +53,8 @@ package final class AccountSession {
     private var eventWatch: EventShownWatch?
     /// Draft restores and selection writes.
     private let tasks = ModelTasks()
+    /// Whether `startWatching()` ran.
+    private var watching = false
 
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`.
     package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls) {
@@ -70,6 +75,9 @@ package final class AccountSession {
             choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(rail: rail, list: list)
         actions = RoomActions(user: surface.account.userId, readers: surface.readers, commands: surface.commands, sends: surface.sends)
+        verifications = AccountVerifications(
+            device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
+            feed: surface.feed, commands: surface.commands)
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }
@@ -77,6 +85,16 @@ package final class AccountSession {
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
             self?.migrationChanged(progress)
         }
+    }
+
+    /// Starts what the session watches beyond the window's launch content (its verification flows), once the first
+    /// frame is drawn: nothing of it may delay the launch (ES 1.9).
+    package func startWatching() {
+        guard !watching else {
+            return
+        }
+        watching = true
+        verifications.start()
     }
 
     /// Whether the window shows the account's launch content (ES 1.9 steps 3 and 4): the first page of rooms applied to

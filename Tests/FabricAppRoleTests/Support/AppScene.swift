@@ -421,10 +421,18 @@ struct SceneMessage: Sendable {
     let content: String
     /// Its server timestamp in milliseconds.
     let timestamp: Int64
+    /// Its sender.
+    var sender: UserId = AppScene.alice
 
-    /// A text message.
+    /// A text message from Alice.
     static func text(_ id: String, in room: RoomId, body: String, at timestamp: Int64) -> SceneMessage {
         SceneMessage(room: room, id: id, type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(body)"}"#, timestamp: timestamp)
+    }
+
+    /// A text message from the account's own user, as another of its devices sent it.
+    static func ownText(_ id: String, in room: RoomId, body: String, at timestamp: Int64) -> SceneMessage {
+        SceneMessage(
+            room: room, id: id, type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(body)"}"#, timestamp: timestamp, sender: AppScene.me)
     }
 
     /// Alice's voice call invite for the account's user, `call` its call ID.
@@ -445,7 +453,7 @@ struct SceneMessage: Sendable {
 
     /// The batch form DC merges.
     func batchEvent() throws -> BatchEvent {
-        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"@alice:fabric.test","origin_server_ts":\#(timestamp),"content":\#(content)}"#
+        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)}"#
         guard case .valid(let event, let raw) = try AppScene.event(json, in: room) else {
             throw AppSceneError.undecodable(id)
         }
