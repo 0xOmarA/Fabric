@@ -1824,7 +1824,10 @@ A first present is stale when this reconciler instance first saw its row
 `pending` more than 120 s of awake time ago (`SuspendingClock`, held in
 memory, 1.3.5), or when the row was already `pending` when the instance
 started (a previous owner or process instance decided it, so an add may have
-happened without a record). A stale row is still shown once, but never with a
+happened without a record). The instance reads those inherited rows, the
+pending ones alone, when it prepares, which the new owner does before it owns,
+so a backlog of delivered rows never lengthens a handover (backbone 9.1). A
+stale row is still shown once, but never with a
 sound or a banner: a burst after a presenter stall, an owner change or a
 restart can only add quietly to Notification Center (round 3:
 R3-NOTIFICATIONS-04). A yielding owner runs one last pass, bounded at 1 s,

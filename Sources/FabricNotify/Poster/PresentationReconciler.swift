@@ -80,13 +80,19 @@ package actor PresentationReconciler {
 
     /// Fixes the inherited set: the rows pending now were decided by a previous owner or process instance and count
     /// as stale. The owner calls it right after acquisition, before its first batch; `run()` and `pass()` call it
-    /// when it has not run.
+    /// when it has not run. It reads the pending rows alone (`PresentedSnapshot.inheritedFirstPresents`): the new
+    /// owner prepares before it owns, so the delivered rows of a large backlog would lengthen the handover.
     package func prepare() async throws(StoreFailure) {
         guard case .unprepared = preparation else {
             return
         }
-        let summary = try await scan(.empty)
-        sightings = PendingSightings(inherited: summary.firstPresents)
+        let list = parts.list
+        let build = parts.build
+        let prefix = prefix
+        let inherited = try await parts.readers.read { snapshot throws(StoreFailure) in
+            try PresentedSnapshot.inheritedFirstPresents(list: list, build: build, under: prefix, in: snapshot)
+        }.value
+        sightings = PendingSightings(inherited: inherited)
         preparation = .prepared
     }
 

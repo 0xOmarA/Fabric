@@ -35,6 +35,27 @@ enum PresentedSnapshot {
             }
             live = try snapshot.query(LiveNextPage.after, Parameters(build.bytes, last.identifier.rawValue, pageSize))
         }
+        try consumePendingRows(into: &scan, build: build, under: prefix, in: snapshot)
+        return scan.finish()
+    }
+
+    /// The pending first presents a new reconciler instance inherits (PN 1.3.5), keyed under `prefix`, in pass order.
+    /// Only the pending rows are read: the delivered rows, which a pass compares with the delivered list, play no part
+    /// in what is inherited, and during a large catch-up they are tens of thousands that a new owner would otherwise
+    /// read before it owns (backbone 9.1 handover).
+    static func inheritedFirstPresents(
+        list: DeliveredListMode, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> [FirstPresent] {
+        var scan = LiveScan(delivered: .empty, list: list)
+        try consumePendingRows(into: &scan, build: build, under: prefix, in: snapshot)
+        return scan.finish().firstPresents
+    }
+
+    /// Feeds `scan` every pending row, ring lane first, each lane in decision order through
+    /// `notify_presented_pending`, a page at a time.
+    private static func consumePendingRows(
+        into scan: inout LiveScan, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) {
         for lane in [PresentLane.ringing, .messages] {
             var pending = try snapshot.query(PendingPage.first, Parameters(build.bytes, lane, pageSize))
             while true {
@@ -48,7 +69,6 @@ enum PresentedSnapshot {
                     PendingNextPage.after, Parameters(build.bytes, lane, last.decisionSeq, last.identifier.rawValue, pageSize))
             }
         }
-        return scan.finish()
     }
 
     /// Whether any row is pending (the stall clock of a failing presenter runs only then).
