@@ -1966,6 +1966,19 @@ runs:
 | The headless role while the UI runs (W0-1, observed) | the same | `ActivationRelay`, warm path |
 | The headless role while no UI runs (W0-2, observed) | the same | `ActivationRelay`, cold path |
 
+A process that does not own the account reaches its inbox and readers through
+`ProcessAccounts`, and both are sealed under the account's key, which a process
+holds only after a custody check found the Keychain item matched to the store
+(EI 1.7). The ownership loop runs that check before it acquires, but the
+agent's loop waits on `app.lock` before its check, so an agent that receives a
+response while the app owns the account has never run one. `ProcessAccounts`
+therefore runs the custody check itself before it hands out a non-owner's inbox
+or readers whenever the key is not available: the check only reads, publishes
+the key on a match and writes nothing; its verdict (health, retirement) stays
+the ownership loop's to act on. Without the key the command could not be
+sealed, the router would open the UI instead, and the reply would never reach
+the owner (PN-S57; CR-W9-7).
+
 `ActivationRelay` (headless role only) has one sequence for both paths, so it
 never depends on how LaunchServices picks among processes that share a bundle
 identifier:
@@ -2594,7 +2607,7 @@ platform tests) or to backbone acceptance tests (`A…`).
 | C10 | Ratchet state and position not atomic and durable | … backbone 2.3, 2.4, 2.6; the ledger's decisions and presented rows commit in the batch transaction; every add follows the commit of its row (commit before act) in the same power-safe store. | Per-store ordering patches. One transaction per input. | PN-S4, BB-A4 |
 | C11 | Lease locks fail under suspension | … ownership is `flock` released only by the kernel; PN's escalation sends `SIGTERM`, which a stopped agent handles only when continued; no timer ever transfers ownership; awake time comes from `SuspendingClock`. | rust-sdk lease rows renewed by timers let a suspended holder resume after expiry (#6404). There is no expiry here. | PN-S34, BB-A2, BB-A3 |
 | C12 | Two sync consumers or two instances for one device | … `app.lock` admits one app per channel root; `agent.lock` admits one agent; channels have separate roots; the app re-registers exactly one agent from its own bundle; old builds cannot write. | Single-tab lock in 2023; lingering old processes after updates. Fabric's locks cover every copy of the bundle and every build of a channel. | PN-S33, PN-S35 |
-| C13 | Restored or copied store rolls back Olm (process side) | … EI's detection yields `storeIntegrity`; the runtime builds no owner components for that account and raises the problem in both processes. | No rollback detection in Element. | PN-S42 (integrity variant) |
+| C13 | Restored or copied store rolls back Olm (process side) | … EI's detection yields `storeIntegrity`; the runtime builds no owner components for that account and raises the problem in both processes: the process whose custody check retires the account reports it at once, and every process shows each account in stage `retired(reason)` as `storeIntegrity(.retired(reason))` from the registry, since a process started later runs no ownership loop and no check for it (CR-W9-8). | No rollback detection in Element. | PN-S42 (integrity variant) |
 | C14 | Caches stale after another process writes | … PN holds no cache across transactions; lease-scoped timers are rebuilt from the store; readers are keyed by `StoreVersion` (backbone 3.5). | Cache clears on specific events (foreground, regeneration). Validity here is structural. | PN-S37, BB-A7 |
 | C15 | Broken store kept running or transient errors treated as permanent | … each `StoreFailure` class has a fixed policy (backbone 5.2) and maps to a `DeliveryProblem`; posting waits instead of dropping; nothing is deleted. | Store errors unclassified. One classification point, one health model. | PN-S42, BB-A10 |
 | C42 | Server counts trusted though wrong for E2EE | … counts come from DC's projection over stored events and receipts with PN's single classifier; server counts are hints never used for encrypted rooms; the Dock badge is computed by the app from those rows (1.11). | Element X switched its badge to local counts in Sept 2026 after three years of server-driven badges. Local computation from the start. | PN-S31 |
@@ -3021,11 +3034,12 @@ holder is stopped (PN-S34). Every host records its lock holder role as `host`,
 so `OwnershipCoordinator`'s escalation leaves a `host` holder, like an `agent`
 one, to the probe; no production process records `host`. PN-S47's eviction step
 has no line: DC 16's eviction is not implemented yet, so there is nothing for a
-host to drive. The `identity` line runs only the operation it names: EI 1.12's
+host to drive. The `identity` line runs only the operation it names; EI 1.12's
 `crossSigningReady` item (the silent `bootstrapCrossSigning` of a fresh
-account) is run by no runtime part yet, so on a fresh account `setupRecovery`
-ends `crossSigningKeysNotHeld` until a `bootstrapCrossSigning` line ran; the EI
-system tests run that line first. An app host is activated once its runtime
+account) is driven by the owner itself (CR-W9-9), so the EI system tests wait
+until tuwunel lists the identity and this device signed before they run
+`setupRecovery`, and none runs a `bootstrapCrossSigning` line on a fresh
+account. An app host is activated once its runtime
 starts, as the UI role is at launch (`ProcessRuntime.activated()`: the
 permission is read for the activation and asked for while `notDetermined`,
 1.8.1; CR-W11-14).
