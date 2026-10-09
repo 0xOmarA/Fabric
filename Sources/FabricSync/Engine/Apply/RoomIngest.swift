@@ -10,9 +10,10 @@ internal import FabricWork
 /// For a whole room or a final part, in order: (a, b) own membership and state (`RoomStateIngest`), with the
 /// anomaly and refresh it asks for; (c) the timeline merge at the live end, receipts of placed events resolved,
 /// bundled events stored, redactions settled; (d) receipts; (e) room account data; (f) hints; (g) EI's member
-/// tracking and the decryption of the room's encrypted events, with any session the snapshot did not hold looked
-/// up again inside the transaction, then the placed in-room verification events handed to EI's flows (EI 1.24);
-/// then the unknown senders of a partially loaded room are queued for lookup
+/// tracking and the decryption of the room's encrypted events (the timeline's and the events bundled in them, read
+/// back from their stored rows, so an event this delta redacted is never decrypted), with any session the snapshot
+/// did not hold looked up again inside the transaction, then the placed in-room verification events handed to EI's
+/// flows (EI 1.24); then the unknown senders of a partially loaded room are queued for lookup
 /// (DC 9.3), and (h) the room's per-event and per-room projections run inside the savepoint, so a throw anywhere
 /// rolls back this room only. A state part applies its state events, its members' tracking and other users'
 /// receipts, and its room's projections.
@@ -51,7 +52,7 @@ struct RoomIngest {
             }
             return event.eventId
         }
-        _ = try settlement.settle(merge, timeline: events, stateEvents: stateEvents, room: room, arrival: arrival, in: &txn)
+        let settled = try settlement.settle(merge, timeline: events, stateEvents: stateEvents, room: room, arrival: arrival, in: &txn)
         try appendThreads(events, room: room, merge: merge, delivery: delivery, in: &txn)
         try ReceiptIngest(account: account).apply(delta.receipts.compactMap(\.validEntry), room: room, in: &txn)
         for decoded in delta.accountData {
@@ -66,7 +67,7 @@ struct RoomIngest {
                 encryption: state.encryption.after.knowledge, transitions: state.memberChanges.map(\.transition),
                 timeline: delta.timeline.limited == .limited ? .limited : .continuous),
             room: room, in: &txn)
-        let refs = try SyncEncryptedEvents.refs(events.envelopes, room: room, in: txn)
+        let refs = try EncryptedEventRefs.stored(events.ids + settled.bundled, room: room, in: txn)
         if !refs.isEmpty {
             _ = try crypto.decryptRoomEvents(refs, room: room, prepared: prepared, in: &txn)
         }

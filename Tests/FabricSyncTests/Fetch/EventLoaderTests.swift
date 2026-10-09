@@ -17,7 +17,7 @@ struct EventLoaderTests {
         try await fixture.createRoom()
         let loader = EventLoader(
             sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
-            settlement: FetchedEventSettlement(account: PaginationFixture.me, eraser: NoStoredPayloads()), time: fixture.time)
+            settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
         let room = fixture.room.room
         let target = try fixture.room.eventID(7)
         let missing = try EventId("$elmissing")

@@ -161,7 +161,7 @@ enum HostPagination {
             sources: DecryptionSources(
                 events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: parts.own.user), relevance: LedgerRelevance(),
                 backup: KeyBackupStatus()))
-        let settlement = FetchedEventSettlement(account: parts.own.user, eraser: DecryptionPayloadEraser(decryption: decryption))
+        let settlement = FetchedEventSettlement(account: parts.own.user, payloads: DecryptionPayloads(decryption: decryption))
         let exchange = PageExchange(
             sender: parts.sender, account: owner.account, writer: owner.writer, settlement: settlement, anomalies: RoomAnomalies(kinds: owner.kinds),
             time: parts.time)

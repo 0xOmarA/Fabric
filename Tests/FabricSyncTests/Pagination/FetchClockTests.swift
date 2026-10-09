@@ -82,7 +82,7 @@ struct FetchClockTests {
         try await fixture.createRoom()
         let loader = EventLoader(
             sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
-            settlement: FetchedEventSettlement(account: PaginationFixture.me, eraser: NoStoredPayloads()), time: fixture.time)
+            settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
         let target = try fixture.room.eventID(7)
         let start = fixture.time.continuousNow
         fixture.clock.advance(by: .seconds(3_600))
@@ -129,7 +129,7 @@ struct FetchClockTests {
         await fixture.server.script(.other, .body(["chunk": [fixture.server.eventJSON(4, of: fixture.room)]]))
         let loader = ThreadLoader(
             sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
-            settlement: FetchedEventSettlement(account: PaginationFixture.me, eraser: NoStoredPayloads()), time: fixture.time)
+            settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
         let start = fixture.time.continuousNow
         fixture.clock.advance(by: .seconds(3_600))
 
@@ -155,7 +155,7 @@ struct FetchClockTests {
         await fixture.server.script(.other, .body(["chunk": []]))
         let loader = ThreadLoader(
             sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
-            settlement: FetchedEventSettlement(account: PaginationFixture.me, eraser: NoStoredPayloads()), time: fixture.time)
+            settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
         let start = fixture.time.continuousNow
         fixture.clock.advance(by: .seconds(3_600))
 

@@ -36,7 +36,7 @@ struct SyncEngineIslandTests {
             try await eventually("the proxy holds the response", timeout: .seconds(45)) { try await fixture.net.proxy.pending().holds.contains("held") }
             let loader = ContextLoader(
                 sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer,
-                settlement: FetchedEventSettlement(account: fixture.alice, eraser: NoStoredPayloads()), time: .system)
+                settlement: FetchedEventSettlement(account: fixture.alice, payloads: NoStoredPayloads()), time: .system)
             _ = await loader.focus(on: newest, in: room, trace: .random())
             let island = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }
 

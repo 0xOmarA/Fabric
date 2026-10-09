@@ -1784,6 +1784,16 @@ no writer; only the index-use insert and the result rows do. Decrypted
 payloads are persisted sealed, so a cold start performs zero Megolm
 decryptions for events already decrypted (C74, element-web#13266).
 
+Every path decrypts in the transaction that stores the event (DC 7.3 step 5,
+CR-W6-6): the sync batch through `CryptoIngest.decryptRoomEvents`, and DC's
+writes outside the stream (`/messages` pages, `/context` islands, fetches by
+ID, `/relations` and thread pages, and the events bundled in any response)
+through `DecryptionService.decryptRoomEvents` with nothing prepared. Each
+encrypted event therefore leaves its storing transaction with a
+`decrypted_event` or an `undecryptable` row; an event with neither would never
+be found by late keys, which look waiting events up through `undecryptable`
+alone.
+
 Payload validation (every path: sync, `/messages`, `/context`, `/relations`,
 bundled aggregations, thread summaries): the plaintext must be an object with
 string `type` and object `content`; its `room_id` must equal the container's

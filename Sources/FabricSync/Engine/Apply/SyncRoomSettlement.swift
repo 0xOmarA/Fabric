@@ -21,7 +21,7 @@ struct SyncRoomSettlement {
     func settle(
         _ outcome: MergeOutcome?, timeline: SyncTimelineEvents, stateEvents: [EventId], room: RoomId, arrival: Arrival,
         in txn: inout WriteTransaction
-    ) throws(StoreFailure) -> RedactionSettlement {
+    ) throws(StoreFailure) -> SyncRoomSettled {
         if let outcome {
             try ReceiptResolution.resolve(after: outcome, room: room, account: account, in: &txn)
         }
@@ -43,6 +43,16 @@ struct SyncRoomSettlement {
             }
         }
         let rules = try StateValidationRules.stored(room: roomNid, in: txn).rules
-        return try cascade.settle(stored: timeline.ids + stateEvents + bundled, room: room, rules: rules, in: &txn)
+        let redactions = try cascade.settle(stored: timeline.ids + stateEvents + bundled, room: room, rules: rules, in: &txn)
+        return SyncRoomSettled(bundled: bundled, redactions: redactions)
     }
+}
+
+/// What settling a room's delta stored and redacted.
+struct SyncRoomSettled {
+    /// The relating events bundled in the timeline's events that were stored for this room, which EI decrypts
+    /// with the timeline's own (DC 8.9: bundled events enter the same decryption path).
+    let bundled: [EventId]
+    /// The redactions the settlement applied.
+    let redactions: RedactionSettlement
 }
