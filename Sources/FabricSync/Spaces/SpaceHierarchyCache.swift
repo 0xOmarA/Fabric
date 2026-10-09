@@ -150,7 +150,7 @@ package struct SpaceHierarchyCache: Sendable {
     private func store(
         _ received: Received<SpaceHierarchyResponseBytes>, of space: RoomId, as number: Int64, tail: HierarchyTail, trace: TraceID
     ) async throws(SpaceHierarchyFailure) -> SpaceHierarchyPage {
-        let context = CommitContext(attention: .none, now: time.continuousNow, receivedAt: received.receivedAt)
+        let context = pageContext(receivedAt: received.receivedAt)
         let bytes = received.value.bytes
         do {
             let committed = try await writer.write(.job(Self.job, trace), context: context) { txn throws(StoreFailure) in
@@ -168,15 +168,27 @@ package struct SpaceHierarchyCache: Sendable {
 
     /// Deletes the pages of `space` numbered above `last`.
     private func discard(_ space: RoomId, after last: Int64, trace: TraceID) async throws(SpaceHierarchyFailure) {
-        let now = time.continuousNow
         do {
-            _ = try await writer.write(.job(Self.job, trace), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
-                txn throws(StoreFailure) in
+            _ = try await writer.write(.job(Self.job, trace), context: trimContext()) { txn throws(StoreFailure) in
                 try txn.execute(HierarchyPageTrim.after, Parameters(space, last), effect: .bookkeeping)
             }
         } catch {
             throw .store(error)
         }
+    }
+
+    /// The context of a commit that stores a page received at `receivedAt`: it begins at the continuous clock's
+    /// current reading (backbone 3.7), so a page stored after the process clock jumped begins at the jumped instant.
+    /// The commits are bookkeeping no projection reads, so the context is checked here rather than in a projection.
+    package func pageContext(receivedAt: ContinuousClock.Instant) -> CommitContext {
+        CommitContext(attention: .none, now: time.continuousNow, receivedAt: receivedAt)
+    }
+
+    /// The context of a commit that only discards pages: it applies no response, so it is received when it begins,
+    /// at the continuous clock's current reading (backbone 3.7).
+    package func trimContext() -> CommitContext {
+        let now = time.continuousNow
+        return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 
     /// The cached pages of `space` that continue each other from page 0, read in one snapshot with the

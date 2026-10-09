@@ -55,6 +55,8 @@ struct PosterFixture: Sendable {
     let authorization: AuthorizationMonitor
     /// The reconciler.
     let reconciler: PresentationReconciler
+    /// The `now` of every job transaction that changed ledger rows.
+    let jobs: JobCommitProbe
 
     /// A fresh store and center.
     static func make(
@@ -108,9 +110,10 @@ struct PosterFixture: Sendable {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(account: me, accountKey: account, plaintext: plaintext, homeserverClock: homeserver, vocabulary: words))
+        let jobs = JobCommitProbe()
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
-            UnreadCounts(account: me, plaintext: plaintext), CallStateProjection(ownUser: me, plaintext: plaintext), ledger,
+            UnreadCounts(account: me, plaintext: plaintext), CallStateProjection(ownUser: me, plaintext: plaintext), ledger, jobs,
         ]
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
@@ -126,7 +129,7 @@ struct PosterFixture: Sendable {
         return PosterFixture(
             store: store, writer: writer, readers: readers, readerKeys: readerKeys, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,
             presenter: presenter, time: time, idle: idle, authorization: authorization,
-            reconciler: PresentationReconciler(parts: parts, time: time.timeSource))
+            reconciler: PresentationReconciler(parts: parts, time: time.timeSource), jobs: jobs)
     }
 
     /// Runs `body` in one fenced write with `origin`.

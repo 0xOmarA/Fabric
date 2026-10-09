@@ -38,8 +38,8 @@ struct LocalEngine: Sendable {
     /// The scripted server.
     let server: ScriptedSyncServer
 
-    /// A fresh store and script.
-    static func make() async throws -> LocalEngine {
+    /// A fresh store and script, with `probes` registered after DC's projections.
+    static func make(probes: [any Projection] = []) async throws -> LocalEngine {
         let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self])
         let fixture = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "engine"), modules: modules)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(fixture.store, as: .app, wait: .immediate)
@@ -48,7 +48,7 @@ struct LocalEngine: Sendable {
             RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext()),
             RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: words),
             UnreadCounts(account: me, plaintext: DecryptedRelationPlaintext()), RoomListOrder(), SpaceGraph(),
-        ]
+        ] + probes
         let feed = ChangeFeed()
         let writer = try FencedWriter(store: fixture.store, lease: lease, registry: try ProjectionRegistry(projections), sealing: fixture.keys, feed: feed)
         let readers = try fixture.readers()
@@ -115,7 +115,8 @@ enum LocalEngineError: Error {
     case conditionNotReached
 }
 
-/// A `/sync` server that answers from a script, recording every request; any other endpoint fails as a local fault.
+/// A `/sync` server that answers from a script, recording every request; bootstrap chunks and `GET /joined_rooms` are
+/// answered from their own scripts and any other endpoint fails as a local fault.
 ///
 /// Answers keyed by `since` take precedence (a response requested again from the same position gets the same body);
 /// otherwise answers are given in order and the last one repeats. A bootstrap chunk request is answered with one
@@ -132,6 +133,8 @@ final class ScriptedSyncServer: RequestSender {
     private let chunkFallback = Mutex<(@Sendable (String) -> String?)?>(nil)
     /// The requests received.
     private let received = Mutex<[ScriptedSyncRequest]>([])
+    /// The `GET /joined_rooms` body, or none while that endpoint fails as a local fault.
+    private let joinedRooms = Mutex<[UInt8]?>(nil)
 
     /// An empty script.
     init() {}
@@ -156,6 +159,12 @@ final class ScriptedSyncServer: RequestSender {
         chunkFallback.withLock { $0 = fallback }
     }
 
+    /// Answers `GET /joined_rooms` with `rooms`.
+    func answerJoinedRooms(_ rooms: [String]) {
+        let listed = rooms.map { "\"\($0)\"" }.joined(separator: ",")
+        joinedRooms.withLock { $0 = Array("{\"joined_rooms\":[\(listed)]}".utf8) }
+    }
+
     /// The chunk response for `rooms`.
     private func chunk(_ rooms: [RoomId]) -> [UInt8] {
         let own = chunks.withLock { $0 }
@@ -177,6 +186,8 @@ final class ScriptedSyncServer: RequestSender {
             answer = bySince.withLock { $0[sync.since?.rawValue ?? ""] } ?? nextOrdered()
         } else if let request = endpoint as? BootstrapSyncRequest {
             answer = .body(chunk(request.rooms))
+        } else if endpoint is GetJoinedRooms {
+            answer = joinedRooms.withLock { $0 }.map(ScriptedSyncAnswer.body)
         } else {
             answer = nil
         }

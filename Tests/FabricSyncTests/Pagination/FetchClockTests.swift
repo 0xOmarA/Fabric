@@ -4,7 +4,6 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
-import Synchronization
 import Testing
 
 /// The `now` of every fetch commit is the injected continuous clock's reading (backbone 3.7, CR-W6-4): the ledger
@@ -97,49 +96,40 @@ struct FetchClockTests {
         #expect(page.roots == [try fixture.room.eventID(4)])
         #expect(probe.paginationBeginnings().map { start.duration(to: $0) } == [.seconds(3_600)])
     }
-}
 
-/// A projection over every primary input that records the `now` of each pagination-origin transaction it runs in.
-final class ContextProbe: Projection {
-    /// `ContextProbe`.
-    static let name = ProjectionName("ContextProbe")
-    /// The last stage, so it runs after every change of the transaction.
-    static let stage = ProjectionStage.deferredMarks
-    /// Every input but its own output.
-    static let inputs = Set(InputKind.allCases).subtracting([output])
-    /// Search coverage, which nothing else in these fixtures produces or reads.
-    static let output = InputKind.searchCoverage
+    /// A space hierarchy page stored after the process clock moved an hour begins at the moved instant and keeps the
+    /// instant its response was received.
+    @Test func hierarchyPageCommitBeginsAtTheInjectedClocksInstant() async throws {
+        // Arrange
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "hp", head: 11))
+        let cache = SpaceHierarchyCache(
+            sender: fixture.server, account: fixture.schema.store.account, writer: fixture.writer, readers: fixture.readers, time: fixture.time)
+        let received = fixture.time.continuousNow
+        fixture.clock.advance(by: .seconds(3_600))
 
-    /// The recorded beginnings.
-    private let log = Mutex<[ContinuousClock.Instant]>([])
+        // Act
+        let context = cache.pageContext(receivedAt: received)
 
-    /// A probe with nothing recorded.
-    init() {}
-
-    /// The `now` of every pagination-origin transaction it ran in, in commit order.
-    func paginationBeginnings() -> [ContinuousClock.Instant] {
-        log.withLock { $0 }
+        // Assert
+        #expect(received.duration(to: context.now) == .seconds(3_600))
+        #expect(context.receivedAt == received)
     }
 
-    /// Records the transaction's `now` when the transaction is a pagination commit.
-    func apply(_ dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard case .pagination = txn.origin else {
-            return
-        }
-        let now = txn.context.now
-        log.withLock { $0.append(now) }
-    }
+    /// Hierarchy pages discarded after the process clock moved an hour are discarded in a commit that begins, and is
+    /// received, at the moved instant.
+    @Test func hierarchyTrimCommitBeginsAtTheInjectedClocksInstant() async throws {
+        // Arrange
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "ht", head: 11))
+        let cache = SpaceHierarchyCache(
+            sender: fixture.server, account: fixture.schema.store.account, writer: fixture.writer, readers: fixture.readers, time: fixture.time)
+        let start = fixture.time.continuousNow
+        fixture.clock.advance(by: .seconds(3_600))
 
-    /// Nothing is derived.
-    func rebuild(_ scope: DirtyScope, in txn: inout WriteTransaction) throws(StoreFailure) {}
+        // Act
+        let context = cache.trimContext()
 
-    /// An empty digest.
-    func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
-    }
-
-    /// An empty digest.
-    func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
-        ProjectionDigester().finish()
+        // Assert
+        #expect(start.duration(to: context.now) == .seconds(3_600))
+        #expect(context.receivedAt == context.now)
     }
 }
