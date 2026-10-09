@@ -15,7 +15,10 @@ struct CallSystemTests {
     /// PN-S16: in an encrypted DM, 50 messages and then a call invite arrive in one batch with a malformed event, every
     /// room key held back for 5 s (the batch's timeline holds the invite and the last messages, within the 20-event
     /// limit): when the keys arrive the invite rings (category `ring`, the ring sound) and its add comes before every
-    /// notification of the batch's messages; the ring lasts until its 30 s lifetime and a missed call follows.
+    /// notification of the batch's messages; the ring lasts until its 30 s lifetime and a missed call follows. The keys
+    /// arrive together, in one response (a `SyncGate` holds the owner's next request while nio releases them): a long
+    /// poll woken by the first of the 51 to-device messages would otherwise bring the messages' keys in an earlier
+    /// response than the invite's, at a moment no test controls.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func incomingCallRingsBeforeQueuedMessagesDespiteDelayedKey() async throws {
         try await SystemScenario.with(proxyClock: .virtual) { scenario in
@@ -40,7 +43,9 @@ struct CallSystemTests {
             try await gate.open()
             try await scenario.waitForPlaced(withheld.map(\.event), account: account, through: agent)
             try await Task.sleep(for: .seconds(5))
+            let keys = try await SyncGate.close(scenario, account: account, through: agent) { try await bob.sendText("keys-marker-s16", to: room) }
             try await KeyWithholding.release(withheld, from: bob, to: account)
+            try await keys.open()
             let ring = try await center.waitForAdd("the ring") { $0.kind == .ring }
             let batch = Array(texts.suffix(19))
             let posted = try await center.waitForEvents(batch)

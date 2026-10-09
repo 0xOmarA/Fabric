@@ -149,10 +149,14 @@ package actor AgentStatusStore {
         }
     }
 
-    /// Appends an activation request and returns its sequence number.
+    /// Appends an activation request and returns its sequence number. The file's identity is written in the same
+    /// transaction when it is missing (a new or recreated file), by the file's writer: a UI names consumed requests by
+    /// (`file_id`, `seq`), so no request may exist in a file without an identity (PN 1.8.7, 1.10.2).
     package func appendActivation(_ url: ActivationURL) async throws(StoreFailure) -> ActivationSequence {
         let text = url.text
+        let fresh = RuntimeRandom.sixteenBytes()
         let seq = try await database.write { txn throws(StoreFailure) in
+            try txn.execute(AgentFileStatement.insertIfMissing, fresh)
             try txn.execute(ActivationAppendStatement.append, text)
             return try txn.query(ActivationNewestQuery.newest, NoBindings()).first ?? 0
         }

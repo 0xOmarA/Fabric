@@ -23,6 +23,8 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
     private var problems: [AccountKey: [HealthSource: DeliveryProblem]] = [:]
     /// Catch-up progress by account.
     private var progress: [AccountKey: CatchUpProgress] = [:]
+    /// The accounts some source has reported on in this process (a clear report included).
+    private var reported: Set<AccountKey> = []
     /// Where changes go.
     private let broadcast = RuntimeBroadcast<HealthSnapshot>()
 
@@ -31,7 +33,8 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
 
     /// Records `report` from `source` for `account`; publishes when the account's health changed.
     package func report(_ report: SourceReport, from source: HealthSource, account: AccountKey) {
-        let before = health(of: account)
+        let before = published(account)
+        reported.insert(account)
         switch report {
         case .clear: problems[account, default: [:]][source] = nil
         case .problem(let problem): problems[account, default: [:]][source] = problem
@@ -41,7 +44,8 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
 
     /// Records whether `account`'s sync is catching up.
     package func reportCatchUp(_ report: CatchUpReport, account: AccountKey) {
-        let before = health(of: account)
+        let before = published(account)
+        reported.insert(account)
         switch report {
         case .notCatchingUp: progress[account] = nil
         case .catchingUp(let value): progress[account] = value
@@ -53,6 +57,7 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
     package func forget(_ account: AccountKey) {
         problems[account] = nil
         progress[account] = nil
+        reported.remove(account)
         broadcast.publish(HealthSnapshot(account: account, health: .healthy))
     }
 
@@ -78,6 +83,15 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
         DeliveryProblem.mostImportant(of: (problems[account] ?? [:]).values)
     }
 
+    /// `accountProblem(of:)`, told apart from an account no source has reported on yet in this process: a process
+    /// that just started does not know whether a problem an earlier instance showed is still there (PN 1.10.3).
+    package func accountReading(of account: AccountKey) -> AccountReading {
+        guard reported.contains(account) else {
+            return .unreported
+        }
+        return accountProblem(of: account).map(AccountReading.problem) ?? .healthy
+    }
+
     /// The problem `source` reported for `account`, `.clear` when it reported none.
     package func report(of source: HealthSource, account: AccountKey) -> SourceReport {
         problems[account]?[source].map(SourceReport.problem) ?? .clear
@@ -85,7 +99,7 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
 
     /// The accounts the board knows.
     package var accounts: [AccountKey] {
-        Array(Set(problems.keys).union(progress.keys)).sorted { $0.rawValue < $1.rawValue }
+        Array(Set(problems.keys).union(progress.keys).union(reported)).sorted { $0.rawValue < $1.rawValue }
     }
 
     /// Every later health change, newest first per account; the stream ends when the subscriber stops iterating.
@@ -110,6 +124,14 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
         }
     }
 
+    /// The health subscribers last saw for `account`: `healthy` until a source first reports on it, since nothing was
+    /// published for it before. A permission read before the account's first report (an app that starts while the
+    /// permission is denied and then acquires) already makes its computed health degraded, and comparing with that
+    /// would never publish it (PN 1.8.1: `notificationsNotAuthorized` is shown in both roles; PN-S13).
+    private func published(_ account: AccountKey) -> DeliveryHealth {
+        reported.contains(account) ? health(of: account) : .healthy
+    }
+
     /// Publishes `account`'s health when it differs from `before`, logging the change at notice (backbone 7.1).
     private func publishIfChanged(_ account: AccountKey, from before: DeliveryHealth) {
         let after = health(of: account)
@@ -121,6 +143,16 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
         Signposts.emit(.notifyHealthChanged)
         broadcast.publish(HealthSnapshot(account: account, health: after))
     }
+}
+
+/// What an account's own sources have reported in this process (the shared permission left out).
+package enum AccountReading: Sendable, Equatable {
+    /// No source has reported on the account since the process started.
+    case unreported
+    /// Sources reported, and none reports a problem now.
+    case healthy
+    /// The most important problem the account's sources report.
+    case problem(DeliveryProblem)
 }
 
 /// Which part of the runtime reported a problem; one problem per source and account.

@@ -37,6 +37,21 @@ extension HostController {
         return ["continuous": .number(JSONNumber(HostDurations.milliseconds(of: environment.time.continuous.now.offset)))]
     }
 
+    /// The host's own physical footprint, read in-process (`OwnFootprint`): `{"bytes": …, "lifetimeMaximum": …}`. A
+    /// soak samples it instead of inspecting the host from outside (PN-S28c).
+    func footprint() throws(ControlFailure) -> JSONValue {
+        let reading: OwnFootprintReading
+        do throws(OwnFootprintFailure) {
+            reading = try OwnFootprint.read()
+        } catch {
+            throw .hostFailure("the footprint could not be read: \(error)")
+        }
+        return [
+            "bytes": .number(JSONNumber(Int64(clamping: reading.current))),
+            "lifetimeMaximum": .number(JSONNumber(Int64(clamping: reading.lifetimeMaximum))),
+        ]
+    }
+
     /// Delivers an operating-system event to the runtime.
     func deliver(_ event: SystemEvent) -> JSONValue {
         environment.events.deliver(event)
