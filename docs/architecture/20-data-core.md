@@ -1894,6 +1894,7 @@ package enum PaginationState: Sendable, Equatable {
 | Rule | Detail | Failure mode |
 |------|--------|--------------|
 | One request per room and direction | Further demands for the same gap await the in-flight result. | timeline mode 6 |
+| One controller per lease | A part outside the owner's assembly that pages (the app's timelines, `FabricHost`'s `paginate` line) attaches its controller to the lease through `AccountRuntime.leaseScoped` (PN 1.3.5), so every demand of the lease meets the same in-flight requests and the controller, which holds the lease's writer and readers, is dropped when the lease's teardown begins; a demand after that answers as if another process owned. | MP14, C14 |
 | `to`-bounded | Backward requests carry `to = forward_token` when the gap has one (D5, D19); forward requests carry `to = backward_token`. | C44 |
 | Progress required | A response whose `end` equals the request's `from`, or a token already used for this gap, with an empty chunk, is no progress: `fill = retrying` with backoff; three such responses make the gap `unavailable` (renders "history unavailable here", user retry resets). | timeline mode 4 |
 | Empty chunks continue under budget | An empty chunk with a new `end` continues automatically up to 10 requests per demand, then waits for the next user scroll (visible "loading older history"). | synapse#13128 |

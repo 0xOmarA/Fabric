@@ -13,7 +13,9 @@ internal import FabricWork
 /// which after the handover reaches this process's own controller.
 ///
 /// The controller of a lease is built from the lease's writer, readers and intent kinds, with DC's settlement and EI's
-/// payload eraser as the owner's assembly builds them, and replaced when a new lease begins.
+/// payload eraser as the owner's assembly builds them, at the lease's first demand. The lease keeps it
+/// (`AccountRuntime.leaseScoped`), not this actor, so it goes when the lease's teardown begins and never holds the
+/// writer of a lease that ended (PN 1.15); a demand made from then on answers as if another process owned.
 ///
 /// ```swift
 /// let pagination = LeasePagination(device: own, coordinator: runtime.coordinator, sender: environment.network.sender, time: environment.time)
@@ -28,8 +30,6 @@ package actor LeasePagination: PaginationRequesting {
     private let sender: any RequestSender
     /// The process's clocks: the controller's commits and retry instants (backbone 3.7).
     private let time: TimeSource
-    /// The controller of the current lease.
-    private var current = LeaseController.none
 
     /// Pagination of `device`'s account through the leases `coordinator` holds, committing on `time`'s continuous clock.
     package init(device: OwnDevice, coordinator: OwnershipCoordinator, sender: any RequestSender, time: TimeSource) {
@@ -41,17 +41,16 @@ package actor LeasePagination: PaginationRequesting {
 
     /// Runs `demand` on the current lease's controller.
     package func paginate(_ demand: PaginationDemand) async -> PaginationResult {
-        guard let runtime = await coordinator.runtime(of: device.account) else {
+        guard let runtime = await coordinator.runtime(of: device.account),
+            case .current(let controller) = runtime.leaseScoped(PaginationController.self, build: { controller(of: runtime) })
+        else {
             return Self.notOwned(demand)
         }
-        return await controller(of: runtime).paginate(demand)
+        return await controller.paginate(demand)
     }
 
-    /// The controller of `runtime`'s lease, built at its first demand.
-    private func controller(of runtime: AccountRuntime) -> PaginationController {
-        if case .built(let generation, let controller) = current, generation == runtime.generation {
-            return controller
-        }
+    /// A controller over `runtime`'s lease.
+    private nonisolated func controller(of runtime: AccountRuntime) -> PaginationController {
         let decryption = DecryptionService(device: device, creator: IntentCreator(kinds: runtime.kinds), sources: .detached)
         let settlement = FetchedEventSettlement(account: device.user, eraser: DecryptionPayloadEraser(decryption: decryption))
         let exchange = PageExchange(
@@ -59,9 +58,7 @@ package actor LeasePagination: PaginationRequesting {
             time: time)
         let focus = ContextLoader(
             sender: sender, account: device.account, readers: runtime.readers, writer: runtime.writer, settlement: settlement, time: time)
-        let controller = PaginationController(exchange: exchange, readers: runtime.readers, focus: focus)
-        current = .built(runtime.generation, controller)
-        return controller
+        return PaginationController(exchange: exchange, readers: runtime.readers, focus: focus)
     }
 
     /// What a demand answers while another process owns the account.
@@ -73,12 +70,4 @@ package actor LeasePagination: PaginationRequesting {
             .nothingToFill
         }
     }
-}
-
-/// The controller of one lease.
-private enum LeaseController {
-    /// None built yet.
-    case none
-    /// The controller of the lease with this generation.
-    case built(OwnershipGeneration, PaginationController)
 }

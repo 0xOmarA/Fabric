@@ -49,8 +49,6 @@ struct HostController: Sendable {
     let quit: @Sendable () async -> Void
     /// Starts a held runtime.
     let start: @Sendable () -> Void
-    /// Each owned account's pagination controller.
-    let paginations: HostPaginations
 
     /// Handles one line: parses it, carries it out, writes its answer.
     func handle(line: String) async {
