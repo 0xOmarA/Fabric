@@ -1,4 +1,5 @@
 import FabricAPI
+import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricStore
@@ -16,10 +17,16 @@ final class BackupJobDouble: BackupVersionRecording {
     let restores: AsyncStream<BackupVersionID>
     /// The continuation of `restores`.
     private let restoreContinuation: AsyncStream<BackupVersionID>.Continuation
+    /// The versions adopted, as they are adopted (buffered from the double's creation, so a setup's own adoption
+    /// comes first), so a test can play the upload job once a new version is current (same ordering as `restores`).
+    let adoptions: AsyncStream<BackupVersionID>
+    /// The continuation of `adoptions`.
+    private let adoptionContinuation: AsyncStream<BackupVersionID>.Continuation
 
     /// A double with nothing recorded.
     init() {
         (restores, restoreContinuation) = AsyncStream.makeStream(of: BackupVersionID.self)
+        (adoptions, adoptionContinuation) = AsyncStream.makeStream(of: BackupVersionID.self)
     }
 
     /// Records the version as `e2ee.readBackupVersion` would after it changed: known, its auth data, and the
@@ -27,6 +34,7 @@ final class BackupJobDouble: BackupVersionRecording {
     func adopt(_ version: AdoptedBackupVersion, in txn: inout WriteTransaction) throws(StoreFailure) {
         calls.withLock { $0.append(.adopted(version.version)) }
         try BackupRows.record(version: version.version, authData: version.authData, in: &txn)
+        adoptionContinuation.yield(version.version)
     }
 
     /// Records the request; as the real restart does, the version's earlier rows are dropped and `restore_progress`
@@ -80,6 +88,15 @@ enum BackupRows {
     static func markAllUploaded(in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(BackupRowStatement.uploaded, .none, effect: .bookkeeping)
     }
+
+    /// `count` sessions of `room` named `session000000` onwards, the names the identity driver's `upload_backup_keys`
+    /// gives the keys it uploads, stored and marked as held by the current version, as a drained `e2ee.backupUpload`
+    /// leaves the sessions it uploaded (or the restore leaves the ones it stored from that version). The rows are
+    /// complete except for a ratchet nothing opens: the keys-held check (C73) reads only the marks.
+    static func plantUploadedSessions(_ count: Int64, of room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let nid = try txn.intern(room)
+        try txn.execute(BackupRowStatement.plantUploaded, .countAndRoom(count, nid), effect: .bookkeeping)
+    }
 }
 
 /// The double's statements.
@@ -96,8 +113,10 @@ enum BackupRowStatement: StoreStatement {
     case finishRestore
     /// Marks every session uploaded.
     case uploaded
+    /// Plants sessions held by the current version.
+    case plantUploaded
 
-    /// The bindings: version and auth data, a version, or none.
+    /// The bindings: version and auth data, a version, a count and a room, or none.
     typealias Bindings = BackupRowBindings
 
     /// The SQL.
@@ -123,6 +142,16 @@ enum BackupRowStatement: StoreStatement {
             "UPDATE restore_progress SET state = 2 WHERE version = ?1"
         case .uploaded:
             "UPDATE inbound_megolm SET backed_up_gen = (SELECT generation FROM backup_state WHERE id = 1)"
+        case .plantUploaded:
+            """
+            WITH RECURSIVE n(i) AS (SELECT 0 WHERE ?1 > 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ?1)
+            INSERT INTO inbound_megolm
+              (session_id, room_nid, sender_curve, sender_user_nid, claimed_ed25519, signing_key, first_index, ratchet, capability,
+               provenance, provenance_ref, shared_history, backed_up_gen, row_version)
+            SELECT printf('session%06d', i), ?2, zeroblob(32), 1, zeroblob(32), zeroblob(32), 0, zeroblob(64), 2, 2, X'7B7D', 2,
+                   (SELECT generation FROM backup_state WHERE id = 1), 1
+            FROM n
+            """
         }
     }
 
@@ -138,6 +167,8 @@ enum BackupRowBindings: SQLBindable {
     case version(String)
     /// A version and its auth data.
     case versionAndAuthData(String, [UInt8])
+    /// A session count and the room the sessions belong to.
+    case countAndRoom(Int64, RoomNid)
 
     /// Binds the parameters in order.
     func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -149,6 +180,9 @@ enum BackupRowBindings: SQLBindable {
         case .versionAndAuthData(let version, let authData):
             try version.bind(to: &cursor)
             try authData.bind(to: &cursor)
+        case .countAndRoom(let count, let room):
+            try count.bind(to: &cursor)
+            try room.bind(to: &cursor)
         }
     }
 }
