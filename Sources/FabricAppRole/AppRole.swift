@@ -212,6 +212,10 @@ enum AppMain {
             await composition.activated()
             await composition.queue.checkRequests()
         case .terminate:
+            guard case .quit = await composition.confirmQuit() else {
+                application.reply(toApplicationShouldTerminate: false)
+                return
+            }
             switch await composition.quit() {
             case .nothingToStop: application.reply(toApplicationShouldTerminate: true)
             case .stopping: break

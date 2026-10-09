@@ -79,7 +79,8 @@ nonisolated package struct AccountSurface: Sendable {
         let directory = DirectoryReader(device: device, sender: environment.network.sender)
         let forms = RoomFormBackends(user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory)
         let links = RoomLinks(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands)
-        let owner = OwnerAccess(account: account.key, coordinator: process.runtime.coordinator)
+        let owner = OwnerAccess(
+            account: account.key, coordinator: process.runtime.coordinator, attention: process.environment.attention, time: environment.time)
         let admin = RoomAdminBackends(
             account: account.key, user: account.userId, commands: commands, readers: readers, sender: environment.network.sender, owner: owner,
             time: environment.time)

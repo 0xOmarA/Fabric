@@ -1,38 +1,12 @@
 package import FabricAPI
 package import FabricCore
 internal import FabricJSON
-package import FabricRuntime
+internal import FabricRuntime
 package import FabricStore
 internal import FabricSync
 package import FabricUI
 package import FabricWork
 internal import os
-
-/// Where an account's owner runs, if this process owns the account (backbone 3.3: the app owns every account while it
-/// runs and is able to): the window's operations that EI and DC run only in the owner (identity operations, key
-/// export and import, the space hierarchy's cache, the notification preferences of the ledger) reach it here, and
-/// answer that the account is not available now while another process owns it.
-///
-/// ```swift
-/// guard let runtime = await owner.runtime() else { return .failed(.storage) }
-/// ```
-nonisolated package struct OwnerAccess: Sendable {
-    /// The account.
-    private let account: AccountKey
-    /// The process's ownership coordinator.
-    private let coordinator: OwnershipCoordinator
-
-    /// Access to `account`'s owner through `coordinator`.
-    package init(account: AccountKey, coordinator: OwnershipCoordinator) {
-        self.account = account
-        self.coordinator = coordinator
-    }
-
-    /// The account's runtime while this process owns it.
-    package func runtime() async -> AccountRuntime? {
-        await coordinator.runtime(of: account)
-    }
-}
 
 /// The room forms of ES 1.8.1 beyond New Room, Join Room and Room Info, as FabricUI's protocols ask for them: Invite
 /// (`sync.membership` invites on the room's lane, DC 12.1), Report (`POST …/report`, a request through the request

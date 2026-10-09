@@ -63,10 +63,14 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
+    /// The quit sheet while it asks.
+    package internal(set) var quitSheet: QuitSheetModel?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// The timeline's image interest, sent to the shown account's media repository.
     package let mediaInterest = WindowMediaInterest()
+    /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
+    package let downloadLimit: AutomaticDownloadLimit
     /// Performs and validates Fabric's menu commands.
     package private(set) var commands: MenuCommandResponder?
     /// The shown account's session.
@@ -74,9 +78,24 @@ package final class MainWindowController: NSWindowController {
     /// The Export Logs sheet while it is presented.
     package private(set) var exportSheet: ExportLogsSheet?
     /// The Settings window, once opened.
-    package private(set) var settings: SettingsWindowController?
+    package internal(set) var settings: SettingsWindowController?
     /// The settings model the Settings window shows.
     package let settingsModel = SettingsModel()
+    /// The process's parts Settings and the banners act through, once the composition opened the process; Settings asked
+    /// for before then opens now.
+    package var processParts: WindowProcessParts? {
+        didSet {
+            guard processParts != nil, settingsPending else {
+                return
+            }
+            settingsPending = false
+            openSettings(settingsModel.pane)
+        }
+    }
+    /// Whether Settings was asked for before the process was open.
+    var settingsPending = false
+    /// The sessions the composition opened, for the panes that cover every opened account (the media caches).
+    package var openedSessions: () -> [AccountSession] = { [] }
     /// Opens the session of another account for a navigation.
     package var openAccount: (AccountKey) async -> AccountSession? = { _ in nil }
     /// Window-tracking and input monitors of the attention publisher.
@@ -91,6 +110,7 @@ package final class MainWindowController: NSWindowController {
     /// The window shell over `parts`: appearance, background, autosaved frame, an empty sidebar and content.
     package init(parts: InterfaceParts) {
         self.parts = parts
+        downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: Self.initialSize), styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
@@ -185,7 +205,7 @@ package final class MainWindowController: NSWindowController {
         SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
-            visited: { [weak self] entry in self?.history.visit(entry) })
+            downloadLimit: downloadLimit, visited: { [weak self] entry in self?.history.visit(entry) })
     }
 
     /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
@@ -198,6 +218,7 @@ package final class MainWindowController: NSWindowController {
             focus.register(session.list.table, as: .roomList, in: window)
         }
         pane.showBanner(session.banner)
+        settings?.show(account: session.settings)
         session.showNoRoom()
         presentVerifications(of: session)
         statistics.sessionsShown += 1
@@ -206,6 +227,7 @@ package final class MainWindowController: NSWindowController {
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start).
     package func showStatus(_ text: String) {
         session = nil
+        settings?.show(account: nil)
         inspector.clear()
         sidebar.showStatus(text)
         pane.showStatus(text)
@@ -214,6 +236,7 @@ package final class MainWindowController: NSWindowController {
     /// Shows `controller` (the sign-in form) in place of an account.
     package func showForm(_ controller: NSViewController) {
         session = nil
+        settings?.show(account: nil)
         sidebar.showStatus("")
         sidebar.show(controller)
         pane.showStatus("")
@@ -239,17 +262,6 @@ package final class MainWindowController: NSWindowController {
             return
         }
         window.beginSheet(NSWindow(contentViewController: sheet))
-    }
-
-    /// Opens Settings on `pane`.
-    package func openSettings(_ pane: SettingsPane) {
-        settingsModel.open(pane)
-        let controller = settings ?? SettingsWindowController(model: settingsModel, exporter: parts.exporter, chooser: parts.chooser)
-        settings = controller
-        statistics.settingsOpened += 1
-        if case .onScreen = parts.presentation {
-            controller.showWindow(nil)
-        }
     }
 
     /// Ends the Export Logs sheet.
@@ -453,6 +465,14 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var formsPresented = 0
     /// Verification sheets shown.
     package var verificationSheets = 0
+    /// Account-management links opened.
+    package var externalLinksOpened = 0
+    /// Authentication sheets shown.
+    package var authenticationSheets = 0
+    /// Re-authentication sheets shown.
+    package var reauthenticationSheets = 0
+    /// Quit sheets shown.
+    package var quitSheets = 0
     /// Media rows asked to open.
     package var mediaOpens = 0
     /// Originals fetched into a local file for a viewer.

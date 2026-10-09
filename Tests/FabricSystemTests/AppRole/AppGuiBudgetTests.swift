@@ -13,8 +13,8 @@ import Testing
 ///
 /// The `gui` suite runs them (`scripts/test.sh gui --opt-in`, the owner at the Mac: the windows come on screen and the
 /// sealing items go into the login keychain); everywhere else they are skipped. The budgets are release budgets for a
-/// quiet machine. ES-B14 `app.mediaScroll` has no run here: the app refuses it with its reason (the window composes no
-/// media repository yet, so photo rows never download), which `mediaScrollIsRefusedWithItsReason` checks.
+/// quiet machine. ES-B14 `app.mediaScroll` has no run here: the app refuses it with its reason (the offline bench root
+/// has no media seeded into its caches, so photo rows never decode), which `mediaScrollIsRefusedWithItsReason` checks.
 @Suite(.scratchDirectory, .serialized, .timeLimit(.minutes(60)), .enabled(if: GuiSuite.isOptedIn))
 struct AppGuiBudgetTests {
     /// ES-B1 `app.coldLaunch` over a root seeded with 2,000 rooms: the first frame comes p50 under 250 ms and p95 under

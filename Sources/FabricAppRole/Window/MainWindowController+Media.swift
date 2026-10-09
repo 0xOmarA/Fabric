@@ -60,7 +60,7 @@ extension MainWindowController {
             ownUser: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler, pagination: surface.pagination,
             eviction: surface.media.repository, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
         let gallery = GalleryViewController(
-            model: GalleryModel(context: context, room: room), files: surface.media.repository, viewing: session.viewing,
+            model: GalleryModel(context: context, room: room), files: surface.media.repository, viewing: session.viewing, limit: downloadLimit,
             onOpenFailure: { [weak self] failure in self?.mediaOpenFailed(failure) })
         let controller = GalleryWindowController(room: room, galleryViewController: gallery) { [weak session] room in
             session?.galleries[room] = nil

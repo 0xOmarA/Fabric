@@ -66,6 +66,8 @@ final class AppScene {
     let preferences = MemoryWindowPreferences()
     /// The call media engine.
     let callMedia = ScriptedCallMedia()
+    /// The System Settings panes the window asked for.
+    let systemSettings = RecordedSettingsPanes()
     /// The operating-system parts.
     let system: AppSystem
     /// The AppKit parts.
@@ -85,7 +87,7 @@ final class AppScene {
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
     }
 
     /// A composition of the scene, starting `signIn` by itself when no account exists.
@@ -98,7 +100,7 @@ final class AppScene {
         let parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
@@ -109,7 +111,7 @@ final class AppScene {
         let parts = InterfaceParts(
             frames: meter, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,

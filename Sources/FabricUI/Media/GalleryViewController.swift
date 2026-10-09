@@ -34,11 +34,17 @@ package final class GalleryViewController: NSViewController {
     private var dataSource: NSCollectionViewDiffableDataSource<Int, EventId>?
     /// The entries by event, for the cell provider and the open action.
     private var entries: [EventId: GalleryEntry] = [:]
+    /// The automatic download limit of the cells' pictures.
+    private let limit: AutomaticDownloadLimit
 
-    /// A controller over `model`; `files` serves thumbnails, `viewing` opens entries and `onOpenFailure` hears
-    /// about the ones that failed.
-    package init(model: GalleryModel, files: any MediaFiles, viewing: MediaViewing, onOpenFailure: @escaping (MediaOpenFailure) -> Void) {
+    /// A controller over `model`; `files` serves thumbnails (originals only up to `limit`), `viewing` opens entries
+    /// and `onOpenFailure` hears about the ones that failed.
+    package init(
+        model: GalleryModel, files: any MediaFiles, viewing: MediaViewing, limit: AutomaticDownloadLimit = AutomaticDownloadLimit(),
+        onOpenFailure: @escaping (MediaOpenFailure) -> Void
+    ) {
         self.model = model
+        self.limit = limit
         self.files = files
         self.viewing = viewing
         self.onOpenFailure = onOpenFailure
@@ -93,7 +99,7 @@ package final class GalleryViewController: NSViewController {
             guard let cell = item as? GalleryItem, let self, let entry = self.entries[id] else {
                 return item
             }
-            cell.configure(entry, files: self.files) { [weak self] opened in self?.open(opened) }
+            cell.configure(entry, files: self.files, limit: self.limit.bytes) { [weak self] opened in self?.open(opened) }
             return cell
         }
         let scroll = NSScrollView()

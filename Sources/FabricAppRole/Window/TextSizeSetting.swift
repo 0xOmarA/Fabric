@@ -1,5 +1,7 @@
 package import FabricTextLayout
+package import FabricUI
 package import Foundation
+internal import Synchronization
 
 /// View › Bigger, Smaller and Actual Size (ES 1.8.8, 1.8.10 DESKTOP-08: the text size is a setting of its own,
 /// independent of the appearance): the steps the commands move through, from 9 pt to 40 pt with 13 pt as Actual Size.
@@ -50,6 +52,12 @@ nonisolated package enum TextSizeStep: Sendable, Equatable {
 package protocol WindowPreferences: AnyObject {
     /// The body text size of timelines.
     var textSize: TextSize { get set }
+    /// The quit sheet's reasons the user chose not to be asked about again (PN 1.10.4): UI state only, it decides
+    /// whether a sheet is shown, never whether anything is delivered.
+    var quitSuppression: any QuitPromptSuppression { get }
+    /// The automatic download limit in bytes (Settings › Media, ES 1.5.6): a display setting, so it lives beside the text
+    /// size and survives a damaged `ui.sqlite`.
+    var automaticDownloadLimit: Int64 { get set }
 }
 
 /// The running app's preferences in its user defaults.
@@ -62,6 +70,28 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     /// Preferences in `defaults`.
     package init(defaults: UserDefaults) {
         self.defaults = defaults
+    }
+
+    /// The key of the automatic download limit, in bytes.
+    private static let downloadLimitKey = "FabricAutomaticDownloadLimit"
+
+    /// The stored automatic download limit, or 1 MiB when none or a negative one is stored.
+    package var automaticDownloadLimit: Int64 {
+        get {
+            guard defaults.object(forKey: Self.downloadLimitKey) != nil else {
+                return AutomaticDownloadLimit.standardBytes
+            }
+            let stored = Int64(defaults.integer(forKey: Self.downloadLimitKey))
+            return stored >= 0 ? stored : AutomaticDownloadLimit.standardBytes
+        }
+        set {
+            defaults.set(Int(newValue), forKey: Self.downloadLimitKey)
+        }
+    }
+
+    /// The quit sheet's silenced reasons, in the app's standard defaults.
+    package var quitSuppression: any QuitPromptSuppression {
+        DefaultsQuitSuppression()
     }
 
     /// The stored size, or Actual Size when none or an invalid one is stored.
@@ -82,9 +112,55 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 package final class MemoryWindowPreferences: WindowPreferences {
     /// The size.
     package var textSize: TextSize
+    /// The quit sheet's silenced reasons.
+    package let quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
+    /// The automatic download limit.
+    package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
 
     /// Preferences starting at `textSize`.
     package init(textSize: TextSize = .standard) {
         self.textSize = textSize
+    }
+}
+
+/// The quit sheet's silenced reasons in the app's standard user defaults, beside the window's other settings.
+nonisolated package struct DefaultsQuitSuppression: QuitPromptSuppression {
+    /// The key of the silenced codes.
+    private static let key = "FabricQuitSheetSilenced"
+
+    /// Reasons kept in the standard defaults.
+    package init() {}
+
+    /// The silenced codes.
+    package func suppressedCodes() async -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? [])
+    }
+
+    /// Adds `codes` to the silenced ones.
+    package func suppress(_ codes: Set<String>) async {
+        guard !codes.isEmpty else {
+            return
+        }
+        let silenced = Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? []).union(codes)
+        UserDefaults.standard.set(silenced.sorted(), forKey: Self.key)
+    }
+}
+
+/// The quit sheet's silenced reasons in memory, for in-process tests.
+nonisolated package final class MemoryQuitSuppression: QuitPromptSuppression {
+    /// The silenced codes.
+    private let codes = Mutex<Set<String>>([])
+
+    /// None silenced.
+    package init() {}
+
+    /// The silenced codes.
+    package func suppressedCodes() async -> Set<String> {
+        codes.withLock { $0 }
+    }
+
+    /// Adds `codes` to the silenced ones.
+    package func suppress(_ added: Set<String>) async {
+        codes.withLock { $0.formUnion(added) }
     }
 }

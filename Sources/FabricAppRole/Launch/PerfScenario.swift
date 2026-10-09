@@ -18,9 +18,10 @@ internal import os
 /// | `app.idleCPU` (ES-B11) | the process's CPU time and the wall time of each phase: frontmost and static, occluded, minimised |
 /// | `app.memory` (ES-B13) | the physical footprint `/usr/bin/footprint` reads once the room list and one room are shown and the app is idle |
 ///
-/// `app.mediaScroll` (ES-B14) is refused with its reason: the window composes no media repository yet (its timeline
-/// has no media interest source), so photo rows never download and the scenario would measure nothing (ES 1.10). Any
-/// other `app.*` name is refused with a result naming it unknown, so a launcher never waits for a run that cannot happen.
+/// `app.mediaScroll` (ES-B14) is refused with its reason: the window composes each account's media repository, but the
+/// offline bench root has no server to download 2,000 photos and voice messages from and nothing seeds their bytes into
+/// its media caches yet, so photo rows would never decode and the scenario would measure nothing (ES 1.10). Any other
+/// `app.*` name is refused with a result naming it unknown, so a launcher never waits for a run that cannot happen.
 ///
 /// ```swift
 /// let recording = PerfScenarioRecording(base: recording, name: "app.coldLaunch", root: root) { NSApp.terminate(nil) }
@@ -33,7 +34,7 @@ nonisolated package final class PerfScenarioRecording: LaunchRecording {
 
     /// The scenarios this build refuses, with the reason it gives.
     package static let refused: [String: String] = [
-        "app.mediaScroll": "not measurable: the window composes no media repository, so photo rows never download (ES 1.10)"
+        "app.mediaScroll": "not measurable: the offline bench root has no media seeded into its caches, so photo rows never decode (ES 1.10)"
     ]
 
     /// The recording milestones also go to.

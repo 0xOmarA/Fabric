@@ -12,15 +12,14 @@ internal import FabricProtocol
 /// are read in a task the source owns; releasing the token cancels it and releases the repository's subscription,
 /// which lets a running download linger for 2 s before it is cancelled.
 package final class RepositoryMediaInterest: MediaInterestSource {
-    /// The largest encrypted image fetched without the user asking.
-    package static let automaticEncryptedLimit: Int64 = 1_048_576
-
     /// The repository.
     private let repository: MediaRepository
     /// The consumer subscriptions are counted for.
     private let consumer = MediaConsumer()
     /// The backing scale images are decoded for.
     private let scale: CGFloat
+    /// The largest encrypted image fetched without the user asking.
+    private let limit: AutomaticDownloadLimit
     /// The reading tasks.
     private let tasks = ModelTasks()
     /// The subscriptions per token.
@@ -28,10 +27,11 @@ package final class RepositoryMediaInterest: MediaInterestSource {
     /// The number of the last token.
     private var lastToken: UInt64 = 0
 
-    /// A source over `repository`, decoding for `scale` points per pixel.
-    package init(repository: MediaRepository, scale: CGFloat) {
+    /// A source over `repository`, decoding for `scale` points per pixel, fetching encrypted images up to `limit`.
+    package init(repository: MediaRepository, scale: CGFloat, limit: AutomaticDownloadLimit = AutomaticDownloadLimit()) {
         self.repository = repository
         self.scale = scale
+        self.limit = limit
     }
 
     /// Subscribes to `media`'s image and delivers each decoded still image.
@@ -90,7 +90,7 @@ package final class RepositoryMediaInterest: MediaInterestSource {
             return MediaRequest(key: key, role: .content, target: .image(target), priority: .visible, demand: .automatic)
         case .encrypted(let file):
             guard let reference = try? EncryptedFileRef(file), let key = try? MediaResourceKey(source: .encrypted(reference), variant: .original),
-                let limit = try? ByteCount(Self.automaticEncryptedLimit)
+                let limit = try? ByteCount(limit.bytes)
             else {
                 return nil
             }

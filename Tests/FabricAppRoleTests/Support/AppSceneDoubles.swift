@@ -557,3 +557,18 @@ struct NoCallPictures: CallVideoSurfaces {
     /// Nothing to sample.
     func setQualitySampling(_ visibility: WindowVisibility, for session: MediaSessionID) {}
 }
+
+/// Records the System Settings panes the window asked for instead of opening System Settings.
+@MainActor
+final class RecordedSettingsPanes: SystemSettingsOpening {
+    /// The panes asked for, in order.
+    private(set) var opened: [SystemSettingsPane] = []
+
+    /// None yet.
+    init() {}
+
+    /// Records `pane`.
+    func open(_ pane: SystemSettingsPane) {
+        opened.append(pane)
+    }
+}

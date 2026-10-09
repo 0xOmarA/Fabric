@@ -1660,6 +1660,31 @@ imports it into the cache (as served: the ciphertext itself for encrypted
 rooms, its decryption for unencrypted ones), so neither the image nor its
 thumbnail is downloaded again.
 
+App-role composition of media (W12.1, CR-W12-7): every account the window
+opens gets one `MediaRepository` over its own disk cache
+(`accounts/<key>/media/`), downloading through the request coordinator with the
+account's token, importing this device's staged uploads through DC's
+`OutgoingMediaRecords`, and sharing the process's one `DecodeGate` and
+`DecodedImageCache`, so the decode budget covers every account; its `run` is a
+child of the composition's running group (nothing before the first frame). The
+window's one timeline asks the shown account's repository through
+`WindowMediaInterest` over FabricUI's `RepositoryMediaInterest` (a token is
+released with the source that issued it, even after the window switched
+accounts); a double-clicked media row opens its original through `MediaViewing`
+(Quick Look or the player window), Room Info's Media and Files opens the room's
+gallery window, and a file that does not open says why. The composer's
+attachment chips (FabricUI's `ComposerHost` gains
+`composer(_:sendAttachments:)`, called when Return sends with chips, which
+leave the composer at once) and long pasted text the user chose to send as a
+file are staged by the account's `MediaPreparer` (bytes that exist only in
+memory go through a `0600` file of the process's temporary area first) and sent
+as one `sync.sendRoomEvent` each with the plan's content and the staged files
+(`SendAttachment.media`); a file that cannot be staged or recorded tells the
+user why. The automatic download limit of encrypted images and gallery pictures
+(1 MiB by default, 1.5.6) is FabricUI's `AutomaticDownloadLimit`, one instance
+per window shared by the timeline's interest and the galleries, set in Settings
+› Media and kept in the app's user defaults beside the text size.
+
 #### 1.5.8 URL previews
 
 `PreviewPolicy.decide(room: RoomEncryption, setting:, url:) -> PreviewDecision`
@@ -2681,6 +2706,32 @@ opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). The UI
 offers no relevance order: results are newest message first (DC 14.5, where
 `bm25()` carries no information, D23).
 
+Composition in the app role (W12.1, CR-W12-8): every pane, the banner, the
+quit sheet and the sheets are views over FabricUI's models, and their backends
+run in the account's owner, as the owner's own command import would (the app
+owns every account while it runs; the test host's control lines do the same):
+
+| Surface | Model | Backend |
+|---|---|---|
+| Accounts | `SessionsModel` (with the account-management links of an OAuth account, found by the homeserver's discovery) | `DeviceSessions`: `GET /devices` through the coordinator; rename and sign-out are EI's `account.renameDevice` and `account.deleteDevices` intents inserted by the owner's writer |
+| Notifications | `NotificationSettingsModel`, built at the first read of the account's facts and updated at every commit, health change and agent state | `NotificationSettingsBackend`: push-rule choices become `NotificationSettingsEditor`'s minimal `sync.editSharedDocument` commands over the stored rules (PN's `NotificationRulesReading`); "Notifications on this Mac", privacy and receipts are `LedgerPreferences` writes in the owner; background delivery is `DevicePreferences`, whose `agentStatusChanged` lets the registrar reconcile |
+| Security | `SecurityModel`, `SecurityActionModel` | `SecurityGateway`: EI's identity operations (`IdentityOperations.start` with the prepared material in one owner transaction, followed to the journal's end), recovery entry checked with `RecoveryValidator` then `adoptIdentity`, the entered key kept in memory for the backup actions, key export and import through the lease's key transfers (`AccountRuntime.exportKeys`/`importKeys`), verification through the account's flows, withdrawal and acceptance as `e2ee.pin` |
+| Appearance | the text size pop-up | the window's text size (View › Bigger) |
+| Media | cache use, Clear Media Cache, the automatic download limit | the opened accounts' `DiskMediaCache`; the consent is built by the confirmation only |
+| Calls | the next call's camera, the capture permissions | the account's `CallDeviceChoice`; the privacy panes of System Settings |
+| Storage | `StorageSettingsModel` | `FileDamagedUIStateAccess` over the data root; FabricUI's `DraftStore` restores salvaged drafts (never over a newer draft) |
+| Advanced | Export Logs | PN's exporter |
+| Banner | `HealthBannerModel` | the account's `SessionModel`, the process's `HealthBoard` (with the registrar's needs-approval or not-running state while background delivery is on), the network path of PN's system events, and the security overview's identity state; nothing is read and no SwiftUI view is built before the first frame |
+| Interactive authentication | `UIAStageModel`, one per account | the window's form window while an operation waits; the answer is applied to the parked intent in the owner (`account.provideInteractiveAuth`'s effect, or `IdentityOperations.provideAuthentication`) |
+| Quit sheet | `QuitSheetModel` | `applicationShouldTerminate` computes every ownable account's `EffectiveNotificationState`; Fix carries out the most important reason's button and keeps the app running; the silenced reasons live in the app's user defaults |
+| Re-authentication | `ReauthenticationModel` | `FlowsReauthentication` with the store's identity keys and the owner's token refresher (`AccountRuntime.refresher`), after the homeserver's discovery; it waits up to 10 s for the owner while the coordinator re-acquires a soft-logged-out account |
+
+A banner's or pane's System Settings button goes through PN's registration
+(Login Items) or an opener of Fabric's page in System Settings ›
+Notifications and the privacy panes, which in-process tests replace. Link
+previews are not offered: no timeline code renders a preview yet (1.5.8), so a
+switch would change nothing.
+
 #### 1.8.12 Attention publication
 
 PN's `ReceiptGate` (10-process-and-notifications 1.11.3) decides when a
@@ -2829,6 +2880,11 @@ PN owns the startup state machine; ES guarantees the UI side:
    arrives.
 5. After the first frame: runtime start (ownership, sync), launch sweep of the
    media cache, server-facts job, prefetch of visible avatars.
+   AppKit activates the app before the process is open and the first frame
+   drawn; an activation heard during the launch is kept and handed to the
+   runtime when it starts (`ProcessRuntime.activated()`, PN 1.8.1), so the
+   launch's activation still asks for a notification permission nobody
+   decided, never before the first frame (CR-W12-9).
 
 Offline launch is the same sequence: the coordinator's gate holds requests;
 connectivity starts `unknown` and becomes `online` only after an answer; the
@@ -2911,9 +2967,11 @@ minimised), cross-checked against `ps -o time=` around the run, without the
 receipt and typing stream (no sync traffic offline) and without the Core
 Animation clause, which the in-process audits keep; ES-B13 reads
 `/usr/bin/footprint` once one room is shown and the app is idle. ES-B14
-`app.mediaScroll` is refused with its reason until the window composes a
-media repository: its timeline has no media interest source yet, so photo rows
-never download and the scenario would measure nothing.
+`app.mediaScroll` is refused with its reason: the window composes each
+account's media repository (1.5, CR-W12-7), but the offline bench root has no
+server to download 2,000 photos and voice messages from, and the seeding of
+their bytes into the bench root's media caches does not exist yet, so photo
+rows would never decode and the scenario would measure nothing.
 
 ES-B18 and ES-B19 are the measurement the owner's sliding-sync decision depends on
 (REQUIREMENTS, owner decisions: classic `/v3/sync` "is revisited only if
