@@ -98,6 +98,21 @@ final class RuntimeUnit: Sendable {
         self.environment = environment
     }
 
+    /// The environment of another process of `role` on the unit's data root: the same Keychain, registry, stores and
+    /// signals, with a custodian and a health board of its own, so no custody check of the unit's process has
+    /// published an account's sealing key there.
+    func otherProcess(role: RuntimeRole) -> RuntimeEnvironment {
+        let base = environment
+        let board = HealthBoard()
+        return RuntimeEnvironment(
+            role: role, paths: base.paths, network: base.network, registry: base.registry, credentials: CredentialStore(registry: base.registry),
+            custodian: KeyCustodian(backend: keychain, namespace: namespace, time: .system), host: base.host, bindings: base.bindings,
+            signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter,
+            authorization: AuthorizationMonitor(presenter: base.presenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
+            board: board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer, vocabulary: base.vocabulary,
+            temporary: base.temporary, uploadLimit: base.uploadLimit, deliveredList: base.deliveredList, probe: base.probe)
+    }
+
     /// A process runtime over the unit's environment.
     func processRuntime() throws -> ProcessRuntime {
         try ProcessRuntime(environment: environment, agentStatus: .none, logouts: logouts)

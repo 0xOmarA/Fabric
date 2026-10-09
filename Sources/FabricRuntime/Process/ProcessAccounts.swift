@@ -9,6 +9,13 @@ internal import os
 /// inbox writer opened on demand and kept for the process. The notification response router, the destination
 /// resolver and the UI's command producers go through it.
 ///
+/// A store is read and an inbox row sealed with the account's key, which this process holds only after a custody
+/// check found the Keychain item matched to the store (EI 1.7). The ownership loop runs that check before it acquires,
+/// but the agent's loop waits for the app to quit before its check, so an agent that receives a notification response
+/// while the app owns the account never ran one. Before a store is opened for a non-owner, a process whose key is not
+/// available runs the check itself (it reads, publishes the key on a match, and writes nothing); without it the
+/// response's command could not be sealed and would never reach the owner (PN-S57).
+///
 /// ```swift
 /// let accounts = ProcessAccounts(environment: environment, coordinator: coordinator)
 /// let router = NotificationResponseRouter(routing: routing, resolver: StoreDestinationResolver(readers: accounts), submitters: accounts)
@@ -34,6 +41,7 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
         if let runtime = await coordinator.runtime(of: account) {
             return .submitter(runtime.submitter)
         }
+        await ensureSealingKey(of: account)
         if let open = inboxes[account] {
             return .submitter(open)
         }
@@ -57,6 +65,7 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
         if let runtime = await coordinator.runtime(of: account) {
             return .readers(runtime.readers)
         }
+        await ensureSealingKey(of: account)
         if let open = pools[account] {
             return .readers(open)
         }
@@ -69,6 +78,27 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
             return .readers(pool)
         } catch {
             return .unavailable
+        }
+    }
+
+    /// Runs the custody check for `account` when this process does not hold its sealing key, so the check publishes
+    /// it (EI 1.7). The verdict itself is the ownership loop's to act on: health, retirement and acquisition stay
+    /// there, and a store the check refuses simply keeps the key unavailable, so the open that follows fails with
+    /// `sealingKeyUnavailable` as before.
+    private func ensureSealingKey(of account: AccountKey) async {
+        guard case .unavailable = environment.custodian.sealingKey(for: account).currentSealingKey() else {
+            return
+        }
+        let deadline: KeychainDeadline =
+            switch environment.role.behaviour {
+            case .app: .launch
+            case .agent: .background
+            }
+        let check = StoreCustody(custodian: environment.custodian, host: environment.host, bindings: environment.bindings, root: environment.paths)
+        _ = await check.check(account, deadline: deadline)
+        switch environment.custodian.sealingKey(for: account).currentSealingKey() {
+        case .available: Log.intents.info("a custody check outside the ownership loop made an account's sealing key available")
+        case .unavailable: Log.intents.notice("a custody check outside the ownership loop left an account's sealing key unavailable")
         }
     }
 
