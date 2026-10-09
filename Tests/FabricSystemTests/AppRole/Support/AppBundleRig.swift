@@ -122,6 +122,11 @@ struct SeededAppRoot: Sendable {
 
     /// Seeds a root with one account of `rooms` rooms.
     static func make(rooms count: Int) async throws -> SeededAppRoot {
+        try await make(SeedPlan(rooms: count))
+    }
+
+    /// Seeds a root with one account as `plan` describes.
+    static func make(_ plan: SeedPlan) async throws -> SeededAppRoot {
         let root = try TestScratch.newFolder(named: "seeded-root")
         let paths = FabricPaths(root: root)
         let run = "w121-\(UUID().uuidString.prefix(8).lowercased())"
@@ -156,9 +161,11 @@ struct SeededAppRoot: Sendable {
             try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
             try txn.setLifecycle(.initialized)
         }
-        for start in stride(from: 0, to: count, by: 500) {
-            let rooms = try (start..<min(start + 500, count)).map { try RoomId("!seeded\($0):fabric.test") }
-            let deltas = try rooms.map { try delta(for: $0, user: user) }
+        let rooms = try (0..<plan.rooms).map { try RoomId("!seeded\($0):fabric.test") }
+        for start in stride(from: 0, to: rooms.count, by: 500) {
+            let deltas = try rooms[start..<min(start + 500, rooms.count)].enumerated().map { offset, room in
+                try delta(for: room, user: user, members: start + offset == 0 ? plan.membersInFirstRoom : 0)
+            }
             let ingest = RoomStateIngest(account: user)
             try await write(store, custodian: custodian, account: account, projections: true, user: user) { txn throws(StoreFailure) in
                 for delta in deltas {
@@ -167,6 +174,10 @@ struct SeededAppRoot: Sendable {
                     }
                 }
             }
+        }
+        for (index, room) in rooms.enumerated().reversed() {
+            let count = index < plan.largeRooms ? plan.largeRoomMessages : plan.messagesPerRoom
+            try await seedMessages(count, in: room, roomIndex: index, store: store, custodian: custodian, account: account, user: user)
         }
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
         let row = try await registry.create(
@@ -180,6 +191,38 @@ struct SeededAppRoot: Sendable {
         return SeededAppRoot(root: root, keychainRun: run, item: item)
     }
 
+    /// Places `count` mixed messages at the live end of `room` in live sync commits of 1,000 events; the room of index 0
+    /// gets the newest timestamps, so the room list shows the rooms in index order.
+    private static func seedMessages(
+        _ count: Int, in room: RoomId, roomIndex: Int, store: StoreLocation, custodian: KeyCustodian, account: AccountKey, user: UserId
+    ) async throws {
+        guard count > 0 else {
+            return
+        }
+        let base = 1_700_000_000_000 - Int64(roomIndex) * 100_000_000
+        var token = 0
+        for start in stride(from: 0, to: count, by: 1_000) {
+            let events = try (start..<min(start + 1_000, count)).map { index in
+                try MixedMessage.event(index, in: room, at: base + Int64(index) * 1_000)
+            }
+            token += 1
+            let edges = SyncTimelineEdges(
+                limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(1_000), since: try SyncToken("s\(token)"), epoch: 1)
+            let batch = try ServerOrderedBatch(room: room, events: events, arrival: .liveSync, edges: .sync(edges))
+            let origin = CommitOrigin.syncBatch(
+                TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: UInt8(token % 251), count: 32)))
+            try await write(store, custodian: custodian, account: account, projections: true, user: user, origin: origin) { txn throws(StoreFailure) in
+                try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                    let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
+                    switch try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn) {
+                    case .applied: break
+                    case .siteGone(let gap): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gap) gone"))
+                    }
+                }
+            }
+        }
+    }
+
     /// Deletes the login-keychain item.
     func cleanUp() {
         item.remove()
@@ -188,7 +231,7 @@ struct SeededAppRoot: Sendable {
     /// One fenced write of the store with the room-list projections when `projections` says so.
     private static func write(
         _ store: StoreLocation, custodian: KeyCustodian, account: AccountKey, projections: Bool, user: UserId? = nil,
-        _ body: @escaping @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void
+        origin: CommitOrigin = .commandImport(TraceID.random()), _ body: @escaping @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void
     ) async throws {
         let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .host, wait: .immediate)
         let registry: ProjectionRegistry =
@@ -199,21 +242,24 @@ struct SeededAppRoot: Sendable {
             }
         let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: custodian.sealingKey(for: account), feed: ChangeFeed())
         let now = ContinuousClock.now
-        _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body)
+        _ = try await writer.write(origin, context: CommitContext(attention: .none, now: now, receivedAt: now), body)
         await writer.release()
     }
 
     /// Preview words.
     private static let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
 
-    /// The state delta that joins `room` with `user`.
-    private static func delta(for room: RoomId, user: UserId) throws -> RoomDelta {
+    /// The state delta that joins `room` with `user` and `members` other joined members.
+    private static func delta(for room: RoomId, user: UserId, members: Int) throws -> RoomDelta {
         let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
+        let others = (0..<members).map { index in
+            #"{"event_id":"$\#(local)-member-\#(index)","type":"m.room.member","state_key":"@member\#(index):fabric.test","sender":"@member\#(index):fabric.test","origin_server_ts":1700000000000,"content":{"membership":"join","displayname":"Member \#(index)"}}"#
+        }
         let events = [
             #"{"event_id":"$\#(local)-create","type":"m.room.create","state_key":"","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"room_version":"11"}}"#,
             #"{"event_id":"$\#(local)-name","type":"m.room.name","state_key":"","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"name":"Room \#(local)"}}"#,
             #"{"event_id":"$\#(local)-member","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"membership":"join"}}"#,
-        ]
+        ] + others
         let state = try events.map { TimelineEvent.decode(try JSONDocument.parse(Array($0.utf8)).root, room: .container(room)) }
         return RoomDelta(
             room: room, section: .join, state: .after(StateBlock(events: state), scope: .complete(types: StateTypeSelection(types: .all, members: .complete))),

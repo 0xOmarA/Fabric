@@ -102,6 +102,21 @@ final class AppScene {
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
+    /// A composition driving `scenario` at `pacing` over refreshes timed by a meter of the scene's frames, writing its
+    /// result into `root`.
+    func composition(scenario: PerfScenarioName, root: URL, pacing: PerfScenarioPacing) -> ScenarioLaunch {
+        let meter = FrameMeter(base: frames)
+        let parts = InterfaceParts(
+            frames: meter, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
+            recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
+            prompts: prompts, preferences: preferences, calls: callMedia)
+        let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
+        let composition = AppComposition(
+            parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,
+            scenario: .drive(scenario, recording: recording, meter: meter, pacing: pacing))
+        return ScenarioLaunch(composition: composition, recording: recording, meter: meter)
+    }
+
     /// Prepares `composition`'s window as `applicationWillFinishLaunching` does and starts its run.
     func launch(_ composition: AppComposition) -> Task<AppRunEnd, Never> {
         composition.prepareWindow()
@@ -345,6 +360,17 @@ final class AppScene {
         let now = ContinuousClock.now
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
+}
+
+/// A composition driving a benchmark scenario.
+@MainActor
+struct ScenarioLaunch {
+    /// The composition.
+    let composition: AppComposition
+    /// Where its result goes.
+    let recording: PerfScenarioRecording
+    /// The meter timing its refreshes.
+    let meter: FrameMeter
 }
 
 /// The kinds of every intent, oldest first.

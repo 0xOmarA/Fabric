@@ -223,44 +223,6 @@ struct AppRoleGuiTests {
         #expect(nested.isEmpty)
         #expect(icon)
     }
-
-    /// ES-S4, ES-B1 `app.coldLaunch` on the bench bundle: launched by LaunchServices with `--perf-scenario app.coldLaunch`
-    /// over a root seeded with 2,000 rooms, the first frame comes p50 under 250 ms and p95 under 350 ms after the
-    /// launcher's `CLOCK_UPTIME_RAW` reading, with the first page of rooms shown. The other `app.*` rows of ES-S4 run in
-    /// their owners' Budget suites in process; their bundle scenarios are not built yet.
-    @Test @MainActor func appColdLaunchOnTheBenchBundleIsWithinBudget() async throws {
-        // Arrange
-        let bundle = try AppBundleRig.assemble(suite: "bench")
-        defer { AppBundleRig.unregister(bundle) }
-        let seeded = try await SeededAppRoot.make(rooms: 2_000)
-        defer { seeded.cleanUp() }
-        let result = seeded.root.appending(path: "app.coldLaunch.json")
-        var samples: [UInt64] = []
-        var rooms: [Int64] = []
-
-        // Act
-        for _ in 0..<5 {
-            try? FileManager.default.removeItem(at: result)
-            let report = try AppReport.make(named: "cold")
-            let before = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-            let app = try await AppBundleRig.open(
-                bundle, root: seeded.root, keychainRun: seeded.keychainRun, report: report.file,
-                arguments: ["--perf-scenario", "app.coldLaunch", "--perf-root", seeded.root.path(percentEncoded: false)])
-            let line = try await eventuallyFinds("the scenario writes its result", timeout: .seconds(60), interval: .milliseconds(50)) {
-                try? JSONDocument.parse(Array(try Data(contentsOf: result))).root
-            }
-            try await eventually("the app quits after the scenario", timeout: .seconds(60), interval: .milliseconds(100)) { app.isTerminated }
-            let firstFrame = UInt64(try line.decode(String.self, at: "firstFrameUptimeNanoseconds")) ?? 0
-            samples.append(firstFrame &- before)
-            rooms.append(try line.decode(Int64.self, at: "rooms"))
-        }
-        let sorted = samples.sorted()
-
-        // Assert
-        #expect(sorted[2] < 250_000_000, "\(sorted)")
-        #expect(sorted[4] < 350_000_000, "\(sorted)")
-        #expect(rooms.allSatisfy { $0 == 60 })
-    }
 }
 
 /// What ES-S5 observed.

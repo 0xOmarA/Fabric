@@ -59,18 +59,23 @@ package final class AppComposition {
     private let suiteSignIn: SuiteSignInChoice
     /// The call a suite bundle places by itself (ES-S5).
     private let suiteCall: SuiteCallChoice
+    /// The benchmark scenario a bench bundle drives (ES-S4).
+    private let scenario: PerfScenarioRun
     /// The freshness reports of the accounts.
     private let freshness = FreshnessBoard()
     /// The suite's own work (its call).
     private let suiteTasks = ModelTasks()
 
-    /// A composition over `parts`, whose first frame ends `interval`, starting `signIn` by itself when no account exists
-    /// and placing `call` by itself once the runtime runs.
-    package init(parts: InterfaceParts, interval: ActiveSignpost, signIn: SuiteSignInChoice, call: SuiteCallChoice = .none) {
+    /// A composition over `parts`, whose first frame ends `interval`, starting `signIn` by itself when no account exists,
+    /// placing `call` by itself and driving `scenario` once the runtime runs.
+    package init(
+        parts: InterfaceParts, interval: ActiveSignpost, signIn: SuiteSignInChoice, call: SuiteCallChoice = .none, scenario: PerfScenarioRun = .none
+    ) {
         self.parts = parts
         self.interval = interval
         suiteSignIn = signIn
         suiteCall = call
+        self.scenario = scenario
         router = NotificationResponseRouter(routing: .ui(queue), resolver: StoreDestinationResolver(readers: deferred), submitters: deferred)
         (helpers, helperStarts) = AsyncStream.makeStream(of: AccountHelper.self)
     }
@@ -126,6 +131,7 @@ package final class AppComposition {
         phase = .running
         parts.recording.record(.runtimeStarted(.now()))
         placeSuiteCall(in: window)
+        driveScenario(in: window, process: process)
         await runRuntime(process, receipts: receipts)
         phase = .ended
         return .quit
@@ -283,6 +289,19 @@ package final class AppComposition {
             }
             let outcome = await calls.start(.voice, in: room)
             Log.voip.notice("the suite's call: \(String(describing: outcome), privacy: .public)")
+        }
+    }
+
+    /// A bench bundle's scenario (ES-S4): driven in the window once the runtime runs; its result ends the app.
+    private func driveScenario(in window: MainWindowController, process: AppProcess) {
+        guard case .drive(let name, let recording, let meter, let pacing) = scenario else {
+            return
+        }
+        let driver = PerfScenarioDriver(
+            window: window, meter: meter, clock: process.environment.time.continuous, root: recording.result.deletingLastPathComponent(),
+            pacing: pacing)
+        suiteTasks.spawn {
+            recording.complete(await driver.run(name))
         }
     }
 

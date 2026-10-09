@@ -12,7 +12,7 @@ struct AppLaunchOptionsTests {
         // Arrange
         let environment = [
             "FABRIC_DATA_ROOT": "/Users/someone/elsewhere", "FABRIC_KEYCHAIN_RUN": "run", "FABRIC_APP_REPORT": "/Users/someone/report",
-            "FABRIC_SIGN_IN_SERVER": "https://example.org",
+            "FABRIC_SIGN_IN_SERVER": "https://example.org", "FABRIC_SUITE_CALL": "!room:example.org",
         ]
         let arguments = ["/Applications/Fabric.app/Contents/MacOS/Fabric", "--no-agent-registration", "--self-test", "webrtc"]
 
@@ -23,13 +23,13 @@ struct AppLaunchOptionsTests {
         #expect(options == .production)
     }
 
-    /// A suite bundle reads the data root, the Keychain run, the report file, the registration switch, the self-test and
-    /// the sign-in server of ES-S1.
-    @Test func suiteBundleReadsItsSettings() {
+    /// A suite bundle reads the data root, the Keychain run, the report file, the registration switch, the self-test,
+    /// the sign-in server of ES-S1 and the call room of ES-S5.
+    @Test func suiteBundleReadsItsSettings() throws {
         // Arrange
         let environment = [
             "FABRIC_DATA_ROOT": "/Users/someone/root", "FABRIC_KEYCHAIN_RUN": "w121", "FABRIC_APP_REPORT": "/Users/someone/report.jsonl",
-            "FABRIC_SIGN_IN_SERVER": "http://127.0.0.1:8448",
+            "FABRIC_SIGN_IN_SERVER": "http://127.0.0.1:8448", "FABRIC_SUITE_CALL": "!call:127.0.0.1",
         ]
         let arguments = ["Fabric", "--no-agent-registration", "--self-test", "webrtc"]
 
@@ -44,6 +44,7 @@ struct AppLaunchOptionsTests {
         #expect(options.selfTest == .webrtc)
         #expect(options.scenario == .none)
         #expect(options.signIn == .oauth(server: "http://127.0.0.1:8448"))
+        #expect(options.call == .voice(room: try RoomId("!call:127.0.0.1")))
     }
 
     /// The benchmark scenario needs both arguments and a bench build; its seeded root becomes the data root.
@@ -67,11 +68,13 @@ struct AppLaunchOptionsTests {
         }
     }
 
-    /// A relative data root, an empty Keychain run, a repeated option and an unknown self-test are each refused, leaving
-    /// the channel's value in place.
+    /// A relative data root, an empty Keychain run, a repeated option, an unknown self-test and a call room that is not a
+    /// room ID are each refused, leaving the channel's value (or none) in place.
     @Test func malformedSuiteSettingsFallBackToTheChannel() {
         // Arrange
-        let environment = ["FABRIC_DATA_ROOT": "relative/root", "FABRIC_KEYCHAIN_RUN": "", "FABRIC_APP_REPORT": "report.jsonl"]
+        let environment = [
+            "FABRIC_DATA_ROOT": "relative/root", "FABRIC_KEYCHAIN_RUN": "", "FABRIC_APP_REPORT": "report.jsonl", "FABRIC_SUITE_CALL": "not a room",
+        ]
         let arguments = ["Fabric", "--self-test", "webrtc", "--self-test", "webrtc", "--perf-scenario", "app.coldLaunch"]
 
         // Act
@@ -84,6 +87,7 @@ struct AppLaunchOptionsTests {
         #expect(options.selfTest == .none)
         #expect(options.scenario == .none)
         #expect(options.registration == .reconcile)
+        #expect(options.call == .none)
     }
 }
 

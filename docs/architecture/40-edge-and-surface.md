@@ -2895,6 +2895,26 @@ Harness:
   interval over 100 ms fails the test; over 16 ms emits a `ui.mainThreadStall`
   signpost event) and, in system tests, the fault proxy's request counters.
 
+The bundle's `app.*` scenarios (W12.1, CR-W12-6) run on roots the `gui`
+suite seeds through DC's writers (`SeedPlan`: rooms in list order, their
+messages, a 10,000-member room for ES-B5), drive the window after the runtime
+started, and write their samples: room switches end at the refresh that shows
+the room's rows; ES-B4 times the display link itself (`FrameMeter`: each
+refresh's start and duration while the clip view moves at 2,400 pt/s); ES-B5
+counts a keystroke's insertion plus the refreshes until the next key, with the
+"50 events/s elsewhere" load made of 50 sends a second recorded in the second
+room (store commits, echo and list updates the window applies; an offline
+bench root receives no sync traffic), and its signpost clause stays with the
+in-process Budget suite's stall detector; ES-B11 reads the kernel's process
+CPU clock per phase (frontmost and static, covered by an opaque window,
+minimised), cross-checked against `ps -o time=` around the run, without the
+receipt and typing stream (no sync traffic offline) and without the Core
+Animation clause, which the in-process audits keep; ES-B13 reads
+`/usr/bin/footprint` once one room is shown and the app is idle. ES-B14
+`app.mediaScroll` is refused with its reason until the window composes a
+media repository: its timeline has no media interest source yet, so photo rows
+never download and the scenario would measure nothing.
+
 ES-B18 and ES-B19 are the measurement the owner's sliding-sync decision depends on
 (REQUIREMENTS, owner decisions: classic `/v3/sync` "is revisited only if
 first-sync benchmarks on large accounts miss their budget"): both run against

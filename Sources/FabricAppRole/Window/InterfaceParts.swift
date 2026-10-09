@@ -65,11 +65,11 @@ package struct InterfaceParts {
         }
     }
 
-    /// The running application's parts: display links, windows on screen, the unified log, the system panels and the
-    /// system browser sheet.
-    package static func production(recording: any LaunchRecording) -> InterfaceParts {
+    /// The running application's parts: display links (timed by a bench scenario's meter when one runs), windows on
+    /// screen, the unified log, the system panels and the system browser sheet.
+    package static func production(recording: any LaunchRecording, frames: any FrameSourceMaking = DisplayLinkFrames()) -> InterfaceParts {
         InterfaceParts(
-            frames: DisplayLinkFrames(), presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
+            frames: frames, presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
             activator: SystemActivation(), recording: recording, clock: SystemInstantClock(), locale: .autoupdatingCurrent,
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia())
