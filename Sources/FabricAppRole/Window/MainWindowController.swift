@@ -65,6 +65,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var sources: [SourceWindowController] = []
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
+    /// The timeline's image interest, sent to the shown account's media repository.
+    package let mediaInterest = WindowMediaInterest()
     /// Performs and validates Fabric's menu commands.
     package private(set) var commands: MenuCommandResponder?
     /// The shown account's session.
@@ -111,11 +113,12 @@ package final class MainWindowController: NSWindowController {
         textLayout = layout
         inspectorItem = NSSplitViewItem(inspectorWithViewController: inspector)
         let actions = TimelineActionRelay()
+        let media = mediaInterest
         timeline = TimelineViewController(
             environment: TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
                 announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
-                actions: actions, media: nil, locale: parts.locale,
+                actions: actions, media: TimelineMediaInterest(source: media), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }))
         pane = RoomPaneController(timeline: timeline)
         actions.target = pane
@@ -146,6 +149,12 @@ package final class MainWindowController: NSWindowController {
         }
         pane.showSource = { [weak self] event, timeline in
             self?.showSource(of: event, in: timeline)
+        }
+        pane.openMedia = { [weak self] item, timeline in
+            self?.openMedia(item, in: timeline)
+        }
+        pane.sendFiles = { [weak self] files in
+            self?.sendFiles(files)
         }
     }
 
@@ -182,6 +191,7 @@ package final class MainWindowController: NSWindowController {
     /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
     package func show(session: AccountSession) {
         self.session = session
+        mediaInterest.use(session.mediaInterest)
         sidebar.show(session.sidebar)
         inspector.clear()
         if let window {
@@ -443,6 +453,16 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var formsPresented = 0
     /// Verification sheets shown.
     package var verificationSheets = 0
+    /// Media rows asked to open.
+    package var mediaOpens = 0
+    /// Originals fetched into a local file for a viewer.
+    package var mediaFilesOpened = 0
+    /// Media that did not open, with the reason told.
+    package var mediaOpenFailures = 0
+    /// Gallery windows opened.
+    package var galleriesShown = 0
+    /// Files whose media message was recorded.
+    package var filesSent = 0
     /// View Source windows opened.
     package var sourcesShown = 0
     /// Room links whose alias the server did not resolve.

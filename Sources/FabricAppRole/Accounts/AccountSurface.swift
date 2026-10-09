@@ -41,6 +41,12 @@ nonisolated package struct AccountSurface: Sendable {
     package let forms: RoomFormBackends
     /// Links to rooms by alias and to rooms not joined.
     package let links: RoomLinks
+    /// The account's media: its repository, cache and the preparer of files it sends.
+    package let media: AccountMedia
+    /// The backends of Invite, Report and the space explorer.
+    package let admin: RoomAdminBackends
+    /// The account's owner, while this process owns it.
+    package let owner: OwnerAccess
 
     /// The account's key.
     package var key: AccountKey {
@@ -73,13 +79,18 @@ nonisolated package struct AccountSurface: Sendable {
         let directory = DirectoryReader(device: device, sender: environment.network.sender)
         let forms = RoomFormBackends(user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory)
         let links = RoomLinks(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands)
+        let owner = OwnerAccess(account: account.key, coordinator: process.runtime.coordinator)
+        let admin = RoomAdminBackends(
+            account: account.key, user: account.userId, commands: commands, readers: readers, sender: environment.network.sender, owner: owner,
+            time: environment.time)
         let submissions = OutgoingSubmissions()
         let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
         return .opened(
             AccountSurface(
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, echoes: echoes,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
-                links: links))
+                links: links, media: AccountMedia(account: account, environment: environment, readers: readers, shared: process.media), admin: admin,
+                owner: owner))
     }
 
     /// The repository of outgoing items: submissions, then the account's inbox, then the store; without the inbox

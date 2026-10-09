@@ -1,3 +1,6 @@
+package import FabricMedia
+internal import Foundation
+
 /// The sentences of the app role's own surfaces (window states, the migration banner, the Export Logs sheet's chrome).
 ///
 /// Like the copies of FabricUI's forms they are base-language text in one place; they carry no user content, so no
@@ -84,6 +87,29 @@ nonisolated package enum AppCopy {
     package static let profileVerify = "Verify"
     /// The label of the profile in the inspector.
     package static let profileLabel = "Profile"
+    /// The profile's button that reports the user.
+    package static let reportUser = "Report User…"
+    /// Room Info's button that opens the invite form.
+    package static let invitePeople = "Invite People…"
+    /// Room Info's button that opens the room's gallery.
+    package static let mediaAndFiles = "Media and Files"
+    /// Room Info's button that opens the report form.
+    package static let reportRoom = "Report Room…"
+    /// Room Info's button that opens the space explorer.
+    package static let exploreSpace = "Explore Space"
+
+    /// A file whose send could not be recorded.
+    package static let fileNotRecorded = "Fabric couldn't save this file's message. Your file is unchanged; try again."
+
+    /// Why a file could not be sent.
+    package static func fileNotSent(_ failure: MediaPreparationFailure) -> String {
+        switch failure {
+        case .unreadable: "Fabric couldn't read this file."
+        case .tooLarge(let limit): "This file is larger than your server accepts (\(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file)))."
+        case .storage: "Fabric couldn't prepare this file because there isn't enough space."
+        case .cipher: "Fabric couldn't encrypt this file."
+        }
+    }
 
     /// The title of the View Source window of `event`.
     package static func sourceTitle(_ event: String) -> String {

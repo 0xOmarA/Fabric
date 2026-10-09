@@ -44,6 +44,10 @@ package final class RoomPaneController: NSViewController {
     package var delete: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Shows an event's source (the window reads it from the store and opens it in a window).
     package var showSource: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Opens a media row in its viewer (the window fetches the original through the account's repository).
+    package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
+    /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file).
+    package var sendFiles: ([FileToSend]) -> Void = { _ in }
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
 
@@ -69,6 +73,8 @@ package final class RoomPaneController: NSViewController {
     /// Builds the views: the timeline, the composer area and the status line.
     package override func loadView() {
         let container = NSView()
+        timeline.table.target = self
+        timeline.table.doubleAction = #selector(openClickedRow(_:))
         addChild(timeline)
         container.addSubview(timeline.view)
         composerScroll.hasVerticalScroller = true
@@ -163,6 +169,23 @@ package final class RoomPaneController: NSViewController {
 
 /// The timeline's row actions and link activations.
 extension RoomPaneController: TimelineActionHandling {
+    /// A double click on a media row opens it in its viewer.
+    @objc package func openClickedRow(_ sender: Any?) {
+        let row = timeline.table.clickedRow
+        guard let model = timeline.model, timeline.displayed.indices.contains(row) else {
+            return
+        }
+        openRow(timeline.displayed[row], in: model.key)
+    }
+
+    /// Opens `item` of `timeline` when it is media; other rows have nothing to open.
+    package func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
+        guard case .media(let media) = item.content else {
+            return
+        }
+        openMedia(media, timeline)
+    }
+
     /// Reply and Reply in Thread go to the composer; Edit loads the message into it; Copy puts the message's text on the
     /// pasteboard and Copy Link the event's matrix.to link; React, Delete and View Source go to the window, which asks or
     /// reads the store first; Load Missing goes back to the timeline, which loads a gap's history itself.
@@ -267,9 +290,20 @@ extension RoomPaneController: ComposerHost {
         }
     }
 
-    /// Sending pasted text as a file is offered only where attachments are sent (not by this window yet).
+    /// Pasted text the user chose to send as a file is sent as a text file.
     package func composer(_ composer: ComposerController, sendAsFile text: String) {
-        Log.ui.info("sending pasted text as a file is not offered by this window")
+        sendFiles([.bytes(Data(text.utf8), name: MediaSends.pastedTextName)])
+    }
+
+    /// The composer was sent with attachment chips: each is sent as a media message.
+    package func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment]) {
+        sendFiles(
+            attachments.map { attachment in
+                switch attachment {
+                case .file(let url): .file(url)
+                case .image(let data, _): .bytes(data, name: MediaSends.pastedImageName)
+                }
+            })
     }
 
     /// The attachment chips changed: the composer area keeps its height.

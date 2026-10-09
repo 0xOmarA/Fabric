@@ -41,6 +41,16 @@ package final class AccountSession {
     package let calls: AccountCalls
     /// The account's verification flows and their sheets.
     package let verifications: AccountVerifications
+    /// The timeline's image interest in the account's media repository.
+    package let mediaInterest: RepositoryMediaInterest
+    /// Sends the composer's files.
+    package let mediaSends: MediaSends
+    /// Fetches the originals the viewers show.
+    package let mediaOpener: MediaOpener
+    /// Opens media in Quick Look or a player window.
+    package let viewing: MediaViewing
+    /// The gallery windows open, by room.
+    package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Who a call in the shown room would go to, once read.
     package private(set) var callPeer = ShownCallPeer.unknown
     /// The migration progress of the account.
@@ -75,6 +85,10 @@ package final class AccountSession {
             choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(rail: rail, list: list)
         actions = RoomActions(user: surface.account.userId, readers: surface.readers, commands: surface.commands, sends: surface.sends)
+        mediaInterest = RepositoryMediaInterest(repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2)
+        mediaSends = MediaSends(media: surface.media, sends: surface.sends)
+        mediaOpener = MediaOpener(files: surface.media.repository)
+        viewing = MediaViewing(opener: mediaOpener)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
             feed: surface.feed, commands: surface.commands)

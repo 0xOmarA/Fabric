@@ -308,23 +308,28 @@ extension MainWindowController: MenuCommandHandling {
         inspect(.threads(room), controller: threads)
     }
 
-    /// Room › Room Info: the shown room's settings form, read from the store.
+    /// Room › Room Info: the shown room's settings form, read from the store, below the room's other forms.
     private func showRoomInfo() {
         guard let session, let room = session.shownRoom else {
             return
         }
         let forms = session.surface.forms
+        let admin = session.surface.admin
         tasks.spawn { [weak self, weak session] in
             let reading = await forms.currentSettings(of: room)
+            let isSpace = await admin.isSpace(room)
             guard let self, let session, session.shownRoom == room else {
                 return
             }
-            switch reading {
-            case .settings(let settings):
-                self.inspect(.roomInfo(room), controller: FormHosting.roomSettings(RoomSettingsModel(room: room, settings: settings, editor: forms.settings)))
-            case .unavailable:
-                self.inspect(.roomInfo(room), controller: StatusLineController(text: AppCopy.roomInfoUnavailable))
-            }
+            let form: NSViewController =
+                switch reading {
+                case .settings(let settings): FormHosting.roomSettings(RoomSettingsModel(room: room, settings: settings, editor: forms.settings))
+                case .unavailable: StatusLineController(text: AppCopy.roomInfoUnavailable)
+                }
+            let actions = RoomInfoActions(
+                invite: { [weak self] room in self?.presentInvite(to: room) }, gallery: { [weak self] room in self?.showGallery(of: room) },
+                report: { [weak self] room in self?.presentReport(.room(room)) }, explore: { [weak self] space in self?.presentSpaceExplorer(of: space) })
+            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, isSpace: isSpace, form: form, actions: actions))
         }
     }
 
@@ -368,7 +373,7 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Shows `controller` as the window of the form `kind`, replacing the form shown before.
-    private func present(_ kind: PresentedFormKind, controller: NSViewController) {
+    func present(_ kind: PresentedFormKind, controller: NSViewController) {
         form?.window.close()
         let window = NSWindow(contentViewController: controller)
         window.styleMask = [.titled, .closable, .resizable]
@@ -464,6 +469,16 @@ package enum PresentedFormKind {
     case createRoom(CreateRoomModel)
     /// File › Join Room.
     case directory(DirectoryModel)
+    /// Room Info › Invite People.
+    case invite(InviteModel)
+    /// Room Info › Report Room, a profile's Report User.
+    case report(ReportModel)
+    /// Room Info › Explore Space.
+    case spaceExplorer(SpaceExplorerModel)
+    /// An operation that waits for the user's authentication.
+    case authentication(UIAStageModel)
+    /// Signing in again as the same user and device.
+    case reauthentication(ReauthenticationModel)
 }
 
 /// A controller showing one line of text (a state in place of a form).

@@ -2,8 +2,8 @@ package import AppKit
 package import FabricCore
 
 /// A user's profile in the inspector (ES 1.8.2 `Destination.user`): reached by a user pill, a matrix.to or `matrix:` link
-/// to a user, it names the user and offers the two things one does with a person: write to them (File › New Message's
-/// direct chat) and verify them (EI 1.24's verification sheet).
+/// to a user, it names the user and offers what one does with a person: write to them (File › New Message's
+/// direct chat), verify them (EI 1.24's verification sheet) and report them to the server's administrators.
 ///
 /// ```swift
 /// let profile = UserProfileController(user: bob, actions: UserProfileActions(message: { ... }, verify: { ... }))
@@ -18,6 +18,8 @@ package final class UserProfileController: NSViewController {
     package let messageButton = NSButton(title: AppCopy.profileMessage, target: nil, action: nil)
     /// Verify.
     package let verifyButton = NSButton(title: AppCopy.profileVerify, target: nil, action: nil)
+    /// Report User.
+    package let reportButton = NSButton(title: AppCopy.reportUser, target: nil, action: nil)
 
     /// The profile of `user`, whose buttons do `actions`.
     package init(user: UserId, actions: UserProfileActions) {
@@ -52,9 +54,15 @@ package final class UserProfileController: NSViewController {
         verifyButton.setAccessibilityLabel(AppCopy.profileVerify)
         verifyButton.frame = NSRect(x: 16, y: 464, width: 248, height: 28)
         verifyButton.autoresizingMask = [.width, .minYMargin]
+        reportButton.target = self
+        reportButton.action = #selector(report(_:))
+        reportButton.setAccessibilityLabel(AppCopy.reportUser)
+        reportButton.frame = NSRect(x: 16, y: 428, width: 248, height: 28)
+        reportButton.autoresizingMask = [.width, .minYMargin]
         container.addSubview(name)
         container.addSubview(messageButton)
         container.addSubview(verifyButton)
+        container.addSubview(reportButton)
         view = container
     }
 
@@ -67,6 +75,11 @@ package final class UserProfileController: NSViewController {
     @objc package func verify(_ sender: Any?) {
         actions.verify(user)
     }
+
+    /// Report User.
+    @objc package func report(_ sender: Any?) {
+        actions.report(user)
+    }
 }
 
 /// What a profile's buttons do.
@@ -75,10 +88,13 @@ package struct UserProfileActions {
     package let message: (UserId) -> Void
     /// Verifies the user.
     package let verify: (UserId) -> Void
+    /// Reports the user to the server's administrators.
+    package let report: (UserId) -> Void
 
     /// Actions from their closures.
-    package init(message: @escaping (UserId) -> Void, verify: @escaping (UserId) -> Void) {
+    package init(message: @escaping (UserId) -> Void, verify: @escaping (UserId) -> Void, report: @escaping (UserId) -> Void) {
         self.message = message
         self.verify = verify
+        self.report = report
     }
 }

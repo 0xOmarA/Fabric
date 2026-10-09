@@ -1,5 +1,6 @@
 internal import FabricAccount
 package import FabricCore
+internal import FabricMedia
 internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
@@ -274,6 +275,7 @@ package final class AppComposition {
         }
         helperStarts.yield(.relay(surface.relay))
         helperStarts.yield(.calls(calls.runner))
+        helperStarts.yield(.media(surface.media.repository))
         return session
     }
 
@@ -386,18 +388,21 @@ package final class AppComposition {
     }
 }
 
-/// The work of an opened account that runs beside the runtime: its feed relay and its calls.
+/// The work of an opened account that runs beside the runtime: its feed relay, its calls and its media repository.
 nonisolated private enum AccountHelper: Sendable {
     /// The account's feed relay.
     case relay(AccountFeedRelay)
     /// The account's call work.
     case calls(AccountCallRunner)
+    /// The account's media fetches, decodes and cache upkeep.
+    case media(MediaRepository)
 
     /// Runs until the calling task is cancelled.
     func run() async {
         switch self {
         case .relay(let relay): await relay.run()
         case .calls(let calls): await calls.run()
+        case .media(let repository): await repository.run(memoryPressure: MemoryPressureFeed.system())
         }
     }
 }
