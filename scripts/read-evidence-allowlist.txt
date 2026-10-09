@@ -5,3 +5,6 @@
 # FabricRuntime: the attention gate and the mark-read user action, which build ReadEvidence (W9.1).
 Sources/FabricRuntime/Receipts/ReceiptGate.swift
 Sources/FabricRuntime/Responses/NotificationResponseRouter.swift
+
+# FabricAppRole: Room › Mark as Read, an explicit UI command, which builds ReadEvidence(userAction: .markRoomRead) (W12.1).
+Sources/FabricAppRole/Window/RoomActions.swift

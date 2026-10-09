@@ -1881,6 +1881,28 @@ Interop (V11): `version` accepted as `"1"`, `1` or `0` (v0 invites without
 kept raw. `sdp_stream_metadata` absent means a single stream (spec
 compatibility rule).
 
+App-role composition (W12.1, CR-W12-5): each account the window opens gets
+its `AccountCalls`: one registry over the process's one `WebRTCCallEngine`
+(constructed with the first account, its factory created at the first
+prepared call), `RoomCallSignals` as the `CallSignalSender` (a
+`sync.sendRoomEvent` command on `SendLane.call`; the send's `outgoing` row
+moving to `sending` reports the first transmit attempt, `sent` or the
+reconciled `event_txn` link reports delivery, `failed` reports refusal; one
+follower task re-reads the pending sends at each commit of the account's UI
+feed), `CallIntake` (at each commit of the UI feed, the events after the last
+one read whose `first_arrival` is a live or catch-up sync: `m.call.*` events
+and decrypted encrypted events go to `receive(_:in:age:)` with their
+`unsigned.age`, an encrypted event without its key is looked at again for 90 s
+and its wait is added to its age, a member's leave or ban goes to
+`memberLeft`; the intake starts after the newest event stored when the
+account's calls are built, so history never reaches a session), the TURN cache
+(told of each received invite) and the `CallSurfaceCoordinator`. The
+registry, intake and follower run in the composition's task tree after the
+first frame. A notification's call action (`Destination.call`) shows the room
+and then opens the call window, answers or declines; an invite that arrived
+before the app started is read from the `call` row while its phase is
+`invited` and handed to the registry first.
+
 TURN: `TurnCredentialCache` (actor, UI role only) fetches `/voip/turnServer` at
 call setup when its entry is older than half its `ttl` (seconds), and when a
 ring arrives; 404 means `confirmedAbsent` (host and reflexive candidates only),
@@ -2561,6 +2583,24 @@ owned by menus or the text system, and no macOS reserved combination is reused
 | Window | Minimize, Zoom, Bring All to Front, Fabric Main Window, Call Window | ⌘M (system), none |
 | Help | Fabric Help, Export Logs…, Report a Problem (opens the export plus instructions) | none |
 
+Composition of the commands (W12.1, CR-W12-4): the main window's controller is
+the one `MenuCommandHandling` and enables a command exactly when it can act on
+what the window shows. Room commands are commands of the shown account in its
+inbox (Mark as Read `sync.markRoomRead`; Leave `sync.membership` after a
+confirmation; React an `m.annotation` send with the reaction chosen from the
+quick reactions; New Message `sync.openDM` for the Matrix ID typed, whose chat
+opens once created unless the user moved on; New Room `sync.createRoom`; Join
+Room the directory through the account's device and a `sync.membership` join;
+Room Info `sync.setState` per changed setting). New Room and Join Room open
+their forms in a window of their own with a close box (the forms have no
+cancel of their own). Members, Threads, Room Info and Search All Rooms fill the
+inspector and show it; Back and Forward walk the last 100 rooms shown;
+Previous/Next (Unread) Room follow the list as drawn without wrapping; Space 1
+to 9 select the rail's spaces; Bigger, Smaller and Actual Size step the
+timeline's text size from 9 to 40 pt (13 pt actual size), kept in the app's
+user defaults. Fabric ships no help book: Help › Fabric Help opens a window
+listing the commands of the main menu with their shortcuts.
+
 A test enumerates `NSApp.mainMenu`: key equivalents unique, none in the
 reserved list (⌘`, ⇧⌘`, ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌥⌘H, ⌘M as minimise only), the
 text system's standard equivalents (⌘B, ⌘I, ⌘U, ⌘E, ⌘F, ⌘G, ⌘Z) bound only to
@@ -2854,6 +2894,26 @@ Harness:
 - Always-on guards in every test: the backbone's main run-loop observer (an
   interval over 100 ms fails the test; over 16 ms emits a `ui.mainThreadStall`
   signpost event) and, in system tests, the fault proxy's request counters.
+
+The bundle's `app.*` scenarios (W12.1, CR-W12-6) run on roots the `gui`
+suite seeds through DC's writers (`SeedPlan`: rooms in list order, their
+messages, a 10,000-member room for ES-B5), drive the window after the runtime
+started, and write their samples: room switches end at the refresh that shows
+the room's rows; ES-B4 times the display link itself (`FrameMeter`: each
+refresh's start and duration while the clip view moves at 2,400 pt/s); ES-B5
+counts a keystroke's insertion plus the refreshes until the next key, with the
+"50 events/s elsewhere" load made of 50 sends a second recorded in the second
+room (store commits, echo and list updates the window applies; an offline
+bench root receives no sync traffic), and its signpost clause stays with the
+in-process Budget suite's stall detector; ES-B11 reads the kernel's process
+CPU clock per phase (frontmost and static, covered by an opaque window,
+minimised), cross-checked against `ps -o time=` around the run, without the
+receipt and typing stream (no sync traffic offline) and without the Core
+Animation clause, which the in-process audits keep; ES-B13 reads
+`/usr/bin/footprint` once one room is shown and the app is idle. ES-B14
+`app.mediaScroll` is refused with its reason until the window composes a
+media repository: its timeline has no media interest source yet, so photo rows
+never download and the scenario would measure nothing.
 
 ES-B18 and ES-B19 are the measurement the owner's sliding-sync decision depends on
 (REQUIREMENTS, owner decisions: classic `/v3/sync` "is revisited only if

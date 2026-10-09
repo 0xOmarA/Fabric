@@ -1,0 +1,487 @@
+package import AppKit
+internal import FabricAccount
+internal import FabricCore
+internal import FabricPresentation
+internal import FabricSearch
+internal import FabricSync
+internal import FabricTextLayout
+package import FabricUI
+internal import FabricStore
+internal import os
+
+/// Fabric's menu commands of the main window (ES 1.8.8): each one is enabled exactly when it can act on what the window
+/// shows, and carries out its effect through the shown account's surface: navigation reads the store, room commands are
+/// recorded in the account's inbox, forms and the inspector are views over FabricUI's models.
+///
+/// | Command | Enabled when | Effect |
+/// |---------|--------------|--------|
+/// | New Message, New Room, Join Room, Search All Rooms, Quick Switcher, Toggle Inspector | an account is shown | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
+/// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
+/// | Reply, Reply in Thread, React | the selected timeline row offers it | the composer's reply; a reaction chosen from the quick reactions |
+/// | Back, Forward | the history has a room that way | the room shown before or after |
+/// | Previous/Next Room, Previous/Next Unread | the list has such a room that way | that room, focus kept in the list |
+/// | Space 1 to 9 | the rail has that many spaces | the list filtered to the space |
+/// | Bigger, Smaller, Actual Size | the size can move that way | the timeline restyled at the new size, kept in the window's preferences |
+/// | Help | always | the Help window |
+extension MainWindowController: MenuCommandHandling {
+    /// The reactions Room › React offers, most used first.
+    package static let quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🎉"]
+
+    /// Whether `command` applies now.
+    package func canPerform(_ command: MenuCommand) -> Bool {
+        switch command {
+        case .settings, .exportLogs, .reportProblem, .showMainWindow, .toggleSidebar, .help:
+            true
+        case .jumpToLatest:
+            timeline.model != nil
+        case .newMessage, .newRoom, .joinRoom, .searchAllRooms, .quickSwitcher, .toggleInspector:
+            session != nil
+        case .threads, .members, .roomInfo, .markAsRead, .leaveRoom, .jumpToFirstUnread:
+            session?.shownRoom != nil
+        case .bigger:
+            TextSizeSteps.step(from: textLayout.style.textSize, .bigger) != .atLimit
+        case .smaller:
+            TextSizeSteps.step(from: textLayout.style.textSize, .smaller) != .atLimit
+        case .actualSize:
+            textLayout.style.textSize != .standard
+        case .back:
+            history.canStep(.back)
+        case .forward:
+            history.canStep(.forward)
+        case .previousRoom:
+            traversal(.previous, rooms: .any) != .none
+        case .nextRoom:
+            traversal(.next, rooms: .any) != .none
+        case .previousUnread:
+            traversal(.previous, rooms: .unread) != .none
+        case .nextUnread:
+            traversal(.next, rooms: .unread) != .none
+        case .space(let slot):
+            (session?.rail.displayed.count ?? 0) >= slot.rawValue
+        case .reply:
+            selectedRowOffers(.reply)
+        case .replyInThread:
+            selectedRowOffers(.replyInThread)
+        case .react:
+            selectedRowOffers(.react)
+        case .startVoiceCall, .startVideoCall, .showCallWindow:
+            canPerformCall(command)
+        }
+    }
+
+    /// Carries out `command`.
+    package func perform(_ command: MenuCommand) {
+        guard canPerform(command) else {
+            return
+        }
+        switch command {
+        case .settings: openSettings(settingsModel.pane)
+        case .exportLogs, .reportProblem: presentExportLogs()
+        case .showMainWindow: showWindow(nil)
+        case .toggleSidebar: split.toggleSidebar(nil)
+        case .jumpToLatest: timeline.jumpToLatest(nil)
+        case .newMessage: askForNewMessage()
+        case .newRoom: presentCreateRoom()
+        case .joinRoom: presentDirectory()
+        case .searchAllRooms: showSearch()
+        case .quickSwitcher: showQuickSwitcher()
+        case .toggleInspector: inspectorItem.isCollapsed.toggle()
+        case .threads: showThreads()
+        case .members: showMembers()
+        case .roomInfo: showRoomInfo()
+        case .markAsRead: markShownRoomRead()
+        case .leaveRoom: leaveShownRoom()
+        case .jumpToFirstUnread: jumpToFirstUnread()
+        case .bigger: stepTextSize(.bigger)
+        case .smaller: stepTextSize(.smaller)
+        case .actualSize: applyTextSize(.standard)
+        case .back: step(.back)
+        case .forward: step(.forward)
+        case .previousRoom: traverse(.previous, rooms: .any)
+        case .nextRoom: traverse(.next, rooms: .any)
+        case .previousUnread: traverse(.previous, rooms: .unread)
+        case .nextUnread: traverse(.next, rooms: .unread)
+        case .space(let slot): session?.selectSpace(slot)
+        case .reply: timeline.replyToMessage(nil)
+        case .replyInThread: timeline.replyInThread(nil)
+        case .react: timeline.reactToMessage(nil)
+        case .help: openHelp()
+        case .startVoiceCall, .startVideoCall, .showCallWindow: performCall(command)
+        }
+    }
+
+    // MARK: Navigation
+
+    /// The room one `step` from the shown room in the list as drawn.
+    private func traversal(_ step: TraversalStep, rooms: TraversalRooms) -> TraversalTarget {
+        guard let session else {
+            return .none
+        }
+        return RoomTraversal.target(from: session.shownRoom, in: session.list.displayed, step: step, rooms: rooms)
+    }
+
+    /// Go › Previous/Next (Unread) Room: opens the room as the keyboard in the list would, keeping focus there.
+    private func traverse(_ step: TraversalStep, rooms: TraversalRooms) {
+        guard let session, case .room(let room) = traversal(step, rooms: rooms) else {
+            return
+        }
+        session.open(room, origin: .keyboard)
+    }
+
+    /// Go › Back and Forward: the room shown before or after, in its account.
+    private func step(_ direction: HistoryDirection) {
+        guard case .moved(let entry) = history.step(direction) else {
+            return
+        }
+        show(entry.room, of: entry.account, anchor: .liveEnd, thread: .main, record: .room(entry.account, entry.room))
+    }
+
+    /// Go › Jump to First Unread: the shown room at its first event after the read position.
+    private func jumpToFirstUnread() {
+        guard let session, let room = session.shownRoom else {
+            return
+        }
+        let actions = session.actions
+        tasks.spawn { [weak self, weak session] in
+            let first = await actions.firstUnread(in: room)
+            guard case .event(let event) = first, let session, session.shownRoom == room else {
+                return
+            }
+            session.show(room, anchor: .around(event), thread: .main)
+            self?.parts.recording.record(.navigated(.event(session.surface.key, room, event)))
+        }
+    }
+
+    /// Go › Quick Switcher: the switcher over the account's rooms, shown with focus in its field.
+    private func showQuickSwitcher() {
+        guard let session else {
+            return
+        }
+        let switcher = QuickSwitcherController(
+            source: QuickSwitchRooms(readers: session.surface.readers, listed: session.list.displayed.map(\.id), locale: parts.locale))
+        switcher.delegate = self
+        quickSwitcher = switcher
+        if case .onScreen = parts.presentation {
+            switcher.show(focus: focus)
+        }
+    }
+
+    // MARK: Room commands
+
+    /// Whether the keyboard-selected timeline row offers `action`.
+    private func selectedRowOffers(_ action: TimelineRowAction) -> Bool {
+        let row = timeline.table.selectedRow
+        guard timeline.model != nil, timeline.displayed.indices.contains(row) else {
+            return false
+        }
+        return TimelineRowAction.available(for: timeline.displayed[row]).contains(action)
+    }
+
+    /// Room › React (and the row's React action): asks for the reaction, then sends it as an annotation.
+    func react(to event: EventId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let actions = session.actions
+        parts.prompts.chooseReaction(from: Self.quickReactions, on: window) { [weak self] choice in
+            guard case .chosen(let key) = choice else {
+                return
+            }
+            self?.tasks.spawn {
+                do {
+                    try await actions.react(to: event, in: timeline.room, with: key)
+                } catch {
+                    Log.ui.error("a reaction could not be recorded: \(String(describing: error), privacy: .public)")
+                }
+            }
+        }
+    }
+
+    /// Room › Mark as Read.
+    private func markShownRoomRead() {
+        guard let session, let room = session.shownRoom else {
+            return
+        }
+        let actions = session.actions
+        tasks.spawn {
+            do {
+                try await actions.markRead(room)
+            } catch {
+                Log.ui.error("mark as read could not be recorded: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Room › Leave: asks first; once confirmed the leave is queued on the room's lane and the room is no longer shown.
+    private func leaveShownRoom() {
+        guard let session, let room = session.shownRoom else {
+            return
+        }
+        let question = Confirmation(message: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirmTitle: AppCopy.leaveConfirm)
+        parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
+            guard case .confirmed = answer, let session else {
+                return
+            }
+            let actions = session.actions
+            self?.tasks.spawn {
+                do {
+                    try await actions.leave(room)
+                } catch {
+                    Log.ui.error("a leave could not be recorded: \(String(describing: error), privacy: .public)")
+                    return
+                }
+                if session.shownRoom == room {
+                    session.showNoRoom()
+                }
+                if self?.inspector.content.room == room {
+                    self?.inspector.clear()
+                }
+            }
+        }
+    }
+
+    /// File › New Message: asks for the person, records `sync.openDM`, and shows the chat once the server made it,
+    /// unless the user moved to another room meanwhile.
+    private func askForNewMessage() {
+        guard let session else {
+            return
+        }
+        parts.prompts.askForPerson(on: window) { [weak self, weak session] answer in
+            guard case .person(let user) = answer, let session else {
+                return
+            }
+            let shownBefore = session.shownRoom
+            let follower = IntentFollower(readers: session.surface.readers, feed: session.surface.feed)
+            let actions = session.actions
+            self?.tasks.spawn {
+                let intent: IntentID
+                do {
+                    intent = try await actions.openDirectMessage(with: user)
+                } catch {
+                    Log.ui.error("a direct chat could not be recorded: \(String(describing: error), privacy: .public)")
+                    return
+                }
+                guard case .created(let room) = await follower.createdRoom(of: intent), session.shownRoom == shownBefore else {
+                    return
+                }
+                session.show(room, anchor: .liveEnd, thread: .main)
+                self?.parts.recording.record(.navigated(.room(session.surface.key, room)))
+            }
+        }
+    }
+
+    // MARK: Inspector
+
+    /// Shows `controller` as `content` in the inspector and the inspector itself.
+    private func inspect(_ content: InspectorContent, controller: NSViewController) {
+        inspector.show(content, controller: controller)
+        inspectorItem.isCollapsed = false
+    }
+
+    /// View › Members: the shown room's members.
+    private func showMembers() {
+        guard let session, let room = session.shownRoom else {
+            return
+        }
+        let members = MemberListViewController(scheduler: scheduler)
+        members.show(MemberListModel(room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler))
+        inspect(.members(room), controller: members)
+    }
+
+    /// View › Threads: the shown room's threads; choosing one shows it in the timeline.
+    private func showThreads() {
+        guard let session, let room = session.shownRoom else {
+            return
+        }
+        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale) { [weak session] root in
+            session?.show(room, anchor: .liveEnd, thread: .thread(root: root))
+        }
+        threads.show(
+            ThreadListModel(
+                room: room, account: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed,
+                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)))
+        inspect(.threads(room), controller: threads)
+    }
+
+    /// Room › Room Info: the shown room's settings form, read from the store.
+    private func showRoomInfo() {
+        guard let session, let room = session.shownRoom else {
+            return
+        }
+        let forms = session.surface.forms
+        tasks.spawn { [weak self, weak session] in
+            let reading = await forms.currentSettings(of: room)
+            guard let self, let session, session.shownRoom == room else {
+                return
+            }
+            switch reading {
+            case .settings(let settings):
+                self.inspect(.roomInfo(room), controller: FormHosting.roomSettings(RoomSettingsModel(room: room, settings: settings, editor: forms.settings)))
+            case .unavailable:
+                self.inspect(.roomInfo(room), controller: StatusLineController(text: AppCopy.roomInfoUnavailable))
+            }
+        }
+    }
+
+    /// Edit › Search All Rooms: the search pane in the inspector, focus in its field.
+    private func showSearch() {
+        guard let session else {
+            return
+        }
+        if case .search = inspector.content, let pane = inspector.shown as? SearchPaneController {
+            inspectorItem.isCollapsed = false
+            pane.focusField(in: window)
+            return
+        }
+        let results = SearchResultsViewController(account: session.surface.key, scheduler: scheduler) { [weak self] destination in
+            self?.navigate(to: destination)
+        }
+        let pane = SearchPaneController(model: SearchModel(session: SearchSession(readers: session.surface.readers, damage: LoggedSearchDamage())), results: results)
+        inspect(.search, controller: pane)
+        pane.focusField(in: window)
+    }
+
+    // MARK: Forms
+
+    /// File › New Room: the create-room form in its own window; a created room closes it and is shown.
+    private func presentCreateRoom() {
+        guard let session else {
+            return
+        }
+        let model = CreateRoomModel(creator: session.surface.forms.creator)
+        present(.createRoom(model), controller: FormHosting.createRoom(model))
+        follow(model, of: session)
+    }
+
+    /// File › Join Room: the directory in its own window; joined rooms appear in the list once a sync carries them.
+    private func presentDirectory() {
+        guard let session else {
+            return
+        }
+        let model = DirectoryModel(directory: session.surface.forms.rooms)
+        present(.directory(model), controller: FormHosting.directory(model))
+    }
+
+    /// Shows `controller` as the window of the form `kind`, replacing the form shown before.
+    private func present(_ kind: PresentedFormKind, controller: NSViewController) {
+        form?.window.close()
+        let window = NSWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .resizable]
+        window.isReleasedWhenClosed = false
+        form = PresentedForm(kind: kind, window: window)
+        statistics.formsPresented += 1
+        if case .onScreen = parts.presentation {
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    /// Shows the room `model` created once it reaches `created`, and closes its window.
+    private func follow(_ model: CreateRoomModel, of session: AccountSession) {
+        let state = withObservationTracking {
+            model.state
+        } onChange: { [weak self, weak model, weak session] in
+            MainActor.assumeIsolated {
+                guard let self, let model, let session else {
+                    return
+                }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        self.follow(model, of: session)
+                    }
+                }
+            }
+        }
+        guard case .created(let room) = state, case .createRoom(let shown) = form?.kind, shown === model else {
+            return
+        }
+        form?.window.close()
+        form = nil
+        session.show(room, anchor: .liveEnd, thread: .main)
+        parts.recording.record(.navigated(.room(session.surface.key, room)))
+    }
+
+    // MARK: Text size
+
+    /// View › Bigger and Smaller.
+    private func stepTextSize(_ direction: TextSizeDirection) {
+        guard case .size(let size) = TextSizeSteps.step(from: textLayout.style.textSize, direction) else {
+            return
+        }
+        applyTextSize(size)
+    }
+
+    /// Restyles the timeline at `size` and keeps it in the window's preferences; the shown room's rows are measured again
+    /// at the new size (cached layouts are keyed by the old style and never reused).
+    func applyTextSize(_ size: TextSize) {
+        parts.preferences.textSize = size
+        textLayout.restyle(StyleSheet(textSize: size, appearance: textLayout.style.appearance))
+        guard let model = timeline.model, let session else {
+            return
+        }
+        timeline.hide()
+        timeline.show(model, history: session.surface.pagination)
+    }
+
+    // MARK: Help
+
+    /// Help › Fabric Help.
+    private func openHelp() {
+        let controller = help ?? HelpWindowController(menu: MainMenuBuilder.build().menu)
+        help = controller
+        statistics.helpOpened += 1
+        if case .onScreen = parts.presentation {
+            controller.showWindow(nil)
+        }
+    }
+}
+
+/// The quick switcher's choice opens the room.
+extension MainWindowController: QuickSwitcherDelegate {
+    /// Shows `item`'s room, focus in its composer as after a pointer click in the list.
+    package func quickSwitcher(_ switcher: QuickSwitcherController, didChoose item: QuickSwitcherItem) {
+        quickSwitcher = nil
+        session?.open(item.room, origin: .pointer)
+    }
+}
+
+/// A form shown in its own window.
+package struct PresentedForm {
+    /// Which form.
+    package let kind: PresentedFormKind
+    /// Its window.
+    package let window: NSWindow
+}
+
+/// The forms the window presents.
+package enum PresentedFormKind {
+    /// File › New Room.
+    case createRoom(CreateRoomModel)
+    /// File › Join Room.
+    case directory(DirectoryModel)
+}
+
+/// A controller showing one line of text (a state in place of a form).
+final class StatusLineController: NSViewController {
+    /// The line.
+    private let text: String
+
+    /// A controller showing `text`.
+    init(text: String) {
+        self.text = text
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The label.
+    override func loadView() {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.alignment = .center
+        label.textColor = .secondaryLabelColor
+        view = label
+    }
+}

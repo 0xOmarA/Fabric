@@ -13,7 +13,8 @@ internal import os
 /// through the current lease, echoes from this process's submissions, the inbox and the store, and the send path.
 ///
 /// Opening it reads nothing from the network and decrypts nothing (C74, C83): the pool is query-only over the store
-/// the last owner wrote, so the first frame can be drawn from it before the runtime starts.
+/// the last owner wrote, so the first frame can be drawn from it before the runtime starts. It reads the store's version
+/// before any model exists, which is where the relay's feed position starts: every model reads at that version or later.
 ///
 /// ```swift
 /// guard case .opened(let surface) = await AccountSurface.open(account, process: process) else { showUnavailable() }
@@ -36,6 +37,8 @@ nonisolated package struct AccountSurface: Sendable {
     package let sends: SendSubmitter
     /// Every other command of the window, through the owner or this process's inbox writer.
     package let commands: AccountCommandSubmitter
+    /// The backends of the room forms (New Room, Join Room, Room Info).
+    package let forms: RoomFormBackends
 
     /// The account's key.
     package var key: AccountKey {
@@ -58,18 +61,22 @@ nonisolated package struct AccountSurface: Sendable {
             return .unavailable
         }
         let feed = ChangeFeed()
+        let position = await FeedPosition.current(of: readers)
         let relay = AccountFeedRelay(
-            account: account.key, coordinator: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,
-            sealing: environment.custodian.sealingKey(for: account.key), clock: environment.time.continuous)
+            account: account.key, ownership: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,
+            sealing: environment.custodian.sealingKey(for: account.key), clock: environment.time.continuous, position: position)
         let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
         let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)
+        let forms = RoomFormBackends(
+            user: account.userId, commands: commands, readers: readers, feed: feed,
+            directory: DirectoryReader(device: device, sender: environment.network.sender))
         let submissions = OutgoingSubmissions()
         let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
         return .opened(
             AccountSurface(
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, echoes: echoes,
-                sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands))
+                sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms))
     }
 
     /// The repository of outgoing items: submissions, then the account's inbox, then the store; without the inbox

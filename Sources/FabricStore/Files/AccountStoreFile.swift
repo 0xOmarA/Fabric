@@ -10,11 +10,23 @@ internal import os
 /// no process ever opens a half-created store. Creation is app-only (login) and happens before any owner
 /// exists; the creator then acquires the store like any owner.
 package enum AccountStoreFile {
-    /// Creates the store of `store` and returns its new identity.
+    /// Creates the store of `store` with a new random identity and returns it.
     package static func create(
         _ store: StoreLocation, modules: SchemaModuleSet, creator: ProcessRole,
         build: BuildNumber = BuildIdentity.buildNumber
     ) throws(StoreFailure) -> StoreID {
+        let storeID = StoreID.random()
+        try create(store, identity: storeID, modules: modules, creator: creator, build: build)
+        return storeID
+    }
+
+    /// Creates the store of `store` with the identity `storeID` chosen before it exists: login creates the sealing
+    /// item that names the store first (EI 1.6, 1.9; C29: key before database), so the store must carry that ID
+    /// (CR-W12-2).
+    package static func create(
+        _ store: StoreLocation, identity storeID: StoreID, modules: SchemaModuleSet, creator: ProcessRole,
+        build: BuildNumber = BuildIdentity.buildNumber
+    ) throws(StoreFailure) {
         let manager = FileManager.default
         let paths = store.paths
         guard !manager.fileExists(atPath: paths.store.path(percentEncoded: false)) else {
@@ -22,7 +34,6 @@ package enum AccountStoreFile {
         }
         try prepareDirectories(paths)
         StoreFiles.removeLeftovers(of: paths.creatingStore)
-        let storeID = StoreID.random()
         let connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(creator))
             .open(paths.creatingStore, as: .writer, mode: .createIfMissing)
         defer { connection.close() }
@@ -50,7 +61,6 @@ package enum AccountStoreFile {
         }
         StoreFiles.removeLeftovers(of: paths.creatingStore)
         Log.store.notice("account store created")
-        return storeID
     }
 
     /// The account directory with `staging/spill/`, and `accounts/` excluded from backup (backbone 3.1).

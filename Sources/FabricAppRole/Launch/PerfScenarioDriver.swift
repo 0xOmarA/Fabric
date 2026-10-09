@@ -1,0 +1,482 @@
+package import AppKit
+internal import FabricCore
+package import FabricJSON
+internal import FabricPresentation
+internal import FabricSync
+internal import FabricUI
+internal import FabricWork
+internal import os
+
+/// Drives the window of a bench bundle through one `app.*` scenario after the first frame (ES 1.10, ES-S4) and returns
+/// its result: the window is driven in code as the user would drive it (rooms opened as a click opens them, the
+/// timeline's clip view moved each refresh, keys typed through `NSTextInputClient`, Return pressed through the text
+/// view's command), every time is read on `CLOCK_UPTIME_RAW`, frame times and per-refresh work come from the display
+/// link (`FrameMeter`), CPU time from the kernel's process clock and the footprint from `/usr/bin/footprint`.
+///
+/// Each scenario needs the seeded root its launcher writes (`SeededAppRoot` in the `gui` suite): the rooms it switches
+/// among, a room of 10,000 messages to scroll, a room of 10,000 members to type in beside a second room for the load.
+///
+/// ```swift
+/// let result = await PerfScenarioDriver(window: window, meter: meter, clock: time.continuous, root: root).run(.roomSwitchWarm)
+/// ```
+package final class PerfScenarioDriver {
+    /// The speed the timeline scrolls at, in points per second.
+    static let scrollSpeed = 2_400.0
+    /// The interval of keystrokes: 30 a second.
+    static let keyInterval = Duration.milliseconds(33)
+    /// The interval of the sends recorded in the other room while typing: 50 a second.
+    static let loadInterval = Duration.milliseconds(20)
+
+    /// How many samples each scenario takes and how long it waits.
+    private let pacing: PerfScenarioPacing
+    /// Whether windows go on screen (the occluded and minimised phases of `app.idleCPU` need them there).
+    private let presentation: WindowPresentation
+    /// The window driven.
+    private let window: MainWindowController
+    /// The display link's timings.
+    private let meter: FrameMeter
+    /// The clock the driver waits on.
+    private let clock: any Clock<Duration>
+    /// The seeded root, where the footprint tool writes its report.
+    private let root: URL
+
+    /// A driver of `window` timing refreshes with `meter`, waiting on `clock`, writing tool reports under `root`, taking
+    /// samples and pausing as `pacing` says.
+    package init(
+        window: MainWindowController, meter: FrameMeter, clock: any Clock<Duration>, root: URL, pacing: PerfScenarioPacing = .bench
+    ) {
+        self.window = window
+        self.meter = meter
+        self.clock = clock
+        self.root = root
+        self.pacing = pacing
+        presentation = window.parts.presentation
+    }
+
+    /// Runs `name` and returns its result's members.
+    package func run(_ name: PerfScenarioName) async -> [String: JSONValue] {
+        guard let session = window.session else {
+            return ["error": "no account is shown"]
+        }
+        let rooms = session.list.displayed.map(\.id)
+        switch name {
+        case .coldLaunch:
+            return ["error": "app.coldLaunch ends at the first frame"]
+        case .roomSwitchWarm:
+            return await switchRooms(Array(rooms.prefix(5)), in: session, warmUp: true)
+        case .roomSwitchCold:
+            return await switchRooms(rooms, in: session, warmUp: false)
+        case .scroll10k:
+            return await scroll(rooms.first, in: session)
+        case .typing:
+            return await type(in: rooms.first, loading: rooms.dropFirst().first, session: session)
+        case .sendEcho:
+            return await sendEchoes(in: rooms.first, session: session)
+        case .idleCPU:
+            return await idle(showing: rooms.first, session: session)
+        case .memory:
+            return await footprint(showing: rooms.first, session: session)
+        }
+    }
+
+    // MARK: Scenarios
+
+    /// ES-B2 and ES-B3: each switch's time from opening a room to the refresh that shows its rows. A warm run first
+    /// shows every room once and then cycles through them; a cold run opens each room once.
+    private func switchRooms(_ rooms: [RoomId], in session: AccountSession, warmUp: Bool) async -> [String: JSONValue] {
+        guard rooms.count >= 2 else {
+            return ["error": "the seeded root has fewer than two rooms"]
+        }
+        if warmUp {
+            for room in rooms {
+                _ = await open(room, in: session)
+            }
+        }
+        var samples: [UInt64] = []
+        let order = warmUp ? Array(Array(repeating: rooms, count: pacing.samples).joined().prefix(pacing.samples)) : rooms
+        for room in order {
+            samples.append(await open(room, in: session))
+            await pause(pacing.gap)
+        }
+        return Self.summary(samples, named: "switch")
+    }
+
+    /// ES-B4: the display link's intervals and each refresh's work while the timeline scrolls towards older messages at
+    /// a fixed speed.
+    private func scroll(_ room: RoomId?, in session: AccountSession) async -> [String: JSONValue] {
+        guard let room else {
+            return ["error": "the seeded root has no room"]
+        }
+        _ = await open(room, in: session)
+        await pause(pacing.settle)
+        guard let scrollView = window.timeline.table.enclosingScrollView else {
+            return ["error": "the timeline has no scroll view"]
+        }
+        meter.reset()
+        meter.recording = true
+        await ScrollRun(scheduler: window.scheduler, scrollView: scrollView, speed: Self.scrollSpeed, duration: pacing.run).run()
+        meter.recording = false
+        let samples = meter.samples
+        var result = Self.summary(samples.intervals, named: "interval")
+        result.merge(Self.summary(samples.map(\.nanoseconds), named: "work")) { first, _ in first }
+        result["framesOver16ms"] = .number(JSONNumber(Int64(samples.intervals.filter { $0 > 16_700_000 }.count)))
+        return result
+    }
+
+    /// ES-B5: each keystroke's main-thread time at 30 keys per second, while 50 sends per second are recorded in another
+    /// room (store commits and list updates the window applies meanwhile).
+    private func type(in room: RoomId?, loading other: RoomId?, session: AccountSession) async -> [String: JSONValue] {
+        guard let room, let other else {
+            return ["error": "the seeded root needs a room to type in and another for the load"]
+        }
+        _ = await open(room, in: session)
+        guard let composer = window.pane.composer else {
+            return ["error": "the room shows no composer"]
+        }
+        window.window?.makeFirstResponder(composer.textView)
+        let sends = session.surface.sends
+        let clock = clock
+        let keys = pacing.samples &* 10
+        let typed = await withTaskGroup(of: Void.self, returning: TypedKeys.self) { group in
+            group.addTask { await Self.sendLoad(into: other, sends: sends, clock: clock) }
+            let typed = await typeKeys(keys, into: composer)
+            group.cancelAll()
+            return typed
+        }
+        let samples = meter.samples
+        let ends = Array(typed.starts.dropFirst()) + [UptimeInstant.now()]
+        let keystrokes = zip(zip(typed.starts, ends), typed.insertions).map { span, insertion in
+            insertion &+ samples.work(from: span.0, to: span.1)
+        }
+        return Self.summary(keystrokes, named: "keystroke")
+    }
+
+    /// Types `count` keys into `composer` at 30 a second with the refreshes timed; returns when each key went in and how
+    /// long its insertion took.
+    private func typeKeys(_ count: Int, into composer: ComposerController) async -> TypedKeys {
+        meter.reset()
+        meter.recording = true
+        var starts: [UptimeInstant] = []
+        var insertions: [UInt64] = []
+        for _ in 0..<count {
+            let start = UptimeInstant.now()
+            composer.textView.insertText("a", replacementRange: NSRange(location: NSNotFound, length: 0))
+            insertions.append(UptimeInstant.now().nanoseconds &- start.nanoseconds)
+            starts.append(start)
+            await pause(Self.keyInterval)
+        }
+        meter.recording = false
+        return TypedKeys(starts: starts, insertions: insertions)
+    }
+
+    /// ES-B6: each send's time from Return to the refresh that shows its echo.
+    private func sendEchoes(in room: RoomId?, session: AccountSession) async -> [String: JSONValue] {
+        guard let room else {
+            return ["error": "the seeded root has no room"]
+        }
+        _ = await open(room, in: session)
+        guard let composer = window.pane.composer else {
+            return ["error": "the room shows no composer"]
+        }
+        window.window?.makeFirstResponder(composer.textView)
+        var samples: [UInt64] = []
+        for index in 0..<pacing.samples {
+            let body = "echo \(index)"
+            composer.textView.insertText(body, replacementRange: NSRange(location: NSNotFound, length: 0))
+            let start = UptimeInstant.now()
+            composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            let shown = await RowWatch(scheduler: window.scheduler) { [timeline = window.timeline] in
+                timeline.displayed.contains { item in
+                    guard case .outgoing(let echo) = item.content else {
+                        return false
+                    }
+                    return echo.body == UserText(body)
+                }
+            }.wait()
+            samples.append(shown.nanoseconds &- start.nanoseconds)
+            await pause(pacing.gap)
+        }
+        return Self.summary(samples, named: "echo")
+    }
+
+    /// ES-B11: the CPU time the process used in each phase of idling with the room list and one room shown: the window
+    /// frontmost and static, occluded by another window, and minimised.
+    private func idle(showing room: RoomId?, session: AccountSession) async -> [String: JSONValue] {
+        if let room {
+            _ = await open(room, in: session)
+        }
+        guard let main = window.window else {
+            return ["error": "the window is gone"]
+        }
+        let onScreen = presentation == .onScreen
+        if onScreen {
+            NSApplication.shared.activate()
+            main.makeKeyAndOrderFront(nil)
+        }
+        await pause(pacing.settle)
+        let frontmost = await measureCPU()
+        let cover = NSWindow(contentRect: main.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        cover.isOpaque = true
+        cover.backgroundColor = .windowBackgroundColor
+        cover.isReleasedWhenClosed = false
+        cover.level = .floating
+        if onScreen {
+            cover.orderFront(nil)
+        }
+        await pause(pacing.settle)
+        let occluded = await measureCPU()
+        cover.orderOut(nil)
+        if onScreen {
+            main.miniaturize(nil)
+        }
+        await pause(pacing.settle)
+        let minimised = await measureCPU()
+        if onScreen {
+            main.deminiaturize(nil)
+        }
+        return ["frontmost": frontmost.json, "occluded": occluded.json, "minimised": minimised.json]
+    }
+
+    /// ES-B13: the physical footprint once the room list and one room are shown and the app has been idle for 5 s.
+    private func footprint(showing room: RoomId?, session: AccountSession) async -> [String: JSONValue] {
+        if let room {
+            _ = await open(room, in: session)
+        }
+        await pause(pacing.settle)
+        switch FootprintTool.read(reportAt: root.appending(path: "app.memory.footprint.json", directoryHint: .notDirectory)) {
+        case .bytes(let bytes): return ["physicalFootprintBytes": .number(JSONNumber(Int64(clamping: bytes)))]
+        case .failed(let reason): return ["error": .string(reason)]
+        }
+    }
+
+    // MARK: Parts
+
+    /// Opens `room` as a click in the list does and returns the time to the refresh that shows its rows.
+    private func open(_ room: RoomId, in session: AccountSession) async -> UInt64 {
+        let start = UptimeInstant.now()
+        session.open(room, origin: .pointer)
+        let shown = await RowWatch(scheduler: window.scheduler) { [timeline = window.timeline] in
+            timeline.model?.room == room && !timeline.displayed.isEmpty
+        }.wait()
+        return shown.nanoseconds &- start.nanoseconds
+    }
+
+    /// Lets the window run for `duration`.
+    private func pause(_ duration: Duration) async {
+        try? await clock.sleep(for: duration)
+    }
+
+    /// The CPU and wall time of one idle phase.
+    private func measureCPU() async -> CPUPhase {
+        let cpuStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+        let wallStart = UptimeInstant.now()
+        await pause(pacing.run)
+        return CPUPhase(
+            cpuNanoseconds: clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) &- cpuStart,
+            wallNanoseconds: UptimeInstant.now().nanoseconds &- wallStart.nanoseconds)
+    }
+
+    /// Records 50 text sends a second into `room` until cancelled.
+    nonisolated private static func sendLoad(into room: RoomId, sends: SendSubmitter, clock: any Clock<Duration>) async {
+        var index = 0
+        while !Task.isCancelled {
+            index &+= 1
+            do {
+                let type = try EventType("m.room.message")
+                let content = JSONContent.object(["msgtype": "m.text", "body": .string("load \(index)")])
+                _ = try await sends.submit(SendRoomEventCommand(room: room, transaction: .generate(), eventType: type, content: content), origin: .ui)
+            } catch {
+                Log.launch.error("a load send could not be recorded: \(String(describing: error), privacy: .public)")
+            }
+            try? await clock.sleep(for: loadInterval)
+        }
+    }
+
+    /// The samples of a series with their p50, p95, p99 and maximum, as `<name>Samples`, `<name>P50` and so on.
+    static func summary(_ samples: [UInt64], named name: String) -> [String: JSONValue] {
+        let sorted = samples.sorted()
+        func rank(_ percent: Int) -> JSONValue {
+            guard !sorted.isEmpty else {
+                return .null
+            }
+            let rank = (sorted.count &* percent &+ 99) / 100
+            let index = min(sorted.count &- 1, max(0, rank &- 1))
+            return .string(String(sorted[index]))
+        }
+        return [
+            "\(name)Samples": .array(samples.map { .string(String($0)) }), "\(name)P50": rank(50), "\(name)P95": rank(95), "\(name)P99": rank(99),
+            "\(name)Max": sorted.last.map { .string(String($0)) } ?? .null,
+        ]
+    }
+}
+
+/// How many samples a scenario takes and how long it waits: the bench's values in a bench bundle, shorter ones in the
+/// in-process tests of the driver.
+nonisolated package struct PerfScenarioPacing: Sendable, Equatable {
+    /// Room switches (warm) and sends measured; ten times as many keystrokes.
+    package let samples: Int
+    /// The pause between two samples.
+    package let gap: Duration
+    /// How long the window settles before a measurement.
+    package let settle: Duration
+    /// How long the timeline scrolls, and how long each idle phase lasts.
+    package let run: Duration
+
+    /// Pacing from its parts.
+    package init(samples: Int, gap: Duration, settle: Duration, run: Duration) {
+        self.samples = samples
+        self.gap = gap
+        self.settle = settle
+        self.run = run
+    }
+
+    /// The bench's pacing: 30 samples 300 ms apart (300 keystrokes at 30 a second), 5 s to settle, 30 s of scrolling or
+    /// of each idle phase.
+    package static let bench = PerfScenarioPacing(samples: 30, gap: .milliseconds(300), settle: .seconds(5), run: .seconds(30))
+}
+
+/// The keys a typing run put in.
+nonisolated struct TypedKeys: Sendable {
+    /// When each key went in.
+    let starts: [UptimeInstant]
+    /// How long each insertion took, in nanoseconds.
+    let insertions: [UInt64]
+}
+
+/// One idle phase's CPU and wall time.
+nonisolated struct CPUPhase: Sendable {
+    /// The process's CPU time in the phase.
+    let cpuNanoseconds: UInt64
+    /// The phase's wall time.
+    let wallNanoseconds: UInt64
+
+    /// The result object.
+    var json: JSONValue {
+        .object(JSONContent.object(["cpuNanoseconds": .string(String(cpuNanoseconds)), "wallNanoseconds": .string(String(wallNanoseconds))]))
+    }
+}
+
+/// Waits for the display refresh at which a condition of the window holds, asking for refreshes until then.
+final class RowWatch: FrameClient {
+    /// Where frames come from.
+    private let scheduler: any FrameScheduling
+    /// The condition.
+    private let holds: () -> Bool
+    /// The waiting scenario.
+    private var waiter: CheckedContinuation<UptimeInstant, Never>?
+
+    /// A watch of `holds` at `scheduler`'s refreshes.
+    init(scheduler: any FrameScheduling, holds: @escaping () -> Bool) {
+        self.scheduler = scheduler
+        self.holds = holds
+    }
+
+    /// The instant of the first refresh at which the condition holds.
+    func wait() async -> UptimeInstant {
+        await withCheckedContinuation { continuation in
+            waiter = continuation
+            scheduler.requestFrame(for: self)
+        }
+    }
+
+    /// One refresh: resolves or asks for the next.
+    func frame(_ tick: FrameTick) {
+        guard holds() else {
+            scheduler.requestFrame(for: self)
+            return
+        }
+        let instant = UptimeInstant.now()
+        waiter?.resume(returning: instant)
+        waiter = nil
+    }
+}
+
+/// Moves the timeline's clip view towards older messages at a fixed speed, once per refresh, for a fixed time.
+final class ScrollRun: FrameClient {
+    /// Where frames come from.
+    private let scheduler: any FrameScheduling
+    /// The timeline's scroll view.
+    private let scrollView: NSScrollView
+    /// Points per second.
+    private let speed: Double
+    /// How long it scrolls.
+    private let duration: Duration
+    /// When it started.
+    private var start = UptimeInstant.now()
+    /// The previous refresh.
+    private var last = UptimeInstant.now()
+    /// The waiting scenario.
+    private var waiter: CheckedContinuation<Void, Never>?
+
+    /// A run over `scrollView` at `speed` for `duration`.
+    init(scheduler: any FrameScheduling, scrollView: NSScrollView, speed: Double, duration: Duration) {
+        self.scheduler = scheduler
+        self.scrollView = scrollView
+        self.speed = speed
+        self.duration = duration
+    }
+
+    /// Scrolls until the time is up.
+    func run() async {
+        await withCheckedContinuation { continuation in
+            waiter = continuation
+            start = UptimeInstant.now()
+            last = start
+            scheduler.requestFrame(for: self)
+        }
+    }
+
+    /// One refresh: moves the clip view by the distance the elapsed time covers.
+    func frame(_ tick: FrameTick) {
+        let now = UptimeInstant.now()
+        let elapsed = Double(now.nanoseconds &- last.nanoseconds) / 1_000_000_000
+        last = now
+        let clip = scrollView.contentView
+        let target = NSPoint(x: clip.bounds.origin.x, y: max(clip.bounds.origin.y - CGFloat(speed * elapsed), 0))
+        clip.scroll(to: target)
+        scrollView.reflectScrolledClipView(clip)
+        let total = Duration.nanoseconds(Int64(clamping: now.nanoseconds &- start.nanoseconds))
+        guard total < duration else {
+            waiter?.resume()
+            waiter = nil
+            return
+        }
+        scheduler.requestFrame(for: self)
+    }
+}
+
+/// Reads this process's physical footprint with `/usr/bin/footprint` (the measurement of ES 1.10), writing the tool's
+/// report to a file of the seeded root.
+nonisolated enum FootprintTool {
+    /// The footprint in bytes, or why it could not be read.
+    static func read(reportAt report: URL) -> FootprintReading {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/footprint")
+        let pid = ProcessInfo.processInfo.processIdentifier
+        process.arguments = ["--pid", String(pid), "--noCategories", "--json", report.path(percentEncoded: false)]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            return .failed("footprint did not start: \(error)")
+        }
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, let data = try? Data(contentsOf: report), let document = try? JSONDocument.parse(data),
+            let processes = try? document.root.member("processes").elements(),
+            let entry = processes.first(where: { (try? $0.decode(Int64.self, at: "pid")) == Int64(pid) }),
+            let bytes = try? entry.member("auxiliary").decode(Int64.self, at: "phys_footprint"), bytes > 0
+        else {
+            return .failed("footprint's report has no footprint for this process")
+        }
+        return .bytes(UInt64(bytes))
+    }
+}
+
+/// What reading the footprint found.
+nonisolated enum FootprintReading: Sendable, Equatable {
+    /// The physical footprint in bytes.
+    case bytes(UInt64)
+    /// Why it could not be read.
+    case failed(String)
+}

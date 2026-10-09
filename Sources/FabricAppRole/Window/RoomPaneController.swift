@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
 internal import FabricSync
@@ -38,6 +38,8 @@ package final class RoomPaneController: NSViewController {
     package weak var hostWindow: NSWindow?
     /// Opens destinations a link or pill names.
     package var navigate: (LinkResolution) -> Void = { _ in }
+    /// Reacts to an event (the window asks which reaction, then sends it).
+    package var react: (EventId, TimelineKey) -> Void = { _, _ in }
 
     /// A pane over the window's timeline controller.
     package init(timeline: TimelineViewController) {
@@ -155,8 +157,8 @@ package final class RoomPaneController: NSViewController {
 
 /// The timeline's row actions and link activations.
 extension RoomPaneController: TimelineActionHandling {
-    /// Reply and Reply in Thread go to the composer; Copy Link puts the event's matrix.to link on the pasteboard; the
-    /// actions this window does not offer yet are logged and do nothing.
+    /// Reply and Reply in Thread go to the composer; React asks the window for the reaction; Copy Link puts the event's
+    /// matrix.to link on the pasteboard; the actions this window does not offer yet are logged and do nothing.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
         guard case .item(let identity) = item.id, case .event(let event) = identity else {
             return
@@ -171,7 +173,9 @@ extension RoomPaneController: TimelineActionHandling {
         case .copyLink:
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString("https://matrix.to/#/\(timeline.room.rawValue)/\(event.rawValue)", forType: .string)
-        case .react, .edit, .copy, .delete, .viewSource, .loadMissing:
+        case .react:
+            react(event, timeline)
+        case .edit, .copy, .delete, .viewSource, .loadMissing:
             Log.ui.info("timeline action not offered by this window: \(String(describing: action), privacy: .public)")
         }
     }

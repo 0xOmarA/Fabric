@@ -1,0 +1,219 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricRuntime
+import FabricStore
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// Sign-in in the composed app (ES 1.4.3, EI 1.9): with no account on the Mac the window shows the sign-in form, and a
+/// sign-in that the server answers becomes an account (registry row, sealing item, bound store, Olm account,
+/// credentials, bootstrap checklist) that the window then shows.
+///
+/// Weaker oracle for the server: the wire answers discovery and `POST /login` as a homeserver would (the scene has no
+/// network); sign-in against tuwunel is W4.3's integration suite and the bundle's OAuth check is ES-S1 in `gui`. What
+/// these tests check is the app role's part: the form is offered, the production executor and store step run over the
+/// process's coordinator and Keychain, browser callbacks that reach `application(_:open:)` finish the browser stage, and
+/// the new account replaces the form.
+@MainActor
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+struct SignInCompositionTests {
+    /// A Mac with no account launches to the sign-in form; a password sign-in creates the account, whose store custody
+    /// finds usable and whose creation transaction seeded the bootstrap checklist, and the window shows its room list in
+    /// place of the form.
+    @Test func passwordSignInOnAnEmptyMacCreatesTheAccountAndShowsIt() async throws {
+        // Arrange
+        let scene = try AppScene()
+        Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let signIn = try #require(composition.signIn)
+        let formShown = composition.window?.sidebar.shown === signIn.controller
+
+        // Act
+        signIn.model.submitServer(Self.server)
+        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        let methods = signIn.model.state
+        signIn.model.signIn(user: "me", password: "secret")
+        await scene.settle { composition.window?.session != nil }
+        let shown = try #require(composition.window?.session?.surface.account)
+        let verdict = await StoreCustody(
+            custodian: scene.custodian, host: FixedHost(), bindings: StoreBindingReader(profile: .host), root: scene.paths
+        ).check(shown.key, deadline: .background)
+        let checklist = try await scene.read(shown.key) { snapshot throws(StoreFailure) in try DeviceBootstrap.rows(in: snapshot).count }
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(formShown)
+        #expect(Self.isChoosing(methods), "\(methods)")
+        #expect(shown.userId == AppScene.me)
+        #expect(shown.deviceId == (try DeviceId("NEWDEVICE")))
+        #expect(shown.stage == .active)
+        #expect(Self.isUsable(verdict))
+        #expect(checklist == BootstrapItem.allCases.count)
+        #expect(composition.signIn == nil)
+        #expect(scene.milestones.index(of: "signedIn") != nil)
+        #expect(scene.transport.paths.contains("/_matrix/client/v3/login"))
+        #expect(end == .quit)
+    }
+
+    /// Single sign-on opens the browser sheet; its callback reaches the app as an opened URL, which the composition hands
+    /// to the waiting session instead of the activation queue, and the sign-in completes with the callback's login
+    /// token. A URL that is not the callback passes on to the queue.
+    @Test func singleSignOnCallbackFromAnOpenedURLFinishesTheSignIn() async throws {
+        // Arrange
+        let scene = try AppScene()
+        Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.sso"}]"#)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let signIn = try #require(composition.signIn)
+        signIn.model.submitServer(Self.server)
+        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        guard case .choosing(let options, _) = signIn.model.state, let choice = options.singleSignOn.first else {
+            Issue.record("the server's single sign-on is not offered: \(signIn.model.state)")
+            return
+        }
+        signIn.model.signIn(singleSignOn: choice)
+        await scene.settle { !scene.browser.requests.isEmpty }
+        let callback = "\(BuildIdentity.channel.bundleIdentifier):/sso/callback?loginToken=token-from-the-browser"
+        let other = "x-fabric-open://n?v=1&k=lastState"
+
+        // Act
+        let passedOn = composition.takeSignInCallbacks([other, callback])
+        await scene.settle { composition.window?.session != nil }
+        let shown = composition.window?.session?.surface.account
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(passedOn == [other])
+        #expect(shown?.deviceId == (try DeviceId("NEWDEVICE")))
+        #expect(scene.browser.requests.count == 1)
+        #expect(end == .quit)
+    }
+
+    /// Creating an account on a legacy server swaps the sign-in form for the registration form with a Back button;
+    /// Back returns to the server's sign-in methods and the sign-in form.
+    @Test func registrationFormReplacesTheSignInFormAndBackReturnsToIt() async throws {
+        // Arrange
+        let scene = try AppScene()
+        Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let signIn = try #require(composition.signIn)
+        let signInForm = signIn.controller.form
+        signIn.model.submitServer(Self.server)
+        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+
+        // Act
+        signIn.model.requestRegistration()
+        await scene.settle { signIn.registration != nil }
+        let registrationForm = signIn.controller.form
+        let backShown = !signIn.controller.backButton.isHidden
+        signIn.controller.goBack(nil)
+        await scene.settle { signIn.registration == nil }
+        let returned = signIn.model.state
+        let backHidden = signIn.controller.backButton.isHidden
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(registrationForm !== signInForm)
+        #expect(backShown)
+        #expect(Self.isChoosing(returned), "\(returned)")
+        #expect(backHidden)
+        #expect(signIn.controller.form !== registrationForm)
+        #expect(end == .quit)
+    }
+
+    /// ES-S1's suite setting: with no account, the form looks up the configured server by itself and starts its OAuth
+    /// sign-in once the methods are shown, so the browser sheet opens on the authorisation endpoint with a device scope
+    /// and the owner only continues there.
+    @Test func suiteSignInLooksUpTheServerAndOpensItsOAuthSheetByItself() async throws {
+        // Arrange
+        let scene = try AppScene()
+        Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
+        scene.transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 200, body: Self.oauthMetadata)
+        scene.transport.answer(.post, "/oauth/register", status: 201, body: #"{"client_id":"fabric-client"}"#)
+        let composition = scene.composition(signIn: .oauth(server: Self.server))
+
+        // Act
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.settle { !scene.browser.requests.isEmpty || composition.signIn.map { Self.hasStopped($0.model.state) } == true }
+        let opened = try #require(scene.browser.requests.first?.url, "\(String(describing: composition.signIn?.model.state))")
+        let query = URLComponents(url: opened, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let state = composition.signIn?.model.state
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(opened.path() == "/oauth/authorize")
+        #expect(query.first { $0.name == "client_id" }?.value == "fabric-client")
+        #expect(query.first { $0.name == "scope" }?.value?.contains("urn:matrix:client:device:") == true)
+        #expect(state.map(Self.isWorkingOnOAuth) == true)
+        #expect(end == .quit)
+    }
+
+    /// The server the tests type.
+    static let server = "https://offline.invalid"
+
+    /// Answers discovery with `flows` as `GET /login`, no well-known file and no OAuth server, and `POST /login` with a
+    /// new device of `@me:fabric.test`.
+    static func scriptHomeserver(on transport: CountingTransport, flows: String) {
+        let unrecognized = #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#
+        transport.answer(.get, "/.well-known/matrix/client", status: 404, body: unrecognized)
+        transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.11","v1.12"]}"#)
+        transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 404, body: unrecognized)
+        transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":\#(flows)}"#)
+        transport.answer(
+            .post, "/_matrix/client/v3/login", status: 200,
+            body: #"{"user_id":"@me:fabric.test","access_token":"issued-token","device_id":"NEWDEVICE"}"#)
+    }
+
+    /// Whether the form offers the server's methods.
+    static func isChoosing(_ state: SignInState) -> Bool {
+        if case .choosing = state {
+            return true
+        }
+        return false
+    }
+
+    /// The metadata of an authorisation server at the scripted homeserver, with dynamic registration.
+    static let oauthMetadata = [
+        #"{"issuer":"https://offline.invalid/","authorization_endpoint":"https://offline.invalid/oauth/authorize","#,
+        #""token_endpoint":"https://offline.invalid/oauth/token","registration_endpoint":"https://offline.invalid/oauth/register","#,
+        #""response_types_supported":["code"],"grant_types_supported":["authorization_code","refresh_token"],"#,
+        #""response_modes_supported":["query","fragment"],"code_challenge_methods_supported":["S256"]}"#,
+    ].joined()
+
+    /// Whether the form came back to the user with a problem, so nothing more happens by itself.
+    static func hasStopped(_ state: SignInState) -> Bool {
+        switch state {
+        case .askingServer(.some), .choosing(_, .some), .confirmingServer: true
+        case .askingServer(.none), .discovering, .choosing(_, .none), .working, .showingDeviceGrant, .registrationRequested, .signedIn: false
+        }
+    }
+
+    /// Whether the form runs an OAuth sign-in.
+    static func isWorkingOnOAuth(_ state: SignInState) -> Bool {
+        if case .working(_, .oauth(.signIn)) = state {
+            return true
+        }
+        return false
+    }
+
+    /// Whether custody found the store usable.
+    static func isUsable(_ verdict: CustodyVerdict) -> Bool {
+        if case .usable = verdict {
+            return true
+        }
+        return false
+    }
+}

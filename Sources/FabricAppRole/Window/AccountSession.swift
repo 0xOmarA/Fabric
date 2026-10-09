@@ -30,6 +30,16 @@ package final class AccountSession {
     package let list: RoomListViewController
     /// The room list's model.
     package let listModel: RoomListModel
+    /// The spaces rail beside the list.
+    package let rail: SpacesRailViewController
+    /// The rail and the list, as the window's sidebar shows them.
+    package let sidebar: SessionSidebarController
+    /// The Room menu's commands on the account.
+    package let actions: RoomActions
+    /// The account's calls.
+    package let calls: AccountCalls
+    /// Who a call in the shown room would go to, once read.
+    package private(set) var callPeer = ShownCallPeer.unknown
     /// The migration progress of the account.
     private var migration: MigrationProgressModel?
     /// The banner of a running migration.
@@ -41,10 +51,11 @@ package final class AccountSession {
     /// Draft restores and selection writes.
     private let tasks = ModelTasks()
 
-    /// The session of `surface` in the window whose shared parts are `services`.
-    package init(surface: AccountSurface, services: SessionServices) {
+    /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`.
+    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls) {
         self.surface = surface
         self.services = services
+        self.calls = calls
         listModel = RoomListModel(
             account: surface.key, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
@@ -53,6 +64,12 @@ package final class AccountSession {
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .comfortable,
                 open: { room, origin in opener(room, origin) }))
+        let filtered = listModel
+        rail = SpacesRailViewController(
+            scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
+            choose: { filter in filtered.setFilter(filter) })
+        sidebar = SessionSidebarController(rail: rail, list: list)
+        actions = RoomActions(user: surface.account.userId, readers: surface.readers, commands: surface.commands, sends: surface.sends)
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }
@@ -85,6 +102,35 @@ package final class AccountSession {
         case .loaded, .failedKeeping, .failed:
             return services.timeline.displayed.isEmpty && !model.rows.isEmpty ? .waiting : .shown(rooms: rooms)
         }
+    }
+
+    /// The room shown, if any.
+    package var shownRoom: RoomId? {
+        guard case .room(let room, _, _) = shown else {
+            return nil
+        }
+        return room
+    }
+
+    /// The timeline the shown room shows (main or a thread), if a room is shown.
+    package var shownThread: ThreadSelection? {
+        guard case .room(_, let model, _) = shown else {
+            return nil
+        }
+        return model.key.thread
+    }
+
+    /// Go › Space 1 to 9: filters the list to the rail's space in `slot`, selecting it in the rail; false when the rail
+    /// has fewer spaces.
+    @discardableResult
+    package func selectSpace(_ slot: SpaceSlot) -> Bool {
+        let index = slot.rawValue - 1
+        guard rail.displayed.indices.contains(index) else {
+            return false
+        }
+        rail.table.selectRowIndexes(IndexSet(integer: index + 1), byExtendingSelection: false)
+        listModel.setFilter(.space(rail.displayed[index].id))
+        return true
     }
 
     /// The running migration's banner, when one runs.
@@ -125,6 +171,8 @@ package final class AccountSession {
         }
         selectRow(of: room)
         watchForEvent(of: anchor, in: room)
+        services.visited(HistoryEntry(account: surface.key, room: room))
+        readCallPeer(of: room)
         let selection = services.selection
         let account = surface.key
         tasks.spawn {
@@ -137,9 +185,23 @@ package final class AccountSession {
         }
     }
 
+    /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown.
+    private func readCallPeer(of room: RoomId) {
+        callPeer = .unknown
+        let calls = calls
+        tasks.spawn { [weak self] in
+            let peer = await calls.peer(in: room)
+            guard let self, self.shownRoom == room else {
+                return
+            }
+            self.callPeer = .known(room, peer)
+        }
+    }
+
     /// Shows the status line instead of a room.
     package func showNoRoom() {
         shown = .none
+        callPeer = .unknown
         services.pane.showStatus(AppCopy.noRoomSelected)
     }
 
@@ -170,6 +232,14 @@ package final class AccountSession {
         migrationBanner.show(progress)
         services.pane.showBanner(banner)
     }
+}
+
+/// Who a call in the shown room would go to.
+package enum ShownCallPeer: Equatable {
+    /// Not read yet, or no room is shown.
+    case unknown
+    /// Read for this room.
+    case known(RoomId, CallPeer)
 }
 
 /// The room a session shows.
@@ -206,12 +276,14 @@ package struct SessionServices {
     package let selection: SelectionStore
     /// Where navigation milestones go.
     package let recording: any LaunchRecording
+    /// Hears every room the window shows, for Go › Back and Forward.
+    package let visited: (HistoryEntry) -> Void
 
     /// Parts from their values.
     package init(
         scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
-        drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording
+        drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, visited: @escaping (HistoryEntry) -> Void
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -225,6 +297,7 @@ package struct SessionServices {
         self.drafts = drafts
         self.selection = selection
         self.recording = recording
+        self.visited = visited
     }
 
     /// The timeline context of `surface`'s account.

@@ -1,0 +1,164 @@
+package import AppKit
+package import FabricCore
+package import FabricPresentation
+internal import FabricRichText
+internal import FabricSync
+internal import FabricUI
+
+/// View › Threads (ES 1.8.2, DC 9.6): the shown room's threads, most recently active first, applied once per frame from
+/// `ThreadListModel`; choosing one shows its thread in the timeline, with its composer replying in the thread.
+///
+/// ```swift
+/// let threads = ThreadListViewController(scheduler: scheduler, locale: locale) { root in session.show(room, anchor: .liveEnd, thread: .thread(root: root)) }
+/// threads.show(ThreadListModel(room: room, account: user, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter))
+/// ```
+package final class ThreadListViewController: NSViewController, FrameClient {
+    /// The row height.
+    package static let rowHeight: CGFloat = 44
+
+    /// Where frames come from.
+    private let scheduler: any FrameScheduling
+    /// The locale row texts are formatted in.
+    private let locale: Locale
+    /// Opens a thread by its root.
+    private let open: (EventId) -> Void
+    /// The scroll view.
+    private let scrollView = NSScrollView()
+    /// The table.
+    package let table = NSTableView()
+    /// The line shown while the room has no thread.
+    private let status = NSTextField(wrappingLabelWithString: AppCopy.noThreads)
+    /// The list shown.
+    private var model: ThreadListModel?
+    /// The threads the table shows.
+    package private(set) var displayed: [ThreadListItem] = []
+    /// Whether a frame is asked for.
+    private var frameRequested = false
+
+    /// A thread list applying at `scheduler`'s frames, opening threads through `open`.
+    package init(scheduler: any FrameScheduling, locale: Locale, open: @escaping (EventId) -> Void) {
+        self.scheduler = scheduler
+        self.locale = locale
+        self.open = open
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Builds the table and the status line.
+    package override func loadView() {
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("thread"))
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.rowHeight = Self.rowHeight
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityLabel(AppCopy.threadsLabel)
+        scrollView.hasVerticalScroller = true
+        scrollView.documentView = table
+        status.alignment = .center
+        status.textColor = .secondaryLabelColor
+        let container = NSView()
+        container.addSubview(scrollView)
+        container.addSubview(status)
+        view = container
+    }
+
+    /// Frames the list and the status line.
+    package override func viewDidLayout() {
+        super.viewDidLayout()
+        scrollView.frame = view.bounds
+        status.frame = NSRect(x: 12, y: view.bounds.height / 2 - 20, width: max(view.bounds.width - 24, 0), height: 40)
+    }
+
+    /// Shows `model`'s threads.
+    package func show(_ model: ThreadListModel) {
+        self.model = model
+        displayed = []
+        table.reloadData()
+        requestFrame()
+    }
+
+    /// Applies the model's threads.
+    package func frame(_ tick: FrameTick) {
+        frameRequested = false
+        guard let model else {
+            return
+        }
+        let content = withObservationTracking {
+            model.content
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.requestFrame()
+            }
+        }
+        let items: [ThreadListItem] =
+            switch content {
+            case .loaded(let output), .failedKeeping(let output, _): output.items
+            case .loading, .failed: []
+            }
+        status.isHidden = !items.isEmpty
+        guard items != displayed else {
+            return
+        }
+        displayed = items
+        table.reloadData()
+    }
+
+    /// The text of a thread's row: its root and its reply count.
+    package func text(of item: ThreadListItem) -> String {
+        let root: String =
+            switch item.root {
+            case .shown(let content):
+                TimelineText.summary(
+                    of: content, context: TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale))
+            case .notShown: AppCopy.threadRootHidden
+            }
+        let replies: String =
+            switch item.replies {
+            case .exact(let count): AppCopy.threadReplies(count)
+            case .approximate(let count): AppCopy.threadRepliesAtLeast(count)
+            }
+        return "\(root)\n\(replies)"
+    }
+
+    /// Asks for one frame unless one is asked for.
+    private func requestFrame() {
+        guard !frameRequested else {
+            return
+        }
+        frameRequested = true
+        scheduler.requestFrame(for: self)
+    }
+}
+
+/// The table's rows.
+extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
+    /// The threads shown.
+    package func numberOfRows(in tableView: NSTableView) -> Int {
+        displayed.count
+    }
+
+    /// A thread's cell: its root's text and its reply count.
+    package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard displayed.indices.contains(row) else {
+            return nil
+        }
+        let label = NSTextField(wrappingLabelWithString: text(of: displayed[row]))
+        label.maximumNumberOfLines = 2
+        label.lineBreakMode = .byTruncatingTail
+        return label
+    }
+
+    /// Choosing a thread opens it.
+    package func tableViewSelectionDidChange(_ notification: Notification) {
+        let row = table.selectedRow
+        guard displayed.indices.contains(row) else {
+            return
+        }
+        open(displayed[row].id)
+    }
+}
