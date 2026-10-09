@@ -22,6 +22,7 @@ struct LargeCatchUpBudgetTests {
     /// `phys_footprint_peak`) from its start through the final segment, so a peak shorter than any sampling interval
     /// is not missed (the shared notification center of the test double is read by the agent's presenter, a cost the
     /// production presenter does not have, so the bound is checked on the whole process as the budget states it). The
+    /// host runs in the agent's allocator mode, with the launch-agent plist's environment (`AgentLaunchEnvironment`). The
     /// catch-up's messages waited less than 120 s, so most are live and the agent's poster works through a backlog of
     /// tens of thousands of notifications meanwhile (PN 1.3.4, 1.8.3). Then an app host launches while the agent still
     /// owns, with that backlog and the deferred jobs and intents of the catch-up in hand: no response is receiving
