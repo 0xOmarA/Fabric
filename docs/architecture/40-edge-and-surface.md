@@ -1881,6 +1881,28 @@ Interop (V11): `version` accepted as `"1"`, `1` or `0` (v0 invites without
 kept raw. `sdp_stream_metadata` absent means a single stream (spec
 compatibility rule).
 
+App-role composition (W12.1, CR-W12-5): each account the window opens gets
+its `AccountCalls`: one registry over the process's one `WebRTCCallEngine`
+(constructed with the first account, its factory created at the first
+prepared call), `RoomCallSignals` as the `CallSignalSender` (a
+`sync.sendRoomEvent` command on `SendLane.call`; the send's `outgoing` row
+moving to `sending` reports the first transmit attempt, `sent` or the
+reconciled `event_txn` link reports delivery, `failed` reports refusal; one
+follower task re-reads the pending sends at each commit of the account's UI
+feed), `CallIntake` (at each commit of the UI feed, the events after the last
+one read whose `first_arrival` is a live or catch-up sync: `m.call.*` events
+and decrypted encrypted events go to `receive(_:in:age:)` with their
+`unsigned.age`, an encrypted event without its key is looked at again for 90 s
+and its wait is added to its age, a member's leave or ban goes to
+`memberLeft`; the intake starts after the newest event stored when the
+account's calls are built, so history never reaches a session), the TURN cache
+(told of each received invite) and the `CallSurfaceCoordinator`. The
+registry, intake and follower run in the composition's task tree after the
+first frame. A notification's call action (`Destination.call`) shows the room
+and then opens the call window, answers or declines; an invite that arrived
+before the app started is read from the `call` row while its phase is
+`invited` and handed to the registry first.
+
 TURN: `TurnCredentialCache` (actor, UI role only) fetches `/voip/turnServer` at
 call setup when its entry is older than half its `ttl` (seconds), and when a
 ring arrives; 404 means `confirmedAbsent` (host and reflexive candidates only),

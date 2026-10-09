@@ -16,6 +16,7 @@ package import Foundation
 /// | `--perf-scenario <name> --perf-root <folder>` (arguments, ES 1.10) | an `app.*` benchmark scenario over the seeded data root `<folder>`; bench bundles only (`BuildIdentity.benchmarks`) |
 /// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
+/// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`).
@@ -44,16 +45,18 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let selfTest: SelfTestChoice
     /// The sign-in the form starts by itself, if any.
     package let signIn: SuiteSignInChoice
+    /// The call the app places by itself, if any.
+    package let call: SuiteCallChoice
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself.
     package static let production = AppLaunchOptions(
-        root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none, signIn: .none)
+        root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none, signIn: .none, call: .none)
 
     /// Options from their parts.
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
-        selfTest: SelfTestChoice, signIn: SuiteSignInChoice
+        selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice
     ) {
         self.root = root
         self.keychain = keychain
@@ -62,6 +65,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.scenario = scenario
         self.selfTest = selfTest
         self.signIn = signIn
+        self.call = call
     }
 
     /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
@@ -101,9 +105,14 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .some(let server) where !server.isEmpty: .oauth(server: server)
             case .some, .none: .none
             }
+        let call: SuiteCallChoice =
+            switch environment["FABRIC_SUITE_CALL"].flatMap({ try? RoomId($0) }) {
+            case .some(let room): .voice(room: room)
+            case .none: .none
+            }
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn)
+            signIn: signIn, call: call)
     }
 
     /// The data root's paths.
@@ -199,6 +208,14 @@ nonisolated package enum SuiteSignInChoice: Sendable, Equatable {
     case none
     /// Look up `server` and start its OAuth sign-in.
     case oauth(server: String)
+}
+
+/// The call a suite bundle places by itself (ES-S5), so the `gui` check needs no click.
+nonisolated package enum SuiteCallChoice: Sendable, Equatable {
+    /// None.
+    case none
+    /// A voice call in this room, to its other member.
+    case voice(room: RoomId)
 }
 
 /// The self-test a suite bundle runs instead of the UI (ES-S2).

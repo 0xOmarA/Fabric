@@ -8,8 +8,11 @@ import FabricNet
 import FabricNotify
 import FabricPlatform
 import FabricPresentation
+import FabricProtocol
 import FabricRuntime
 import FabricUI
+import FabricVoIP
+import QuartzCore
 import Foundation
 import Synchronization
 
@@ -445,4 +448,105 @@ final class ScriptedPrompts: WindowPrompting {
         personPrompts += 1
         answer(person)
     }
+}
+
+/// The call media of the scene: an engine that answers at once and records the media sessions it prepared, and no
+/// pictures, so calls run through the production registry, signalling and surfaces without WebRTC or a device.
+final class ScriptedCallMedia: CallMediaMaking {
+    /// The engine.
+    let engine = ScriptedCallEngine()
+
+    /// Media with no session yet.
+    init() {}
+
+    /// The engine and no pictures.
+    func media() -> CallMediaParts {
+        CallMediaParts(engine: engine, surfaces: NoCallPictures())
+    }
+}
+
+/// A media engine that answers at once and records the sessions it prepared and ended.
+final class ScriptedCallEngine: CallMediaEngine {
+    /// Sessions prepared and ended.
+    private let state = Mutex(ScriptedEngineRecord())
+
+    /// The sessions prepared, in order.
+    var prepared: [MediaSessionID] {
+        state.withLock { $0.prepared }
+    }
+
+    /// The capture plans of the prepared sessions, in order.
+    var plans: [CapturePlan] {
+        state.withLock { $0.plans }
+    }
+
+    /// Creates a session.
+    func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
+        state.withLock { state in
+            let session = MediaSessionID(UInt64(state.prepared.count + 1))
+            state.prepared.append(session)
+            state.plans.append(request.capture)
+            return session
+        }
+    }
+
+    /// An offer with one audio section.
+    func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure) -> SignallingPayload<SessionDescription> {
+        SignallingPayload(SessionDescription(type: .offer, sdp: Self.sdp))
+    }
+
+    /// An answer with one audio section.
+    func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
+        -> SignallingPayload<SessionDescription>
+    {
+        SignallingPayload(SessionDescription(type: .answer, sdp: Self.sdp))
+    }
+
+    /// Accepts any answer.
+    func accept(_ session: MediaSessionID, _ answer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure) {}
+
+    /// Ignores remote candidates.
+    func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
+
+    /// Ignores mute changes.
+    func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+
+    /// A stream that ends at once.
+    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
+        AsyncStream { $0.finish() }
+    }
+
+    /// Records the end.
+    func end(_ session: MediaSessionID) async {
+        state.withLock { $0.ended.append(session) }
+    }
+
+    /// An SDP with one audio section.
+    static let sdp = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\n"
+}
+
+/// What the scripted engine recorded.
+private struct ScriptedEngineRecord: Sendable {
+    /// Sessions prepared, in order.
+    var prepared: [MediaSessionID] = []
+    /// Their capture plans.
+    var plans: [CapturePlan] = []
+    /// Sessions ended, in order.
+    var ended: [MediaSessionID] = []
+}
+
+/// No pictures: the call window shows its controls only.
+struct NoCallPictures: CallVideoSurfaces {
+    /// None.
+    func remoteVideo(for session: MediaSessionID) -> NSView? {
+        nil
+    }
+
+    /// None.
+    func localPreview(for session: MediaSessionID) -> CALayer? {
+        nil
+    }
+
+    /// Nothing to sample.
+    func setQualitySampling(_ visibility: WindowVisibility, for session: MediaSessionID) {}
 }

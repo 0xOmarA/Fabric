@@ -1,0 +1,306 @@
+package import FabricCore
+internal import FabricJSON
+package import FabricStore
+internal import FabricSync
+package import FabricVoIP
+package import FabricWork
+internal import Synchronization
+internal import os
+
+/// The production `CallSignalSender` of an account (ES 1.6.4): each signal is a `sync.sendRoomEvent` command on the
+/// call's own lane (`LaneKey.call(room, call)`), so invite, candidates and hangup stay ordered among themselves and a
+/// parked message of the room never holds a call event back; encryption in E2EE rooms is the send's, as for any event.
+///
+/// Progress is read from the account's store at each commit its change feed carries: the send's `outgoing` row moving
+/// to `sending` is the first transmit attempt (time before it, waiting for key shares or the identity gate, does not
+/// count towards the signalling deadline, R1-IC-12); a row that is `sent`, or a transaction the store linked to its
+/// event, is delivered; a `failed` row is refused. `run()` is the one task that follows every pending signal, owned by
+/// the account's call parts, so the sender starts no task of its own.
+///
+/// ```swift
+/// let signals = RoomCallSignals(commands: surface.commands, readers: surface.readers, feed: surface.feed)
+/// group.addTask { await signals.run() }
+/// ```
+nonisolated package final class RoomCallSignals: CallSignalSender {
+    /// The account's commands.
+    private let commands: any CommandSubmitter
+    /// The account's reader pool.
+    private let readers: ReaderPool
+    /// The account's UI feed.
+    private let feed: ChangeFeed
+    /// The signals not yet delivered or failed.
+    private let pending = Mutex<[PendingSignal]>([])
+    /// Wakes `run()` when a signal was added.
+    private let added: AsyncStream<Void>.Continuation
+    /// The wakeups of `run()`.
+    private let wakeups: AsyncStream<Void>
+
+    /// A sender submitting through `commands` and following through `readers` and `feed`.
+    package init(commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed) {
+        self.commands = commands
+        self.readers = readers
+        self.feed = feed
+        (wakeups, added) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+    }
+
+    /// The signals being followed (tests and diagnostics).
+    package var followed: Int {
+        pending.withLock { $0.count }
+    }
+
+    /// Records `signal` as a send on the call's lane; its progress reaches `reporter` from `run()`.
+    package func submit(_ signal: OutgoingCallSignal, reporter: CallSignalReporter) async throws(CallSignalFailure) {
+        let draft = signal.revealForSending()
+        guard case .object(let content) = draft.content, let type = try? EventType(draft.type) else {
+            throw .notSubmitted
+        }
+        let transaction = TransactionId.generate()
+        let send = SendRoomEventCommand(
+            room: signal.call.room, transaction: transaction, lane: .call(signal.call.call), eventType: type, content: content, kind: .callSignal)
+        do {
+            _ = try await commands.submit(try RoomCommands.command(send, lane: send.queue))
+        } catch {
+            Log.voip.error("a call signal could not be recorded: \(String(describing: error), privacy: .public)")
+            throw .notSubmitted
+        }
+        pending.withLock { $0.append(PendingSignal(call: signal.call, transaction: transaction, reporter: reporter, stage: .recorded)) }
+        added.yield()
+    }
+
+    /// Cancels every signal of `call` that is not delivered yet; nothing more is reported for them.
+    package func cancelPending(_ call: CallKey) async {
+        let cancelled = pending.withLock { pending in
+            let matching = pending.filter { $0.call == call }
+            pending.removeAll { $0.call == call }
+            return matching
+        }
+        for signal in cancelled {
+            do {
+                _ = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: call.room, item: signal.transaction), lane: .independent))
+            } catch {
+                Log.voip.error("a call signal could not be cancelled: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Follows every pending signal until the calling task is cancelled: at each commit of the feed and each added
+    /// signal, reads their sends and reports what changed.
+    package func run() async {
+        let subscription = feed.subscribeToEveryCommit()
+        let commits = subscription.wakeups
+        let added = wakeups
+        await withTaskGroup(of: Void.self) { group in
+            let (merged, ticks) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+            group.addTask {
+                for await _ in commits {
+                    ticks.yield()
+                }
+            }
+            group.addTask {
+                for await _ in added {
+                    ticks.yield()
+                }
+            }
+            group.addTask {
+                for await _ in merged {
+                    _ = subscription.drain()
+                    await self.check()
+                }
+            }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
+    /// Reads the sends of the pending signals once and reports each change.
+    package func check() async {
+        let signals = pending.withLock { $0 }
+        guard !signals.isEmpty else {
+            return
+        }
+        let states: [SendState]
+        do {
+            states = try await readers.read { snapshot throws(StoreFailure) -> [SendState] in
+                var found: [SendState] = []
+                for signal in signals {
+                    found.append(try Self.state(of: signal.transaction, in: snapshot))
+                }
+                return found
+            }.value
+        } catch {
+            Log.voip.error("call signal progress could not be read: \(String(describing: error), privacy: .public)")
+            return
+        }
+        for (signal, state) in zip(signals, states) {
+            await advance(signal, to: state)
+        }
+    }
+
+    /// Reports the step from `signal`'s stage to `state` and keeps or drops it.
+    private func advance(_ signal: PendingSignal, to state: SendState) async {
+        switch (signal.stage, state) {
+        case (.recorded, .transmitting):
+            update(signal.transaction, to: .transmitting)
+            await signal.reporter.report(.transmitAttempted)
+        case (.recorded, .delivered(let event)):
+            drop(signal.transaction)
+            await signal.reporter.report(.transmitAttempted)
+            await signal.reporter.report(.delivered(event))
+        case (.transmitting, .delivered(let event)):
+            drop(signal.transaction)
+            await signal.reporter.report(.delivered(event))
+        case (_, .failed):
+            drop(signal.transaction)
+            await signal.reporter.report(.failed(.refused))
+        case (_, .waiting), (.transmitting, .transmitting):
+            break
+        }
+    }
+
+    /// Moves a pending signal to `stage`.
+    private func update(_ transaction: TransactionId, to stage: SignalStage) {
+        pending.withLock { pending in
+            guard let index = pending.firstIndex(where: { $0.transaction == transaction }) else {
+                return
+            }
+            pending[index].stage = stage
+        }
+    }
+
+    /// Stops following a signal.
+    private func drop(_ transaction: TransactionId) {
+        pending.withLock { $0.removeAll { $0.transaction == transaction } }
+    }
+
+    /// Where the send of `transaction` stands in `snapshot`.
+    private static func state(of transaction: TransactionId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SendState {
+        if let linked = try snapshot.query(LinkedEventQuery.byTransaction, transaction.rawValue).first,
+            case .interned(let event) = try snapshot.identifier(of: linked)
+        {
+            return .delivered(event)
+        }
+        guard let row = try snapshot.query(OutgoingPhaseQuery.byTransaction, transaction.rawValue).first else {
+            return .waiting
+        }
+        switch row.phase {
+        case .sending:
+            return .transmitting
+        case .sent:
+            guard let nid = row.event, case .interned(let event) = try snapshot.identifier(of: nid) else {
+                return .transmitting
+            }
+            return .delivered(event)
+        case .failed:
+            return .failed
+        case .queued, .waiting, .uploading, .blocked:
+            return .waiting
+        }
+    }
+}
+
+/// One signal being followed.
+nonisolated private struct PendingSignal: Sendable {
+    /// Its call.
+    let call: CallKey
+    /// Its send's transaction.
+    let transaction: TransactionId
+    /// Where its progress goes.
+    let reporter: CallSignalReporter
+    /// What has been reported.
+    var stage: SignalStage
+}
+
+/// What has been reported of a signal.
+nonisolated private enum SignalStage: Sendable, Equatable {
+    /// Nothing: the send is recorded.
+    case recorded
+    /// Its first transmit attempt.
+    case transmitting
+}
+
+/// Where a send stands in the store.
+nonisolated private enum SendState: Sendable, Equatable {
+    /// Not imported yet, queued, waiting for a prerequisite or for the user.
+    case waiting
+    /// Its request is in flight.
+    case transmitting
+    /// The homeserver accepted it as this event.
+    case delivered(EventId)
+    /// It failed for good.
+    case failed
+}
+
+/// The phase of a send's `outgoing` row with its event once sent.
+nonisolated private enum OutgoingPhaseQuery: StoreQuery {
+    /// By transaction ID.
+    case byTransaction
+
+    /// The transaction ID.
+    typealias Bindings = String
+    /// The phase and event.
+    typealias Row = OutgoingPhaseRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT phase, event_nid FROM outgoing WHERE txn_id = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The event the store linked to a transaction it reconciled.
+nonisolated private enum LinkedEventQuery: StoreQuery {
+    /// By transaction ID.
+    case byTransaction
+
+    /// The transaction ID.
+    typealias Bindings = String
+    /// The event.
+    typealias Row = EventNid
+
+    /// The SQL.
+    var sql: StaticString { "SELECT event_nid FROM event_txn WHERE txn_id = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// A send's phase and its event once sent.
+nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
+    /// The phase.
+    let phase: SendPhase
+    /// The event, once sent.
+    let event: EventNid?
+
+    /// Decodes `phase, event_nid`; an unknown phase code is a corrupt row.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        guard let phase = SendPhase(rawValue: try row.int64(0)) else {
+            throw row.failure(0, .outOfRange)
+        }
+        self.phase = phase
+        guard let value = try row.optionalInt64(1) else {
+            event = nil
+            return
+        }
+        do {
+            event = try EventNid(value)
+        } catch {
+            throw row.failure(1, .outOfRange)
+        }
+    }
+}
+
+/// The persisted codes of `outgoing.phase` (DC 12.3 `OutgoingPhase`).
+nonisolated private enum SendPhase: Int64, Sendable {
+    /// Waiting for its turn.
+    case queued = 1
+    /// Waiting for a prerequisite.
+    case waiting = 2
+    /// Uploading media.
+    case uploading = 3
+    /// Its request is in flight.
+    case sending = 4
+    /// Sent; awaiting placement.
+    case sent = 5
+    /// Needs the user.
+    case blocked = 6
+    /// Definitive failure.
+    case failed = 7
+}

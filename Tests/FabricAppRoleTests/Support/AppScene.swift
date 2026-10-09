@@ -15,6 +15,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricUI
+import FabricVoIP
 import FabricWork
 import Foundation
 
@@ -63,6 +64,8 @@ final class AppScene {
     let prompts = ScriptedPrompts()
     /// The window's own settings.
     let preferences = MemoryWindowPreferences()
+    /// The call media engine.
+    let callMedia = ScriptedCallMedia()
     /// The operating-system parts.
     let system: AppSystem
     /// The AppKit parts.
@@ -82,7 +85,7 @@ final class AppScene {
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences)
+            prompts: prompts, preferences: preferences, calls: callMedia)
     }
 
     /// A composition of the scene, starting `signIn` by itself when no account exists.
@@ -95,7 +98,7 @@ final class AppScene {
         let parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences)
+            prompts: prompts, preferences: preferences, calls: callMedia)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
@@ -195,8 +198,8 @@ final class AppScene {
         }
     }
 
-    /// Places `messages` at the live ends of their rooms in one live sync commit.
-    func sync(_ messages: [SceneMessage], in account: AccountKey) async throws {
+    /// Places `messages` at the live ends of their rooms in one live sync commit, published to `feed`.
+    func sync(_ messages: [SceneMessage], in account: AccountKey, feed: ChangeFeed = ChangeFeed()) async throws {
         var order: [RoomId] = []
         var byRoom: [RoomId: [SceneMessage]] = [:]
         for message in messages {
@@ -211,7 +214,7 @@ final class AppScene {
         }
         let origin = CommitOrigin.syncBatch(
             TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
-        try await writeAsOwner(of: account, projections: true, origin: origin) { txn throws(StoreFailure) in
+        try await writeAsOwner(of: account, projections: true, origin: origin, feed: feed) { txn throws(StoreFailure) in
             for batch in batches {
                 try txn.isolated(.room(batch.room)) { txn throws(StoreFailure) in
                     let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: batch.room, in: txn))
@@ -227,13 +230,13 @@ final class AppScene {
     /// Runs `body` in one fenced write of `account`'s store as an earlier owner would have, with the room-list
     /// projections registered when `projections` says so, and releases the lease.
     func writeAsOwner(
-        of account: AccountKey, projections: Bool, origin: CommitOrigin = .commandImport(TraceID.random()),
+        of account: AccountKey, projections: Bool, origin: CommitOrigin = .commandImport(TraceID.random()), feed: ChangeFeed = ChangeFeed(),
         _ body: @escaping @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void
     ) async throws {
         let store = StoreLocation(root: paths, account: account)
         let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .app, wait: .immediate)
         let registry = projections ? try Self.projections() : .empty
-        let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: custodian.sealingKey(for: account), feed: ChangeFeed())
+        let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: custodian.sealingKey(for: account), feed: feed)
         do {
             _ = try await writer.write(origin, context: Self.context, body)
         } catch {
@@ -248,6 +251,12 @@ final class AppScene {
         let pool = try ReaderPool(
             store: StoreLocation(root: paths, account: account), connections: ReaderCount(1), profile: .host, sealing: custodian.sealingKey(for: account))
         return try await pool.read(body).value
+    }
+
+    /// A reader pool of `account`'s store, as the window's surface opens it.
+    func readers(of account: AccountKey) throws -> ReaderPool {
+        try ReaderPool(
+            store: StoreLocation(root: paths, account: account), connections: ReaderCount(1), profile: .host, sealing: custodian.sealingKey(for: account))
     }
 
     /// The kinds of the intents `account`'s store holds, in creation order.
@@ -291,6 +300,7 @@ final class AppScene {
         return try ProjectionRegistry([
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
             UnreadCounts(account: me, plaintext: plaintext), RoomListOrder(), SpaceGraph(),
+            CallStateProjection(ownUser: me, plaintext: DecryptedCallPlaintext()),
             SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
         ])
     }
@@ -312,7 +322,7 @@ final class AppScene {
                     #"{"event_id":"$\#(local)-child-\#(child.rawValue.dropFirst().prefix { $0 != ":" })","type":"m.space.child","state_key":"\#(child.rawValue)","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"via":["fabric.test"]}}"#,
                     in: room.room))
         }
-        for (index, user) in [me, alice].enumerated() {
+        for (index, user) in ([me, alice] + room.others).enumerated() {
             state.append(
                 try event(
                     #"{"event_id":"$\#(local)-member\#(index)","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"membership":"join"}}"#,
@@ -361,12 +371,15 @@ struct SceneRoom: Sendable {
     let name: String
     /// The rooms of the space, when the room is a space.
     let children: [RoomId]
+    /// Joined members besides the account's user and Alice.
+    let others: [UserId]
 
-    /// A room, or a space of `children` when it names any.
-    init(room: RoomId, name: String, children: [RoomId] = []) {
+    /// A room, or a space of `children` when it names any, joined by the account's user, Alice and `others`.
+    init(room: RoomId, name: String, children: [RoomId] = [], others: [UserId] = []) {
         self.room = room
         self.name = name
         self.children = children
+        self.others = others
     }
 }
 
@@ -386,6 +399,14 @@ struct SceneMessage: Sendable {
     /// A text message.
     static func text(_ id: String, in room: RoomId, body: String, at timestamp: Int64) -> SceneMessage {
         SceneMessage(room: room, id: id, type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(body)"}"#, timestamp: timestamp)
+    }
+
+    /// Alice's voice call invite for the account's user, `call` its call ID.
+    static func callInvite(_ id: String, call: String, in room: RoomId, at timestamp: Int64) -> SceneMessage {
+        SceneMessage(
+            room: room, id: id, type: "m.call.invite",
+            content: #"{"call_id":"\#(call)","version":"1","party_id":"alicedev","lifetime":90000,"invitee":"@me:fabric.test","offer":{"type":"offer","sdp":"v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\n"}}"#,
+            timestamp: timestamp)
     }
 
     /// A Megolm-encrypted message whose key this device never received.

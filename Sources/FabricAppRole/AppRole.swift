@@ -86,7 +86,7 @@ package enum AppRole {
             Log.launch.fault("the app role runs outside an application bundle: \(String(describing: error), privacy: .public)")
             exit(EX_CONFIG)
         }
-        let composition = AppComposition(parts: .production(recording: recording), interval: interval, signIn: options.signIn)
+        let composition = AppComposition(parts: .production(recording: recording), interval: interval, signIn: options.signIn, call: options.call)
         let events = AppEvents()
         let delegate = AppDelegate(composition: composition, events: events)
         application.delegate = delegate

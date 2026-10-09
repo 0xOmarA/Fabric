@@ -4,6 +4,7 @@ internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
 internal import FabricUI
+internal import FabricVoIP
 internal import Foundation
 internal import os
 
@@ -46,26 +47,32 @@ package final class AppComposition {
     package private(set) var process: AppProcess?
     /// Where the composition stands.
     package private(set) var phase = CompositionPhase.launching
-    /// Starts each opened account's feed relay inside the running task group.
-    private let relays: AsyncStream<AccountFeedRelay>
+    /// Starts each opened account's feed relay and call work inside the running task group.
+    private let helpers: AsyncStream<AccountHelper>
     /// Its continuation.
-    private let relayStarts: AsyncStream<AccountFeedRelay>.Continuation
+    private let helperStarts: AsyncStream<AccountHelper>.Continuation
     /// The sessions opened for accounts, by key.
     private var sessions: [AccountKey: AccountSession] = [:]
     /// The sign-in, while the window shows it.
     package private(set) var signIn: SignInSurface?
     /// The sign-in a suite bundle starts by itself (ES-S1).
     private let suiteSignIn: SuiteSignInChoice
+    /// The call a suite bundle places by itself (ES-S5).
+    private let suiteCall: SuiteCallChoice
     /// The freshness reports of the accounts.
     private let freshness = FreshnessBoard()
+    /// The suite's own work (its call).
+    private let suiteTasks = ModelTasks()
 
-    /// A composition over `parts`, whose first frame ends `interval`, starting `signIn` by itself when no account exists.
-    package init(parts: InterfaceParts, interval: ActiveSignpost, signIn: SuiteSignInChoice) {
+    /// A composition over `parts`, whose first frame ends `interval`, starting `signIn` by itself when no account exists
+    /// and placing `call` by itself once the runtime runs.
+    package init(parts: InterfaceParts, interval: ActiveSignpost, signIn: SuiteSignInChoice, call: SuiteCallChoice = .none) {
         self.parts = parts
         self.interval = interval
         suiteSignIn = signIn
+        suiteCall = call
         router = NotificationResponseRouter(routing: .ui(queue), resolver: StoreDestinationResolver(readers: deferred), submitters: deferred)
-        (relays, relayStarts) = AsyncStream.makeStream(of: AccountFeedRelay.self)
+        (helpers, helperStarts) = AsyncStream.makeStream(of: AccountHelper.self)
     }
 
     /// The window shell, created once (`applicationWillFinishLaunching`).
@@ -118,6 +125,7 @@ package final class AppComposition {
         }
         phase = .running
         parts.recording.record(.runtimeStarted(.now()))
+        placeSuiteCall(in: window)
         await runRuntime(process, receipts: receipts)
         phase = .ended
         return .quit
@@ -242,10 +250,40 @@ package final class AppComposition {
             return nil
         }
         let services = window.services(drafts: DraftStore(database: process.uiState.database), selection: SelectionStore(database: process.uiState.database), freshness: freshness)
-        let session = AccountSession(surface: surface, services: services)
+        let start = await CallIntake.start(of: surface.readers)
+        if let open = sessions[account] {
+            return open
+        }
+        let calls = AccountCalls(
+            surface: surface, media: parts.calls.media(), display: parts.callDisplay, time: process.environment.time,
+            sender: process.environment.network.sender, recording: parts.recording, start: start)
+        let session = AccountSession(surface: surface, services: services, calls: calls)
         sessions[account] = session
-        relayStarts.yield(surface.relay)
+        helperStarts.yield(.relay(surface.relay))
+        helperStarts.yield(.calls(calls.runner))
         return session
+    }
+
+    /// A suite bundle's call (ES-S5): a voice call in the room the suite names, of the shown account, once that room is
+    /// a one-to-one room in the store.
+    private func placeSuiteCall(in window: MainWindowController) {
+        guard case .voice(let room) = suiteCall, let session = window.session else {
+            return
+        }
+        let calls = session.calls
+        let feed = session.surface.feed
+        suiteTasks.spawn {
+            let commits = feed.subscribeToEveryCommit()
+            var wakeups = commits.wakeups.makeAsyncIterator()
+            while case .notOneToOne = await calls.peer(in: room) {
+                guard await wakeups.next() != nil else {
+                    return
+                }
+                _ = commits.drain()
+            }
+            let outcome = await calls.start(.voice, in: room)
+            Log.voip.notice("the suite's call: \(String(describing: outcome), privacy: .public)")
+        }
     }
 
     /// Waits for the first display refresh that shows the window's launch content; returns the rooms shown.
@@ -261,7 +299,7 @@ package final class AppComposition {
 
     /// Runs the runtime and the parts beside it until the runtime ended after a quit.
     private func runRuntime(_ process: AppProcess, receipts: ReceiptGateDriver) async {
-        let relays = relays
+        let helpers = helpers
         let queue = queue
         let signals = process.signals.incoming()
         let registrar = Self.registrar(of: process)
@@ -272,8 +310,8 @@ package final class AppComposition {
             }
             group.addTask {
                 await withTaskGroup(of: Void.self) { started in
-                    for await relay in relays {
-                        started.addTask { await relay.run() }
+                    for await helper in helpers {
+                        started.addTask { await helper.run() }
                     }
                 }
                 return .helper
@@ -306,7 +344,7 @@ package final class AppComposition {
                     break
                 }
             }
-            relayStarts.finish()
+            helperStarts.finish()
             group.cancelAll()
         }
     }
@@ -319,6 +357,22 @@ package final class AppComposition {
         return AgentRegistrar(
             registration: registration, preferences: process.preferences, accounts: process.registry, agentStatus: process.agentStore,
             probe: process.system.probe, own: own, awake: process.system.time.suspending)
+    }
+}
+
+/// The work of an opened account that runs beside the runtime: its feed relay and its calls.
+nonisolated private enum AccountHelper: Sendable {
+    /// The account's feed relay.
+    case relay(AccountFeedRelay)
+    /// The account's call work.
+    case calls(AccountCallRunner)
+
+    /// Runs until the calling task is cancelled.
+    func run() async {
+        switch self {
+        case .relay(let relay): await relay.run()
+        case .calls(let calls): await calls.run()
+        }
     }
 }
 

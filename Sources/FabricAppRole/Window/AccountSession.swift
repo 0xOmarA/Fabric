@@ -36,6 +36,10 @@ package final class AccountSession {
     package let sidebar: SessionSidebarController
     /// The Room menu's commands on the account.
     package let actions: RoomActions
+    /// The account's calls.
+    package let calls: AccountCalls
+    /// Who a call in the shown room would go to, once read.
+    package private(set) var callPeer = ShownCallPeer.unknown
     /// The migration progress of the account.
     private var migration: MigrationProgressModel?
     /// The banner of a running migration.
@@ -47,10 +51,11 @@ package final class AccountSession {
     /// Draft restores and selection writes.
     private let tasks = ModelTasks()
 
-    /// The session of `surface` in the window whose shared parts are `services`.
-    package init(surface: AccountSurface, services: SessionServices) {
+    /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`.
+    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls) {
         self.surface = surface
         self.services = services
+        self.calls = calls
         listModel = RoomListModel(
             account: surface.key, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
@@ -167,6 +172,7 @@ package final class AccountSession {
         selectRow(of: room)
         watchForEvent(of: anchor, in: room)
         services.visited(HistoryEntry(account: surface.key, room: room))
+        readCallPeer(of: room)
         let selection = services.selection
         let account = surface.key
         tasks.spawn {
@@ -179,9 +185,23 @@ package final class AccountSession {
         }
     }
 
+    /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown.
+    private func readCallPeer(of room: RoomId) {
+        callPeer = .unknown
+        let calls = calls
+        tasks.spawn { [weak self] in
+            let peer = await calls.peer(in: room)
+            guard let self, self.shownRoom == room else {
+                return
+            }
+            self.callPeer = .known(room, peer)
+        }
+    }
+
     /// Shows the status line instead of a room.
     package func showNoRoom() {
         shown = .none
+        callPeer = .unknown
         services.pane.showStatus(AppCopy.noRoomSelected)
     }
 
@@ -212,6 +232,14 @@ package final class AccountSession {
         migrationBanner.show(progress)
         services.pane.showBanner(banner)
     }
+}
+
+/// Who a call in the shown room would go to.
+package enum ShownCallPeer: Equatable {
+    /// Not read yet, or no room is shown.
+    case unknown
+    /// Read for this room.
+    case known(RoomId, CallPeer)
 }
 
 /// The room a session shows.

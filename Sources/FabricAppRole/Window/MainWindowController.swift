@@ -267,8 +267,10 @@ extension MainWindowController: DestinationNavigating {
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
         case .event(let account, let room, let event, let thread):
             show(room, of: account, anchor: .around(event), thread: thread, record: .event(account, room, event))
-        case .call(let account, let room, _, _):
-            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+        case .call(let account, let room, let call, let action):
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
+                self?.handleCall(action, call: call, in: room, of: session)
+            }
         case .settings(let pane):
             openSettings(pane)
             parts.recording.record(.navigated(.settings(SettingsCopy.title(pane))))
@@ -286,11 +288,15 @@ extension MainWindowController: DestinationNavigating {
         }
     }
 
-    /// Shows `room` of `account`, switching the window's account first when needed.
-    func show(_ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord) {
+    /// Shows `room` of `account`, switching the window's account first when needed, then hands the session to `then`.
+    func show(
+        _ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord,
+        then: @escaping (AccountSession) -> Void = { _ in }
+    ) {
         if let session, session.surface.key == account {
             session.show(room, anchor: anchor, thread: thread)
             parts.recording.record(.navigated(record))
+            then(session)
             return
         }
         let opener = openAccount
@@ -303,6 +309,7 @@ extension MainWindowController: DestinationNavigating {
             self?.show(session: opened)
             opened.show(room, anchor: anchor, thread: thread)
             self?.parts.recording.record(.navigated(record))
+            then(opened)
         }
     }
 }

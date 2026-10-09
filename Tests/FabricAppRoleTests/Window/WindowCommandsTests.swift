@@ -438,16 +438,21 @@ struct OpenWindow {
         composition.window!.session!
     }
 
-    /// Launches over `rooms` rooms named "Room n", each with `messages` text messages from Alice (at least one in the
-    /// rooms of `unreadIn`), plus the space `space` of the rooms at `spaceChildren` when named, and waits until the
-    /// runtime started.
+    /// Launches over `rooms` rooms named "Room n" joined by the account's user and Alice (and Carol in the rooms of
+    /// `crowdedIn`), each with `messages` text messages from Alice (at least one in the rooms of `unreadIn`) and the
+    /// `extra` events, plus the space `space` of the rooms at `spaceChildren` when named, and waits until the runtime
+    /// started.
     static func launch(
-        rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = []
+        rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
+        extra: [SceneMessage] = []
     ) async throws -> OpenWindow {
         let scene = try AppScene()
         let account = try await scene.signIn()
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
-        var joined = rooms.enumerated().map { SceneRoom(room: $0.element, name: "Room \($0.offset)") }
+        let carol = try UserId("@carol:fabric.test")
+        var joined = rooms.enumerated().map {
+            SceneRoom(room: $0.element, name: "Room \($0.offset)", others: crowdedIn.contains($0.offset) ? [carol] : [])
+        }
         if let space {
             joined.append(SceneRoom(room: try RoomId("!space:fabric.test"), name: space, children: spaceChildren.map { rooms[$0] }))
         }
@@ -457,8 +462,8 @@ struct OpenWindow {
                 SceneMessage.text("$m\(index)-\(message):fabric.test", in: room, body: "message \(message)", at: 1_700_000_100_000 + Int64(message) * 1_000)
             }
         }
-        if !texts.isEmpty {
-            try await scene.sync(texts, in: account.key)
+        if !texts.isEmpty || !extra.isEmpty {
+            try await scene.sync(texts + extra, in: account.key)
         }
         let composition = scene.composition()
         let run = scene.launch(composition)

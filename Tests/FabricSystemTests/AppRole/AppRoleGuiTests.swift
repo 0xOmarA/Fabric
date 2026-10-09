@@ -9,7 +9,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The app role of the real bundle (ES 4.3 gui checks; PN-S40, C100, ES-B1): launched through LaunchServices as Finder,
+/// The app role of the real bundle (ES 4.3 gui checks; PN-S40, C100, ES-S1 to ES-S5, ES-B1): launched through LaunchServices as Finder,
 /// the Dock and notification clicks launch it, observed through its suite report and the fault proxy.
 ///
 /// The `gui` suite runs them (`scripts/test.sh gui --opt-in`, the owner at the Mac: windows come on screen, the bundle
@@ -128,6 +128,49 @@ struct AppRoleGuiTests {
         #expect(firstReport.events.filter { $0 == "firstFrame" }.count == 1)
     }
 
+    /// ES-S5 (calls-mic): a voice call from the bundled app to the aiortc peer over tuwunel. The account is signed in and
+    /// shares a room with the peer through an app-role host that then quits; the bundle, started with `FABRIC_SUITE_CALL`
+    /// naming the room, places a voice call with the microphone (the owner grants it once), the peer answers by itself,
+    /// the app reports the call connected, and the peer hears Fabric's audio.
+    @Test @MainActor func voiceCallFromTheBundleConnectsToTheAiortcPeer() async throws {
+        // Arrange
+        let bundle = try AppBundleRig.assemble(suite: "gui")
+        defer { AppBundleRig.unregister(bundle) }
+        let report = try AppReport.make(named: "call")
+
+        // Act
+        let observed = try await SystemScenario.with { scenario in
+            let host = try await scenario.launch(.app)
+            let account = try await scenario.signIn("caller", through: host)
+            let callee = try await MatrixCallPeer.start(account: try await scenario.instance.registerUser(prefix: "callee"), homeserver: scenario.instance.baseURL)
+            try await scenario.waitForDeviceKeys(of: account)
+            let room = try await callee.createRoom(inviting: account.user.userID)
+            try await scenario.join(room, as: account)
+            let marker = try await callee.sendText("call me", to: room)
+            try await scenario.waitForDecrypted([marker], account: account, through: host)
+            try await callee.startSync()
+            try await host.quit()
+            let root = try await AgentRoot.prepare(scenario.root, for: bundle)
+            defer { root.cleanUp() }
+            let app = try await AppBundleRig.open(
+                bundle, root: scenario.root, keychainRun: AgentRoot.keychainRun, report: report.file, environment: ["FABRIC_SUITE_CALL": room.rawValue])
+            defer { app.forceTerminate() }
+            _ = try await report.waitFor("callPhase", timeout: .seconds(120)) { (try? $0.decode(String.self, at: "phase")) == "connected" }
+            let heard = try await eventuallyFinds("the peer hears Fabric's audio", timeout: .seconds(30), interval: .milliseconds(250)) {
+                let frames = try? await callee.stats().decode(Int64.self, at: "audio_frames")
+                return frames.flatMap { $0 > 50 ? $0 : nil }
+            }
+            await AppBundleRig.quit(app)
+            await callee.stop()
+            return CallObservation(room: room.rawValue, audioFrames: heard, phases: report.lines().compactMap { try? $0.decode(String.self, at: "phase") })
+        }
+
+        // Assert
+        #expect(observed.audioFrames > 50)
+        #expect(observed.phases.starts(with: ["preparing", "inviting"]))
+        #expect(observed.phases.contains("connected"))
+    }
+
     /// ES-S2: `Fabric --self-test webrtc` in the bundle creates an `RTCPeerConnectionFactory` and a peer connection,
     /// which proves the rpath and the signature of `Contents/Frameworks/WebRTC.framework`.
     @Test func webrtcSelfTestCreatesAPeerConnectionInTheBundle() throws {
@@ -218,6 +261,16 @@ struct AppRoleGuiTests {
         #expect(sorted[4] < 350_000_000, "\(sorted)")
         #expect(rooms.allSatisfy { $0 == 60 })
     }
+}
+
+/// What ES-S5 observed.
+struct CallObservation: Sendable {
+    /// The room of the call.
+    let room: String
+    /// The audio frames the peer heard.
+    let audioFrames: Int64
+    /// The call phases the app reported, in order.
+    let phases: [String]
 }
 
 /// What PN-S40 observed.
