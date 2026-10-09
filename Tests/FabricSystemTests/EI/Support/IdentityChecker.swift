@@ -97,6 +97,30 @@ extension SystemHost {
                         JSONObject.Member(key: "password", value: .string(account.user.password)),
                     ] + arguments)), timeout: timeout)
     }
+
+    /// Starts `operation` as `identity` does and requires it to end `succeeded`, so a setup step that ends otherwise
+    /// fails at that step with its outcome and reason instead of leaving every later operation waiting for a key or a
+    /// version that was never made.
+    @discardableResult
+    func succeededIdentity(_ operation: String, account: SystemAccount, timeout: Duration = .seconds(120)) async throws -> JSONView {
+        let answer = try await identity(operation, account: account, timeout: timeout)
+        let outcome = try answer.decode(String.self, at: "outcome")
+        guard outcome == "succeeded" else {
+            let reason = (try? answer.decode(String.self, at: "reason")) ?? "none"
+            throw HarnessFailure.malformed(what: "the \(operation) answer", reason: "outcome \(outcome), reason \(reason)")
+        }
+        return answer
+    }
+
+    /// Gives a fresh account the identity and secret storage the user's first security sheet makes: the silent
+    /// `bootstrapCrossSigning` of EI 1.12's `crossSigningReady` item, which no runtime part runs yet (PN 4.3: on a fresh
+    /// account `setupRecovery` ends `crossSigningKeysNotHeld` without it), then `setupRecovery`; returns the recovery
+    /// key (unpadded Base64).
+    @discardableResult
+    func setUpRecovery(_ account: SystemAccount) async throws -> String {
+        try await succeededIdentity("bootstrapCrossSigning", account: account)
+        return try await succeededIdentity("setupRecovery", account: account).decode(String.self, at: "key")
+    }
 }
 
 /// The server's backup versions as tuwunel lists them.
