@@ -9,12 +9,13 @@ import Testing
 
 /// ES-S4: the `app.*` benchmarks on the bench bundle (ES 1.10; ES-B1 to ES-B6, ES-B11, ES-B13), each launched by
 /// LaunchServices with `--perf-scenario <name> --perf-root <seeded root>` over a root seeded for it (`SeedPlan`); the
-/// app drives its window through the scenario, writes the samples and quits, and the budget is checked here on them.
+/// app drives its window through the scenario, writes the samples and quits, and the budget is checked here on them
+/// (ES-B14 too: the media room's thumbnails are seeded into the account's media cache, as the offline root has no
+/// server).
 ///
 /// The `gui` suite runs them (`scripts/test.sh gui --opt-in`, the owner at the Mac: the windows come on screen and the
 /// sealing items go into the login keychain); everywhere else they are skipped. The budgets are release budgets for a
-/// quiet machine. ES-B14 `app.mediaScroll` has no run here: the app refuses it with its reason (the offline bench root
-/// has no media seeded into its caches, so photo rows never decode), which `mediaScrollIsRefusedWithItsReason` checks.
+/// quiet machine.
 @Suite(.scratchDirectory, .serialized, .timeLimit(.minutes(60)), .enabled(if: GuiSuite.isOptedIn))
 struct AppGuiBudgetTests {
     /// ES-B1 `app.coldLaunch` over a root seeded with 2,000 rooms: the first frame comes p50 under 250 ms and p95 under
@@ -155,17 +156,25 @@ struct AppGuiBudgetTests {
         #expect(try line.decode(Int64.self, at: "physicalFootprintBytes") < 200 * 1_024 * 1_024)
     }
 
-    /// ES-B14 `app.mediaScroll` is refused by the bench bundle with its reason, so its absence is visible in every run.
-    @Test @MainActor func mediaScrollIsRefusedWithItsReason() async throws {
+    /// ES-B14 `app.mediaScroll` over 2,000 voice messages and 2,000 12 MP photos, scrolled to the oldest row and back:
+    /// peak footprint under 400 MB, media interest held only within the visible screen and two screens on either side,
+    /// and the footprint back within 10% of where it started.
+    @Test @MainActor func appMediaScrollIsWithinBudget() async throws {
         // Arrange
-        let bench = try await BenchRun.prepare(SeedPlan(rooms: 1))
+        let bench = try await BenchRun.prepare(SeedPlan(rooms: 1, photosAndVoicesInFirstRoom: 2_000))
         defer { bench.cleanUp() }
 
         // Act
         let line = try await bench.run("app.mediaScroll")
+        let start = try line.decode(Int64.self, at: "startFootprintBytes")
+        let end = try line.decode(Int64.self, at: "endFootprintBytes")
 
         // Assert
-        #expect(try line.decode(String.self, at: "error").hasPrefix("not measurable"))
+        #expect(try line.decode(Bool.self, at: "reachedOldest"))
+        #expect(try line.decode(Bool.self, at: "reachedNewest"))
+        #expect(try line.decode(Int64.self, at: "peakFootprintBytes") < 400 * 1_024 * 1_024)
+        #expect(try line.decode(Int64.self, at: "maxHeldInterest") <= 5 * line.decode(Int64.self, at: "rowsPerScreen"))
+        #expect(end <= start + start / 10, "start \(start), end \(end)")
     }
 }
 

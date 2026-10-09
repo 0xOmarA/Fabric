@@ -381,9 +381,7 @@ package final class AppComposition {
         guard case .drive(let name, let recording, let meter, let pacing) = scenario else {
             return
         }
-        let driver = PerfScenarioDriver(
-            window: window, meter: meter, clock: process.environment.time.continuous, root: recording.result.deletingLastPathComponent(),
-            pacing: pacing)
+        let driver = PerfScenarioDriver(window: window, meter: meter, clock: process.environment.time.continuous, pacing: pacing)
         suiteTasks.spawn {
             recording.complete(await driver.run(name))
         }

@@ -12,7 +12,8 @@ internal import os
 /// Re-authentication of the shown account after a soft logout (ES 1.4.5, EI 1.11): the banner's Sign In Again opens
 /// FabricUI's re-authentication sheet over EI's executor, bound to the account's own user and device (`FlowsReauthentication`
 /// with the store's device identity keys for the continuity check and the owner's token refresher, the one writer of the
-/// new pair), offering every method the homeserver's discovery lists. Nothing is deleted by any outcome; the sheet closes
+/// new pair, waited for while the coordinator re-acquires the soft-logged-out account), offering every method the
+/// homeserver's discovery lists. Nothing is deleted by any outcome; the sheet closes
 /// once the session resumed, the device was replaced, or another process already resumed it.
 extension MainWindowController {
     /// Opens the re-authentication sheet of the shown account.
@@ -54,7 +55,7 @@ extension MainWindowController {
         guard case .softLoggedOut = row.stage else {
             return .notNeeded
         }
-        guard let runtime = await owner(of: surface), case .running(let refresher) = runtime.refresher else {
+        guard let runtime = await surface.owner.runtime(), case .running(let refresher) = runtime.refresher else {
             return .unavailable
         }
         let keys: DeviceIdentityKeys
@@ -80,30 +81,6 @@ extension MainWindowController {
         let backend = FlowsReauthentication(flows: parts.flows, account: row, keys: keys, refresher: refresher, registry: parts.registry)
         return .ready(ReauthenticationModel(backend: backend, options: SignInOptions(profile)))
     }
-
-    /// The account's owner in this process, waiting for it while the coordinator acquires the account again (the
-    /// registry's move to `softLoggedOut` makes it re-acquire); nil when it is not owned within `ownerWait`.
-    private static func owner(of surface: AccountSurface) async -> AccountRuntime? {
-        if let runtime = await surface.owner.runtime() {
-            return runtime
-        }
-        let owner = surface.owner
-        return await withTaskGroup(of: AccountRuntime?.self) { group in
-            group.addTask {
-                await CommitWait.until(feed: surface.feed) { await owner.runtime() }
-            }
-            group.addTask {
-                try? await Task.sleep(for: ownerWait)
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
-    }
-
-    /// How long Sign In Again waits for the account's owner before saying that it cannot sign in now.
-    private static let ownerWait = Duration.seconds(10)
 
     /// Closes the sheet once `model` reached an end that leaves nothing to do.
     private func follow(_ model: ReauthenticationModel) {

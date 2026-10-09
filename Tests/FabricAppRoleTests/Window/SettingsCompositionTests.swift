@@ -224,6 +224,41 @@ struct SettingsCompositionTests {
         #expect(uploads == 1)
     }
 
+    /// An action started right after the first frame, before the runtime acquired the account, waits for the account's
+    /// owner instead of failing: the identity operation still reaches the server and its password sheet.
+    @Test func securityActionStartedBeforeTheAccountIsOwnedWaitsForTheOwner() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let account = try await scene.signIn()
+        try await scene.join([SceneRoom(room: try RoomId("!early:fabric.test"), name: "Early")], in: account.key)
+        scene.transport.answer(.post, "/_matrix/client/v3/keys/device_signing/upload", status: 401, body: Self.passwordChallenge)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let window = try #require(composition.window)
+        let actions = try #require(window.session?.settings.securityActions)
+        let ownedAtStart = await composition.process?.runtime.coordinator.runtime(of: account.key) != nil
+
+        // Act
+        actions.begin(.bootstrapCrossSigning)
+        await scene.settle {
+            if case .authentication = window.form?.kind { return true }
+            if case .finished = actions.state { return true }
+            return false
+        }
+        let sheetKind = window.form?.kind
+        let state = actions.state
+        window.session?.settings.stages.cancel()
+        _ = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(ownedAtStart == false)
+        guard case .authentication = sheetKind else {
+            Issue.record("the action ended without its sheet: \(state)")
+            return
+        }
+    }
+
     /// Settings › Appearance changes the timeline's text size, as View › Bigger does.
     @Test func appearancePaneChangesTheTimelinesTextSize() async throws {
         // Arrange

@@ -2714,7 +2714,10 @@ offers no relevance order: results are newest message first (DC 14.5, where
 Composition in the app role (W12.1, CR-W12-8): every pane, the banner, the
 quit sheet and the sheets are views over FabricUI's models, and their backends
 run in the account's owner, as the owner's own command import would (the app
-owns every account while it runs; the test host's control lines do the same):
+owns every account while it runs; the test host's control lines do the same).
+An operation asked for while the coordinator is still acquiring the account
+(right after launch, or re-acquiring after a stage change) waits up to 10 s
+for the owner, woken by the account feed's commits, instead of failing:
 
 | Surface | Model | Backend |
 |---|---|---|
@@ -2729,7 +2732,7 @@ owns every account while it runs; the test host's control lines do the same):
 | Banner | `HealthBannerModel` | the account's `SessionModel`, the process's `HealthBoard` (with the registrar's needs-approval or not-running state while background delivery is on), the network path of PN's system events, and the security overview's identity state; nothing is read and no SwiftUI view is built before the first frame |
 | Interactive authentication | `UIAStageModel`, one per account | the window's form window while an operation waits; the answer is applied to the parked intent in the owner (`account.provideInteractiveAuth`'s effect, or `IdentityOperations.provideAuthentication`) |
 | Quit sheet | `QuitSheetModel` | `applicationShouldTerminate` computes every ownable account's `EffectiveNotificationState`; Fix carries out the most important reason's button and keeps the app running; the silenced reasons live in the app's user defaults |
-| Re-authentication | `ReauthenticationModel` | `FlowsReauthentication` with the store's identity keys and the owner's token refresher (`AccountRuntime.refresher`), after the homeserver's discovery; it waits up to 10 s for the owner while the coordinator re-acquires a soft-logged-out account |
+| Re-authentication | `ReauthenticationModel` | `FlowsReauthentication` with the store's identity keys and the owner's token refresher (`AccountRuntime.refresher`), after the homeserver's discovery, the owner waited for as above while the coordinator re-acquires a soft-logged-out account |
 
 A banner's or pane's System Settings button goes through PN's registration
 (Login Items) or an opener of Fabric's page in System Settings ›
@@ -2945,9 +2948,10 @@ Harness:
   `NSTextInputClient`), records frame timestamps from the display link and the
   signpost intervals of interest, writes JSON and exits. Cold launch is measured
   between the launcher's and the app's reads of
-  `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)`. Footprint comes from
-  `/usr/bin/footprint -j`, CPU from `ps -o time=` deltas, so no measurement code
-  needs `unsafe`.
+  `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)`. The footprint is the app's own
+  `phys_footprint` and its lifetime maximum (`proc_pid_rusage` on its own pid,
+  read in the app role's BB 1.6 island `OwnFootprintIsland.swift`, CR-W12-10),
+  so no tool inspects the app from outside; CPU comes from `ps -o time=` deltas.
 - `scripts/bench.sh --compare` runs each scenario five times, compares medians
   with `.build/benchmarks/baselines/<host>.json` and fails on a miss; `--record`
   updates baselines in a reviewed diff. `app.*` scenarios need the logged-in GUI
@@ -2970,13 +2974,20 @@ in-process Budget suite's stall detector; ES-B11 reads the kernel's process
 CPU clock per phase (frontmost and static, covered by an opaque window,
 minimised), cross-checked against `ps -o time=` around the run, without the
 receipt and typing stream (no sync traffic offline) and without the Core
-Animation clause, which the in-process audits keep; ES-B13 reads
-`/usr/bin/footprint` once one room is shown and the app is idle. ES-B14
-`app.mediaScroll` is refused with its reason: the window composes each
-account's media repository (1.5, CR-W12-7), but the offline bench root has no
-server to download 2,000 photos and voice messages from, and the seeding of
-their bytes into the bench root's media caches does not exist yet, so photo
-rows would never decode and the scenario would measure nothing.
+Animation clause, which the in-process audits keep; ES-B13 reads the app's own
+footprint once one room is shown and the app is idle. ES-B14
+`app.mediaScroll` (CR-W12-10) runs on a root whose first room holds 2,000 12 MP
+photos and 2,000 voice messages from another member, in turn, with the photos'
+server thumbnails (every bucket a row may ask for) seeded into the account's
+media cache, since the offline root has no server; the window scrolls that
+room at 20,000 pt/s to its oldest row (the clip view at the top with nothing
+more stored before the timeline's window) and back to the live end, each end
+held for half a second of refreshes, and
+reports the footprint before, its lifetime maximum and the footprint after
+settling, with the most media interest the timeline held at one refresh
+beside the rows one screen shows; the budget's "downloads only within visible
+± 2 screens" is checked as that interest staying at most five screens of
+rows.
 
 ES-B18 and ES-B19 are the measurement the owner's sliding-sync decision depends on
 (REQUIREMENTS, owner decisions: classic `/v3/sync` "is revisited only if

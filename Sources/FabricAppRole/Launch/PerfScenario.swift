@@ -16,12 +16,11 @@ internal import os
 /// | `app.typing` (ES-B5) | each keystroke's main-thread time (the insertion plus the refreshes until the next key) at 30 keys/s while 50 sends/s are recorded in another room |
 /// | `app.sendEcho` (ES-B6) | each send's time from Return to the refresh that shows its echo |
 /// | `app.idleCPU` (ES-B11) | the process's CPU time and the wall time of each phase: frontmost and static, occluded, minimised |
-/// | `app.memory` (ES-B13) | the physical footprint `/usr/bin/footprint` reads once the room list and one room are shown and the app is idle |
+/// | `app.memory` (ES-B13) | the physical footprint the app reads of itself (`proc_pid_rusage`) once the room list and one room are shown and the app is idle |
+/// | `app.mediaScroll` (ES-B14) | the footprint before, at its peak and after scrolling the media room to its oldest row and back, the most media interest the timeline held at once and the rows one screen shows |
 ///
-/// `app.mediaScroll` (ES-B14) is refused with its reason: the window composes each account's media repository, but the
-/// offline bench root has no server to download 2,000 photos and voice messages from and nothing seeds their bytes into
-/// its media caches yet, so photo rows would never decode and the scenario would measure nothing (ES 1.10). Any other
-/// `app.*` name is refused with a result naming it unknown, so a launcher never waits for a run that cannot happen.
+/// Any other `app.*` name is refused with a result naming it unknown, so a launcher never waits for a run that cannot
+/// happen.
 ///
 /// ```swift
 /// let recording = PerfScenarioRecording(base: recording, name: "app.coldLaunch", root: root) { NSApp.terminate(nil) }
@@ -32,10 +31,6 @@ nonisolated package final class PerfScenarioRecording: LaunchRecording {
         Set(PerfScenarioName.allCases.map(\.rawValue))
     }
 
-    /// The scenarios this build refuses, with the reason it gives.
-    package static let refused: [String: String] = [
-        "app.mediaScroll": "not measurable: the offline bench root has no media seeded into its caches, so photo rows never decode (ES 1.10)"
-    ]
 
     /// The recording milestones also go to.
     private let base: any LaunchRecording
@@ -56,7 +51,7 @@ nonisolated package final class PerfScenarioRecording: LaunchRecording {
         result = root.appending(path: "\(name).json", directoryHint: .notDirectory)
         self.finish = finish
         guard scenario != nil else {
-            write(["scenario": .string(name), "error": .string(Self.refused[name] ?? "unknown scenario")])
+            write(["scenario": .string(name), "error": "unknown scenario"])
             finish()
             return
         }
@@ -111,12 +106,14 @@ nonisolated package enum PerfScenarioName: String, Sendable, CaseIterable {
     case idleCPU = "app.idleCPU"
     /// ES-B13.
     case memory = "app.memory"
+    /// ES-B14.
+    case mediaScroll = "app.mediaScroll"
 
     /// Whether the scenario's result needs the window's refreshes timed (`FrameMeter`).
     package var measuresFrames: Bool {
         switch self {
         case .scroll10k, .typing: true
-        case .coldLaunch, .roomSwitchWarm, .roomSwitchCold, .sendEcho, .idleCPU, .memory: false
+        case .coldLaunch, .roomSwitchWarm, .roomSwitchCold, .sendEcho, .idleCPU, .memory, .mediaScroll: false
         }
     }
 }
