@@ -48,6 +48,22 @@ struct QuickReplyThreadTests {
         #expect(send.content["m.relates_to"] == nil)
         #expect(send.content["body"] == "answer")
     }
+
+    /// A reply to a thread notification whose notified event the store no longer resolves opens the thread instead
+    /// of sending a reply without its fallback.
+    @Test func replyToThreadNotificationWithUnresolvableEventOpensTheDestination() async throws {
+        // Arrange
+        let resolver = try FixedDestinations()
+        let destination = NotificationDestination(
+            account: resolver.account, target: .event(room: resolver.roomNid, event: try EventNid(99), threadRoot: resolver.rootNid))
+        let identifier = try NotificationIdentifier("fab1.\(resolver.account.rawValue).e.7")
+
+        // Act
+        let effect = await NotificationResponseRouter.effect(of: .reply(destination, UserText("answer")), identifier: identifier, resolver: resolver)
+
+        // Assert
+        #expect(effect == .activate(.url(ActivationURL(.notification(destination)))))
+    }
 }
 
 /// Runs the router's Reply effect and decodes the send command it submits.
