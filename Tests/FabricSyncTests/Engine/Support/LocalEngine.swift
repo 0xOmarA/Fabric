@@ -196,7 +196,9 @@ final class ScriptedSyncServer: RequestSender {
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let answer: ScriptedSyncAnswer?
         if let sync = endpoint as? Sync {
-            received.withLock { $0.append(ScriptedSyncRequest(since: sync.since, serverTimeout: sync.serverTimeout, filter: sync.filter, trace: options.trace)) }
+            let request = ScriptedSyncRequest(
+                since: sync.since, serverTimeout: sync.serverTimeout, filter: sync.filter, presence: sync.setPresence, trace: options.trace)
+            received.withLock { $0.append(request) }
             answer = bySince.withLock { $0[sync.since?.rawValue ?? ""] } ?? nextOrdered()
         } else if let request = endpoint as? BootstrapSyncRequest {
             chunkRequests.withLock { $0.append(options.trace) }
@@ -257,6 +259,8 @@ struct ScriptedSyncRequest: Sendable, Equatable {
     let serverTimeout: Duration?
     /// `filter`.
     let filter: String?
+    /// `set_presence`.
+    let presence: SyncSetPresence?
     /// The request's trace, which the engine's log lines for the response carry (backbone 7.4).
     let trace: TraceID
 }

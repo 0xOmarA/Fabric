@@ -702,6 +702,22 @@ CREATE TABLE receipt_outbox (            -- desired own receipts and markers; on
   CHECK ((thread = 3) = (thread_root_nid <> -1))
 ) STRICT;
 
+CREATE TABLE typing_outbox (             -- the typing state to announce per room; coalesces sync.typing (12.1, CR-W6-9)
+  room_nid        INTEGER PRIMARY KEY,
+  desired         INTEGER NOT NULL,       -- OwnTyping: 1 typing, 2 stopped
+  revision        INTEGER NOT NULL,       -- grows by one with every typing command of the room
+  sent_revision   INTEGER,                -- present iff a request for some revision was acknowledged
+  CHECK (revision > 0)
+) STRICT;
+
+CREATE TABLE presence_outbox (           -- the presence the user chose; coalesces sync.presence, read by 6.3 step 2 (12.1, CR-W6-9)
+  id              INTEGER PRIMARY KEY CHECK (id = 1),
+  desired         INTEGER NOT NULL,       -- OwnPresence: 1 online, 2 unavailable, 3 offline
+  revision        INTEGER NOT NULL,       -- grows by one with every presence command
+  sent_revision   INTEGER,                -- present iff a request for some revision was acknowledged
+  CHECK (revision > 0)
+) STRICT;
+
 CREATE TABLE shared_document_pending (    -- local echo of an in-flight shared-document patch (13.2)
   intent_id   BLOB    PRIMARY KEY,
   doc_key     TEXT    NOT NULL,           -- SharedDocumentKey encoding
@@ -1178,10 +1194,10 @@ that tombstone in the import transaction (backbone 4.2), so a command can never
 create work twice, even after its intent succeeded and was deleted (attack
 R1-IC-10). `CommandHandler` (backbone 4.3) for each DC command kind creates
 intents, the `outgoing` row of room-scoped kinds and, for coalescing kinds
-(receipts, read markers, typing), upserts the desired value into its outbox
-table and inserts the intent with `ON CONFLICT DO NOTHING` on its idempotency
+(receipts, read markers, typing, presence), upserts the desired value into its outbox
+table (`receipt_outbox`, `typing_outbox`, `presence_outbox`) and inserts the intent with `ON CONFLICT DO NOTHING` on its idempotency
 key, so one pending intent per key exists and always sends the newest desired
-value (11.5). Every command carries `CommandOrigin` (`.ui`,
+value (11.5, 12.1). Every command carries `CommandOrigin` (`.ui`,
 `.notificationResponse(NotificationIdentifier)`, `.agent`; backbone 4.3 is the
 one definition), kept on the intent payload; when an intent with `.notificationResponse` parks or fails,
 the recording transaction marks `outgoing` at the room so PN's ledger raises
@@ -1329,7 +1345,7 @@ Loop, one iteration:
 | Step | Action | Notes |
 |------|--------|-------|
 | 1 | Read `sync_position` in a reader snapshot. | Never cached across commits (backbone 2.6). |
-| 2 | Build `SyncRequest`: `since` (absent in `awaitingSkeleton`), filter (skeleton kind or live for the role), `use_state_after=true`, `timeout` = 30,000 ms (0 for the first request after acquisition, wake or connectivity regain, and for the skeleton), `set_presence` = `online` (app, unless the user chose otherwise) or `offline` (agent: the agent never makes the user appear online), `issuedAtCommit`. | |
+| 2 | Build `SyncRequest`: `since` (absent in `awaitingSkeleton`), filter (skeleton kind or live for the role), `use_state_after=true`, `timeout` = 30,000 ms (0 for the first request after acquisition, wake or connectivity regain, and for the skeleton), `set_presence` = the presence the user chose, read from `presence_outbox` in the same snapshot as the position (app; `online` until the user chooses, `sync.presence` in 12.1, CR-W6-9) or `offline` (agent: the agent never makes the user appear online), `issuedAtCommit`. | |
 | 3 | Issue on the coordinator's sync lane (ES 1.2.1): `timeout > 0` uses `TimeoutProfile.longPoll(serverTimeout:attempt:)` (first byte within `timeout` + 15 s at attempt 0); `timeout = 0` and the skeleton use `TimeoutProfile.computed(attempt:)` (first byte within 120 s, doubling per consecutive first-byte timeout of this request kind up to 15 minutes, reset by any success), because tuwunel computes the whole response before its first byte (backbone F21); after the first byte, idle 60 s, no total deadline while bytes flow. A long poll whose first byte did not arrive within its deadline is repeated from the same `since` as a long poll with the next attempt, whose first-byte deadline is `timeout` + 120 s × 2^(attempt − 1), capped at 15 minutes: the server may be computing something large (a join of a huge room, D22), but until a byte arrives nothing distinguishes that from a black-holed connection, so the repeat keeps the long-poll class for network epochs, yields and health (cancelled for every epoch cause and at a yield, its waiting counted toward `syncStalled`, PN 1.10.2) and only its deadline grows (attacks R2-PERFORMANCE-01, R3-PERFORMANCE-01). The body spills to `staging/spill/sync.json` above 4 MiB (backbone 2.1), deleted after the final segment commits. | C52, C82, attack R1-P1 |
 | 4 | Compute the `ObservationWindow` (backbone 2.3): `continuous(span)` when the previous response that produced `since` was received by this engine instance (span = this receipt − that receipt on the process's continuous clock, `TimeSource.continuousNow`, backbone 3.7), else `unobserved`. Index the body (pass 1: byte ranges of every top-level section, every room and each room's state array, D21), then parse, normalise and prepare per segment and per state part (6.4), head sections first. | attacks R1-IC-03, R1-B4, R1-P14, R2-PERFORMANCE-10 |
 | 5 | For each segment in order: `FencedWriter.write(.syncBatch(trace, kind, segment, position: digest))` (the request's `SyncPositionDigest`, backbone 2.3) with the order of backbone 2.2 and 6.4; `positionMoved` drops the response and re-reads. Between segments the engine checks the stop it holds. A stop for `terminating`, `loggingOut` or `fenced` takes effect at that boundary (the next owner re-requests from the same `since` and re-applies idempotently, backbone 2.2). A yield (`requested`, or the standby check of backbone 3.3) never stops a response that is being applied, since its bytes have arrived: the engine finishes it through the final segment and then releases. A yield that arrives while the request has received no byte cancels the request at once, whatever its profile (backbone 3.3). | attacks R1-P3, R3-PERFORMANCE-04 |
@@ -2730,8 +2746,8 @@ send never delays a receipt. The agent never originates receipts on its own
 | open DM | `sync.openDM` (9.5; payload version 2 adds the purpose `verificationRequest`) | `.independent` | `userVisible` | as create room, plus 13; a definitive failure of the purpose `verificationRequest` never waits for the user: `failing` hands it to EI as an unsent request (CR-W7-10) |
 | edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
 | mark read, read marker, receipt, marked unread | `sync.publishMarker` (11.5) | `.independent` | `mustSucceed` | `response` |
-| typing | `sync.typing` (coalesced per room, latest state wins, 10 s server timeout) | `.independent` | `bestEffort` | `response` |
-| presence | `sync.presence` (coalesced) | `.independent` | `bestEffort` | `response` |
+| typing | `sync.typing` (coalesced per room, latest state wins, 10 s server timeout): command `sync.setTyping` `{room, typing}` overwrites the room's `typing_outbox` row one revision later and ensures one live intent per room; `prepare` freezes the newest state with its revision, `send` is `PUT /rooms/{roomId}/typing/{userId}` (`timeout` 10,000 ms while typing), recording acknowledges the revision and prepares again when a newer one exists, so a stop typed while the start is in flight goes out right after it; a definitive failure is dropped (`failing` answers `.handledByOwner(discarding: [])`, no failed row waits for a Retry nobody sees); a command for a room the store has never seen is ignored. ES's `ComposingCommands` submits the composer's typing signals in order (CR-W6-9) | `.independent` | `bestEffort` | `response` |
+| presence | `sync.presence` (coalesced): command `sync.setPresence` `{presence}` (`online`, `unavailable`, `offline`) overwrites `presence_outbox` the same way; `send` is `PUT /presence/{userId}/status`; the app's `/sync` sends the same choice as `set_presence` (6.3 step 2); a definitive failure is dropped like typing's (CR-W6-9) | `.independent` | `bestEffort` | `response` |
 | set profile field | `sync.setProfileField` | `.independent` | `userVisible` | `readBack` |
 | repair room | `sync.repairRoom` (6.9) | `.independent` | `maintenance` | local |
 | (internal) refresh state after rejoin or unignore | `sync.refreshRoomState` (9.1) | `.independent` | `maintenance` | local (snapshot apply) |
