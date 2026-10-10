@@ -65,6 +65,7 @@ enum WakeToLive {
         try await agent.command("sleep")
         try await agent.controller.stop()
         try await LargeAccountPeer.backlog(manifest, nio: nio, scenario: scenario)
+        let wakeMark = try await scenario.proxy.log().count
         try await agent.controller.resume()
         try await agent.command("advanceClock", ["milliseconds": .number(JSONNumber(48 * 3_600 * 1_000)), "asleep": true])
         try await agent.command("wake")
@@ -82,7 +83,8 @@ enum WakeToLive {
         let invite = try await scenario.sendDirect(
             "m.call.invite", CallEvents.invite(callID: "wake-\(nonce)", lifetime: Int(callLifetime.components.seconds * 1_000)),
             to: manifest.directRooms[0], as: manifest.peer)
-        let observed = try await WakeObservation.watch(center, texts: Array(sent.keys), bound: notificationBound)
+        let observed = try await WakeObservation.watch(
+            center, texts: Array(sent.keys), bound: notificationBound, proxy: scenario.proxy, since: wakeMark, origin: wake)
         let inviteStates = try StoreRows(account, in: scenario).candidateStates(of: invite)
         let otherAdds = try center.adds().filter { $0.kind != .event }.map { "\($0.request.category) \($0.request.identifier.rawValue)" }
         let latencies = sent.compactMap { text, start in observed.events[text].map { start.duration(to: $0) } }.sorted()
@@ -92,7 +94,8 @@ enum WakeToLive {
             case (.none, true): .missed
             case (.none, false): .neverPresented
             }
-        return WakeToLiveRun(latencies: latencies, call: call, inviteCandidateStates: inviteStates, otherAdds: otherAdds)
+        return WakeToLiveRun(
+            latencies: latencies, call: call, inviteCandidateStates: inviteStates, otherAdds: otherAdds, catchUp: observed.catchUp)
     }
 }
 
@@ -180,15 +183,22 @@ struct WakeObservation: Sendable {
     let ring: ContinuousClock.Instant?
     /// Whether a missed-call notification was seen instead.
     let missedCall: Bool
+    /// The `/sync` traffic after the wake.
+    let catchUp: CatchUpTraffic
 
-    /// Polls `center` until every one of `texts` was notified and the call was presented, or `bound` passed.
-    static func watch(_ center: CenterRecords, texts: [String], bound: Duration) async throws -> WakeObservation {
+    /// Polls `center` until every one of `texts` was notified and the call was presented, or `bound` passed, timing
+    /// the `/sync` requests the proxy logged since `since` (the wake at `origin`) on the same polls.
+    static func watch(
+        _ center: CenterRecords, texts: [String], bound: Duration, proxy: FaultProxy, since: Int, origin: ContinuousClock.Instant
+    ) async throws -> WakeObservation {
         let deadline = ContinuousClock.now + bound
         var events: [String: ContinuousClock.Instant] = [:]
         var ring: ContinuousClock.Instant?
         var missed = false
+        var syncs = SyncTimeline(origin: origin)
         while ContinuousClock.now < deadline {
             let now = ContinuousClock.now
+            syncs.observe(try await proxy.log(since: since).filter { $0.path == SystemSync.path }, at: now)
             let adds = try center.adds()
             for text in texts where events[text] == nil && adds.contains(where: { $0.kind == .event && $0.text.contains(text) }) {
                 events[text] = now
@@ -202,8 +212,58 @@ struct WakeObservation: Sendable {
             }
             try await Task.sleep(for: .milliseconds(100))
         }
-        return WakeObservation(events: events, ring: ring, missedCall: missed)
+        return WakeObservation(events: events, ring: ring, missedCall: missed, catchUp: syncs.summary)
     }
+}
+
+/// The `/sync` requests after the wake as the proxy logged them, sighted on each poll (100 ms apart at most).
+struct SyncTimeline: Sendable {
+    /// The wake.
+    let origin: ContinuousClock.Instant
+    /// When each request was first seen, by log index.
+    private var started: [Int: ContinuousClock.Instant] = [:]
+    /// When each request was first seen finished, by log index.
+    private var finished: [Int: ContinuousClock.Instant] = [:]
+    /// Response bytes by log index.
+    private var bytes: [Int: Int] = [:]
+
+    /// A timeline from the wake at `origin`.
+    init(origin: ContinuousClock.Instant) {
+        self.origin = origin
+    }
+
+    /// Notes `entries`, read at `now`.
+    mutating func observe(_ entries: [ProxyLogEntry], at now: ContinuousClock.Instant) {
+        for entry in entries {
+            if started[entry.index] == nil {
+                started[entry.index] = now
+            }
+            if entry.progress == .finished, finished[entry.index] == nil {
+                finished[entry.index] = now
+            }
+            bytes[entry.index] = entry.bytesOut
+        }
+    }
+
+    /// The requests' count, bytes, time waiting on the server, and when the first response after the wake finished.
+    var summary: CatchUpTraffic {
+        let waits = started.compactMap { index, start in finished[index].map { end in start.duration(to: end) } }
+        let firstFinished = finished.values.min().map { origin.duration(to: $0) }
+        return CatchUpTraffic(
+            requests: started.count, responseBytes: bytes.values.reduce(0, +), serverWait: waits.reduce(.zero, +), firstResponse: firstFinished)
+    }
+}
+
+/// What the agent fetched after the wake (ES-B19's diagnostics: server compute and transfer against client work).
+struct CatchUpTraffic: Sendable {
+    /// `/sync` requests sighted after the wake.
+    let requests: Int
+    /// Their response bytes.
+    let responseBytes: Int
+    /// The summed time between each request's first sighting and its last byte.
+    let serverWait: Duration
+    /// From the wake to the first `/sync` answer that finished, when one did.
+    let firstResponse: Duration?
 }
 
 /// How the call invite was presented.
@@ -226,6 +286,8 @@ struct WakeToLiveRun: Sendable {
     let inviteCandidateStates: [Int64]
     /// The center's adds that are not event notifications (diagnostics for the report).
     let otherAdds: [String]
+    /// The `/sync` traffic after the wake (diagnostics for the report).
+    let catchUp: CatchUpTraffic
 
     /// The nearest-rank p95 of `latencies`, `nil` when none was notified.
     var p95: Duration? {
@@ -259,6 +321,10 @@ enum WakeToLiveReport {
             "callBudgetMet": .bool(callMet),
             "inviteCandidateStates": .array(run.inviteCandidateStates.map { .number(JSONNumber($0)) }),
             "otherAdds": .array(run.otherAdds.map { .string($0) }),
+            "syncRequestsAfterWake": .number(JSONNumber(run.catchUp.requests)),
+            "syncResponseBytesAfterWake": .number(JSONNumber(run.catchUp.responseBytes)),
+            "syncServerWaitMilliseconds": .number(JSONNumber(milliseconds(run.catchUp.serverWait))),
+            "firstSyncAnswerAfterWakeMilliseconds": run.catchUp.firstResponse.map { .number(JSONNumber(milliseconds($0))) } ?? .null,
         ]
         let folder = try HarnessEnvironment.current.runDirectory().appending(path: "reports", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
