@@ -123,4 +123,41 @@ struct ReconcilerReadTests {
         #expect(try await fixture.row(identifier)?.state == .delivered)
         await fixture.release()
     }
+
+    /// A first present edited while the pass that adds it waits on the presenter (the OS was given the first
+    /// revision, the pass has not recorded it): the pass records nothing as delivered, and the next pass adds the
+    /// edited revision in place, silently, instead of taking the listed identifier for an add it already recorded
+    /// (CR-W7-12; PN-S9's placeholder whose key arrives while the placeholder is being added).
+    @Test func firstPresentEditedWhileItsAddRunsIsUpdatedInPlaceByTheNextPass() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
+        let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
+        let hold = await fixture.presenter.holdNextAdd()
+
+        // Act
+        async let racing = fixture.reconciler.pass()
+        await hold.reached()
+        try await fixture.sync(Self.room, [.edit("$e1", from: Self.bob, of: "$m1", "first, edited")])
+        hold.release()
+        let raced = try await racing
+        let between = try await fixture.row(identifier)
+        let followUp = try await fixture.reconciler.pass()
+        let adds = try fixture.center.state().adds(of: identifier)
+
+        // Assert
+        #expect(raced.added.map(\.identifier) == [identifier])
+        #expect(raced.recorded == 0)
+        #expect(between?.state == .pending)
+        #expect(between?.added?.revision == 1)
+        #expect(followUp.added.map(\.identifier) == [identifier])
+        #expect(adds.count == 2)
+        #expect(adds.last?.request.content.body.contains("edited") == true)
+        #expect(adds.last?.request.sound == NotificationSound.none)
+        #expect(adds.last?.request.interruption == .passive)
+        #expect(try await fixture.row(identifier)?.revision == 2)
+        #expect(try await fixture.row(identifier)?.state == .delivered)
+        await fixture.release()
+    }
 }

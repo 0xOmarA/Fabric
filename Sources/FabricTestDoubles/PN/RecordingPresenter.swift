@@ -14,6 +14,7 @@ package import FabricNotify
 /// | `answerRequests(with:)` | the user's answer to the prompt |
 /// | `holdNextListing()` | a delay between the delivered list and the store read, with decisions committing in it |
 /// | `holdNextAuthorizationRead()` | a delay between the reconciler's store read and its payload read, with decisions committing in it |
+/// | `holdNextAdd()` | a slow add: decisions commit after the OS was given a revision and before the pass records it |
 /// | `failAdds(_:)`, `refuse(_:)`, `failListings(_:)` | presenter rejection and a long presenter failure |
 /// | `listing: .codeIdentityBoundList` | a rebuilt app that lists nothing of the previous build (W0-6, other outcome) |
 ///
@@ -35,6 +36,8 @@ package actor RecordingPresenter: NotificationPresenter {
     private var nextHold: ListingHold?
     /// The hold the next permission read waits on.
     private var authorizationHold: ListingHold?
+    /// The hold the next add waits on.
+    private var addHold: ListingHold?
     /// Adds still to fail, oldest first.
     private var addFailures: [PresenterFailure] = []
     /// Listings still to fail.
@@ -132,6 +135,10 @@ package actor RecordingPresenter: NotificationPresenter {
         let due = addWaiters.filter { $0.count <= addCount }
         addWaiters.removeAll { $0.count <= addCount }
         due.forEach { $0.continuation.resume() }
+        if let hold = addHold {
+            addHold = nil
+            await hold.pause()
+        }
     }
 
     /// Returns once this presenter has made `count` adds: the signal a test waits on while the reconciler runs its
@@ -180,6 +187,15 @@ package actor RecordingPresenter: NotificationPresenter {
     package func holdNextAuthorizationRead() -> ListingHold {
         let hold = ListingHold()
         authorizationHold = hold
+        return hold
+    }
+
+    /// Makes the next `add(_:)` wait, after the center recorded it and before it returns, until the hold is released:
+    /// the reconciler records its adds after the presenter returned, so a test can commit a decision on a row whose
+    /// revision the OS was already given and the pass has not recorded yet (CR-W7-12).
+    package func holdNextAdd() -> ListingHold {
+        let hold = ListingHold()
+        addHold = hold
         return hold
     }
 
@@ -235,8 +251,8 @@ package enum PromptAnswer: Sendable, Equatable {
     case fail
 }
 
-/// A pause of one `delivered()` or `authorization()` call between its read and its return, so a test can commit
-/// decisions between two reads of the reconciler (PN-T13).
+/// A pause of one `delivered()`, `authorization()` or `add(_:)` call between its effect and its return, so a test can
+/// commit decisions between two steps of the reconciler (PN-T13).
 package final class ListingHold: Sendable {
     /// Signalled when the listing pauses.
     private let reachedStream: AsyncStream<Void>

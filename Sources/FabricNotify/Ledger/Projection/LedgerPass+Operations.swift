@@ -34,7 +34,10 @@ extension LedgerPass {
     /// A grace expired (PN 1.7.6): an undecryptable live candidate whose envelope notifies is presented as a
     /// placeholder (a silent envelope keeps it waiting); an undetermined one is decided with its provisional
     /// decision, preferring an extra notification to a missed one. Candidates inherited from a previous owner, whose
-    /// arrival this owner never saw, are treated as expired by its first deadline transaction.
+    /// arrival this owner never saw, are treated as expired by its first deadline transaction, and what it presents
+    /// for them is silent: like a late decision, a present sounds only while its owner remembers the arrival, so an
+    /// owner change never sounds for a message of unknown age, and a key arriving after the handover never meets a
+    /// sounding placeholder (CR-W7-12).
     private mutating func graceExpired(room: RoomNid, event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard let row = try txn.query(CandidateQuery.bySubject, Parameters(room.value, event.value)).first,
             row.state == .awaitingDecryption || row.state == .awaitingContext, case .interned(let roomId) = try txn.identifier(of: room),
@@ -42,6 +45,13 @@ extension LedgerPass {
             let meta = try TimelineReads.meta(of: room, in: txn)
         else {
             return
+        }
+        let firstDraft = drafts.count
+        let remembered: ArrivalMemory = memory.arrival(of: CandidateKey(room: row.room, subject: row.subject)) == nil ? .inherited : .remembered
+        defer {
+            if remembered == .inherited {
+                silenceLiveDrafts(from: firstDraft)
+            }
         }
         var reduction = RoomReduction(room: room, roomId: roomId, account: configuration.account, membership: meta.membership)
         if meta.membership != .joined || stored.redaction == .redacted || account.ignoredNids.contains(stored.sender) {
@@ -81,6 +91,15 @@ extension LedgerPass {
         }
         try draftPresent(row, event: stored, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, claim: .live(presentation.highlight, presentation.sound), in: &txn)
         try settle(row.with(state: evaluation.form == .undecryptable ? .placeholderShown : .shown(.individual)), roomId: roomId, in: &txn)
+    }
+
+    /// Makes the live drafts from `index` on silent (rings keep their sound).
+    private mutating func silenceLiveDrafts(from index: Int) {
+        for position in drafts.indices where position >= index {
+            if case .live = drafts[position].claim {
+                drafts[position] = PresentDraft(request: drafts[position].request, lane: drafts[position].lane, claim: .silent)
+            }
+        }
     }
 
     /// Resumes or ends each open ring after an owner change.
@@ -189,4 +208,12 @@ enum AlertsQuery: StoreQuery {
     var sql: StaticString { "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert" }
     /// `notify`.
     var module: SchemaModuleID { .notify }
+}
+
+/// Whether the owner deciding a candidate saw it arrive (PN 1.7.6).
+private enum ArrivalMemory: Sendable, Equatable {
+    /// This owner placed it and still holds its arrival instant.
+    case remembered
+    /// A previous owner placed it: no arrival instant.
+    case inherited
 }
