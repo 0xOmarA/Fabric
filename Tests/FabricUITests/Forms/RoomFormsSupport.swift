@@ -1,17 +1,21 @@
 import FabricCore
+import FabricSearch
+import FabricStore
 import Synchronization
 
 @testable import FabricUI
 
 /// One scripted fake of every room administration gateway: each answers by a closure the test sets and records what it
 /// was asked, so the room forms are tested against every answer the real gateways can give.
-final class ScriptedRoomGateways: RoomCreating, RoomInviting, RoomSettingsEditing, RoomDirectorySearching, SpaceBrowsing, Reporting, Sendable {
+final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, RoomSettingsEditing, RoomDirectorySearching, SpaceBrowsing, Reporting, Sendable {
     /// What the gateways answer.
     struct Script: Sendable {
         /// Creating a room.
         var create: @Sendable (CreateRoomSpec) async -> RoomCreationOutcome = { _ in .failed(.storage) }
         /// Inviting a person.
         var invite: @Sendable (UserId) async -> InviteOutcome = { _ in .invited }
+        /// Searching for people; `nil` stands for damage of the local people tables.
+        var people: @Sendable (String) async -> PeopleSearchResult? = { _ in PeopleSearchResult(people: [], serverFailure: nil) }
         /// Changing a setting.
         var setting: @Sendable (RoomSettingChange) async -> RoomSettingOutcome = { _ in .applied }
         /// Searching the directory.
@@ -62,6 +66,16 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, RoomSettingsEditin
     func invite(_ user: UserId, to room: RoomId) async -> InviteOutcome {
         record("invite \(user.rawValue)")
         return await script.invite(user)
+    }
+
+    /// Searches for people.
+    func people(matching text: UserText) async throws(StoreFailure) -> PeopleSearchResult {
+        let typed = text.revealForDisplay()
+        record("people \(typed)")
+        guard let result = await script.people(typed) else {
+            throw .corruptProjection(.searchIndex)
+        }
+        return result
     }
 
     /// Applies a setting.

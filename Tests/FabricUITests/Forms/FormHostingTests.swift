@@ -120,7 +120,7 @@ struct FormHostingTests {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let create = CreateRoomModel(creator: gateways)
-        let invite = InviteModel(room: Self.room, inviter: gateways)
+        let invite = InviteModel(room: Self.room, inviter: gateways, people: gateways)
         let settings = RoomSettingsModel(
             room: Self.room, settings: RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false), editor: gateways)
         let directory = DirectoryModel(directory: gateways)
