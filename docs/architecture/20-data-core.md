@@ -3144,7 +3144,11 @@ labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
 (CR-W6-9): both reads go through the coordinator, fail at once while offline so
 the local people stay on screen, and the profile lookup carries the negative
 cache key `.profile(user)`; only `M_NOT_FOUND` means the user does not exist.
-The invite form's suggestions are the first surface of this search.
+The invite form's suggestions are the first surface of this search. The window
+builds every message, room and people search of an account from one
+FabricRuntime `AccountSearches` (CR-W9-12), so the quick switcher, the search
+pane, the invite form and a profile view share the server side and the damage
+sink of 14.8.
 
 ### 14.7 Back-fill for coverage
 
@@ -3175,6 +3179,13 @@ rebuild above. Damage in the directory tables (`room_directory_tri`/`_word`,
 `DELETE` on each table (`'delete-all'` is refused on these content tables),
 after which the `searchIndex` job recomputes their rows from room state in
 chunks. The `searchIndex` job yields while a rebuild request waits.
+
+A query runs on a `query_only` reader and cannot write the request itself; it
+reports the damage to the account runtime's sink (`AccountSearchDamage`,
+CR-W9-12), which writes `SearchVerificationJob.requestRebuild(of: target)` in a
+job transaction of the account's owner (origin `searchVerification`), whose
+commit wakes the drain. While another process owns the account nothing can be
+written: the damage is logged, and the next query that meets it reports it again.
 
 ### 14.9 Server search
 
