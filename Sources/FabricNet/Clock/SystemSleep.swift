@@ -71,24 +71,25 @@ private final class SleepTimer: Sendable {
         self.deadline = deadline
     }
 
-    /// Starts the timer for `continuation`, or ends the sleep at once when the cancellation came first.
+    /// Starts the timer for `continuation`, or ends the sleep at once when the cancellation came first. The source is
+    /// made and activated under the lock, so no path ever cancels or releases an inactive source, which libdispatch
+    /// refuses.
     func arm(_ continuation: CheckedContinuation<Void, any Error>) {
-        let source = DispatchSource.makeTimerSource(queue: SystemSleep.timerQueue)
         let armed = state.withLock { state -> Bool in
             guard case .notArmed = state else {
                 return false
             }
+            let source = DispatchSource.makeTimerSource(queue: SystemSleep.timerQueue)
+            source.setEventHandler { [weak self] in self?.fire() }
+            source.schedule(wallDeadline: .now() + Self.dispatchInterval(ContinuousClock.now.duration(to: deadline)))
+            source.activate()
             state = .armed(continuation, source)
+            SystemSleep.count(1)
             return true
         }
-        guard armed else {
+        if !armed {
             continuation.resume(throwing: CancellationError())
-            return
         }
-        SystemSleep.count(1)
-        source.setEventHandler { [weak self] in self?.fire() }
-        source.schedule(wallDeadline: .now() + Self.dispatchInterval(ContinuousClock.now.duration(to: deadline)))
-        source.activate()
     }
 
     /// The timer fired: ends the sleep when the deadline has passed on the continuous clock, else waits the rest (the
