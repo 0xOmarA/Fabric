@@ -8,7 +8,7 @@ package import FabricUI
 /// results come first with each room's coverage label, and choosing one opens an event-focused timeline.
 ///
 /// ```swift
-/// let pane = SearchPaneController(model: SearchModel(session: session), results: results)
+/// let pane = SearchPaneController(model: SearchModel(session: session, server: .available(server)), results: results)
 /// pane.focusField(in: window)
 /// ```
 package final class SearchPaneController: NSViewController {
