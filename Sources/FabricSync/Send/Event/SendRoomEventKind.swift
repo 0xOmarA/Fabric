@@ -14,7 +14,7 @@ package import FabricWork
 /// | `fetchEncryptionState` | remote read | `GET /state/m.room.encryption/` (C86) |
 /// | `fetchMembers` | remote read | `GET /members?at=` (C17) |
 /// | `checkLimits` | local | `m.upload.size` before any byte moves (C91) |
-/// | `createMedia`, `uploadThumbnail`, `uploadFile` | remote | the staged ciphertext as-is for an encrypted room, decrypted into a 0600 temporary file for one confirmed unencrypted (C94) |
+/// | `createMedia`, `uploadThumbnail`, `uploadFile` | remote | the staged ciphertext as-is for an encrypted room, decrypted into a 0600 temporary file for one confirmed unencrypted (C94); a server answering `create` with `M_UNRECOGNIZED` gets `POST /upload` for each part (ES 1.3.8) |
 /// | `prepareShares` | local, readiness-gated | EI's `prepareShares`; waits as EI's recheck says |
 /// | `encrypt` / `freeze` | local, `.freezesRequest` | runs only when the `PUT` can go out at once (custody mirror writable, key shares settled); commits the exact bytes and, for ciphertext, the custody watermark (C34) |
 /// | `transmit` | remote | waits for `CustodyMirror.ensure(atLeast:)`, then `PUT /send/{type}/{txnId}` with the committed bytes; its recording is DC's `record` step |
@@ -40,8 +40,10 @@ package struct SendRoomEventKind: IntentKind {
     package static let permittedLanes: Set<LaneKind> = [.room, .call, .verification]
     /// Version 2 adds the verification lane (`SendLane.verification`); version 1 payloads read unchanged, and a
     /// build that knows only version 1 neither runs nor writes a version 2 payload (backbone 4.2), so it never
-    /// sends a verification event without handing its request's event ID to EI.
-    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
+    /// sends a verification event without handing its request's event ID to EI. Version 3 adds the upload state
+    /// `direct` (`POST /upload` for a server that does not recognise `create`, CR-W7-13), which a version 2 build
+    /// could not decode.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 3)
 
     /// The steps' dependencies.
     let context: SendContext
@@ -188,6 +190,8 @@ package enum SendResponse: Sendable {
     case members([ReceivedEvent])
     /// A media ID reserved for the next file.
     case created(MxcUri)
+    /// The server does not recognise `create`: every file still without a media ID goes up with `POST /upload`.
+    case createUnrecognized
     /// The file or thumbnail now lives at this URI.
     case uploaded(MxcUri)
     /// The thumbnail upload was refused; the message goes out without it (C91).

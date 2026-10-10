@@ -46,7 +46,7 @@ package struct BatchApplier: Sendable {
         quarantine = QuarantineWrite(account: account, anomalies: anomalies)
         rooms = RoomIngest(
             account: account, crypto: crypto, verification: InRoomVerificationIngest(flows: verification), anomalies: anomalies,
-            creator: IntentCreator(kinds: kinds),
+            creator: IntentCreator(kinds: kinds), documents: SharedDocumentImport(kinds: kinds),
             settlement: SyncRoomSettlement(account: account, cascade: RedactionCascade(eraser: DecryptionPayloads(decryption: crypto.decryption))))
     }
 
