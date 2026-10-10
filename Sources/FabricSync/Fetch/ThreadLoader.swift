@@ -152,6 +152,12 @@ package struct ThreadListPage: Sendable, Equatable {
     package let roots: [EventId]
     /// The token of the next page, when there is one.
     package let next: PaginationToken?
+
+    /// A page of `roots` followed by the page at `next`.
+    package init(roots: [EventId], next: PaginationToken?) {
+        self.roots = roots
+        self.next = next
+    }
 }
 
 /// Why a thread request failed.

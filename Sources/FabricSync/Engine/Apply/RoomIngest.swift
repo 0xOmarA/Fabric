@@ -8,7 +8,8 @@ internal import FabricWork
 /// One room's writes inside its savepoint (DC 6.4 step 5, 5a; backbone 2.2 step 5, 2.7).
 ///
 /// For a whole room or a final part, in order: (a, b) own membership and state (`RoomStateIngest`), with the
-/// anomaly and refresh it asks for; (c) the timeline merge at the live end, receipts of placed events resolved,
+/// anomaly and refresh it asks for and, for a join that accepts a direct invite, the `m.direct` edit that keeps the
+/// room direct (`AcceptedDirectInvites`); (c) the timeline merge at the live end, receipts of placed events resolved,
 /// bundled events stored, redactions settled; (d) receipts; (e) room account data; (f) hints; (g) EI's member
 /// tracking and the decryption of the room's encrypted events (the timeline's and the events bundled in them, read
 /// back from their stored rows, so an event this delta redacted is never decrypted), with any session the snapshot
@@ -31,6 +32,8 @@ struct RoomIngest {
     let anomalies: RoomAnomalies
     /// Creates the refresh and sender-lookup intents.
     let creator: IntentCreator
+    /// Queues the `m.direct` edit of a direct invite whose join the stream delivered.
+    let documents: SharedDocumentImport
     /// The post-merge writes.
     let settlement: SyncRoomSettlement
 
@@ -40,8 +43,15 @@ struct RoomIngest {
     {
         let delta = unit.delta
         let room = delta.room
+        let listing: DirectListing
+        if case .join = delta.section {
+            listing = try AcceptedDirectInvites.pendingListing(of: room, account: account, in: txn)
+        } else {
+            listing = .notNeeded
+        }
         let state = try RoomStateIngest(account: account).apply(delta, from: delivery.stateDelivery, in: &txn)
         try followUp(state, delta: delta, delivery: delivery, in: &txn)
+        try AcceptedDirectInvites.list(listing, after: state.membership, documents: documents, trace: delivery.trace, in: &txn)
         try restoreCoverageBeforeParts(state, delta: delta, delivery: delivery, in: &txn)
         let events = SyncTimelineEvents(delta.timeline.events, room: room)
         let arrival = delivery.arrival

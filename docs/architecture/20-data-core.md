@@ -1605,6 +1605,7 @@ is applied at once in a savepoint of its own:
 
 | Write | Detail |
 |-------|--------|
+| First membership | Only for a room with no `room_meta` row: before the residue, the own membership its `join` or `leave` section states goes through the own-membership machine with `sectionOnly` evidence and `OwnMembershipWriter` (9.1), exactly as a synced delta without an own member event sets it (invite and knock sections take the residue's stripped-state path). The room's encryption stays `unknown`, so a send reads the state endpoint before anything goes out (12.4, C86). A room already known keeps its stored membership: a failed delta proves only its section, and turning a stored `left` beside a sticky `unencrypted` into `joined` could release plaintext. Without this row the gap write created the row with the unseen default `left`, so a send into a DM whose first delta was quarantined failed as `notJoined` and, since the repair's snapshot never decides membership, the room stayed `left` until its next delta (C20, `faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair`). |
 | Residue | In a second `txn.isolated(.room(id))` after the rollback, apply the delta's own receipts (11.1), room account data (including `m.fully_read`) and invite or knock stripped state through their normal paths. A receipt that names an event not yet placed is stored with that event and resolves when the gap fill places it (11.1), so the events read on another device are already known to be read when they are placed. Only if this savepoint throws too is the latest value per key upserted into `quarantine_item` (`ownReceipt:<type>:<thread>`, `accountData:<type>`, `stripped`). Other users' receipts, typing and state are not kept: presentation refreshes the first from later traffic, and repair takes state from `GET /state`. |
 | Seal and gap | `live_state = sealed`, `live_gap_seq + 1`, and a gap at `main`'s live end with `cause = quarantined`, `backward_token` = the response's `next_batch` (a valid `from` for `dir=b`, D19) and `forward_token` = the request's `since` when the live end was continuous. Never the batch's `prev_batch`: it points before the batch's timeline, which is right for a limited batch whose events are placed after the gap and wrong here, where nothing was placed, because a fill from it would skip the quarantined events. With `next_batch` the gap covers every event of the delta whether its fill runs before or after the next batch for the room. Beside a gap already at the live end it coalesces into that gap's row (7.3). Marks `timeline` at the room, so PN's ledger records the gap after the horizon and creates its notification gap fill in this transaction (PN 1.7.4 step 11). |
 | `quarantine` | Upsert the room's row: `deltas + 1`, `last_commit`; `first_raw` and `failure` only for the first delta since the last repair. |
@@ -2178,7 +2179,7 @@ rebuild rewrite the rows under the current home even when the counts are equal
 | Live appends | A reply in a sync batch is appended to its thread's end when the thread's `continuous_through` equals the room's last gap-free position (`thread_state(root_nid, continuous_through, room_gap_seq)` against `room_meta.live_gap_seq`); otherwise a thread gap is inserted first with `to = continuous_through` and `from` = the current batch's `next_batch`. |
 | Filling | `GET /rooms/{roomId}/relations/{root}/m.thread?dir=b&from=..&to=..` (sync tokens are valid `from`/`to` for `/relations`, relations.yaml), merged with the same algorithm. |
 | Existence | A thread exists when one reply is known (a valid reply row stored under the root's home, 8.2); `thread_summary` is maintained without the root. A missing, undecryptable or invisible root renders as a placeholder that can be fetched by ID (C89). |
-| Thread list | `GET /rooms/{roomId}/threads` results are stored as events (roots) and `thread_summary` rows; list order is `thread_summary.activity_commit` (latest reply's commit), never timestamps (relations mode 7). |
+| Thread list | `GET /rooms/{roomId}/threads` results (`include=all`, paged by `next_batch`) are stored as events (roots, unplaced) and `thread_summary` rows from the reply bundled in each root; list order is `thread_summary.activity_commit` (latest reply's commit), never timestamps (relations mode 7). The lease's `ThreadLoader` is built by `AccountRuntime.threadLoader(sender:time:)`, decrypting through the lease's own decryption service, and kept with `leaseScoped`; the threads panel's `ThreadListModel` asks it through `ThreadHistoryRequesting` (the app's `LeaseThreads`) when it opens, page after page until it fetched its 100 rows or the server has no further page; while another process owns the account the request answers `notOwned` and the panel shows the store's threads (CR-W5-8). Tested against tuwunel by `threadsListBehavesAgainstTuwunel` [T N P]. |
 | Main timeline | Rows in thread(root) are not shown in `main` windows; the root shows its summary. An undecryptable root affects only its own row. |
 
 ### 8.6 Replies
@@ -2381,7 +2382,7 @@ is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 | Element | Rule |
 |---------|------|
 | Parsing `m.direct` | Per entry into `direct_entry`, keeping invalid keys and values verbatim (C22, M5). |
-| Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. |
+| Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. Accepting such an invite keeps it direct: the transition into `joined` (the join intent's recording, or the stream's join when it comes first or another client accepted) queues `sharedDocumentEdit(m.direct, add(inviter, room))`, read before the join deletes the invite (`AcceptedDirectInvites`, CR-W7-13; spec "Direct Messaging": the invitee's client records the room too). |
 | `openDM(user)` | One function: find a joined or invited room flagged direct whose other members (joined or invited) are exactly `user`, preferring the most recently active (`DirectRooms.existing(with:account:presence:in:)`: `.joinedOrInvited` opens a chat, `.joined` finds one to send into, CR-W7-9); else intent `sync.openDM`: `createRoom` with `is_direct: true`, `invite: [user]`, `preset: trusted_private_chat`, `initial_state: [m.room.encryption]` and the idempotency key (backbone 4.5), then a `sharedDocumentEdit(m.direct, add(user, room))` with a `mustAttemptFirst` dependency on the creation. Neither creation applies the own join locally: the settle step queues the `m.direct` edit and then waits as an observation until sync places the join, and the handle resolves only then (CR-W7-7). |
 | Drafts before the room exists | Kept in `ui.sqlite` keyed by `DraftTarget.user(UserId)` and moved to `.room(RoomId)` when the creation is observed (M6). |
 | First message | A send queued into the pending DM depends (`mustSucceedFirst`) on the creation intent and then waits for the prerequisites of 12.4 (own join observed, encryption observed, invitee member and device list known), so it is never encrypted for only the sender (C35, C50). |
@@ -2847,8 +2848,8 @@ event's (C94). DC's steps:
 |------|-----------|--------|
 | `checkLimits` | local | Compare sizes with the cached `m.upload.size` (ES capability cache); over the limit: `blocked(.tooLarge(limit))` before any transfer (C91). |
 | `decryptForUpload` | local (room confirmed unencrypted only) | After `decide`: streams the staged ciphertext through EI's `AttachmentDecryptor` (EI 1.29) into a 0600 temporary file under `TMPDIR/Fabric-<pid>/` (used only after `finish()` reports `.hashMatches`), used by the upload and deleted when the upload step ends; the launch sweep removes leftovers. An encrypted room skips this step and uploads the staged ciphertext as-is. |
-| `createMedia` | remote | `POST /_matrix/media/v1/create` returns an `mxc` reserved for the upload; persisted (backbone 4.5). |
-| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` with known `Content-Length`, progress into `outgoing.progress` (coarse: at the start and end of each file; live progress stays on the transfer board, CR-W7-7), inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
+| `createMedia` | remote | `POST /_matrix/media/v1/create` returns an `mxc` reserved for the upload; persisted (backbone 4.5). A server answering `M_UNRECOGNIZED` (or 404/405 without a Matrix body) switches every part still without one to `direct` (ES 1.3.8, CR-W7-13). |
+| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` (a `direct` part: `POST /_matrix/media/v3/upload`, recording the URI the server allocated; an outcome-unknown repeat may orphan one media object, the event references exactly one URI per part) with known `Content-Length`, progress into `outgoing.progress` (coarse: at the start and end of each file; live progress stays on the transfer board, CR-W7-7), inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
 | then | | `encrypt`/`freeze`, `transmit`, `record` as 12.4. |
 
 `OutgoingMediaReader.stagedFile(for: MxcUri)` returns
@@ -3171,6 +3172,19 @@ Results and their context are merged as islands (7.5, `Arrival.serverSearch`)
 and indexed inline, so opening a result needs no further request and the
 next local query finds them. Errors are shown inline once per query without
 URLs or tokens; pagination stops on error until retried (SEARCH-10).
+
+FabricSearch sits below FabricAPI, so the account runtime implements the
+request (`AccountServerSearch`, FabricRuntime, one per lease) and FabricSync
+merges each page (`ServerSearchIslands`): every result with its context is
+merged at `MergeSite.island(focus:)` (folded where it overlaps stored events or
+another result's context), all of one page in one `.pagination(trace, .focus)`
+commit; a result naming a room the request did not filter on is left out. The
+filter's `limit` is 9 results (`ServerSearchRequest.resultLimit`, the inline
+budget of 64 documents divided by the 7 events of a result and its context),
+so every event a page stores is indexed by the commit that stores it. The
+search view labels each server result against the local hits shown when the
+page arrived (`.both` or `.server`), then runs the local query again, which now
+lists the results with their text (CR-W6-11).
 
 ---
 
