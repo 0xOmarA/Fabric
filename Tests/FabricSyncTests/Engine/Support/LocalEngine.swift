@@ -71,13 +71,15 @@ struct LocalEngine: Sendable {
             server: server)
     }
 
-    /// The engine's parts, with the attention facts of `contexts`.
+    /// The engine's parts, with the attention facts of `contexts`, publishing typing and presence to `ephemeral`.
     func parts(
-        observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system, contexts: CommitContextSource = .withoutAttention
+        observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system, contexts: CommitContextSource = .withoutAttention,
+        ephemeral: EphemeralState = EphemeralState()
     ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto,
-            verification: verification, kinds: kinds, user: Self.me, role: .app, time: time, observer: observer, contexts: contexts, jitter: .none)
+            verification: verification, kinds: kinds, user: Self.me, role: .app, time: time, observer: observer, contexts: contexts,
+            ephemeral: ephemeral, jitter: .none)
     }
 
     /// Runs an engine until `condition` holds on a snapshot, then stops it as a terminating process would.
@@ -285,11 +287,11 @@ struct LocalRelevance: NotificationRelevance {
 extension LocalEngine {
     /// Runs an engine until `condition` holds (or `timeout` passes, which fails), stops it, and returns how it ended.
     func run(
-        observer: LoopObserver, time: TimeSource, contexts: CommitContextSource = .withoutAttention, timeout: Duration = .seconds(60),
-        until condition: @escaping @Sendable () -> Bool
+        observer: LoopObserver, time: TimeSource, contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(),
+        timeout: Duration = .seconds(60), until condition: @escaping @Sendable () -> Bool
     ) async throws -> Result<SyncStopReason, SyncEngineFailure> {
         let stop = SyncStopSwitch()
-        let engine = SyncEngine(parts: parts(observer: observer, time: time, contexts: contexts), stop: stop)
+        let engine = SyncEngine(parts: parts(observer: observer, time: time, contexts: contexts, ephemeral: ephemeral), stop: stop)
         let task = Task { () async throws -> SyncStopReason in try await engine.run() }
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while !condition() {

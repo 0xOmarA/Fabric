@@ -2178,7 +2178,7 @@ rebuild rewrite the rows under the current home even when the counts are equal
 | Thread order | `thread_item(root_nid, order_key, kind, event_nid, gap_id)` and `thread_gap(gap_id, root_nid, from_token, to_token, fill, attempts)`, a per-thread persisted order with the same `OrderKey`, merge algorithm (7.3) and gap model. |
 | Live appends | A reply in a sync batch is appended to its thread's end when the thread's `continuous_through` equals the room's last gap-free position (`thread_state(root_nid, continuous_through, room_gap_seq)` against `room_meta.live_gap_seq`); otherwise a thread gap is inserted first with `to = continuous_through` and `from` = the current batch's `next_batch`. |
 | Filling | `GET /rooms/{roomId}/relations/{root}/m.thread?dir=b&from=..&to=..` (sync tokens are valid `from`/`to` for `/relations`, relations.yaml), merged with the same algorithm. |
-| Existence | A thread exists when one reply is known (a valid reply row stored under the root's home, 8.2); `thread_summary` is maintained without the root. A missing, undecryptable or invisible root renders as a placeholder that can be fetched by ID (C89). |
+| Existence | A thread exists when one reply is known (a valid reply row stored under the root's home, 8.2); `thread_summary` is maintained without the root. A missing, undecryptable or invisible root renders as a placeholder that can be fetched by ID (C89): the thread list reads each root as a reply's quote is read (8.6), shows a missing one as `ReferencedEvent.missing` and asks the account's loader for it (8.8, CR-W10-7). |
 | Thread list | `GET /rooms/{roomId}/threads` results (`include=all`, paged by `next_batch`) are stored as events (roots, unplaced) and `thread_summary` rows from the reply bundled in each root; list order is `thread_summary.activity_commit` (latest reply's commit), never timestamps (relations mode 7). The lease's `ThreadLoader` is built by `AccountRuntime.threadLoader(sender:time:)`, decrypting through the lease's own decryption service, and kept with `leaseScoped`; the threads panel's `ThreadListModel` asks it through `ThreadHistoryRequesting` (the app's `LeaseThreads`) when it opens, page after page until it fetched its 100 rows or the server has no further page; while another process owns the account the request answers `notOwned` and the panel shows the store's threads (CR-W5-8). Tested against tuwunel by `threadsListBehavesAgainstTuwunel` [T N P]. |
 | Main timeline | Rows in thread(root) are not shown in `main` windows; the root shows its summary. An undecryptable root affects only its own row. |
 
@@ -2191,6 +2191,20 @@ fetching, or an explicit state (`undecryptable`, `redacted`, `notFound`,
 never used as the quote (relations mode 9). Previews are computed at render
 time from the store, so a later edit or redaction of the target is reflected
 everywhere (C90).
+
+The target is read from the decrypted payload, else from the clear content
+(where an encrypted event carries its relation); a thread event's
+`m.in_reply_to` with `is_falling_back: true` is the fallback for clients
+without threads and quotes nothing. The timeline's snapshot reads the target in
+the row's own hop (`KnownFetch.read`: the stored event in the row's room, else
+the `event_fetch` outcome), so a row's `ReplyMark.to(ReplyQuote)` carries
+`ReferencedEvent.shown` (the target classified as its own row would be, edits
+applied, its own reply not followed), `.notShown`, or `.missing` with
+`fetching`, `notFound`, `forbidden` or `unavailable`. After a frame is applied
+the `TimelineModel` asks the account's loader (`EventFetching`) for each target
+that is `fetching` or `unavailable`, at most one request of its own in flight per
+target; the stored answer reaches the quote as a commit, and a remembered
+`notFound` or `forbidden` is never asked again (CR-W10-7).
 
 ### 8.7 Redactions
 
@@ -2241,6 +2255,16 @@ unplaced) and every outcome (`stored`, `notFound`, `forbidden`, `failing`) as
 an `event_fetch` row. Concurrency: 2 per room, 6 per account. Nothing on the
 first-frame path awaits the loader; a process that does not own the account
 renders placeholders until the owner has fetched.
+
+The lease's loader is the account runtime's (`AccountRuntime.eventLoader(sender:time:)`):
+the lease's readers and writer, with `FetchedEventSettlement` decrypting through
+the lease's own decryption service (EI 1.20), so a fetched encrypted event gets
+the reason and key request sync would give it. The app keeps it with
+`leaseScoped` (`LeaseEventLoading`, the `EventFetching` of every timeline and
+thread list of the account), so all views share one single flight and one set of
+slots and none holds the writer of an ended lease; a fetch asked while another
+process owns answers `unavailable(.ownershipLost)` and stores nothing, and the
+view asks again at a later frame (CR-W10-7).
 
 ### 8.9 Bundled aggregations
 

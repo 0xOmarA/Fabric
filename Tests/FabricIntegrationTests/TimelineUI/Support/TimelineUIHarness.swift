@@ -43,7 +43,8 @@ final class TimelineUIHarness {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
-            account: account, ownUser: me, reader: readers, feed: feed, scheduler: scheduler, pagination: pagination, echoes: TimelineUINoEchoes(),
+            account: account, ownUser: me, reader: readers, feed: feed, scheduler: scheduler, pagination: pagination, events: TimelineUINoFetches(),
+            echoes: TimelineUINoEchoes(),
             freshness: FreshnessBoard(), warm: WarmTimelines(), formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         model = TimelineModel(context: context, room: room, thread: .main)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
@@ -275,6 +276,15 @@ final class TimelineUIActions: TimelineActionHandling {
 
     /// Ignored.
     func open(_ target: RegionTarget, in timeline: TimelineKey) {}
+}
+
+/// A loader stand-in for histories whose rows quote no missing event: a fetch stores nothing and answers that the
+/// event is not available.
+struct TimelineUINoFetches: EventFetching {
+    /// Nothing is fetched.
+    func fetch(_ event: EventId, in room: RoomId) async -> EventLoad {
+        .unavailable(.ownershipLost)
+    }
 }
 
 /// No outgoing items.

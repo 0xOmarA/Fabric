@@ -97,10 +97,16 @@ struct DocumentFixture {
         return RunningEngine(engine: engine, task: Task { try await engine.run() })
     }
 
-    /// Runs an engine until `intent` settles or parks, then stops it.
+    /// Runs an engine until `intent` settles or parks, then stops it. A cancelled test (its time limit passed)
+    /// stops the engine, which resolves the wait as `engineStopped`, so an edit that never settles fails the
+    /// test instead of hanging the run.
     func run(_ intent: IntentID) async throws -> IntentOutcome {
         let running = startEngine()
-        let outcome = await running.engine.handle(for: intent).outcome()
+        let outcome = await withTaskCancellationHandler {
+            await running.engine.handle(for: intent).outcome()
+        } onCancel: {
+            running.task.cancel()
+        }
         await running.stop()
         return outcome
     }

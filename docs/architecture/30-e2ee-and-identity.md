@@ -1814,8 +1814,9 @@ backup's state): whichever process or line stores an event, it gets the same
 reason, key request and priority, and a re-stored event never overwrites a
 reason another path recorded with a less certain one. The lease's pagination
 controller (`AccountRuntime.paginationController`, kept by the app's timelines
-and `FabricHost`'s `paginate` line) is built over the lease's own service for
-that reason (CR-W6-7).
+and `FabricHost`'s `paginate` line) and its loader of events by ID
+(`AccountRuntime.eventLoader`, kept by the app's timelines and thread list) are
+built over the lease's own service for that reason (CR-W6-7, CR-W10-7).
 
 Payload validation (every path: sync, `/messages`, `/context`, `/relations`,
 bundled aggregations, thread summaries): the plaintext must be an object with
