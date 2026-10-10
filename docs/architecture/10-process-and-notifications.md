@@ -3039,7 +3039,9 @@ instants are offsets from the host's clock; that clock also stamps the
 coordinator's receipts, every commit context and the receipt gate's readings,
 so `advanceClock` with `asleep` opens an observation window over 120 s without
 a real outage, while request deadlines stay on the system clock because the
-server is real, backbone 3.7, CR-W6-4), `idle` (system input idle in
+server is real, backbone 3.7, CR-W6-4; the answer numbers the publication,
+`{"publication": n}`, which the gate's `gate` event names once it has judged
+those facts, CR-W11-16), `idle` (system input idle in
 seconds, or `growWithClock`), `advanceClock` (test time source), `sleep`,
 `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `quit`,
 `crashAt`, `setAuthorization`, `dismiss` (an identifier), `respond` (a typed
@@ -3095,7 +3097,12 @@ permission is read for the activation and asked for while `notDetermined`,
 Events on stdout: presenter calls with role and timestamp, ownership
 transitions, observation window, arrival class and episode per response,
 reconciler passes, activation requests and launches, health changes, receipts
-emitted. It exits on stdin EOF (lifeline). Every host of one test root shares
+emitted, and each evaluation of the app host's receipt gate (`gate`: the number
+of the publication whose facts it judged, read on the gate's main actor before
+any suspension, and how many receipts and marker moves it decided, empty
+evaluations included), so a test that shows the gate a state in which it must
+send nothing waits for the gate's decision on that state instead of a fixed
+time (CR-W11-16). It exits on stdin EOF (lifeline). Every host of one test root shares
 the `--notification-center` file, which models the single bundle identifier.
 Presenters append to it under an exclusive `flock` and read it without one (an
 append writes one whole line and a reader folds only complete lines), so a

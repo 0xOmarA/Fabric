@@ -54,12 +54,18 @@ struct OwnershipSystemTests {
     /// test unlinks `owner.lock` and creates a new one; an app host then takes the new
     /// file's lock at once and its first transaction bumps the generation. A message nio sends next makes the agent's
     /// long poll return, and the agent's commit of it is fenced: the agent yields as `fenced`, while the app keeps the
-    /// account with the next generation and stores the message once. The refused write is the agent's own record
-    /// (`HostLog`, a weaker oracle: the runtime publishes no yielding state yet); the store's ownership row names the
-    /// app.
+    /// account with the next generation and stores the message once.
+    ///
+    /// The agent's long poll is held at the proxy (`SyncGate`) from before the lock is replaced until the app owns and
+    /// nio has sent, so the agent's next commit is that response's and comes after the app's first transaction. An
+    /// agent free to run would otherwise reach a commit or a request while the app holds `app.lock` and before its
+    /// first transaction, at a moment the machine's load decides, and yield as asked (backbone 3.3) without ever being
+    /// fenced. The sync point of the refused write is the agent's lease ending (its `observing` transition after it
+    /// owned); the write itself is the agent's own record (`HostLog`, a weaker oracle: the runtime publishes no yielding
+    /// state), logged before the lease ends; the store's ownership row names the app.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
     func replacedLockFileStillFencesStaleOwner() async throws {
-        try await SystemScenario.with { scenario in
+        try await SystemScenario.with(proxyClock: .virtual) { scenario in
             // Arrange
             let agent = try await scenario.launch(.agent)
             let account = try await scenario.signIn("fenced", through: agent)
@@ -67,6 +73,7 @@ struct OwnershipSystemTests {
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
             try await scenario.waitForCrossSigning(of: account, through: agent)
+            let gate = try await SyncGate.close(scenario, account: account, through: agent) { try await bob.sendText("before the lock is replaced", to: room) }
             let lock = scenario.root.appending(path: "accounts/\(account.key.rawValue)/owner.lock", directoryHint: .notDirectory)
             try FileManager.default.removeItem(at: lock)
             _ = FileManager.default.createFile(atPath: lock.path(percentEncoded: false), contents: Data())
@@ -75,8 +82,10 @@ struct OwnershipSystemTests {
             let app = try await scenario.launch(.app)
             let fresh = try await app.waitForOwning(account.key)
             let sent = try await bob.sendText("after the lock was replaced", to: room)
-            let fenced = try await eventuallyFinds("the agent's write is fenced", timeout: .seconds(90), interval: .seconds(1)) {
-                try HostLog.messages(of: agent.pid, containing: "writer fenced").first
+            try await gate.open()
+            try await agent.waitForLeaseEnd(of: account.key, timeout: .seconds(90))
+            let fenced = try await eventuallyFinds("the agent's fenced write is logged", timeout: .seconds(120), interval: .seconds(1)) {
+                try HostLog.messages(of: agent.pid, containing: "writer fenced", window: .seconds(300)).first
             }
             try await eventually("the app stores the message", timeout: .seconds(60)) {
                 try await app.timeline(of: room, account: account.key).contains { $0.event == sent.rawValue }

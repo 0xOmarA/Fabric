@@ -1,4 +1,5 @@
 import FabricCore
+import FabricNotify
 import FabricTestHarness
 import Foundation
 
@@ -118,24 +119,41 @@ struct StoreRows: Sendable {
             ))
     }
 
-    /// The alert rows: kind, generation and state codes (PN 1.7.1 `notify_alert`).
+    /// The alert rows: kind, generation and state (PN 1.7.1 `notify_alert`), each code decoded by FabricNotify's own
+    /// enum, so a row this build does not know fails the read instead of comparing as a number.
     func alerts() throws -> [AlertRow] {
-        try values("SELECT kind || '|' || generation || '|' || state FROM notify_alert ORDER BY kind, generation").compactMap { line in
+        try values("SELECT kind || '|' || generation || '|' || state FROM notify_alert ORDER BY kind, generation").map { line in
             let fields = line.split(separator: "|").compactMap { Int64($0) }
-            return fields.count == 3 ? AlertRow(kind: fields[0], generation: fields[1], state: fields[2]) : nil
+            guard fields.count == 3 else {
+                throw HarnessFailure.malformed(what: "a notify_alert row", reason: line)
+            }
+            return AlertRow(
+                kind: try Self.code(AlertKind.self, fields[0], column: "notify_alert.kind"), generation: fields[1],
+                state: try Self.code(AlertState.self, fields[2], column: "notify_alert.state"))
         }
     }
 
-    /// The presented rows' states by identifier.
-    func presentedStates() throws -> [String: Int64] {
-        var states: [String: Int64] = [:]
+    /// The presented rows' states by identifier, decoded by FabricNotify's `PresentedState` (an unknown code fails the
+    /// read).
+    func presentedStates() throws -> [String: PresentedState] {
+        var states: [String: PresentedState] = [:]
         for line in try values("SELECT identifier || '|' || state FROM notify_presented") {
             let fields = line.split(separator: "|")
-            if fields.count == 2, let state = Int64(fields[1]) {
-                states[String(fields[0])] = state
+            guard fields.count == 2, let raw = Int64(fields[1]) else {
+                throw HarnessFailure.malformed(what: "a notify_presented row", reason: line)
             }
+            states[String(fields[0])] = try Self.code(PresentedState.self, raw, column: "notify_presented.state")
         }
         return states
+    }
+
+    /// The persisted code `raw` of `column` as `Code`; a code `Code` does not name fails the read, as the store's own
+    /// decoder treats it (backbone 5.2).
+    private static func code<Code: RawRepresentable>(_: Code.Type, _ raw: Int64, column: String) throws -> Code where Code.RawValue == Int64 {
+        guard let code = Code(rawValue: raw) else {
+            throw HarnessFailure.malformed(what: column, reason: "unknown code \(raw)")
+        }
+        return code
     }
 }
 
@@ -163,12 +181,12 @@ struct RoomCounts: Sendable, Equatable {
 
 /// A `notify_alert` row.
 struct AlertRow: Sendable, Equatable {
-    /// `AlertKind`: 1 verificationRequest, 2 responseNotSent, 3 quarantinedActivity.
-    let kind: Int64
+    /// What the alert is about.
+    let kind: AlertKind
     /// The generation.
     let generation: Int64
-    /// `AlertState`: 1 shown, 2 withdrawn, 3 dismissed.
-    let state: Int64
+    /// Where the generation stands.
+    let state: AlertState
 }
 
 /// `notify_candidate.state` codes (PN 1.7.1, `CandidateState`).

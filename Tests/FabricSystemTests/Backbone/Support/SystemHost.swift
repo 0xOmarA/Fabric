@@ -109,6 +109,25 @@ final class SystemHost: Sendable {
         }
     }
 
+    /// Waits for an ownership event of `account` in `observing` whose blocking reason names `block` (an
+    /// `OwnershipBlock` case, such as `custody`); returns it. Until the block's cause changes the host does not try to
+    /// acquire again, so the account stays unowned by this host from that event on.
+    @discardableResult
+    func waitForBlocked(_ account: AccountKey, by block: String, timeout: Duration = .seconds(60)) async throws -> OwnershipEvent {
+        try await eventuallyFinds("\(controller.process.name) is blocked by \(block)", timeout: timeout, interval: .milliseconds(20)) {
+            ownership(of: account).first { $0.state == "observing" && ($0.reason?.contains("blocked(") ?? false) && ($0.reason?.contains(block) ?? false) }
+        }
+    }
+
+    /// Waits until the host's lease of `account` ended: an `observing` event after its first `owning` one (the runtime
+    /// publishes no yielding state, so leaving the lease shows as the next observing state); returns that event.
+    @discardableResult
+    func waitForLeaseEnd(of account: AccountKey, timeout: Duration = .seconds(60)) async throws -> OwnershipEvent {
+        try await eventuallyFinds("\(controller.process.name) ends its lease", timeout: timeout, interval: .milliseconds(20)) {
+            ownership(of: account).drop { $0.state != "owning" }.first { $0.state == "observing" }
+        }
+    }
+
     /// Milliseconds on the host's own clock from its `ready` event (the runtime starts right after) to its first
     /// owning of `account`: how long its acquisition took, yield included.
     func acquisitionTime(of account: AccountKey) throws -> Duration {
