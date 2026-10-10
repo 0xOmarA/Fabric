@@ -133,6 +133,8 @@ final class ScriptedSyncServer: RequestSender {
     private let chunkFallback = Mutex<(@Sendable (String) -> String?)?>(nil)
     /// The requests received.
     private let received = Mutex<[ScriptedSyncRequest]>([])
+    /// The traces of the bootstrap chunk requests received, in order.
+    private let chunkRequests = Mutex<[TraceID]>([])
     /// The `GET /joined_rooms` body, or none while that endpoint fails as a local fault.
     private let joinedRooms = Mutex<[UInt8]?>(nil)
 
@@ -178,13 +180,19 @@ final class ScriptedSyncServer: RequestSender {
         received.withLock { $0 }
     }
 
+    /// The traces of the bootstrap chunk requests so far, which the job's log lines for their responses carry.
+    var chunkTraces: [TraceID] {
+        chunkRequests.withLock { $0 }
+    }
+
     /// Answers `/sync` and bootstrap chunks from the script.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let answer: ScriptedSyncAnswer?
         if let sync = endpoint as? Sync {
-            received.withLock { $0.append(ScriptedSyncRequest(since: sync.since, serverTimeout: sync.serverTimeout, filter: sync.filter)) }
+            received.withLock { $0.append(ScriptedSyncRequest(since: sync.since, serverTimeout: sync.serverTimeout, filter: sync.filter, trace: options.trace)) }
             answer = bySince.withLock { $0[sync.since?.rawValue ?? ""] } ?? nextOrdered()
         } else if let request = endpoint as? BootstrapSyncRequest {
+            chunkRequests.withLock { $0.append(options.trace) }
             answer = .body(chunk(request.rooms))
         } else if endpoint is GetJoinedRooms {
             answer = joinedRooms.withLock { $0 }.map(ScriptedSyncAnswer.body)
@@ -241,6 +249,8 @@ struct ScriptedSyncRequest: Sendable, Equatable {
     let serverTimeout: Duration?
     /// `filter`.
     let filter: String?
+    /// The request's trace, which the engine's log lines for the response carry (backbone 7.4).
+    let trace: TraceID
 }
 
 /// Membership at an event, unknown in these tests.

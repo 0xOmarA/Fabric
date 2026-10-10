@@ -1430,7 +1430,7 @@ Normalisation rules (pure, `@concurrent`):
 | Container room ID | Every event found inside a room section (timeline, state, `state_after`, ephemeral, bundled `unsigned.m.relations`, thread summaries) gets that section's room ID; an event whose own `room_id` differs is `malformed` (relations report mode 10). |
 | Section precedence | A room present in several membership sections of one response resolves to the non-`leave` section when `leave` is combined with `join`, `invite` or `knock` (a server only emits an active section for the current membership); `join` wins over `invite` and `knock`. The leave section's timeline is still ingested (its events are real), before the winning section's. (Server report mode 3, synapse#14683.) |
 | De-duplication | Events duplicated within one timeline, or appearing in both a state block and the timeline, are collapsed by event ID, keeping the first occurrence's position (server report mode 9). |
-| Item isolation | Each element is `Decoded<T>`; a malformed element is kept inert with its raw bytes and never shifts others (backbone 8.2). The malformed timeline events of a unit's applied rooms (kept inert, or dropped when no identity reads) are counted by reason (`MalformedTimelineItems`), and the unit writes one `error` line with the counts and reason names, never a line per event (backbone 7.1; PN-S15). |
+| Item isolation | Each element is `Decoded<T>`; a malformed element is kept inert with its raw bytes and never shifts others (backbone 8.2). The malformed timeline events of a unit's applied rooms (kept inert, or dropped when no identity reads) are counted by reason (`MalformedTimelineItems`), and once the unit's transaction committed the engine (or the bootstrap job) writes one `error` line with the counts, the reason names and the request's `TraceID` (backbone 7.4), never a line per event (backbone 7.1; PN-S15). The line is never written inside the transaction body: an attempt that rolls back and is applied again would log twice, and would report events that were never stored. |
 | Receipts | `m.receipt` content is decoded per (event, type, user) entry; malformed entries are skipped and counted. |
 | Ephemeral | `m.typing` goes to the `EphemeralState` map; it is never written. |
 | Size | An event whose raw size exceeds 1 MB (the spec limit is 65,536 bytes for PDUs) is stored with its raw bytes truncated to a placeholder and `decode = malformed` (C28 row cap). |
@@ -2688,7 +2688,11 @@ receipt makes in its own transaction. `MarkedUnreadStanding` therefore trusts a
 local `false` only when the `m.marked_unread` row was written in a later
 transaction than every own unthreaded read receipt (`account_data.updated_commit`
 against `receipt.updated_commit`; neither table deletes rows), so a reset after a
-receipt from another client that never resets the flag is still published. An
+receipt from another client that never resets the flag is still published. The test is conservative: a receipt written in the same transaction as the
+row, or one that cleared nothing, also distrusts a local `false` (a receipt upsert
+overwrites `updated_commit`, so no finer test is possible), so the next opening
+of a room that ever had an `m.marked_unread` document may send one extra
+idempotent `false`; its echo write is in a later transaction and restores trust. An
 imported unthreaded receipt (`markRead` unthreaded, `markRoomRead`) whose echo
 clears a set flag also ensures the `markedUnread` intent, which publishes
 `false` (spec: marking a room read with a receipt resets the flag
