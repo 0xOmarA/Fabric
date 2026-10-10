@@ -6,18 +6,15 @@ internal import FabricSync
 internal import FabricUI
 
 /// View › Threads (ES 1.8.2, DC 9.6): the shown room's threads, most recently active first, applied once per frame from
-/// `ThreadListModel`; choosing one shows its thread in the timeline, with its composer replying in the thread. A cell
-/// among the last rows asks the model for the server's next page of threads (DC 8.5 "Thread list").
+/// `ThreadListModel`; choosing one shows its thread in the timeline, with its composer replying in the thread.
 ///
 /// ```swift
 /// let threads = ThreadListViewController(scheduler: scheduler, locale: locale) { root in session.show(room, anchor: .liveEnd, thread: .thread(root: root)) }
-/// threads.show(ThreadListModel(room: room, account: user, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, pagination: pagination))
+/// threads.show(ThreadListModel(room: room, account: user, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: threads))
 /// ```
 package final class ThreadListViewController: NSViewController, FrameClient {
     /// The row height.
     package static let rowHeight: CGFloat = 44
-    /// How close to the last row a shown cell asks for the server's next page of threads.
-    private static let moreDistance = 5
 
     /// Where frames come from.
     private let scheduler: any FrameScheduling
@@ -145,13 +142,10 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
         displayed.count
     }
 
-    /// A thread's cell: its root's text and its reply count; a cell among the last rows asks for more threads.
+    /// A thread's cell: its root's text and its reply count.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard displayed.indices.contains(row) else {
             return nil
-        }
-        if row >= displayed.count - Self.moreDistance {
-            model?.loadMore()
         }
         let label = NSTextField(wrappingLabelWithString: text(of: displayed[row]))
         label.maximumNumberOfLines = 2

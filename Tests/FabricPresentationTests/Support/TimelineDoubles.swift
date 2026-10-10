@@ -62,17 +62,6 @@ final class RecordingPagination: PaginationRequesting {
     }
 }
 
-/// A pagination controller stand-in that answers every demand at once with one result.
-struct AnsweringPagination: PaginationRequesting {
-    /// The answer.
-    let result: PaginationResult
-
-    /// Answers `demand` with `result`.
-    func paginate(_ demand: PaginationDemand) async -> PaginationResult {
-        result
-    }
-}
-
 /// The recorder's mutable state.
 private struct PaginationRecord {
     /// Demands received.

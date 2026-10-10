@@ -9,8 +9,8 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Thread history outside the stream against tuwunel (DC 8.5 "Filling", "Thread list"; relations.yaml,
-/// threads_list.yaml): the pagination controller's thread demands, wired as the lease wires them, over the real
+/// Thread gaps filled outside the stream against tuwunel (DC 8.5 "Filling"; relations.yaml): the pagination controller's
+/// thread-gap demand, wired as the lease wires them, over the real
 /// coordinator and the fault proxy. Bob, a nio peer, writes the threads; the oracle is the order in which tuwunel accepted
 /// his replies.
 @Suite(.scratchDirectory)
@@ -63,46 +63,6 @@ struct ThreadFillIntegrationTests {
             #expect(relationRequests == report.requests)
             #expect(order == replies.map(\.rawValue))
             #expect(remaining.isEmpty)
-            await owner.release()
-        }
-    }
-
-    /// Alice joins after Bob posted a thread behind 25 messages, so her store holds neither its root nor its reply and has
-    /// no summary of it; the first page of the thread list (`/threads`) brings the root, stores it with the reply tuwunel
-    /// bundles in it, and the thread's summary exists from then on.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
-    func threadListPageStoresARootTheStreamNeverBrought() async throws {
-        try await EngineFixture.with(suite: "fix-thread-list") { fixture in
-            // Arrange
-            let bob = try await fixture.peer("bob")
-            let owner = try await fixture.acquire()
-            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
-            let room = try await bob.createRoom(name: "Threads", encryption: .plain, invite: [fixture.alice])
-            let root = try await bob.sendText("thread root", to: room)
-            try await bob.sendThreadReply("first reply", root: root, to: room)
-            for index in 0..<25 {
-                try await bob.sendText("filler \(index)", to: room)
-            }
-            try await fixture.join(room)
-            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) == 1 }
-            let summaryBefore = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadReplies(of: root, snapshot) }
-            let pages = ThreadPages(fixture: fixture, owner: owner)
-
-            // Act
-            let result = await pages.controller.paginate(.threadList(room, from: nil))
-            let summaryAfter = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadReplies(of: root, snapshot) }
-            await bob.stop()
-
-            // Assert
-            #expect(summaryBefore == nil)
-            guard case .threadListed(let page) = result else {
-                Issue.record("not listed: \(result)")
-                await owner.release()
-                return
-            }
-            #expect(page.roots == [root])
-            #expect(page.next == nil)
-            #expect(summaryAfter == 1)
             await owner.release()
         }
     }

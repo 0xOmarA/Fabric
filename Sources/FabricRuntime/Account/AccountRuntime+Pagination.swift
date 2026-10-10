@@ -4,9 +4,8 @@ package import FabricSync
 
 extension AccountRuntime {
     /// A `PaginationController` over this lease (DC 7.4, ES 1.8.5): the lease's writer, readers and intent kinds, with
-    /// DC's settlement decrypting every page, `/context` island, thread gap page and thread list page through the lease's
-    /// own decryption service (EI 1.20, 1.22); thread views fill their gaps and the thread list loads its roots through
-    /// it (DC 8.5). That service reads the owner's sources (stored events, membership at the event, the notification ledger's
+    /// DC's settlement decrypting every page, `/context` island and thread gap page through the lease's own decryption
+    /// service (EI 1.20, 1.22); thread views fill their gaps through it (DC 8.5). That service reads the owner's sources (stored events, membership at the event, the notification ledger's
     /// relevance and the key backup's state), so an event a timeline pages gets the reason, key request and priority it
     /// would get from sync or the notification gap fill; a service over detached sources classified such events
     /// `unknown`, requested no key and overwrote a reason sync had recorded. The app's lease pagination and the host's

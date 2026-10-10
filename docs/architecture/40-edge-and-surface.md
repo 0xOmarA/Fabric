@@ -2477,10 +2477,7 @@ the alias is resolved by a server query before the event opens, because
   for a room gap, `threadGap` for a thread view's gap, filled through
   `/relations` (DC 7.4, 8.5). Gap rows show "Load missing messages" with progress; offline they
   show "Offline", and because DC's request waits at the coordinator's gate, an
-  offline scroll issues no requests (C75 test). The thread list (View ›
-  Threads) asks DC's `threadList` demand for the server's newest page when it
-  opens and for the next page when one of its last rows is shown, so threads
-  whose replies never reached the store still appear (DC 8.5 "Thread list").
+  offline scroll issues no requests (C75 test).
 - Media prefetch: visible ± 2 screens; interest released beyond 4 screens.
 - Text: `MessageTextView` draws `PreparedText` with `CTLineDraw`, hit-tests,
   selects within one message, copies plain and RTF, supports Look Up, Services,
@@ -2731,7 +2728,9 @@ toggle). Verification sheets (SAS emoji with the generated localised table, QR
 display and scan via camera) and recovery setup are SwiftUI forms over EI's
 models. Search UI: one field, local results first with coverage labels (DC's
 coverage per room), server results for unencrypted history merged by event ID
-and labelled; queries carry sequence numbers and only current results apply;
+and labelled (a "Search Older Messages on the Server" button under the results
+while a searched room's stored history does not reach its start; each press
+asks for one page, CR-W6-11); queries carry sequence numbers and only current results apply;
 opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). The UI
 offers no relevance order: results are newest message first (DC 14.5, where
 `bm25()` carries no information, D23).
@@ -3652,7 +3651,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA; token requests nonIdempotent (authentication) | Settings → Password and sign-in "Forgot password" (ES UI); tuwunel ✗ MSISDN |
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
 | `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); tuwunel ✗ |
-| `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES) |
+| `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report (DC 6.3, 6.4, 12.1, CR-W6-10); `getPresence` is used only by the integration test that reads a choice back. Not built yet: no Settings control submits `sync.setPresence` and no view reads `EphemeralState`; the control and the indicators come with the interface phase |
 | `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
 | `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings lists existing pushers; Fabric registers none (the agent is the delivery path) |
 | `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |
@@ -3716,7 +3715,7 @@ persisted metadata (1.2.1).
 | `mutual_rooms.md` | Profile "rooms in common" | |
 | `openid.md` | Endpoint only | |
 | `policy_servers.md` | Endpoint only | DC renders related state |
-| `presence.md` | Presence indicators, own presence setting | DC latest-value map |
+| `presence.md` | Presence indicators, own presence setting (interface phase; see `presence.yaml` in 3.1) | DC latest-value map |
 | `push.md` | Notification settings UI | PN evaluator and ledger, DC rules editor |
 | `read_markers.md` | Read-marker line, `AttentionFacts` publication | DC, PN `ReceiptGate` |
 | `receipts.md` | `AttentionFacts` publication, receipt summaries in rows | DC, PN `ReceiptGate` |

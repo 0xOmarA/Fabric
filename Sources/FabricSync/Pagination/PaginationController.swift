@@ -16,8 +16,8 @@ package import FabricStore
 /// | Stale results discarded | Every commit checks the room's `room_epoch` and the gap's tokens (Law 19). |
 ///
 /// Views express demand through the repository; layout never requests. A focused view goes to the
-/// `ContextLoader`; a thread view's gap and the thread list go to the `ThreadLoader` (DC 8.5), one request per
-/// thread gap and per thread list page in flight, a failed thread gap waiting for its retry instant like a room gap.
+/// `ContextLoader`; a thread view's gap goes to the `ThreadLoader` (DC 8.5), one request per thread gap in flight, a
+/// failed thread gap waiting for its retry instant like a room gap.
 ///
 /// ```swift
 /// let result = await controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(30)))
@@ -29,7 +29,7 @@ package actor PaginationController {
     private let readers: ReaderPool
     /// Focused views.
     private let focusLoader: ContextLoader
-    /// Thread gaps and the thread list.
+    /// Thread gaps.
     private let threads: ThreadLoader
     /// Loads in flight per room and direction.
     private var flights = SingleFlight<PaginationKey, PaginationResult>()
@@ -39,8 +39,6 @@ package actor PaginationController {
     private var retries: [GapID: GapRetry] = [:]
     /// Fills in flight per thread gap.
     private var threadFlights = SingleFlight<ThreadGapID, PaginationResult>()
-    /// Thread list pages in flight.
-    private var listFlights = SingleFlight<ThreadListKey, PaginationResult>()
     /// Thread gaps waiting for their retry instant, in this process.
     private var threadRetries: [ThreadGapID: GapRetry] = [:]
     /// Each thread gap's failed or non-progressing requests since its last placed page, in this process: the
@@ -65,8 +63,6 @@ package actor PaginationController {
             return .focused(await focusLoader.focus(on: event, in: room, trace: .random()))
         case .threadGap(let gap, let target):
             return await fillThread(gap, target: target)
-        case .threadList(let room, let from):
-            return await listThreads(of: room, from: from)
         case .visibleGap, .notificationGapFill, .unreadGap, .searchBackfill:
             break
         }
@@ -195,27 +191,6 @@ package actor PaginationController {
         return .threadFailing(gap, failureClass)
     }
 
-    /// One page of `room`'s thread list, one request in flight per room and page.
-    private func listThreads(of room: RoomId, from: PaginationToken?) async -> PaginationResult {
-        let key = ThreadListKey(room: room, from: from)
-        guard case .leading = listFlights.lead(key) else {
-            return await withCheckedContinuation { listFlights.wait(for: key, $0) }
-        }
-        let result: PaginationResult
-        do {
-            result = .threadListed(try await threads.threadList(of: room, from: from, trace: .random()))
-        } catch {
-            switch error {
-            case .store(let failure):
-                result = .storeFailed(failure)
-            case .network(let failure):
-                result = failure.failureClass.map { .threadListFailing(room, $0) } ?? .paged(PageTally().report(.discardedStale))
-            }
-        }
-        listFlights.finish(key, with: result)
-        return result
-    }
-
     /// Pages from `first` until the demand stops.
     private func run(_ demand: PaginationDemand, from first: GapTarget, key: PaginationKey) async -> PaginationResult {
         let trace = TraceID.random()
@@ -316,7 +291,7 @@ package actor PaginationController {
         case .visibleGap(let gap, _), .notificationGapFill(let gap): try GapTargets.read(gap, in: snapshot)
         case .unreadGap(let room): try GapTargets.newestInMain(of: room, in: snapshot)
         case .searchBackfill(let room): try GapTargets.oldestInMain(of: room, in: snapshot)
-        case .focus, .threadGap, .threadList: nil
+        case .focus, .threadGap: nil
         }
     }
 
@@ -329,14 +304,6 @@ package actor PaginationController {
     private static func attempt(_ attempts: Int64) -> RetryAttempt {
         (try? RetryAttempt(Int(min(max(attempts, 1), Int64(Int32.max))))) ?? .first
     }
-}
-
-/// One page of a room's thread list: the unit of its single flight.
-struct ThreadListKey: Hashable, Sendable {
-    /// The room.
-    let room: RoomId
-    /// The page's `from`, absent for the newest roots.
-    let from: PaginationToken?
 }
 
 /// A room and a direction: the unit of single flight.
@@ -401,7 +368,7 @@ private struct DemandProfile {
             self.init(purpose: .notificationGapFill, size: .gapFill, priority: .prefetch, goal: .onePage)
         case .unreadGap:
             self.init(purpose: .unreadPrefetch, size: .gapFill, priority: .prefetch, goal: .untilGapEnds)
-        case .searchBackfill, .focus, .threadGap, .threadList:
+        case .searchBackfill, .focus, .threadGap:
             self.init(purpose: .searchBackfill, size: .gapFill, priority: .maintenance, goal: .untilGapEnds)
         }
     }

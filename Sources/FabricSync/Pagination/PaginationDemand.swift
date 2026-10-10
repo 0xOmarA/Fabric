@@ -19,10 +19,6 @@ package enum PaginationDemand: Sendable, Equatable {
     /// A thread gap at the top of an open thread view (DC 8.5 "Filling"): `/relations` pages into it until this many
     /// replies were placed, the gap closed, or the budget ends.
     case threadGap(ThreadGapID, targetReplies: VisibleItemTarget)
-    /// One page of the room's thread list from `/threads` (DC 8.5 "Thread list"), the newest roots when `from` is
-    /// absent, else the page after the one whose `next_batch` it is; the roots and their bundled latest replies are
-    /// stored, and the list's order comes from the thread summaries they feed.
-    case threadList(RoomId, from: PaginationToken?)
 }
 
 /// How many rows a `visibleGap` demand wants added: at least one.
@@ -67,10 +63,6 @@ package enum PaginationResult: Sendable, Equatable {
     case storeFailed(StoreFailure)
     /// The last `/relations` request into this thread gap failed; the gap waits for its retry instant.
     case threadFailing(ThreadGapID, FailureClass)
-    /// A thread list page was stored.
-    case threadListed(ThreadListPage)
-    /// The thread list request of this room failed; the next request asks again.
-    case threadListFailing(RoomId, FailureClass)
 }
 
 /// What the pages of one demand did.

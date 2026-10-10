@@ -299,7 +299,8 @@ extension MainWindowController: MenuCommandHandling {
         inspect(.members(room), controller: members)
     }
 
-    /// View › Threads: the shown room's threads; choosing one shows it in the timeline.
+    /// View › Threads: the shown room's threads, with the server's thread list fetched through the lease; choosing one
+    /// shows it in the timeline.
     private func showThreads() {
         guard let session, let room = session.shownRoom else {
             return
@@ -310,8 +311,7 @@ extension MainWindowController: MenuCommandHandling {
         threads.show(
             ThreadListModel(
                 room: room, account: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed,
-                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale),
-                pagination: session.surface.pagination))
+                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads))
         inspect(.threads(room), controller: threads)
     }
 
@@ -353,7 +353,10 @@ extension MainWindowController: MenuCommandHandling {
         let results = SearchResultsViewController(account: session.surface.key, scheduler: scheduler) { [weak self] destination in
             self?.navigate(to: destination)
         }
-        let pane = SearchPaneController(model: SearchModel(session: SearchSession(readers: session.surface.readers, damage: LoggedSearchDamage())), results: results)
+        let readers = session.surface.readers
+        let server = ServerSearchSession(readers: readers, source: session.surface.serverSearch)
+        let model = SearchModel(session: SearchSession(readers: readers, damage: LoggedSearchDamage()), server: .available(server))
+        let pane = SearchPaneController(model: model, results: results)
         inspect(.search, controller: pane)
         pane.focusField(in: window)
     }

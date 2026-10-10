@@ -7,10 +7,10 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The pagination controller's thread demands (DC 7.4, 8.5 "Filling", "Thread list"): a thread view's gap is filled
+/// The pagination controller's thread-gap demand (DC 7.4, 8.5 "Filling"): a thread view's gap is filled
 /// through `GET /relations/{root}/m.thread` with the gap's newer side as `from` and its older side as `to`, the replies
 /// placed oldest first before the gap's newer side, the gap moved to the page's `next_batch` or closed where the page
-/// reaches a reply already placed on its older side; the thread list stores `/threads` pages. The scripted server is the
+/// reaches a reply already placed on its older side. The scripted server is the
 /// weaker oracle here; `ThreadFillIntegrationTests` checks the fill against tuwunel with replies nio sent.
 ///
 /// Every test's thread has root `e21` and two live appends: reply `e22` in a batch ending at `s1` (the thread was new,
@@ -165,50 +165,6 @@ struct ThreadPaginationTests {
         #expect(result == .nothingToFill)
         #expect(requests == 0)
     }
-
-    /// DC 8.5 "Thread list": the first page is asked without `from` and the next with the first page's `next_batch`;
-    /// each answers its roots in the server's order, stored, with the token of the page after it.
-    @Test func threadListPagesAreAskedInTurnAndTheirRootsStored() async throws {
-        // Arrange
-        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "tl", head: 11))
-        try await fixture.createRoom()
-        let room = fixture.room
-        await fixture.server.script(.threads, .body(["chunk": [fixture.server.eventJSON(7, of: room), fixture.server.eventJSON(4, of: room)], "next_batch": "n1"]))
-        await fixture.server.script(.threads, .body(["chunk": [fixture.server.eventJSON(2, of: room)]]))
-
-        // Act
-        let first = await fixture.controller.paginate(.threadList(room.room, from: nil))
-        let second = await fixture.controller.paginate(.threadList(room.room, from: try PaginationToken("n1")))
-        let ids = try [7, 4, 2].map { try room.eventID($0).rawValue }
-        let stored = try await fixture.read { snapshot throws(StoreFailure) in
-            var stored: [Int64] = []
-            for id in ids {
-                stored.append(try snapshot.query(StoredEventProbe.byID, id).first ?? 0)
-            }
-            return stored
-        }
-        let requests = await fixture.server.requests(.threads).map { ThreadListRequest($0.target) }
-
-        // Assert
-        #expect(first == .threadListed(ThreadListPage(roots: [try room.eventID(7), try room.eventID(4)], next: try PaginationToken("n1"))))
-        #expect(second == .threadListed(ThreadListPage(roots: [try room.eventID(2)], next: nil)))
-        #expect(stored == [1, 1, 1])
-        #expect(requests == [ThreadListRequest(from: nil, include: "all"), ThreadListRequest(from: "n1", include: "all")])
-    }
-
-    /// A failed thread list request answers `threadListFailing` with its class.
-    @Test func failedThreadListRequestIsThreadListFailing() async throws {
-        // Arrange
-        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "tx", head: 11))
-        try await fixture.createRoom()
-        await fixture.server.script(.threads, .failure(.serverUnavailable(status: 502)))
-
-        // Act
-        let result = await fixture.controller.paginate(.threadList(fixture.room.room, from: nil))
-
-        // Assert
-        #expect(result == .threadListFailing(fixture.room.room, .serverTransient))
-    }
 }
 
 /// A scripted room with the thread every test starts from.
@@ -360,27 +316,6 @@ private struct ThreadRequest: Sendable, Equatable {
     }
 }
 
-/// A logged `/threads` request's `from` and `include`.
-private struct ThreadListRequest: Sendable, Equatable {
-    /// `from`.
-    let from: String?
-    /// `include`.
-    let include: String?
-
-    /// A request from its values.
-    init(from: String?, include: String?) {
-        self.from = from
-        self.include = include
-    }
-
-    /// The request a logged target names.
-    init(_ target: String) {
-        let items = URLComponents(string: target)?.queryItems ?? []
-        from = items.first { $0.name == "from" }?.value
-        include = items.first { $0.name == "include" }?.value
-    }
-}
-
 /// Every thread gap's rowid, oldest first.
 private enum ThreadGapRows: StoreQuery {
     /// Every gap.
@@ -434,20 +369,4 @@ private enum ThreadItemsProbe: StoreQuery {
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
-}
-
-/// Whether an event is stored: 1 when its `event` row exists.
-private enum StoredEventProbe: StoreQuery {
-    /// By event ID.
-    case byID
-
-    /// The event ID.
-    typealias Bindings = String
-    /// 1.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT 1 FROM event AS e JOIN event_ref AS er ON er.event_nid = e.event_nid WHERE er.event_id = ?1" }
-    /// `datacore`.
-    var module: SchemaModuleID { .dataCore }
 }

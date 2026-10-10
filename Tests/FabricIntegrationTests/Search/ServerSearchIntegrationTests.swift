@@ -64,7 +64,7 @@ struct ServerSearchIntegrationTests {
             var serverResults: [ServerSearchResult] = []
             pagination: while true {
                 switch await pager.next() {
-                case .page(let results): serverResults += results
+                case .page(let results, _): serverResults += results
                 case .end: break pagination
                 case .failed(let failure): throw failure
                 case .stoppedAfterFailure: throw SearchIntegrationError.stopped
@@ -96,8 +96,9 @@ struct StoredItem: Sendable {
     let raw: RawJSON
 }
 
-/// `ServerSearchSource` over tuwunel through the generated `search` endpoint, as the account runtime will
-/// implement it; it records what each request asked for.
+/// A request-only `ServerSearchSource` over tuwunel through the generated `search` endpoint that records what each
+/// request asked for and stores nothing, so this merge test runs over a store without DC's timeline; the account
+/// runtime's `AccountServerSearch` (stored islands) is checked in `AccountServerSearchIntegrationTests`.
 final class TuwunelServerSearch: ServerSearchSource {
     /// The executor.
     private let executor: EndpointExecutor

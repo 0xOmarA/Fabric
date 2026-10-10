@@ -18,8 +18,8 @@ package import FabricStore
 /// The thread list stores each root and the relating events bundled in it (the latest reply), which feed
 /// `thread_summary` through the relations index; its order is the summaries' activity, never timestamps.
 ///
-/// The lease's `PaginationController` holds the loader and runs both for views: an open thread view's
-/// `PaginationDemand.threadGap` and the thread list's `PaginationDemand.threadList` (DC 7.4, 8.5).
+/// The lease's `PaginationController` holds a loader for open thread views' `PaginationDemand.threadGap` (DC 7.4);
+/// the threads panel asks its own lease-scoped loader for the thread list (`AccountRuntime.threadLoader`).
 ///
 /// ```swift
 /// let filled = try await threads.fill(gap, trace: .random())
@@ -159,7 +159,7 @@ package struct ThreadListPage: Sendable, Equatable {
     /// The token of the next page, when there is one.
     package let next: PaginationToken?
 
-    /// A page of `roots`, followed by the page `next` names when there is one.
+    /// A page of `roots` followed by the page at `next`.
     package init(roots: [EventId], next: PaginationToken?) {
         self.roots = roots
         self.next = next

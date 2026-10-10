@@ -408,7 +408,7 @@ package enum PaginationActivity: Equatable {
     /// The state after a request into `gap` ended with `result`: idle unless the gap failed or cannot be filled.
     package static func after(_ result: PaginationResult, of gap: HistoryGap) -> PaginationActivity {
         switch result {
-        case .paged, .nothingToFill, .focused, .threadListed, .threadListFailing: .idle
+        case .paged, .nothingToFill, .focused: .idle
         case .unavailable(let unavailable): .unavailable(.room(unavailable))
         case .failing(let failing, let failure): .failing(.room(failing), failure)
         case .threadFailing(let failing, let failure): .failing(.thread(failing), failure)
