@@ -33,11 +33,13 @@ nonisolated package struct RoomAdminBackends: Sendable {
     private let owner: OwnerAccess
     /// The process's clocks.
     private let time: TimeSource
+    /// The account's searches, whose people search Invite suggests from.
+    private let searches: AccountSearches
 
     /// The backends of `account`, whose user is `user`.
     package init(
         account: AccountKey, user: UserId, commands: any CommandSubmitter, readers: ReaderPool, sender: any RequestSender, owner: OwnerAccess,
-        time: TimeSource
+        time: TimeSource, searches: AccountSearches
     ) {
         self.account = account
         self.user = user
@@ -46,6 +48,7 @@ nonisolated package struct RoomAdminBackends: Sendable {
         self.sender = sender
         self.owner = owner
         self.time = time
+        self.searches = searches
     }
 
     /// Invite.
@@ -54,15 +57,15 @@ nonisolated package struct RoomAdminBackends: Sendable {
     }
 
     /// Invite's people search: the local people directory first, then the server's user directory, and a typed user
-    /// ID through its profile (DC 14.6, SEARCH-06). Damage the query finds in the local tables is logged; the owner's
-    /// search verification job finds and rebuilds it (DC 14.8).
+    /// ID through its profile (DC 14.6, SEARCH-06). Damage the query finds in the local tables requests their rebuild
+    /// through the account's owner (DC 14.8, `AccountSearchDamage`).
     package var people: any PeopleFinding {
-        PeopleSearch(directory: DirectorySearch(readers: readers, damage: LoggedSearchDamage()), server: profiles)
+        searches.people
     }
 
     /// The server side of people search, which also reads the profile a profile view shows (ES `profile.yaml`).
     package var profiles: ServerPeopleDirectory {
-        ServerPeopleDirectory(account: account, user: user, sender: sender)
+        searches.profiles
     }
 
     /// Report.

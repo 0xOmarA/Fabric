@@ -2,6 +2,7 @@ package import AppKit
 internal import FabricAccount
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricRuntime
 internal import FabricSearch
 internal import FabricSync
 internal import FabricTextLayout
@@ -158,7 +159,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let switcher = QuickSwitcherController(
-            source: QuickSwitchRooms(readers: session.surface.readers, listed: session.list.displayed.map(\.id), locale: parts.locale))
+            source: QuickSwitchRooms(readers: session.surface.readers, directory: session.surface.searches.directory, listed: session.list.displayed.map(\.id), locale: parts.locale))
         switcher.delegate = self
         quickSwitcher = switcher
         if case .onScreen = parts.presentation {
@@ -352,7 +353,7 @@ extension MainWindowController: MenuCommandHandling {
         let results = SearchResultsViewController(account: session.surface.key, scheduler: scheduler) { [weak self] destination in
             self?.navigate(to: destination)
         }
-        let pane = SearchPaneController(model: SearchModel(session: SearchSession(readers: session.surface.readers, damage: LoggedSearchDamage())), results: results)
+        let pane = SearchPaneController(model: SearchModel(session: session.surface.searches.messageSession()), results: results)
         inspect(.search, controller: pane)
         pane.focusField(in: window)
     }
