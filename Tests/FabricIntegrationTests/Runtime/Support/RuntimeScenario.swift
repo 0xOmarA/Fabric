@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricE2EE
+import FabricJSON
 import FabricNet
 import FabricNotify
 import FabricRichText
@@ -84,7 +85,30 @@ final class RuntimeScenario: Sendable {
     /// A new user signed in on a new Fabric device, as login leaves it: store, binding, Olm account, sealed token,
     /// `active` row.
     func signIn(_ prefix: String) async throws -> RuntimeDevice {
-        let user = try await instance.registerUser(prefix: prefix)
+        try await enroll(try await instance.registerUser(prefix: prefix))
+    }
+
+    /// `device`'s user signed in again on another new Fabric device, as login leaves it: a second account of the same
+    /// user in the same data root, whose store learns the user's state only through its own sync.
+    func signInAgain(_ device: RuntimeDevice) async throws -> RuntimeDevice {
+        let user = device.user
+        let login = try await instance.request(
+            RawAdminRequest(
+                method: .post, path: "/_matrix/client/v3/login",
+                body: [
+                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user.userID.rawValue)],
+                    "password": .string(user.password),
+                ]),
+            as: nil
+        ).requiring(status: 200..<300, path: "login").document().root
+        return try await enroll(
+            TestAccount(
+                userID: user.userID, deviceID: try login.decode(DeviceId.self, at: "device_id"),
+                accessToken: try login.decode(String.self, at: "access_token"), password: user.password))
+    }
+
+    /// `user`'s device enrolled as a new Fabric device: store, binding, Olm account, sealed token, `active` row.
+    private func enroll(_ user: TestAccount) async throws -> RuntimeDevice {
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let store = StoreLocation(root: paths, account: account)
         let modules = try AccountComposition.accountModules()
