@@ -115,7 +115,9 @@ package struct QueryKeysKind: IntentKind {
         }
     }
 
-    /// Applies the response and returns to `prepare`.
+    /// Applies the response and returns to `prepare`. `/keys/changes` marks the users it lists as changed dirty
+    /// and untracks those it lists as left, except the own user, whose list is followed whatever rooms the account
+    /// shares (EI 1.14), exactly as `device_lists.left` is handled.
     package func record(
         _ step: QueryKeysStep, _ response: DeviceListResponse, _ payload: QueryKeysPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<QueryKeysStep, QueryKeysPayload> {
@@ -126,7 +128,7 @@ package struct QueryKeysKind: IntentKind {
                 _ = try TrackedUserStore.markDirty(user, nid: nid, in: &txn)
             }
             for text in left {
-                guard let user = try? UserId(text), case .interned(let nid) = try txn.lookup(user) else { continue }
+                guard let user = try? UserId(text), user != device.user, case .interned(let nid) = try txn.lookup(user) else { continue }
                 try TrackedUserStore.untrack(user, nid: nid, in: &txn)
             }
         case (.changesUnavailable, _):

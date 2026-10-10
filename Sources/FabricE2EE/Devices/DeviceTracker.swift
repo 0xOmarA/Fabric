@@ -77,15 +77,21 @@ package struct DeviceTracker: Sendable {
     }
 
     /// A stream restarted from scratch while `previous` was the last committed token: asks the server which
-    /// users changed in between (`GET /keys/changes`), falling back to marking everyone dirty (EI 1.14).
+    /// users changed in between (`GET /keys/changes`), falling back to marking everyone dirty (EI 1.14). No DC
+    /// path produces such a batch today (CR-W4-7); this is the contract a producer relies on.
     package func changes(since previous: SyncToken, until next: SyncToken, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let natural = "changes|\(previous.rawValue)|\(next.rawValue)"
         _ = try creator.insert(
             NewIntent<QueryKeysKind>(
                 id: IntentID.random(), payload: QueryKeysPayload(phase: .changesSince(from: previous, to: next)),
-                key: IdempotencyKey(kind: QueryKeysKind.id, naturalText: natural), source: .internalWork, dependencies: [],
+                key: Self.changesKey(since: previous, until: next), source: .internalWork, dependencies: [],
                 trace: TraceID.random()),
             in: &txn)
+    }
+
+    /// The idempotency key of the `/keys/changes` intent for one gap, so a re-applied batch asks once and the
+    /// intent can be found by the gap it covers.
+    package static func changesKey(since previous: SyncToken, until next: SyncToken) -> IdempotencyKey {
+        IdempotencyKey(kind: QueryKeysKind.id, naturalText: "changes|\(previous.rawValue)|\(next.rawValue)")
     }
 
     /// Makes sure the query loop is live.
