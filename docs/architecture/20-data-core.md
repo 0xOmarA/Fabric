@@ -2688,7 +2688,11 @@ receipt makes in its own transaction. `MarkedUnreadStanding` therefore trusts a
 local `false` only when the `m.marked_unread` row was written in a later
 transaction than every own unthreaded read receipt (`account_data.updated_commit`
 against `receipt.updated_commit`; neither table deletes rows), so a reset after a
-receipt from another client that never resets the flag is still published. An
+receipt from another client that never resets the flag is still published. The test is conservative: a receipt written in the same transaction as the
+row, or one that cleared nothing, also distrusts a local `false` (a receipt upsert
+overwrites `updated_commit`, so no finer test is possible), so the next opening
+of a room that ever had an `m.marked_unread` document may send one extra
+idempotent `false`; its echo write is in a later transaction and restores trust. An
 imported unthreaded receipt (`markRead` unthreaded, `markRoomRead`) whose echo
 clears a set flag also ensures the `markedUnread` intent, which publishes
 `false` (spec: marking a room read with a receipt resets the flag
