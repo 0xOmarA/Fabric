@@ -126,7 +126,7 @@ struct FetchClockTests {
         let probe = ContextProbe()
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: "tl", head: 11), projections: [probe])
         try await fixture.createRoom()
-        await fixture.server.script(.other, .body(["chunk": [fixture.server.eventJSON(4, of: fixture.room)]]))
+        await fixture.server.script(.threads, .body(["chunk": [fixture.server.eventJSON(4, of: fixture.room)]]))
         let loader = ThreadLoader(
             sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
             settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
@@ -152,7 +152,7 @@ struct FetchClockTests {
         let batch = ThreadLiveBatch(room: fixture.room.room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
         try await fixture.write { txn throws(StoreFailure) in try ThreadOrder.appendLive([reply], batch: batch, in: &txn) }
         let gapID = try #require(try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapIDs.all, NoBindings()).first })
-        await fixture.server.script(.other, .body(["chunk": []]))
+        await fixture.server.script(.relations, .body(["chunk": []]))
         let loader = ThreadLoader(
             sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
             settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)

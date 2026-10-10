@@ -389,10 +389,20 @@ nonisolated package enum UnsupportedReason: Sendable, Hashable {
     case malformed
 }
 
+/// A gap a timeline shows: one of the room's sequences (DC 7.2) or one of a thread's order (DC 8.5). The two live in
+/// separate tables with separate rowids, so the kind decides which demand fills it: a thread gap's ID read as a room
+/// gap's would fill an unrelated gap of the room, or none.
+nonisolated package enum HistoryGap: Sendable, Hashable {
+    /// A gap of the room's main sequence or an island (`timeline_gap`), filled by `/messages`.
+    case room(GapID)
+    /// A gap of a thread's order (`thread_gap`), filled by `/relations`.
+    case thread(ThreadGapID)
+}
+
 /// A gap row.
 nonisolated package struct GapItem: Sendable, Hashable {
     /// The gap.
-    package let gap: GapID
+    package let gap: HistoryGap
     /// Its fill state.
     package let fill: GapFill
 }

@@ -223,6 +223,10 @@ enum ScriptedEndpoint: Hashable, Sendable {
     case event
     /// `/state`.
     case state
+    /// `/relations/{eventId}/{relType}`.
+    case relations
+    /// `/threads`.
+    case threads
     /// Anything else.
     case other
 
@@ -233,6 +237,8 @@ enum ScriptedEndpoint: Hashable, Sendable {
         case is GetEventContext: self = .context
         case is GetOneRoomEvent: self = .event
         case is GetRoomState: self = .state
+        case is GetRelatingEventsWithRelType: self = .relations
+        case is GetThreadRoots: self = .threads
         default: self = .other
         }
     }

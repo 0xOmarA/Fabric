@@ -104,7 +104,9 @@ struct EvictionPages: Sendable {
             anomalies: RoomAnomalies(kinds: owner.kinds), time: time)
         let focus = ContextLoader(
             sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: time)
-        controller = PaginationController(exchange: exchange, readers: owner.readers, focus: focus)
+        let threads = ThreadLoader(
+            sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: time)
+        controller = PaginationController(exchange: exchange, readers: owner.readers, focus: focus, threads: threads)
         self.owner = owner
     }
 

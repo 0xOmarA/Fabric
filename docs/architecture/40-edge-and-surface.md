@@ -2472,7 +2472,10 @@ the alias is resolved by a server query before the event opens, because
   view stays pinned; otherwise a "new messages" pill appears.
 - Pagination: when the visible top comes within 1.5 screens of the window top
   or of a gap, the model asks DC to paginate (one request per direction in
-  flight, DC). Gap rows show "Load missing messages" with progress; offline they
+  flight, DC). A gap row names its kind (`HistoryGap`: a room gap or a thread
+  gap, whose rowids are separate), and the kind picks the demand: `visibleGap`
+  for a room gap, `threadGap` for a thread view's gap, filled through
+  `/relations` (DC 7.4, 8.5). Gap rows show "Load missing messages" with progress; offline they
   show "Offline", and because DC's request waits at the coordinator's gate, an
   offline scroll issues no requests (C75 test).
 - Media prefetch: visible ± 2 screens; interest released beyond 4 screens.

@@ -165,6 +165,43 @@ struct ThreadListTests {
         try (start..<(start + count)).map { try EventId("$root\($0)") }
     }
 
+    /// DC 8.5 "Filling": a thread view whose oldest row is a thread gap (the thread was new to the store when its reply
+    /// arrived) asks the pagination controller for a thread-gap demand of that gap, never a room gap demand: thread gaps
+    /// have their own rowids, so the same number read as a room gap named an unrelated gap of the room, or none.
+    @Test func threadViewAsksForItsThreadGapNotARoomGap() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
+        try await store.syncLimited([TestMessage("$root", in: Self.room, body: "shall we meet?", at: 1_700_000_100_000)], prevBatch: "t1")
+        try await store.sync([Self.reply("$reply1", body: "tuesday", at: 1_700_000_200_000)])
+        let batch = ThreadLiveBatch(room: Self.room, nextBatch: try SyncToken("s9"), liveGapSequence: 0)
+        let reply = ThreadLiveReply(event: try EventId("$reply1"), root: try EventId("$root"))
+        try await store.write { txn throws(StoreFailure) in try ThreadOrder.appendLive([reply], batch: batch, in: &txn) }
+        let frames = TestFrames()
+        let pagination = RecordingPagination()
+        let thread = TimelineModel(
+            context: store.timelineContext(frames: frames, pagination: pagination), room: Self.room, thread: .thread(root: try EventId("$root")))
+        await frames.run { thread.statistics.applications == 1 }
+        guard case .gap(let item) = thread.rows.first?.content, case .thread(let gap) = item.gap else {
+            Issue.record("the thread view does not start with a thread gap: \(thread.rows.map(\.id))")
+            return
+        }
+
+        // Act
+        thread.loadOlder()
+        let inFlight = thread.backward
+        await pagination.untilWaiting()
+        pagination.releaseAll(with: .threadFailing(gap, .connectivity))
+        await untilChanged({ thread.backward }, from: inFlight)
+
+        // Assert
+        #expect(thread.rows.first?.id == .item(.threadGap(gap)))
+        #expect(inFlight == .loading(.thread(gap)))
+        #expect(pagination.demands == [.threadGap(gap, targetReplies: try VisibleItemTarget(30))])
+        #expect(thread.backward == .failing(.thread(gap), .connectivity))
+        await store.release()
+    }
+
     /// A thread reply of `$root`.
     static func reply(_ id: String, body: String, at timestamp: Int64) -> TestMessage {
         TestMessage(

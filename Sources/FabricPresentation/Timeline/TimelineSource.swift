@@ -52,7 +52,7 @@ nonisolated package enum SourceContent: Sendable {
     /// An event with what the snapshot knows about it.
     case event(SourceEvent)
     /// A gap: history not stored here, with its fill state.
-    case gap(GapID, GapFill)
+    case gap(HistoryGap, GapFill)
     /// The start of reachable history.
     case boundary(TimelineBoundary)
 }
@@ -217,7 +217,7 @@ nonisolated struct TimelineSnapshot {
         for row in threadRows {
             switch row.content {
             case .gap(let gap, let fill):
-                rows.append(SourceRow(id: .gap(gap), cursor: .thread(row.order), content: .gap(gap, fill)))
+                rows.append(SourceRow(id: .threadGap(gap), cursor: .thread(row.order), content: .gap(.thread(gap), fill)))
             case .event(let columns):
                 let event = try SourceEventReader(room: parameters.room, names: names)
                     .read(columns.event, nid: columns.nid, in: snapshot)
@@ -266,7 +266,7 @@ nonisolated struct TimelineSnapshot {
     {
         switch row.content {
         case .gap(let gap):
-            return .gap(gap.id, gap.fill)
+            return .gap(.room(gap.id), gap.fill)
         case .boundary(let boundary):
             return .boundary(boundary)
         case .event(let event):

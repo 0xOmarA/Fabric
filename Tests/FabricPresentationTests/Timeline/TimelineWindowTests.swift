@@ -99,8 +99,8 @@ struct TimelineModelWindowTests {
         let pagination = RecordingPagination()
         let model = TimelineModel(context: store.timelineContext(frames: frames, pagination: pagination), room: Self.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
-        guard case .gap(let gap) = model.rows.first?.content else {
-            Issue.record("the window does not start with a gap: \(model.rows.map(\.id))")
+        guard case .gap(let item) = model.rows.first?.content, case .room(let gap) = item.gap else {
+            Issue.record("the window does not start with a room gap: \(model.rows.map(\.id))")
             return
         }
 
@@ -109,13 +109,13 @@ struct TimelineModelWindowTests {
         model.loadOlder()
         let inFlight = model.backward
         await pagination.untilWaiting()
-        pagination.releaseAll(with: .unavailable(gap.gap))
+        pagination.releaseAll(with: .unavailable(gap))
         await untilChanged({ model.backward }, from: inFlight)
 
         // Assert
-        #expect(inFlight == .loading(gap.gap))
-        #expect(pagination.demands == [.visibleGap(gap.gap, targetVisibleItems: try VisibleItemTarget(30))])
-        #expect(model.backward == .unavailable(gap.gap))
+        #expect(inFlight == .loading(.room(gap)))
+        #expect(pagination.demands == [.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(30))])
+        #expect(model.backward == .unavailable(.room(gap)))
         await store.release()
     }
 }
