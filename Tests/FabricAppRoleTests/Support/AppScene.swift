@@ -37,6 +37,9 @@ final class AppScene {
     nonisolated static let me = try! UserId("@me:fabric.test")
     /// Another member.
     nonisolated static let alice = try! UserId("@alice:fabric.test")
+    /// The access token the signed-in account's credentials hold, so a test can tell the account's requests from
+    /// unauthenticated ones.
+    nonisolated static let accessToken = AccessToken("app-role-token")
 
     /// The data root.
     let paths: FabricPaths
@@ -178,7 +181,7 @@ final class AppScene {
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: UnreachableServer(), custody: OpenCustody()))
         let keys = KeyMaintenance(creator: IntentCreator(kinds: kinds))
-        let tokens = IssuedTokens(access: AccessToken("app-role-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        let tokens = IssuedTokens(access: Self.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
         try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)
         }
