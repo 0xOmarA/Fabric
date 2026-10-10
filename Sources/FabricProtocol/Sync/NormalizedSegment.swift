@@ -56,7 +56,9 @@ package enum SyncContinuity: Sendable, Equatable {
     /// A request carrying `since`, the stored position.
     case incremental(since: SyncToken)
     /// A request without `since` that starts a stream; `previous` is the last committed token of an older
-    /// stream when one is known (a reset after a filter change), so EI can ask `/keys/changes` for the gap.
+    /// stream when one is known, so EI can ask `/keys/changes` for the gap instead of re-querying every list.
+    /// DC never knows one today: its continuity reset (DC 6.8, a filter change included) clears the token and
+    /// marks every list dirty in the same transaction, so it always passes `nil` (CR-W4-7).
     case initial(previous: SyncToken?)
 }
 
