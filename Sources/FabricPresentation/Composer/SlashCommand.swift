@@ -33,7 +33,7 @@ nonisolated package enum SlashAction: Sendable, Equatable {
     /// `/invite @user`.
     case invite(UserId)
     /// `/join #room` or `/join !room`.
-    case join(String)
+    case join(JoinTarget)
     /// `/leave`.
     case leave
     /// `/ban @user reason`.
@@ -42,6 +42,14 @@ nonisolated package enum SlashAction: Sendable, Equatable {
     case kick(UserId, reason: UserText)
     /// A command whose argument is missing or not a valid identifier; the composer keeps the text.
     case invalidArgument(String)
+}
+
+/// What `/join` names (ES 1.8.6 rule 10): the composer reads the target, so only a valid one reaches the window.
+nonisolated package enum JoinTarget: Sendable, Equatable {
+    /// A room address, which the server resolves before the join.
+    case alias(RoomAlias)
+    /// A room ID, joined directly.
+    case room(RoomId)
 }
 
 /// Reads a draft's slash command (ES 1.8.6 rule 10).
@@ -72,7 +80,7 @@ nonisolated package enum SlashCommandParser {
         case "myroomnick": return .action(argument.isEmpty ? .invalidArgument(name) : .roomNick(UserText(argument)))
         case "topic": return .action(.topic(UserText(argument)))
         case "invite": return .action(user(argument).map(SlashAction.invite) ?? .invalidArgument(name))
-        case "join": return .action(argument.isEmpty ? .invalidArgument(name) : .join(argument))
+        case "join": return .action(joinTarget(argument).map(SlashAction.join) ?? .invalidArgument(name))
         case "leave": return .action(.leave)
         case "ban", "kick": return .action(moderation(name, argument))
         default: return .unknownCommand(name)
@@ -87,6 +95,21 @@ nonisolated package enum SlashCommandParser {
     /// The user an argument names, when it is a valid user ID.
     private static func user(_ argument: String) -> UserId? {
         try? UserId(String(argument.prefix { !$0.isWhitespace }))
+    }
+
+    /// The room the argument's first word names, when it is a valid room address or room ID: anything else is an
+    /// invalid argument the composer keeps, so a mistyped target is corrected in place rather than typed again.
+    private static func joinTarget(_ argument: String) -> JoinTarget? {
+        let word = String(argument.prefix { !$0.isWhitespace })
+        do throws(IdentifierError) {
+            switch word.first {
+            case "#": return .alias(try RoomAlias(word))
+            case "!": return .room(try RoomId(word))
+            default: return nil
+            }
+        } catch {
+            return nil
+        }
     }
 
     /// A ban or kick of the user the argument starts with, the rest being the reason.

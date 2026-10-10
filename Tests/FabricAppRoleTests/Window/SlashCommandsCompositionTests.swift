@@ -73,6 +73,27 @@ struct SlashCommandsCompositionTests {
         #expect(changes.map { JSONValue.object($0.content) } == [MemberContent(membership: .join, displayName: "Captain").jsonValue()])
     }
 
+    /// `/myroomnick` in a joined room whose own member event the store holds with invalid content (so it reads as
+    /// absent, C47) says the membership details cannot be read, not that the user has not joined, and records nothing:
+    /// a guessed member event could drop the avatar or other members.
+    @Test func roomNickCommandOverAnUnreadableOwnMemberEventSaysSoAndRecordsNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.replaceOwnMember(of: try RoomId("!room0:fabric.test"), content: #"{"membership":7,"displayname":"Old"}"#, in: account.key)
+        }
+        open.session.open(open.rooms[0], origin: .keyboard)
+
+        // Act
+        await open.sendInComposer("/myroomnick Captain")
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let kinds = try await open.scene.intentKinds(of: open.account.key)
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.informations == [AppCopy.roomNickMemberEventUnreadable])
+        #expect(kinds.contains(SetStateKind.id.rawValue) == false)
+    }
+
     /// `/ban @user reason` and `/kick @user` queue the moderation of that member on the room, the ban with the typed reason
     /// and the kick without one.
     @Test func banAndKickCommandsQueueTheModerationWithTheTypedReason() async throws {
@@ -93,15 +114,19 @@ struct SlashCommandsCompositionTests {
         #expect(memberships.map(\.room) == [open.rooms[0], open.rooms[0]])
     }
 
-    /// `/join` with something that is not a room says so and records nothing; `/join !room` queues the join of that room.
-    @Test func joinCommandQueuesTheJoinOfTheNamedRoomAndExplainsAnInvalidTarget() async throws {
+    /// `/join` with something that is neither a room address nor a room ID stays in the composer with the composer's
+    /// notice and records nothing, so the user corrects it in place; `/join !room` queues the join of that room.
+    @Test func joinCommandQueuesTheJoinOfTheNamedRoomAndKeepsAnInvalidTargetInTheComposer() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
         let elsewhere = try RoomId("!elsewhere:fabric.test")
         await open.sendInComposer("/join nowhere")
+        let textAfterInvalid = open.window.pane.composer?.textView.string
+        let noticeAfterInvalid = open.window.pane.composer?.notice
         let informedAfterInvalid = open.scene.prompts.informations
         let kindsAfterInvalid = try await open.scene.intentKinds(of: open.account.key)
+        let commandsAfterInvalid = open.window.statistics.slashCommands
 
         // Act
         await open.sendInComposer("/join !elsewhere:fabric.test")
@@ -109,8 +134,11 @@ struct SlashCommandsCompositionTests {
         await open.close()
 
         // Assert
-        #expect(informedAfterInvalid == [AppCopy.joinTargetInvalid])
+        #expect(textAfterInvalid == "/join nowhere")
+        #expect(noticeAfterInvalid == .invalidCommand("join"))
+        #expect(informedAfterInvalid.isEmpty)
         #expect(kindsAfterInvalid.contains("sync.membership") == false)
+        #expect(commandsAfterInvalid == 0)
         #expect(memberships.map(\.room) == [elsewhere])
         #expect(memberships.map(\.action) == [.join(via: [])])
     }
@@ -182,6 +210,26 @@ extension OpenWindow {
                 payloads.append(payload)
             }
             return payloads
+        }
+    }
+}
+
+extension AppScene {
+    /// Replaces the account user's member event of `room` with one whose content is the JSON text `content`, as an
+    /// incremental sync's state delta would, before the app launches.
+    func replaceOwnMember(of room: RoomId, content: String, in account: AccountKey) async throws {
+        let event = try Self.event(
+            #"{"event_id":"$own-member-replaced","type":"m.room.member","state_key":"\#(Self.me.rawValue)","sender":"\#(Self.me.rawValue)","origin_server_ts":1700000050000,"content":\#(content)}"#,
+            in: room)
+        let delta = RoomDelta(
+            room: room, section: .join, state: .after(StateBlock(events: [event]), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            accountData: [], hints: .none)
+        let ingest = RoomStateIngest(account: Self.me)
+        try await writeAsOwner(of: account, projections: true) { txn throws(StoreFailure) in
+            _ = try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
         }
     }
 }
