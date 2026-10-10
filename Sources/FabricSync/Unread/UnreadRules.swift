@@ -14,7 +14,9 @@ internal import FabricStore
 ///
 /// Before evaluating push rules the function drops, from the columns alone, the events `Notability` can
 /// only call not counting (own and ignored senders, redacted events, state other than the tombstone, and
-/// relation-only types), so busy rooms full of reactions cost no JSON parsing.
+/// relation-only types), so busy rooms full of reactions cost no JSON parsing. An `m.server_notice` message
+/// outside the server-notices room is dropped too: clients must ignore it (spec `server_notices.md`), the
+/// timeline hides it and the ledger never presents it, so it may not leave the room unread (DC 9.9, U4).
 struct UnreadRules: Sendable {
     /// The room the events belong to.
     let room: RoomId
@@ -24,6 +26,8 @@ struct UnreadRules: Sendable {
     let account: AccountCountingFacts
     /// The room's push context.
     let push: UnreadPushContext
+    /// Whether the room is the server-notices room, which decides whether its server notices count.
+    let serverNotices: ServerNoticeRoom
     /// Decrypted payloads of encrypted events.
     let plaintext: any RelationPlaintextSource
 
@@ -42,7 +46,8 @@ struct UnreadRules: Sendable {
         plaintext: any RelationPlaintextSource, in store: borrowing Store
     ) throws(StoreFailure) -> UnreadRules {
         let push = try UnreadPushContext.read(room: room, account: account, own: own, presence: presence, in: store)
-        return UnreadRules(room: roomId, own: own, account: facts, push: push, plaintext: plaintext)
+        return UnreadRules(
+            room: roomId, own: own, account: facts, push: push, serverNotices: try ServerNoticeRoom.of(room, in: store), plaintext: plaintext)
     }
 
     /// Whether `event` counts, and what its decision adds when it does.
@@ -77,18 +82,22 @@ struct UnreadRules: Sendable {
         }
     }
 
-    /// The event as the evaluator reads it: decrypted when the payload is available, the envelope otherwise.
+    /// The event as the evaluator reads it: decrypted when the payload is available, the envelope otherwise;
+    /// `nil` for an event that does not parse or that the room ignores (a server notice outside the notices room).
     private func pushable<Store: UnreadReading & ~Copyable>(_ event: ScopeEvent, envelope: JSONView, in store: borrowing Store)
         throws(StoreFailure) -> PushableRead?
     {
         guard event.type == EventTypeNames.encrypted else {
+            guard !serverNotices.ignores(type: event.type, content: envelope["content"]) else {
+                return nil
+            }
             return (try? PushableEvent(clear: envelope, room: room)).map { PushableRead(event: $0, decryption: .readable) }
         }
         switch try store.plaintext(of: event.nid, from: plaintext) {
         case .decrypted(let payload):
             let bytes = Array("{\"type\":".utf8) + JSONValue.string(payload.type).encoded() + Array(",\"content\":".utf8)
                 + payload.content.bytes + Array("}".utf8)
-            guard let view = try? JSONDocument.parse(bytes).root,
+            guard let view = try? JSONDocument.parse(bytes).root, !serverNotices.ignores(type: payload.type, content: view["content"]),
                 let decrypted = try? PushableEvent(decrypted: view, envelope: envelope, room: room)
             else {
                 return nil

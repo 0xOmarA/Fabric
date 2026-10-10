@@ -982,8 +982,9 @@ badged undecryptable DM always has a visible notification and the converse
 In-room verification requests are the one exception to "notifies means
 presented as itself": the ledger represents them by their alert (1.7.3), and
 counts treat them as notifying.
-State events other than the tombstone, membership and every relation-only event
-never count, so a room whose newest events are hidden never stays unread
+State events other than the tombstone, membership, every relation-only event and
+an `m.server_notice` message outside the server-notices room (DC 9.9) never
+count, so a room whose newest events are hidden never stays unread
 (U4); marking read targets the newest event of the room whatever its type.
 
 ### 1.7 The notification ledger (FabricNotify)
@@ -1234,6 +1235,9 @@ package enum SuppressionReason: Int, Sendable, Equatable {
     /// The push decision is silent. The candidate still gets a row so that every event placed in main after
     /// the horizon has exactly one (1.7.11); CR-W7-6.
     case silentByRules = 11
+    /// An `m.server_notice` message in a room without the `m.server_notice` tag, which clients must ignore
+    /// (DC 9.9); the row keeps 1.7.11's audit exact; CR-W7-14.
+    case serverNoticeOutsideNoticeRoom = 12
 }
 
 /// Why a shown candidate was withdrawn.
@@ -2792,7 +2796,7 @@ meaning and to the owner that executes requests.
 | `end_to_end_encryption.md` | ledger | Evaluation after decryption; envelope evaluation for undecryptable events. |
 | `room_upgrades.md` | evaluator, counts (DC) | `.m.rule.tombstone`; predecessor counts folded. |
 | `ignore_users.md` | classifier, ledger | Ignored senders never notify or count; existing notifications withdrawn. |
-| `server_notices.md` | ledger | Notices in the server-notices room are ordinary candidates; `m.server_notice` outside it is ignored (DC). |
+| `server_notices.md` | ledger | Notices in the server-notices room are ordinary candidates; `m.server_notice` outside it is ignored through DC's `ServerNoticeRoom` (DC 9.9): the candidate is `suppressed(.serverNoticeOutsideNoticeRoom)` whether it is placed clear, decrypts later or decrypts before its catch-up ranking, an edit into one never changes a notification, and counts leave it uncounted, so the two still agree (CR-W7-14). |
 | Core spec, stripped state (`_index.md`) | ledger | Invite notifications from `invite_state` only. |
 | `presence.md`, `typing_notifications.md` | process model | The agent's filter omits them and it syncs with `set_presence=offline`. |
 | `dm.md` | content builder | Titles: sender for two-member rooms (member count, not `m.direct`, matches the default rules). |

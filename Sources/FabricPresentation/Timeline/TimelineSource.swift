@@ -15,6 +15,8 @@ nonisolated package struct TimelinePage: Sendable {
     package let readPosition: ReadMarkerSource
     /// The window's room.
     package let room: RoomId
+    /// Whether the room is the server-notices room, read in the same snapshot as the rows (DC 9.9).
+    package let serverNotices: ServerNoticeRoom
 }
 
 /// One row of a page.
@@ -138,7 +140,7 @@ nonisolated struct TimelineSnapshot {
     /// The page `parameters` names.
     func read(_ parameters: TimelineParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
         guard case .interned(let roomNid) = try snapshot.lookup(parameters.room) else {
-            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room)
+            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged)
         }
         switch parameters.thread {
         case .main: return try readMain(parameters, roomNid: roomNid, in: snapshot)
@@ -151,7 +153,7 @@ nonisolated struct TimelineSnapshot {
         -> TimelinePage
     {
         guard let main = try snapshot.query(TimelinePositionQuery.mainOfRoom, roomNid.value).first else {
-            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room)
+            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged)
         }
         let count = Int64(parameters.rows.value)
         let windowRows: [TimelineRow]
@@ -177,7 +179,8 @@ nonisolated struct TimelineSnapshot {
             case .at(let position): .after(position.key)
             case .beforeEverything: .none
             }
-        return TimelinePage(rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room)
+        return TimelinePage(
+            rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot))
     }
 
     /// A thread page: the newest rows of the thread's order.
@@ -185,7 +188,7 @@ nonisolated struct TimelineSnapshot {
         -> TimelinePage
     {
         guard case .interned(let reference) = try snapshot.lookup(root) else {
-            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room)
+            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged)
         }
         let threadRows = try snapshot.query(ThreadRowsQuery.latest, Parameters(reference.nid.value, Int64(parameters.rows.value))).reversed()
         var names = SenderNames()
@@ -201,7 +204,12 @@ nonisolated struct TimelineSnapshot {
                 rows.append(SourceRow(id: .event(columns.id), cursor: .thread(row.order), content: .event(event.event)))
             }
         }
-        return TimelinePage(rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room)
+        let serverNotices: ServerNoticeRoom =
+            switch try snapshot.lookup(parameters.room) {
+            case .interned(let roomNid): try ServerNoticeRoom.of(roomNid, in: snapshot)
+            case .notInterned: .untagged
+            }
+        return TimelinePage(rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices)
     }
 
     /// The rows around a placed main-sequence event: half before it, the rest from it on.

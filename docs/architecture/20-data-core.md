@@ -2433,7 +2433,7 @@ predecessor is read (rooms M8, unread U11).
 |---------|--------|
 | Ignored users | `ignored_user` from `m.ignored_user_list`; timelines hide their events at read time (no rows change); invites from them are hidden; unignoring triggers `sync.refreshRoomState` only for rooms shared with that user, not a global resync (ignore_users.md, STARTUP-05). |
 | Room previews | `GET /room_summary/{roomIdOrAlias}`, and for world-readable rooms `GET /rooms/{roomId}/initialSync` / `GET /events?room_id=` (peeking): idempotent reads whose results the view model holds in memory; nothing is written to the account store, so a preview never creates membership-epoch confusion. |
-| Server notices | `m.server_notice` messages in rooms tagged `m.server_notice` render in their own section. |
+| Server notices | `m.server_notice` messages in rooms tagged `m.server_notice` render in their own section. `ServerNoticeRoom` (`tagged`, `untagged`, read from the room's stored `m.tag`) is the one predicate: outside the tagged room the msgtype must be ignored (server_notices.md), so counts leave it uncounted (11.2), PN's ledger records it `suppressed(.serverNoticeOutsideNoticeRoom)` and the timeline hides it, and an edit into one is ignored (CR-W7-14). |
 | Aliases, directory | `PUT/DELETE /directory/room/{alias}`, `GET /rooms/{roomId}/aliases`, visibility endpoints: `userVisible` intents; `GET /publicRooms`/`POST /publicRooms`: idempotent reads. Alias joins resolve to a room ID first and reuse an existing record (M4). |
 | Bulk membership | "Leave space and its rooms" creates one membership intent per room in the room's lane plus a `BulkOperation` row listing them; DMs are excluded unless selected; progress and the final per-item report come from the intents' states (M11). |
 | Report content | `POST /rooms/{roomId}/report[/{eventId}]`, `POST /users/{userId}/report`: `userVisible` intents. |
@@ -2604,6 +2604,7 @@ classification, used by counts, list, ledger (PN) and receipt targeting:
 | `m.replace`, `m.annotation`, poll responses and ends, `m.reference` folds | no |
 | State events, `m.room.member` | no |
 | Unknown types | no |
+| `m.server_notice` messages in a room without the `m.server_notice` tag (9.9) | no |
 
 ### 11.3 Counts
 
@@ -2686,7 +2687,9 @@ redaction or decryption of an event after the position adjusts that event's
 contribution (O(1)). Other users' receipts are not an input (`othersReceipts`,
 backbone 2.3), so a busy room's receipt traffic costs nothing here. A scope
 with more than 1,000 unread events reports `atLeast(1000, ...)` with the same
-cause set. `rebuild` (repair, audit) recomputes from primary data with the same
+cause set. A write of the room's `m.tag` recounts the room, since the
+`m.server_notice` tag decides whether its server notices count (9.9, CR-W7-14).
+`rebuild` (repair, audit) recomputes from primary data with the same
 per-event classification function. FabricBench seeds 40 rooms with 1,000+
 unread events each and receipt traffic (17).
 

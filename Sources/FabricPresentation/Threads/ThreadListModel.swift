@@ -140,7 +140,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
     /// The roots most recently active first, each with its root event as the timeline reads it.
     package func read(_ parameters: ThreadListParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ThreadListPage {
         guard case .interned(let nid) = try snapshot.lookup(parameters.room) else {
-            return ThreadListPage(roots: [])
+            return ThreadListPage(roots: [], serverNotices: .untagged)
         }
         let limit = try parameters.rows.limit()
         var names = SenderNames()
@@ -160,12 +160,12 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             names = read.names
             roots.append(ThreadRoot(event: read.event, summary: summary))
         }
-        return ThreadListPage(roots: roots)
+        return ThreadListPage(roots: roots, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot))
     }
 
     /// The items and their diff.
     package func build(_ page: ThreadListPage, parameters: ThreadListParameters, prior: Prior<ThreadListOutput>) -> ThreadListOutput {
-        let classifier = EventClassifier(account: account, thread: .main, formatter: parameters.formatter)
+        let classifier = EventClassifier(account: account, thread: .main, serverNotices: page.serverNotices, formatter: parameters.formatter)
         let items = page.roots.map { root -> ThreadListItem in
             let content: ThreadRootContent =
                 switch classifier.classify(root.event) {
@@ -200,6 +200,8 @@ nonisolated package struct ThreadListParameters: Sendable, Equatable {
 nonisolated package struct ThreadListPage: Sendable {
     /// The roots, most recently active first.
     package let roots: [ThreadRoot]
+    /// Whether the room is the server-notices room, read in the same snapshot as the roots (DC 9.9).
+    package let serverNotices: ServerNoticeRoom
 }
 
 /// One root with its summary.

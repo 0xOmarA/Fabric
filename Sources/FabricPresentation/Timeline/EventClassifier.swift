@@ -14,12 +14,16 @@ internal import FabricSync
 /// redacted; encrypted events show their decrypted payload, a typed undecryptable reason, or "waiting for the key";
 /// unknown state is hidden, unknown messages show as unsupported rows. Content goes through FabricRichText's one
 /// pipeline, so every surface renders the same document; the edited content (DC 8.3) replaces the original.
+/// An `m.server_notice` message shows with the server-notice style only in the server-notices room; anywhere else
+/// clients must ignore it (spec `server_notices.md`, DC 9.9), so it is hidden and an edit into one is ignored.
 /// Every input yields a row or nothing, never a failure (C97).
 nonisolated struct EventClassifier {
     /// The account's own user.
     let account: UserId
     /// Which timeline is built.
     let thread: ThreadSelection
+    /// Whether the timeline's room is the server-notices room.
+    let serverNotices: ServerNoticeRoom
     /// The formatter of times.
     let formatter: TimeFormatter
 
@@ -63,7 +67,10 @@ nonisolated struct EventClassifier {
     private func classify(_ content: EventContent, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
         switch content {
         case .message(let message):
-            return message.relatesTo?.relationType == .replace ? .hidden : .visible(self.message(message, event: event, header: header))
+            guard message.relatesTo?.relationType != .replace, !serverNotices.ignores(message.kind) else {
+                return .hidden
+            }
+            return .visible(self.message(message, event: event, header: header))
         case .sticker(let sticker):
             let media = MediaMessage(url: sticker.url, file: sticker.file, info: sticker.info)
             return .visible(.media(MediaItem(header: header, kind: .sticker, media: media, body: UserText(sticker.body))))
@@ -114,7 +121,7 @@ nonisolated struct EventClassifier {
 
     /// The item of an `m.room.message`, with an edit's replacement content when one applies (DC 8.3).
     private func message(_ original: RoomMessageContent, event: SourceEvent, header: EventHeader) -> TimelineItemContent {
-        let shown = Self.replacement(of: event.edit) ?? original
+        let shown = Self.replacement(of: event.edit).flatMap { serverNotices.ignores($0.kind) ? nil : $0 } ?? original
         let reply: ReplyMark = original.relatesTo?.inReplyTo.map { .to($0.eventId) } ?? .none
         switch shown.kind {
         case .text, .unknown:
