@@ -9,7 +9,8 @@ import Testing
 
 /// The sync batch hands in-room verification events to EI's flows (EI 1.24, CR-W7-4; DC 6.4 step 5g): an in-room
 /// request addressed to the user becomes a responder flow under the request's event ID, and a later
-/// `m.key.verification.*` event of the peer reaches that flow. The scripted server stands in for tuwunel; the
+/// `m.key.verification.*` event of the peer reaches that flow; several in one batch reach EI in timeline order, and a
+/// bootstrap chunk's history reaches it not at all. The scripted server stands in for tuwunel; the
 /// encrypted path, with a nio peer, is `InRoomVerificationTests` in the integration suite.
 @Suite(.scratchDirectory)
 struct InRoomVerificationIngestTests {
@@ -63,10 +64,8 @@ struct InRoomVerificationIngestTests {
         let first = SyntheticSync.room(
             Self.room, state: SyntheticSync.baseState(room: Self.room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: me)],
             timeline: [Self.request("$request", to: me)])
-        let cancel =
-            #"{"event_id":"$cancel","type":"m.key.verification.cancel","sender":"\#(Self.bob)","origin_server_ts":\#(Self.requestTime + 500),"content":{"code":"m.user","reason":"cancelled","m.relates_to":{"rel_type":"m.reference","event_id":"$request"}}}"#
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [first])))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: [cancel])])))
+        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: [Self.cancel("$cancel", of: "$request")])])))
         let reader = VerificationFlowReader(device: own)
 
         // Act
@@ -77,9 +76,69 @@ struct InRoomVerificationIngestTests {
         #expect(flow?.phase == .done(.cancelled(by: .peer, code: .user)))
     }
 
+    /// Bob's request and his cancel of it arrive in one live response, request first: EI takes them in timeline
+    /// order, so the request creates the responder flow and the cancel then ends it. Handed over the other way round,
+    /// the cancel would find no flow and park in an initiator placeholder that swallows the request.
+    @Test func requestAndCancelInOneResponseReachEIInTimelineOrder() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        let own = try Self.own(local)
+        _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
+            do {
+                try OlmAccountStore.create(try DeviceIdentity.generate(for: own), in: &txn)
+            } catch {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "test account generation failed"))
+            }
+        }
+        let me = LocalEngine.me.rawValue
+        let joined = SyntheticSync.room(
+            Self.room, state: SyntheticSync.baseState(room: Self.room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: me)],
+            timeline: [Self.request("$request", to: me), Self.cancel("$cancel", of: "$request")])
+        local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [joined])))
+        let reader = VerificationFlowReader(device: own)
+
+        // Act
+        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        let flow = try await local.read { snapshot throws(StoreFailure) in try reader.flow(FlowID(event: try Self.event("$request")), in: snapshot) }
+
+        // Assert
+        #expect(flow?.role == .responder)
+        #expect(flow?.phase == .done(.cancelled(by: .peer, code: .user)))
+    }
+
+    /// A bootstrap chunk whose timeline overlaps the main sequence places bob's request in main, but only the live
+    /// stream hands events to EI: the chunk's history creates no flow.
+    @Test func bootstrapChunkRequestPlacedInMainCreatesNoFlow() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        let me = LocalEngine.me.rawValue
+        let state = SyntheticSync.baseState(room: Self.room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: me)]
+        let latest = SyntheticSync.message("$latest", sender: me, body: "latest", ts: Self.requestTime + 100)
+        local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [latest])])))
+        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
+        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        local.server.answerChunk(of: Self.room, with: SyntheticSync.room(Self.room, state: state, timeline: [Self.request("$request", to: me), latest]))
+        let reader = VerificationFlowReader(device: try Self.own(local))
+
+        // Act
+        let report = try await BootstrapJob(parts: local.parts(), stop: SyncStopSwitch()).drain()
+        let placed = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MainPlacement.ofEvent, "$request").first ?? 0 }
+        let flows = try await local.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }
+
+        // Assert
+        #expect(report.rooms == 1)
+        #expect(placed == 1)
+        #expect(flows.isEmpty)
+    }
+
     /// Bob's in-room request event to `to`.
     private static func request(_ id: String, to user: String) -> String {
         #"{"event_id":"\#(id)","type":"m.room.message","sender":"\#(bob)","origin_server_ts":\#(requestTime),"content":{"msgtype":"m.key.verification.request","body":"bob wants to verify","from_device":"BOBDEVICE","methods":["m.sas.v1"],"to":"\#(user)"}}"#
+    }
+
+    /// Bob's in-room cancel of the request `request`, half a second after it.
+    private static func cancel(_ id: String, of request: String) -> String {
+        #"{"event_id":"\#(id)","type":"m.key.verification.cancel","sender":"\#(bob)","origin_server_ts":\#(requestTime + 500),"content":{"code":"m.user","reason":"cancelled","m.relates_to":{"rel_type":"m.reference","event_id":"\#(request)"}}}"#
     }
 
     /// The engine's own device.
@@ -103,4 +162,27 @@ struct InRoomVerificationIngestTests {
         }
         return token.rawValue
     }
+}
+
+/// Whether an event is placed in its room's main sequence: a bootstrap chunk's request must be in main for the test
+/// to show that the delivery, not the merge, keeps it from EI.
+private enum MainPlacement: StoreQuery {
+    /// One event by its ID.
+    case ofEvent
+
+    /// The event ID.
+    typealias Bindings = String
+    /// The number of main items holding it.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT COUNT(*) FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
+        JOIN event_ref AS er ON er.event_nid = ti.event_nid
+        WHERE er.event_id = ?1 AND ts.role = 1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
