@@ -1824,6 +1824,16 @@ Algorithm for batch B (oldest first) at a site:
    For the live end the site is after the last item; for a gap it is the
    gap's newer side (dir=b) or older side (dir=f); for an island a new island
    sequence. Server order inside B is preserved for every inserted event.
+   At the live end a repeated event anchors nothing: an event that was in
+   `main` before the merge, follows an unknown run in B, and already has an
+   event or a boundary right before it in `main` leaves no room for the run
+   (the stream delivered it earlier, so the server repeats it out of order, as
+   the `hostile` profile does); it keeps its slot, is left out of B for steps
+   2 to 4, and the run goes after its older known neighbour or at the site.
+   Placed before it, events delivered now would sit below the room's
+   notification horizon and away from the live end for good. A gap (or
+   nothing) right before the known event keeps the rule above: the run fills
+   that gap (BB CR-W13-2).
 3. **Merge sequences.** If B's known events lie in more than one sequence
    (for example `main` and an island), the island's items are re-keyed into
    `main` around the known anchor (O(island)), the island's facing gap is

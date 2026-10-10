@@ -238,6 +238,74 @@ struct TimelineMergeTests {
     }
 }
 
+/// Live-end batches that repeat an event the stream already delivered (DC 7.3 step 2; the `hostile` profile of the
+/// fault-matrix sweep, PLAN W13.1).
+extension TimelineMergeTests {
+    /// Main holds 0..5 from the stream; the next batch carries the new 6, 7 and 8 and then repeats 5 at its end, as
+    /// a hostile server does. Event 5 is already preceded by event 4 in main, so nothing can go before it: 6, 7 and 8
+    /// are placed after main's last item, in server order, each once, and 5 keeps its slot. Placed before 5 they would
+    /// sit below every horizon set after it and never notify.
+    @Test func repeatedEventAtTheEndOfALiveBatchLeavesNewEventsAtTheLiveEnd() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "repeat", head: 6)
+        let initial = try server.sync(since: nil, limit: 10, epoch: 1)
+        server.head = 9
+        let next = try server.sync(since: 6, limit: 10, epoch: 1)
+        let repeated = try ServerOrderedBatch(
+            room: next.batch.room, events: next.batch.events + [try server.event(5)], arrival: .liveSync, edges: next.batch.edges)
+        let hostile = SyncResponse(batch: repeated, edges: next.edges, indexes: next.indexes + [5], nextBatch: next.nextBatch)
+        let scripted = server
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            let report = try TimelineFixture.applySync(hostile, &txn)
+            return CaseResult(reports: [report], before: TimelineShape(sequences: []), after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
+        }
+
+        // Assert
+        #expect(hostile.indexes == [6, 7, 8, 5])
+        #expect(result.after.main.compactMap(\.event) == Array(0...8))
+        #expect(result.reports[0].placedInMain.map(\.route) == [.inserted, .inserted, .inserted])
+        #expect(result.reports[0].liveEnd == .continued(.continuous(epoch: 1)))
+        #expect(result.after.islands.isEmpty)
+    }
+
+    /// The boundary of the rule above: main is 0..5, a gap, 17..19 after a limited sync; the next limited batch
+    /// [15..20] puts 15 and 16 before 17, which a gap precedes in main, so they fill it there and the gap closes,
+    /// while 20 goes after 19.
+    @Test func unknownRunBeforeAKnownEventFillsTheGapBeforeIt() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "fill", head: 6)
+        let initial = try server.sync(since: nil, limit: 10, epoch: 1)
+        server.head = 20
+        let limited = try server.sync(since: 6, limit: 3, epoch: 1)
+        server.head = 21
+        let overlapping = try server.sync(since: 6, limit: 6, epoch: 1)
+        let scripted = server
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            _ = try TimelineFixture.applySync(limited, &txn)
+            let before = try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape
+            let report = try TimelineFixture.applySync(overlapping, &txn)
+            return CaseResult(reports: [report], before: before, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
+        }
+
+        // Assert
+        #expect(overlapping.indexes == Array(15...20))
+        #expect(result.before.main.compactMap(\.event) == Array(0...5) + [17, 18, 19])
+        #expect(result.before.main.contains { $0.gap != nil })
+        #expect(result.after.main.compactMap(\.event) == Array(0...5) + Array(15...20))
+        #expect(result.reports[0].placedInMain.count == 3)
+    }
+}
+
 /// What a scripted case returns from its transaction.
 struct CaseResult: Sendable {
     /// The merge reports, in order.

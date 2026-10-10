@@ -9,10 +9,18 @@ import Foundation
 /// will (W5.1): here only to show that a room key Fabric received over Olm opens the sender's messages.
 enum RoomDecryption {
     /// The bodies of the `m.room.encrypted` events of `room` in a `/sync` body that Fabric's stored sessions
-    /// decrypt, in timeline order.
+    /// decrypt, in timeline order. Items that are not events (no `event_id` or `type`, as a hostile server splices
+    /// in) are skipped and a repeated event counts once, as Fabric's ingest treats them.
     static func bodies(of room: RoomId, in syncBody: [UInt8], store: E2EEStore) async throws -> [String] {
         let joined = try JSONDocument.parse(syncBody).root.member("rooms").member("join")
-        let events = try joined[JSONKey(room.rawValue)]?.member("timeline").member("events").elements() ?? []
+        let items = try joined[JSONKey(room.rawValue)]?.member("timeline").member("events").elements() ?? []
+        var seen: Set<String> = []
+        let events = items.filter { item in
+            guard let id = try? item.decode(String.self, at: "event_id"), (try? item.decode(String.self, at: "type")) != nil else {
+                return false
+            }
+            return seen.insert(id).inserted
+        }
         let encrypted = try events.filter { try $0.decode(String.self, at: "type") == "m.room.encrypted" }.map { event in
             EncryptedRoomEvent(
                 session: try event.member("content").decode(String.self, at: "session_id"),
