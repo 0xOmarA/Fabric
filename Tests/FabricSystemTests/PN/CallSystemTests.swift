@@ -12,15 +12,19 @@ import Testing
 /// center and in the owner's presenter events, whose host-clock stamps give a ring's duration.
 @Suite(.serialized, .scratchDirectory)
 struct CallSystemTests {
-    /// PN-S16: in an encrypted DM, 50 messages and then a call invite arrive in one batch with a malformed event, every
-    /// room key held back for 5 s (the batch's timeline holds the invite and the last messages, within the 20-event
-    /// limit): when the keys arrive the invite rings (category `ring`, the ring sound) and its add comes before every
-    /// notification of the batch's messages; the ring lasts until its 30 s lifetime and a missed call follows. The keys
-    /// arrive together, in one response (a `SyncGate` holds the owner's next request while nio releases them): a long
-    /// poll woken by the first of the 51 to-device messages would otherwise bring the messages' keys in an earlier
-    /// response than the invite's, at a moment no test controls.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
-    func incomingCallRingsBeforeQueuedMessagesDespiteDelayedKey() async throws {
+    /// PN-S16, under the plain proxy and under the `skewed-age` profile (C106: ages shifted +70 s and −300 s): in an
+    /// encrypted DM, 50 messages and then a call invite arrive in one batch with a malformed event, every room key held
+    /// back for 5 s (the batch's timeline holds the invite and the last messages, within the 20-event limit): when the
+    /// keys arrive the invite rings (category `ring`, the ring sound) and its add comes before every notification of the
+    /// batch's messages; the ring lasts until its 60 s lifetime less its age bounded at 10 s, and a missed call follows.
+    /// The batch is let through once the invite is 12 s old, so the invite's real age and its response's window (which
+    /// clamps the age from above) are both over the 10 s plausibility bound: unskewed and +70 s the ring ends 50 s after
+    /// the batch was let through, −300 s (an age clamped at zero) 60 s after it. The keys arrive together, in one
+    /// response (a `SyncGate` holds the owner's next request while nio releases them): a long poll woken by the first
+    /// of the 51 to-device messages would otherwise bring the messages' keys in an earlier response than the invite's,
+    /// at a moment no test controls.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: CallSkew.allCases)
+    func incomingCallRingsBeforeQueuedMessagesDespiteDelayedKey(skew: CallSkew) async throws {
         try await SystemScenario.with(proxyClock: .virtual) { scenario in
             // Arrange
             try PeerExtension.enable(in: scenario)
@@ -29,17 +33,24 @@ struct CallSystemTests {
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
             let center = CenterRecords(file: scenario.center)
+            try await skew.apply(to: scenario)
             let gate = try await SyncGate.close(scenario, account: account, through: agent) { try await bob.sendText("marker-s16", to: room) }
             let texts = (0..<50).map { BurstText.text("queued-s16", $0) }
             var withheld = try await KeyWithholding.send(texts, to: room, from: bob, withholdingFrom: account)
-            withheld.append(try await PeerExtension.sendWithheld("m.call.invite", CallEvents.invite(callID: "s16", lifetime: 30_000), to: room, from: bob, withholdingFrom: account))
+            withheld.append(
+                try await PeerExtension.sendWithheld(
+                    "m.call.invite", CallEvents.invite(callID: "s16", lifetime: CallSkew.agedInviteLifetime), to: room, from: bob,
+                    withholdingFrom: account))
+            let inviteSent = ContinuousClock.now
             let malformed: JSONValue = [
                 "type": "m.room.message", "event_id": "$malformed-s16", "sender": .string(bob.account.userID.rawValue), "origin_server_ts": 1,
                 "content": "not an object",
             ]
             try await scenario.proxy.addRule(SystemSync.continuation, .rewrite([.append(path: "rooms/join/\(room.rawValue)/timeline/events", values: [malformed])]))
+            try await Task.sleep(until: inviteSent + CallSkew.agedInviteAge)
 
             // Act
+            let opened = ContinuousClock.now
             try await gate.open()
             try await scenario.waitForPlaced(withheld.map(\.event), account: account, through: agent)
             try await Task.sleep(for: .seconds(5))
@@ -52,6 +63,10 @@ struct CallSystemTests {
             let batchIdentifiers = posted.values.flatMap { $0 }.identifiers
             let order = try center.adds().map(\.request.identifier)
             let firstMessage = order.firstIndex { batchIdentifiers.contains($0) }
+            try await eventually("the ring ends", timeout: .seconds(120), interval: .milliseconds(100)) {
+                try !center.state().isDelivered(ring.request.identifier)
+            }
+            let ended = opened.duration(to: ContinuousClock.now)
             let missed = try await center.waitForAdd("the missed call", timeout: .seconds(90)) { $0.kind == .missedCall }
 
             // Assert
@@ -59,6 +74,7 @@ struct CallSystemTests {
             #expect(ring.request.sound == .ring)
             #expect(try #require(order.firstIndex(of: ring.request.identifier)) < (firstMessage ?? Int.max))
             #expect(try center.removals().contains(ring.request.identifier))
+            #expect(skew.acceptsAgedInviteEnd(ended), "the ring ended \(ended) after the batch was let through")
             #expect(missed.request.category == .missedCall)
         }
     }
@@ -94,9 +110,12 @@ struct CallSystemTests {
     /// `/sync` long poll per 30 s poll period while ringing; an invite while the user's own call is active gives a silent
     /// `callWaiting` alert; a hangup within 1 s of a re-alert deadline withdraws the ring and nothing re-adds it; the user
     /// closing the ring banner stops the re-alerts (the row recorded dismissed) and a later hangup still gives a missed
-    /// call.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: RingEnd.allCases)
-    func ringStopsWhenAnsweredElsewhereCancelledOrExpired(end: RingEnd) async throws {
+    /// call. Each scenario runs under the plain proxy and under the `skewed-age` profile (C106: ages shifted +70 s and
+    /// −300 s, the invite's response window over the 10 s plausibility bound): the outcome and the missed calls are the
+    /// same, a ring ended by an answer, a hangup or a closed banner lasts as long, and a ring that runs to its lifetime
+    /// lasts the lifetime less its age bounded at 10 s (+70 s) or clamped at zero (−300 s).
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: RingEnd.allCases, CallSkew.allCases)
+    func ringStopsWhenAnsweredElsewhereCancelledOrExpired(end: RingEnd, skew: CallSkew) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
             let agent = try await scenario.launch(.agent)
@@ -104,7 +123,8 @@ struct CallSystemTests {
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
             let second = try await SecondSession.login(account.user, in: scenario)
-            let ringing = RingingCall(scenario: scenario, account: account, agent: agent, bob: bob, room: room, second: second)
+            try await skew.apply(to: scenario)
+            let ringing = RingingCall(scenario: scenario, account: account, agent: agent, bob: bob, room: room, second: second, skew: skew)
 
             // Act
             let outcome = try await end.run(ringing)
@@ -114,6 +134,7 @@ struct CallSystemTests {
             #expect(outcome.missedCalls == end.expectedMissedCalls)
             #expect(outcome.ringAddsAfterWithdrawal == 0)
             #expect(outcome.extraExpectation)
+            #expect(end.acceptsRingSeconds(outcome.ringSeconds, under: skew), "the ring lasted \(outcome.ringSeconds.map { "\($0) s" } ?? "until no removal")")
         }
     }
 
@@ -205,6 +226,8 @@ struct RingingCall: Sendable {
     let room: RoomId
     /// The user's other device.
     let second: SecondSession
+    /// The proxy profile the scenario runs under.
+    let skew: CallSkew
 
     /// The center.
     var center: CenterRecords {
@@ -213,8 +236,19 @@ struct RingingCall: Sendable {
 
     /// Sends an invite with `lifetime` and waits for its ring; returns the ring's add.
     func ring(_ callID: String, lifetime: Int) async throws -> CenterAdd {
-        try await bob.send("m.call.invite", CallEvents.invite(callID: callID, lifetime: lifetime), to: room)
+        try await invite(callID, lifetime: lifetime)
         return try await center.waitForAdd("the ring of \(callID)") { $0.kind == .ring && $0.text.isEmpty == false }
+    }
+
+    /// Sends bob's invite with `lifetime`. Under a skew the owner's clocks first jump past the 10 s plausibility bound
+    /// with a margin, so the window of the response that carries the invite (which clamps its age from above, PN
+    /// 1.3.4) is over the bound and a shifted age is cut to the bound (+70 s) or clamped at zero (−300 s) whatever moment
+    /// the long poll began.
+    func invite(_ callID: String, lifetime: Int) async throws {
+        if skew.ageShift != nil {
+            try await agent.command("advanceClock", ["milliseconds": .number(JSONNumber(HostDurations.milliseconds(CallSkew.windowJump)))])
+        }
+        try await bob.send("m.call.invite", CallEvents.invite(callID: callID, lifetime: lifetime), to: room)
     }
 
     /// Waits until `ring` is removed.
@@ -278,6 +312,9 @@ struct RingEndOutcome: Sendable {
     let ringAddsAfterWithdrawal: Int
     /// The scenario's own extra check.
     let extraExpectation: Bool
+    /// How long the ring (the call-waiting alert when busy) lasted from the agent's add to its first removal, in whole
+    /// seconds; `nil` when the agent never removed it.
+    let ringSeconds: Int64?
 }
 
 /// The ways a ring ends in PN-S18.
@@ -310,6 +347,21 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
         }
     }
 
+    /// Whether the ring lasted as the scenario expects under `skew` (`seconds` from the agent's add to its first
+    /// removal, `nil` without a removal): an answer or a hangup right after the ring ends it within seconds, a hangup
+    /// 24.5 s after it ends it then, whatever the skew; a ring the lifetime ends (the dropped network: 30 s; the poll
+    /// period: 60 s; the call-waiting alert: 30 s) lasts its lifetime less its age as `skew` cuts it; a ring the user
+    /// closed is never removed by the agent (its row is `dismissed`, so the hangup withdraws nothing).
+    func acceptsRingSeconds(_ seconds: Int64?, under skew: CallSkew) -> Bool {
+        switch self {
+        case .answeredElsewhere, .callerHangsUp: seconds.map { (0...6).contains($0) } ?? false
+        case .hangupAtRealert: seconds.map { (24...28).contains($0) } ?? false
+        case .networkDropped, .busy: skew.acceptsLifetimeRing(seconds, lifetime: 30)
+        case .pollPeriodWhileRinging: skew.acceptsLifetimeRing(seconds, lifetime: 60)
+        case .bannerClosed: seconds == nil
+        }
+    }
+
     /// Runs the scenario.
     func run(_ call: RingingCall) async throws -> RingEndOutcome {
         let center = call.center
@@ -322,7 +374,7 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
             try await call.scenario.waitForPlaced([marker], account: call.account, through: call.agent)
             return RingEndOutcome(
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count, ringAddsAfterWithdrawal: try call.addsAfterWithdrawal(of: ring),
-                extraExpectation: true)
+                extraExpectation: true, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
         case .callerHangsUp:
             let ring = try await call.ring("s18-hangup", lifetime: 60_000)
             try await call.bob.send("m.call.hangup", CallEvents.hangup(callID: "s18-hangup"), to: call.room)
@@ -330,7 +382,7 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
             try await center.waitForAdd("the missed call") { $0.kind == .missedCall }
             return RingEndOutcome(
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count, ringAddsAfterWithdrawal: try call.addsAfterWithdrawal(of: ring),
-                extraExpectation: true)
+                extraExpectation: true, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
         case .networkDropped:
             let ring = try await call.ring("s18-dropped", lifetime: 30_000)
             let offline = try await call.scenario.proxy.addRule(.any, .blackHole)
@@ -340,7 +392,7 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
             try await call.scenario.proxy.removeRule(offline)
             return RingEndOutcome(
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count, ringAddsAfterWithdrawal: try call.addsAfterWithdrawal(of: ring),
-                extraExpectation: (call.ringSpan(of: ring.request.identifier)?.seconds ?? 0) >= 20)
+                extraExpectation: true, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
         case .pollPeriodWhileRinging:
             let mark = try await call.scenario.logMark()
             let ring = try await call.ring("s18-poll", lifetime: 60_000)
@@ -349,19 +401,20 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
             let syncs = try await call.scenario.syncLog(since: mark).count
             return RingEndOutcome(
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count, ringAddsAfterWithdrawal: try call.addsAfterWithdrawal(of: ring),
-                extraExpectation: syncs <= 6)
+                extraExpectation: syncs <= 6, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
         case .busy:
             let carol = try await call.scenario.peer("carol")
             let ownRoom = try await call.scenario.sharedRoom(call.account, with: carol, encryption: .plain)
             try await call.scenario.sendDirect("m.call.invite", CallEvents.invite(callID: "s18-own", lifetime: 120_000, partyID: "own-party"), to: ownRoom, as: call.account.user)
             try await carol.send("m.call.answer", CallEvents.answer(callID: "s18-own", partyID: "carol-party"), to: ownRoom)
-            try await call.bob.send("m.call.invite", CallEvents.invite(callID: "s18-busy", lifetime: 30_000), to: call.room)
+            try await call.invite("s18-busy", lifetime: 30_000)
             let waiting = try await center.waitForAdd("the call-waiting alert") { $0.request.category == .callWaiting }
             try await call.waitWithdrawn(waiting, timeout: .seconds(60))
             let waitingAdds = try center.adds().filter { $0.request.identifier == waiting.request.identifier }.count
             return RingEndOutcome(
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count,
-                ringAddsAfterWithdrawal: try call.addsAfterWithdrawal(of: waiting), extraExpectation: waiting.request.sound == .none && waitingAdds == 1)
+                ringAddsAfterWithdrawal: try call.addsAfterWithdrawal(of: waiting), extraExpectation: waiting.request.sound == .none && waitingAdds == 1,
+                ringSeconds: call.ringSpan(of: waiting.request.identifier)?.seconds)
         case .hangupAtRealert:
             let ring = try await call.ring("s18-realert", lifetime: 90_000)
             let start = ContinuousClock.now
@@ -372,7 +425,7 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
             try await Task.sleep(until: start + .seconds(55))
             return RingEndOutcome(
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count, ringAddsAfterWithdrawal: try call.addsAfterWithdrawal(of: ring),
-                extraExpectation: true)
+                extraExpectation: true, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
         case .bannerClosed:
             let ring = try await call.ring("s18-closed", lifetime: 90_000)
             try center.dismiss(ring.request.identifier)
@@ -384,8 +437,81 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
             let state = try StoreRows(call.account, in: call.scenario).presentedStates()[ring.request.identifier.rawValue]
             return RingEndOutcome(
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count, ringAddsAfterWithdrawal: dismissedAdds,
-                extraExpectation: state == .dismissed)
+                extraExpectation: state == .dismissed, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
         }
+    }
+}
+
+/// The proxy profiles PN-S16 to PN-S18 run under (C106; ARCHITECTURE 4.2): the plain proxy and the `skewed-age` profile,
+/// which shifts every event's `unsigned.age` and, the other way, its `origin_server_ts`, as a federated sender's clock
+/// shifts them on tuwunel (BB F21). PN 1.9 cuts a live invite's ring by its age clamped at zero, clamped from above by
+/// its response's window, and bounded at 10 s, so no remote clock shortens a ring by more than 10 s or lengthens it.
+enum CallSkew: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// The plain proxy: ages as tuwunel reports them.
+    case unskewed
+    /// Ages +70 s, timestamps −70 s: a sender whose clock runs slow.
+    case slow
+    /// Ages −300 s, timestamps +300 s: a sender whose clock runs fast.
+    case fast
+
+    /// The lifetime of PN-S16's invite, in milliseconds: long enough that its ring outlasts the 10 s age bound, the
+    /// 5 s the keys are held and the batch's own delays.
+    static let agedInviteLifetime = 60_000
+    /// How old PN-S16's invite is, in real time, when its batch is let through: over the 10 s bound, so its real age
+    /// alone is cut to the bound.
+    static let agedInviteAge = Duration.seconds(12)
+    /// How far PN-S18 jumps the owner's clocks before a skewed invite, so the window of the response carrying it is
+    /// over the 10 s bound.
+    static let windowJump = Duration.seconds(15)
+
+    /// The name in test results.
+    var testDescription: String {
+        rawValue
+    }
+
+    /// The shift of every age, `nil` under the plain proxy.
+    var ageShift: Duration? {
+        switch self {
+        case .unskewed: nil
+        case .slow: .seconds(70)
+        case .fast: .seconds(-300)
+        }
+    }
+
+    /// Sets the profile at the proxy; the plain proxy needs nothing.
+    func apply(to scenario: SystemScenario) async throws {
+        guard let shift = ageShift else {
+            return
+        }
+        try await scenario.proxy.setProfiles([.skewedAge(age: shift, timestamp: .zero - shift, date: nil)])
+    }
+
+    /// Whether a fresh invite's ring of `seconds` (nil when nothing removed it) lasted `lifetime` less its age as the
+    /// skew makes it: a real age under a second unskewed, the 10 s bound at +70 s (the window is over it), zero at
+    /// −300 s (an age clamped at zero). The ring is added a moment after the invite's receipt, which shortens it, and
+    /// removed a moment after its deadline, which lengthens it.
+    func acceptsLifetimeRing(_ seconds: Int64?, lifetime: Int64) -> Bool {
+        guard let seconds else {
+            return false
+        }
+        switch self {
+        case .unskewed: return (lifetime - 4...lifetime + 1).contains(seconds)
+        case .slow: return (lifetime - 13...lifetime - 9).contains(seconds)
+        case .fast: return (lifetime - 3...lifetime + 1).contains(seconds)
+        }
+    }
+
+    /// Whether PN-S16's ring ended `elapsed` after its batch was let through: its deadline is the batch's receipt plus
+    /// the 60 s lifetime less the invite's age, which is 12 s real (cut to the 10 s bound) unskewed, 82 s (cut to the
+    /// bound) at +70 s and negative (clamped at zero) at −300 s; the receipt and the removal each come a moment later.
+    func acceptsAgedInviteEnd(_ elapsed: Duration) -> Bool {
+        let cut: Duration =
+            switch self {
+            case .unskewed, .slow: .seconds(10)
+            case .fast: .zero
+            }
+        let deadline = Duration.milliseconds(Self.agedInviteLifetime) - cut
+        return elapsed >= deadline - .seconds(1) && elapsed <= deadline + .seconds(5)
     }
 }
 
@@ -459,8 +585,8 @@ enum EndedCall: String, Sendable, CaseIterable, CustomTestStringConvertible {
             try await next.waitForOwning(account.key)
             try await scenario.waitForPlaced([invite], account: account, through: next)
         case .skewedSlow, .skewedFast:
-            let shift: Duration = self == .skewedSlow ? .seconds(70) : .seconds(-300)
-            try await scenario.proxy.setProfiles([.skewedAge(age: shift, timestamp: .zero - shift, date: nil)])
+            let skew: CallSkew = self == .skewedSlow ? .slow : .fast
+            try await skew.apply(to: scenario)
             try await Task.sleep(for: .seconds(15))
             try await bob.send("m.call.invite", CallEvents.invite(callID: "s17-\(rawValue)", lifetime: 60_000), to: room)
             let ring = try await center.waitForAdd("the ring") { $0.kind == .ring }

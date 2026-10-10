@@ -106,7 +106,22 @@ nonisolated private enum StateChangeText {
         case .joinRules, .historyVisibility, .powerLevels, .canonicalAlias: return L10n.stateSettingsChanged(sender: sender)
         case .pinnedEvents: return L10n.statePinsChanged(sender: sender)
         case .tombstone: return L10n.stateRoomReplaced(sender: sender)
+        case .policyRule(_, .removed): return L10n.statePolicyRuleRemoved(sender: sender)
+        case .policyRule(_, .rule(let tile)): return policyRule(tile, sender: sender)
+        case .policyServer(.some(let server)): return L10n.statePolicyServerSet(sender: sender, server: server)
+        case .policyServer(.none): return L10n.statePolicyServerRemoved(sender: sender)
         }
+    }
+
+    /// The line of a policy rule in force: what it recommends about which entity, then the list owner's reason.
+    static func policyRule(_ tile: ModerationPolicyTile, sender: UserText) -> String {
+        let rule =
+            switch tile.recommendation {
+            case .ban: L10n.statePolicyRuleBan(sender: sender, entity: tile.entity)
+            case .takedown: L10n.statePolicyRuleTakedown(sender: sender, entity: tile.entity)
+            case .other(let recommendation): L10n.statePolicyRuleOther(sender: sender, entity: tile.entity, recommendation: UserText(recommendation))
+            }
+        return tile.reason.map { L10n.statePolicyRuleWithReason(rule: rule, reason: $0) } ?? rule
     }
 
     /// The line of one member's change.

@@ -55,6 +55,9 @@ nonisolated struct EventClassifier {
     private func classifyShown(_ event: SourceEvent) -> ClassifiedEvent {
         let header = header(of: event)
         guard event.redaction == .none else {
+            if let target = Self.policyTarget(event.type), Self.isStateLike(event) {
+                return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, .removed))))
+            }
             return Self.isMessageLike(event.type.rawValue) ? .visible(.redacted(header)) : .hidden
         }
         switch event.decryption {
@@ -69,8 +72,18 @@ nonisolated struct EventClassifier {
         }
     }
 
-    /// How content of `type` shows.
+    /// How content of `type` shows. A moderation policy rule shows as a state tile whatever its content: one that
+    /// names no entity, or does not decode, is a removed rule (`moderation_policies.md`).
     private func classify(type: EventType, raw: ContentBytes, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
+        if let target = Self.policyTarget(type), Self.isStateLike(event) {
+            let outcome: ModerationPolicyOutcome
+            if case .content(let bytes) = raw, let document = try? JSONDocument.parse(bytes) {
+                outcome = ModerationPolicyTile.of(target, content: document.root)
+            } else {
+                outcome = .removed
+            }
+            return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, outcome))))
+        }
         guard case .content(let bytes) = raw, let document = try? JSONDocument.parse(bytes) else {
             return Self.isStateLike(event) ? .hidden : .visible(.unsupported(header, .malformed))
         }
@@ -130,8 +143,12 @@ nonisolated struct EventClassifier {
             return .visible(.stateChange(StateChangeItem(header: header, change: .canonicalAlias)))
         case .tombstone(let tombstone):
             return .visible(.stateChange(StateChangeItem(header: header, change: .tombstone(tombstone.replacementRoom))))
+        case .roomPolicy(let policy):
+            return .visible(.stateChange(StateChangeItem(header: header, change: .policyServer(policy.via.isEmpty ? nil : UserText(policy.via)))))
+        case .policyRule(let target, let rule):
+            return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, ModerationPolicyTile.of(target, rule: rule)))))
         case .reaction, .redaction, .callCandidates, .callNegotiate, .callSelectAnswer, .callStreamMetadataChanged, .pollResponse, .pollEnd,
-            .encrypted, .guestAccess, .serverACL, .thirdPartyInvite, .imagePack, .roomPolicy, .policyRule, .spaceChild, .spaceParent, .direct,
+            .encrypted, .guestAccess, .serverACL, .thirdPartyInvite, .imagePack, .spaceChild, .spaceParent, .direct,
             .fullyRead, .ignoredUserList, .markedUnread, .tag, .pushRules, .receipt, .typing, .presence, .recentEmoji, .imagePackRooms,
             .invitePermissionConfig, .acceptedTerms, .identityServer, .keyBackup, .secretStorageDefaultKey, .secretStorageKey,
             .encryptedSecret, .dummy, .roomKey, .forwardedRoomKey, .roomKeyWithheld, .roomKeyRequest, .secretRequest, .secretSend,
@@ -150,13 +167,13 @@ nonisolated struct EventClassifier {
             }
         switch shown.kind {
         case .text, .unknown:
-            return .message(MessageItem(header: header, style: .text, document: RichContent.document(for: shown), reply: reply))
+            return .message(Self.messageItem(shown, header: header, style: .text, reply: reply))
         case .notice:
-            return .message(MessageItem(header: header, style: .notice, document: RichContent.document(for: shown), reply: reply))
+            return .message(Self.messageItem(shown, header: header, style: .notice, reply: reply))
         case .emote:
-            return .message(MessageItem(header: header, style: .emote, document: RichContent.document(for: shown), reply: reply))
+            return .message(Self.messageItem(shown, header: header, style: .emote, reply: reply))
         case .serverNotice:
-            return .message(MessageItem(header: header, style: .serverNotice, document: RichContent.document(for: shown), reply: reply))
+            return .message(Self.messageItem(shown, header: header, style: .serverNotice, reply: reply))
         case .image(let media):
             return .media(MediaItem(header: header, kind: .image, media: media, body: UserText(shown.body)))
         case .video(let media):
@@ -170,6 +187,26 @@ nonisolated struct EventClassifier {
         case .keyVerificationRequest:
             return .verificationRequest(header)
         }
+    }
+
+    /// The message item of the shown revision `shown`, with its document and the mentions it makes.
+    private static func messageItem(_ shown: RoomMessageContent, header: EventHeader, style: MessageStyle, reply: ReplyMark) -> MessageItem {
+        let document = RichContent.document(for: shown)
+        return MessageItem(header: header, style: style, document: document, mentions: mentions(of: shown, document: document), reply: reply)
+    }
+
+    /// The mentions `shown` makes: its own `m.mentions` (users without duplicates, `room` only when `true`), or the
+    /// pills of its document when it carries none or a malformed one, as receivers read a legacy event (DC 21.4).
+    private static func mentions(of shown: RoomMessageContent, document: RichDocument) -> DocumentMentions {
+        guard let declared = shown.mentions else {
+            return MentionExtractor.mentions(in: document)
+        }
+        let users = (declared.userIds ?? []).reduce(into: [UserId]()) { users, user in
+            if !users.contains(user) {
+                users.append(user)
+            }
+        }
+        return DocumentMentions(users: users, room: declared.room == true ? .present : .absent)
     }
 
     /// The membership change an `m.room.member` event states, read against its `unsigned.prev_content`.
@@ -289,6 +326,16 @@ nonisolated struct EventClassifier {
             return ""
         case .null, .bool, .number, .object:
             return ""
+        }
+    }
+
+    /// The kind of entity a moderation policy rule type is about, `nil` for any other type.
+    private static func policyTarget(_ type: EventType) -> PolicyRuleTarget? {
+        switch type.rawValue {
+        case "m.policy.rule.user": .user
+        case "m.policy.rule.room": .room
+        case "m.policy.rule.server": .server
+        default: nil
         }
     }
 

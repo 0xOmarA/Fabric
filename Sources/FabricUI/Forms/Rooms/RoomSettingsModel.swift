@@ -23,6 +23,15 @@ nonisolated package enum RoomHistory: Sendable, Equatable {
     case worldReadable
 }
 
+/// Whether guests may join a room (`guest_access.md`): only `can_join` lets them; a room without the event, or with a
+/// value this build does not know, keeps them out.
+nonisolated package enum RoomGuests: Sendable, Equatable {
+    /// Guests may join (`m.room.guest_access` is `can_join`).
+    case allowed
+    /// Guests may not join.
+    case notAllowed
+}
+
 /// The settings of a room the form edits (ES 1.8.1 "room settings").
 nonisolated package struct RoomSettings: Sendable, Equatable {
     /// The name.
@@ -35,14 +44,17 @@ nonisolated package struct RoomSettings: Sendable, Equatable {
     package let history: RoomHistory
     /// Whether the room is end-to-end encrypted; it can only be switched on.
     package let encrypted: Bool
+    /// Whether guests may join.
+    package let guests: RoomGuests
 
     /// Settings of their parts.
-    package init(name: String, topic: String, joinRule: RoomJoinRule, history: RoomHistory, encrypted: Bool) {
+    package init(name: String, topic: String, joinRule: RoomJoinRule, history: RoomHistory, encrypted: Bool, guests: RoomGuests) {
         self.name = name
         self.topic = topic
         self.joinRule = joinRule
         self.history = history
         self.encrypted = encrypted
+        self.guests = guests
     }
 }
 
@@ -58,6 +70,8 @@ nonisolated package enum RoomSettingChange: Sendable, Equatable {
     case history(RoomHistory)
     /// Switch encryption on, for good.
     case enableEncryption
+    /// Let guests join, or keep them out.
+    case guests(RoomGuests)
 }
 
 /// How one change ended.
@@ -98,7 +112,7 @@ nonisolated package enum RoomSettingsState: Sendable, Equatable {
 /// with one typed result per change. Encryption can be switched on, never off, and asks for confirmation first.
 ///
 /// ```swift
-/// model.save(RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: true))
+/// model.save(RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: true, guests: .notAllowed))
 /// ```
 package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// How long one change may take before it is reported as unfinished.
@@ -145,6 +159,9 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         }
         if draft.history != current.history {
             changes.append(.history(draft.history))
+        }
+        if draft.guests != current.guests {
+            changes.append(.guests(draft.guests))
         }
         if draft.encrypted && !current.encrypted {
             changes.append(.enableEncryption)

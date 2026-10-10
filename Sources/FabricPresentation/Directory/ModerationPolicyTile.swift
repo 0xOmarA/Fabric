@@ -37,7 +37,12 @@ nonisolated package struct ModerationPolicyTile: Sendable, Equatable {
 
     /// What a rule event's `content` stands for.
     package static func of(_ target: PolicyRuleTarget, content: JSONView) -> ModerationPolicyOutcome {
-        guard let rule = try? PolicyRuleContent(json: content), !rule.entity.isEmpty else {
+        of(target, rule: try? PolicyRuleContent(json: content))
+    }
+
+    /// What a decoded rule stands for; no rule, or one without an entity, is a removed rule.
+    package static func of(_ target: PolicyRuleTarget, rule: PolicyRuleContent?) -> ModerationPolicyOutcome {
+        guard let rule, !rule.entity.isEmpty else {
             return .removed
         }
         return .rule(

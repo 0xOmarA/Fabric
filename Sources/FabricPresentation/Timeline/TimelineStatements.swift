@@ -8,7 +8,8 @@ internal import FabricSync
 /// the edits, decryptions, reactions, thread summaries and sender names beside it in one hop (PERF-07), so
 /// presentation runs the same statements in its snapshot. Main-sequence rows decode through DC's `TimelineRow`, so
 /// the column layout, codes and corruption rules are DC's own; every statement is plan-checked by
-/// `StatementPlanTests` (lint L11).
+/// `StatementPlanTests` (lint L11). Like DC's, every window statement leaves out the events of senders in
+/// `ignored_user` at read time (DC 9.9 "Ignored users"), and the live end is the newest row a window may show.
 nonisolated enum LatestWindowRowsQuery: StoreQuery {
     /// The newest rows of a sequence, newest first.
     case rows
@@ -28,7 +29,9 @@ nonisolated enum LatestWindowRowsQuery: StoreQuery {
         LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
         LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
         LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-        WHERE ti.sequence_id = ?1 ORDER BY ti.order_key DESC LIMIT ?2
+        WHERE ti.sequence_id = ?1
+          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+        ORDER BY ti.order_key DESC LIMIT ?2
         """
     }
 
@@ -64,7 +67,9 @@ nonisolated enum WindowRowsQuery: StoreQuery {
             LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
             LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
             LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key < ?2 ORDER BY ti.order_key DESC LIMIT ?3
+            WHERE ti.sequence_id = ?1 AND ti.order_key < ?2
+              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+            ORDER BY ti.order_key DESC LIMIT ?3
             """
         case .after:
             """
@@ -75,7 +80,9 @@ nonisolated enum WindowRowsQuery: StoreQuery {
             LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
             LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
             LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key > ?2 ORDER BY ti.order_key LIMIT ?3
+            WHERE ti.sequence_id = ?1 AND ti.order_key > ?2
+              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+            ORDER BY ti.order_key LIMIT ?3
             """
         case .from:
             """
@@ -86,7 +93,9 @@ nonisolated enum WindowRowsQuery: StoreQuery {
             LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
             LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
             LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key >= ?2 ORDER BY ti.order_key LIMIT ?3
+            WHERE ti.sequence_id = ?1 AND ti.order_key >= ?2
+              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+            ORDER BY ti.order_key LIMIT ?3
             """
         }
     }
@@ -99,7 +108,8 @@ nonisolated enum WindowRowsQuery: StoreQuery {
 
 /// A room's main sequence and live end.
 nonisolated enum TimelinePositionQuery: StoreQuery {
-    /// The main sequence of a room (`?1` is the room integer) with its newest key.
+    /// The main sequence of a room (`?1` is the room integer) with the key of its newest item that is not an ignored
+    /// sender's event, so a window ending at that item is at the live end.
     case mainOfRoom
 
     /// A room or event integer.
@@ -112,7 +122,10 @@ nonisolated enum TimelinePositionQuery: StoreQuery {
         switch self {
         case .mainOfRoom:
             """
-            SELECT ts.sequence_id, (SELECT ti.order_key FROM timeline_item AS ti WHERE ti.sequence_id = ts.sequence_id
+            SELECT ts.sequence_id, (SELECT ti.order_key FROM timeline_item AS ti
+                                    LEFT JOIN event AS e ON e.event_nid = ti.event_nid
+                                    WHERE ti.sequence_id = ts.sequence_id
+                                      AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
                                     ORDER BY ti.order_key DESC LIMIT 1), m.live_state
             FROM timeline_sequence AS ts JOIN room_meta AS m ON m.room_nid = ts.room_nid
             WHERE ts.room_nid = ?1 AND ts.role = 1
@@ -176,7 +189,9 @@ nonisolated enum ThreadRowsQuery: StoreQuery {
         LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
         LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
         LEFT JOIN thread_gap AS g ON g.gap_id = t.gap_id
-        WHERE t.root_nid = ?1 ORDER BY t.order_key DESC LIMIT ?2
+        WHERE t.root_nid = ?1
+          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+        ORDER BY t.order_key DESC LIMIT ?2
         """
     }
 
@@ -211,7 +226,7 @@ nonisolated enum EventEnvelopeQuery: StoreQuery {
 nonisolated struct SequencePosition: SQLRowDecodable, Sendable {
     /// The sequence.
     let sequence: SequenceID
-    /// The key: the event's, or the sequence's newest (absent for an empty sequence).
+    /// The key: the event's, or the sequence's newest shown item's (absent when the sequence shows nothing).
     let order: OrderKey?
     /// Whether the room's live end follows the stream.
     let live: LiveState

@@ -1,7 +1,8 @@
-internal import FabricCore
-internal import FabricJSON
-internal import FabricProtocol
-internal import FabricStore
+package import FabricCore
+package import FabricJSON
+package import FabricProtocol
+package import FabricStore
+package import FabricWork
 
 /// Writes the global account data of a head segment (DC 6.4 step 4, 3.4, 4.2 "Account-scope changes").
 ///
@@ -9,23 +10,64 @@ internal import FabricStore
 /// read: `m.push_rules` marks `pushRules` (the unread counts evaluate this batch's events under the rules the batch
 /// delivered and mark older unread events for a recount, never recounting inline); `m.direct` replaces
 /// `direct_entry` and marks `accountData` at every room whose directness changed, so only those summaries are
-/// recomputed; `m.ignored_user_list` replaces `ignored_user` and marks the rooms its changed users invited the user
-/// to or share a DM with. An event that does not decode is skipped: without a type it has no key.
-enum GlobalAccountData {
-    /// Writes `events` in order (push rules first, as the normaliser ordered them).
-    static func write(_ events: [Decoded<AccountDataEvent>], in txn: inout WriteTransaction) throws(StoreFailure) {
+/// recomputed; `m.ignored_user_list` replaces `ignored_user`, marks the rooms whose display depends on its changed
+/// users, and queues `sync.refreshRoomState` for the rooms shared with an unignored user (DC 9.9); `m.invite_permission_config`
+/// marks every invited room when it turns the blocking of invitations on or off, since `InviteVisibility` hides or
+/// shows all of them (DC 9.2). An event that does not decode is skipped: without a type it has no key.
+package enum GlobalAccountData {
+    /// Writes `events` in order (push rules first, as the normaliser ordered them); the refreshes an unignore asks
+    /// for are created through `creator` under `trace`, the response's.
+    package static func write(
+        _ events: [Decoded<AccountDataEvent>], creator: IntentCreator, trace: TraceID, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         for case .valid(let event, _) in events {
             let type = event.type.rawValue
-            let effect: StatementEffect =
-                type == AccountDataNames.pushRules ? .changes([.pushRules: [.account]]) : .changes([.accountData: [.account]])
+            let effect: StatementEffect
+            switch type {
+            case AccountDataNames.pushRules: effect = .changes([.pushRules: [.account]])
+            case AccountDataNames.invitePermission: effect = .changes([.accountData: try InviteBlocking.scopes(replacingWith: event.content, in: txn)])
+            default: effect = .changes([.accountData: [.account]])
+            }
             try txn.execute(GlobalDocumentUpsert.document, Parameters(type, event.content.raw.bytes), effect: effect)
             switch type {
             case AccountDataNames.direct: try DirectEntries.replace(with: event.content, in: &txn)
-            case AccountDataNames.ignoredUsers: try IgnoredUserList.replace(with: event.content, in: &txn)
+            case AccountDataNames.ignoredUsers: try IgnoredUserList.replace(with: event.content, creator: creator, trace: trace, in: &txn)
             default: break
             }
         }
     }
+}
+
+/// The invites a change of `m.invite_permission_config` shows or hides (DC 9.2).
+enum InviteBlocking {
+    /// The marks of writing `content` as the new document: the account, and every room the user is invited to when
+    /// the document now blocks invitations and the stored one did not, or the other way round. Content that does not
+    /// decode allows invitations, as `InvitePermissionSetting.read` reads it.
+    static func scopes(replacingWith content: EventContentView, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Set<DirtyScope> {
+        let before = try InvitePermissionSetting.read(in: txn)
+        let after = (try? InvitePermissionConfigContent(json: content.view)).map(InvitePermissionSetting.init) ?? .allowAll
+        guard (before == .blockAll) != (after == .blockAll) else {
+            return [.account]
+        }
+        let rooms = try txn.query(InvitedRoomsQuery.all, NoBindings()).compactMap { try? RoomId($0) }
+        return Set([DirtyScope.account] + rooms.map(DirtyScope.room))
+    }
+}
+
+/// Every room with a stored invite.
+private enum InvitedRoomsQuery: StoreQuery {
+    /// All of them.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// A room ID.
+    typealias Row = String
+
+    /// The SQL; one row per pending invite or knock.
+    var sql: StaticString { "SELECT r.room_id FROM room_invite AS i JOIN room_ref AS r ON r.room_nid = i.room_nid" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// `direct_entry`, decoded from `m.direct` (DC 9.5, 13.3): one row per (user key, room value) with malformed
@@ -67,31 +109,67 @@ enum DirectEntries {
     }
 }
 
-/// `ignored_user`, decoded from `m.ignored_user_list` (DC 4.2).
+/// `ignored_user`, decoded from `m.ignored_user_list` (DC 4.2, 9.9 "Ignored users").
+///
+/// The rows are the only change: timelines and reaction counts leave an ignored user's events out when they are
+/// read (`TimelineWindows`, `RelationsRead`), so ignoring and unignoring rewrite no event, relation or aggregate.
 enum IgnoredUserList {
     /// Replaces the rows with the keys of `ignored_users`; each removed or added user marks `accountData` at the
-    /// account and at the rooms whose summaries depend on that user: invites they sent and DMs with them.
-    static func replace(with content: EventContentView, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// account and at the rooms whose display depends on that user: invites they sent (also `membership`, so the
+    /// room list hides or shows them), DMs with them, and the joined rooms they are joined to, whose open timelines
+    /// read again. Each removed user also queues
+    /// `sync.refreshRoomState` for every joined room they are joined to, and for no other room: the server
+    /// withheld their events while they were ignored, and a refresh of those rooms is all an unignore costs,
+    /// never a resync of the account (DC 9.9, STARTUP-05). A refresh already live for a room is reused.
+    static func replace(
+        with content: EventContentView, creator: IntentCreator, trace: TraceID, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         let users = (try? content.view.member("ignored_users").members())?.compactMap { try? UserId($0.key.rawValue) } ?? []
         var after: Set<UserNid> = []
         for user in users {
             after.insert(try txn.intern(user))
         }
         let before = Set(try txn.query(IgnoredUserRowsQuery.all, NoBindings()))
+        var refreshed: Set<RoomId> = []
         for user in before.subtracting(after) {
-            try txn.execute(IgnoredUserWrite.delete, user, effect: try effect(of: user, in: txn))
+            let rooms = try IgnoredUserRooms(of: user, in: txn)
+            try txn.execute(IgnoredUserWrite.delete, user, effect: rooms.effect)
+            refreshed.formUnion(rooms.shared)
         }
         for user in after.subtracting(before) {
-            try txn.execute(IgnoredUserWrite.insert, user, effect: try effect(of: user, in: txn))
+            try txn.execute(IgnoredUserWrite.insert, user, effect: try IgnoredUserRooms(of: user, in: txn).effect)
+        }
+        for room in refreshed.sorted(by: { $0.rawValue < $1.rawValue }) {
+            _ = try RefreshRoomStateKind.enqueue(room, creator: creator, trace: trace, in: &txn)
         }
     }
+}
 
-    /// The marks of a change of `user`'s ignored state.
-    private static func effect(of user: UserNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> StatementEffect {
-        let invites = try txn.query(IgnoredUserRoomsQuery.invites, user).compactMap { try? RoomId($0) }
-        let directs = try txn.query(IgnoredUserRoomsQuery.directs, user).compactMap { try? RoomId($0) }
-        let rooms = Set(invites + directs).map(DirtyScope.room)
-        return .changes([.accountData: Set([DirtyScope.account] + rooms)])
+/// The rooms whose display depends on one user whose ignored state changes.
+private struct IgnoredUserRooms {
+    /// Rooms the user invited the account to.
+    let invites: [RoomId]
+    /// Rooms a DM entry names for the user.
+    let directs: [RoomId]
+    /// Joined rooms the user is joined to.
+    let shared: [RoomId]
+
+    /// Reads the three sets.
+    init(of user: UserNid, in txn: borrowing WriteTransaction) throws(StoreFailure) {
+        invites = try txn.query(IgnoredUserRoomsQuery.invites, user).compactMap { try? RoomId($0) }
+        directs = try txn.query(IgnoredUserRoomsQuery.directs, user).compactMap { try? RoomId($0) }
+        shared = try txn.query(IgnoredUserRoomsQuery.shared, user).compactMap { try? RoomId($0) }
+    }
+
+    /// The marks of the change: `accountData` at the account and at every room, and `membership` at the invites,
+    /// whose listing depends on the inviter's ignored state: `RoomListOrder` reads membership, not account data, so
+    /// this is the mark that shows or hides the invite in the same commit (DC 4.2 "Account-scope changes", 10.5).
+    var effect: StatementEffect {
+        var marks: [InputKind: Set<DirtyScope>] = [.accountData: Set([DirtyScope.account] + (invites + directs + shared).map(DirtyScope.room))]
+        if !invites.isEmpty {
+            marks[.membership] = Set(invites.map(DirtyScope.room))
+        }
+        return .changes(marks)
     }
 }
 
@@ -228,6 +306,8 @@ private enum IgnoredUserRoomsQuery: StoreQuery {
     case invites
     /// DM entries naming the user.
     case directs
+    /// Rooms the account has joined where the user's membership is `join` (`room_member_by_user`).
+    case shared
 
     /// The user.
     typealias Bindings = UserNid
@@ -241,6 +321,13 @@ private enum IgnoredUserRoomsQuery: StoreQuery {
             "SELECT r.room_id FROM room_invite AS i JOIN room_ref AS r ON r.room_nid = i.room_nid WHERE i.inviter_nid = ?1"
         case .directs:
             "SELECT d.room_key FROM direct_entry AS d JOIN user_ref AS u ON u.user_id = d.user_key WHERE u.user_nid = ?1"
+        case .shared:
+            """
+            SELECT r.room_id FROM room_member AS m
+            JOIN room_meta AS rm ON rm.room_nid = m.room_nid
+            JOIN room_ref AS r ON r.room_nid = m.room_nid
+            WHERE m.user_nid = ?1 AND m.membership = 1 AND rm.own_membership = 1
+            """
         }
     }
     /// `sync`.

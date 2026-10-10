@@ -62,6 +62,26 @@ extension SystemHost {
         try await command("advanceClock", ["milliseconds": .number(JSONNumber(HostDurations.milliseconds(AuthorizationMonitor.passReadInterval * 2)))])
     }
 
+    /// How many `activity` events the host reported so far (`HostActivity`): the mark `waitForReconcilerPass(after:)`
+    /// looks from.
+    func activityMark() -> Int {
+        channel.events(named: "activity").count
+    }
+
+    /// Waits until a reconciler pass that began after `mark` has ended. Passes never overlap and a pass reads the
+    /// store after it began, so every commit and wake signalled before that pass began has been handled by its end;
+    /// another pass follows only a later signal.
+    func waitForReconcilerPass(after mark: Int, timeout: Duration = .seconds(60)) async throws {
+        try await eventually("\(controller.process.name) runs a reconciler pass to its end", timeout: timeout, interval: .milliseconds(20)) {
+            let passes = channel.events(named: "activity").dropFirst(mark).filter { (try? $0.data.decode(String.self, at: "work")) == "reconcilerPass" }
+            let states = passes.map { (try? $0.data.decode(String.self, at: "state")) ?? "" }
+            guard let begun = states.firstIndex(of: "begun") else {
+                return false
+            }
+            return states[begun...].contains("ended")
+        }
+    }
+
     /// Jumps the host's clocks forward by `total` of awake time in steps of `step`, so timers due on the way fire in
     /// order (deadlines, the watchdog, the stale-add rule).
     func advanceAwake(by total: Duration, step: Duration = .seconds(30)) async throws {

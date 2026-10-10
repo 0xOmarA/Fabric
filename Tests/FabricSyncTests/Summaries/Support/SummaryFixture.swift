@@ -192,6 +192,15 @@ struct SummaryFixture {
         }
     }
 
+    /// Writes one global account-data document of `type` as a sync head segment does, through
+    /// `GlobalAccountData.write`, which also writes the decoded tables and marks what the document affects.
+    func setGlobalAccountData(_ type: String, content: String) async throws {
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"\#(type)","content":\#(content)}"#.utf8)).root)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
+            try GlobalAccountData.write([event], creator: IntentCreator(kinds: IntentKindRegistry()), trace: TraceID.random(), in: &txn)
+        }
+    }
+
     /// Adds a valid `m.direct` entry listing `room` for `user`.
     func setDirect(_ room: RoomId, user: UserId) async throws {
         try await write(.accountData, room: room) { txn, _ throws(StoreFailure) in

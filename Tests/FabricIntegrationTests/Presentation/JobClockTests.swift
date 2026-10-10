@@ -10,7 +10,7 @@ import Testing
 /// ledger judges a ring's time since receipt and the late-sound window as a transaction's `now` minus an earlier
 /// receipt, so a deadline or a reconciler record committed after the process clock jumped (a machine sleep in a test
 /// host) must begin at the jumped instant, never at the system clock behind it.
-@Suite(.scratchDirectory)
+@Suite(.scratchDirectory, .scenarioAudit)
 struct JobClockTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")

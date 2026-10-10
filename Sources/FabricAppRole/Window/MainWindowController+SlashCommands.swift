@@ -85,12 +85,10 @@ extension MainWindowController {
 
     /// `/join`: a room address is resolved by the server first; a room the store shows joined opens at once, any other is
     /// joined through the address's servers and opens once the store records the join.
-    private func join(_ target: String, of session: AccountSession) {
+    private func join(_ target: JoinTarget, of session: AccountSession) {
         let links = session.surface.links
         let account = session.surface.key
-        switch JoinTarget(target) {
-        case .invalid:
-            tell(AppCopy.joinTargetInvalid)
+        switch target {
         case .room(let room):
             joinAndShow(room, via: [], links: links, account: account)
         case .alias(let alias):
@@ -133,31 +131,8 @@ extension MainWindowController {
         switch failure {
         case .notJoined: AppCopy.roomNickNotJoined
         case .unreadable: AppCopy.roomNickUnreadable
+        case .memberEventUnreadable: AppCopy.roomNickMemberEventUnreadable
         case .notRecorded: RoomAdminCopy.failure(.storage)
-        }
-    }
-}
-
-/// What `/join` names: its first word, read as a room address or a room ID.
-nonisolated enum JoinTarget: Sendable, Equatable {
-    /// A room address, which the server resolves.
-    case alias(RoomAlias)
-    /// A room ID.
-    case room(RoomId)
-    /// Neither.
-    case invalid
-
-    /// The target the first word of `argument` names.
-    init(_ argument: String) {
-        let word = String(argument.prefix { !$0.isWhitespace })
-        do throws(IdentifierError) {
-            switch word.first {
-            case "#": self = .alias(try RoomAlias(word))
-            case "!": self = .room(try RoomId(word))
-            default: self = .invalid
-            }
-        } catch {
-            self = .invalid
         }
     }
 }

@@ -200,13 +200,18 @@ private struct HTMLWriter {
             }
             writeInlines(children, lineEnd: lineEnd)
             output += "</span>"
-        case .inlineImage(let source, let alt, let size):
+        case .inlineImage(let source, let alt, .picture(let size)):
             let dimensions: String =
                 switch size {
                 case .valid(let pixels): " width=\"\(pixels.width)\" height=\"\(pixels.height)\""
                 case .invalid, .absent: ""
                 }
             output += "<img src=\"\(Self.escapedAttribute(source.rawValue))\" alt=\"\(Self.escapedAttribute(alt.revealForDisplay()))\"\(dimensions)>"
+            position = .content
+        case .inlineImage(let source, let alt, .customEmote(let title)):
+            let titled = title.map { " title=\"\(Self.escapedAttribute($0.revealForDisplay()))\"" } ?? ""
+            output +=
+                "<img data-mx-emoticon src=\"\(Self.escapedAttribute(source.rawValue))\" alt=\"\(Self.escapedAttribute(alt.revealForDisplay()))\"\(titled) height=\"\(Self.emoteHeight)\">"
             position = .content
         case .maths(let source, let fallback):
             output += "<span data-mx-maths=\"\(Self.escapedAttribute(source.revealForDisplay()))\">"
@@ -274,6 +279,10 @@ private struct HTMLWriter {
         }
         return escaped
     }
+
+    /// The `height` every custom emote is sent with: the specification requires the attribute, for clients without
+    /// emote support, and recommends 32; no `width`, so the image keeps its aspect ratio (`image_packs.md`).
+    static let emoteHeight = 32
 
     /// An attribute value for double quotes, with `&`, `"`, `<` and `>` escaped.
     static func escapedAttribute(_ text: String) -> String {

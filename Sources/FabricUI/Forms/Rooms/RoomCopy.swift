@@ -38,6 +38,8 @@ nonisolated package enum RoomCopy {
     package static let addressField = "Address"
     /// Label of the encryption switch.
     package static let encryptionField = "Encrypt messages"
+    /// Label of the guest-access switch.
+    package static let guestsField = "Guests can join"
     /// Explanation of the encryption switch.
     package static let encryptionNote = "Encryption cannot be switched off later."
     /// Label of the invitation field.
@@ -175,6 +177,7 @@ nonisolated package enum RoomCopy {
         case .joinRule: "Who can join"
         case .history: "History"
         case .enableEncryption: "Encryption"
+        case .guests: "Guest access"
         }
     }
 

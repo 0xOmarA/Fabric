@@ -3,29 +3,6 @@ package import FabricCore
 internal import FabricJSON
 internal import FabricWork
 
-/// Guest sign-in (`guest_access.md`): a guest is an account the server creates without credentials, which can read
-/// world-readable rooms and join rooms whose `m.room.guest_access` is `can_join`.
-///
-/// A server that does not allow guests refuses with `M_FORBIDDEN`, which the caller shows as "this server does not
-/// offer guest access". The request runs before any account store exists, so like login it goes out under the
-/// anonymous scope of the homeserver and is not an intent; the answer carries the guest's token, which the sign-in
-/// path stores the way it stores any other session.
-///
-/// ```swift
-/// let guest = try await GuestRegistration.register(on: homeserver, deviceName: "Fabric (guest)", sender: coordinator)
-/// ```
-package enum GuestRegistration {
-    /// Registers a guest on `homeserver` with a first device named `deviceName`.
-    package static func register(on homeserver: HomeserverURL, deviceName: String?, sender: any RequestSender, trace: TraceID = .random())
-        async throws(NetworkFailure) -> RegisterResponse
-    {
-        try await sender.send(
-            Register(kind: .guest, request: RegisterRequest(initialDeviceDisplayName: deviceName)), scope: .anonymous(homeserver),
-            options: SendOptions(whenOffline: .failImmediately, trace: trace)
-        ).value
-    }
-}
-
 /// What a server offers to be a room's policy server (`policy_servers.md`): the key its judgements are signed with.
 package struct PolicyServerOffer: Sendable, Equatable {
     /// The server that would judge the room's events.

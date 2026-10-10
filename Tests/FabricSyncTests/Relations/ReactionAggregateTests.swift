@@ -61,6 +61,49 @@ struct ReactionAggregateTests {
         #expect(audit.mismatches == [])
     }
 
+    /// DC 9.9 "Ignored users": while carol is ignored her annotations leave the counts at read time (a key only she
+    /// used is not shown, and a key she sent first is shown as the first shown sender sent it); unignoring her shows
+    /// them again, and the stored aggregates never differ from a rebuild.
+    @Test func ignoredSenderAnnotationsLeaveCountsUntilUnignored() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make()
+        let room = RoomID.make("ignored-reactions")
+        try await fixture.store(
+            [
+                .message("target", "react to me"),
+                .reaction("thumb-carol", to: "target", key: "👍\u{FE0F}", sender: RelationsFixture.carol),
+                .reaction("thumb-bob", to: "target", key: "👍", sender: RelationsFixture.bob),
+                .reaction("thumb-carol-again", to: "target", key: "👍", sender: RelationsFixture.carol),
+                .reaction("party-carol", to: "target", key: "🎉", sender: RelationsFixture.carol),
+                .reaction("heart-alice", to: "target", key: "❤", sender: RelationsFixture.alice),
+            ], in: room)
+
+        // Act
+        try await IgnoredUserRows.ignore(RelationsFixture.carol, writer: fixture.writer)
+        let ignored = try await fixture.read { snapshot throws(StoreFailure) in
+            try RelationsRead.reactions(on: EventID.make("target"), in: snapshot)
+        }
+        try await IgnoredUserRows.unignore(RelationsFixture.carol, writer: fixture.writer)
+        let restored = try await fixture.read { snapshot throws(StoreFailure) in
+            try RelationsRead.reactions(on: EventID.make("target"), in: snapshot)
+        }
+        let audit = try await fixture.audit([room])
+
+        // Assert
+        #expect(
+            ignored == [
+                ReactionGroup(key: "❤", groupKey: "❤", count: 1, own: .confirmed(EventID.make("heart-alice"))),
+                ReactionGroup(key: "👍", groupKey: "👍", count: 1, own: .none),
+            ])
+        #expect(
+            restored == [
+                ReactionGroup(key: "❤", groupKey: "❤", count: 1, own: .confirmed(EventID.make("heart-alice"))),
+                ReactionGroup(key: "🎉", groupKey: "🎉", count: 1, own: .none),
+                ReactionGroup(key: "👍\u{FE0F}", groupKey: "👍", count: 2, own: .none),
+            ])
+        #expect(audit.mismatches == [])
+    }
+
     /// A bundle cannot bring back what Fabric saw redacted: the target's bundled annotation counts are
     /// ignored, a re-delivered unredacted copy of a redacted reaction keeps the stored redacted row, and a
     /// thread reply taken from the root's bundle and later redacted leaves no summary although the bundle

@@ -41,9 +41,9 @@ extension DocumentWriter {
             let start = output.markStart()
             inlines(children, attributes)
             output.addSpan(.spoiler(id), from: start)
-        case .inlineImage(let source, let alt, let size):
+        case .inlineImage(let source, let alt, let kind):
             let start = output.markStart()
-            let reserved = imageSize(size)
+            let reserved = imageSize(kind)
             output.append(Self.objectReplacement, attributes.reserving(reserved))
             output.addSpan(.inlineImage(source, alt: alt, size: reserved), from: start)
         case .maths(let source, _):
@@ -97,14 +97,14 @@ extension DocumentWriter {
 
     /// The space a custom emoji reserves: its declared size scaled down to at most two line heights tall
     /// (ES 1.7.2), or one line height square when the size is absent or unusable.
-    private func imageSize(_ declared: DeclaredSize) -> LayoutSize {
+    private func imageSize(_ kind: InlineImageKind) -> LayoutSize {
         let line = metrics.inlineObjectLineHeight
-        switch declared {
-        case .valid(let pixels):
+        switch kind {
+        case .picture(.valid(let pixels)):
             let height = min(Double(pixels.height), 2 * line)
             let width = height * Double(pixels.width) / Double(pixels.height)
             return LayoutSize(width: min(max(width, 1), 8 * line), height: max(height, 1))
-        case .invalid, .absent:
+        case .picture(.invalid), .picture(.absent), .customEmote:
             return LayoutSize(width: line, height: line)
         }
     }

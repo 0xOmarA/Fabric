@@ -261,7 +261,7 @@ struct WindowCommandsTests {
         await open.close()
 
         // Assert
-        #expect(reading == .settings(RoomSettings(name: "Room 0", topic: "", joinRule: .invite, history: .shared, encrypted: false)))
+        #expect(reading == .settings(RoomSettings(name: "Room 0", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)))
         #expect(outcome == .applied)
         #expect(collapsed == false)
     }

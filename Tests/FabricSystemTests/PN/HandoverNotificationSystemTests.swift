@@ -111,7 +111,7 @@ struct HandoverNotificationSystemTests {
             let center = CenterRecords(file: scenario.center)
             let earlier = try await bob.sendText("earlier-s4", to: rooms[0])
             try await center.waitForEvents(["earlier-s4"])
-            try await crash.arm(in: agent, center: center, account: account)
+            try await crash.arm(in: agent, center: center, account: account, scenario: scenario)
 
             // Act
             try await second.receipt(earlier, in: rooms[0])
@@ -122,7 +122,7 @@ struct HandoverNotificationSystemTests {
                 events.append(try await bob.sendText(text, to: rooms[index % 4]))
                 texts.append(text)
             }
-            try await crash.trigger(CrashTarget(scenario: scenario, center: center, agent: agent, account: account, events: events))
+            try await crash.trigger(CrashTarget(scenario: scenario, center: center, agent: agent, account: account, events: events, bob: bob, room: rooms[0]))
             let crashed = try await agent.waitForCrashPoint(timeout: .seconds(90))
             let next = try await scenario.launch(crash.recoveringRole)
             try await next.waitForOwning(account.key)
@@ -255,11 +255,14 @@ enum PipelineCrash: String, Sendable, CaseIterable, CustomTestStringConvertible 
         }
     }
 
-    /// Arms the point in the running agent. For the last pass the permission is first taken away and the agent made
-    /// to read it (a wake reads it afresh, PN 1.8.1) before any message arrives, so no pass reuses an earlier
-    /// `authorized` reading and the messages' rows stay pending until the yield's last pass.
-    func arm(in agent: SystemHost, center: CenterRecords, account: SystemAccount) async throws {
+    /// Arms the point in the running agent. For the last pass the account's silent cross-signing bootstrap (EI 1.12)
+    /// is first waited out, so none of its commits (the identity's publication, the own keys' next query, the item's
+    /// last evaluation) can wake a reconciler pass later; then the permission is taken away and the agent made to read
+    /// it (a wake reads it afresh, PN 1.8.1) before any message arrives, so no pass reuses an earlier `authorized`
+    /// reading and the messages' rows stay pending until the yield's last pass.
+    func arm(in agent: SystemHost, center: CenterRecords, account: SystemAccount, scenario: SystemScenario) async throws {
         if case .midLastPass = self {
+            try await scenario.waitForCrossSigning(of: account, through: agent)
             try center.setAuthorization(.denied)
             try await agent.command("wake")
             try await agent.waitForHealth("notificationsNotAuthorized", of: account.key)
@@ -268,27 +271,38 @@ enum PipelineCrash: String, Sendable, CaseIterable, CustomTestStringConvertible 
     }
 
     /// What makes the armed point reachable once the messages are sent. For the last pass: the messages are placed,
-    /// so their rows are committed and wait under the withheld permission; the permission comes back, and the agent's
-    /// awake clock is jumped past twice the authorization monitor's reading interval (PN 1.8.1: a read before adds is
-    /// reused for one second, on that clock), so whatever pass read the withheld permission last, the last pass reads it
-    /// afresh; then an app launches. The app quits only once it
-    /// owns the account: it can acquire only after the agent's lease ended, so by then the agent was asked to yield
-    /// and its last pass ran (PN 1.3.2, 1.8.3), dying at the point or not; an app that quit at once could end before
-    /// it asked the agent to yield, and no last pass would run.
+    /// so their rows are committed and wait under the withheld permission. The agent's network then goes (`Offline`,
+    /// flushed by a message of bob's), so no sync response, key query or receipt can commit and wake another pass,
+    /// and the agent is woken and its reconciler pass run to its end (`HostActivity`), so no pass signalled earlier is
+    /// still to come: every pass that could add before the yield has read the withheld permission. Only then does the
+    /// permission come back, and the agent's awake clock is jumped past twice the authorization monitor's reading
+    /// interval (PN 1.8.1: a read before adds is reused for one second, on that clock), so the last pass reads it
+    /// afresh; then an app launches. The app quits only once it owns the account: it can acquire only after the
+    /// agent's lease ended, so by then the agent was asked to yield and its last pass ran (PN 1.3.2, 1.8.3), dying at
+    /// the point or not; an app that quit at once could end before it asked the agent to yield, and no last pass would
+    /// run. The network comes back for the owner that recovers.
     func trigger(_ target: CrashTarget) async throws {
         guard case .midLastPass = self else {
             return
         }
         try await target.scenario.waitForPlaced(target.events, account: target.account, through: target.agent)
+        let offline = try await Offline.begin(target.scenario, account: target.account, through: target.agent) {
+            try await target.bob.sendText("flush-s4", to: target.room)
+        }
+        let mark = target.agent.activityMark()
+        try await target.agent.command("wake")
+        try await target.agent.waitForReconcilerPass(after: mark)
         try target.center.setAuthorization(.authorized)
         try await target.agent.outlastPermissionReading()
         let app = try await target.scenario.launch(.app)
         try await app.waitForOwning(target.account.key, timeout: .seconds(90))
         try await app.quit()
+        try await offline.end(waking: [])
     }
 }
 
-/// What PN-S4's trigger works on: the scenario, its center, the armed agent, its account and the messages sent.
+/// What PN-S4's trigger works on: the scenario, its center, the armed agent, its account, the messages sent and who
+/// flushes the agent's long poll when its network goes.
 struct CrashTarget: Sendable {
     /// The scenario.
     let scenario: SystemScenario
@@ -300,6 +314,10 @@ struct CrashTarget: Sendable {
     let account: SystemAccount
     /// The messages that must be placed before the trigger.
     let events: [EventId]
+    /// The sender of the messages.
+    let bob: NioPeer
+    /// A room the agent's account shares with bob.
+    let room: RoomId
 }
 
 /// How PN-S7 stops the gap fill before the owner is killed.

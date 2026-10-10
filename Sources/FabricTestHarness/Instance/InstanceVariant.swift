@@ -31,6 +31,10 @@ package struct InstanceVariant: Sendable, Equatable {
     package var bundling: RelationBundling
     /// Where the starting database comes from.
     package var database: DatabaseSource
+    /// The application service the server loads, if any.
+    package var appservice: AppserviceSupport
+    /// Whether the server registers guests.
+    package var guests: GuestAccounts
 
     /// A variant; every parameter defaults to the plain server.
     package init(
@@ -45,7 +49,9 @@ package struct InstanceVariant: Sendable, Equatable {
         media: MediaPolicy = .serverDefaults,
         previews: PreviewSupport = .disabled,
         bundling: RelationBundling = .serverDefaults,
-        database: DatabaseSource = .freshTemplate
+        database: DatabaseSource = .freshTemplate,
+        appservice: AppserviceSupport = .none,
+        guests: GuestAccounts = .refused
     ) {
         self.suite = suite
         self.serverName = serverName
@@ -59,6 +65,8 @@ package struct InstanceVariant: Sendable, Equatable {
         self.previews = previews
         self.bundling = bundling
         self.database = database
+        self.appservice = appservice
+        self.guests = guests
     }
 
     /// The identity of the template database this variant starts from: only the server name and the admin
@@ -150,6 +158,14 @@ package enum RelationBundling: Sendable, Equatable {
     case serverDefaults
     /// Edits and references are bundled in their targets.
     case editsAndReferences
+}
+
+/// Guest registration (`allow_guest_registration`, `guest_access.md`).
+package enum GuestAccounts: Sendable, Equatable {
+    /// tuwunel's default: a guest registration is refused with `M_GUEST_ACCESS_FORBIDDEN`.
+    case refused
+    /// Guests are registered.
+    case allowed
 }
 
 /// The database a fresh instance starts from.

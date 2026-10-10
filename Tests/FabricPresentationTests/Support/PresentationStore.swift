@@ -100,7 +100,8 @@ struct PresentationStore: Sendable {
         return try await merge(messages, edges: edges)
     }
 
-    /// Merges `messages` at their rooms' live ends in one sync commit with `edges`.
+    /// Merges `messages` at their rooms' live ends in one sync commit with `edges`, then applies their redactions as the
+    /// batch pipeline does (`RedactionCascade`, DC 8.7).
     private func merge(_ messages: [TestMessage], edges: SyncTimelineEdges) async throws -> CommitRecord {
         var order: [RoomId] = []
         var byRoom: [RoomId: [TestMessage]] = [:]
@@ -120,9 +121,11 @@ struct PresentationStore: Sendable {
                 try txn.isolated(.room(batch.room)) { txn throws(StoreFailure) in
                     let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: batch.room, in: txn))
                     switch try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn) {
-                    case .applied: return
+                    case .applied: break
                     case .siteGone(let gap): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gap) gone"))
                     }
+                    _ = try RedactionCascade(eraser: NoStoredPayloads()).settle(
+                        stored: batch.events.map(\.id), room: batch.room, rules: KnownRoomVersion.v11.rules, in: &txn)
                 }
             }
         }.record
@@ -183,6 +186,10 @@ struct TestMessage: Sendable {
     let content: String
     /// Its server timestamp in milliseconds.
     let timestamp: Int64
+    /// Its event type.
+    let type: String
+    /// Its envelope members besides the common ones (`state_key`, `redacts`), as JSON text starting with a comma.
+    let extra: String
 
     /// A text message.
     init(_ id: String, in room: RoomId, from sender: UserId = PresentationStore.alice, body: String, at timestamp: Int64 = 1_700_000_100_000) {
@@ -191,11 +198,37 @@ struct TestMessage: Sendable {
 
     /// A message with `content`.
     init(_ id: String, in room: RoomId, from sender: UserId, content: String, at timestamp: Int64) {
+        self.init(id, in: room, from: sender, type: "m.room.message", extra: "", content: content, at: timestamp)
+    }
+
+    /// An event of `type` with `content` and the envelope members `extra`.
+    init(_ id: String, in room: RoomId, from sender: UserId, type: String, extra: String, content: String, at timestamp: Int64) {
         self.room = room
         self.id = id
         self.sender = sender
         self.content = content
         self.timestamp = timestamp
+        self.type = type
+        self.extra = extra
+    }
+
+    /// A reaction (`m.annotation`) of `sender` with `key` to `target`.
+    static func reaction(_ id: String, to target: String, key: String, in room: RoomId, from sender: UserId, at timestamp: Int64) -> TestMessage {
+        TestMessage(
+            id, in: room, from: sender, type: "m.reaction", extra: "",
+            content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"\#(target)","key":"\#(key)"}}"#, at: timestamp)
+    }
+
+    /// A state event of `type` under `key`.
+    static func state(_ id: String, type: String, key: String, in room: RoomId, content: String, at timestamp: Int64) -> TestMessage {
+        TestMessage(id, in: room, from: PresentationStore.alice, type: type, extra: #","state_key":"\#(key)""#, content: content, at: timestamp)
+    }
+
+    /// A redaction of `target`, naming it both in the envelope and in the content as every room version reads it.
+    static func redaction(_ id: String, of target: String, in room: RoomId, at timestamp: Int64) -> TestMessage {
+        TestMessage(
+            id, in: room, from: PresentationStore.alice, type: "m.room.redaction", extra: #","redacts":"\#(target)""#, content: #"{"redacts":"\#(target)"}"#,
+            at: timestamp)
     }
 
     /// An edit (`m.replace`) of `target` to `body`.
@@ -208,7 +241,7 @@ struct TestMessage: Sendable {
 
     /// The batch form DC merges.
     func batchEvent() throws -> BatchEvent {
-        let json = #"{"event_id":"\#(id)","type":"m.room.message","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)}"#
+        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp)\#(extra),"content":\#(content)}"#
         guard case .valid(let event, let raw) = try PresentationStore.event(json, in: room) else {
             throw PresentationStoreError.undecodable(id)
         }

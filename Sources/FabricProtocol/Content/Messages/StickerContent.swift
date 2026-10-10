@@ -33,6 +33,13 @@ package struct StickerContent: JSONCodable, Sendable, Hashable {
         self.extensions = extensions
     }
 
+    /// The sticker of a pack image (`image_packs.md`, "Sending stickers"): `body` is the image's `body`, or its
+    /// shortcode when the body is absent or empty; `info` is the image's `info`, or an empty object, since
+    /// `m.sticker` requires one; `url` is the image's. The picker sends it as an ordinary room event.
+    package init(packImage image: ImagePackImage) {
+        self.init(body: image.body.flatMap { $0.isEmpty ? nil : $0 } ?? image.shortcode, info: image.info ?? MediaInfo(), url: image.url)
+    }
+
     /// Decodes a sticker; a missing `body` fails the item.
     package init(json: JSONView) throws(JSONDecodingError) {
         var fields = try ContentFields(json)

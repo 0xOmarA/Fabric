@@ -122,7 +122,7 @@ struct FormHostingTests {
         let create = CreateRoomModel(creator: gateways)
         let invite = InviteModel(room: Self.room, inviter: gateways, people: gateways)
         let settings = RoomSettingsModel(
-            room: Self.room, settings: RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false), editor: gateways)
+            room: Self.room, settings: RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed), editor: gateways)
         let directory = DirectoryModel(directory: gateways)
         let space = SpaceExplorerModel(space: Self.room, browser: gateways)
         let report = ReportModel(target: .room(Self.room), reporter: gateways)
