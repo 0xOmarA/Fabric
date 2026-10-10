@@ -7,7 +7,9 @@ package import FabricSync
 ///
 /// It listens to what a row is made of: the timeline, relations, redactions, decryption results, own receipts (the
 /// read marker), membership (sender names) and summaries, inside its room only, so another room's traffic never
-/// costs it a read (`touches`).
+/// costs it a read (`touches`); and to account data marked at its room, which is how a change of the ignored users
+/// reaches the timelines of the rooms shared with them (DC 9.9), without every account-wide document re-reading
+/// every open timeline.
 nonisolated package struct TimelineDefinition: LiveQueryDefinition {
     /// The account's own user.
     package let account: UserId
@@ -17,14 +19,19 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         self.account = account
     }
 
-    /// The inputs a timeline row is made of.
+    /// The inputs a timeline row is made of, at its room or account-wide.
+    private static let rowInputs: Set<InputKind> = [.timeline, .relations, .redactions, .decryption, .receipts, .membership, .summary, .health]
+
+    /// The inputs a timeline row is made of, and account data, which concerns it only when marked at its room.
     package var interest: Set<InputKind> {
-        [.timeline, .relations, .redactions, .decryption, .receipts, .membership, .summary, .health]
+        Self.rowInputs.union([.accountData])
     }
 
-    /// Changes inside the window's room (or account-wide) concern it.
+    /// Changes of a row input inside the window's room (or account-wide), and account data marked at the window's
+    /// room (an ignored-user change, DC 9.9), concern it.
     package func touches(_ changes: DirtySet, parameters: TimelineParameters) -> Bool {
-        ChangeMatch.touches(changes, kinds: interest, room: parameters.room)
+        ChangeMatch.touches(changes, kinds: Self.rowInputs, room: parameters.room)
+            || !changes.restricted(to: [.accountData], .room(parameters.room)).isEmpty
     }
 
     /// The window and its rows' relations, decryptions and sender names, in one snapshot.

@@ -8,7 +8,7 @@ import Testing
 /// The reconciler as the owner runs it (PN 1.8.3 triggers, 1.3.2 teardown): its loop presents a committed decision
 /// after the 50 ms coalescing without anyone calling a pass, and the yielding owner's bounded last pass adds what is
 /// still pending with its sound, so the next owner inherits nothing.
-@Suite(.scratchDirectory)
+@Suite(.scratchDirectory, .scenarioAudit)
 struct ReconcilerLoopTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")

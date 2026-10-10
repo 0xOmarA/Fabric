@@ -72,11 +72,14 @@ struct TuwunelLauncher: Sendable {
             variant: variant, directory: directory, port: port, registrationToken: settings.token,
             identityProvider: settings.identityProvider, advertised: settings.advertised)
         let text = try configuration.rendered()
-        do {
-            try text.write(to: configuration.file, atomically: true, encoding: .utf8)
-        } catch {
-            /* String.write throws Cocoa errors; their text is the reason. */
-            throw .fileSystem(operation: "write configuration", path: configuration.file.path(), reason: "\(error)")
+        for file in configuration.files + [ConfigurationFile(location: configuration.file, text: text)] {
+            do {
+                try FileManager.default.createDirectory(at: file.location.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try file.text.write(to: file.location, atomically: true, encoding: .utf8)
+            } catch {
+                /* FileManager and String.write throw Cocoa errors; their text is the reason. */
+                throw .fileSystem(operation: "write configuration", path: file.location.path(), reason: "\(error)")
+            }
         }
         let process = try ManagedProcess.launch(
             ProcessSpec(

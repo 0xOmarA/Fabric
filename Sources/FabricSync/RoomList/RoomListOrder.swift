@@ -6,10 +6,10 @@ package import FabricStore
 /// its section and `RoomSortKey`.
 ///
 /// Listed are joined, invited and knocked rooms; left and banned rooms, predecessors whose successor the user
-/// has joined (one entry per upgrade chain, DC 9.8), invites from ignored inviters and dismissed invites are
-/// not. The section is invites for an invite or knock, else the first of favourites, low priority and server
-/// notices the room's tags name, else rooms. It runs at the `crossRoom` stage on `summary`, `unreadCounts` and
-/// `membership` and rewrites only the rooms named by dirty scopes, plus the rooms whose entry depends on one of
+/// has joined (one entry per upgrade chain, DC 9.8), invites `InviteVisibility` hides (ignored inviters, blocked
+/// invitations) and dismissed invites are not. The section is invites for an invite or knock, else the first of favourites, low priority and server
+/// notices the room's tags name, else rooms. It runs at the `crossRoom` stage on `summary`, `unreadCounts`,
+/// `membership` and `accountData` and rewrites only the rooms named by dirty scopes, plus the rooms whose entry depends on one of
 /// them: every room whose successor chain reaches it within `chainLimit` links (`UpgradeLinks`), since a
 /// room's exclusion depends on its successor's membership and on the links that close or break a loop.
 /// Finding those reads the tombstone links once per commit, a scan of `room_summary` (one row per room) that
@@ -23,8 +23,9 @@ package struct RoomListOrder: Projection {
     package static let name = ProjectionName("RoomListOrder")
     /// Cross-room.
     package static let stage = ProjectionStage.crossRoom
-    /// The inputs of DC 4.2.
-    package static let inputs: Set<InputKind> = [.summary, .unreadCounts, .membership]
+    /// The inputs of DC 4.2. `accountData` at a room is how a change of the ignore list or of the invite permission
+    /// reaches an invite whose summary it leaves unchanged (DC 9.2).
+    package static let inputs: Set<InputKind> = [.summary, .unreadCounts, .membership, .accountData]
     /// Room-list order.
     package static let output = InputKind.roomListOrder
 
@@ -140,7 +141,8 @@ package struct RoomListOrder: Projection {
         }
     }
 
-    /// Why an invite is hidden: an ignored inviter or a dismissal of this very invite (DC 9.2).
+    /// Why an invite is hidden: a dismissal of this very invite, or what `InviteVisibility` says (an ignored inviter,
+    /// or invitations blocked by `m.invite_permission_config`), the predicate PN's ledger reads too (DC 9.2).
     private static func inviteExclusion<Store: SummaryReading & ~Copyable>(of room: RoomNid, in store: borrowing Store)
         throws(StoreFailure) -> ListExclusion?
     {
@@ -150,10 +152,11 @@ package struct RoomListOrder: Projection {
         if case .dismissed = invite.dismissal {
             return .dismissedInvite
         }
-        if let inviter = invite.inviter, try !store.query(IgnoredUserQuery.byUser, inviter).isEmpty {
-            return .ignoredInviter
+        switch try InviteVisibility.of(inviter: invite.inviter, in: store) {
+        case .shown: return nil
+        case .hidden(.ignoredInviter): return .ignoredInviter
+        case .hidden(.invitesBlocked): return .invitesBlocked
         }
-        return nil
     }
 
     /// Whether the room is a predecessor whose successor the user has joined; in an upgrade loop the room
@@ -254,4 +257,6 @@ enum ListExclusion: Sendable, Equatable {
     case ignoredInviter
     /// An invite the user dismissed.
     case dismissedInvite
+    /// An invite while the user's `m.invite_permission_config` blocks invitations.
+    case invitesBlocked
 }

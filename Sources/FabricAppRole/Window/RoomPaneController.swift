@@ -216,7 +216,7 @@ extension RoomPaneController: TimelineActionHandling {
             guard case .message(let message) = item.content, message.header.authorship == .own else {
                 return
             }
-            composer?.beginEdit(of: EditableMessage(event: event, document: message.document))
+            composer?.beginEdit(of: EditableMessage(event: event, document: message.document, mentions: message.mentions))
             focusComposer()
         case .copyLink:
             pasteboard.clearContents()
@@ -269,7 +269,7 @@ extension RoomPaneController: ComposerHost {
             else {
                 continue
             }
-            return .message(EditableMessage(event: message.header.event, document: message.document))
+            return .message(EditableMessage(event: message.header.event, document: message.document, mentions: message.mentions))
         }
         return .none
     }

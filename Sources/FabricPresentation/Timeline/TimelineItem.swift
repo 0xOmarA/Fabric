@@ -164,6 +164,10 @@ nonisolated package struct MessageItem: Sendable, Equatable {
     package let style: MessageStyle
     /// The sanitised content (DC 8.3's effective content).
     package let document: RichDocument
+    /// The mentions the shown revision makes: its `m.mentions`, or the document's pills when it carries none
+    /// (DC 21.4). Editing the message compares against them, so the edit's outer `m.mentions` pings only the users
+    /// it adds (ES 1.7.6).
+    package let mentions: DocumentMentions
     /// The event it replies to.
     package let reply: ReplyMark
 }
@@ -335,6 +339,11 @@ nonisolated package enum StateChange: Sendable, Equatable {
     case canonicalAlias
     /// The room was replaced by another (absent when the tombstone names none).
     case tombstone(RoomId?)
+    /// A moderation policy rule of a policy list (`moderation_policies.md`): the rule in force, or its removal (an
+    /// event that names no entity, or one that was redacted).
+    case policyRule(PolicyRuleTarget, ModerationPolicyOutcome)
+    /// The room's policy server (`policy_servers.md`): its name, absent when the event removes it.
+    case policyServer(UserText?)
 }
 
 /// One member's change.

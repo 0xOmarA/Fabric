@@ -9,7 +9,7 @@ import Testing
 
 /// The poster's kill points of PN 4.3 that PN-S4 and PN-S41 drive through `FabricHost`'s `crashAt`: a child process
 /// started with the point armed dies there, and what it left is what the next owner or the next journal run finds.
-@Suite(.scratchDirectory)
+@Suite(.scratchDirectory, .scenarioAudit)
 struct PresentationCrashPointTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")

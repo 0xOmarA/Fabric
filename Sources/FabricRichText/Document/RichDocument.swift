@@ -63,12 +63,25 @@ package indirect enum RichInline: Sendable, Hashable {
     case colored(TextColors, [RichInline])
     /// `data-mx-spoiler` with its optional reason.
     case spoiler(SpoilerReason, [RichInline])
-    /// `img` with an `mxc` source (custom emoji): drawn at most two line heights tall.
-    case inlineImage(MxcUri, alt: UserText, size: DeclaredSize)
+    /// `img` with an `mxc` source: drawn at most two line heights tall. `kind` says whether it is a picture, with the
+    /// size it declares, or a custom emote (`data-mx-emoticon`, `image_packs.md`), whose size is the specification's.
+    case inlineImage(MxcUri, alt: UserText, kind: InlineImageKind)
     /// `span data-mx-maths`.
     case maths(source: UserText, fallback: [RichInline])
     /// `br`.
     case lineBreak
+}
+
+/// What an `img` stands for (`image_packs.md`): a client MUST treat it as a custom emote if and only if the
+/// `data-mx-emoticon` attribute is present, and MUST ignore the attribute's value.
+///
+/// Only a picture keeps the size it declares: an emote is always sent with the height the specification asks for and
+/// no width, so a declared size could not survive a round trip and is not part of the emote.
+package enum InlineImageKind: Sendable, Hashable {
+    /// A picture in the text, with the size its `width` and `height` declare.
+    case picture(DeclaredSize)
+    /// A custom emote, with its `title` (the pack shortcode, shown as a tooltip) when the sender gave a non-empty one.
+    case customEmote(title: UserText?)
 }
 
 /// Construction helpers that keep derived values consistent.
@@ -82,5 +95,15 @@ extension RichInline {
     /// a parsed link and a composed one with the same parts are equal.
     package static func link(_ url: LinkURL, _ children: [RichInline]) -> RichInline {
         .link(LinkTarget(url: url, visibleText: VisibleText.of(children)), children)
+    }
+}
+
+/// Custom emotes from image packs (`image_packs.md`).
+extension RichInline {
+    /// The custom emote of a pack image, as the composer inserts it: `alt` is the image's `body`, or its shortcode
+    /// when the body is absent or empty, and `title` is the shortcode.
+    package static func customEmote(_ image: ImagePackImage) -> RichInline {
+        let alt = image.body.flatMap { $0.isEmpty ? nil : $0 } ?? image.shortcode
+        return .inlineImage(image.url, alt: UserText(alt), kind: .customEmote(title: UserText(image.shortcode)))
     }
 }

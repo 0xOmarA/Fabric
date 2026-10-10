@@ -9,7 +9,7 @@ import Testing
 /// The two removers that are not an owner (PN 1.8.5): the logout wipe removes every identifier of one account,
 /// the prefix sweep every identifier of an account no process may own; neither touches health notices, other
 /// accounts or identifiers that name no account (PN-S41 unit part; R3-NOTIFICATIONS-10, R3-NOTIFICATIONS-11).
-@Suite(.scratchDirectory)
+@Suite(.scratchDirectory, .scenarioAudit)
 struct PrefixRemovalTests {
     /// Accounts by standing.
     static let unregistered = try! AccountKey("00000000000000000000000000000001")

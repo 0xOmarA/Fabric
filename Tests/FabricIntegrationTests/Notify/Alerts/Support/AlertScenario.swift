@@ -15,8 +15,16 @@ struct AlertScenario: Sendable {
     /// Fabric's device.
     let device: AlertDevice
 
-    /// Runs `body` against a fresh server, coordinator and device, and tears everything down.
+    /// Runs `body` against a fresh server, coordinator and device, and tears everything down; the body is one
+    /// scenario, so the device's store is audited when it ends (BB-A9, `ScenarioAudit`).
     static func with<Result: Sendable>(_ body: @Sendable (AlertScenario) async throws -> Result) async throws -> Result {
+        try await ScenarioAudit.scope {
+            try await run(body)
+        }
+    }
+
+    /// Starts the server, coordinator and device, runs `body` and tears everything down.
+    private static func run<Result: Sendable>(_ body: @Sendable (AlertScenario) async throws -> Result) async throws -> Result {
         let instance = try await TuwunelInstance.start(InstanceVariant(suite: "pn-alerts"))
         let alice: TestAccount
         do {

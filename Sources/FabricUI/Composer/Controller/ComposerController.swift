@@ -88,7 +88,7 @@ package final class ComposerController: NSObject {
 
     /// Loads `message` for editing.
     package func beginEdit(of message: EditableMessage) {
-        model.setMode(.edit(message.event))
+        model.setMode(.edit(message.event, mentions: message.mentions))
         textView.setDocument(message.document)
     }
 

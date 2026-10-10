@@ -170,6 +170,78 @@ struct RunnerSuiteSelectionTests {
         // Assert
         #expect(candidates.filter(selection.selects) == [SampleTests.transferLong, nested])
     }
+
+    /// W12.1's C74 and C83 regression test `firstFrameMakesZeroRequestsAndZeroDecryptCalls` and the other library
+    /// tests whose names hold `Calls` belong to `unit`; a bare `Calls` selector left them out of every default suite
+    /// but `calls`. `unit` still leaves the calls suites (`...CallsTests`) to `calls`.
+    @Test func unitSuiteKeepsLibraryTestsMentioningCallsAndLeavesTheCallsSuites() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+
+        // Act
+        let selection = try repository.selection(of: "unit")
+
+        // Assert
+        #expect((SampleTests.mentioningCalls + SampleTests.callsSuite).filter(selection.selects) == SampleTests.mentioningCalls)
+    }
+
+    /// `calls` runs every test of a calls suite, nested ones included, and nothing whose name or file merely mentions
+    /// `Calls`: not the library tests `unit` runs and not the system test `system` runs.
+    @Test func callsSuiteRunsExactlyTheCallsSuites() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let nested = TestID(
+            module: "FabricCallMediaTests", suites: ["CallMediaSuite", "GlareCallsTests"],
+            function: "glareConverges()", file: "Glare.swift")
+        let candidates = SampleTests.mentioningCalls + [SampleTests.systemMentioningCalls] + SampleTests.callsSuite + [nested]
+
+        // Act
+        let selection = try repository.selection(of: "calls")
+
+        // Assert
+        #expect(candidates.filter(selection.selects) == SampleTests.callsSuite + [nested])
+    }
+
+    /// `system` and `interop` keep their own tests whose names mention `Calls`, and `interop` drops a calls suite of
+    /// its target with every test in it.
+    @Test(arguments: [
+        TargetSuite(suite: "interop", module: "FabricInteropTests"),
+        TargetSuite(suite: "system", module: "FabricSystemTests"),
+    ])
+    func targetSuiteKeepsTestsMentioningCalls(target: TargetSuite) throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let kept = TestID(
+            module: target.module, suites: ["CallSystemTests"],
+            function: "endedOrExpiredCallsNeverRing(call:)", file: "CallSystemTests.swift")
+        let callsSuite = TestID(
+            module: target.module, suites: ["NioCallsTests"], function: "nioAnswersAnInvite()", file: "NioCallsTests.swift")
+        let expected = target.suite == "interop" ? [kept] : [kept, callsSuite]
+
+        // Act
+        let selection = try repository.selection(of: target.suite)
+
+        // Assert
+        #expect([kept, callsSuite].filter(selection.selects) == expected)
+    }
+
+    /// A filter naming one test narrows `calls` to that test of the calls suites, although the suite's own pattern
+    /// matches the calls suite's ID and the caller's matches only the test's.
+    @Test func filterAfterSeparatorNarrowsTheCallsSuiteToOneTest() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let candidates = SampleTests.callsSuite + SampleTests.mentioningCalls
+
+        // Act
+        let selection = try repository.selection(of: "calls", extra: ["--filter", "videoInviteAnswered"])
+
+        // Assert
+        #expect(candidates.filter(selection.selects) == [SampleTests.aiortcReceiveOnlyVideo])
+    }
 }
 
 /// A target suite of the runner and the test module it selects.
@@ -242,6 +314,37 @@ enum SampleTests {
 
     /// The integration samples, in declaration order.
     static let integration = [wakeLongPoll, deadlineLongPoll, lateLongPoll, transferLong, integrationPlain]
+
+    /// Library tests whose names mention `Calls`, which belong to `unit`: W12.1's C74 and C83 regression test, a
+    /// process log test and a settings pane test.
+    static let mentioningCalls = [
+        TestID(
+            module: "FabricAppRoleTests", suites: ["LaunchPathTests"],
+            function: "firstFrameMakesZeroRequestsAndZeroDecryptCalls()", file: "LaunchPathTests.swift"),
+        TestID(
+            module: "FabricSyncTests", suites: ["ProcessLogTests"],
+            function: "twoLogCallsOfTheSameTextCountTwice()", file: "ProcessLogTests.swift"),
+        TestID(
+            module: "FabricAppRoleTests", suites: ["SettingsCompositionTests"],
+            function: "callsPanePinsTheNextCallsCameraAndOpensThePrivacyPanes()", file: "SettingsCompositionTests.swift"),
+    ]
+
+    /// PN's ring test in FabricSystemTests, which `system` runs and `calls` must not run again.
+    static let systemMentioningCalls = TestID(
+        module: "FabricSystemTests", suites: ["CallSystemTests"],
+        function: "endedOrExpiredCallsNeverRing(call:)", file: "CallSystemTests.swift")
+
+    /// The calls suite's two-way video test against aiortc.
+    static let aiortcTwoWayVideo = TestID(
+        module: "FabricCallMediaTests", suites: ["AiortcMediaCallsTests"],
+        function: "aiortcPeerExchangesVideoBothWaysAndSendsAudio()", file: "AiortcMediaCallsTests.swift")
+    /// The calls suite's answer-without-camera test against aiortc.
+    static let aiortcReceiveOnlyVideo = TestID(
+        module: "FabricCallMediaTests", suites: ["AiortcMediaCallsTests"],
+        function: "videoInviteAnsweredWithoutCameraHasRecvOnlyVideo()", file: "AiortcMediaCallsTests.swift")
+
+    /// Tests of the calls suite against aiortc, which only `calls` runs.
+    static let callsSuite = [aiortcTwoWayVideo, aiortcReceiveOnlyVideo]
 
     /// Library tests whose names mention `Long`, which belong to `unit`.
     static let library = [

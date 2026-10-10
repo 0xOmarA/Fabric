@@ -112,6 +112,7 @@ package struct FaultProxy: Sendable {
                     method: try entry.decode(String.self, at: "method"),
                     path: try entry.decode(String.self, at: "path"),
                     query: try Self.query(of: entry),
+                    accessToken: try Self.nullable(String.self, at: "token", in: entry),
                     range: try entry.decodeIfPresent(String.self, at: "range"),
                     ifRange: try entry.decodeIfPresent(String.self, at: "if_range"),
                     status: try Self.nullable(Int.self, at: "status", in: entry),

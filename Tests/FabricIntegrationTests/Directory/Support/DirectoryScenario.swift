@@ -23,9 +23,11 @@ struct DirectoryScenario: Sendable {
     /// Bob's reader.
     let bobReader: DirectoryReader
 
-    /// Runs `body` against a fresh server.
-    static func with<Value: Sendable>(suite: String, _ body: @Sendable (DirectoryScenario) async throws -> Value) async throws -> Value {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: suite)) { instance in
+    /// Runs `body` against a fresh server that loads `appservice`.
+    static func with<Value: Sendable>(
+        suite: String, appservice: AppserviceSupport = .none, _ body: @Sendable (DirectoryScenario) async throws -> Value
+    ) async throws -> Value {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: suite, appservice: appservice)) { instance in
             let alice = try await instance.registerUser(prefix: "alice")
             let bob = try await instance.registerUser(prefix: "bob")
             let key = try AccountKey("00112233445566778899aabbccddeeff")

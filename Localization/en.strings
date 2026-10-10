@@ -729,6 +729,34 @@
 /* @args sender:user */
 "stateRoomReplaced" = "%1$@ replaced this room with a new one";
 
+/* Timeline row of a moderation policy rule recommending a ban: who added it and the user, room or server pattern it names. */
+/* @args sender:user, entity:user */
+"statePolicyRuleBan" = "%1$@ added a rule to ban %2$@";
+
+/* Timeline row of a moderation policy rule recommending that content be taken down: who added it and the pattern it names. */
+/* @args sender:user, entity:user */
+"statePolicyRuleTakedown" = "%1$@ added a rule to take down %2$@";
+
+/* Timeline row of a moderation policy rule with a recommendation Fabric does not know: who added it, the pattern it names and the recommendation as written. */
+/* @args sender:user, entity:user, recommendation:user */
+"statePolicyRuleOther" = "%1$@ added a rule for %2$@: %3$@";
+
+/* Timeline row of a moderation policy rule that was removed (its event names no entity any more). */
+/* @args sender:user */
+"statePolicyRuleRemoved" = "%1$@ removed a policy rule";
+
+/* A moderation policy rule's timeline row followed by the reason the list owner gave. */
+/* @args rule:text, reason:user */
+"statePolicyRuleWithReason" = "%1$@. Reason: %2$@";
+
+/* Timeline row of a room's policy server being set: who set it and the server's name. */
+/* @args sender:user, server:user */
+"statePolicyServerSet" = "%1$@ set the room's policy server to %2$@";
+
+/* Timeline row of a room's policy server being removed. */
+/* @args sender:user */
+"statePolicyServerRemoved" = "%1$@ removed the room's policy server";
+
 /* Timeline row of a member joining. */
 /* @args member:user */
 "memberJoinedRoom" = "%1$@ joined";

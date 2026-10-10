@@ -11,7 +11,7 @@ import Testing
 /// PN-T5 and the recording presenter: persisted payloads and codes never decode as a default (backbone 5.2), an
 /// unreadable payload costs one row and never the lane, and the shared notification center keeps every field and
 /// every unknown problem code verbatim across processes (PN 4.4).
-@Suite(.scratchDirectory)
+@Suite(.scratchDirectory, .scenarioAudit)
 struct PersistedPresentationTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")

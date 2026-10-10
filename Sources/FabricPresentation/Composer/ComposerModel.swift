@@ -202,10 +202,11 @@ nonisolated package enum ComposerContent {
             return SendRoomEventCommand(
                 room: room, transaction: transaction, eventType: eventType, content: adding(relation: relation, to: message),
                 thread: .thread(root: root))
-        case .edit(let target):
+        case .edit(let target, let previous):
+            let outer = revisionMentions(text.mentions, beyond: previous)
             return SendRoomEventCommand(
-                room: room, transaction: transaction, eventType: eventType, content: edit(of: target, replacing: message), kind: .edit,
-                target: .event(target))
+                room: room, transaction: transaction, eventType: eventType, content: edit(of: target, replacing: message, mentioning: outer),
+                kind: .edit, target: .event(target))
         }
     }
 
@@ -219,24 +220,37 @@ nonisolated package enum ComposerContent {
         JSONObject(members: object(message).members.filter { $0.key != "m.relates_to" } + [JSONObject.Member(key: "m.relates_to", value: .object(relation))])
     }
 
-    /// The edit content of `target`: the fallback body with `* `, `m.new_content` the new message (DC 12.7, spec
-    /// "Event replacements"). The outer `m.mentions` is empty, so the edit pings no one again; the mentions of the new
-    /// content stay inside `m.new_content`.
-    private static func edit(of target: EventId, replacing message: JSONValue) -> JSONObject {
+    /// The edit content of `target`: the fallback body with `* `, `m.new_content` the new message with the full
+    /// mentions of the new version, and the outer `m.mentions` set to `outer`, the mentions due to this revision
+    /// (DC 12.7, spec "Event replacements", "Edits of events with mentions"). The outer object is always present, so
+    /// receivers never fall back to matching the fallback body.
+    private static func edit(of target: EventId, replacing message: JSONValue, mentioning outer: MentionsContent) -> JSONObject {
         let new = object(message)
-        let fallback = new.members.map { member -> JSONObject.Member in
-            switch (member.key, member.value) {
-            case ("body", .string(let body)): JSONObject.Member(key: "body", value: .string("* " + body))
-            case ("formatted_body", .string(let body)): JSONObject.Member(key: "formatted_body", value: .string("* " + body))
-            case ("m.mentions", _): JSONObject.Member(key: "m.mentions", value: .object(JSONObject(members: [])))
-            default: member
+        var fallback = JSONObject(
+            members: new.members.map { member -> JSONObject.Member in
+                switch (member.key, member.value) {
+                case ("body", .string(let body)): JSONObject.Member(key: "body", value: .string("* " + body))
+                case ("formatted_body", .string(let body)): JSONObject.Member(key: "formatted_body", value: .string("* " + body))
+                default: member
+                }
+            })
+        fallback["m.mentions"] = outer.jsonValue()
+        fallback["m.new_content"] = .object(new)
+        fallback["m.relates_to"] = ["rel_type": "m.replace", "event_id": .string(target.rawValue)]
+        return fallback
+    }
+
+    /// The mentions due to an edit revision: the users `new` mentions that `previous` (the edited revision's
+    /// mentions) does not, in `new`'s order, and `room: true` only when `@room` is newly added; an unchanged set gives
+    /// an empty object, so the edit pings no one again.
+    private static func revisionMentions(_ new: MentionsContent, beyond previous: DocumentMentions) -> MentionsContent {
+        let added = (new.userIds ?? []).filter { !previous.users.contains($0) }
+        let room: Bool? =
+            switch (new.room, previous.room) {
+            case (true?, .absent): true
+            case (true?, .present), (false?, _), (nil, _): nil
             }
-        }
-        return JSONObject(
-            members: fallback + [
-                JSONObject.Member(key: "m.new_content", value: .object(new)),
-                JSONObject.Member(key: "m.relates_to", value: ["rel_type": "m.replace", "event_id": .string(target.rawValue)]),
-            ])
+        return MentionsContent(userIds: added.isEmpty ? nil : added, room: room)
     }
 
     /// The send timeline of a thread selection.

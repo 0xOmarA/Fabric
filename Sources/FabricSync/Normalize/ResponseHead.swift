@@ -173,4 +173,6 @@ enum AccountDataNames {
     static let ignoredUsers = "m.ignored_user_list"
     /// `m.fully_read`.
     static let fullyRead = "m.fully_read"
+    /// `m.invite_permission_config`.
+    static let invitePermission = "m.invite_permission_config"
 }

@@ -9,7 +9,7 @@ import Testing
 /// planned adds alone, each only at the revision the live read saw. A pass over hundreds of pending rows opens at
 /// most `ReconcilerPlan.addLimit` payloads, and a decision committed between the two reads leaves its row to the
 /// next pass.
-@Suite(.scratchDirectory)
+@Suite(.scratchDirectory, .scenarioAudit)
 struct ReconcilerReadTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")
@@ -95,11 +95,14 @@ struct ReconcilerReadTests {
     }
 
     /// A first present updated (edited) between the two reads is not added at the revision the live read saw; the
-    /// next pass adds the edited revision once.
+    /// next pass adds the edited revision once, with the present's sound and `.active`: the OS was never given the
+    /// present, so the edit is the user's one alert (PN 1.8.2). The reconciler is prepared before the present is
+    /// decided, so the present is this instance's own and fresh, not an inherited one added quietly.
     @Test func rowEditedBetweenTheLiveReadAndThePayloadReadIsAddedOnceAtItsNewRevision() async throws {
         // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.reconciler.prepare()
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
         let hold = await fixture.presenter.holdNextAuthorizationRead()
@@ -119,6 +122,8 @@ struct ReconcilerReadTests {
         #expect(followUp.added.map(\.identifier) == [identifier])
         #expect(adds.count == 1)
         #expect(adds.first?.request.content.body.contains("edited") == true)
+        #expect(adds.first?.request.sound != NotificationSound.none)
+        #expect(adds.first?.request.interruption == .active)
         #expect(try await fixture.row(identifier)?.revision == 2)
         #expect(try await fixture.row(identifier)?.state == .delivered)
         await fixture.release()
@@ -127,11 +132,15 @@ struct ReconcilerReadTests {
     /// A first present edited while the pass that adds it waits on the presenter (the OS was given the first
     /// revision, the pass has not recorded it): the pass records nothing as delivered, and the next pass adds the
     /// edited revision in place, silently, instead of taking the listed identifier for an add it already recorded
-    /// (CR-W7-12; PN-S9's placeholder whose key arrives while the placeholder is being added).
+    /// (CR-W7-12; PN-S9's placeholder whose key arrives while the placeholder is being added). The edit was decided
+    /// before any add was recorded, so its payload keeps the present's sound; the OS was given the present, so the
+    /// add is quiet whatever the payload says and nothing sounds twice. The reconciler is prepared first, so the
+    /// present is its own and its first add sounds.
     @Test func firstPresentEditedWhileItsAddRunsIsUpdatedInPlaceByTheNextPass() async throws {
         // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.reconciler.prepare()
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
         let hold = await fixture.presenter.holdNextAdd()
@@ -149,6 +158,7 @@ struct ReconcilerReadTests {
         // Assert
         #expect(raced.added.map(\.identifier) == [identifier])
         #expect(raced.recorded == 0)
+        #expect(raced.added.first?.sound == .standard)
         #expect(between?.state == .pending)
         #expect(between?.added?.revision == 1)
         #expect(followUp.added.map(\.identifier) == [identifier])

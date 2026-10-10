@@ -3,9 +3,11 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricRichText
 import FabricStore
+import FabricSync
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -17,10 +19,11 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
 struct TimelineActionsTests {
-    /// Edit on an own message loads its text into the composer as an edit, and sending it queues the replacement.
+    /// Edit on an own message loads its text into the composer as an edit of it carrying the mentions it already
+    /// makes (so the edit pings only users it adds), and sending it queues the replacement.
     @Test func editLoadsTheOwnMessageIntoTheComposerAndSendsTheReplacement() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "see you at nine")])
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
         try await open.showRoomWithRows(open.rooms[0])
         let row = try #require(open.window.timeline.displayed.first { Self.isOwnMessage($0) })
 
@@ -28,6 +31,7 @@ struct TimelineActionsTests {
         open.window.pane.perform(.edit, on: row, in: open.timelineKey)
         let loaded = open.window.pane.composer?.textView.string
         let mode = open.window.pane.composer?.replyState
+        let editMode = open.window.pane.composer?.model.mode
         open.window.pane.composer?.send()
         try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
         await open.close()
@@ -35,13 +39,47 @@ struct TimelineActionsTests {
         // Assert
         #expect(loaded == "see you at nine")
         #expect(mode == .replyingOrEditing)
+        #expect(editMode == .edit(try EventId("$own:fabric.test"), mentions: DocumentMentions(users: [AppScene.alice], room: .absent)))
     }
 
-    /// Up in an empty composer offers the newest own message for editing, not another member's later one.
+    /// An own message mentions Alice; the user edits it to mention Alice and Bob and sends: the edit the store queues
+    /// carries an outer `m.mentions` of Bob alone and both users in `m.new_content`, so only the added user is pinged
+    /// (spec "Edits of events with mentions").
+    @Test func editAddingAMentionQueuesAnEditThatPingsOnlyTheAddedUser() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
+        try await open.showRoomWithRows(open.rooms[0])
+        let row = try #require(open.window.timeline.displayed.first { Self.isOwnMessage($0) })
+        let composer = try #require(open.window.pane.composer)
+        let edited = RichDocument(blocks: [
+            .paragraph([
+                .mention(.user(AppScene.alice), [.text("Alice")]), .text(" and "), .mention(.user(Self.bob), [.text("Bob")]), .text(" see you at nine"),
+            ])
+        ])
+
+        // Act
+        open.window.pane.perform(.edit, on: row, in: open.timelineKey)
+        composer.textView.setDocument(edited)
+        composer.send()
+        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
+        let queued = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
+            try QueuedContents.read(in: snapshot)
+        }
+        await open.close()
+
+        // Assert
+        let edit = try #require(queued.first { $0["m.new_content"] != nil })
+        #expect(edit["m.mentions"] == ["user_ids": ["@bob:fabric.test"]])
+        #expect(QueuedContents.member("m.mentions", of: edit["m.new_content"]) == ["user_ids": ["@alice:fabric.test", "@bob:fabric.test"]])
+    }
+
+    /// Up in an empty composer offers the newest own message for editing, not another member's later one, with the
+    /// mentions it already makes (so an edit from Up pings only the users it adds).
     @Test func upInAnEmptyComposerOffersTheNewestOwnMessage() async throws {
         // Arrange
         let messages = [
-            Self.own("$own1:fabric.test", body: "first", at: 1_700_000_100_000), Self.own("$own2:fabric.test", body: "second", at: 1_700_000_101_000),
+            Self.own("$own1:fabric.test", body: "first", at: 1_700_000_100_000),
+            Self.ownMentioningAlice("$own2:fabric.test", body: "second", at: 1_700_000_101_000),
             SceneMessage.text("$alice:fabric.test", in: try RoomId("!room0:fabric.test"), body: "later", at: 1_700_000_102_000),
         ]
         let open = try await OpenWindow.launch(rooms: 1, extra: messages)
@@ -58,6 +96,7 @@ struct TimelineActionsTests {
             return
         }
         #expect(message.event == (try EventId("$own2:fabric.test")))
+        #expect(message.mentions == DocumentMentions(users: [AppScene.alice], room: .absent))
     }
 
     /// Copy puts the message's text on the pasteboard.
@@ -213,6 +252,17 @@ struct TimelineActionsTests {
         SceneMessage.ownText(id, in: try! RoomId("!room0:fabric.test"), body: body, at: timestamp)
     }
 
+    /// A member an edit adds to a message's mentions.
+    static let bob = try! UserId("@bob:fabric.test")
+
+    /// An own text message whose `m.mentions` names Alice.
+    static func ownMentioningAlice(_ id: String, body: String, at timestamp: Int64 = 1_700_000_100_000) -> SceneMessage {
+        SceneMessage(
+            room: try! RoomId("!room0:fabric.test"), id: id, type: "m.room.message",
+            content: #"{"msgtype":"m.text","body":"\#(body)","m.mentions":{"user_ids":["\#(AppScene.alice.rawValue)"]}}"#,
+            timestamp: timestamp, sender: AppScene.me)
+    }
+
     /// Whether `item` is an own message.
     static func isOwnMessage(_ item: TimelineItem) -> Bool {
         guard case .message(let message) = item.content else {
@@ -226,5 +276,53 @@ extension OpenWindow {
     /// The main timeline of the shown room.
     var timelineKey: TimelineKey {
         window.timeline.model!.key
+    }
+}
+
+/// The plaintext contents of the store's outgoing items, oldest first, unsealed as DC reads them.
+enum QueuedContents: StoreQuery {
+    /// Every row.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One item's transaction and sealed content.
+    typealias Row = QueuedContentRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT txn_id, content FROM outgoing ORDER BY lane_seq" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+
+    /// The content objects of every outgoing item in `snapshot`.
+    static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [JSONObject] {
+        var contents: [JSONObject] = []
+        for row in try snapshot.query(QueuedContents.all, NoBindings()) {
+            let bytes = try snapshot.unseal(row.content, column: OutgoingContentSealing.column, rowKey: Array(row.transaction.utf8))
+            guard let document = try? JSONDocument.parse(bytes), case .object(let object) = try? document.root.value() else {
+                throw .corruptRow(RowLocation(module: .sync, column: "outgoing.content", defect: .undecodableJSON))
+            }
+            contents.append(object)
+        }
+        return contents
+    }
+
+    /// The member `key` of `value` when it is an object.
+    static func member(_ key: JSONKey, of value: JSONValue?) -> JSONValue? {
+        if case .object(let object)? = value { object[key] } else { nil }
+    }
+}
+
+/// One outgoing item's transaction ID and sealed content.
+struct QueuedContentRow: Sendable, SQLRowDecodable {
+    /// The transaction ID, the sealing row key.
+    let transaction: String
+    /// The sealed plaintext content.
+    let content: SealedBlob
+
+    /// Decodes `txn_id, content`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        transaction = try row.text(0)
+        content = SealedBlob(bytes: try row.blob(1))
     }
 }
