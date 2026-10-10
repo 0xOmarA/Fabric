@@ -75,6 +75,48 @@ extension IdentityOperationTests {
         }
     }
 
+    /// C73's ordinary path: the old version holds five keys and this device holds all five, marked as held by that
+    /// version (as its upload job leaves them): `resetBackup` without consent restores first, finds nothing only on
+    /// the server, and replaces the version without asking: no `consentRequired`, a new version adopted and current
+    /// (the test plays the upload job once the new version is adopted, so the reset's wait for it to hold every key
+    /// ends).
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func resetBackupWhenThisDeviceHoldsEveryServerKeyReplacesWithoutConsent() async throws {
+        try await IdentityScenario.with { scenario in
+            // Arrange
+            let identity = try await scenario.establishIdentity()
+            let old = try await scenario.enableBackup(identity)
+            let device = scenario.device
+            try await Self.uploadKeys(5, to: old, in: scenario)
+            let room = try RoomId(Self.backupRoom)
+            try await device.write { txn throws(StoreFailure) in try BackupRows.plantUploadedSessions(5, of: room, in: &txn) }
+            let unlocked = try await scenario.unlock(identity.recoveryKey)
+            let id = try await device.start(try PreparedIdentityOperation.resetBackup(.restoreFirst, defaultKey: unlocked))
+            let restores = device.jobs.restores
+            let adoptions = device.jobs.adoptions
+            let before = try await scenario.driver.send("get_backup_version").member("version").decode(Int64.self, at: "count")
+
+            // Act
+            async let ended = device.drive(id)
+            let restored = try await Deadline.await(.seconds(90), "the reset asks for a restore") { await restores.first { _ in true } }
+            try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
+            let adopted = try await Deadline.await(.seconds(90), "the reset adopts a new version") { await adoptions.first { $0 != old } }
+            try await device.write { txn throws(StoreFailure) in try BackupRows.markAllUploaded(in: &txn) }
+            let outcome = try await ended
+            let status = try await device.status(id)
+
+            // Assert
+            let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
+            #expect(before == 5)
+            #expect(restored == old)
+            #expect(status != .ended(.consentRequired))
+            #expect(outcome == .succeeded || outcome == .removed)
+            #expect(current != old.rawValue)
+            #expect(adopted?.rawValue == current)
+            #expect(device.jobs.recorded.last == .adopted(try BackupVersionID(current)))
+        }
+    }
+
     /// C73: the old version holds five keys the restore cannot bring into the store (the double's restore stores
     /// none): `resetBackup` without consent ends `consentRequired` naming the server's count, five, and replaces
     /// nothing: no version adopted, the old version still current, its five keys still there.
@@ -141,12 +183,20 @@ extension IdentityOperationTests {
         }
     }
 
+    /// The room every key the driver uploads belongs to.
+    private static let backupRoom = "!backup:fabric.test"
+
     /// Uploads `count` keys no Fabric device holds into `version` as alice's other device.
     private static func uploadServerOnlyKeys(_ count: Int64, to version: BackupVersionID, in scenario: IdentityScenario) async throws {
+        try await uploadKeys(count, to: version, in: scenario)
+    }
+
+    /// Uploads `count` keys of `backupRoom`, named `session000000` onwards, into `version`.
+    private static func uploadKeys(_ count: Int64, to version: BackupVersionID, in scenario: IdentityScenario) async throws {
         let current = try await scenario.driver.send("get_backup_version").member("version")
         let publicKey = try current.member("auth_data").decode(String.self, at: "public_key")
         try await scenario.driver.send(
             "upload_backup_keys",
-            ["version": .string(version.rawValue), "public_key": .string(publicKey), "count": .number(JSONNumber(count)), "room": "!backup:fabric.test"])
+            ["version": .string(version.rawValue), "public_key": .string(publicKey), "count": .number(JSONNumber(count)), "room": .string(backupRoom)])
     }
 }
