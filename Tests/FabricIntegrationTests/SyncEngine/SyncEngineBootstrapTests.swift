@@ -111,10 +111,15 @@ struct SyncEngineBootstrapTests {
         }
     }
 
-    /// C82: with the proxy throttling the bootstrap's responses to 20 KB/s, the bootstrap still completes: every plan
-    /// row done and every room at full state coverage.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
-    func throttled20KBsBootstrapCompletes() async throws {
+    /// C82 (ES 4.4 `throttledInitialSyncCompletesWithNoAbortedRequest`; PLAN's `throttled20KBsBootstrapCompletes`): with
+    /// the proxy throttling every `/sync` without `since` to 20 KB/s, a bootstrap whose chunks carry about 5 MB (one room
+    /// with 70 state events of 58 KB, about four minutes at that rate, beside six rooms with a 4,000-character topic)
+    /// completes with no request cut by Fabric while bytes flow: the proxy logs exactly one throttled request per chunk
+    /// the job applied (a cut chunk asked for again would show as one more), each finished with status 200, together
+    /// carrying the whole heavy state; no chunk failed or restarted, every plan row is done and every room is at full
+    /// state coverage.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(12)))
+    func throttledInitialSyncCompletesWithNoAbortedRequest() async throws {
         try await EngineFixture.with(suite: "w61-bootstrap-throttle") { fixture in
             // Arrange
             var rooms: [RoomId] = []
@@ -123,24 +128,39 @@ struct SyncEngineBootstrapTests {
                 try await fixture.sendState("m.room.topic", content: ["topic": .string(String(repeating: "t", count: 4_000))], to: room)
                 rooms.append(room)
             }
+            let heavy = try await fixture.createRoom(name: "Throttle heavy")
+            for key in 0..<ThrottledBulk.events {
+                try await fixture.sendState(BootstrapBulk.type, key: "\(key)", content: ThrottledBulk.content(key), to: heavy)
+            }
+            rooms.append(heavy)
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
+            let logStart = (try await fixture.net.proxy.log().last?.index ?? -1) + 1
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .throttle(bytesPerSecond: 20_000))
 
             // Act
             let report = try await BootstrapJob(parts: owner.parts(), stop: SyncStopSwitch()).drain()
+            let throttled = try await fixture.net.proxy.log(since: logStart).filter {
+                $0.path == "/_matrix/client/v3/sync" && $0.faults.contains("throttle")
+            }
             let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
-            let throttled = rooms
+            let bootstrapped = rooms
             let coverages = try await owner.read { snapshot throws(StoreFailure) in
                 var coverages: [String?] = []
-                for room in throttled {
+                for room in bootstrapped {
                     coverages.append(try EngineProbes.coverage(of: room, snapshot))
                 }
                 return coverages
             }
 
             // Assert
-            #expect(report.rooms >= 6)
+            #expect(report.rooms >= 7)
+            #expect(report.failedChunks == 0)
+            #expect(report.restarts == 0)
+            #expect(report.chunks > 0)
+            #expect(throttled.count == report.chunks)
+            #expect(throttled.allSatisfy { $0.progress == .finished && $0.status == 200 })
+            #expect(throttled.map(\.bytesOut).reduce(0, +) > ThrottledBulk.events * ThrottledBulk.fill)
             #expect(plan.allSatisfy { $0 == 3 })
             #expect(coverages.allSatisfy { $0?.hasSuffix("|2") == true })
             await owner.release()
@@ -204,6 +224,20 @@ enum BootstrapBulk {
     /// The content of bulk key `key`.
     static func content(_ key: Int) -> JSONValue {
         ["key": .number(JSONNumber(key)), "fill": .string(String(repeating: "f", count: 60_000))]
+    }
+}
+
+/// The heavy room of the throttled bootstrap: about 4 MB of state, plus the newest 20 of its events again in the
+/// snapshot's timeline, so its chunk carries about 5 MB and takes about four minutes at 20 KB/s (ES 4.4, C82).
+enum ThrottledBulk {
+    /// State events in the room.
+    static let events = 70
+    /// Characters of filler in each.
+    static let fill = 58_000
+
+    /// The content of key `key`.
+    static func content(_ key: Int) -> JSONValue {
+        ["key": .number(JSONNumber(key)), "fill": .string(String(repeating: "f", count: fill))]
     }
 }
 
