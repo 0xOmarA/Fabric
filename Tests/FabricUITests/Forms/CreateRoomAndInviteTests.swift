@@ -132,7 +132,7 @@ struct CreateRoomAndInviteTests {
             }
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways)
 
         // Act
         model.invite("@bob:example.org, @cy:example.org @dee:example.org")
@@ -153,8 +153,8 @@ struct CreateRoomAndInviteTests {
     @Test func emptyListAndBadEntriesAreNamedWithoutARequest() {
         // Arrange
         let gateways = ScriptedRoomGateways()
-        let empty = InviteModel(room: Self.room, inviter: gateways)
-        let bad = InviteModel(room: Self.room, inviter: gateways)
+        let empty = InviteModel(room: Self.room, inviter: gateways, people: gateways)
+        let bad = InviteModel(room: Self.room, inviter: gateways, people: gateways)
 
         // Act
         empty.invite("  ,  ")
@@ -179,7 +179,7 @@ struct CreateRoomAndInviteTests {
             return .invited
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways, clock: clock)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, clock: clock)
         model.invite("@bob:example.org @cy:example.org")
         await gateways.waitForCalls(1)
         await yieldUntil { clock.sleeperCount > 0 }

@@ -97,7 +97,8 @@ package enum OAuthSupport: Sendable, Equatable {
 package enum SSOSupport: Sendable, Equatable {
     /// No identity provider.
     case none
-    /// One provider: another tuwunel instance with `OAuthSupport.native`, at this base URL.
+    /// One provider: another tuwunel instance with `OAuthSupport.native`, at this base URL. The instance registers
+    /// its client there and relays the upstream's callback to itself (`SSOBroker`), so the upstream must be running.
     case upstream(issuer: URL)
 }
 

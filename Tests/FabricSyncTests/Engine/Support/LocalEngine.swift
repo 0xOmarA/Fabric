@@ -137,6 +137,8 @@ final class ScriptedSyncServer: RequestSender {
     private let chunkRequests = Mutex<[TraceID]>([])
     /// The `GET /joined_rooms` body, or none while that endpoint fails as a local fault.
     private let joinedRooms = Mutex<[UInt8]?>(nil)
+    /// The `GET /joined_rooms` requests received, answered or failed.
+    private let joinedRoomsReads = Mutex(0)
 
     /// An empty script.
     init() {}
@@ -185,16 +187,24 @@ final class ScriptedSyncServer: RequestSender {
         chunkRequests.withLock { $0 }
     }
 
+    /// The `GET /joined_rooms` requests so far, including those that failed.
+    var joinedRoomsRequests: Int {
+        joinedRoomsReads.withLock { $0 }
+    }
+
     /// Answers `/sync` and bootstrap chunks from the script.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let answer: ScriptedSyncAnswer?
         if let sync = endpoint as? Sync {
-            received.withLock { $0.append(ScriptedSyncRequest(since: sync.since, serverTimeout: sync.serverTimeout, filter: sync.filter, trace: options.trace)) }
+            let request = ScriptedSyncRequest(
+                since: sync.since, serverTimeout: sync.serverTimeout, filter: sync.filter, presence: sync.setPresence, trace: options.trace)
+            received.withLock { $0.append(request) }
             answer = bySince.withLock { $0[sync.since?.rawValue ?? ""] } ?? nextOrdered()
         } else if let request = endpoint as? BootstrapSyncRequest {
             chunkRequests.withLock { $0.append(options.trace) }
             answer = .body(chunk(request.rooms))
         } else if endpoint is GetJoinedRooms {
+            joinedRoomsReads.withLock { $0 += 1 }
             answer = joinedRooms.withLock { $0 }.map(ScriptedSyncAnswer.body)
         } else {
             answer = nil
@@ -249,6 +259,8 @@ struct ScriptedSyncRequest: Sendable, Equatable {
     let serverTimeout: Duration?
     /// `filter`.
     let filter: String?
+    /// `set_presence`.
+    let presence: SyncSetPresence?
     /// The request's trace, which the engine's log lines for the response carry (backbone 7.4).
     let trace: TraceID
 }

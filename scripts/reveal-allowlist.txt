@@ -75,3 +75,5 @@ Sources/FabricHost/Environment/HostKeychain.swift
 Sources/FabricHost/Control/HostController+Identity.swift
 # FabricAppRole: the one file that puts a call signal's SDP and candidates into the content of its send (W12.1, ES 1.6.4).
 Sources/FabricAppRole/Calls/RoomCallSignals.swift
+# FabricRuntime: the one file that puts a people search's typed term into `POST /user_directory/search` (DC 14.6).
+Sources/FabricRuntime/Account/Wiring/ServerPeopleDirectory.swift

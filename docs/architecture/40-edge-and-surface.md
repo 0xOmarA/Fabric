@@ -1208,7 +1208,7 @@ authorisation server are ever contacted (A9, STARTUP-04).
 | OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 (registration cached per issuer in the registry by EI). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
 | OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
 | Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3); the callback's `loginToken` goes to `POST /login {type: m.login.token}`. |
-| Registration | OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages). |
+| Registration | OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
 
 Store creation after the first successful sign-in is EI's and DC's (backbone
 2.6, Law 10); the UI reads the store from its first committed skeleton
@@ -2555,7 +2555,12 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
 11. Typing notifications start on the first committed keystroke, refresh every
     20 s and stop on send or clear (a best-effort DC command, at most one per
     4 s). "Started composing in room R" is one debounced signal per room per
-    30 s to EI for key pre-sharing, never per key event (PERF-04).
+    30 s to EI for key pre-sharing, never per key event (PERF-04). The account
+    session's `ComposingCommands` is the signal sink of every composer it builds:
+    it submits each typing notification as DC's `SetTypingCommand` on the
+    independent lane, in the order the composer produced them (DC 12.1
+    `sync.typing`). The "started composing" signal has no receiver yet, since
+    EI offers no pre-share entry point (EI 1.17 shares at send time; CR-W6-10).
 
 ```swift
 /// What the composer will send.
@@ -3238,7 +3243,7 @@ log_colors = false
 | `listening: .ephemeral` (default) | `port = 0`; the port is parsed from the line `Listening on ["tcp:127.0.0.1:PORT"]` only (the config dump also contains `127.0.0.1:0`) | everything else |
 | `listening: .reserved` | Network.framework binds port 0, closes it, passes the port; up to 3 retries on a bind error in the log | variants that must know their URL before start (OAuth) |
 | `oauth: .native` | `oidc_native_auth = true`, `[global.well_known] client = "{baseURL}"` (required by tuwunel's OAuth server) | OAuth suites |
-| `sso: .upstream(server)` | `[[global.identity_provider]]` pointing at a second instance with `oidc_native_auth` | legacy SSO |
+| `sso: .upstream(server)` | `[[global.identity_provider]]` pointing at a second instance with `oidc_native_auth`: before start the harness registers the broker as a native public client of the upstream (RFC 7591, redirect `http://127.0.0.1/_fabric/sso/callback`, port-free per RFC 8252 7.3) and starts a fault proxy as callback relay; `client_id` is the registered ID, `callback_url` the relay's `/_fabric/sso/callback`, which a `forward` rule routes to the broker's `/login/sso/callback/{client_id}` once it runs (tuwunel derives the client ID from a hash of the registration, so no callback URL can name its own client). `brand = "appleoidc"`, `name = "tuwunel"`: tuwunel 1.9.3's userinfo answers only tokens of devices an upstream provider authenticated, never a native account's, and for that brand the broker reads the identity from the signed ID token | legacy SSO (`LegacySSOIntegrationTests`) |
 | `tokens: .shortLived(access:, refresh:, grace:)` | `access_token_ttl`, `refresh_token_ttl` (an expired refresh token yields `soft_logout: true`), `refresh_token_reuse_grace` (0 for the strict variant), `refresh_token_hard_logout` | refresh and soft-logout suites (E12) |
 | `turn: .configured(ttl:)` | `turn_uris` (one valid, one `stun:host:3478?transport=udp`), `turn_secret`, `turn_ttl` | TURN suite (E11, V8) |
 | `media: .uploadLimit(bytes)` | `max_request_size` | C91 size check |
@@ -3327,6 +3332,7 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `rewrite(path, jq_like_rules)` | strip `unsigned.age`, shift the `Date` header, remove `failures`, flip `limited`, remove capabilities |
 | `profile("spec-minimum")` | remove every optional field, turn empty arrays into absent keys, omit `end` at the room start and one-time key counts (C46) |
 | `serve_ranges(path)` | answer `Range` requests from its own buffered copy (resume oracle; weaker, 4.2) |
+| `forward(path, url)` | send the request to another absolute URL (method, query, headers, body kept), as a reverse proxy's path route; the legacy SSO variant's callback relay (1.13.1) |
 | `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12) |
 | `log(since)`, `finishedLog(since, where)` | the request log; an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished |
 
@@ -3336,7 +3342,13 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 submits tuwunel's native OAuth login, registration and approval forms, and
 captures the redirect to `app.fabric.mac:/oauth/callback`; `TestBrowser`
 (FabricTestDoubles) adapts it to `WebAuthenticator`. The legacy SSO suite runs
-two instances (one as the identity provider). The production
+two instances (one as the identity provider): the browser follows each redirect
+itself, posts a form to the origin of the page showing it, follows an `http`
+Continue link to the broker's callback and captures its redirect to
+`app.fabric.mac:/sso/callback`. Its jar matches host and path, never port, and
+sends `Secure` cookies over loopback HTTP as browsers do for a potentially
+trustworthy origin (tuwunel's grant cookie is `Secure`). The fault proxy passes
+every answer through unfollowed, redirects and `Set-Cookie` included. The production
 `SystemWebAuthenticator` is exercised by bundle acceptance test ES-S1 (4.3).
 
 #### 1.13.5 Other helpers
@@ -3599,7 +3611,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 |------|-----|---------------------|-----------------|
 | `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC); ES settings for ignored users, recent emoji, image packs, invite permissions |
 | `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Account (ES UI), journal (EI) |
-| `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES), intent kind `edge.adminModeration` (ES) |
+| `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): whois, lock and suspension state read through EI's `AccountReads`, changes through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
 | `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send) | Settings → Email and phone (ES), intent kind `edge.threePid` (ES); `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |
 | `appservice_ping.yaml` | 1 | nonIdempotent (send) | Appservice-token operation; implemented, not used by a user client |
 | `appservice_room_directory.yaml` | 1 | idempotentWrite (send) | Appservice-token operation; implemented, not used; tuwunel ✗ |
@@ -3623,7 +3635,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `list_joined_rooms.yaml` | 1 | read (maintenance) | Repair (DC) |
 | `list_public_rooms.yaml` | 4 | read (fetch), idempotentWrite (send) | Directory browser with per-server negative cache (ES); visibility in room settings (DC intent, ES UI) |
 | `login.yaml` | 2 | `getLoginFlows` read, `login` nonIdempotent (authentication) | Sign-in flows (ES design, EI executor) |
-| `login_token.yaml` | 1 | nonIdempotent + UIA (send) | "Sign in another device" sheet showing the token (ES) |
+| `login_token.yaml` | 1 | nonIdempotent + UIA (send) | "Sign in another device" sheet showing the token (ES). Not built yet: `SignInFlows.generateLoginToken` is built and integration-tested against tuwunel (UIA with the password, the token signs one device in once), but no sheet calls it; the sheet, gated by `m.get_login_token`, comes with the interface phase |
 | `logout.yaml` | 2 | idempotentWrite (authentication) | Logout journal (EI) |
 | `message_pagination.yaml` | 1 | read (pagination) | Pagination and back-fill (DC) |
 | `mutual_rooms.yaml` | 1 | read (fetch) | User profile "rooms in common" (ES) |
@@ -3643,7 +3655,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `redaction.yaml` | 1 | idempotentWrite (send) | Send intents (DC); remove action (ES) |
 | `refresh.yaml` | 1 | nonIdempotent (authentication) | `TokenRefresher` (EI) under 1.4.4 |
 | `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); tuwunel ✗ MSISDN token |
-| `registration_tokens.yaml` | 1 | read (authentication) | Sign-up form validation (ES) |
+| `registration_tokens.yaml` | 1 | read (authentication) | Sign-up form validation (ES): `RegistrationModel` checks each token typed into the `m.login.registration_token` stage before it is sent (1.4.3 "Registration") |
 | `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC) |
 | `report_content.yaml` | 3 | nonIdempotent (send) | Intent kind `edge.report` and report sheets (ES) |
 | `room_event_by_timestamp.yaml` | 1 | read (fetch) | "Jump to date" (ES) over event-focused timelines (DC) |

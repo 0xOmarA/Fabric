@@ -134,7 +134,9 @@ class Proxy:
             elif kind == "replace" and fault.get("forward", "never") == "never":
                 return await self._write(request, entry, plan, *_replacement(fault))
         range_faults = [fault for fault in faults if fault["kind"] == "serve_ranges"]
-        status, headers, payload = await self._forward(request, context, body, strip_ranges=bool(range_faults))
+        routes = [fault["url"] for fault in faults if fault["kind"] == "forward"]
+        target = routes[-1] if routes else self.upstream + context.path
+        status, headers, payload = await self._forward(request, context, body, target, strip_ranges=bool(range_faults))
         payload = self._rewrite(context, faults, headers, payload)
         for fault in range_faults:
             status, headers, payload = ranges.serve(fault, request.headers, status, headers, payload)
@@ -165,13 +167,16 @@ class Proxy:
         self.previous[(context.method, context.path)] = payload
         return await self._write(request, entry, plan, status, headers, payload)
 
-    async def _forward(self, request, context, body, strip_ranges=False):
+    async def _forward(self, request, context, body, target, strip_ranges=False):
+        """Sends the request to ``target`` and returns the answer as it came: a redirect is the client's to follow
+        (a browser keeps the cookies it sets and may be sent to a custom scheme no proxy can open), never the
+        proxy's."""
         query = profile_module.rewrite_request(self.profiles, context.method, context.path, context.query)
         dropped = DROPPED_REQUEST_HEADERS | ({"range", "if-range"} if strip_ranges else set())
         headers = {k: v for k, v in request.headers.items() if k.lower() not in dropped}
         headers["Accept-Encoding"] = "identity"
         async with self.session.request(
-            request.method, self.upstream + context.path, params=query, headers=headers, data=body or None
+            request.method, target, params=query, headers=headers, data=body or None, allow_redirects=False
         ) as response:
             payload = await response.read()
             forwarded = {k: v for k, v in response.headers.items() if k.lower() not in DROPPED_RESPONSE_HEADERS}

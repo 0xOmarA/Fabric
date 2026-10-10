@@ -1,13 +1,20 @@
 package import AppKit
 package import FabricCore
+package import FabricSearch
+internal import FabricUI
 
 /// A user's profile in the inspector (ES 1.8.2 `Destination.user`): reached by a user pill, a matrix.to or `matrix:` link
 /// to a user, it names the user and offers what one does with a person: write to them (File › New Message's
 /// direct chat), verify them (EI 1.24's verification sheet) and report them to the server's administrators.
 ///
+/// It opens at once with the user's ID; the profile lookup (`GET /profile/{userId}` through the coordinator's negative
+/// cache, ES `profile.yaml`) then names the user by their display name above the ID, and a failed or empty lookup
+/// leaves the ID alone.
+///
 /// ```swift
 /// let profile = UserProfileController(user: bob, actions: UserProfileActions(message: { ... }, verify: { ... }))
 /// inspector.show(.profile(bob), controller: profile)
+/// profile.show(await profiles.profile(of: bob))
 /// ```
 package final class UserProfileController: NSViewController {
     /// The user shown.
@@ -20,6 +27,12 @@ package final class UserProfileController: NSViewController {
     package let verifyButton = NSButton(title: AppCopy.profileVerify, target: nil, action: nil)
     /// Report User.
     package let reportButton = NSButton(title: AppCopy.reportUser, target: nil, action: nil)
+    /// The user's name: the display name once the lookup found one, the ID until then.
+    package let nameField = NSTextField(wrappingLabelWithString: "")
+    /// The user's ID under a display name; empty while the name field shows the ID.
+    package let idField = NSTextField(labelWithString: "")
+    /// What the profile lookup found, once it ended.
+    private var lookup: ProfileLookup?
 
     /// The profile of `user`, whose buttons do `actions`.
     package init(user: UserId, actions: UserProfileActions) {
@@ -39,11 +52,15 @@ package final class UserProfileController: NSViewController {
         container.setAccessibilityElement(true)
         container.setAccessibilityRole(.group)
         container.setAccessibilityLabel(AppCopy.profileLabel)
-        let name = NSTextField(wrappingLabelWithString: user.rawValue)
+        let name = nameField
         name.font = .boldSystemFont(ofSize: NSFont.systemFontSize + 2)
         name.setAccessibilityRole(.staticText)
-        name.frame = NSRect(x: 16, y: 540, width: 248, height: 40)
+        name.frame = NSRect(x: 16, y: 556, width: 248, height: 24)
         name.autoresizingMask = [.width, .minYMargin]
+        idField.textColor = .secondaryLabelColor
+        idField.setAccessibilityRole(.staticText)
+        idField.frame = NSRect(x: 16, y: 536, width: 248, height: 18)
+        idField.autoresizingMask = [.width, .minYMargin]
         messageButton.target = self
         messageButton.action = #selector(message(_:))
         messageButton.setAccessibilityLabel(AppCopy.profileMessage)
@@ -60,10 +77,31 @@ package final class UserProfileController: NSViewController {
         reportButton.frame = NSRect(x: 16, y: 428, width: 248, height: 28)
         reportButton.autoresizingMask = [.width, .minYMargin]
         container.addSubview(name)
+        container.addSubview(idField)
         container.addSubview(messageButton)
         container.addSubview(verifyButton)
         container.addSubview(reportButton)
         view = container
+        applyLookup()
+    }
+
+    /// Shows what the profile lookup found; before the view loads it is kept for `loadView()`.
+    package func show(_ lookup: ProfileLookup) {
+        self.lookup = lookup
+        if isViewLoaded {
+            applyLookup()
+        }
+    }
+
+    /// Names the user by the display name the lookup found, the ID under it; otherwise by the ID alone.
+    private func applyLookup() {
+        if let lookup, let name = RoomCopy.profileName(lookup) {
+            nameField.stringValue = name
+            idField.stringValue = user.rawValue
+        } else {
+            nameField.stringValue = user.rawValue
+            idField.stringValue = ""
+        }
     }
 
     /// Send Message.

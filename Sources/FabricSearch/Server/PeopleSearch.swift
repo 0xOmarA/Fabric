@@ -46,7 +46,7 @@ package struct PeopleSearch: Sendable {
             switch await server.profile(of: user) {
             case .found(let displayName):
                 merged.append(PersonResult(user: user, displayName: displayName, source: .profile))
-            case .notFound, .failed:
+            case .notFound, .failed, .cancelled:
                 merged.append(PersonResult(user: user, displayName: nil, source: .profile))
             }
         }
@@ -73,6 +73,12 @@ package struct PeopleSearchResult: Sendable, Equatable {
     package let people: [PersonResult]
     /// Why the directory search failed, when it did.
     package let serverFailure: PeopleDirectoryFailure?
+
+    /// A result of its parts (the people search, and test doubles of the forms that show it).
+    package init(people: [PersonResult], serverFailure: PeopleDirectoryFailure?) {
+        self.people = people
+        self.serverFailure = serverFailure
+    }
 }
 
 /// One person of a people search.
@@ -83,6 +89,13 @@ package struct PersonResult: Sendable, Equatable {
     package let displayName: UserText?
     /// Where the person was found.
     package let source: PersonSource
+
+    /// A person of its parts (the people search, and test doubles of the forms that show it).
+    package init(user: UserId, displayName: UserText?, source: PersonSource) {
+        self.user = user
+        self.displayName = displayName
+        self.source = source
+    }
 }
 
 /// Where a person was found.
@@ -119,12 +132,17 @@ package enum ProfileLookup: Sendable, Equatable {
     case notFound
     /// The lookup failed.
     case failed(FailureClass)
+    /// The lookup was cancelled before it ended (a newer query replaced it); no failure class applies, since a
+    /// cancellation is never retried or reported (BB 5.1).
+    case cancelled
 }
 
 /// Why the user directory search failed.
 package enum PeopleDirectoryFailure: Error, Sendable, Equatable {
     /// The request failed with this failure class.
     case failed(FailureClass)
+    /// The request was cancelled before it ended (a newer query replaced it); the caller drops this result.
+    case cancelled
 }
 
 /// The server side of people search (implemented by the account runtime over FabricAPI).

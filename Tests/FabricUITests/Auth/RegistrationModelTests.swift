@@ -100,7 +100,71 @@ struct RegistrationModelTests {
         // Assert
         #expect(state == .completed(Self.account))
         #expect(harness.accounts.sessions == [session])
-        #expect(harness.backend.calls == [.availability("ada"), .register("ada")])
+        #expect(harness.backend.calls == [.availability("ada"), .register("ada"), .tokenValidity("invite-7")])
+    }
+
+    /// A registration token the server's validity check calls invalid is asked for again with the rejection shown,
+    /// and only the valid one reaches the registration's stage, so a typo costs no UIA attempt.
+    @Test(.timeLimit(.minutes(1))) func invalidRegistrationTokenIsAskedAgainBeforeItReachesTheServer() async throws {
+        // Arrange
+        let session = try AuthFixtures.session(user: "@ada:example.org")
+        let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
+        let reasked = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .rejected(.forbidden))
+        let delivered = Mutex<[String]>([])
+        var script = ScriptedSignInBackend.Script()
+        script.tokenValidity = { (token: String) async throws(NetworkFailure) -> Bool in token == "invite-7" }
+        script.register = { (responder: any UIAResponder) async throws(SignInFailure) -> SignedInSession in
+            guard case .registrationToken(let token) = await responder.respond(to: stage) else {
+                throw .interactiveAuthentication(.cancelledByUser)
+            }
+            delivered.withLock { $0.append(token) }
+            return session
+        }
+        let harness = Self.harness(script)
+        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
+
+        // Act
+        harness.stages.submitRegistrationToken("invite-6")
+        let second = await awaitState(of: harness.stages) { $0 == .asking(reasked) }
+        harness.stages.submitRegistrationToken("invite-7")
+        let state = await awaitState(of: harness.model) { if case .completed = $0 { true } else { false } }
+
+        // Assert
+        #expect(second == .asking(reasked))
+        #expect(state == .completed(Self.account))
+        #expect(delivered.withLock { $0 } == ["invite-7"])
+        #expect(
+            harness.backend.calls == [.availability("ada"), .register("ada"), .tokenValidity("invite-6"), .tokenValidity("invite-7")])
+    }
+
+    /// When the validity check cannot answer, the token goes to the server unchanged: the registration's own stage
+    /// decides, so an offline check or a server without the endpoint never blocks sign-up.
+    @Test(.timeLimit(.minutes(1))) func failedValidityCheckSendsTheTokenToTheServer() async throws {
+        // Arrange
+        let session = try AuthFixtures.session(user: "@ada:example.org")
+        let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
+        let delivered = Mutex<[String]>([])
+        var script = ScriptedSignInBackend.Script()
+        script.tokenValidity = { (_: String) async throws(NetworkFailure) -> Bool in throw .rejected(.unrecognized, status: 404) }
+        script.register = { (responder: any UIAResponder) async throws(SignInFailure) -> SignedInSession in
+            guard case .registrationToken(let token) = await responder.respond(to: stage) else {
+                throw .interactiveAuthentication(.cancelledByUser)
+            }
+            delivered.withLock { $0.append(token) }
+            return session
+        }
+        let harness = Self.harness(script)
+        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
+
+        // Act
+        harness.stages.submitRegistrationToken("invite-9")
+        let state = await awaitState(of: harness.model) { if case .completed = $0 { true } else { false } }
+
+        // Assert
+        #expect(state == .completed(Self.account))
+        #expect(delivered.withLock { $0 } == ["invite-9"])
     }
 
     /// Cancelling a stage ends the registration back at the form without a notice.

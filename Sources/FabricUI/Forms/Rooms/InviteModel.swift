@@ -43,10 +43,12 @@ nonisolated package enum InviteState: Sendable, Equatable {
     case finished([InviteResult])
 }
 
-/// The model of the invite form (ES 1.8.1): parses the list, invites each person in turn and ends with one typed
-/// result per person, so one refusal never hides the others.
+/// The model of the invite form (ES 1.8.1): suggests people for the entry being typed through DC 14.6's people search
+/// (`users.yaml`: the invite sheet merges the server's directory with local members), parses the list, invites each
+/// person in turn and ends with one typed result per person, so one refusal never hides the others.
 ///
 /// ```swift
+/// model.suggestions.search(InviteModel.lastEntry(in: text))
 /// model.invite("@bob:example.org, @cy:example.org")
 /// ```
 package final class InviteModel: StateModel<InviteState> {
@@ -55,6 +57,8 @@ package final class InviteModel: StateModel<InviteState> {
 
     /// The room invited to.
     package let room: RoomId
+    /// The people suggested for the entry being typed.
+    package let suggestions: PeopleSuggestionsModel
     /// Sends the invitations.
     private let inviter: any RoomInviting
     /// Bounds each invitation.
@@ -64,22 +68,42 @@ package final class InviteModel: StateModel<InviteState> {
     /// The results so far.
     private var results: [InviteResult] = []
 
-    /// A form inviting to `room` through `inviter`.
-    package init(room: RoomId, inviter: any RoomInviting, clock: any Clock<Duration> = ContinuousClock()) {
+    /// A form inviting to `room` through `inviter`, suggesting people found by `people`.
+    package init(room: RoomId, inviter: any RoomInviting, people: any PeopleFinding, clock: any Clock<Duration> = ContinuousClock()) {
         self.room = room
         self.inviter = inviter
+        suggestions = PeopleSuggestionsModel(finder: people, clock: clock)
         runner = AttemptRunner(clock: clock)
         super.init(.editing([]))
     }
 
     /// The number of tasks still running (tests and diagnostics).
     package var runningTasks: Int {
-        runner.runningTasks
+        runner.runningTasks + suggestions.runningTasks
+    }
+
+    /// The entry being typed: the text after the last comma or white space, which the suggestions search for.
+    package static func lastEntry(in text: String) -> String {
+        guard let separator = text.lastIndex(where: Self.isSeparator) else {
+            return text
+        }
+        return String(text[text.index(after: separator)...])
+    }
+
+    /// `text` with the entry being typed replaced by `user`, followed by a separator for the next entry.
+    package static func completing(_ text: String, with user: UserId) -> String {
+        let kept = text.lastIndex(where: Self.isSeparator).map { String(text[...$0]) } ?? ""
+        return kept + user.rawValue + ", "
+    }
+
+    /// Whether `character` separates entries of the list.
+    private static func isSeparator(_ character: Character) -> Bool {
+        character == "," || character.isWhitespace
     }
 
     /// The people named in `text`, separated by commas or white space, or what is wrong with it.
     package static func people(in text: String) -> Result<[UserId], InviteFailure> {
-        let entries = text.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init)
+        let entries = text.split(whereSeparator: isSeparator).map(String.init)
         guard !entries.isEmpty else {
             return .failure(InviteFailure(problems: [.nobody]))
         }
@@ -104,6 +128,7 @@ package final class InviteModel: StateModel<InviteState> {
         case .failure(let failure):
             move(to: .editing(failure.problems))
         case .success(let people):
+            suggestions.clear()
             queue = people
             results = []
             next()

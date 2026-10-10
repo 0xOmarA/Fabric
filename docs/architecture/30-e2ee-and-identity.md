@@ -1135,7 +1135,7 @@ errors per stage.
 | Legacy SSO | `GET /login/sso/redirect[/{idpId}]` through `WebAuthenticator` with the bundle-identifier callback `<bundle id>:/sso/callback` (the one scheme of OAuth and SSO, ES 1.4.3), then `POST /login` with `m.login.token`. | One exchange per callback; duplicate callbacks ignored. |
 | OAuth 2.0 | `GET /auth_metadata` (persisted with the session for offline refresh, C58); dynamic client registration with `response_types: ["code"]`, `grant_types: ["authorization_code", "refresh_token"]` and the custom-scheme redirect; authorisation code with PKCE S256, `state` single use, `response_mode=query`; scope `urn:matrix:client:api:* urn:matrix:client:device:<fresh 10-char ID>`; token exchange; `GET /account/whoami` for the user ID. The device authorisation grant is used when no browser session can be presented. `prompt=create` for sign-up. | No `openid` scope and no local-clock token validation (auth report A6); typed `OAuthFailure` per stage. |
 | Registration (legacy) | `POST /register` UIA flows: `m.login.registration_token` (with `GET .../validity`), `m.login.terms`, `m.login.email.identity` (`/register/email/requestToken`), `m.login.dummy`, unknown stages through the fallback page; `GET /register/available`. | Each stage is a `UIAStage` case; unknown stages use fallback, never a dead end. |
-| QR and login tokens | `POST /login/get_token` (UIA) to sign in another device; `m.login.token` accepted on this device. | Capability `m.get_login_token` gates the UI. |
+| QR and login tokens | `POST /login/get_token` (UIA) to sign in another device; `m.login.token` accepted on this device. | Capability `m.get_login_token` gates the UI, which is not built yet (ES 4.1 `login_token.yaml`); the executor is. |
 
 The UIA engine is one resumable state machine used by login, registration,
 cross-signing reset, device deletion, password change and deactivation.
@@ -2575,7 +2575,7 @@ Intent kinds (backbone 4.7), with profile, lane and verification:
 | `e2ee.readBackupVersion` | mustSucceed | independent | response |
 | `e2ee.backupFetch` | userVisible | independent | response |
 | `e2ee.shareHistory` | userVisible | independent | response |
-| `account.deleteDevices`, `account.changePassword`, `account.deactivate`, `account.renameDevice`, `account.administrativeContact` | userVisible | `.serial(.accountSecurity)` (userInteractive) | response; deletions read back with `GET /devices` |
+| `account.deleteDevices`, `account.changePassword`, `account.deactivate`, `account.logoutAll`, `account.renameDevice`, `account.administrativeContact` | userVisible | `.serial(.accountSecurity)` (userInteractive) | response; deletions read back with `GET /devices` |
 
 Only `.serial(.accountSecurity)` holds kinds with `userParking == .mayPark`;
 every lane that outbound crypto or the gate waits on is `automatic`, and lint
@@ -2597,7 +2597,31 @@ Commands (backbone 10.4, added): `startVerification`, `acceptVerification`,
 `importKeys`, `retryKeyShare`, `retrySecretTransfer`,
 `provideInteractiveAuth(intent, authData)`, `refreshCredentials`,
 `signOut`, `removeRetiredSessionData`, `deleteDevices`, `renameDevice`,
-`changePassword`, `deactivateAccount`.
+`changePassword`, `deactivateAccount`, `logoutAll`.
+
+Account departure (CR-W5-7). `account.deactivate` and `account.logoutAll`
+end this device's session on the server, so the settings flow runs them
+through `AccountDeparture` (FabricAccount): the confirmation dialog builds one
+`DestructiveConsent` for the account, the departure refuses a consent for any
+other subject before anything is sent, runs the operation as its intent in
+the owner (FabricAppRole's `OwnerOperations` is the `AccountOperationRunner`,
+UIA through the sheet), and only when the intent succeeded enters the logout
+journal (1.11) with that consent. A failed, cancelled or otherwise parked
+operation changes nothing local. After the success the token is dead, so the
+coordinator may already have retired the store; the journal accepts a retired
+account and its server logout finds the token ended (a 401 completes the
+step). `administrative_contact.yaml`'s binding and unbinding are
+`account.administrativeContact` actions too (`bind`, `unbind`).
+
+Reads and token requests (no intents, CR-W5-7): `AccountReads` reads one
+device (`GET /devices/{deviceId}`), the account's contacts
+(`GET /account/3pid`), and for a server administrator a user's whois, lock
+and suspension state (`admin.yaml`); `ValidationTokens` sends the
+non-idempotent validation-token requests (`requestTokenTo3PIDEmail`,
+`requestTokenTo3PIDMSISDN`, which return the `ValidatedContact` an add
+carries, and the "Forgot password" `requestTokenToResetPasswordEmail`,
+`requestTokenToResetPasswordMSISDN`, without a token), each with a fresh
+client secret and `send_attempt` 1.
 
 Projections: none. Decryption results and the undecryptable index are
 primary data (backbone 2.3); trust, authenticity, UTD reasons shown to users
@@ -2798,7 +2822,7 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `device_management.yaml` | `getDevices`, `getDevice`, `updateDevice`, `deleteDevice`, `deleteDevices` | EI: `AccountManagement` (UIA for deletion) |
 | `login.yaml` | `getLoginFlows`, `login` | EI: `LoginFlows` (password, `m.login.token`, soft-logout re-login) |
 | `login_token.yaml` | `generateLoginToken` | EI: `LoginFlows` (UIA, gated by `m.get_login_token`) |
-| `logout.yaml` | `logout`, `logout_all` | EI: logout journal (1.11); `logout_all` offered in account settings with consent |
+| `logout.yaml` | `logout`, `logout_all` | EI: logout journal (1.11); `logout_all` offered in account settings with consent (`account.logoutAll` through `AccountDeparture`, 1.34) |
 | `refresh.yaml` | `refresh` | EI: `TokenRefresher` (1.10) |
 | `registration.yaml` | `register`, `requestTokenToRegisterEmail`, `requestTokenToRegisterMSISDN`, `checkUsernameAvailability` | EI: `LoginFlows` registration (MSISDN typed as unsupported by the server when it answers so) |
 | `registration_tokens.yaml` | `registrationTokenValidity` | EI: `LoginFlows` |
@@ -2806,7 +2830,7 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `oauth_server_metadata.yaml` | `getAuthMetadata` | EI: `LoginFlows` OAuth (persisted) |
 | `sso_login_redirect.yaml` | `redirectToSSO`, `redirectToIdP` | EI: `LoginFlows` legacy SSO via `WebAuthenticator` |
 | `wellknown.yaml`, `versions.yaml` | `getWellknown`, `getVersions` | EI: discovery at login. Runtime capability refresh is ES's. |
-| `account_deactivation.yaml` | `deactivateAccount` | EI: `AccountManagement`; followed by the logout journal |
+| `account_deactivation.yaml` | `deactivateAccount` | EI: `AccountManagement`; followed by the logout journal (`AccountDeparture`, 1.34) |
 | `password_management.yaml` | `changePassword`, `requestTokenToResetPasswordEmail`, `requestTokenToResetPasswordMSISDN` | EI: `AccountManagement` (UIA); `logout_devices` false by default |
 | `administrative_contact.yaml` | `getAccount3PIDs`, `post3PIDs` (deprecated, not called), `add3PID`, `bind3PID`, `delete3pidFromAccount`, `unbind3pidFromAccount`, `requestTokenTo3PIDEmail`, `requestTokenTo3PIDMSISDN` | EI: `AccountManagement` (UIA where required) |
 | `capabilities.yaml` | `getCapabilities` | uses (ES): `m.change_password`, `m.3pid_changes`, `m.get_login_token`, `m.account_moderation` gate EI's account actions |
