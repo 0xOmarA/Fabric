@@ -3599,7 +3599,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 |------|-----|---------------------|-----------------|
 | `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC); ES settings for ignored users, recent emoji, image packs, invite permissions |
 | `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Account (ES UI), journal (EI) |
-| `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES), intent kind `edge.adminModeration` (ES) |
+| `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): whois, lock and suspension state read through EI's `AccountReads`, changes through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
 | `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send) | Settings → Email and phone (ES), intent kind `edge.threePid` (ES); `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |
 | `appservice_ping.yaml` | 1 | nonIdempotent (send) | Appservice-token operation; implemented, not used by a user client |
 | `appservice_room_directory.yaml` | 1 | idempotentWrite (send) | Appservice-token operation; implemented, not used; tuwunel ✗ |

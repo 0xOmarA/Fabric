@@ -139,6 +139,11 @@ package enum ModerationSwitch: Sendable, Equatable {
     /// Lifted.
     case off
 
+    /// The switch a server's `locked` or `suspended` member reports.
+    package init(applied: Bool) {
+        self = applied ? .on : .off
+    }
+
     /// The request member.
     var applied: Bool {
         switch self {
