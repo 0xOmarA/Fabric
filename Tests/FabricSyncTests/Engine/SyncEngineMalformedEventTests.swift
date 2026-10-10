@@ -3,7 +3,6 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import Foundation
-import OSLog
 import Synchronization
 import Testing
 
@@ -126,25 +125,13 @@ struct SyncEngineMalformedEventTests {
         return token.rawValue
     }
 
-    /// The malformed-event lines since `start` that carry one of `traces`, in log order: lines other tests of this
-    /// process write carry their own engines' traces and are left out.
+    /// The malformed-event lines since `start` that carry one of `traces`, in log order, each logged entry once (a
+    /// repeated read of one entry is not a second line, `ProcessLog`): lines other tests of this process write carry
+    /// their own engines' traces and are left out.
     private static func malformedLines(since start: Date, of traces: [TraceID]) throws -> [String] {
         let suffixes = traces.map { ", trace \($0)" }
-        return try syncErrors(since: start).filter { line in
+        return try ProcessLog.errors(on: .sync, since: start).filter { line in
             line.hasPrefix("malformed timeline events:") && suffixes.contains { line.hasSuffix($0) }
-        }
-    }
-
-    /// This process's `error` entries on Fabric's sync category since `start`, read in-process from its own log store
-    /// (no attach, no prompt).
-    private static func syncErrors(since start: Date) throws -> [String] {
-        let store = try OSLogStore(scope: .currentProcessIdentifier)
-        let predicate = NSPredicate(format: "subsystem == %@ AND category == %@", BuildIdentity.bundleIdentifier, LogCategory.sync.rawValue)
-        return try store.getEntries(at: store.position(date: start), matching: predicate).compactMap { entry in
-            guard let log = entry as? OSLogEntryLog, log.level == .error else {
-                return nil
-            }
-            return log.composedMessage
         }
     }
 }
