@@ -97,7 +97,7 @@ extension SyncEngine {
         }
         let response = StreamResponse(
             kind: kind, planned: plan.planned, nextBatch: cursor.head.nextBatch, filterDigest: liveDigest, issuedAtCommit: plan.issuedAt,
-            serverTime: received.serverDate, trace: TraceID.random())
+            serverTime: received.serverDate, trace: received.trace.id)
         if Self.isCatchUp(window) {
             report(freshness: .catchingUp(since: commitAtIssue))
         }
@@ -144,6 +144,7 @@ extension SyncEngine {
                     try applier.apply(unit, delivery: delivery, ledger: current, prepared: .none, in: &txn)
                 }
                 ledger = committed.value.ledger
+                committed.value.malformedTimeline.log(trace: response.trace)
             } catch {
                 return .failed(failures.storage(error, jitter: jitter))
             }

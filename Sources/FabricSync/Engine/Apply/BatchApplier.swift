@@ -14,7 +14,8 @@ internal import os
 /// metadata; (4) global account data, push rules first; (5) rooms, each inside `txn.isolated(.room(id))` with its
 /// projections (`RoomIngest`); a room whose savepoint throws an isolatable failure is quarantined behind a gap and
 /// its residue kept (DC 6.9), and every other room still commits; a malformed timeline event never fails its room,
-/// and the unit's malformed events are counted in one `error` line (backbone 7.1, 8.2; PN-S15); (5a) a state part
+/// and the unit's malformed events are counted in `UnitOutcome.malformedTimeline`, which the caller logs in one
+/// `error` line once the unit committed (backbone 7.1, 8.2; PN-S15); (5a) a state part
 /// of an oversized room as its own unit; (7) the final unit writes the new position and, for a new store's skeleton, `initialized`. The writer then
 /// runs the cross-room projections over the unit's dirty set and commits.
 ///
@@ -24,6 +25,7 @@ internal import os
 /// let outcome = try await writer.write(.syncBatch(trace, kind, unit.batchSegment, position: digest), context: context) { txn in
 ///     try applier.apply(unit, delivery: .stream(response), ledger: ledger, prepared: prepared, in: &txn)
 /// }.value
+/// outcome.malformedTimeline.log(trace: response.trace)
 /// ```
 package struct BatchApplier: Sendable {
     /// The account.
@@ -73,7 +75,6 @@ package struct BatchApplier: Sendable {
                 case .returnedToPending: break
                 }
             }
-            Self.logMalformed(malformed)
         case .statePart(let part):
             try applyPart(part, delivery: delivery, ledger: &ledger, in: &txn)
         }
@@ -168,17 +169,6 @@ package struct BatchApplier: Sendable {
             try BootstrapPlanStore.markFailed(delta.room, in: &txn)
             return .returnedToPending
         }
-    }
-
-    /// One `error` line for the malformed timeline items of a unit's applied rooms, none when there were none
-    /// (backbone 7.1: a per-unit count, never a line per event; PN-S15). Only counts and reason names are logged.
-    private static func logMalformed(_ items: MalformedTimelineItems) {
-        guard !items.isEmpty else {
-            return
-        }
-        Log.sync.error(
-            "malformed timeline events: \(items.keptInert, privacy: .public) kept inert, \(items.dropped, privacy: .public) dropped (\(items.reasonSummary, privacy: .public))"
-        )
     }
 
     /// The final unit's writes: the new position, and `initialized` for a new store's skeleton (DC 22, row 22.5).
