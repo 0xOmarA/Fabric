@@ -77,4 +77,25 @@ struct ProxyLogTests {
             #expect(all.map(\.progress) == [.inFlight, .finished])
         }
     }
+
+    /// The log names the access token each request carried, from the `Authorization` header or from the
+    /// `access_token` query parameter (which the logged query leaves out), and none for a request without one, so a
+    /// test can tell whose credentials reached the server.
+    @Test func logNamesTheAccessTokenEachRequestCarried() async throws {
+        try await ProxyFixture.with { fixture in
+            // Arrange
+            let whoami = RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami")
+            let queried = RawAdminRequest(method: .get, path: whoami.path, query: ["access_token": fixture.alice.accessToken])
+            _ = try await fixture.viaProxy.send(whoami, bearer: fixture.alice.accessToken).requiring(status: 200..<300, path: "whoami")
+            _ = try await fixture.viaProxy.send(queried).requiring(status: 200..<300, path: "whoami by query")
+            _ = try await fixture.viaProxy.send(Self.versions)
+
+            // Act
+            let finished = try await fixture.proxy.finishedLog()
+
+            // Assert
+            #expect(finished.map(\.accessToken) == [fixture.alice.accessToken, fixture.alice.accessToken, nil])
+            #expect(finished.allSatisfy { $0.query["access_token"] == nil })
+        }
+    }
 }
