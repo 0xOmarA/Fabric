@@ -62,9 +62,6 @@ package struct RuntimeEnvironment: Sendable {
     package let activity: any ActivityAssertions
     /// Hears each safety pass: the agent's disk-build check (PN 1.4), nobody elsewhere.
     package let safetyPasses: any SafetyPassObserver
-    /// Hears each reconciler pass of every lease once it ended: the test host's `reconcilerPass` events (PN 4.4),
-    /// nobody in the production roles.
-    package let reconcilerPasses: any ReconcilerPassObserver
     /// The data migrations every account registers as jobs: `current` in every production composition root (DC 2.6).
     package let migrations: DataMigrationSet
     /// Whether an agent owner yields at its own boundaries while a UI role holds `app.lock`: `atBoundaries` in every
@@ -75,9 +72,8 @@ package struct RuntimeEnvironment: Sendable {
     package let census = LeaseCensus()
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
-    /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
-    /// `reconcilerPasses` hears nothing unless the test host supplies it, and `boundaryYield` stays `atBoundaries`
-    /// unless the test host ignores yields.
+    /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them, and
+    /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
@@ -86,7 +82,7 @@ package struct RuntimeEnvironment: Sendable {
         temporary: TemporaryPlaintextRoot, uploadLimit: any UploadLimitSource, deliveredList: DeliveredListMode, probe: any HolderProbe,
         registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
-        boundaryYield: BoundaryYield = .atBoundaries, reconcilerPasses: any ReconcilerPassObserver = NoReconcilerPassObserver()
+        boundaryYield: BoundaryYield = .atBoundaries
     ) {
         self.role = role
         self.paths = paths
@@ -115,7 +111,6 @@ package struct RuntimeEnvironment: Sendable {
         self.safetyPasses = safetyPasses
         self.migrations = migrations
         self.boundaryYield = boundaryYield
-        self.reconcilerPasses = reconcilerPasses
     }
 }
 

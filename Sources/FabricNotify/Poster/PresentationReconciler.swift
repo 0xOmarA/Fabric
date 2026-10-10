@@ -153,21 +153,11 @@ package actor PresentationReconciler {
         try await pass(kind: .regular)
     }
 
-    /// One pass of `kind`, told to the parts' pass observer once it ended however it ended (PN 4.4: the test host
-    /// writes each as an event, so a system test waits for a pass instead of a fixed time); a pass that throws is not
-    /// told, since the loop that ran it ends with the failure.
-    private func pass(kind: ReconcilerPassKind) async throws(StoreFailure) -> PassOutcome {
-        let outcome = try await runPass(kind: kind)
-        await parts.passes.passEnded(
-            ReconcilerPassReport(kind: kind, ending: outcome.ending, added: outcome.added.count, recorded: outcome.recorded), account: parts.account)
-        return outcome
-    }
-
-    /// The work of one pass of `kind`, under the pass lock. A pass whose task is cancelled (the loop of a yielding
-    /// owner) stops after its listing or its snapshot without opening a payload, removing, adding or recording: the
-    /// owner's last pass follows at once and does that work, so a yield waits for one pass, not for the rest of a pass
-    /// over a backlog and then another (backbone 9.1 handover budget, PN 1.3.2).
-    private func runPass(kind: ReconcilerPassKind) async throws(StoreFailure) -> PassOutcome {
+    /// One pass of `kind`. A pass whose task is cancelled (the loop of a yielding owner) stops after its listing or
+    /// its snapshot without opening a payload, removing, adding or recording: the owner's last pass follows at once and
+    /// does that work, so a yield waits for one pass, not for the rest of a pass over a backlog and then another
+    /// (backbone 9.1 handover budget, PN 1.3.2).
+    private func pass(kind: PassKind) async throws(StoreFailure) -> PassOutcome {
         await enterPass()
         let held = parts.activity.begin(.reconcilerPass)
         defer {
@@ -183,11 +173,11 @@ package actor PresentationReconciler {
             return await presenterFailed(rows)
         }
         guard !Task.isCancelled else {
-            return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal, ending: .stopped)
+            return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal)
         }
         let summary = try await scan(DeliveredList(delivered, under: prefix))
         guard !Task.isCancelled else {
-            return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal, ending: .stopped)
+            return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal)
         }
         let now = awake.elapsed()
         sightings.observe(summary.firstPresents, at: now)
@@ -199,7 +189,7 @@ package actor PresentationReconciler {
             await parts.presenter.remove(plan.removals)
         }
         if NotifyCrashPoints.afterRemoveBeforePassEnd.reach() == .fail {
-            return PassOutcome(plan: plan, added: [], recorded: 0, next: .onSignal, ending: .stopped)
+            return PassOutcome(plan: plan, added: [], recorded: 0, next: .onSignal)
         }
         let adds = await perform(opened.ready, kind: kind)
         var record = ReconcilerRecord()
@@ -207,15 +197,15 @@ package actor PresentationReconciler {
         record.dismissals = plan.dismissals + opened.dismissals
         record.rejections = plan.rejections + opened.rejections + adds.refused
         guard adds.stop != .abandoned, !Task.isCancelled else {
-            return PassOutcome(plan: plan, added: adds.requests, recorded: 0, next: .onSignal, ending: .stopped)
+            return PassOutcome(plan: plan, added: adds.requests, recorded: 0, next: .onSignal)
         }
         let recorded = try await write(record)
         if case .presenterUnavailable = adds.stop {
             let failed = await presenterFailed(.pending)
-            return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: failed.next, ending: .presenterFailed)
+            return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: failed.next)
         }
         await progressed()
-        return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: next(after: plan, opened: opened), ending: .completed)
+        return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: next(after: plan, opened: opened))
     }
 
     /// The account's identifier prefix, under which the pass keys its rows.
@@ -253,7 +243,7 @@ package actor PresentationReconciler {
     /// unavailable presenter stops the adds for a retry. A pass with adds reaches `notify.afterDecisionBeforeAdd`
     /// first: its rows are committed decisions no add has shown yet, and an armed `fail` rule abandons the pass
     /// unrecorded, as a kill there would.
-    private func perform(_ planned: [OpenedAdd], kind: ReconcilerPassKind) async -> AddResults {
+    private func perform(_ planned: [OpenedAdd], kind: PassKind) async -> AddResults {
         var results = AddResults()
         if !planned.isEmpty, NotifyCrashPoints.afterDecisionBeforeAdd.reach() == .fail {
             results.stop = .abandoned
@@ -340,7 +330,7 @@ package actor PresentationReconciler {
             break
         }
         let delay = RetryPolicy.backoff(profile: .userVisible, attempt: attempt, jitter: .random())
-        return PassOutcome(plan: nil, added: [], recorded: 0, next: .retry(after: delay), ending: .presenterFailed)
+        return PassOutcome(plan: nil, added: [], recorded: 0, next: .retry(after: delay))
     }
 
     /// Notes a pass that made progress.
@@ -444,6 +434,14 @@ enum PendingRows: Sendable {
     case pending
     /// Nothing is pending.
     case nonePending
+}
+
+/// A regular pass or the yielding owner's last.
+private enum PassKind: Sendable {
+    /// A pass of the loop or of a caller.
+    case regular
+    /// The last pass before the writer closes.
+    case last
 }
 
 /// The adds of one pass.

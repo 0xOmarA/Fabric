@@ -77,9 +77,9 @@ struct LifecycleSystemTests {
     /// is shown again meanwhile (a platform removal the kill lost), and the next agent repeats the removal at resume:
     /// the directory goes and nothing of the account is delivered. `softLoggedOut`: every request answered
     /// `M_UNKNOWN_TOKEN` with `soft_logout`; the account's three delivered notifications survive ten agent restarts and
-    /// an app launch, still delivered, never removed, and none recorded dismissed: each of those owners completes a
-    /// reconciler pass (its `reconcilerPass` event, PN 4.4) before the next step, so every one had the chance to remove
-    /// or dismiss them.
+    /// an app launch, still delivered, never removed, and none recorded dismissed: each of those owners runs a
+    /// reconciler pass to its end (its `activity` events, PN 4.4) before the next step, so every one had the chance to
+    /// remove or dismiss them.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)), arguments: LogoutCase.allCases)
     func logoutRemovesEveryNotificationOfTheAccount(logout: LogoutCase) async throws {
         try await SystemScenario.with { scenario in
@@ -482,11 +482,11 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
             for _ in 0..<10 {
                 try await current.quit()
                 current = try await scenario.launch(.agent)
-                try await current.waitForCompletedPass(of: account.key)
+                try await current.waitForReconcilerPass(after: 0)
             }
             try await current.quit()
             let app = try await scenario.launch(.app)
-            try await app.waitForCompletedPass(of: account.key)
+            try await app.waitForReconcilerPass(after: 0)
             let state = try center.state()
             let dismissed = try StoreRows(account, in: scenario).presentedStates().filter { identifiers.map(\.rawValue).contains($0.key) && $0.value == .dismissed }
             return LogoutOutcome(
