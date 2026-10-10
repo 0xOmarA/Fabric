@@ -2225,7 +2225,16 @@ requires its plain projection to equal the composer's visible text; on a
 mismatch the message is sent as plain text exactly as shown (C98). Editing
 parses the target's `formatted_body` back into the same model; Fabric's subset
 round-trips losslessly (property test: document → HTML → document is the
-identity), so editing never loses formatting (RENDER-04).
+identity), so editing never loses formatting (RENDER-04). An edit carries two
+`m.mentions` (spec "Edits of events with mentions"): `m.new_content` holds the
+full set of the new version, and the top-level object only the mentions due to
+this revision, the users the new version mentions that the edited revision (its
+latest applied replacement, or the original) does not, and `room: true` only when
+`@room` is newly added; an unchanged set gives an empty top-level object, so an
+edit pings no one again. The edited revision's mentions come from the timeline:
+`MessageItem.mentions` is the shown revision's own `m.mentions`, or the pills of
+its document when it carries none (DC 21.4), and `EditableMessage` hands them to
+`ComposerMode.edit(_:mentions:)`.
 
 #### 1.7.7 Markdown as visible shortcuts
 

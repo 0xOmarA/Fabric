@@ -68,6 +68,13 @@ package struct DocumentMentions: Sendable, Hashable {
     package let users: [UserId]
     /// Whether the document mentions the whole room with `@room`.
     package let room: RoomMention
+
+    /// Mentions from their parts: an event's own `m.mentions` read into the same shape, so an edit can tell which
+    /// users its revision adds (ES 1.7.6).
+    package init(users: [UserId], room: RoomMention) {
+        self.users = users
+        self.room = room
+    }
 }
 
 /// Whether a document mentions the whole room.

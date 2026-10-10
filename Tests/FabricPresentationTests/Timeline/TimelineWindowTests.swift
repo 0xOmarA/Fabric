@@ -16,6 +16,9 @@ struct TimelineModelWindowTests {
     static let room = try! RoomId("!timeline:example.org")
     /// Midnight UTC of 15 November 2023, in milliseconds.
     static let dayTwo: Int64 = 1_700_006_400_000
+    /// A message without `m.mentions` whose HTML pills Carol, as clients before intentional mentions sent one.
+    static let legacyPillContent =
+        #"{"msgtype":"m.text","body":"Carol","format":"org.matrix.custom.html","formatted_body":"<a href=\"https://matrix.to/#/@carol:example.org\">Carol</a>"}"#
 
     /// Two messages on two days and an edit of the first: under the history-visibility boundary the window shows a
     /// day separator before each day's first message, the first message with the edit's content marked edited, and
@@ -50,6 +53,46 @@ struct TimelineModelWindowTests {
         #expect(first?.header.edit == .edited)
         #expect(first?.document == RichContent.document(plainBody: "typo"))
         #expect(!ids.contains(.item(.event(try EventId("$fix")))))
+        await store.release()
+    }
+
+    /// A message's item carries the mentions of its shown revision, which an edit of it compares against: an edited
+    /// message the edit's `m.new_content` mentions, a message with `m.mentions` exactly those (`room: true` as the
+    /// room), and a legacy message without `m.mentions` the pills of its document.
+    @Test func messageItemsCarryTheMentionsOfTheirShownRevision() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Mentions", members: [PresentationStore.alice])
+        let alice = PresentationStore.alice
+        let bob = try UserId("@bob:example.org")
+        let carol = try UserId("@carol:example.org")
+        try await store.sync([
+            TestMessage(
+                "$edited", in: Self.room, from: alice,
+                content: #"{"msgtype":"m.text","body":"hi Alice","m.mentions":{"user_ids":["\#(alice.rawValue)"]}}"#, at: Self.dayTwo),
+            TestMessage(
+                "$fix", in: Self.room, from: alice,
+                content: #"{"msgtype":"m.text","body":"* hi Alice and Bob","m.mentions":{"user_ids":["@bob:example.org"]},"m.new_content":{"msgtype":"m.text","body":"hi Alice and Bob","m.mentions":{"user_ids":["\#(alice.rawValue)","@bob:example.org","@bob:example.org"]}},"m.relates_to":{"rel_type":"m.replace","event_id":"$edited"}}"#,
+                at: Self.dayTwo + 1),
+            TestMessage("$room", in: Self.room, from: alice, content: #"{"msgtype":"m.text","body":"everyone","m.mentions":{"room":true}}"#, at: Self.dayTwo + 2),
+            TestMessage(
+                "$legacy", in: Self.room, from: alice,
+                content: Self.legacyPillContent, at: Self.dayTwo + 3),
+        ])
+        let frames = TestFrames()
+
+        // Act
+        let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+        await frames.run { model.statistics.applications == 1 }
+        let mentions = Dictionary(
+            uniqueKeysWithValues: model.rows.compactMap { row -> (String, DocumentMentions)? in
+                if case .message(let message) = row.content { (message.header.event.rawValue, message.mentions) } else { nil }
+            })
+
+        // Assert
+        #expect(mentions["$edited"] == DocumentMentions(users: [alice, bob], room: .absent))
+        #expect(mentions["$room"] == DocumentMentions(users: [], room: .present))
+        #expect(mentions["$legacy"] == DocumentMentions(users: [carol], room: .absent))
         await store.release()
     }
 
