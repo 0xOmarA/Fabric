@@ -151,6 +151,27 @@ struct ComposerModelTests {
         #expect(ban == .action(.ban(try UserId("@spam:example.org"), reason: UserText("flooding the room"))))
         #expect(midText == .sent(sender.sent[2].transaction))
     }
+
+    /// `/join` hands a valid room address or room ID to the window as a typed target and keeps anything else in the
+    /// composer as an invalid argument, so a mistyped target is never emptied out of the composer (ES 1.8.6 rule 10).
+    @Test func joinCommandReadsItsTargetAndKeepsAnInvalidOne() async throws {
+        // Arrange
+        let sender = RecordingSender(failing: nil)
+        let composer = ComposerModel(room: Self.room, sender: sender)
+
+        // Act
+        let alias = await composer.send(RichContent.document(plainBody: "/join #lounge:example.org"))
+        let room = await composer.send(RichContent.document(plainBody: "/join !lounge:example.org now"))
+        let word = await composer.send(RichContent.document(plainBody: "/join nowhere"))
+        let malformed = await composer.send(RichContent.document(plainBody: "/join #lounge"))
+        let missing = await composer.send(RichContent.document(plainBody: "/join"))
+
+        // Assert
+        #expect(alias == .action(.join(.alias(try RoomAlias("#lounge:example.org")))))
+        #expect(room == .action(.join(.room(try RoomId("!lounge:example.org")))))
+        #expect([word, malformed, missing] == Array(repeating: .action(.invalidArgument("join")), count: 3))
+        #expect(sender.sent.isEmpty)
+    }
 }
 
 /// The member `key` of `value` when it is an object.

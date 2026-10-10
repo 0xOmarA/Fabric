@@ -89,14 +89,14 @@ nonisolated package enum AppCopy {
     package static let joinDetail = "You'll see its messages, and its members see that you joined."
     /// The confirming button of joining a linked room.
     package static let joinConfirm = "Join"
-    /// `/join` names neither a room address nor a room ID.
-    package static let joinTargetInvalid = "That is not a room address. Enter one such as #room:example.org."
     /// `/invite` names someone already in the room or already invited.
     package static let alreadyInRoom = "That person is already in the room or invited."
     /// `/myroomnick` in a room the account is not joined to.
     package static let roomNickNotJoined = "You can change your name only in a room you have joined."
     /// `/myroomnick` while the room's members cannot be read.
     package static let roomNickUnreadable = "Fabric can't read your membership of this room right now. Try again in a moment."
+    /// `/myroomnick` in a joined room whose own member event is missing or cannot be read.
+    package static let roomNickMemberEventUnreadable = "Fabric can't read your membership details in this room, so it can't change your name here."
     /// The profile's button that writes to the user.
     package static let profileMessage = "Send Message"
     /// The profile's button that verifies the user.
