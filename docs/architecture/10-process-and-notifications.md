@@ -3063,7 +3063,7 @@ while it runs:
 | `paginate` (`account`, `room`, `pages`, `visibleItems`; *owner*) | `pages` scrolls into the room's newest gap of main, each a `visibleGap` demand of the lease's one `PaginationController` (DC 7.4; PN-S46, PN-S47), which the lease keeps (`leaseScoped`, 1.3.5) so it goes with the lease |
 | `prune` (`account`, `retainedDecisions`, `retainedCommits`; *owner*) | `notify.prune` (1.7.1) run until drained at lowered retention (PN-S12a) |
 | `evict` (`account`, `budgetBytes`, optional `keptNewestEvents` (5,000), optional `everyRoom` (false); *owner*) | one run of DC 16's `compaction` job with the store budget lowered to `budgetBytes`, the newest `keptNewestEvents` events of a room kept and, with `everyRoom`, rooms opened recently evictable too, built by the runtime's `AccountCompaction` over the real participants; answers `chunks` and `rows` (PN-S47) |
-| `--ignore-yields true\|false` | an owner whose loop never handles `yieldRequested`: the host drops those signals, so only the requester's escalation ends its ownership (1.3.3; PN-S34) |
+| `--ignore-yields true\|false` | an owner whose loop never handles `yieldRequested`: the host drops those signals, and its owner never yields at its own boundaries either (the `app.lock` check at every commit and before every sync request, backbone 3.3's stand-in for a lost signal; `RuntimeEnvironment.boundaryYield` `never`, CR-W9-11), so only the requester's escalation ends its ownership however much the owner still commits (1.3.3; PN-S34) |
 | `footprint` | the host's own physical footprint (`phys_footprint` and its lifetime maximum from `proc_pid_rusage` on its own pid, read in the host's BB 1.6 island `OwnFootprintIsland.swift`), which PN-S28's 10,000-event `system` variant and PN-S28c sample instead of inspecting the host from outside (CR-W11-13, CR-W11-15; PN-S28's long `gui` run measures the bundled agent, not a host) |
 | `leases` (W11.1) | the runtime's lease census (`LeaseCensus`): every watched lease's generation, whether it ended, and the names of its owner components still allocated, held through weak references; PN-S28 checks after each handover that nothing of the previous lease is left (MP14). The same census logs a fault at each safety pass for a lease that ended before the previous pass and still has a live component, which is how the bundled agent's run of PN-S28 sees it |
 
@@ -3096,8 +3096,10 @@ permission is read for the activation and asked for while `notDetermined`,
 
 Events on stdout: presenter calls with role and timestamp, ownership
 transitions, observation window, arrival class and episode per response,
-reconciler passes, activation requests and launches, health changes, receipts
-emitted, and each evaluation of the app host's receipt gate (`gate`: the number
+reconciler passes, activation requests and launches, health changes (starting
+with the health the process's `HealthBoard` shows when the reporter starts,
+`HealthBoard.follow()`, since the runtime runs beside the reporter and may report
+first; CR-W9-10), receipts emitted, and each evaluation of the app host's receipt gate (`gate`: the number
 of the publication whose facts it judged, read on the gate's main actor before
 any suspension, and how many receipts and marker moves it decided, empty
 evaluations included), so a test that shows the gate a state in which it must

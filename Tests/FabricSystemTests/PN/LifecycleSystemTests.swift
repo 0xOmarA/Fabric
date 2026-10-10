@@ -342,12 +342,13 @@ enum StoppedOwner: String, Sendable, CaseIterable, CustomTestStringConvertible {
 }
 
 extension StoppedOwner {
-    /// Leaves the owner `agent` nothing to commit: the silent cross-signing bootstrap of the fresh account (EI 1.12)
+    /// Leaves the owner `agent` nothing to receive: the silent cross-signing bootstrap of the fresh account (EI 1.12)
     /// has published the identity and signed the device, its long poll is flushed by a message and every later request
-    /// swallowed (`Offline`). An agent that commits while a UI role holds `app.lock` yields at that commit boundary
-    /// (backbone 3.3, the stand-in for a lost `yieldRequested`), which a sync response or a bootstrap step arriving in
-    /// the escalation window would otherwise trigger at a moment no test controls; without commits only the escalation
-    /// can end its ownership.
+    /// swallowed (`Offline`), so no sync response or bootstrap step arrives in the escalation window. The app's
+    /// escalation counts each commit it observes in the account store as the agent's liveness (PN 1.3.3), which such
+    /// arrivals would keep moving. An agent that ignores yields (`--ignore-yields`) does not yield at its commit
+    /// boundaries either (`BoundaryYield.never`), so the work it still finishes locally (the flush's notification, a
+    /// key query it starts) cannot end its ownership before the escalation.
     static func quietOwner(_ agent: SystemHost, account: SystemAccount, scenario: SystemScenario) async throws -> Offline {
         try await scenario.waitForCrossSigning(of: account, through: agent)
         let carol = try await scenario.registerUser("carol")

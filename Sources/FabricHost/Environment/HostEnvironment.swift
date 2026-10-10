@@ -143,7 +143,8 @@ struct HostEnvironment: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: paths.root.appending(path: "host-plaintext", directoryHint: .isDirectory)),
-            uploadLimit: UnknownUploadLimit(), deliveredList: options.deliveredList, probe: options.role.holderProbe, registrations: options.registrations)
+            uploadLimit: UnknownUploadLimit(), deliveredList: options.deliveredList, probe: options.role.holderProbe, registrations: options.registrations,
+            boundaryYield: options.yieldRequests.boundaryYield)
         return HostEnvironment(
             options: options, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals,
             platformSignals: platformSignals, preferences: preferences, registry: registry, logouts: logouts, coordinator: coordinator,
