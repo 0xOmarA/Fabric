@@ -53,7 +53,9 @@ struct DecryptionNotificationSystemTests {
 
     /// PN-S9: a DM whose key is withheld arrives while the agent owns; an app launches and owns before the key; the key
     /// then reaches the app: the message has one identifier, every add of it is silent, and the last one carries the
-    /// message's text.
+    /// message's text. Whether the key lands before or after the app's first deadline transaction (which treats the
+    /// inherited grace as expired) only decides whether a silent placeholder precedes the silent post; a key landing
+    /// while the app adds that placeholder still updates it in place (CR-W7-12).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
     func lateKeyAfterOwnerChangePostsSilently() async throws {
         try await SystemScenario.with { scenario in
