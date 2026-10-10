@@ -190,6 +190,22 @@ enum InboundSessionProbe: StoreQuery {
     var module: SchemaModuleID { SchemaModuleID("e2ee") }
 }
 
+/// The outbound key shares.
+enum KeyShareProbe: StoreQuery {
+    /// The `ShareState` code of every row.
+    case states
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One state code.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT state FROM key_share ORDER BY session_id, user_nid, device_id" }
+    /// `e2ee`.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+}
+
 /// Counts and codes of one room.
 enum RoomCountProbe: StoreQuery {
     /// Every `room_member` row.

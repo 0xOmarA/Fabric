@@ -119,8 +119,9 @@ final class SystemHost: Sendable {
         }
     }
 
-    /// Waits until the host's lease of `account` ended: an `observing` event after its first `owning` one (the runtime
-    /// publishes no yielding state, so leaving the lease shows as the next observing state); returns that event.
+    /// Waits until the host's lease of `account` ended: an `observing` event after its first `owning` one (the
+    /// `yielding` state comes before it, published as the run sees the request, while the lease still holds the
+    /// writer; the release shows as the next observing state); returns that event.
     @discardableResult
     func waitForLeaseEnd(of account: AccountKey, timeout: Duration = .seconds(60)) async throws -> OwnershipEvent {
         try await eventuallyFinds("\(controller.process.name) ends its lease", timeout: timeout, interval: .milliseconds(20)) {

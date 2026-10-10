@@ -36,15 +36,14 @@ struct OwnershipSystemTests {
             let commitsWhileStopped = try await app.probe("position", account: account.key).decode(Int64.self, at: "commitSeq")
             try await agent.controller.resume()
             let second = try await app.waitForOwning(account.key, timeout: .seconds(90))
-            let agentYields = try HostLog.messages(of: agent.pid, containing: "yielding(")
+            let agentYields = agent.ownership(of: account.key).filter { $0.state == "yielding" }.map(\.reason)
             try await app.kill()
             let third = try await agent.waitForOwning(account.key, after: first, timeout: .seconds(30))
 
             // Assert
             #expect(!appOwnedWhileStopped)
             #expect(commitsWhileStopped == commitsBefore)
-            #expect(agentYields.count == 1)
-            #expect(agentYields.first?.contains("YieldReason.requested") == true)
+            #expect(agentYields == ["requested"])
             #expect(second == first + 1)
             #expect(third == second + 1)
         }
@@ -67,9 +66,9 @@ struct OwnershipSystemTests {
     /// makes that likely), and yield as asked (backbone 3.3) without ever being fenced. The frozen span stays well
     /// inside the held long poll's first-byte deadline (the server timeout plus 15 s), whose expiry would make the
     /// agent repeat the request and yield as asked. The sync point of the refused write is the agent's lease ending
-    /// (its `observing` transition after it owned); the write itself is the agent's own record (`HostLog`, a weaker
-    /// oracle: the runtime publishes no yielding state), logged before the lease ends; the store's ownership row names
-    /// the app.
+    /// (its `observing` transition after it owned), whose `yielding` state names `fenced`; the refused write itself is
+    /// the agent's own record (`HostLog`, a weaker oracle: no event carries it), logged before the lease ends; the
+    /// store's ownership row names the app.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
     func replacedLockFileStillFencesStaleOwner() async throws {
         try await SystemScenario.with(proxyClock: .virtual) { scenario in
@@ -111,6 +110,7 @@ struct OwnershipSystemTests {
             #expect(try row.decode(Int64.self, at: "generation") == fresh)
             #expect(try row.decode(Int64.self, at: "holderPid") == Int64(app.pid))
             #expect(agent.ownership(of: account.key).last?.state == "observing")
+            #expect(agent.yieldReason(of: account.key) == "fenced")
         }
     }
 }

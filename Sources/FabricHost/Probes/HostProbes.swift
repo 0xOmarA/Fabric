@@ -17,6 +17,7 @@ internal import FabricSync
 /// | `outgoing` | `{"items": [{"transaction", "phase"}]}`: the room's send queue in lane order |
 /// | `imported` | `{"count"}`: the import tombstones |
 /// | `megolmSessions` | `{"sessions": [{"session", "firstIndex"}]}`: every inbound Megolm session EI stored |
+/// | `keyShares` | `{"states": [code]}`: the `ShareState` code of every `key_share` row (EI's key-distribution outbox), so a crash test sees a share left owing its to-device request |
 /// | `room` | `{"members", "joined", "coverage", "health"}`: the room's member rows, joined members, `member|state` coverage codes and `room_health` state (`null` when healthy) |
 /// | `bootstrapPlan` | `{"states": [code]}`: the bootstrap plan's rows by priority |
 /// | `deviceBootstrap` | `{"items": [{"item", "state"}]}`: EI 1.12's checklist, each item and its state by case name (`pending`, `done`, `declined`) |
@@ -32,6 +33,7 @@ enum HostProbes {
         case .outgoing(let room): try outgoing(of: room, snapshot)
         case .imported: try imported(snapshot)
         case .megolmSessions: try megolmSessions(snapshot)
+        case .keyShares: ["states": .array(try snapshot.query(KeyShareProbe.states, NoBindings()).map { .number(JSONNumber($0)) })]
         case .room(let room): try roomState(of: room, snapshot)
         case .bootstrapPlan: ["states": .array(try snapshot.query(PlanProbe.all, NoBindings()).map { .number(JSONNumber($0)) })]
         case .deviceBootstrap: try deviceBootstrap(snapshot)

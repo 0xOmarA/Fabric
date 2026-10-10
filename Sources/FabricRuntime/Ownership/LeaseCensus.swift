@@ -11,7 +11,7 @@ internal import os
 ///
 /// ```swift
 /// census.enroll(runtime)
-/// let end = await runtime.run()
+/// let end = await runtime.run { state in await coordinator.set(state, for: key) }
 /// census.ended(runtime.account, generation: runtime.generation)
 /// ```
 package final class LeaseCensus: Sendable {

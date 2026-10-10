@@ -143,7 +143,8 @@ struct HostControlLineSystemTests {
     }
 
     /// `--ignore-yields true`: the agent owner never yields on the app's request, so the app's escalation ends it after
-    /// ten seconds of the app's awake time (PN 1.3.3) and the app owns; the agent never yielded as requested. An owner
+    /// ten seconds of the app's awake time (PN 1.3.3) and the app owns; the agent never yielded as requested (no
+    /// `yielding(requested)` state among its ownership events). An owner
     /// that ignores yields ignores their stand-in at its commit boundaries too (`BoundaryYield.never`), so the agent
     /// commits once while the app waits for it (it imports a command submitted through it): an agent that yielded at
     /// that commit would end its ownership before the escalation. Its network is gone first (`quietOwner`), so nothing
@@ -166,7 +167,7 @@ struct HostControlLineSystemTests {
             try await app.advanceAwake(by: .seconds(12), step: .seconds(2))
             try await app.waitForOwning(account.key)
             let exit = await agent.controller.process.waitForExit(timeout: .seconds(30))
-            let requestedYields = try HostLog.messages(of: agent.pid, containing: "YieldReason.requested")
+            let requestedYields = agent.ownership(of: account.key).filter { $0.state == "yielding" && $0.reason == "requested" }
             try await quiet.end(waking: [app])
 
             // Assert

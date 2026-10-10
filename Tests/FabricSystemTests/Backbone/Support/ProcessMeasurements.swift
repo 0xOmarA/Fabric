@@ -80,33 +80,32 @@ final class SignpostCapture: Sendable {
     }
 }
 
-/// Reads a running process's physical-footprint high-water mark (`phys_footprint_peak`, the kernel's largest
-/// `phys_footprint` of the process since it started) with `/usr/bin/footprint`, the measure backbone 9.1's footprint
-/// budgets name. The kernel keeps the mark itself, so a peak that lasts a millisecond is never missed, which a sampler
-/// polling the current footprint every half second did (BB-A22's peaks swung by 20 MB between runs).
+/// A host's physical-footprint high-water mark (the kernel's largest `phys_footprint` of the process since it started,
+/// the measure backbone 9.1's footprint budgets name), as the host reads it itself: its `footprint` line answers
+/// `ri_lifetime_max_phys_footprint` from `proc_pid_rusage` on its own pid (`OwnFootprintIsland.swift`, PN 4.4), so no
+/// tool inspects the host from outside (CR-W12-10 did the same for the app). The kernel keeps the mark itself, so a
+/// peak that lasts a millisecond is never missed, which a sampler polling the current footprint every half second did
+/// (BB-A22's peaks swung by 20 MB between runs).
 enum FootprintPeak {
-    /// The highest physical footprint `pid` has had, in bytes; throws when the tool cannot read it.
-    static func of(_ pid: Int32) throws -> Int64 {
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/footprint")
-        process.arguments = ["--pid", String(pid), "-f", "bytes", "--noCategories"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, let range = text.range(of: "phys_footprint_peak: "),
-            let bytes = Int64(text[range.upperBound...].prefix { $0.isNumber }), bytes > 0
-        else {
-            throw FootprintPeakError.unreadable(text)
+    /// The highest physical footprint `host` has had, in bytes; throws when the host cannot answer or answers no mark.
+    static func of(_ host: SystemHost) async throws(FootprintPeakError) -> Int64 {
+        let reading: HostFootprintReading
+        do {
+            reading = try await host.footprintReading()
+        } catch {
+            throw .unanswered(String(describing: error))
         }
-        return bytes
+        guard reading.lifetimeMaximum > 0, reading.lifetimeMaximum >= reading.bytes else {
+            throw .implausible(reading)
+        }
+        return reading.lifetimeMaximum
     }
 }
 
 /// Why a footprint peak could not be read.
 enum FootprintPeakError: Error {
-    /// The tool failed or printed no peak.
-    case unreadable(String)
+    /// The host's `footprint` line failed.
+    case unanswered(String)
+    /// The host answered a mark of zero, or one below its current footprint.
+    case implausible(HostFootprintReading)
 }
