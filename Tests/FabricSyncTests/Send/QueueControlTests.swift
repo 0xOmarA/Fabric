@@ -142,4 +142,86 @@ struct QueueControlTests {
         #expect(record.target == .event(try EventId("$\(send.transaction.rawValue)")))
         #expect(intents == ["sync.redact:1"])
     }
+
+    /// The queued redaction of a sent item goes out as one `PUT /rooms/{room}/redact/{event}/{txnId}` under the
+    /// redaction's own transaction ID with the stated reason; its row shows it sent with the server's event ID
+    /// until sync places the redaction.
+    @Test func redactionOfSentItemIsSentOnceWithItsTransactionAndReason() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let target = try await Self.sentItem(in: harness)
+        let redaction = TransactionId.generate()
+        try await harness.submit(RedactCommand(room: SendHarness.room, target: .pending(target), reason: .stated("typo"), transaction: redaction))
+
+        // Act
+        try await harness.runEngine(until: "the redaction is recorded") { try await harness.intents().isEmpty }
+        let row = try await harness.outgoing(redaction)
+
+        // Assert
+        #expect(harness.server.redactions == [ServedRedaction(event: try EventId("$\(target.rawValue)"), transaction: redaction, reason: "typo")])
+        guard case .found(let record) = row else {
+            Issue.record("the redaction's row is gone")
+            return
+        }
+        #expect(record.phase == .sent(try EventId("$redaction-\(redaction.rawValue)")))
+    }
+
+    /// A redaction whose response was lost is sent again under the same transaction ID, so the server deduplicates
+    /// it (backbone 4.5): two identical `PUT`s, and the row shows the redaction sent.
+    @Test func redactionWithALostResponseIsResentUnderTheSameTransaction() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let target = try await Self.sentItem(in: harness)
+        let redaction = TransactionId.generate()
+        harness.server.loseRedactionResponses(1)
+        try await harness.submit(RedactCommand(room: SendHarness.room, target: .pending(target), reason: .stated("typo"), transaction: redaction))
+
+        // Act
+        try await harness.runEngine(until: "the redaction is recorded") { try await harness.intents().isEmpty }
+        let row = try await harness.outgoing(redaction)
+
+        // Assert
+        let sent = ServedRedaction(event: try EventId("$\(target.rawValue)"), transaction: redaction, reason: "typo")
+        #expect(harness.server.redactions == [sent, sent])
+        guard case .found(let record) = row else {
+            Issue.record("the redaction's row is gone")
+            return
+        }
+        #expect(record.phase == .sent(try EventId("$redaction-\(redaction.rawValue)")))
+    }
+
+    /// A redaction event sync stored before the `PUT` answered (without a transaction ID to match it by) is found
+    /// when the response is recorded: the redaction's row goes in that transaction instead of showing it sent.
+    @Test func redactionAlreadyStoredByItsResponseDeletesItsRow() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let target = try await Self.sentItem(in: harness)
+        let redaction = TransactionId.generate()
+        try await harness.submit(RedactCommand(room: SendHarness.room, target: .pending(target), reason: .stated("typo"), transaction: redaction))
+        let synced = UnreadEvent(
+            id: try EventId("$redaction-\(redaction.rawValue)"), sender: SendHarness.me, type: "m.room.redaction", stateKey: nil,
+            content: #"{"redacts":"$\#(target.rawValue)","reason":"typo"}"#)
+        try await harness.sync([synced], edges: try UnreadEdges.first())
+        let before = try await harness.outgoing(redaction)
+
+        // Act
+        try await harness.runEngine(until: "the redaction is recorded") { try await harness.intents().isEmpty }
+        let after = try await harness.outgoing(redaction)
+
+        // Assert
+        guard case .found = before else {
+            Issue.record("sync reconciled the redaction's row without its transaction ID")
+            return
+        }
+        #expect(harness.server.redactions.map(\.transaction) == [redaction])
+        #expect(after == .noRow)
+    }
+
+    /// Sends one text and runs the engine until the server answered it; returns its transaction ID.
+    private static func sentItem(in harness: SendHarness) async throws -> TransactionId {
+        let send = try SendHarness.text("sent")
+        try await harness.submit(send)
+        try await harness.runEngine(until: "the send is recorded") { try await harness.intents().isEmpty }
+        return send.transaction
+    }
 }

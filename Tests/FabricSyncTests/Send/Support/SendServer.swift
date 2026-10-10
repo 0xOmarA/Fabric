@@ -9,9 +9,10 @@ import Foundation
 import Synchronization
 
 /// A homeserver that answers the send pipeline's requests from a script and records them: a room-event `PUT`
-/// returns `$<txnId>` as its event ID, the encryption state endpoint answers 404 (the room is unencrypted), and a
-/// test can hold the `PUT`s (they wait until released), have the next ones refused, or have every room creation
-/// refused.
+/// returns `$<txnId>` as its event ID, a redaction `$redaction-<txnId>`, a join the room joined, the encryption state endpoint answers 404
+/// (the room is unencrypted), and a test can hold the `PUT`s (they wait until released), have the next ones
+/// refused, have every room creation refused, lose the responses of redactions the server applied, or have
+/// `POST /media/v1/create` answered `M_UNRECOGNIZED` (a server that only knows `POST /upload`).
 final class ScriptedSendServer: RequestSender, TransferSender {
     /// The script, the log and the parked `PUT`s.
     private let state = Mutex(SendServerState())
@@ -49,6 +50,31 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.creationAnswer = .refused(SendRefusal(kind: kind, status: status)) }
     }
 
+    /// Applies the next `count` redactions but loses their responses (the connection drops after the request).
+    func loseRedactionResponses(_ count: Int) {
+        state.withLock { $0.lostRedactions += count }
+    }
+
+    /// Answers every `POST /media/v1/create` with `M_UNRECOGNIZED`, as a server without `create` does.
+    func refuseMediaCreation() {
+        state.withLock { $0.createsMedia = false }
+    }
+
+    /// The redaction `PUT`s received, in order.
+    var redactions: [ServedRedaction] {
+        state.withLock { $0.redactions }
+    }
+
+    /// How many `POST /media/v1/create` requests were received.
+    var mediaCreations: Int {
+        state.withLock { $0.mediaCreations }
+    }
+
+    /// The uploads received, in order.
+    var uploads: [ServedUpload] {
+        state.withLock { $0.uploads }
+    }
+
     /// How many `POST /createRoom` requests were received.
     var roomCreations: Int {
         state.withLock { $0.roomCreations }
@@ -67,7 +93,32 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     /// Answers a request from the script.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         if endpoint is CreateContent {
+            let creates = state.withLock { state -> Bool in
+                state.mediaCreations += 1
+                return state.createsMedia
+            }
+            guard creates else {
+                throw .rejected(.unrecognized, status: 404)
+            }
             return try Self.answer(E.self, json: #"{"content_uri":"mxc://example.org/m\#(UUID().uuidString.prefix(8))"}"#, trace: options.trace)
+        }
+        if let join = endpoint as? JoinRoom {
+            return try Self.answer(E.self, json: #"{"room_id":"\#(join.roomIdOrAlias.rawValue)"}"#, trace: options.trace)
+        }
+        if let redaction = endpoint as? RedactEvent {
+            let lost = state.withLock { state -> Bool in
+                state.redactions.append(
+                    ServedRedaction(event: redaction.eventId, transaction: redaction.txnId, reason: redaction.request.reason))
+                guard state.lostRedactions > 0 else {
+                    return false
+                }
+                state.lostRedactions -= 1
+                return true
+            }
+            if lost {
+                throw .outcomeUnknown(.connectionLostAfterSend)
+            }
+            return try Self.answer(E.self, json: #"{"event_id":"$redaction-\#(redaction.txnId.rawValue)"}"#, trace: options.trace)
         }
         if endpoint is CreateRoom {
             let answer = state.withLock { state -> RoomCreationAnswer in
@@ -115,11 +166,23 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         return try Self.answer(E.self, json: #"{"chunk":[]}"#, trace: options.base.trace)
     }
 
-    /// Accepts every upload at its created media ID.
+    /// Accepts every upload: a `PUT` at its created media ID, a `POST` at a media ID the server allocates.
     func upload(_ request: UploadRequest, progress: TransferID) async throws(NetworkFailure) -> UploadReceipt {
-        guard case .toCreated(let endpoint) = request.operation, let uri = try? MxcUri("mxc://\(endpoint.serverName.rawValue)/\(endpoint.mediaId)") else {
+        let uri: MxcUri
+        let method: UploadMethod
+        do {
+            switch request.operation {
+            case .toCreated(let endpoint):
+                uri = try MxcUri("mxc://\(endpoint.serverName.rawValue)/\(endpoint.mediaId)")
+                method = .toCreated
+            case .direct:
+                uri = try MxcUri("mxc://example.org/d\(UUID().uuidString.prefix(8))")
+                method = .direct
+            }
+        } catch {
             throw .localFault(.unbuildableRequest(.invalidURL))
         }
+        state.withLock { $0.uploads.append(ServedUpload(method: method, uri: uri)) }
         return UploadReceipt(uri: uri, serverDate: .unknown(.notReportedByServer))
     }
 
@@ -154,6 +217,16 @@ private struct SendServerState: Sendable {
     var creationAnswer = RoomCreationAnswer.scripted
     /// The room creations received.
     var roomCreations = 0
+    /// How many more redactions lose their response.
+    var lostRedactions = 0
+    /// The redactions received.
+    var redactions: [ServedRedaction] = []
+    /// Whether `create` is recognised.
+    var createsMedia = true
+    /// The `create` requests received.
+    var mediaCreations = 0
+    /// The uploads received.
+    var uploads: [ServedUpload] = []
 }
 
 /// How the server answers `POST /createRoom`.
@@ -199,6 +272,32 @@ struct ServedPut: Sendable, Equatable {
     let eventType: String
     /// Its body bytes.
     let body: [UInt8]
+}
+
+/// One redaction `PUT` the server received.
+struct ServedRedaction: Sendable, Equatable {
+    /// The redacted event.
+    let event: EventId
+    /// Its transaction ID.
+    let transaction: TransactionId
+    /// The body's `reason`.
+    let reason: String?
+}
+
+/// One upload the server received.
+struct ServedUpload: Sendable, Equatable {
+    /// How it went up.
+    let method: UploadMethod
+    /// The URI the bytes now live at.
+    let uri: MxcUri
+}
+
+/// How an upload went up.
+enum UploadMethod: Sendable, Equatable {
+    /// `PUT /upload/{server}/{mediaId}` to a created media ID.
+    case toCreated
+    /// `POST /upload`, the server allocating the media ID.
+    case direct
 }
 
 /// DC's room facts in EI's terms, over the store's own reads (the forwarding conformance the runtime provides).

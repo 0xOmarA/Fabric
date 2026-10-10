@@ -105,13 +105,25 @@ package struct MediaUploads: Sendable, Equatable, JSONCodable {
         if case .pending = file.state {
             return .createMedia
         }
-        if case .file(let upload) = thumbnail, case .created = upload.state {
+        if case .file(let upload) = thumbnail, upload.state.awaitsUpload {
             return .uploadThumbnail
         }
-        if case .created = file.state {
+        if file.state.awaitsUpload {
             return .uploadFile
         }
         return nil
+    }
+
+    /// The same uploads with every file still without a media ID switched to `POST /upload`: the server does not
+    /// recognise `create` (ES 1.3.8), so each part gets the URI the server allocates when its bytes arrive.
+    func direct() -> MediaUploads {
+        let thumbnail: ThumbnailUpload =
+            switch self.thumbnail {
+            case .file(let upload) where upload.state == .pending: .file(FileUpload(staged: upload.staged, state: .direct))
+            case .none, .file, .skipped: self.thumbnail
+            }
+        let file = self.file.state == .pending ? FileUpload(staged: self.file.staged, state: .direct) : self.file
+        return MediaUploads(mode: mode, file: file, thumbnail: thumbnail)
     }
 
     /// The total bytes that go up.
@@ -233,14 +245,27 @@ package enum UploadState: Sendable, Equatable, JSONCodable {
     case pending
     /// A media ID is reserved; the bytes are not confirmed there yet.
     case created(MxcUri)
+    /// The server does not recognise `create`: the bytes go up with `POST /upload` and the server allocates the
+    /// URI (ES 1.3.8). An outcome-unknown repeat may orphan one media object; the event references only the URI
+    /// of the answered upload.
+    case direct
     /// The bytes live at this URI.
     case uploaded(MxcUri)
 
-    /// Decodes `{"upload": "<case>", "uri"}`.
+    /// Whether the upload step is next: a media ID is reserved, or the bytes go up without one.
+    var awaitsUpload: Bool {
+        switch self {
+        case .created, .direct: true
+        case .pending, .uploaded: false
+        }
+    }
+
+    /// Decodes `{"upload": "<case>", "uri"}` (`direct` has no `uri`).
     package init(json: JSONView) throws(JSONDecodingError) {
         switch try json.decode(String.self, at: "upload") {
         case "pending": self = .pending
         case "created": self = .created(try json.decode(MxcUri.self, at: "uri"))
+        case "direct": self = .direct
         case "uploaded": self = .uploaded(try json.decode(MxcUri.self, at: "uri"))
         default: throw SendText.violation("sync.send.uploadState")
         }
@@ -251,6 +276,7 @@ package enum UploadState: Sendable, Equatable, JSONCodable {
         switch self {
         case .pending: ["upload": "pending"]
         case .created(let uri): ["upload": "created", "uri": uri.jsonValue()]
+        case .direct: ["upload": "direct"]
         case .uploaded(let uri): ["upload": "uploaded", "uri": uri.jsonValue()]
         }
     }
