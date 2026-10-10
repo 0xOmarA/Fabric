@@ -135,9 +135,8 @@ extension SignInIntegrationTests {
     @Test func registrationReasksAWrongTokenThenSignsIn() async throws {
         try await LoginEnvironment.with(variant: InstanceVariant(suite: "w43-register")) { env in
             // Arrange
-            let configuration = try String(contentsOf: env.instance.directory.appending(path: "tuwunel.toml"), encoding: .utf8)
-            let token = try #require(configuration.firstMatch(of: /registration_token = "([^"]+)"/)).output.1
-            let responder = ScriptedUIAResponder(answers: [.registrationToken("not-the-token"), .registrationToken(String(token))])
+            let token = try env.registrationToken()
+            let responder = ScriptedUIAResponder(answers: [.registrationToken("not-the-token"), .registrationToken(token)])
 
             // Act
             let session = try await env.flows.register(
@@ -153,6 +152,62 @@ extension SignInIntegrationTests {
             #expect(asked.last?.previousAttempt != StageError.none)
             #expect(session.tokens.refresh == .notIssued)
             #expect(owner == DeviceOwner(user: session.userId.rawValue, device: session.deviceId.rawValue))
+        }
+    }
+}
+
+extension SignInIntegrationTests {
+    /// The registration-token validity check asks tuwunel's `GET /register/m.login.registration_token/validity`:
+    /// the instance's configured token is valid, an unknown one is not, and both answers come from the server.
+    @Test func registrationTokenValidityAcceptsTheConfiguredTokenOnly() async throws {
+        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w43-token-validity")) { env in
+            // Arrange
+            let token = try env.registrationToken()
+            let mark = try await env.proxy.log().count
+
+            // Act
+            let configured = try await env.flows.registrationTokenIsValid(token, on: env.homeserver)
+            let unknown = try await env.flows.registrationTokenIsValid("not-the-token", on: env.homeserver)
+            let checks = try await env.proxy.finishedLog(since: mark) {
+                $0.method == "GET" && $0.path == "/_matrix/client/v1/register/m.login.registration_token/validity"
+            }
+
+            // Assert
+            #expect(configured == true)
+            #expect(unknown == false)
+            #expect(checks.map(\.status) == [200, 200])
+        }
+    }
+
+    /// "Sign in another device": `POST /login/get_token` completes tuwunel's UIA with the account password, and
+    /// the token it returns signs a new device in through `m.login.token` exactly once; the same token a second
+    /// time is refused as wrong credentials.
+    @Test func generatedLoginTokenSignsInAnotherDeviceExactlyOnce() async throws {
+        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w43-login-token")) { env in
+            // Arrange
+            let localpart = String(env.alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
+            let responder = ScriptedUIAResponder(answers: [.password(Passphrase(env.alice.password))])
+
+            // Act
+            let generated = try await env.flows.generateLoginToken(
+                for: env.account, on: env.homeserver, user: .user(localpart), responder: responder)
+            let session = try await env.flows.signIn(loginToken: generated.loginToken, on: env.homeserver)
+            let owner = try await env.rawWhoami(session.tokens.access)
+            let replay: SignInFailure?
+            do throws(SignInFailure) {
+                _ = try await env.flows.signIn(loginToken: generated.loginToken, on: env.homeserver)
+                replay = nil
+            } catch {
+                replay = error
+            }
+
+            // Assert
+            #expect(responder.asked.map(\.step) == [.collectPassword(.user(localpart))])
+            #expect(generated.expiresInMs > 0 && generated.expiresInMs <= 120_000)
+            #expect(session.userId == env.alice.userID)
+            #expect(session.deviceId != env.alice.deviceID)
+            #expect(owner == DeviceOwner(user: env.alice.userID.rawValue, device: session.deviceId.rawValue))
+            #expect(replay == .wrongCredentials)
         }
     }
 }
@@ -219,7 +274,8 @@ struct DeviceOwner: Sendable, Equatable {
 
 /// A tuwunel instance behind the fault proxy, a registered user, and the sign-in executor over the real
 /// coordinator whose every request (OAuth endpoints and `https://fabric.test` included) is routed through the
-/// proxy.
+/// proxy. The coordinator's account is the user's, so account-scoped requests (`POST /login/get_token`) carry the
+/// user's token.
 struct LoginEnvironment: Sendable {
     /// The server.
     let instance: TuwunelInstance
@@ -229,6 +285,8 @@ struct LoginEnvironment: Sendable {
     let alice: TestAccount
     /// The homeserver as Fabric knows it: the proxy.
     let homeserver: HomeserverURL
+    /// The coordinator's account, signed in as `alice`.
+    let account: AccountKey
     /// The coordinator.
     let coordinator: RequestCoordinator
     /// The browser.
@@ -236,16 +294,17 @@ struct LoginEnvironment: Sendable {
     /// The executor under test.
     let flows: SignInFlows
 
-    /// Runs `body` against a fresh environment of `variant`.
+    /// Runs `body` against a fresh environment of `variant` whose browser signs in as `browserUser`.
     static func with<Result: Sendable>(
-        variant: InstanceVariant, body: @Sendable (LoginEnvironment) async throws -> Result
+        variant: InstanceVariant, signingInAs browserUser: BrowserUser = .environmentUser,
+        body: @Sendable (LoginEnvironment) async throws -> Result
     ) async throws -> Result {
         let instance = try await TuwunelInstance.start(variant)
         let outcome: Swift.Result<Result, any Error>
         do {
             let proxy = try await FaultProxy.start(upstream: instance.baseURL)
             do {
-                let env = try await make(instance: instance, proxy: proxy)
+                let env = try await make(instance: instance, proxy: proxy, browserUser: browserUser)
                 outcome = .success(try await body(env))
             } catch {
                 outcome = .failure(error)
@@ -269,6 +328,25 @@ struct LoginEnvironment: Sendable {
         return metadata
     }
 
+    /// The registration token the instance was configured with.
+    func registrationToken() throws -> String {
+        let configuration = try String(contentsOf: instance.directory.appending(path: "tuwunel.toml"), encoding: .utf8)
+        guard let match = configuration.firstMatch(of: /registration_token = "([^"]+)"/) else {
+            throw LoginEnvironmentError.noRegistrationToken
+        }
+        return String(match.output.1)
+    }
+
+    /// The ID of the first identity provider the server's `m.login.sso` flow lists, found by discovery.
+    func ssoProviderID() async throws -> String {
+        guard case .ready(let profile) = await flows.discover(.url(homeserver)), case .legacy(let login) = profile.auth,
+            let provider = login.flows.first(where: { $0.type == .sso })?.identityProviders?.first
+        else {
+            throw LoginEnvironmentError.noSSOProvider
+        }
+        return provider.id
+    }
+
     /// Who `token` belongs to, asked of the server directly.
     func rawWhoami(_ token: AccessToken) async throws -> DeviceOwner {
         let response = try await HarnessHTTP(baseURL: instance.baseURL).send(
@@ -279,27 +357,45 @@ struct LoginEnvironment: Sendable {
     }
 
     /// The environment around a started server and proxy.
-    private static func make(instance: TuwunelInstance, proxy: FaultProxy) async throws -> LoginEnvironment {
+    private static func make(instance: TuwunelInstance, proxy: FaultProxy, browserUser: BrowserUser) async throws -> LoginEnvironment {
         let alice = try await instance.registerUser(prefix: "alice")
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let account = try AccountKey("b43b43b43b43b43b43b43b43b43b43b4")
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: account, homeserver: homeserver),
-                credentials: StaticToken(token: AccessToken("unused")),
+                credentials: StaticToken(token: AccessToken(alice.accessToken)),
                 transport: RoutingTransport(routes: [instance.baseURL: proxy.url, try #require(URL(string: "https://fabric.test")): proxy.url]),
                 time: TestTimeSource().timeSource, spill: .memoryOnly))
-        let localpart = String(alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
-        let browser = await TestBrowser(username: localpart, password: alice.password)
+        let signer: TestAccount =
+            switch browserUser {
+            case .environmentUser: alice
+            case .upstream(let user): user
+            }
+        let localpart = String(signer.userID.rawValue.dropFirst().prefix { $0 != ":" })
+        let browser = await TestBrowser(username: localpart, password: signer.password)
         let flows = SignInFlows(
             sender: coordinator, authenticator: browser, channel: .release, estimate: ServerClockEstimate(time: .system), time: .system)
         return LoginEnvironment(
-            instance: instance, proxy: proxy, alice: alice, homeserver: homeserver, coordinator: coordinator, browser: browser, flows: flows)
+            instance: instance, proxy: proxy, alice: alice, homeserver: homeserver, account: account, coordinator: coordinator,
+            browser: browser, flows: flows)
     }
+}
+
+/// Whose credentials the environment's browser enters on the login page it is shown.
+enum BrowserUser: Sendable {
+    /// The environment's own user, on its own server's native OAuth pages.
+    case environmentUser
+    /// A user of the upstream instance a legacy SSO server brokers to.
+    case upstream(TestAccount)
 }
 
 /// A login environment that did not reach its starting state.
 enum LoginEnvironmentError: Error {
     /// Discovery found no OAuth server.
     case noOAuth
+    /// The configuration names no registration token.
+    case noRegistrationToken
+    /// Discovery found no `m.login.sso` flow with a provider.
+    case noSSOProvider
 }
