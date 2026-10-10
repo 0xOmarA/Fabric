@@ -29,10 +29,20 @@ struct NetFixture: Sendable {
     /// coordinator to apply each.
     private let network: AsyncStream<NetworkObservation>.Continuation
 
-    /// Runs `body` against a fresh server, proxy and coordinator, and tears everything down afterwards.
+    /// Runs `body` against a fresh server, proxy and coordinator, and tears everything down afterwards; the body is
+    /// one scenario, so every account store opened inside it is audited when it ends (BB-A9, `ScenarioAudit`).
     static func with<Result: Sendable>(
         variant: InstanceVariant = InstanceVariant(suite: "net"), proxyClock: ProxyClock = .real,
         spill: SpillLocation = .memoryOnly, body: @Sendable (NetFixture) async throws -> Result
+    ) async throws -> Result {
+        try await ScenarioAudit.scope {
+            try await run(variant: variant, proxyClock: proxyClock, spill: spill, body: body)
+        }
+    }
+
+    /// Starts the server, proxy and coordinator, runs `body` and tears everything down.
+    private static func run<Result: Sendable>(
+        variant: InstanceVariant, proxyClock: ProxyClock, spill: SpillLocation, body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy

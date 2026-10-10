@@ -8,7 +8,7 @@ import Testing
 /// Dismissals and builds (PN 1.8.3, 1.8.5): a notification the user removed is never presented again, whoever owns
 /// the account next and whatever changes the event, and a new build inherits the previous build's delivered set
 /// (W0-6 primary), or re-adds it silently when the delivered list is bound to the build (`codeIdentityBoundList`).
-@Suite(.scratchDirectory)
+@Suite(.scratchDirectory, .scenarioAudit)
 struct ReconcilerDismissalTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")

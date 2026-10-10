@@ -51,20 +51,31 @@ nonisolated package struct RoomSlashCommands: Sendable {
         let reading: OwnMemberReading
         do {
             reading = try await readers.read { snapshot throws(StoreFailure) -> OwnMemberReading in
+                guard case .known(.joined) = try facts.ownMembership(of: room, in: snapshot) else {
+                    return .notJoined
+                }
                 guard case .content(let view) = try facts.state("m.room.member", stateKey: own.rawValue, of: room, in: snapshot) else {
-                    return .notJoined
+                    Log.ui.error("the room shows the user joined but holds no valid own member event")
+                    return .unreadable
                 }
-                guard let content = try? MemberContent(json: view), content.membership == .join else {
-                    return .notJoined
+                let content: MemberContent
+                do throws(JSONDecodingError) {
+                    content = try MemberContent(json: view)
+                } catch {
+                    Log.ui.error("the own member event does not decode: \(String(describing: error.failure), privacy: .public)")
+                    return .unreadable
                 }
-                return .joined(content)
+                return content.membership == .join ? .joined(content) : .notJoined
             }.value
         } catch {
             Log.ui.error("the own member event could not be read: \(String(describing: error), privacy: .public)")
             throw .unreadable
         }
-        guard case .joined(var content) = reading else {
-            throw .notJoined
+        var content: MemberContent
+        switch reading {
+        case .joined(let joined): content = joined
+        case .notJoined: throw .notJoined
+        case .unreadable: throw .memberEventUnreadable
         }
         content.displayName = name.revealForDisplay()
         content.reason = nil
@@ -112,6 +123,9 @@ nonisolated package enum RoomNickFailure: Error, Sendable, Equatable {
     case notJoined
     /// The store cannot be read now, so the member event to rename is not known.
     case unreadable
+    /// The store shows the user joined to the room, but its own member event is missing, invalid (read as absent, C47)
+    /// or does not decode, so the members to keep are not known; a guessed event could drop the avatar or other members.
+    case memberEventUnreadable
     /// The change could not be recorded in the account's inbox.
     case notRecorded(CommandSubmitFailure)
 }
@@ -120,6 +134,8 @@ nonisolated package enum RoomNickFailure: Error, Sendable, Equatable {
 nonisolated private enum OwnMemberReading: Sendable {
     /// The user is joined, with this member content.
     case joined(MemberContent)
-    /// The user is not joined, or the store has no readable member event.
+    /// The store does not show the user joined, or its member event states another membership.
     case notJoined
+    /// The store shows the user joined but holds no member event of the user it can read.
+    case unreadable
 }

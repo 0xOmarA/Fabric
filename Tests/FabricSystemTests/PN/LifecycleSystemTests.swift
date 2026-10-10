@@ -196,7 +196,10 @@ struct LifecycleSystemTests {
     /// headless role alone): reply, Mark as Read and Decline each submit exactly one command (the reply, the receipt and
     /// the call reject reach the server once each), and
     /// the click asks for exactly one activation (navigation in process in the UI role, one relayed launch in the
-    /// headless role), the other responses for none.
+    /// headless role), the other responses for none. The router's outcome of each response is kept: the three commands
+    /// must have been submitted to the inbox before anything waits on the server, so a reply that never arrives is told
+    /// apart from one the router opened the window for instead. Every effect is read from the server (the reply among
+    /// the room's messages, not from the event stream of bob's client).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: ResponsePlace.allCases)
     func notificationResponseIsHandledWhicheverRoleReceivesIt(place: ResponsePlace) async throws {
         try await SystemScenario.with { scenario in
@@ -205,7 +208,6 @@ struct LifecycleSystemTests {
             let account = try await scenario.signedIn("responses", through: hosts.owner)
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            _ = try await bob.peer.send("start_sync", ["timeout_ms": 1_000])
             let center = CenterRecords(file: scenario.center)
             try await bob.sendText("click-s57", to: room)
             try await bob.sendText("reply-s57", to: room)
@@ -215,11 +217,15 @@ struct LifecycleSystemTests {
             let ring = try await center.waitForAdd("the ring") { $0.kind == .ring }
 
             // Act
-            _ = try await hosts.receiver.respond(to: try #require(posted["click-s57"]?.first), action: "defaultClick")
-            _ = try await hosts.receiver.respond(to: try #require(posted["reply-s57"]?.first), action: "reply", text: "answer-s57")
-            _ = try await hosts.receiver.respond(to: try #require(posted["read-s57"]?.first), action: "markRead")
-            _ = try await hosts.receiver.respond(to: ring, action: "decline")
-            _ = try await bob.waitForMessage(body: "answer-s57", timeout: .seconds(60))
+            let outcomes = ResponseOutcomes(
+                click: try await hosts.receiver.respond(to: try #require(posted["click-s57"]?.first), action: "defaultClick"),
+                reply: try await hosts.receiver.respond(to: try #require(posted["reply-s57"]?.first), action: "reply", text: "answer-s57"),
+                markRead: try await hosts.receiver.respond(to: try #require(posted["read-s57"]?.first), action: "markRead"),
+                decline: try await hosts.receiver.respond(to: ring, action: "decline"))
+            try #require(outcomes.submittedEveryCommand, "the router's outcomes: \(outcomes)")
+            try await eventually("the reply reaches the server", timeout: .seconds(60), interval: .milliseconds(300)) {
+                try await scenario.sentBodies(in: room, by: account, viewer: bob.account).contains("answer-s57")
+            }
             _ = try await scenario.waitForCallEvent("m.call.reject", callID: "s57", in: room, as: bob.account)
             let receipt = try await eventuallyFinds("the receipt reaches the server", timeout: .seconds(60), interval: .milliseconds(300)) {
                 try await scenario.ownReceipt(of: account.user.userID, in: room, observer: try await SecondSession.login(account.user, in: scenario).account)
@@ -229,6 +235,7 @@ struct LifecycleSystemTests {
             let activations = hosts.receiver.channel.events(named: place.activationEvent).count
 
             // Assert
+            #expect(outcomes.click.hasPrefix("activated("))
             #expect(rejects.count == 1)
             #expect(replies.count == 1)
             #expect(receipt == readEvent)
@@ -568,6 +575,28 @@ enum ResponsePlace: String, Sendable, CaseIterable, CustomTestStringConvertible 
             let agent = try await scenario.launch(.agent)
             return ResponseHosts(owner: agent, receiver: agent)
         }
+    }
+}
+
+/// The router's outcome of each PN-S57 response, as the `respond` line answers it (`ResponseOutcome`'s description).
+struct ResponseOutcomes: Sendable, CustomStringConvertible {
+    /// The click.
+    let click: String
+    /// The reply.
+    let reply: String
+    /// Mark as Read.
+    let markRead: String
+    /// Decline on the ring.
+    let decline: String
+
+    /// Whether the reply, Mark as Read and Decline each recorded their command in the inbox without opening the UI.
+    var submittedEveryCommand: Bool {
+        [reply, markRead, decline].allSatisfy { $0.hasPrefix("submitted(") }
+    }
+
+    /// The four outcomes, named.
+    var description: String {
+        "click: \(click), reply: \(reply), markRead: \(markRead), decline: \(decline)"
     }
 }
 

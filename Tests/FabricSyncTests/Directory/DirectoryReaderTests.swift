@@ -307,6 +307,35 @@ struct DirectoryReaderTests {
         #expect(locations.first?.`protocol` == "irc")
     }
 
+    /// The reverse lookups by third-party alias and by third-party user ID send the identifier as the query and decode
+    /// every entry the server lists, with its fields (the specification's examples; tuwunel answers both with empty
+    /// lists, so this is the oracle for their non-empty answers).
+    @Test func thirdPartyReverseLookupsDecodeEveryListedEntry() async throws {
+        // Arrange
+        let server = AdminServer()
+        server.script(QueryLocationByAlias.self) { request in
+            request.alias == "#freenode_#matrix:matrix.org"
+                ? .json(##"[{"alias":"#freenode_#matrix:matrix.org","protocol":"irc","fields":{"network":"freenode","channel":"#matrix"}}]"##)
+                : .failure(.cancelled)
+        }
+        server.script(QueryUserByID.self) { request in
+            request.userid == "@_gitter_jim:matrix.org"
+                ? .json(##"[{"userid":"@_gitter_jim:matrix.org","protocol":"gitter","fields":{"user":"jim"}}]"##) : .failure(.cancelled)
+        }
+        let reader = DirectoryReader(device: Self.device, sender: server)
+
+        // Act
+        let locations = try await reader.thirdPartyLocations(forAlias: "#freenode_#matrix:matrix.org")
+        let users = try await reader.thirdPartyUsers(forUserId: "@_gitter_jim:matrix.org")
+
+        // Assert
+        #expect(locations.map(\.alias) == ["#freenode_#matrix:matrix.org"])
+        #expect(locations.map(\.`protocol`) == ["irc"])
+        #expect(locations.first?.fields["channel"] == .string("#matrix"))
+        #expect(users.map(\.userid) == ["@_gitter_jim:matrix.org"])
+        #expect(users.first?.fields["user"] == .string("jim"))
+    }
+
     /// An OpenID token request is addressed to the account's own user, and the answer is the token with its lifetime.
     @Test func openIdTokenRequestIsAddressedToTheAccountsUser() async throws {
         // Arrange
@@ -342,27 +371,6 @@ struct DirectoryReaderTests {
         // Assert
         #expect(identifier.rawValue == "filter-7")
         #expect(filter.room != nil)
-    }
-
-    /// A guest is registered under the anonymous scope of the homeserver with the guest kind.
-    @Test func guestRegistrationUsesTheGuestKindUnderTheAnonymousScope() async throws {
-        // Arrange
-        let server = AdminServer()
-        let kinds = AskedUsers()
-        server.script(Register.self) { request in
-            kinds.recordKind(request.kind)
-            return .json(#"{"user_id":"@guest_1:example.org","access_token":"guest-token","device_id":"GUESTDEVICE"}"#)
-        }
-        let homeserver = try HomeserverURL(validating: "https://example.org")
-
-        // Act
-        let response = try await GuestRegistration.register(on: homeserver, deviceName: "Fabric (guest)", sender: server)
-
-        // Assert
-        #expect(kinds.registerKinds == [.guest])
-        #expect(server.scopes(of: Register.self) == [.anonymous(homeserver)])
-        #expect(response.userId == (try UserId("@guest_1:example.org")))
-        #expect(server.bodies(of: Register.self) == [#"{"initial_device_display_name":"Fabric (guest)"}"#])
     }
 
     /// A policy server is looked up at the typed name over `https` under the anonymous scope of that server, and

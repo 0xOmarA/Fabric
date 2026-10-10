@@ -4,7 +4,9 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The BB-A9 harness: the `incrementalProjectionsEqualRebuild` driver every integration scenario runs.
+/// The BB-A9 harness: the `incrementalProjectionsEqualRebuild` driver every integration scenario runs (the
+/// integration fixtures' `ScenarioAudit` audits each store a scenario opened, every interned room and `.account`,
+/// once the scenario ends).
 ///
 /// A weaker oracle (the rebuild is Fabric's own); in integration packages it always runs beside a
 /// third-party state oracle. Here it is checked to pass on consistent rows and to catch a wrong stored row.

@@ -11,7 +11,7 @@ import Synchronization
 import Testing
 
 /// One search model over local and server history (DC 14.1, 14.9, SEARCH-08), against tuwunel's `POST /search`.
-@Suite(.serialized, .scratchDirectory)
+@Suite(.serialized, .scratchDirectory, .scenarioAudit)
 struct ServerSearchIntegrationTests {
     /// A room's twelve "budget review" messages are on tuwunel; Fabric stored only the newest six (and a sticker the
     /// server's search never covers). The local page finds the six and the sticker; the room is eligible for server

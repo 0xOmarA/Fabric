@@ -8,7 +8,7 @@ package import FabricStore
 /// |-----|-----------------------|-----------|
 /// | delivered | nothing | dismissed (under `codeIdentityBoundList`, re-added silently when another build added it) |
 /// | pending first present | at revision 1 recorded without a second add (added before a crash); at a later revision added again quietly (the OS may show an older one) | posting withheld: waits, rejected once stale; stale: added silently; otherwise added as decided |
-/// | pending update or re-alert | added (replaces in place) | dismissed, never re-added (attack R1-B9) |
+/// | pending update or re-alert | added in place (quietly in the message lane; a ring re-alert as decided) | dismissed, never re-added (attack R1-B9) |
 ///
 /// The plan works on what `LiveScan` kept of `L` (PresentedSnapshot.scan): an add names the revision and how it
 /// sounds, and the pass opens the payloads of the planned adds afterwards (`PresentedSnapshot.open`), so a pass over
@@ -95,10 +95,11 @@ package struct PlannedAdd: Sendable, Equatable {
 
 /// How an add sounds (PN 1.8.3 step 5).
 package enum AddVoice: Sendable, Equatable {
-    /// With the payload's sound and interruption: a fresh first present, or an update of a listed notification
-    /// (whose payload the ledger already made silent and passive, and a ring re-alert's carries the ring sound).
+    /// With the payload's sound and interruption: a fresh first present, or a later revision of a listed ring-lane row
+    /// (a ring re-alert carries the ring sound).
     case asDecided
-    /// Silent and `.passive`: a stale first present, or a re-add the user never saw go away.
+    /// Silent and `.passive`: a stale first present, a re-add the user never saw go away, or a later revision of a
+    /// listed message-lane row, whose one alert the user already had.
     case quiet
 }
 

@@ -55,6 +55,50 @@ struct SignInFlowsTests {
         #expect(failure == .wrongCredentials)
     }
 
+    /// A guest sign-in registers with the guest kind under the anonymous scope, naming only the device, and its
+    /// session carries the guest the server created and the token, with no refresh token.
+    @Test func guestSignInRegistersTheGuestKindUnderTheAnonymousScope() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(
+            .register,
+            .value(RegisterResponse(userId: try UserId("@guest_1:example.org"), accessToken: AccessToken("guest-token"), deviceId: try DeviceId("GUESTDEVICE"))))
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+
+        // Act
+        let session = try await flows.signInAsGuest(on: Self.homeserver, deviceName: "Fabric (guest)")
+
+        // Assert
+        let request = try #require(sender.requests(.register).first)
+        #expect(request.query == [QueryItem(name: "kind", value: "guest")])
+        #expect(request.scope == .anonymous(Self.homeserver))
+        #expect(request.text == #"{"initial_device_display_name":"Fabric (guest)"}"#)
+        #expect(session.userId == (try UserId("@guest_1:example.org")))
+        #expect(session.deviceId == (try DeviceId("GUESTDEVICE")))
+        #expect(session.tokens.access == AccessToken("guest-token"))
+        #expect(session.tokens.refresh == .notIssued)
+    }
+
+    /// A server that does not register guests answers `M_GUEST_ACCESS_FORBIDDEN` or `M_FORBIDDEN`, and both end as
+    /// "not offered"; another rejection stays the network failure it is.
+    @Test func refusedGuestSignInIsNotOffered() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.register, .failure(.rejected(.guestAccessForbidden, status: 403)))
+        sender.script(.register, .failure(.rejected(.forbidden, status: 403)))
+        sender.script(.register, .failure(.rejected(.invalidParam, status: 400)))
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+
+        // Act
+        var failures: [SignInFailure?] = []
+        for _ in 0..<3 {
+            failures.append(await Self.failure { () async throws(SignInFailure) in _ = try await flows.signInAsGuest(on: Self.homeserver) })
+        }
+
+        // Assert
+        #expect(failures == [.methodNotOffered, .methodNotOffered, .network(.rejected(.invalidParam, status: 400))])
+    }
+
     /// SSO opens the redirect with the bundle-identifier callback and exchanges the callback's `loginToken` once
     /// as `m.login.token`.
     @Test func ssoExchangesTheCallbackLoginTokenOnce() async throws {

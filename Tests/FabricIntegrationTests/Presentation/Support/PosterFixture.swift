@@ -118,6 +118,7 @@ struct PosterFixture: Sendable {
         ]
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
+        ScenarioAudit.register(store: store, sealing: keys, projections: projections)
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readerKeys = PosterKeys()
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: readerKeys)

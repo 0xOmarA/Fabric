@@ -21,6 +21,7 @@ internal import Foundation
 /// | System events, input idle | control lines | `WorkspaceSystemEvents`, `SystemInputIdle` |
 /// | Clocks | `HostTime`: real speed or accelerated, plus `advanceClock` jumps | the system clocks |
 /// | Lock holder probe | `HostHolderProbe` (app), from the process table | `RunningProcessProbe` |
+/// | Activity assertions | `HostActivity`: each sync batch and reconciler pass reported as `activity` events | `ProcessActivityAssertions` (agent), none (app) |
 ///
 /// The request coordinator always runs on the system clocks, so a server's long poll and a proxy's delays take the
 /// real time they take, whatever the host's own clocks do.
@@ -144,7 +145,7 @@ struct HostEnvironment: Sendable {
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: paths.root.appending(path: "host-plaintext", directoryHint: .isDirectory)),
             uploadLimit: UnknownUploadLimit(), deliveredList: options.deliveredList, probe: options.role.holderProbe(output: output),
-            registrations: options.registrations, boundaryYield: options.yieldRequests.boundaryYield, reconcilerPasses: HostReconcilerPasses(output: output))
+            registrations: options.registrations, activity: HostActivity(output: output), boundaryYield: options.yieldRequests.boundaryYield)
         return HostEnvironment(
             options: options, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals,
             platformSignals: platformSignals, preferences: preferences, registry: registry, logouts: logouts, coordinator: coordinator,

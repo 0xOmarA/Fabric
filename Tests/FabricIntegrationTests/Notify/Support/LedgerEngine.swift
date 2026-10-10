@@ -57,6 +57,7 @@ enum LedgerEngine {
             CallStateProjection(ownUser: me, plaintext: NoDecryptedCallPayloads()), ledger,
         ]
         let feed = ChangeFeed()
+        ScenarioAudit.register(store: fixture.store, sealing: fixture.keys, projections: projections)
         let writer = try FencedWriter(store: fixture.store, lease: lease, registry: try ProjectionRegistry(projections), sealing: fixture.keys, feed: feed)
         let readers = try ReaderPool(store: fixture.store, connections: ReaderCount(2), profile: .host, sealing: fixture.keys)
         let custody = ImmediateCustody()

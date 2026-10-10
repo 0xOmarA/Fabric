@@ -36,6 +36,8 @@ package struct BatchApplier: Sendable {
     private let quarantine: QuarantineWrite
     /// One room's application.
     private let rooms: RoomIngest
+    /// Creates the refreshes global account data asks for (an unignore, DC 9.9).
+    private let creator: IntentCreator
 
     /// An applier for `account`'s store, whose intents (repairs, refreshes, sender lookups, EI's queries) are created
     /// through `kinds`, and whose in-room verification events go to `verification` (EI 1.24).
@@ -43,10 +45,11 @@ package struct BatchApplier: Sendable {
         self.account = account
         self.crypto = crypto
         let anomalies = RoomAnomalies(kinds: kinds)
+        creator = IntentCreator(kinds: kinds)
         quarantine = QuarantineWrite(account: account, anomalies: anomalies)
         rooms = RoomIngest(
             account: account, crypto: crypto, verification: InRoomVerificationIngest(flows: verification), anomalies: anomalies,
-            creator: IntentCreator(kinds: kinds), documents: SharedDocumentImport(kinds: kinds),
+            creator: creator, documents: SharedDocumentImport(kinds: kinds),
             settlement: SyncRoomSettlement(account: account, cascade: RedactionCascade(eraser: DecryptionPayloads(decryption: crypto.decryption))))
     }
 
@@ -96,7 +99,7 @@ package struct BatchApplier: Sendable {
         let summary = try crypto.applyToDevice(head.segment.toDevice, context: context, in: &txn)
         if case .complete = head.portion {
             try crypto.applyKeyMetadata(head.segment.keyMetadata, context: context, in: &txn)
-            try GlobalAccountData.write(head.segment.accountData, in: &txn)
+            try GlobalAccountData.write(head.segment.accountData, creator: creator, trace: response.trace, in: &txn)
         }
         return summary
     }

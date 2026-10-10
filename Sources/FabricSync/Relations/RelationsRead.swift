@@ -36,6 +36,11 @@ package enum RelationsRead {
     }
 
     /// The reaction groups of `event`, in the order their keys first appeared.
+    ///
+    /// Annotations by senders in `ignored_user` are left out at read time (DC 9.9 "Ignored users"): each group's
+    /// stored count, which counts every valid sender once, loses the ignored senders among its annotations, a group
+    /// left with no sender and no own reaction is not shown, and the key to display is the first one a shown sender
+    /// sent. The stored aggregate never changes when the list does, so unignoring shows the annotations again.
     package static func reactions(on event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> [ReactionGroup]
     {
@@ -48,16 +53,23 @@ package enum RelationsRead {
             return []
         }
         let home = try EventHomeQuery.home(of: reference.nid, in: snapshot)
+        let hidden = Dictionary(
+            try snapshot.query(IgnoredAnnotationQuery.sendersPerKey, Parameters(reference.nid, home)).map { ($0.key, $0.senders) },
+            uniquingKeysWith: +)
         var groups: [ReactionGroup] = []
         for row in rows {
-            let display = try snapshot.query(DisplayKeyQuery.first, Parameters(reference.nid, home, row.key.text)).first
             let own: OwnReaction =
                 switch (row.ownRelating, row.ownOutgoing) {
                 case (.some(let nid), _): .confirmed(try eventID(nid, in: snapshot))
                 case (.none, .some(let transaction)): .outgoing(transaction)
                 case (.none, .none): .none
                 }
-            groups.append(ReactionGroup(key: display ?? row.key.text, groupKey: row.key.text, count: row.count, own: own))
+            let count = row.count - min(hidden[row.key.text] ?? 0, row.count)
+            guard count > 0 || own != .none else {
+                continue
+            }
+            let display = try snapshot.query(DisplayKeyQuery.first, Parameters(reference.nid, home, row.key.text)).first
+            groups.append(ReactionGroup(key: display ?? row.key.text, groupKey: row.key.text, count: count, own: own))
         }
         return groups
     }
@@ -259,7 +271,7 @@ package struct StoredRelation: Sendable, Equatable {
 
 /// The key as sent of a target's first valid annotation with one grouping key (hot: per displayed group), among
 /// the annotations of the target's home only, the ones its aggregate counts (`AnnotationInputQuery`), so a stale
-/// valid row of another room never names the group.
+/// valid row of another room never names the group; an ignored sender's annotation never names it either (DC 9.9).
 private enum DisplayKeyQuery: StoreQuery {
     /// The key.
     case first
@@ -274,6 +286,7 @@ private enum DisplayKeyQuery: StoreQuery {
         """
         SELECT key FROM event_relation
         WHERE target_nid = ?1 AND rel_type = 2 AND validity = 1 AND room_nid = ?2 AND key_norm = ?3
+          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = sender_nid)
         ORDER BY relating_nid LIMIT 1
         """
     }
@@ -282,4 +295,46 @@ private enum DisplayKeyQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
     /// Runs per displayed group.
     var heat: StatementHeat { .hot }
+}
+
+/// The distinct ignored senders among a target's counted annotations, per grouping key (hot: per event with reactions
+/// in a timeline read): the same rows `AnnotationInputQuery` folds (valid, in the target's home), restricted to
+/// senders in `ignored_user`, so subtracting them from the stored count gives the count without them (DC 9.9).
+private enum IgnoredAnnotationQuery: StoreQuery {
+    /// The counts.
+    case sendersPerKey
+
+    /// Target, its home.
+    typealias Bindings = Parameters<EventNid, RoomNid>
+    /// One grouping key and its ignored senders.
+    typealias Row = IgnoredAnnotationCount
+
+    /// The SQL; seeks `event_relation_target` and the primary key of `ignored_user`.
+    var sql: StaticString {
+        """
+        SELECT r.key_norm, COUNT(DISTINCT r.sender_nid) FROM event_relation AS r
+        WHERE r.target_nid = ?1 AND r.rel_type = 2 AND r.validity = 1 AND r.room_nid = ?2
+          AND EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+        GROUP BY r.key_norm
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per event with reactions in a read.
+    var heat: StatementHeat { .hot }
+}
+
+/// The ignored senders of one grouping key.
+private struct IgnoredAnnotationCount: SQLRowDecodable, Sendable {
+    /// The grouping key.
+    let key: String
+    /// Distinct ignored senders with a counted annotation under it.
+    let senders: Int64
+
+    /// Decodes `key_norm, count`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        key = try row.text(0)
+        senders = try row.int64(1)
+    }
 }

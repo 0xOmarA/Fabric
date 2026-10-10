@@ -122,7 +122,7 @@ import Testing
         // Arrange
         let variant = InstanceVariant(
             tokens: .shortLived(access: .seconds(5), refresh: .seconds(60), grace: .seconds(0), expiredRefresh: .hardLogout),
-            media: .uploadLimit(bytes: 10 * 1024 * 1024), bundling: .editsAndReferences)
+            media: .uploadLimit(bytes: 10 * 1024 * 1024), bundling: .editsAndReferences, guests: .allowed)
         let directory = try TestScratch.newFolder(named: "instance")
         let configuration = TuwunelConfiguration(variant: variant, directory: directory, port: nil, registrationToken: "secret")
 
@@ -142,6 +142,7 @@ import Testing
         #expect(lines.contains("refresh_token_hard_logout = true"))
         #expect(lines.contains("max_request_size = 10485760"))
         #expect(lines.contains("bundle_edit_relations = true"))
+        #expect(lines.contains("allow_guest_registration = true"))
         #expect(lines.contains { $0.hasPrefix("oidc_native_auth") } == false)
     }
 
@@ -189,6 +190,43 @@ import Testing
             "client_secret = \"fabric-test-upstream-secret\"", "issuer_url = \"http://127.0.0.1:40200\"",
             "callback_url = \"http://127.0.0.1:40300/_fabric/sso/callback\"",
         ])
+    }
+
+    /// A registered bridge adds `appservice_dir` and its registration YAML in that folder, every string quoted and
+    /// with empty namespaces; a plain variant writes neither.
+    @Test func appserviceVariantWritesItsRegistrationIntoTheAppserviceFolder() throws {
+        // Arrange
+        let directory = try TestScratch.newFolder(named: "instance")
+        let registration = AppserviceRegistration(id: "fixture", url: try #require(URL(string: "http://127.0.0.1:40999")), protocols: ["irc", "slack"])
+        let bridged = TuwunelConfiguration(variant: InstanceVariant(appservice: .registered(registration)), directory: directory, port: nil, registrationToken: "t")
+        let plain = TuwunelConfiguration(variant: InstanceVariant(), directory: directory, port: nil, registrationToken: "t")
+
+        // Act
+        let lines = try bridged.rendered().split(separator: "\n").map(String.init)
+        let plainLines = try plain.rendered().split(separator: "\n").map(String.init)
+
+        // Assert
+        #expect(lines.contains("appservice_dir = \"\(directory.appending(path: "appservices", directoryHint: .isDirectory).path(percentEncoded: false))\""))
+        #expect(plainLines.contains { $0.hasPrefix("appservice_dir") } == false)
+        #expect(plain.files.isEmpty)
+        #expect(bridged.files.map(\.location) == [directory.appending(path: "appservices/fixture.yaml", directoryHint: .notDirectory)])
+        #expect(
+            bridged.files.map(\.text) == [
+                """
+                id: "fixture"
+                url: "http://127.0.0.1:40999"
+                as_token: "fabric-test-as-token"
+                hs_token: "fabric-test-hs-token"
+                sender_localpart: "fixturebridge"
+                rate_limited: false
+                protocols: ["irc", "slack"]
+                namespaces:
+                  users: []
+                  aliases: []
+                  rooms: []
+
+                """
+            ])
     }
 
     /// The listening line is found among the other log lines and only its port is taken.

@@ -93,6 +93,43 @@ struct TimelineWindowTests {
         #expect(Self.window(latest).map { if case .gapAtEnd = $0.liveEdge { true } else { false } } == true)
     }
 
+    /// DC 9.9 "Ignored users": an ignored sender's stored events leave every window at read time and come back when
+    /// the sender is unignored, with no row changed. The latest window holds the requested number of shown rows and
+    /// stays at the continuous live end although the newest stored event is the ignored sender's, and the window
+    /// before a cursor skips the hidden events.
+    @Test func ignoredSenderEventsLeaveWindowsAndReturnWhenUnignored() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "ign", head: 10)
+        server.otherSender = [3, 6, 9]
+        let initial = try server.sync(since: nil, limit: 20, epoch: 1)
+        let scripted = server
+        _ = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            return try TimelineFixture.applySync(initial, &txn)
+        }
+        let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
+        let all = try WindowRows(TimelineWindow.maximumRows)
+
+        // Act
+        try await IgnoredUserRows.ignore(ServerRoom.other, writer: fixture.writer)
+        let hidden = try await Self.latest(windows, scripted.room, all)
+        let newestThree = try await Self.latest(windows, scripted.room, try WindowRows(3))
+        let cursor = try #require(hidden.items.first { Self.position($0) == 5 }?.cursor)
+        let before = try #require(Self.window(try await windows.window(room: scripted.room, .before(cursor, try WindowRows(2))).value))
+        try await IgnoredUserRows.unignore(ServerRoom.other, writer: fixture.writer)
+        let restored = try await Self.latest(windows, scripted.room, all)
+
+        // Assert
+        #expect(Self.events(hidden) == [0, 1, 2, 4, 5, 7, 8])
+        #expect(hidden.liveEdge == .continuous)
+        #expect(Self.events(newestThree) == [5, 7, 8])
+        #expect(newestThree.liveEdge == .continuous)
+        #expect(Self.events(before) == [2, 4])
+        #expect(Self.events(restored) == Array(0...9))
+        #expect(restored.liveEdge == .continuous)
+    }
+
     /// The latest window of a room.
     private static func latest(_ windows: TimelineWindows, _ room: RoomId, _ rows: WindowRows) async throws -> TimelineWindow {
         try #require(window(try await windows.window(room: room, .latest(rows)).value))

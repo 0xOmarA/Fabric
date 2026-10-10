@@ -7,6 +7,10 @@ package import FabricStore
 /// Any process builds it over its `ReaderPool`; the read never holds a snapshot between calls, and moving the
 /// anchor re-queries, so far rows leave memory without leaving the store (timeline mode 13).
 ///
+/// Events whose sender is in `ignored_user` are left out by every window query at read time, and no row changes
+/// when the list does (DC 9.9 "Ignored users"): a window holds the requested number of the other rows, its
+/// cursors skip the hidden ones, and its live edge is judged by the newest row it may show.
+///
 /// ```swift
 /// let windows = TimelineWindows(reader: RepositoryReader(readers: pool, area: .timeline, migrations: catalog))
 /// let read = try await windows.window(room: room, .latest(try WindowRows(TimelineWindow.pageRows)))
@@ -67,13 +71,14 @@ private struct WindowBuilder {
             TimelineWindow(items: rows, liveEdge: try liveEdge(of: rows, roomNid: roomNid, snapshot), version: snapshot.version))
     }
 
-    /// Whether the window's newest row is main's newest item, and what kind of live end that is.
+    /// Whether the window's newest row is main's newest shown item (no row a window may show follows it: an
+    /// ignored sender's newer event does not move the window off the live end), and what kind of live end that is.
     private func liveEdge(of rows: [TimelineRow], roomNid: RoomNid, _ snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> LiveEdgeState
     {
         guard let newest = rows.last,
             let main = try snapshot.query(MainSequenceQuery.ofRoom, roomNid).first?.sequence, newest.cursor.sequence == main,
-            let last = try snapshot.query(SequenceItemsQuery.last, main).first, last.order == newest.cursor.order
+            try snapshot.query(CursorWindowQuery.after, Parameters(main, newest.cursor.order, Int64(1))).isEmpty
         else {
             return .notAtLiveEnd
         }
@@ -87,7 +92,8 @@ private struct WindowBuilder {
     }
 }
 
-/// The newest rows of a sequence with their event, sender and gap columns (DC 7.8 "one query per window").
+/// The newest rows of a sequence with their event, sender and gap columns (DC 7.8 "one query per window"), without
+/// the events of ignored senders (DC 9.9).
 private enum LatestWindowQuery: StoreQuery {
     /// Newest first.
     case rows
@@ -107,7 +113,9 @@ private enum LatestWindowQuery: StoreQuery {
         LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
         LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
         LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-        WHERE ti.sequence_id = ?1 ORDER BY ti.order_key DESC LIMIT ?2
+        WHERE ti.sequence_id = ?1
+          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+        ORDER BY ti.order_key DESC LIMIT ?2
         """
     }
     /// `sync`.
@@ -116,7 +124,7 @@ private enum LatestWindowQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The rows next to a cursor with their event, sender and gap columns.
+/// The rows next to a cursor with their event, sender and gap columns, without the events of ignored senders.
 private enum CursorWindowQuery: StoreQuery {
     /// The rows before a key, newest first.
     case before
@@ -140,7 +148,9 @@ private enum CursorWindowQuery: StoreQuery {
             LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
             LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
             LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key < ?2 ORDER BY ti.order_key DESC LIMIT ?3
+            WHERE ti.sequence_id = ?1 AND ti.order_key < ?2
+              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+            ORDER BY ti.order_key DESC LIMIT ?3
             """
         case .after:
             """
@@ -151,7 +161,9 @@ private enum CursorWindowQuery: StoreQuery {
             LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
             LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
             LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key > ?2 ORDER BY ti.order_key LIMIT ?3
+            WHERE ti.sequence_id = ?1 AND ti.order_key > ?2
+              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+            ORDER BY ti.order_key LIMIT ?3
             """
         }
     }
@@ -161,7 +173,8 @@ private enum CursorWindowQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The rows around a focus key in one statement: the newest rows before it and the oldest from it on.
+/// The rows around a focus key in one statement: the newest rows before it and the oldest from it on, without the
+/// events of ignored senders.
 private enum AroundQuery: StoreQuery {
     /// The rows.
     case rows
@@ -182,7 +195,9 @@ private enum AroundQuery: StoreQuery {
             LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
             LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
             LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key < ?2 ORDER BY ti.order_key DESC LIMIT ?3)
+            WHERE ti.sequence_id = ?1 AND ti.order_key < ?2
+              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+            ORDER BY ti.order_key DESC LIMIT ?3)
         UNION ALL
         SELECT * FROM (
             SELECT ti.sequence_id, ti.order_key, ti.kind, ti.event_nid, ti.gap_id, ti.boundary,
@@ -192,7 +207,9 @@ private enum AroundQuery: StoreQuery {
             LEFT JOIN event_ref AS er ON er.event_nid = ti.event_nid
             LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
             LEFT JOIN timeline_gap AS g ON g.gap_id = ti.gap_id
-            WHERE ti.sequence_id = ?1 AND ti.order_key >= ?2 ORDER BY ti.order_key LIMIT ?4)
+            WHERE ti.sequence_id = ?1 AND ti.order_key >= ?2
+              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+            ORDER BY ti.order_key LIMIT ?4)
         """
     }
     /// `sync`.

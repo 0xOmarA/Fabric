@@ -9,25 +9,39 @@ import Foundation
 
 /// Rooms, placements and receipts written the way DC's writers write them, and the ledger's rows read back.
 extension PosterFixture {
-    /// Creates `room` with the user joined and complete members `members` plus the user.
+    /// Creates `room` with the user joined and complete members `members` plus the user: a join whose complete
+    /// snapshot (the create event and every member event) DC's state ingest applies in a live sync segment, so the
+    /// state map, the member index, its count and the member names are the rows DC's writers leave (an end-of-scenario
+    /// audit, BB-A9, rebuilds the names from that index).
     func createRoom(_ room: RoomId, members: [UserId]) async throws {
-        try await write(.commandImport(.random())) { txn throws(StoreFailure) in
-            let nid = try txn.intern(room)
-            try txn.execute(PosterMetaInsert.joined, Parameters(nid, OwnMembership.joined.rawValue, Int64(1)), effect: .changes([.membership: [.room(room)]]))
-            for user in [Self.me] + members {
-                let userNid = try txn.intern(user)
-                try txn.execute(PosterMemberInsert.joined, Parameters(nid, userNid, user.rawValue), effect: .changes([.membership: [.room(room)]]))
+        let state = try ([PosterState.create(by: Self.me)] + ([Self.me] + members).map(PosterState.member)).map { try $0.decoded(in: room) }
+        let delta = RoomDelta(
+            room: room, section: .join, state: .after(StateBlock(events: state), scope: .complete(types: StateTypeSelection(types: .all, members: .complete))),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(1_000)), receipts: [],
+            accountData: [], hints: .none)
+        let ingest = RoomStateIngest(account: Self.me)
+        try await write(try Self.liveSegment) { txn throws(StoreFailure) in
+            _ = try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try ingest.apply(delta, from: .stream(Self.liveKind), in: &txn)
             }
-            try txn.execute(PosterMemberCountWrite.present, Parameters(nid, Int64(members.count + 1)), effect: .changes([.membership: [.room(room)]]))
+        }
+    }
+
+    /// The batch kind of the fixture's live sync segments: an incremental sync observed continuously for 10 s.
+    static let liveKind = SyncBatchKind.incremental(.continuous(span: .seconds(10)))
+
+    /// The origin of one live sync segment.
+    static var liveSegment: CommitOrigin {
+        get throws {
+            CommitOrigin.syncBatch(
+                .random(), liveKind, .final(index: 0),
+                position: try SyncPositionDigest(bytes: Array(SHA256.hash(data: Data("s1".utf8)))))
         }
     }
 
     /// Places `events` at the live end in a live sync segment (a continuous window of 10 s).
     func sync(_ room: RoomId, _ events: [PosterEvent]) async throws {
-        let origin = CommitOrigin.syncBatch(
-            .random(), .incremental(.continuous(span: .seconds(10))), .final(index: 0),
-            position: try SyncPositionDigest(bytes: Array(SHA256.hash(data: Data("s1".utf8)))))
-        try await write(origin) { txn throws(StoreFailure) in
+        try await write(try Self.liveSegment) { txn throws(StoreFailure) in
             let edges = SyncTimelineEdges(
                 limited: .notLimited, prevBatch: nil, requestedLimit: try! TimelineLimit(1_000), since: try! SyncToken("s0"), epoch: 1)
             let batch = try! ServerOrderedBatch(room: room, events: events.map(\.batch), arrival: .liveSync, edges: .sync(edges))
@@ -186,55 +200,40 @@ struct PosterEvent: Sendable {
     }
 }
 
-/// Inserts a joined room's `room_meta`: sealed live end, full state, complete members.
-enum PosterMetaInsert: StoreStatement {
-    /// The row.
-    case joined
+/// One state event of a room's join snapshot, with the bytes a server would send.
+struct PosterState: Sendable {
+    /// Its type.
+    let type: String
+    /// Its state key.
+    let stateKey: String
+    /// Its sender.
+    let sender: UserId
+    /// Its content.
+    let content: JSONValue
 
-    /// Room, membership, epoch.
-    typealias Bindings = Parameters<RoomNid, Int64, Int64>
-
-    /// The SQL.
-    var sql: StaticString {
-        """
-        INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,
-                               state_stale_reason, state_coverage_commit, member_coverage, member_coverage_commit,
-                               member_partial_reason, bootstrap, last_stream_commit, live_gap_seq)
-        VALUES (?1, ?2, ?3, ?3, 1, NULL, 2, NULL, 0, 2, 0, NULL, 1, 0, 0)
-        """
+    /// The room's `m.room.create` (room version 11) by `creator`.
+    static func create(by creator: UserId) -> PosterState {
+        PosterState(type: "m.room.create", stateKey: "", sender: creator, content: ["room_version": "11"])
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-}
 
-/// Inserts a joined member without a display name.
-enum PosterMemberInsert: StoreStatement {
-    /// The row.
-    case joined
-
-    /// Room, user, user ID.
-    typealias Bindings = Parameters<RoomNid, UserNid, String>
-
-    /// The SQL.
-    var sql: StaticString {
-        "INSERT OR REPLACE INTO room_member (room_nid, user_nid, user_id, membership, display_name, avatar_mxc, name_fold) VALUES (?1, ?2, ?3, 1, NULL, NULL, NULL)"
+    /// `user`'s join, without a display name.
+    static func member(_ user: UserId) -> PosterState {
+        PosterState(type: "m.room.member", stateKey: user.rawValue, sender: user, content: ["membership": "join"])
     }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-}
 
-/// Writes a room's member count.
-enum PosterMemberCountWrite: StoreStatement {
-    /// The row.
-    case present
-
-    /// Room, count.
-    typealias Bindings = Parameters<RoomNid, Int64>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO room_member_count (room_nid, present) VALUES (?1, ?2)" }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
+    /// The event as DC decodes it from a sync response; its ID is derived from the room, type and key, so every room
+    /// of a test has its own.
+    func decoded(in room: RoomId) throws -> Decoded<TimelineEvent> {
+        let digest = SHA256.hash(data: Data("\(room.rawValue)|\(type)|\(stateKey)".utf8)).map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+        let raw = JSONValue.object(
+            JSONObject(members: [
+                JSONObject.Member(key: "event_id", value: .string("$" + digest)), JSONObject.Member(key: "type", value: .string(type)),
+                JSONObject.Member(key: "state_key", value: .string(stateKey)), JSONObject.Member(key: "sender", value: .string(sender.rawValue)),
+                JSONObject.Member(key: "origin_server_ts", value: 1_700_000_000_000), JSONObject.Member(key: "content", value: content),
+            ])
+        ).encoded()
+        return TimelineEvent.decode(try JSONDocument.parse(raw).root, room: .container(room))
+    }
 }
 
 /// Writes the user's unthreaded `m.read` receipt.

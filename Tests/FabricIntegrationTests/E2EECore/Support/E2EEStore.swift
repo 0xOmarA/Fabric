@@ -32,6 +32,7 @@ struct E2EEStore: Sendable {
         let keys = TestSealingKey()
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(location, as: .app, wait: .immediate)
         let feed = ChangeFeed()
+        ScenarioAudit.register(store: location, sealing: keys, projections: projections)
         let writer = try FencedWriter(store: location, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
         let store = E2EEStore(location: location, writer: writer, readers: readers, feed: feed)

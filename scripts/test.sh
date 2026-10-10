@@ -19,8 +19,9 @@
 # Suites that run under `swift test` (a test target or name filter each, see `run_suite`):
 #   unit         every library's tests plus the tooling tests
 #   integration  one runtime against tuwunel (FabricIntegrationTests)
-#   interop      Fabric against nio, vodozemac, aiortc (FabricInteropTests, calls excluded)
-#   calls        the call tests of FabricInteropTests (names containing Calls)
+#   interop      Fabric against nio, vodozemac, aiortc (FabricInteropTests, calls suites excluded)
+#   calls        the media call tests against aiortc: the suites whose type name ends in CallsTests (CALLS_SUITES,
+#                `AiortcMediaCallsTests` of FabricCallMediaTests)
 #   system       FabricHost processes (FabricSystemTests)
 #   ui           FabricUITests
 #   locale       the wire-bytes tests under tr_TR, ar_EG and fa_IR (names containing WireBytes)
@@ -617,7 +618,7 @@ esac
 # see the header): one lookahead pattern per pair, so a test runs only when its ID matches both. A suite selected by
 # skips alone (unit) takes the caller's patterns as they are; without caller patterns ARGS stay as they were. Every
 # suite pattern matches a selected test's own ID, which holds its suites' IDs: each is an unanchored name, and the
-# long suites' pattern also matches the IDs inside such a suite (LONG_SUITES).
+# long and calls suites' patterns also match the IDs inside such a suite (LONG_SUITES, CALLS_SUITES).
 narrow() {
     local own=() pattern mine
     NARROWED=()
@@ -661,22 +662,28 @@ swift_test() {
 # every test in them; matching the IDs inside as well lets `narrow` AND it with a caller's pattern on one test ID.
 LONG_SUITES='LongTests(/|$)'
 
+# The calls suite's selector, anchored the same way: suites whose type name ends in `CallsTests`
+# (`AiortcMediaCallsTests`). A bare `Calls` also caught every test whose name or file held the word
+# (`firstFrameMakesZeroRequestsAndZeroDecryptCalls`, `twoLogCallsOfTheSameTextCountTwice`), so `unit` left them out and
+# `calls` ran them, and ran a system test (`endedOrExpiredCallsNeverRing`) a second time.
+CALLS_SUITES='CallsTests(/|$)'
+
 # Everything `unit` leaves to another suite: the four integration-style targets, the opt-in and long suites that
 # are selected by name (an opt-in test in a library test target must not run without the owner present) and the
-# suites that run on their own (Calls, WireBytes, and the wall-clock Budget suites, which run with bench so a
+# suites that run on their own (CALLS_SUITES, WireBytes, and the wall-clock Budget suites, which run with bench so a
 # loaded machine cannot fail them) so no test runs twice. The target suites (integration, interop, system, ui) skip
 # the Budget suites of their targets for the same reason: a debug build cannot meet a release budget.
 UNIT_SKIPS=(
     --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests
-    --skip Keychain --skip FabricPlatformChecks --skip Gui --skip "$LONG_SUITES" --skip Calls --skip WireBytes --skip Budget
+    --skip Keychain --skip FabricPlatformChecks --skip Gui --skip "$LONG_SUITES" --skip "$CALLS_SUITES" --skip WireBytes --skip Budget
 )
 
 run_suite() {
     case "$1" in
         unit) swift_test unit "${UNIT_SKIPS[@]}" ;;
         integration) swift_test integration --filter FabricIntegrationTests --skip "$LONG_SUITES" --skip Budget ;;
-        interop) swift_test interop --filter FabricInteropTests --skip Calls --skip "$LONG_SUITES" --skip Budget ;;
-        calls) swift_test calls --filter Calls ;;
+        interop) swift_test interop --filter FabricInteropTests --skip "$CALLS_SUITES" --skip "$LONG_SUITES" --skip Budget ;;
+        calls) swift_test calls --filter "$CALLS_SUITES" ;;
         system) swift_test system --filter FabricSystemTests --skip "$LONG_SUITES" --skip Budget ;;
         ui) swift_test ui --filter FabricUITests --skip Budget ;;
         long) swift_test long --filter "$LONG_SUITES" ;;
