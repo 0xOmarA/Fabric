@@ -49,7 +49,8 @@ extension OwnerParts {
 
     /// Follows commits for the lease: every commit wakes the drain; the first committed final segment is a refresh
     /// moment and clears the agent's crash-loop count; in the agent a UI role holding `app.lock` at a commit boundary
-    /// is handled like `yieldRequested` (backbone 3.3: a lost signal costs at most the response in flight).
+    /// is handled like `yieldRequested` (backbone 3.3: a lost signal costs at most the response in flight), unless the
+    /// environment's owner never yields at its boundaries (the test host that ignores yields).
     func followCommits(teardown: @escaping @Sendable (TeardownRequest) -> Void) async {
         let subscription = feed.subscribeToEveryCommit()
         var firstSegment = FirstSegment.awaiting
@@ -61,7 +62,9 @@ extension OwnerParts {
                 refreshMoments.publish(.firstSegmentCommitted)
                 await crashLoop.finalSegmentCommitted(context.key)
             }
-            if case .agent = context.role.behaviour, case .running = RoleLock.isAppRunning(environment.paths) {
+            if case .agent = context.role.behaviour, case .atBoundaries = environment.boundaryYield,
+                case .running = RoleLock.isAppRunning(environment.paths)
+            {
                 teardown(TeardownRequest(reason: .requested, lock: .release))
             }
         }

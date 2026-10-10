@@ -191,9 +191,9 @@ struct OwnerParts: Sendable {
     func syncParts(_ liveness: LivenessReporter) -> SyncEngineParts {
         let paths = environment.paths
         let teardownCheck: @Sendable () -> Void =
-            switch context.role.behaviour {
-            case .app: {}
-            case .agent: { [stop] in
+            switch (context.role.behaviour, environment.boundaryYield) {
+            case (.app, _), (.agent, .never): {}
+            case (.agent, .atBoundaries): { [stop] in
                 if case .running = RoleLock.isAppRunning(paths) {
                     stop.request(.requested)
                 }

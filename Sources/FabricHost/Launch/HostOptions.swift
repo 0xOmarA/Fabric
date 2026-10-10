@@ -252,9 +252,19 @@ enum RuntimeStart: Sendable, Equatable {
 enum YieldRequestHandling: Sendable, Equatable {
     /// Each request reaches the runtime, which yields as the role does.
     case handled
-    /// Requests are dropped where they arrive, as by an owner whose loop never runs them (PN-S34): only the
-    /// requester's escalation (`SIGTERM`) ends its ownership.
+    /// Requests are dropped where they arrive, as by an owner whose loop never runs them (PN-S34), and the owner never
+    /// yields at a commit boundary either (`BoundaryYield.never`): only the requester's escalation (`SIGTERM`) ends
+    /// its ownership.
     case ignored
+
+    /// Whether the host's agent owner yields at its own boundaries while a UI role holds `app.lock`: an owner that
+    /// ignores yield requests ignores their stand-in at its commit boundaries too, so only the escalation ends it.
+    var boundaryYield: BoundaryYield {
+        switch self {
+        case .handled: .atBoundaries
+        case .ignored: .never
+        }
+    }
 
     /// The handling of `--ignore-yields true` or `false`.
     init(parsing text: String) throws(HostOptionError) {

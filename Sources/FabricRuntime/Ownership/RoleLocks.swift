@@ -119,6 +119,17 @@ package enum RoleLockAttempt: Sendable {
     case failed(errno: Int32)
 }
 
+/// Whether an agent owner yields at a boundary of its own when it finds a UI role holding `app.lock` (backbone 3.3:
+/// at every commit, and before every sync request): the stand-in for a `yieldRequested` signal it may have lost.
+package enum BoundaryYield: Sendable, Equatable {
+    /// It yields there, as every composition root's agent does.
+    case atBoundaries
+    /// It never does: the test host's `--ignore-yields` models an owner whose loop never handles a yield, the signal
+    /// or its stand-in, so only the requester's escalation ends its ownership however much the owner still commits
+    /// (PN 4.4; PN-S34).
+    case never
+}
+
 /// Whether a UI role runs.
 package enum AppPresence: Sendable, Equatable {
     /// `app.lock` is held.
