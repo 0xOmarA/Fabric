@@ -29,8 +29,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     package let table = NSTableView()
     /// The line shown while the room has no thread.
     private let status = NSTextField(wrappingLabelWithString: AppCopy.noThreads)
-    /// The list shown.
-    private var model: ThreadListModel?
+    /// The list shown; readable so a caller can tell how its fetch of the server's thread list stands.
+    package private(set) var model: ThreadListModel?
     /// The threads the table shows.
     package private(set) var displayed: [ThreadListItem] = []
     /// Whether a frame is asked for.
