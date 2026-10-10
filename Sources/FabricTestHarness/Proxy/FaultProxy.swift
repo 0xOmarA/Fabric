@@ -102,6 +102,7 @@ package struct FaultProxy: Sendable {
                     index: try entry.decode(Int.self, at: "index"),
                     method: try entry.decode(String.self, at: "method"),
                     path: try entry.decode(String.self, at: "path"),
+                    query: try Self.query(of: entry),
                     range: try entry.decodeIfPresent(String.self, at: "range"),
                     ifRange: try entry.decodeIfPresent(String.self, at: "if_range"),
                     status: try Self.nullable(Int.self, at: "status", in: entry),
@@ -187,6 +188,15 @@ package struct FaultProxy: Sendable {
             return nil
         }
         return try object.decode(type, at: key)
+    }
+
+    /// A log entry's `query` object as names and values (the proxy logs every parameter but the access token).
+    private static func query(of entry: JSONView) throws(JSONDecodingError) -> [String: String] {
+        var query: [String: String] = [:]
+        for member in try entry.member("query").members() {
+            query[member.key.rawValue] = try member.value.decode(String.self)
+        }
+        return query
     }
 
     /// Runs a decoding closure and maps its error to a harness failure naming `what`.

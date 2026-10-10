@@ -299,7 +299,8 @@ extension MainWindowController: MenuCommandHandling {
         inspect(.members(room), controller: members)
     }
 
-    /// View › Threads: the shown room's threads; choosing one shows it in the timeline.
+    /// View › Threads: the shown room's threads, with the server's thread list fetched through the lease; choosing one
+    /// shows it in the timeline.
     private func showThreads() {
         guard let session, let room = session.shownRoom else {
             return
@@ -310,7 +311,7 @@ extension MainWindowController: MenuCommandHandling {
         threads.show(
             ThreadListModel(
                 room: room, account: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed,
-                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)))
+                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads))
         inspect(.threads(room), controller: threads)
     }
 
