@@ -62,6 +62,9 @@ package struct NetClock: Sendable {
     /// `Clock.sleep` throws untyped errors, but a clock only ends a sleep early on cancellation, so any error
     /// it throws is reported as `CancellationError`: every caller stops waiting either way.
     private static func opened<Concrete: Clock<Duration>>(_ clock: Concrete) -> NetClock {
+        if let system = clock as? ContinuousClock {
+            return onSystemClock(system)
+        }
         let origin = clock.now
         return NetClock(
             reading: { NetInstant(sinceOrigin: origin.duration(to: clock.now)) },
@@ -71,6 +74,17 @@ package struct NetClock: Sendable {
                 } catch {
                     throw CancellationError()
                 }
+            })
+    }
+
+    /// The system's continuous clock, the coordinator's clock in every process: its sleeps are `SystemSleep`, which a
+    /// cancellation releases at once, since every exchange's deadline watch is cancelled when the exchange completes.
+    private static func onSystemClock(_ clock: ContinuousClock) -> NetClock {
+        let origin = clock.now
+        return NetClock(
+            reading: { NetInstant(sinceOrigin: origin.duration(to: clock.now)) },
+            sleeper: { deadline throws(CancellationError) in
+                try await SystemSleep.sleep(until: origin.advanced(by: deadline.sinceOrigin))
             })
     }
 

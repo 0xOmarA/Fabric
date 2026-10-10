@@ -227,11 +227,13 @@ struct StoredOrder: Sendable, Equatable {
     /// Each island's items.
     let islands: [[String]]
 
-    /// The order from its rows.
+    /// The order from its rows; under the sweep's `hostile` profile without the malformed items it splices into every
+    /// timeline, which Fabric keeps inert where they first arrived and the server never had.
     init(rows: [StoredItemRow]) {
         var main: [String] = []
         var islands: [Int64: [String]] = [:]
-        for row in rows {
+        let spliced = HarnessEnvironment.current.profileSweep.runs(.hostile) ? ProxyProfile.hostileSplicedEventIDs : []
+        for row in rows where !spliced.contains(row.text) {
             switch row.role {
             case .main: main.append(row.text)
             case .island: islands[row.sequence, default: []].append(row.text)

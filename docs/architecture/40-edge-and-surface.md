@@ -248,6 +248,15 @@ because a missed first byte is as likely a dead path as a busy server (attack
 R3-PERFORMANCE-01; round two reissued it as `.computed`, which gave dead
 connections the protection meant for server work).
 
+Each exchange watches its first-byte and idle deadlines with one sleep on the
+coordinator's clock, cancelled when the exchange completes. On the system clock
+that sleep is `SystemSleep`, a dispatch timer the cancellation cancels:
+`ContinuousClock.sleep` keeps its scheduled job, a task and a timer until the
+original deadline after a cancellation, about 1.5 KB per completed request for
+up to its deadline, which W13.1's accelerated idle soak (about ten requests a
+second) saw as some 2,000 live leftovers and megabytes of footprint that rose
+and fell with the request rate (BB CR-W13-2). Test clocks keep their own sleep.
+
 /// Path prefix families; the media locator is the only producer of the media cases.
 package enum APIBase: Sendable, Hashable {
     /// `/_matrix/client` without version (`/versions`).

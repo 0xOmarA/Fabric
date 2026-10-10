@@ -21,6 +21,11 @@ package enum ProxyProfile: Sendable, Equatable {
     /// by `date`, the way clock skew between federated servers shows up (BB F21).
     case skewedAge(age: Duration, timestamp: Duration, date: Duration?)
 
+    /// The event IDs of the malformed items `hostile` splices into every timeline (`MALFORMED_ITEMS` in
+    /// `Tests/Peers/proxy/profiles.py`): Fabric keeps those whose identity reads inert in the room that first received
+    /// them, so an oracle comparing stored order with the server's leaves them out under the sweep's `hostile` profile.
+    package static let hostileSplicedEventIDs: Set<String> = ["$malformed-content", "$long-sender"]
+
     /// The wire form.
     var json: JSONValue {
         switch self {
