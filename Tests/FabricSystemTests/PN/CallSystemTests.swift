@@ -384,7 +384,7 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
             let state = try StoreRows(call.account, in: call.scenario).presentedStates()[ring.request.identifier.rawValue]
             return RingEndOutcome(
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count, ringAddsAfterWithdrawal: dismissedAdds,
-                extraExpectation: state == 4)
+                extraExpectation: state == .dismissed)
         }
     }
 }
@@ -393,7 +393,7 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
 enum EndedCall: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// Invite and hangup together after an outage.
     case hungUpWhileOffline
-    /// Arrives two minutes after its 60 s lifetime ended.
+    /// Arrives after a night: its age and timestamp skewed by an hour (`Night`), so its 60 s lifetime ended long before.
     case expiredOnArrival
     /// A catch-up invite with no `unsigned.age`.
     case catchUpWithoutAge
@@ -448,7 +448,7 @@ enum EndedCall: String, Sendable, CaseIterable, CustomTestStringConvertible {
         case .expiredOnArrival:
             let night = try await Night.begin(scenario, account: account, through: agent) { try await bob.sendText("flush-s17", to: room) }
             let invite = try await bob.send("m.call.invite", CallEvents.invite(callID: "s17-expired", lifetime: 60_000), to: room)
-            try await night.end(waking: [agent], skew: nil)
+            try await night.end(waking: [agent])
             try await scenario.waitForPlaced([invite], account: account, through: agent)
             try await center.waitForAdd("the missed call") { $0.kind == .missedCall }
         case .catchUpWithoutAge:

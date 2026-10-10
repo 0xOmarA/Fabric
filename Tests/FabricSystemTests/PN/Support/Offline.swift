@@ -1,4 +1,5 @@
 import FabricCore
+import FabricJSON
 import FabricTestHarness
 import Foundation
 
@@ -42,19 +43,31 @@ struct Offline: Sendable {
     }
 }
 
-/// A machine sleep long enough that the next response's observation window exceeds the 120 s live bound (PN 1.3.4):
-/// the hosts get `willSleep`, the network goes (`Offline`), and `end` waits until 130 s of real time passed since the
-/// last response (the window is measured on the process's real `ContinuousClock`, which the host's clock jumps do not
-/// move), then skews every event's age by `skew` at the proxy, brings the network back and delivers `didWake`.
+/// A night long enough that the next response's observation window exceeds the 120 s live bound (PN 1.3.4): the
+/// network goes (`Offline`), and `end` jumps the owner's clocks by `length` instead of waiting it out, then skews every
+/// event's age by `skew` at the proxy, brings the network back and delivers `didWake`. The owner's receipts, and so the
+/// window from the last response before the night to the first one after it, are on its host clock (backbone 3.7,
+/// CR-W6-4), so the jump opens the window over the bound at once, however loaded the machine is; request deadlines
+/// stay on the system clock, because the server is real.
+///
+/// A sleeping machine (`begin`) gets `willSleep` and a jump of the continuous clock only (`advanceClock` with
+/// `asleep`), as a sleep moves it; an awake one (`awake`) jumps both clocks, as the awake time of an outage does.
 ///
 /// The skew makes every event of the morning's response older than the bound whatever moment nio sent it, as a whole
-/// night would, while the clamp to the window keeps ages below the 24 h and 7-day limits of PN 1.7.5.
+/// night would (the jump moves only the owner's clocks, never the server's ages), while the clamp to the window keeps
+/// ages below the 24 h and 7-day limits of PN 1.7.5. A test that needs real ages instead (`skew: nil`) waits the real
+/// time it needs itself, from `start`.
 struct Night: Sendable {
     /// The network loss.
     let offline: Offline
-    /// When the last response before the night had been applied (the flush marker was placed).
+    /// The owner whose clocks the night moves.
+    let owner: SystemHost
+    /// Whether the owner's machine sleeps through the night.
+    let rest: NightRest
+    /// When the last response before the night had been applied (the flush marker was placed), on the test's clock.
     let start: ContinuousClock.Instant
-    /// The real time the night lasts at least.
+    /// How far the night moves the owner's clocks: past the 120 s live bound with a margin for the request that ends
+    /// the night.
     static let length = Duration.seconds(130)
 
     /// Puts `host` to sleep and takes the network away after the marker `flush` sends.
@@ -63,19 +76,33 @@ struct Night: Sendable {
     ) async throws -> Night {
         try await host.command("sleep")
         let offline = try await Offline.begin(scenario, account: account, through: host, flush: flush)
-        return Night(offline: offline, start: ContinuousClock.now)
+        return Night(offline: offline, owner: host, rest: .asleep, start: ContinuousClock.now)
     }
 
-    /// Ends the night: waits out its length, skews ages by `skew` (none when `nil`), restores the network and wakes
-    /// `hosts`.
+    /// A night `owner` spends awake behind `offline`: an outage of the network only.
+    static func awake(_ offline: Offline, owner: SystemHost) -> Night {
+        Night(offline: offline, owner: owner, rest: .awake, start: ContinuousClock.now)
+    }
+
+    /// Ends the night: jumps the owner's clocks by its length, skews ages by `skew` (none when `nil`), restores the
+    /// network and wakes `hosts`.
     func end(waking hosts: [SystemHost], skew: Duration? = .seconds(3_600)) async throws {
-        let remaining = ContinuousClock.now.duration(to: start + Self.length)
-        if remaining > .zero {
-            try await Task.sleep(for: remaining)
+        var jump: [JSONObject.Member] = [JSONObject.Member(key: "milliseconds", value: .number(JSONNumber(HostDurations.milliseconds(Self.length))))]
+        if rest == .asleep {
+            jump.append(JSONObject.Member(key: "asleep", value: true))
         }
+        try await owner.command("advanceClock", .object(JSONObject(members: jump)))
         if let skew {
             try await offline.scenario.proxy.setProfiles([.skewedAge(age: skew, timestamp: .zero - skew, date: nil)])
         }
         try await offline.end(waking: hosts)
     }
+}
+
+/// How the owner's machine spends a `Night`.
+enum NightRest: Sendable, Equatable {
+    /// Asleep: only the continuous clock moves.
+    case asleep
+    /// Awake: both clocks move.
+    case awake
 }

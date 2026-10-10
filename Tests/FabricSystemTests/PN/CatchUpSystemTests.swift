@@ -492,7 +492,7 @@ enum UnobservedNight: String, Sendable, CaseIterable, CustomTestStringConvertibl
             let carol = try await scenario.registerUser("carol")
             let room = try await scenario.groupRoom(named: "Awake", by: bob.account, members: [account.user, carol])
             let offline = try await Offline.begin(scenario, account: account, through: app) { try await bob.sendText("flush-s43c", to: room) }
-            let night = Night(offline: offline, start: ContinuousClock.now)
+            let night = Night.awake(offline, owner: app)
             let sent = try await NightSends.send(perRoom: 30, rooms: [room], mentions: [:], prefix: "s43c", account: account, bob: bob, scenario: scenario)
             return PreparedNight(account: account, sent: sent, owner: app, night: night)
         }

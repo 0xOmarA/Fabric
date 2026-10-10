@@ -96,7 +96,10 @@ struct HealthSystemTests {
     /// PN-S38: the agent's view of the keychain is locked (its secret store answers `unavailable`): while the app runs,
     /// the app owns and posts; once it quits, the agent neither owns nor posts that account, reports
     /// `sealingKeyUnavailable`, shows a notice, and the shared keychain file is not written; when its view is unlocked,
-    /// the agent owns and posts again.
+    /// the agent owns and posts again. The sync point of "neither owns nor posts" is the agent's ownership state
+    /// `observing` blocked by the custody check: from then on no process owns the account (the app is gone, and the
+    /// agent tries again only on an unlock), so nothing can place or post a message sent meanwhile, and the test looks
+    /// at once instead of after a fixed wait.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func unavailableSealingKeyInTheAgentNeverWritesAndIsVisible() async throws {
         try await SystemScenario.with { scenario in
@@ -116,8 +119,8 @@ struct HealthSystemTests {
             // Act
             try await agent.waitForHealth("sealingKeyUnavailable", of: account.key)
             let notice = try await center.waitForHealthNotice("sealingKeyUnavailable")
+            try await agent.waitForBlocked(account.key, by: "custody")
             let unowned = try await bob.sendText("unowned-s38", to: room)
-            try await Task.sleep(for: .seconds(5))
             let whileLocked = try center.eventAdds(containing: "unowned-s38")
             let keychainAfter = try RootFiles.digests(of: ["host-keychain.json"], in: scenario.root)
             let ownedWhileLocked = agent.ownership(of: account.key).contains { $0.state == "owning" }
@@ -388,7 +391,7 @@ enum PermissionCase: String, Sendable, CaseIterable, CustomTestStringConvertible
             try await center.waitUntilGone(containing: "earlier-s13")
             try await setup.agent.advanceAwake(by: .seconds(130))
             try await eventually("the never-added row is rejected", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try store.presentedStates().values.contains(5)
+                try store.presentedStates().values.contains(.rejected)
             }
             let app = try await scenario.launch(.app)
             try await app.waitForOwning(setup.account.key)
@@ -397,7 +400,7 @@ enum PermissionCase: String, Sendable, CaseIterable, CustomTestStringConvertible
             try await app.waitForHealth("notificationsNotAuthorized", of: setup.account.key)
             try await app.advanceAwake(by: .seconds(130))
             try await eventually("the app's never-added row is rejected", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try store.presentedStates().values.filter { $0 == 5 }.count >= 2
+                try store.presentedStates().values.filter { $0 == .rejected }.count >= 2
             }
             let addsWhileBlocked = try center.adds().count - addsBefore
             try center.setAuthorization(.authorized)
