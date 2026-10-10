@@ -186,7 +186,7 @@ nonisolated struct TimelineSnapshot {
         case .after(let cursor):
             windowRows = try snapshot.query(WindowRowsQuery.after, Parameters(cursor.sequence, cursor.order, count))
         case .around(let event):
-            windowRows = try around(event, count: count, in: snapshot)
+            windowRows = try around(event, count: count, room: roomNid, in: snapshot)
         }
         let liveEdge = Self.liveEdge(of: windowRows, main: main)
         var names = SenderNames()
@@ -197,8 +197,8 @@ nonisolated struct TimelineSnapshot {
         }
         let readPosition: ReadMarkerSource =
             switch try ReadPosition.effective(room: roomNid, scope: .main, account: account, in: snapshot) {
-            case .at(let position): .after(position.key)
-            case .beforeEverything: .none
+            case .at(let position) where Self.isMain(windowRows, main: main): .after(position.key)
+            case .at, .beforeEverything: .none
             }
         return TimelinePage(
             rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot))
@@ -233,10 +233,12 @@ nonisolated struct TimelineSnapshot {
         return TimelinePage(rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices)
     }
 
-    /// The rows around a placed main-sequence event: half before it, the rest from it on.
-    private func around(_ event: EventId, count: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [TimelineRow] {
+    /// The rows around an event placed in any sequence of the room, `main` or an island (DC 7.5): half before it, the
+    /// rest from it on, all of its sequence. An event not placed in the room reads no rows; the model then asks DC to
+    /// place it (`PaginationDemand.focus`).
+    private func around(_ event: EventId, count: Int64, room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [TimelineRow] {
         guard case .interned(let reference) = try snapshot.lookup(event),
-            let focus = try snapshot.query(TimelinePositionQuery.ofEvent, reference.nid.value).first, let order = focus.order
+            let focus = try snapshot.query(FocusPositionQuery.ofEventInRoom, Parameters(reference.nid.value, room.value)).first, let order = focus.order
         else {
             return []
         }
@@ -244,6 +246,12 @@ nonisolated struct TimelineSnapshot {
         let before = try snapshot.query(WindowRowsQuery.before, Parameters(focus.sequence, order, older)).reversed()
         let fromFocus = try snapshot.query(WindowRowsQuery.from, Parameters(focus.sequence, order, count - older))
         return Array(before) + fromFocus
+    }
+
+    /// Whether the window's rows are of the main sequence (an empty window counts as main): the read marker's key is a
+    /// main-sequence key, comparable with no island's keys, so an island window shows no marker.
+    private static func isMain(_ rows: [TimelineRow], main: SequencePosition) -> Bool {
+        rows.first.map { $0.cursor.sequence == main.sequence } ?? true
     }
 
     /// Whether the window's newest row is the main sequence's newest item, and what kind of live end it is.

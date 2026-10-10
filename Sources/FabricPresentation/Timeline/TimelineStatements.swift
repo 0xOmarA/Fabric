@@ -97,12 +97,10 @@ nonisolated enum WindowRowsQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// A room's main sequence and live end, and where an event sits.
+/// A room's main sequence and live end.
 nonisolated enum TimelinePositionQuery: StoreQuery {
     /// The main sequence of a room (`?1` is the room integer) with its newest key.
     case mainOfRoom
-    /// The sequence and key of an event (`?1` is the event integer), when it is placed in the room's main sequence.
-    case ofEvent
 
     /// A room or event integer.
     typealias Bindings = Int64
@@ -119,20 +117,42 @@ nonisolated enum TimelinePositionQuery: StoreQuery {
             FROM timeline_sequence AS ts JOIN room_meta AS m ON m.room_nid = ts.room_nid
             WHERE ts.room_nid = ?1 AND ts.role = 1
             """
-        case .ofEvent:
-            """
-            SELECT ti.sequence_id, ti.order_key, m.live_state
-            FROM timeline_item AS ti
-            JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
-            JOIN room_meta AS m ON m.room_nid = ts.room_nid
-            WHERE ti.event_nid = ?1 AND ts.role = 1
-            """
         }
     }
 
     /// `sync`.
     var module: SchemaModuleID { .sync }
     /// Runs at every timeline update.
+    var heat: StatementHeat { .hot }
+}
+
+/// Where the event of an event-focused window sits (DC 7.5): its sequence and key in any sequence of the window's room,
+/// `main` or an island (a `/context` answer, a permalink, a server search result), so a focused window serves from the
+/// store wherever the event is placed. An event of another room is not found, so a link naming the wrong room never
+/// shows that room's rows.
+nonisolated enum FocusPositionQuery: StoreQuery {
+    /// The position of an event (`?1` is the event integer) placed in a room's sequence (`?2` is the room integer).
+    case ofEventInRoom
+
+    /// The event integer, then the room integer.
+    typealias Bindings = Parameters<Int64, Int64>
+    /// The sequence and key.
+    typealias Row = SequencePosition
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT ti.sequence_id, ti.order_key, m.live_state
+        FROM timeline_item AS ti
+        JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
+        JOIN room_meta AS m ON m.room_nid = ts.room_nid
+        WHERE ti.event_nid = ?1 AND ts.room_nid = ?2
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs when a focused window reads.
     var heat: StatementHeat { .hot }
 }
 

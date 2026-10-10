@@ -128,6 +128,22 @@ struct PresentationStore: Sendable {
         }.record
     }
 
+    /// Places `messages` (oldest first) of `room` as the island a `/context` answer focused on `focus` leaves (DC 7.5),
+    /// bounded by the answer's `start` and `end` tokens, in one focus pagination commit.
+    func island(_ messages: [TestMessage], in room: RoomId, focus: String, start: String, end: String) async throws {
+        let edges = ContextEdges(start: try PaginationToken(start), end: try PaginationToken(end))
+        let batch = try ServerOrderedBatch(room: room, events: try messages.map { try $0.batchEvent() }, arrival: .context, edges: .context(edges))
+        let focused = try EventId(focus)
+        _ = try await writer.write(.pagination(TraceID.random(), .focus), context: Self.context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                switch try TimelineMerge.apply(batch, at: .island(focus: focused), evidence: .none, in: &txn) {
+                case .applied: return
+                case .siteGone(let gap): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gap) gone"))
+                }
+            }
+        }
+    }
+
     /// Runs `body` in one fenced write.
     func write(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void) async throws {
         _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context, body)
