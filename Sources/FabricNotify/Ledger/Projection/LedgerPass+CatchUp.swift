@@ -145,8 +145,12 @@ extension LedgerPass {
         }
         guard let presentation = evaluation.provisionalPresentation, evaluation.role != .verificationRequestToUser else {
             let state: CandidateState =
-                evaluation.role == .verificationRequestToUser
-                ? .suppressed(.representedByAlert) : evaluation.form == .undecryptable ? .awaitingDecryption : .suppressed(.silentByRules)
+                switch (evaluation.role, evaluation.form) {
+                case (.verificationRequestToUser, _): .suppressed(.representedByAlert)
+                case (.ignoredServerNotice, _): .suppressed(.serverNoticeOutsideNoticeRoom)
+                case (_, .undecryptable): .awaitingDecryption
+                case (.message, _), (.callInvite, _), (.unsupportedCall, _): .suppressed(.silentByRules)
+                }
             try settle(current.with(state: state), roomId: roomId, in: &txn)
             return nil
         }

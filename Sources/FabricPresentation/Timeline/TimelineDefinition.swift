@@ -35,7 +35,8 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
     /// The rows of `page` and the diff from what the table shows.
     package func build(_ page: TimelinePage, parameters: TimelineParameters, prior: Prior<TimelineOutput>) -> TimelineOutput {
         let builder = TimelineBuilder(
-            classifier: EventClassifier(account: account, thread: parameters.thread, formatter: parameters.formatter), formatter: parameters.formatter)
+            classifier: EventClassifier(account: account, thread: parameters.thread, serverNotices: page.serverNotices, formatter: parameters.formatter),
+            formatter: parameters.formatter)
         let items = builder.items(of: page)
         let diff: ListDiff =
             switch prior {

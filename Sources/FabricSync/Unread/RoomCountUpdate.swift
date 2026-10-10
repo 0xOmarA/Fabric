@@ -11,7 +11,8 @@ internal import FabricStore
 /// - a placed event was decrypted or redacted, or moved into a thread: its scopes are counted again;
 /// - a row with a gap or an unloaded own receipt sees a timeline change: that scope is counted again;
 /// - other events placed at the live end in this transaction are classified and added to their scope;
-/// - an event placed elsewhere (a page, a fold), a coarse mark or a room without rows rebuilds the room.
+/// - an event placed elsewhere (a page, a fold), a coarse mark, a write of the room's `m.tag` (which decides
+///   whether its server notices count, DC 9.9) or a room without rows rebuilds the room.
 struct RoomCountUpdate {
     /// The projection, for its account, plaintext source and facts.
     let projection: UnreadCounts
@@ -40,7 +41,9 @@ struct RoomCountUpdate {
             }
             return (scope, row)
         })
-        guard let storedMain = timelines[.main], stored.contains(where: { $0.scope == .roomTotal }), !marks.levels.contains(.coarse) else {
+        guard let storedMain = timelines[.main], stored.contains(where: { $0.scope == .roomTotal }), !marks.levels.contains(.coarse),
+            try !tagsChanged(nid, in: txn)
+        else {
             try projection.rebuildRoom(room, in: &txn)
             return
         }
@@ -86,6 +89,15 @@ struct RoomCountUpdate {
             }
         }
         try write(rows, stored: stored, marked: marked, writer: writer, in: &txn)
+    }
+
+    /// Whether this transaction wrote the room's `m.tag`: the `m.server_notice` tag decides whether the room's
+    /// server notices count (`ServerNoticeRoom`), so the room is counted again rather than adjusted.
+    private func tagsChanged(_ nid: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard marks.levels.contains(.accountData) else {
+            return false
+        }
+        return try ServerNoticeRoom.tagWritten(room: nid, in: txn)
     }
 
     /// What the update has to read: nothing, the push context for adding events, or everything a recount needs
