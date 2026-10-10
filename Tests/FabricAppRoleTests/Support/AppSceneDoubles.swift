@@ -67,8 +67,8 @@ final class MemoryKeychain: KeychainBackend {
 /// can say exactly when the first request left (C83: none before the first frame). A test that needs a homeserver's
 /// answer scripts it per method and path (`answer(_:_:status:body:)`); every other request still fails.
 final class CountingTransport: HTTPTransport {
-    /// The requests started, by URL path.
-    private let started = Mutex<[String]>([])
+    /// The requests started, in order.
+    private let started = Mutex<[StartedRequest]>([])
     /// Woken by each start.
     private let arrived = WakeSignal()
     /// The scripted answers, by method and path.
@@ -89,13 +89,18 @@ final class CountingTransport: HTTPTransport {
 
     /// The URL paths of the requests started, in order.
     var paths: [String] {
-        started.withLock { $0 }
+        started.withLock { $0.map(\.path) }
+    }
+
+    /// The number of `method` requests to `path` started.
+    func count(_ method: HTTPMethod, _ path: String) -> Int {
+        started.withLock { $0.filter { $0.method == method && $0.path == path }.count }
     }
 
     /// Counts the request and answers it as scripted, or fails it as not connected, after the call returns.
     func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
         let path = request.url.path(percentEncoded: false)
-        started.withLock { $0.append(path) }
+        started.withLock { $0.append(StartedRequest(method: request.method, path: path)) }
         arrived.notify()
         let answer = answers.withLock { $0["\(request.method) \(path)"] }
         DispatchQueue.global().async {
@@ -124,6 +129,14 @@ final class CountingTransport: HTTPTransport {
             await arrived.wait(since: generation)
         }
     }
+}
+
+/// One request the wire saw start.
+private struct StartedRequest: Sendable {
+    /// Its method.
+    let method: HTTPMethod
+    /// Its URL path, without the query.
+    let path: String
 }
 
 /// One scripted answer of the wire.
