@@ -167,19 +167,29 @@ struct TestMessage: Sendable {
     let content: String
     /// Its server timestamp in milliseconds.
     let timestamp: Int64
+    /// Its event type.
+    let type: String
 
     /// A text message.
     init(_ id: String, in room: RoomId, from sender: UserId = PresentationStore.alice, body: String, at timestamp: Int64 = 1_700_000_100_000) {
         self.init(id, in: room, from: sender, content: #"{"msgtype":"m.text","body":"\#(body)"}"#, at: timestamp)
     }
 
-    /// A message with `content`.
-    init(_ id: String, in room: RoomId, from sender: UserId, content: String, at timestamp: Int64) {
+    /// An event of `type` (a message unless said otherwise) with `content`.
+    init(_ id: String, in room: RoomId, from sender: UserId, content: String, at timestamp: Int64, type: String = "m.room.message") {
         self.room = room
         self.id = id
         self.sender = sender
         self.content = content
         self.timestamp = timestamp
+        self.type = type
+    }
+
+    /// A reaction (`m.annotation`) of `sender` with `key` to `target`.
+    static func reaction(_ id: String, to target: String, key: String, in room: RoomId, from sender: UserId, at timestamp: Int64) -> TestMessage {
+        TestMessage(
+            id, in: room, from: sender, content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"\#(target)","key":"\#(key)"}}"#,
+            at: timestamp, type: "m.reaction")
     }
 
     /// An edit (`m.replace`) of `target` to `body`.
@@ -192,7 +202,7 @@ struct TestMessage: Sendable {
 
     /// The batch form DC merges.
     func batchEvent() throws -> BatchEvent {
-        let json = #"{"event_id":"\#(id)","type":"m.room.message","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)}"#
+        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)}"#
         guard case .valid(let event, let raw) = try PresentationStore.event(json, in: room) else {
             throw PresentationStoreError.undecodable(id)
         }
