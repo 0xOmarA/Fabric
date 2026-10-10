@@ -7,8 +7,9 @@ nonisolated package enum ComposerMode: Sendable, Equatable {
     case new
     /// A reply, optionally inside a thread.
     case reply(to: EventId, ThreadSelection)
-    /// An edit of an own message, loaded from its content.
-    case edit(EventId)
+    /// An edit of an own message, loaded from its content; `mentions` are those its shown revision already makes,
+    /// so the edit's outer `m.mentions` lists only the users it adds (spec "Edits of events with mentions").
+    case edit(EventId, mentions: DocumentMentions)
     /// A new message in a thread.
     case thread(root: EventId)
 }

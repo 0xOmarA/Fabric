@@ -167,13 +167,13 @@ nonisolated struct EventClassifier {
             }
         switch shown.kind {
         case .text, .unknown:
-            return .message(MessageItem(header: header, style: .text, document: RichContent.document(for: shown), reply: reply))
+            return .message(Self.messageItem(shown, header: header, style: .text, reply: reply))
         case .notice:
-            return .message(MessageItem(header: header, style: .notice, document: RichContent.document(for: shown), reply: reply))
+            return .message(Self.messageItem(shown, header: header, style: .notice, reply: reply))
         case .emote:
-            return .message(MessageItem(header: header, style: .emote, document: RichContent.document(for: shown), reply: reply))
+            return .message(Self.messageItem(shown, header: header, style: .emote, reply: reply))
         case .serverNotice:
-            return .message(MessageItem(header: header, style: .serverNotice, document: RichContent.document(for: shown), reply: reply))
+            return .message(Self.messageItem(shown, header: header, style: .serverNotice, reply: reply))
         case .image(let media):
             return .media(MediaItem(header: header, kind: .image, media: media, body: UserText(shown.body)))
         case .video(let media):
@@ -187,6 +187,26 @@ nonisolated struct EventClassifier {
         case .keyVerificationRequest:
             return .verificationRequest(header)
         }
+    }
+
+    /// The message item of the shown revision `shown`, with its document and the mentions it makes.
+    private static func messageItem(_ shown: RoomMessageContent, header: EventHeader, style: MessageStyle, reply: ReplyMark) -> MessageItem {
+        let document = RichContent.document(for: shown)
+        return MessageItem(header: header, style: style, document: document, mentions: mentions(of: shown, document: document), reply: reply)
+    }
+
+    /// The mentions `shown` makes: its own `m.mentions` (users without duplicates, `room` only when `true`), or the
+    /// pills of its document when it carries none or a malformed one, as receivers read a legacy event (DC 21.4).
+    private static func mentions(of shown: RoomMessageContent, document: RichDocument) -> DocumentMentions {
+        guard let declared = shown.mentions else {
+            return MentionExtractor.mentions(in: document)
+        }
+        let users = (declared.userIds ?? []).reduce(into: [UserId]()) { users, user in
+            if !users.contains(user) {
+                users.append(user)
+            }
+        }
+        return DocumentMentions(users: users, room: declared.room == true ? .present : .absent)
     }
 
     /// The membership change an `m.room.member` event states, read against its `unsigned.prev_content`.

@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricPresentation
 import FabricRichText
+import FabricStore
 import FabricSync
 import FabricUI
 import FabricWork
@@ -71,6 +72,32 @@ struct ComposerControllerTests {
         #expect(fixture.host.sentAttachments == [[.file(file)]])
         #expect(fixture.controller.attachments.isEmpty)
         #expect(fixture.sender.sent.isEmpty)
+    }
+
+    /// Editing a message that mentions Alice to also mention Bob sends an edit whose outer `m.mentions` is Bob alone:
+    /// the mentions of the loaded message reach the edit, so Alice is not pinged again and Bob is.
+    @Test func editOfLoadedMessagePingsOnlyTheUserItAdds() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let event = try EventId("$own")
+        let bob = try UserId("@bob:example.org")
+        let alicePill = RichInline.mention(.user(ComposerFixture.alice), [.text("Alice")])
+        let loaded = EditableMessage(
+            event: event, document: RichDocument(blocks: [.paragraph([.text("hi "), alicePill])]),
+            mentions: DocumentMentions(users: [ComposerFixture.alice], room: .absent))
+        fixture.controller.beginEdit(of: loaded)
+        fixture.controller.textView.setDocument(
+            RichDocument(blocks: [.paragraph([.text("hi "), alicePill, .text(" and "), .mention(.user(bob), [.text("Bob")])])]))
+
+        // Act
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        let send = try #require(fixture.sender.sent.first)
+
+        // Assert
+        #expect(send.kind == .edit)
+        #expect(send.target == .event(event))
+        #expect(send.content["m.mentions"] == ["user_ids": ["@bob:example.org"]])
     }
 
     /// An unknown slash command is not sent until the user confirms; confirmed, it is sent as the literal text.

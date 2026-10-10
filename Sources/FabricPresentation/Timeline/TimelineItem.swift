@@ -164,6 +164,10 @@ nonisolated package struct MessageItem: Sendable, Equatable {
     package let style: MessageStyle
     /// The sanitised content (DC 8.3's effective content).
     package let document: RichDocument
+    /// The mentions the shown revision makes: its `m.mentions`, or the document's pills when it carries none
+    /// (DC 21.4). Editing the message compares against them, so the edit's outer `m.mentions` pings only the users
+    /// it adds (ES 1.7.6).
+    package let mentions: DocumentMentions
     /// The event it replies to.
     package let reply: ReplyMark
 }

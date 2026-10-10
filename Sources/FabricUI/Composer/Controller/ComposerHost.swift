@@ -35,11 +35,14 @@ nonisolated package struct EditableMessage: Sendable, Equatable {
     package let event: EventId
     /// Its content as the composer edits it (Fabric's subset round-trips losslessly, RENDER-04).
     package let document: RichDocument
+    /// The mentions its shown revision makes, so the edit's outer `m.mentions` pings only the users it adds.
+    package let mentions: DocumentMentions
 
     /// A message from its parts.
-    package init(event: EventId, document: RichDocument) {
+    package init(event: EventId, document: RichDocument, mentions: DocumentMentions) {
         self.event = event
         self.document = document
+        self.mentions = mentions
     }
 }
 
