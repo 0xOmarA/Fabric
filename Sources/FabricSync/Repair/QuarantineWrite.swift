@@ -5,7 +5,9 @@ package import FabricStore
 /// The quarantine write of DC 6.9 and backbone 2.7: what the batch applier does, in the outer transaction,
 /// after a room's savepoint rolled back with an isolatable failure.
 ///
-/// The room's delta is split into what the server sends again and what it never does:
+/// A room the store has never seen first gets the own membership its `join` or `leave` section states, as a
+/// section-only delta would set it, so the room is neither shown nor sent to as `left` (C20). Then the room's delta
+/// is split into what the server sends again and what it never does:
 ///
 /// 1. Residue: the delta's own receipts, room account data and invite or knock stripped state are applied at
 ///    once through their normal paths, in a savepoint of their own (`QuarantineResidue`); only if that throws
@@ -46,12 +48,43 @@ package struct QuarantineWrite: Sendable {
     /// Quarantines one room delta whose savepoint rolled back.
     package func write(_ quarantined: QuarantinedDelta, trace: TraceID, in txn: inout WriteTransaction) throws(StoreFailure) -> QuarantineOutcome {
         let room = quarantined.delta.room
+        try recordFirstMembership(stated: quarantined.delta.section.group, room: room, in: &txn)
         let residue = QuarantineResidue(delta: quarantined.delta, account: account, batch: quarantined.batch)
         let kept = try applyResidue(residue, raw: quarantined.raw, in: &txn)
         let gap = try sealBehindGap(room, stream: quarantined.stream, in: &txn)
         try txn.recordQuarantinedDelta(.room(room), failure: quarantined.failure, raw: quarantined.raw)
         let repair = try anomalies.report(.quarantined, room: room, trace: trace, in: &txn)
         return QuarantineOutcome(residue: kept, timeline: gap, repair: repair)
+    }
+
+    /// Records, for a room the store has never seen, the own membership its `join` or `leave` section states, through
+    /// the own-membership machine and writer a synced section-only delta uses (DC 9.1). Without it the gap write
+    /// created the room's row with the unseen default `left`: a send into a DM whose first delta was quarantined
+    /// failed for good as `notJoined`, the repair's snapshot (which never decides membership) left the room `left`,
+    /// and the room stayed hidden until another delta arrived. The room's encryption stays `unknown`, so a send
+    /// reads the state endpoint before anything goes out (C20, C86). A room the store already knows keeps its
+    /// membership: a failed delta proves nothing more than its section, and a stored `left` with a sticky
+    /// `unencrypted` must not turn into a plaintext send. Invite and knock sections reach the machine through the
+    /// residue's stripped state.
+    private func recordFirstMembership(stated group: MembershipGroup, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        switch group {
+        case .join, .leave: break
+        case .invite, .knock: return
+        }
+        let nid = try txn.intern(room)
+        let presence = try RoomMetaStore.presence(of: nid, in: txn)
+        guard case .unseen = presence else {
+            return
+        }
+        let commit = try PendingCommit.read(in: txn)
+        let meta = try RoomMetaStore.ensureRow(presence, room: room, nid: nid, commit: commit, in: &txn)
+        guard case .transition(let transition) = OwnMembershipMachine.decide(prior: presence.prior, evidence: .sectionOnly(group)) else {
+            return
+        }
+        try OwnMembershipWriter.write(transition, meta: meta, room: room, nid: nid, in: &txn)
+        if transition.entersJoined {
+            try OwnMembershipWriter.resetCoverageForJoin(room: room, nid: nid, commit: commit, in: &txn)
+        }
     }
 
     /// Applies the residue in its own savepoint, keeping its items for the repair when that throws too.
