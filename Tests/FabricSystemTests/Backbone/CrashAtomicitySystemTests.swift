@@ -26,7 +26,7 @@ struct CrashAtomicitySystemTests {
             #expect(run.diedAtEvery(CrashFixture.syncBatchPoints), "crashes per point: \(run.crashes)")
             #expect(run.outcome.missing.isEmpty)
             #expect(run.outcome.duplicatePlacements.isEmpty)
-            #expect(run.outcome.presentations.allSatisfy { $0 == 1 })
+            #expect(run.outcome.presentations.allSatisfy { $0 == 1 }, "adds per placed event: \(run.outcome.presentations), crashes per point: \(run.crashes)")
             #expect(run.outcome.alertCounts.allSatisfy { $0 <= 1 })
         }
     }
@@ -34,9 +34,9 @@ struct CrashAtomicitySystemTests {
     /// C10: two rounds at each of `e2ee.afterToDevice(0)`, `e2ee.afterOlmSuccessorBeforeCommit`,
     /// `e2ee.afterShareCommitBeforePut`, `e2ee.afterToDevicePutBeforeRecord`, `e2ee.afterKeyBatchGenerated`,
     /// `e2ee.afterKeyUploadPutBeforeRecord`, `send.afterFreezeBeforePut` and `send.afterPutBeforeRecord`, in turn
-    /// (`CrashFixture.effectsRounds`: nio sends a seeded random batch, the account writes a message in a room where each
-    /// of its messages starts a new Megolm session shared with nio over Olm, a key-upload round first drains its one-time
-    /// keys; an app host armed at the point dies there and the next completes the round). Every point killed a host;
+    /// (`CrashFixture.effectsRounds`: nio sends a seeded random batch, the account writes a message in a second room where
+    /// each of its messages starts a new Megolm session shared with nio over Olm (in nio's room it would read nio's
+    /// messages and withdraw their notifications), a key-upload round first drains its one-time keys; an app host armed at the point dies there and the next completes the round). Every point killed a host;
     /// every nio message is decrypted and placed once and presented once (position equals applied effects), nio decrypts
     /// each of the account's messages exactly once (Olm and Megolm agree with nio, nothing went out without its keys),
     /// no key share is left owing its to-device request and no send intent is left live.
@@ -53,7 +53,7 @@ struct CrashAtomicitySystemTests {
             #expect(run.diedAtEvery(CrashFixture.effectsPoints), "crashes per point: \(run.crashes)")
             #expect(run.outcome.missing.isEmpty)
             #expect(run.outcome.duplicatePlacements.isEmpty)
-            #expect(run.outcome.presentations.allSatisfy { $0 == 1 })
+            #expect(run.outcome.presentations.allSatisfy { $0 == 1 }, "adds per placed event: \(run.outcome.presentations), crashes per point: \(run.crashes)")
             #expect(run.peerDecryptedEachOnce)
             #expect(run.outcome.openShares.isEmpty)
             #expect(run.outcome.liveSends.isEmpty)

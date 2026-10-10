@@ -41,26 +41,31 @@ struct CrashFixture {
     let account: SystemAccount
     /// nio.
     let bob: NioPeer
-    /// The room.
+    /// The room nio writes in, whose messages the account is notified of.
     let room: RoomId
+    /// The room the account writes in: `room` itself when the account writes nothing, a second room otherwise, since
+    /// the account's own message reads its room up to it (PN 1.8.3 withdraws what it covers), which would withdraw
+    /// nio's messages of the round before or after the reconciler added them.
+    let ownRoom: RoomId
     /// The journal of the shared center.
     let journal: NotificationJournal
     /// The host that reads the store between rounds.
     let reader: SystemHost
 
-    /// An account sharing an encrypted room (its outbound Megolm session rotating as `rotation` says) with a syncing
-    /// nio, with no host owning it.
+    /// An account sharing an encrypted room with a syncing nio (and, when the account writes, a second encrypted room
+    /// whose outbound Megolm session rotates as `rotation` says), with no host owning it.
     static func start(_ scenario: SystemScenario, prefix: String, rotation: OutboundRotation) async throws -> CrashFixture {
         let first = try await scenario.launch(.app)
         let account = try await scenario.signIn(prefix, through: first)
         try await first.waitForOwning(account.key)
         let bob = try await scenario.peer("bob")
-        let room: RoomId
+        let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
+        let ownRoom: RoomId
         switch rotation {
         case .roomDefault:
-            room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
+            ownRoom = room
         case .everyMessage:
-            room = try await scenario.rotatingRoom(account, with: bob)
+            ownRoom = try await scenario.rotatingRoom(account, with: bob)
         }
         _ = try await bob.peer.send("start_sync", ["timeout_ms": 1_000])
         let opening = try await bob.sendText("opening", to: room)
@@ -68,7 +73,8 @@ struct CrashFixture {
         try await first.quit()
         let reader = try await scenario.launch(.agent, arguments: ["--runtime", "held"])
         return CrashFixture(
-            scenario: scenario, account: account, bob: bob, room: room, journal: NotificationJournal(file: scenario.center), reader: reader)
+            scenario: scenario, account: account, bob: bob, room: room, ownRoom: ownRoom, journal: NotificationJournal(file: scenario.center),
+            reader: reader)
     }
 
     /// BB-A4: `perPoint` rounds at each of `syncBatchPoints`, in turn. In each round, with no host running, nio changes
@@ -99,7 +105,7 @@ struct CrashFixture {
     /// C10: `rounds` rounds. In each, with no host running, nio sends a random batch (zero to three messages, a random
     /// half of them in a new Megolm session; at least one in a new session when the round's point is the to-device
     /// ingest), a round at a key-upload point drains the account's one-time keys, the account writes one message to its
-    /// inbox, and an app host armed at the round's point (`choice` picks it) dies there or finishes; the next host
+    /// inbox for `ownRoom`, and an app host armed at the round's point (`choice` picks it) dies there or finishes; the next host
     /// completes the round and nio decrypts the account's message.
     func effectsRounds(_ rounds: Int, choosing choice: PointChoice, seed: UInt64) async throws -> CrashRun {
         let points = Self.effectsPoints
@@ -192,9 +198,10 @@ struct CrashFixture {
         }
     }
 
-    /// Writes a message of the account to the inbox through the reader (whose runtime is held, so it owns nothing).
+    /// Writes a message of the account in `ownRoom` to the inbox through the reader (whose runtime is held, so it owns
+    /// nothing).
     private func writeToInbox(_ body: String) async throws {
-        try await reader.submitText(body, to: room, account: account.key)
+        try await reader.submitText(body, to: ownRoom, account: account.key)
     }
 
     /// Starts an app host armed at `point`; true when it died there, false when it owned the account, committed a batch,
@@ -295,12 +302,12 @@ struct CrashFixture {
     }
 }
 
-/// How the account's outbound Megolm session rotates in the fixture's room.
+/// Where the account writes and how its outbound Megolm session rotates there.
 enum OutboundRotation {
-    /// The spec's defaults (a week or 100 messages): the account shares its session once.
+    /// The account writes nothing (BB-A4): one room with the spec's rotation defaults.
     case roomDefault
-    /// `rotation_period_msgs` 1: every message of the account starts a new session and shares it with nio over Olm, so
-    /// every round reaches the share and to-device points.
+    /// The account writes in a second room stating `rotation_period_msgs` 1: every message of the account starts a new
+    /// session and shares it with nio over Olm, so every round reaches the share and to-device points.
     case everyMessage
 }
 

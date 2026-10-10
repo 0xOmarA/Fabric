@@ -26,14 +26,14 @@ struct CrashAtomicityLongTests {
             #expect(run.diedAtEvery(CrashFixture.syncBatchPoints), "crashes per point: \(run.crashes)")
             #expect(run.outcome.missing.isEmpty)
             #expect(run.outcome.duplicatePlacements.isEmpty)
-            #expect(run.outcome.presentations.allSatisfy { $0 == 1 })
+            #expect(run.outcome.presentations.allSatisfy { $0 == 1 }, "adds per placed event: \(run.outcome.presentations), crashes per point: \(run.crashes)")
             #expect(run.outcome.alertCounts.allSatisfy { $0 <= 1 })
         }
     }
 
     /// C10 (soak): 1,000 rounds of `CrashFixture.effectsRounds`, each killing at a point drawn from the seeded generator
-    /// among EI's ingest, Olm, share and key-upload points and the send path, in a room whose every message of the
-    /// account starts a new Megolm session. Every point killed a host; every nio message is decrypted and placed once
+    /// among EI's ingest, Olm, share and key-upload points and the send path, the account writing in a second room
+    /// whose every message of the account starts a new Megolm session. Every point killed a host; every nio message is decrypted and placed once
     /// (position equals applied effects) and presented once, nio decrypts every one of the account's messages exactly
     /// once (Olm and Megolm agree with nio, no event went out without its keys), no key share is left owing its
     /// to-device request and no send intent is left live.
@@ -50,7 +50,7 @@ struct CrashAtomicityLongTests {
             #expect(run.diedAtEvery(CrashFixture.effectsPoints), "crashes per point: \(run.crashes)")
             #expect(run.outcome.missing.isEmpty)
             #expect(run.outcome.duplicatePlacements.isEmpty)
-            #expect(run.outcome.presentations.allSatisfy { $0 == 1 })
+            #expect(run.outcome.presentations.allSatisfy { $0 == 1 }, "adds per placed event: \(run.outcome.presentations), crashes per point: \(run.crashes)")
             #expect(run.peerDecryptedEachOnce)
             #expect(run.outcome.openShares.isEmpty)
             #expect(run.outcome.liveSends.isEmpty)
