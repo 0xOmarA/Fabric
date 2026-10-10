@@ -50,6 +50,10 @@ extension LedgerPass {
             guard evaluation.form != .undecryptable || row.state == .awaitingContext else {
                 return
             }
+            if evaluation.role == .ignoredServerNotice {
+                try settle(row.with(state: .suppressed(.serverNoticeOutsideNoticeRoom)), roomId: roomId, in: &txn)
+                return
+            }
             if evaluation.form != .undecryptable, evaluation.provisionalPresentation == nil, evaluation.role != .verificationRequestToUser,
                 !evaluation.isUndetermined
             {
@@ -243,8 +247,11 @@ extension LedgerPass {
         try decisions.update(rebuilt, in: &txn)
     }
 
-    /// The effective content of an event: the latest valid edit's `m.new_content`, else its own content.
-    func effectiveContent(of event: EventNid, evaluation: LedgerEvaluation, in txn: borrowing WriteTransaction) throws(StoreFailure) -> JSONDocument? {
+    /// The effective content of an event: the latest valid edit's `m.new_content`, else its own content. An edit
+    /// into an `m.server_notice` outside the server-notices room is ignored (DC 9.9), so the original stands.
+    func effectiveContent(
+        of event: EventNid, evaluation: LedgerEvaluation, serverNotices: ServerNoticeRoom, in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> JSONDocument? {
         guard let edit = try EventReads.latestEdit(of: event, in: txn), let stored = try EventReads.event(edit, in: txn) else {
             return evaluation.content
         }
@@ -257,7 +264,9 @@ extension LedgerPass {
         } else {
             content = stored.envelope?.root["content"]
         }
-        guard let replacement = content?["m.new_content"], replacement.kind == .object else {
+        guard let replacement = content?["m.new_content"], replacement.kind == .object,
+            !serverNotices.ignores(type: evaluation.type, content: replacement)
+        else {
             return evaluation.content
         }
         return (try? JSONDocument.parse(replacement.raw.bytes)) ?? evaluation.content

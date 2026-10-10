@@ -45,7 +45,9 @@ struct SyncEngineDecryptionPathTests {
                 anomalies: RoomAnomalies(kinds: owner.kinds), time: .system)
             let focus = ContextLoader(
                 sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: .system)
-            let controller = PaginationController(exchange: exchange, readers: owner.readers, focus: focus)
+            let threads = ThreadLoader(
+                sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer, settlement: settlement, time: .system)
+            let controller = PaginationController(exchange: exchange, readers: owner.readers, focus: focus, threads: threads)
 
             // Act
             _ = await controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(50)))

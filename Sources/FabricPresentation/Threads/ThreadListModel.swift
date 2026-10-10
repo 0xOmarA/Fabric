@@ -173,7 +173,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
     /// stands when the store lacks it (C89).
     package func read(_ parameters: ThreadListParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ThreadListPage {
         guard case .interned(let nid) = try snapshot.lookup(parameters.room) else {
-            return ThreadListPage(roots: [])
+            return ThreadListPage(roots: [], serverNotices: .untagged)
         }
         let limit = try parameters.rows.limit()
         var names = SenderNames()
@@ -187,12 +187,12 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             names = read.names
             roots.append(ThreadRoot(id: root, root: read.source, summary: summary))
         }
-        return ThreadListPage(roots: roots)
+        return ThreadListPage(roots: roots, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot))
     }
 
     /// The items and their diff.
     package func build(_ page: ThreadListPage, parameters: ThreadListParameters, prior: Prior<ThreadListOutput>) -> ThreadListOutput {
-        let classifier = EventClassifier(account: account, thread: .main, formatter: parameters.formatter)
+        let classifier = EventClassifier(account: account, thread: .main, serverNotices: page.serverNotices, formatter: parameters.formatter)
         let items = page.roots.map { root -> ThreadListItem in
             ThreadListItem(
                 id: root.id, root: classifier.referenced(root.root), replies: root.summary.replies, participation: root.summary.participation,
@@ -221,6 +221,8 @@ nonisolated package struct ThreadListParameters: Sendable, Equatable {
 nonisolated package struct ThreadListPage: Sendable {
     /// The roots, most recently active first.
     package let roots: [ThreadRoot]
+    /// Whether the room is the server-notices room, read in the same snapshot as the roots (DC 9.9).
+    package let serverNotices: ServerNoticeRoom
 }
 
 /// One root with its summary.

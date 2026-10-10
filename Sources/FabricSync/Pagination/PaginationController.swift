@@ -16,7 +16,8 @@ package import FabricStore
 /// | Stale results discarded | Every commit checks the room's `room_epoch` and the gap's tokens (Law 19). |
 ///
 /// Views express demand through the repository; layout never requests. A focused view goes to the
-/// `ContextLoader`.
+/// `ContextLoader`; a thread view's gap goes to the `ThreadLoader` (DC 8.5), one request per thread gap in flight, a
+/// failed thread gap waiting for its retry instant like a room gap.
 ///
 /// ```swift
 /// let result = await controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(30)))
@@ -28,27 +29,42 @@ package actor PaginationController {
     private let readers: ReaderPool
     /// Focused views.
     private let focusLoader: ContextLoader
+    /// Thread gaps.
+    private let threads: ThreadLoader
     /// Loads in flight per room and direction.
     private var flights = SingleFlight<PaginationKey, PaginationResult>()
     /// The state of each room and direction that paginated.
     private var states: [PaginationKey: PaginationState] = [:]
     /// Gaps waiting for their retry instant, in this process.
     private var retries: [GapID: GapRetry] = [:]
+    /// Fills in flight per thread gap.
+    private var threadFlights = SingleFlight<ThreadGapID, PaginationResult>()
+    /// Thread gaps waiting for their retry instant, in this process.
+    private var threadRetries: [ThreadGapID: GapRetry] = [:]
+    /// Each thread gap's failed or non-progressing requests since its last placed page, in this process: the
+    /// retry policy's attempt, so its waits grow.
+    private var threadAttempts: [ThreadGapID: Int64] = [:]
 
     /// The most requests one demand sends (DC 7.4 "up to 10 requests per demand").
     private static let requestBudget = 10
 
     /// A controller over `exchange`, whose clock also times its retry instants.
-    package init(exchange: PageExchange, readers: ReaderPool, focus: ContextLoader) {
+    package init(exchange: PageExchange, readers: ReaderPool, focus: ContextLoader, threads: ThreadLoader) {
         self.exchange = exchange
         self.readers = readers
         focusLoader = focus
+        self.threads = threads
     }
 
     /// Runs `demand`; returns when its commits (or a typed failure) happened.
     package func paginate(_ demand: PaginationDemand) async -> PaginationResult {
-        if case .focus(let room, let event) = demand {
+        switch demand {
+        case .focus(let room, let event):
             return .focused(await focusLoader.focus(on: event, in: room, trace: .random()))
+        case .threadGap(let gap, let target):
+            return await fillThread(gap, target: target)
+        case .visibleGap, .notificationGapFill, .unreadGap, .searchBackfill:
+            break
         }
         let target: GapTarget?
         do {
@@ -85,6 +101,11 @@ package actor PaginationController {
         flights.waiters(of: PaginationKey(room: room, direction: direction))
     }
 
+    /// How many demands of `gap` wait for the thread fill in flight (diagnostics and tests).
+    package func waitingThreadDemands(of gap: ThreadGapID) -> Int {
+        threadFlights.waiters(of: gap)
+    }
+
     /// The user's retry of a gap shown as "history unavailable here": the gap is `idle` with no attempts again
     /// (DC 7.4), and its retry instant is forgotten.
     package func resetUnavailable(_ gap: GapID) async throws(StoreFailure) {
@@ -93,6 +114,81 @@ package actor PaginationController {
             return
         }
         try await exchange.reset(gap, in: target.room)
+    }
+
+    /// Fills `gap` of a thread view, one request in flight per gap: further demands for it wait for its result.
+    private func fillThread(_ gap: ThreadGapID, target: VisibleItemTarget) async -> PaginationResult {
+        if let retry = threadRetries[gap], exchange.now < retry.at {
+            return .threadFailing(gap, retry.failure)
+        }
+        guard case .leading = threadFlights.lead(gap) else {
+            return await withCheckedContinuation { threadFlights.wait(for: gap, $0) }
+        }
+        let result = await runThread(gap, target: target)
+        threadFlights.finish(gap, with: result)
+        return result
+    }
+
+    /// Pages into a thread gap until it closes, `target` replies were placed, a page makes no progress, or the
+    /// budget of requests is spent (empty pages with a new `next_batch` included).
+    private func runThread(_ gap: ThreadGapID, target: VisibleItemTarget) async -> PaginationResult {
+        let trace = TraceID.random()
+        var tally = PageTally()
+        while true {
+            let fill: ThreadFill
+            do {
+                fill = try await threads.fill(gap, trace: trace)
+            } catch {
+                switch error {
+                case .store(let failure):
+                    return .storeFailed(failure)
+                case .network(let failure):
+                    return threadFailed(failure, gap: gap, tally: tally)
+                }
+            }
+            switch fill {
+            case .gapGone:
+                return tally.requests == 0 ? .nothingToFill : .paged(tally.report(.gapClosed))
+            case .discardedStale:
+                tally.requests += 1
+                return .paged(tally.report(.discardedStale))
+            case .noProgress:
+                tally.requests += 1
+                let attempts = (threadAttempts[gap] ?? 0) + 1
+                threadAttempts[gap] = attempts
+                threadRetries[gap] = GapRetry(at: exchange.now + Self.backoff(attempts: attempts), failure: .serverTransient)
+                return .paged(tally.report(.noProgress))
+            case .placed(let replies, let after):
+                tally.requests += 1
+                tally.placed += replies
+                tally.visible += replies
+                threadRetries[gap] = nil
+                threadAttempts[gap] = nil
+                if case .closed = after {
+                    return .paged(tally.report(.gapClosed))
+                }
+                if tally.visible >= target.count {
+                    return .paged(tally.report(.targetReached))
+                }
+                if tally.requests >= Self.requestBudget {
+                    return .paged(tally.report(.budgetSpent))
+                }
+            }
+        }
+    }
+
+    /// A failed `/relations` request: the gap may be asked again after the retry policy's delay.
+    private func threadFailed(_ failure: NetworkFailure, gap: ThreadGapID, tally: PageTally) -> PaginationResult {
+        guard let failureClass = failure.failureClass else {
+            return .paged(tally.report(.discardedStale))
+        }
+        let attempts = (threadAttempts[gap] ?? 0) + 1
+        threadAttempts[gap] = attempts
+        let decision = RetryPolicy.decide(failureClass, profile: .userVisible, attempt: Self.attempt(attempts), idempotency: .idempotent, jitter: .none)
+        if case .retry(let delay) = decision {
+            threadRetries[gap] = GapRetry(at: exchange.now + delay, failure: failureClass)
+        }
+        return .threadFailing(gap, failureClass)
     }
 
     /// Pages from `first` until the demand stops.
@@ -195,7 +291,7 @@ package actor PaginationController {
         case .visibleGap(let gap, _), .notificationGapFill(let gap): try GapTargets.read(gap, in: snapshot)
         case .unreadGap(let room): try GapTargets.newestInMain(of: room, in: snapshot)
         case .searchBackfill(let room): try GapTargets.oldestInMain(of: room, in: snapshot)
-        case .focus: nil
+        case .focus, .threadGap: nil
         }
     }
 
@@ -272,7 +368,7 @@ private struct DemandProfile {
             self.init(purpose: .notificationGapFill, size: .gapFill, priority: .prefetch, goal: .onePage)
         case .unreadGap:
             self.init(purpose: .unreadPrefetch, size: .gapFill, priority: .prefetch, goal: .untilGapEnds)
-        case .searchBackfill, .focus:
+        case .searchBackfill, .focus, .threadGap:
             self.init(purpose: .searchBackfill, size: .gapFill, priority: .maintenance, goal: .untilGapEnds)
         }
     }

@@ -42,7 +42,8 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
     /// The rows of `page` and the diff from what the table shows.
     package func build(_ page: TimelinePage, parameters: TimelineParameters, prior: Prior<TimelineOutput>) -> TimelineOutput {
         let builder = TimelineBuilder(
-            classifier: EventClassifier(account: account, thread: parameters.thread, formatter: parameters.formatter), formatter: parameters.formatter)
+            classifier: EventClassifier(account: account, thread: parameters.thread, serverNotices: page.serverNotices, formatter: parameters.formatter),
+            formatter: parameters.formatter)
         let items = builder.items(of: page)
         let diff: ListDiff =
             switch prior {
@@ -145,7 +146,7 @@ nonisolated package struct TimelineOutput: Sendable {
 /// What lies before a window's first row.
 nonisolated package enum OlderHistory: Sendable, Equatable {
     /// A gap: scrolling up asks DC to fill it.
-    case gap(GapID)
+    case gap(HistoryGap)
     /// The start of reachable history.
     case boundary(TimelineBoundary)
     /// More stored rows: scrolling up moves the window.

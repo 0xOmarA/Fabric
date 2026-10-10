@@ -23,3 +23,9 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
    Settings, sign-in) is approved. The [CP1] defaults of DESIGN.md 1.7 that the owner did not change stand.
 9. **Green bubbles (D3).** Own messages in a conversation without end-to-end encryption use the green bubble pair.
 10. **Spaces (D8).** Spaces are scopes in the sidebar's Filter menu. There is no spaces rail.
+
+11. **Tests catch gaps.** Every behaviour and edge case is covered by tests that fail when the code is wrong; gaps must surface as
+    failing tests, not in audits. Line coverage is not a measure of test strength (it shows only code that no test runs). Wiring is
+    tested through the production composition (capability tests), never by tests that assemble the component themselves.
+12. **Wave 15.** The test-strength round is its own wave after wave 14 (PLAN wave 15). Wave 14's packages already follow the test
+    rules of PLAN section 0. W13.2's final measurements run after wave 15 so they see the final code.

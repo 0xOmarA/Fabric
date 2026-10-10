@@ -67,7 +67,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Where gaps inside the window are filled from: the account's pagination controller.
     var history: (any PaginationRequesting)?
     /// The timeline's own requests for gaps inside the window, by gap.
-    var gapRequests: [GapID: PaginationActivity] = [:]
+    var gapRequests: [HistoryGap: PaginationActivity] = [:]
     /// The custom rotors, retained for the table.
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.

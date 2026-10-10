@@ -71,7 +71,7 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// The model's backward history request, which fills the gap at the window's top.
     package let backward: PaginationActivity
     /// The timeline's own requests for gaps inside the window, by gap.
-    package let gaps: [GapID: PaginationActivity]
+    package let gaps: [HistoryGap: PaginationActivity]
     /// The account's stream freshness (gap rows offline).
     package let freshness: StreamFreshness
     /// The names pills read as.
@@ -81,7 +81,7 @@ nonisolated package struct TimelineRowContext: Equatable {
 
     /// A context from its parts.
     package init(
-        backward: PaginationActivity, gaps: [GapID: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
+        backward: PaginationActivity, gaps: [HistoryGap: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
         locale: Locale
     ) {
         self.backward = backward
@@ -92,7 +92,7 @@ nonisolated package struct TimelineRowContext: Equatable {
     }
 
     /// The history request that concerns `gap`: the timeline's own for a gap inside the window, else the model's.
-    package func activity(of gap: GapID) -> PaginationActivity {
+    package func activity(of gap: HistoryGap) -> PaginationActivity {
         gaps[gap] ?? backward
     }
 

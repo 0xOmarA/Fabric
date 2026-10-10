@@ -45,6 +45,8 @@ struct RoomPushFacts: Sendable {
     let levels: Knowledge<RoomPowerLevels>
     /// The room's creators.
     let creators: Knowledge<RoomCreators>
+    /// Whether the room is the server-notices room: an `m.server_notice` message anywhere else is ignored (DC 9.9).
+    let serverNotices: ServerNoticeRoom
 
     /// Reads the facts of `room`.
     static func read(room: RoomNid, account: UserId, own: UserNid?, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomPushFacts {
@@ -58,7 +60,8 @@ struct RoomPushFacts: Sendable {
         return RoomPushFacts(
             account: account, ownDisplayName: try displayName(room: room, own: own, coverage: coverage, in: txn),
             joinedMemberCount: try joinedCount(room: room, coverage: coverage, in: txn),
-            levels: try levels(room: room, presence: presence, creation: creation, in: txn), creators: creation.map(\.creators))
+            levels: try levels(room: room, presence: presence, creation: creation, in: txn), creators: creation.map(\.creators),
+            serverNotices: try ServerNoticeRoom.of(room, in: txn))
     }
 
     /// The evaluation context of an event sent by `sender`.
