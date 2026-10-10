@@ -15,10 +15,11 @@ import Testing
 @Suite(.scratchDirectory)
 struct SyncEngineDecryptionPathTests {
     /// PN-S33's 14 placeholders: Bob sends 40 encrypted messages while Alice's engine is stopped, so the next sync is
-    /// limited and leaves a gap before its newest messages. A `/messages` page through the owner's wiring (the
-    /// settlement over EI's decryption service, as the account runtime, the app's lease pagination and the host wire
-    /// it) fills the gap, and every one of the 40 messages is decrypted: none is left a placeholder with neither a
-    /// decrypted payload nor an undecryptable row, which late keys could never find again.
+    /// limited and leaves a gap before its newest messages. A `/messages` page through a settlement over the engine
+    /// owner's decryption service fills the gap, and every one of the 40 messages is decrypted: none is left a
+    /// placeholder with neither a decrypted payload nor an undecryptable row, which late keys could never find again.
+    /// The lease's own controller, which the app's timelines and the host's `paginate` line keep, is built by
+    /// `AccountRuntime.paginationController`; `LeasePaginationDecryptionTests` checks that wiring's sources.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
     func encryptedMessagesPagedIntoALimitedSyncGapDecrypt() async throws {
         try await EngineFixture.with(suite: "fix-paged-decrypt") { fixture in
