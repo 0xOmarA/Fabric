@@ -17,6 +17,8 @@ enum HostProbe: Sendable {
     case imported
     /// The inbound Megolm sessions.
     case megolmSessions
+    /// The outbound key shares.
+    case keyShares
     /// A room's members, coverage and health.
     case room(RoomId)
     /// The bootstrap plan.
@@ -42,6 +44,7 @@ enum HostProbe: Sendable {
         case "outgoing": self = .outgoing(try Self.room(arguments))
         case "imported": self = .imported
         case "megolmSessions": self = .megolmSessions
+        case "keyShares": self = .keyShares
         case "room": self = .room(try Self.room(arguments))
         case "bootstrapPlan": self = .bootstrapPlan
         case "deviceBootstrap": self = .deviceBootstrap
