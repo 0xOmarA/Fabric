@@ -210,6 +210,50 @@ extension SignInIntegrationTests {
             #expect(replay == .wrongCredentials)
         }
     }
+
+    /// On a server that registers guests, guest sign-in gets a guest user and device whose token tuwunel accepts, with
+    /// no refresh token (`guest_access.md`).
+    @Test func guestSignInBehavesAgainstTuwunel() async throws {
+        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w122-guest", guests: .allowed)) { env in
+            // Arrange
+            let deviceName = "Fabric guest test"
+
+            // Act
+            let session = try await env.flows.signInAsGuest(on: env.homeserver, deviceName: deviceName)
+            let owner = try await env.rawWhoami(session.tokens.access)
+
+            // Assert
+            #expect(session.userId.rawValue.hasSuffix(":\(env.instance.serverName)"))
+            #expect(session.userId != env.alice.userID)
+            #expect(session.tokens.refresh == .notIssued)
+            #expect(owner == DeviceOwner(user: session.userId.rawValue, device: session.deviceId.rawValue))
+        }
+    }
+
+    /// tuwunel's default refuses guests with `M_GUEST_ACCESS_FORBIDDEN`, and guest sign-in ends as "not offered" with
+    /// no session.
+    @Test func guestSignInIsNotOfferedWithoutGuestRegistration() async throws {
+        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w122-guest-refused")) { env in
+            // Arrange
+            let flows = env.flows
+
+            // Act
+            let refused = await Self.failure { () async throws(SignInFailure) in _ = try await flows.signInAsGuest(on: env.homeserver) }
+
+            // Assert
+            #expect(refused == .methodNotOffered)
+        }
+    }
+
+    /// The failure `operation` ends with, `nil` when it succeeds.
+    private static func failure(_ operation: () async throws(SignInFailure) -> Void) async -> SignInFailure? {
+        do {
+            try await operation()
+            return nil
+        } catch {
+            return error
+        }
+    }
 }
 
 /// A UIA responder that answers from a list and records what it was asked.

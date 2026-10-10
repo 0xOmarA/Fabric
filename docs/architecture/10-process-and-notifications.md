@@ -1256,6 +1256,9 @@ package enum WithdrawalReason: Int, Sendable, Equatable {
     case senderIgnored = 6
     /// A placeholder whose decrypted event does not notify.
     case silentAfterDecryption = 7
+    /// An invite DC 9.2's `InviteVisibility` now hides: the inviter became ignored, or
+    /// `m.invite_permission_config` now blocks invitations.
+    case inviteHidden = 8
 }
 ```
 
@@ -1303,7 +1306,7 @@ Other sources:
 
 | Source | Candidate when | Never |
 |--------|----------------|-------|
-| Own membership transition to `invite` (stripped state) | committed by a sync segment; inviter not ignored | a gappy batch that also carries the user's join (the transition seen is `join`) |
+| Own membership transition to `invite` (stripped state) | committed by a sync segment; DC 9.2's `InviteVisibility` shows the invite (inviter not ignored, invitations not blocked by `m.invite_permission_config`); a hidden invite gets its row as `suppressed(.notApplicable)` | a gappy batch that also carries the user's join (the transition seen is `join`) |
 | Pending candidates that decrypt or gain context | re-evaluated, whatever the origin (decryption chunk, key-share batch, state fetch) | |
 | `notify_alert` `verificationRequest` | EI records a verification flow in phase `requested` with role responder from an own device (to-device) or addressed to the user in a room (EI 1.24) and marks `trust`; EI's reader gives the flow's `expiresAt` (a `ServerInstant` at most 10 minutes after receipt, EI 1.24) and it has not passed. An in-room request event (an `m.room.message` with msgtype `m.key.verification.request` whose `to` is the user) is placed like any event, but its candidate is recorded as `suppressed(.representedByAlert)`: one event, one notification (round 2: R2-NOTIFICATIONS-13) | the flow leaves `requested`, or `LedgerDeadlines` reaches `expires_at` (job `notify.deadlinesDue`): alert withdrawn whether or not EI has committed the flow's timeout yet |
 | `notify_alert` `responseNotSent` | an intent whose command came from a notification response (`CommandOrigin.notificationResponse`) parks or fails (DC marks `outgoing`) | the intent is no longer parked or failed (it succeeded, was cancelled, or the user's retry put it back to pending): alert withdrawn; a later park or failure raises a new generation, and a dismissed alert is not announced again while its reply waits (CR-W8-4) |
@@ -1554,6 +1557,7 @@ state is final (N13, U6).
 | Valid `m.replace` of a shown event | `update` with the effective content (silent, `.passive`), only while its presented row is `pending` or `delivered`; a `dismissed`, `withdrawn` or pruned row is never updated, so an edit can never bring back a notification the user removed (1.8.3). Never a new notification (`.m.rule.suppress_edits`). |
 | Own membership leaves `join` or `invite` | Every open candidate of the room withdrawn or suppressed; invite notification withdrawn. |
 | Sender added to `m.ignored_user_list` | That sender's open candidates withdrawn. |
+| Account data changes (`accountData` at `.account`) so that DC 9.2's `InviteVisibility` hides an invite (its inviter ignored, or `m.invite_permission_config` blocking) | The open invite candidate withdrawn (`withdrawn(.inviteHidden)`); lifting the block brings no notification back. |
 | Push rules change | Nothing retroactive: rules apply to events evaluated after them. |
 | The reconciler reports a dismissal (1.8.3) | Individual and placeholder candidates: unchanged (still unread, still counted). A summary or alert: its row becomes `dismissed`; the next summarised candidate or the next quarantine starts a new generation (1.7.3, 1.7.5). For a summary, the candidates of the dismissed generation whose `summary_rev` exceeds the presented row's `added_revision` (decided after the OS was last given the summary, so never shown) move to generation + 1 in the same transaction, which presents it (1.7.5). |
 

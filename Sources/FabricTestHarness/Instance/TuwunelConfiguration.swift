@@ -80,7 +80,38 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// The scalar keys of the variant's optional behaviours.
     private func variantLines() throws(HarnessFailure) -> [String] {
-        oauthLines + tokenLines + turnLines + (try mediaLines()) + previewLines + bundlingLines
+        oauthLines + tokenLines + turnLines + (try mediaLines()) + previewLines + bundlingLines + appserviceLines + guestLines
+    }
+
+    /// Guest registration.
+    private var guestLines: [String] {
+        switch variant.guests {
+        case .refused: []
+        case .allowed: ["allow_guest_registration = true"]
+        }
+    }
+
+    /// The folder tuwunel reads application service registrations from.
+    var appserviceDirectory: URL {
+        directory.appending(path: "appservices", directoryHint: .isDirectory)
+    }
+
+    /// `appservice_dir`, when the variant registers a bridge.
+    private var appserviceLines: [String] {
+        switch variant.appservice {
+        case .none: []
+        case .registered: ["appservice_dir = \(Self.string(appserviceDirectory.path(percentEncoded: false)))"]
+        }
+    }
+
+    /// The files written beside the configuration: the registration YAML of a registered bridge.
+    var files: [ConfigurationFile] {
+        switch variant.appservice {
+        case .none:
+            []
+        case .registered(let registration):
+            [ConfigurationFile(location: appserviceDirectory.appending(path: "\(registration.id).yaml", directoryHint: .notDirectory), text: registration.yaml)]
+        }
     }
 
     /// Native OAuth.

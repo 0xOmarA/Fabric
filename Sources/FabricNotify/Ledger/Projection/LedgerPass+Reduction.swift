@@ -286,8 +286,24 @@ extension LedgerPass {
         }
     }
 
+    /// Withdraws the open invite candidates whose invite DC 9.2's `InviteVisibility` now hides, in every room: the
+    /// account's ignore list or `m.invite_permission_config` changed (PN 1.7.8).
+    mutating func withdrawHiddenInvites(in txn: inout WriteTransaction) throws(StoreFailure) {
+        for found in try txn.query(OpenInviteCandidatesQuery.all, NoBindings()) {
+            guard let invite = try txn.query(InviteRowQuery.ofRoom, found.room).first,
+                case .hidden = try InviteVisibility.of(inviter: invite.inviter, in: txn),
+                let row = try txn.query(CandidateQuery.bySubject, Parameters(found.room.value, found.subject)).first,
+                case .interned(let roomId) = try txn.identifier(of: found.room)
+            else {
+                continue
+            }
+            try end(row, roomId: roomId, withdrawal: .inviteHidden, suppression: .notApplicable, in: &txn)
+        }
+    }
+
     /// The candidate of the user's own transition into `invite` (PN 1.7.3 "Other sources"): committed by a sync
-    /// segment, inviter not ignored, evaluated from stripped state (`.m.rule.invite_for_me`) with no server fetch the
+    /// segment, the invite shown by DC 9.2's `InviteVisibility` (inviter not ignored, invitations not blocked by
+    /// `m.invite_permission_config`), evaluated from stripped state (`.m.rule.invite_for_me`) with no server fetch the
     /// invitee cannot make (N10); always individual and never against a cap. The subject is the room's membership
     /// epoch, which every transition into `invite` moves.
     mutating func inviteCandidate(room: RoomNid, roomId: RoomId, meta: LedgerRoomMeta, in txn: inout WriteTransaction) throws(StoreFailure) {
@@ -309,7 +325,7 @@ extension LedgerPass {
     private mutating func inviteState(
         _ stripped: InviteStripped, inviterNid: UserNid?, room: RoomNid, roomId: RoomId, epoch: Int64, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> CandidateState {
-        if let inviterNid, account.ignoredNids.contains(inviterNid) {
+        if case .hidden = try InviteVisibility.of(inviter: inviterNid, in: txn) {
             return .suppressed(.notApplicable)
         }
         guard let own = stripped.ownMember, let pushable = try? PushableEvent(clear: own.root, room: roomId) else {
@@ -357,6 +373,23 @@ struct SenderCandidate: Sendable, SQLRowDecodable {
         room = try row.roomNid(0)
         subject = try row.int64(1)
     }
+}
+
+/// Reads the open invite candidates of every room.
+enum OpenInviteCandidatesQuery: StoreQuery {
+    /// All of them.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One candidate.
+    typealias Row = SenderCandidate
+
+    /// The SQL; walks the open candidates (`notify_candidate_open`), of which a user has at most one invite per
+    /// invited room.
+    var sql: StaticString { "SELECT room_nid, subject_nid FROM notify_candidate WHERE state IN (1, 2, 3, 4, 5, 6) AND source = 2" }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
 }
 
 /// Reads the open timeline candidates of one sender.

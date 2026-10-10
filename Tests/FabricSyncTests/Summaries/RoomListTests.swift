@@ -122,4 +122,28 @@ struct RoomListTests {
         #expect(rows.map(\.room)[5...] == [rooms[2], rooms[3]])
         #expect(direct == .direct)
     }
+
+    /// While `m.invite_permission_config` blocks invitations, a stored invite leaves the list; lifting the block
+    /// brings it back, and a joined room stays listed throughout (DC 9.2, `invite_permission.md`).
+    @Test func blockedInvitationsLeaveTheListAndReturnWhenAllowed() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let invite = RoomID.make("invite")
+        let joined = RoomID.make("joined")
+        try await fixture.join(joined, state: try SummaryState.room(joined))
+        try await fixture.invite(
+            invite, stripped: [#"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}"#])
+        let before = try await fixture.list().map(\.room)
+
+        // Act
+        try await fixture.setGlobalAccountData("m.invite_permission_config", content: #"{"default_action":"block"}"#)
+        let blocked = try await fixture.list().map(\.room)
+        try await fixture.setGlobalAccountData("m.invite_permission_config", content: #"{}"#)
+        let allowed = try await fixture.list().map(\.room)
+
+        // Assert
+        #expect(before == [invite, joined])
+        #expect(blocked == [joined])
+        #expect(allowed == [invite, joined])
+    }
 }

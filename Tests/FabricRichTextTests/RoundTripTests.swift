@@ -1,3 +1,5 @@
+import FabricCore
+import FabricProtocol
 import Testing
 
 @testable import FabricRichText
@@ -54,6 +56,44 @@ struct RoundTripTests {
 
         // Assert
         #expect(html == "Hi <a href=\"https://matrix.to/#/@alice:example.org\">Alice</a><br><strong>a &lt; b</strong>")
+    }
+
+    /// The content URI of the emote tests.
+    static let catURI = "mxc://example.org/cat"
+    /// A received emote that declares both sides.
+    static let receivedEmote = #"<img data-mx-emoticon src="mxc://example.org/cat" alt="cat" width="64" height="48">"#
+    /// The HTML of the composed pair of emotes.
+    static let composedEmotes =
+        #"<img data-mx-emoticon src="mxc://example.org/cat" alt="a waving cat" title="cat_wave" height="32"> <img data-mx-emoticon src="mxc://example.org/cat" alt="cat_sit" title="cat_sit" height="32">"#
+    /// The HTML of the received emote written again.
+    static let rewrittenEmote = #"<img data-mx-emoticon src="mxc://example.org/cat" alt="cat" height="32">"#
+    /// The HTML of a picture with its declared size.
+    static let pictureHTML = #"<img src="mxc://example.org/cat" alt="photo" width="64" height="48">"#
+
+    /// A custom emote is written with `data-mx-emoticon`, its alt text, its shortcode as `title` and a height of 32
+    /// and no width, whatever size it declared; the composer's emote of a pack image takes the image's body as alt
+    /// text, or the shortcode when the body is absent or empty; a picture keeps its declared size and no emote marks
+    /// (`image_packs.md`). A received emote that declared a size parses back from its rewritten HTML into the same
+    /// document, since an emote carries no declared size.
+    @Test func customEmotesAreWrittenWithEmoticonTitleAndHeight32() throws {
+        // Arrange
+        let source = try MxcUri(Self.catURI)
+        let described = ImagePackImage(shortcode: "cat_wave", url: source, body: "a waving cat")
+        let undescribed = ImagePackImage(shortcode: "cat_sit", url: source, body: "")
+        let received = RichContent.document(html: Self.receivedEmote)
+        let picture = RichDocument(blocks: [.paragraph([.inlineImage(source, alt: UserText("photo"), kind: .picture(.valid(try PixelSize(width: 64, height: 48))))])])
+
+        // Act
+        let composed = HTMLSerializer.html(RichDocument(blocks: [.paragraph([.customEmote(described), .text(" "), .customEmote(undescribed)])]))
+        let rewritten = HTMLSerializer.html(received)
+        let written = HTMLSerializer.html(picture)
+        let reparsed = RichContent.document(html: rewritten)
+
+        // Assert
+        #expect(composed == Self.composedEmotes)
+        #expect(rewritten == Self.rewrittenEmote)
+        #expect(written == Self.pictureHTML)
+        #expect(reparsed == received)
     }
 
     /// Spaces HTML would collapse are written as no-break spaces, so the message shows them everywhere.

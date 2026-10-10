@@ -335,6 +335,11 @@ nonisolated package enum StateChange: Sendable, Equatable {
     case canonicalAlias
     /// The room was replaced by another (absent when the tombstone names none).
     case tombstone(RoomId?)
+    /// A moderation policy rule of a policy list (`moderation_policies.md`): the rule in force, or its removal (an
+    /// event that names no entity, or one that was redacted).
+    case policyRule(PolicyRuleTarget, ModerationPolicyOutcome)
+    /// The room's policy server (`policy_servers.md`): its name, absent when the event removes it.
+    case policyServer(UserText?)
 }
 
 /// One member's change.

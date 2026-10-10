@@ -1,8 +1,8 @@
-internal import FabricCore
-internal import FabricJSON
-internal import FabricProtocol
-internal import FabricStore
-internal import FabricWork
+package import FabricCore
+package import FabricJSON
+package import FabricProtocol
+package import FabricStore
+package import FabricWork
 
 /// Writes the global account data of a head segment (DC 6.4 step 4, 3.4, 4.2 "Account-scope changes").
 ///
@@ -11,18 +11,23 @@ internal import FabricWork
 /// delivered and mark older unread events for a recount, never recounting inline); `m.direct` replaces
 /// `direct_entry` and marks `accountData` at every room whose directness changed, so only those summaries are
 /// recomputed; `m.ignored_user_list` replaces `ignored_user`, marks the rooms whose display depends on its changed
-/// users, and queues `sync.refreshRoomState` for the rooms shared with an unignored user (DC 9.9). An event that
-/// does not decode is skipped: without a type it has no key.
-enum GlobalAccountData {
+/// users, and queues `sync.refreshRoomState` for the rooms shared with an unignored user (DC 9.9); `m.invite_permission_config`
+/// marks every invited room when it turns the blocking of invitations on or off, since `InviteVisibility` hides or
+/// shows all of them (DC 9.2). An event that does not decode is skipped: without a type it has no key.
+package enum GlobalAccountData {
     /// Writes `events` in order (push rules first, as the normaliser ordered them); the refreshes an unignore asks
     /// for are created through `creator` under `trace`, the response's.
-    static func write(
+    package static func write(
         _ events: [Decoded<AccountDataEvent>], creator: IntentCreator, trace: TraceID, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         for case .valid(let event, _) in events {
             let type = event.type.rawValue
-            let effect: StatementEffect =
-                type == AccountDataNames.pushRules ? .changes([.pushRules: [.account]]) : .changes([.accountData: [.account]])
+            let effect: StatementEffect
+            switch type {
+            case AccountDataNames.pushRules: effect = .changes([.pushRules: [.account]])
+            case AccountDataNames.invitePermission: effect = .changes([.accountData: try InviteBlocking.scopes(replacingWith: event.content, in: txn)])
+            default: effect = .changes([.accountData: [.account]])
+            }
             try txn.execute(GlobalDocumentUpsert.document, Parameters(type, event.content.raw.bytes), effect: effect)
             switch type {
             case AccountDataNames.direct: try DirectEntries.replace(with: event.content, in: &txn)
@@ -31,6 +36,38 @@ enum GlobalAccountData {
             }
         }
     }
+}
+
+/// The invites a change of `m.invite_permission_config` shows or hides (DC 9.2).
+enum InviteBlocking {
+    /// The marks of writing `content` as the new document: the account, and every room the user is invited to when
+    /// the document now blocks invitations and the stored one did not, or the other way round. Content that does not
+    /// decode allows invitations, as `InvitePermissionSetting.read` reads it.
+    static func scopes(replacingWith content: EventContentView, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Set<DirtyScope> {
+        let before = try InvitePermissionSetting.read(in: txn)
+        let after = (try? InvitePermissionConfigContent(json: content.view)).map(InvitePermissionSetting.init) ?? .allowAll
+        guard (before == .blockAll) != (after == .blockAll) else {
+            return [.account]
+        }
+        let rooms = try txn.query(InvitedRoomsQuery.all, NoBindings()).compactMap { try? RoomId($0) }
+        return Set([DirtyScope.account] + rooms.map(DirtyScope.room))
+    }
+}
+
+/// Every room with a stored invite.
+private enum InvitedRoomsQuery: StoreQuery {
+    /// All of them.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// A room ID.
+    typealias Row = String
+
+    /// The SQL; one row per pending invite or knock.
+    var sql: StaticString { "SELECT r.room_id FROM room_invite AS i JOIN room_ref AS r ON r.room_nid = i.room_nid" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// `direct_entry`, decoded from `m.direct` (DC 9.5, 13.3): one row per (user key, room value) with malformed

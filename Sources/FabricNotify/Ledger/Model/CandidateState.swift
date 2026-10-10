@@ -102,6 +102,9 @@ package enum WithdrawalReason: Int64, PersistedCode, CaseIterable, Sendable {
     case senderIgnored = 6
     /// A placeholder whose decrypted event does not notify.
     case silentAfterDecryption = 7
+    /// An invite that became hidden (DC 9.2's `InviteVisibility`): the user now ignores the inviter, or
+    /// `m.invite_permission_config` now blocks invitations.
+    case inviteHidden = 8
 }
 
 /// The stored columns of a candidate state and their decoding.

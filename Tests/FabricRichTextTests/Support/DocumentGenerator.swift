@@ -121,8 +121,12 @@ struct DocumentGenerator {
             let reason: SpoilerReason = random.chance(1, in: 2) ? .unstated : .stated(UserText("why \"so\""))
             return .spoiler(reason, inlines(depth: depth + 1, links: links))
         case 7:
-            let size: DeclaredSize = random.chance(1, in: 2) ? .absent : .valid(Self.pixels)
-            return .inlineImage(Self.mxc, alt: UserText(random.chance(1, in: 3) ? "" : "alt \"text\""), size: size)
+            let alt = UserText(random.chance(1, in: 3) ? "" : "alt \"text\"")
+            guard random.chance(1, in: 3) else {
+                let size: DeclaredSize = random.chance(1, in: 2) ? .absent : .valid(Self.pixels)
+                return .inlineImage(Self.mxc, alt: alt, kind: .picture(size))
+            }
+            return .inlineImage(Self.mxc, alt: alt, kind: .customEmote(title: random.chance(1, in: 2) ? nil : UserText(":cat_wave:")))
         case 8 where links == .allowed:
             return .mention(mentionTarget(), random.chance(1, in: 5) ? [] : inlines(depth: 3, links: .forbidden))
         case 9 where links == .allowed:

@@ -50,6 +50,20 @@ struct HTMLCorpusTests {
             golden: #"p(img<mxc://example.org/abc|:emoji:|32x32>)"#),
         Case(rule: "an mxc image with one side declares an invalid size", html: #"<img src="mxc://example.org/abc" alt="e" width="32">"#, golden: #"p(img<mxc://example.org/abc|e|invalid>)"#),
         Case(
+            rule: "data-mx-emoticon without a value makes a custom emote that keeps its title",
+            html: #"<img data-mx-emoticon src="mxc://example.org/cat" alt="a waving cat" title="cat_wave" height="32">"#,
+            golden: #"p(emote<mxc://example.org/cat|a waving cat|cat_wave>)"#),
+        Case(
+            rule: "a custom emote drops the size it declares",
+            html: #"<img data-mx-emoticon src="mxc://example.org/cat" alt="cat" width="64" height="48">"#, golden: #"p(emote<mxc://example.org/cat|cat|->)"#),
+        Case(
+            rule: "an empty data-mx-emoticon value still makes a custom emote",
+            html: #"<img data-mx-emoticon="" src="mxc://example.org/cat" alt="cat" height="32">"#, golden: #"p(emote<mxc://example.org/cat|cat|->)"#),
+        Case(
+            rule: "the value of data-mx-emoticon is ignored",
+            html: #"<img data-mx-emoticon="false" src="mxc://example.org/cat" alt="cat" title="" height="32">"#,
+            golden: #"p(emote<mxc://example.org/cat|cat|->)"#),
+        Case(
             rule: "span colours are #RRGGBB in either case",
             html: ##"<span data-mx-color="#FF0000" data-mx-bg-color="#00ff00">c</span>"##,
             golden: #"p(color<#ff0000/#00ff00>("c"))"#),
