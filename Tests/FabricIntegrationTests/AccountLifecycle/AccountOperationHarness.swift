@@ -97,6 +97,33 @@ struct AccountOperationHarness: Sendable {
         }
     }
 
+    /// The terminal reason a failed intent recorded, `nil` while it has none.
+    func terminalReason(of intent: IntentID) async throws -> TerminalReason? {
+        let header = try await store.read { txn throws(StoreFailure) in try IntentRecords.header(of: intent, in: txn) }
+        guard case .found(let row) = header, case .known(let reason) = row.terminalReason else {
+            return nil
+        }
+        return reason
+    }
+
+    /// Dismisses a failed intent as the sheet's Cancel on a failed head does (C54), so the account-security lane
+    /// moves on to the next operation.
+    func dismiss(_ intent: IntentID) async throws -> CancelOutcome {
+        let control = IntentControl(kinds: kinds)
+        return try await store.write { txn throws(StoreFailure) in try control.cancel(intent, in: &txn) }
+    }
+
+    /// The operations' context of another user signed in on tuwunel, through a coordinator of its own behind the
+    /// same proxy.
+    func context(of account: TestAccount, key: AccountKey) throws -> OperationContext {
+        let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
+        let coordinator = RequestCoordinator(
+            configuration: CoordinatorConfiguration(
+                accounts: SingleAccount(account: key, homeserver: homeserver), credentials: StaticToken(token: AccessToken(account.accessToken)),
+                transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
+        return OperationContext(sender: coordinator, account: key, user: account.userID, homeserver: homeserver)
+    }
+
     /// The UIA progress of a parked intent of `Operation`.
     func progress<Operation: AccountOperation>(of intent: IntentID, as operation: Operation.Type) async throws -> InteractiveAuthProgress {
         let lookup = try await store.read { txn throws(StoreFailure) in
@@ -149,7 +176,9 @@ struct AccountOperationHarness: Sendable {
         try handlers.register(AccountOperationHandler<CrossSigningResetOperation>(creator: creator))
         try handlers.register(AccountOperationHandler<ChangePasswordOperation>(creator: creator))
         try handlers.register(AccountOperationHandler<ProfileEditOperation>(creator: creator))
+        try handlers.register(AccountOperationHandler<AdminModerationOperation>(creator: creator))
         try handlers.register(DeviceManagementHandler(creator: creator))
+        try handlers.register(ThreePidHandler(creator: creator))
         try handlers.register(
             InteractiveAuthHandler(kinds: kinds, operations: AccountManagement.interactiveOperations + [CrossSigningResetOperation.self]))
         let inbox = try await InboxWriter.open(

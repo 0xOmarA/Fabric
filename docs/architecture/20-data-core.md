@@ -3099,7 +3099,11 @@ summary and member changes. Queries of 1-2 characters use the word tables
 with prefix (`"so"*`), longer ones the trigram tables (D16). A syntactically
 valid user ID always yields a result through `GET /profile/{userId}`; the
 server user directory (`POST /user_directory/search`) results are merged and
-labelled (SEARCH-06).
+labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
+(CR-W6-9): both reads go through the coordinator, fail at once while offline so
+the local people stay on screen, and the profile lookup carries the negative
+cache key `.profile(user)`; only `M_NOT_FOUND` means the user does not exist.
+The invite form's suggestions are the first surface of this search.
 
 ### 14.7 Back-fill for coverage
 
