@@ -103,6 +103,40 @@ struct SharedDocumentMergeRuleTests {
                         ]))))
     }
 
+    /// A recorded use moves the emoji to the front with its total incremented and keeps an entry whose emoji no
+    /// picker knows, while every element that does not conform to the schema (a negative or fractional total, no
+    /// total, an emoji that is not a string, an element that is not an object) is dropped; a used emoji whose own
+    /// entry does not conform starts again at 1 (`recent_emoji.md`).
+    @Test func recentEmojiUseMovesToFrontAndDropsNonConformingEntries() throws {
+        // Arrange
+        let document = try JSONObject(
+            json: JSONDocument.parse(
+                Array(
+                    #"""
+                    {"recent_emoji":[{"emoji":"🎉","total":2},{"emoji":"💥","total":-3},{"emoji":"org.example.party_parrot","total":4,"org.example.note":"kept"},\#
+                    {"emoji":"👍","total":5},"junk",{"emoji":7,"total":1},{"emoji":"🚀"},{"emoji":"🌈","total":1.5}],"org.example.other":true}
+                    """#.utf8)
+            ).root)
+        let thumbs = try KeyedDocumentEdit(.recentEmoji(.used(try RecentEmoji("👍"))))
+        let boom = try KeyedDocumentEdit(.recentEmoji(.used(try RecentEmoji("💥"))))
+        let kept = #"{"emoji":"🎉","total":2},{"emoji":"org.example.party_parrot","total":4,"org.example.note":"kept"}"#
+
+        // Act
+        let thumbsOutcome = SharedDocumentMerge.merge(thumbs, onto: .present(document), policy: .waitForUser)
+        let boomOutcome = SharedDocumentMerge.merge(boom, onto: .present(document), policy: .waitForUser)
+
+        // Assert
+        #expect(thumbsOutcome == .write(.content(try Self.object(#"{"recent_emoji":[{"emoji":"👍","total":6},\#(kept)],"org.example.other":true}"#))))
+        #expect(
+            boomOutcome
+                == .write(.content(try Self.object(#"{"recent_emoji":[{"emoji":"💥","total":1},\#(kept),{"emoji":"👍","total":5}],"org.example.other":true}"#))))
+    }
+
+    /// The object a JSON text encodes.
+    static func object(_ text: String) throws -> JSONObject {
+        try JSONObject(json: JSONDocument.parse(Array(text.utf8)).root)
+    }
+
     /// A marker object.
     static func marker(store: String, watermark: Int64, extra: Bool) -> JSONObject {
         JSONObject(

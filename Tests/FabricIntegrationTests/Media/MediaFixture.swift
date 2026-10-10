@@ -110,7 +110,8 @@ struct NothingStaged: OutgoingMediaReader {
     func markImported(_ uri: MxcUri) async {}
 }
 
-/// FixtureHTTP (ES 1.13.5): a folder served on 127.0.0.1 for tuwunel's URL previews.
+/// FixtureHTTP (ES 1.13.5): a folder served on 127.0.0.1 for tuwunel's URL previews and for the application service
+/// a registered bridge names (`AppserviceSupport`), reporting every request it answers.
 struct FixtureHTTP: Sendable {
     /// The server process.
     let process: ManagedProcess
@@ -137,11 +138,37 @@ struct FixtureHTTP: Sendable {
         "http://127.0.0.1:\(port)/\(name)"
     }
 
+    /// The server's base URL, which an application service registration names.
+    var baseURL: URL {
+        get throws {
+            guard let url = URL(string: "http://127.0.0.1:\(port)") else {
+                throw HarnessFailure.malformed(what: "fixture-http base URL", reason: "port \(port) does not form a URL")
+            }
+            return url
+        }
+    }
+
+    /// The GET requests answered so far, in arrival order (every output line after the port line).
+    func requests() throws -> [FixtureRequest] {
+        try process.output.lines.dropFirst().map { line in
+            let root = try JSONDocument.parse(Array(line.utf8)).root
+            return FixtureRequest(target: try root.decode(String.self, at: "request"), authorization: try? root.member("authorization").string())
+        }
+    }
+
     /// Stops the server.
     func stop() async {
         process.closeInput()
         _ = await process.waitForExit(timeout: .seconds(5))
     }
+}
+
+/// One request FixtureHTTP answered.
+struct FixtureRequest: Sendable, Equatable {
+    /// The request target: the path with its query.
+    let target: String
+    /// The `Authorization` header, when the request carried one.
+    let authorization: String?
 }
 
 /// Whether a state is ready.

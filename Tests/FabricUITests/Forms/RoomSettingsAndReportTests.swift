@@ -11,13 +11,13 @@ struct RoomSettingsAndReportTests {
     nonisolated private static let room = try! RoomId("!lobby:example.org")
 
     /// The settings the room has before the user edits.
-    nonisolated private static let current = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false)
+    nonisolated private static let current = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
 
     /// The settings with some fields replaced.
     nonisolated private static func edited(
         name: String = "Plans", topic: String = "Weekly", joinRule: RoomJoinRule = .invite, history: RoomHistory = .shared, encrypted: Bool = false
     ) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: .notAllowed)
     }
 
     /// A form over `gateways`.
@@ -40,6 +40,26 @@ struct RoomSettingsAndReportTests {
         #expect(none.isEmpty)
         #expect(several == [.name("Ideas"), .topic(""), .joinRule(.knock), .history(.joined), .enableEncryption])
         #expect(offAgain.isEmpty)
+    }
+
+    /// Letting guests in and keeping them out again are each one guest-access change saved without a confirmation;
+    /// a room whose guests are unchanged sends nothing for them (`guest_access.md`).
+    @Test(.timeLimit(.minutes(1))) func guestAccessToggleSavesOneGuestAccessChange() async {
+        // Arrange
+        let gateways = ScriptedRoomGateways()
+        let model = Self.model(gateways)
+        let open = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .allowed)
+
+        // Act
+        model.save(open)
+        let opened = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+        let closing = RoomSettingsModel.changes(from: open, to: Self.current)
+        let unchanged = RoomSettingsModel.changes(from: open, to: open)
+
+        // Assert
+        #expect(opened == .saved([RoomSettingResult(change: .guests(.allowed), outcome: .applied)]))
+        #expect(closing == [.guests(.notAllowed)])
+        #expect(unchanged.isEmpty)
     }
 
     /// Saving sends the changes one at a time and ends with one typed result per change.

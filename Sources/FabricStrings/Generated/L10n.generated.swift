@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "29ab9ab357423fd10c2642d8bbfbba43be33173a381288477a812e8bc7e97edf"
+    package static let baseDigest = "643acc12e48cc172d9308a3e3b215477ee7e6809d4aca9140bfac9de37f89200"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -688,6 +688,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Timeline row of a room replaced by a new one.
     case stateRoomReplaced
+
+    /// Timeline row of a moderation policy rule recommending a ban: who added it and the user, room or server pattern it names.
+    case statePolicyRuleBan
+
+    /// Timeline row of a moderation policy rule recommending that content be taken down: who added it and the pattern it names.
+    case statePolicyRuleTakedown
+
+    /// Timeline row of a moderation policy rule with a recommendation Fabric does not know: who added it, the pattern it names and the recommendation as written.
+    case statePolicyRuleOther
+
+    /// Timeline row of a moderation policy rule that was removed (its event names no entity any more).
+    case statePolicyRuleRemoved
+
+    /// A moderation policy rule's timeline row followed by the reason the list owner gave.
+    case statePolicyRuleWithReason
+
+    /// Timeline row of a room's policy server being set: who set it and the server's name.
+    case statePolicyServerSet
+
+    /// Timeline row of a room's policy server being removed.
+    case statePolicyServerRemoved
 
     /// Timeline row of a member joining.
     case memberJoinedRoom
@@ -1811,6 +1832,48 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" replaced this room with a new one"),
+            ])
+        case .statePolicyRuleBan:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" added a rule to ban "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .statePolicyRuleTakedown:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" added a rule to take down "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .statePolicyRuleOther:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" added a rule for "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(": "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+            ])
+        case .statePolicyRuleRemoved:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" removed a policy rule"),
+            ])
+        case .statePolicyRuleWithReason:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(". Reason: "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .statePolicyServerSet:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" set the room's policy server to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .statePolicyServerRemoved:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" removed the room's policy server"),
             ])
         case .memberJoinedRoom:
             L10nTemplate(segments: [
@@ -3913,6 +3976,75 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func stateRoomReplaced(sender: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.stateRoomReplaced, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a moderation policy rule recommending a ban: who added it and the user, room or server pattern it names.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - entity: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statePolicyRuleBan(sender: UserText, entity: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.statePolicyRuleBan, arguments: [.user(sender), .user(entity)])
+    }
+
+    /// Timeline row of a moderation policy rule recommending that content be taken down: who added it and the pattern it names.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - entity: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statePolicyRuleTakedown(sender: UserText, entity: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.statePolicyRuleTakedown, arguments: [.user(sender), .user(entity)])
+    }
+
+    /// Timeline row of a moderation policy rule with a recommendation Fabric does not know: who added it, the pattern it names and the recommendation as written.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - entity: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - recommendation: User text for `%3$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statePolicyRuleOther(sender: UserText, entity: UserText, recommendation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.statePolicyRuleOther, arguments: [.user(sender), .user(entity), .user(recommendation)])
+    }
+
+    /// Timeline row of a moderation policy rule that was removed (its event names no entity any more).
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statePolicyRuleRemoved(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.statePolicyRuleRemoved, arguments: [.user(sender)])
+    }
+
+    /// A moderation policy rule's timeline row followed by the reason the list owner gave.
+    ///
+    /// - Parameters:
+    ///   - rule: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - reason: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statePolicyRuleWithReason(rule: String, reason: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.statePolicyRuleWithReason, arguments: [.plain(rule), .user(reason)])
+    }
+
+    /// Timeline row of a room's policy server being set: who set it and the server's name.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - server: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statePolicyServerSet(sender: UserText, server: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.statePolicyServerSet, arguments: [.user(sender), .user(server)])
+    }
+
+    /// Timeline row of a room's policy server being removed.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statePolicyServerRemoved(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.statePolicyServerRemoved, arguments: [.user(sender)])
     }
 
     /// Timeline row of a member joining.

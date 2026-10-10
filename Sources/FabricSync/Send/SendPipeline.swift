@@ -9,6 +9,7 @@ package import FabricWork
 /// `sync.openDM` and an accepted direct invite's `sync.membership` queue their `m.direct` edits through; the handler
 /// registration takes the finished registry. EI's `VerificationService` reaches the pipeline through
 /// `VerificationRoomSends` (its in-room transport) and the context (a sent request's event ID).
+/// `sync.sendRoomEvent`'s handler queues the `m.recent_emoji` uses of each send through the same shared-document kinds.
 ///
 /// ```swift
 /// let pipeline = SendPipeline(context: context)
@@ -41,7 +42,7 @@ package struct SendPipeline: Sendable {
     package func register(into handlers: inout CommandHandlerRegistry, kinds: IntentKindRegistry) throws(CommandRegistrationError) {
         let creator = IntentCreator(kinds: kinds)
         let queue = QueueEditing(creator: creator, control: IntentControl(kinds: kinds))
-        try handlers.register(SendRoomEventHandler(creator: creator))
+        try handlers.register(SendRoomEventHandler(creator: creator, documents: SharedDocumentImport(kinds: kinds)))
         try handlers.register(EditOutgoingHandler(queue: queue))
         try handlers.register(CancelOutgoingHandler(queue: queue))
         try handlers.register(RetryOutgoingHandler(queue: queue))

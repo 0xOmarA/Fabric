@@ -117,13 +117,19 @@ enum Sanitizer {
         return element.attribute("color")
     }
 
-    /// An `img`: an inline image for an `mxc://` source, otherwise only its `alt` text.
+    /// An `img`: an inline image for an `mxc://` source, otherwise only its `alt` text. It is a custom emote exactly
+    /// when `data-mx-emoticon` is present, whatever its value (`image_packs.md`), keeping its `title` and dropping the
+    /// size it declares; a picture keeps its declared size.
     private static func image(_ element: HTMLElement) -> [FlowItem] {
-        let alt = element.attribute("alt") ?? element.attribute("title") ?? ""
+        let title = element.attribute("title")
+        let alt = element.attribute("alt") ?? title ?? ""
         guard let source = element.attribute("src").flatMap({ try? MxcUri($0.trimmingASCIIWhitespace()) }) else {
             return alt.isEmpty ? [] : [.inline(.text(UserText(alt)))]
         }
-        return [.inline(.inlineImage(source, alt: UserText(alt), size: declaredSize(element)))]
+        let kind: InlineImageKind =
+            element.attribute("data-mx-emoticon") == nil
+            ? .picture(declaredSize(element)) : .customEmote(title: title.flatMap { $0.isEmpty ? nil : UserText($0) })
+        return [.inline(.inlineImage(source, alt: UserText(alt), kind: kind))]
     }
 
     /// The size an `img` declares through `width` and `height`.

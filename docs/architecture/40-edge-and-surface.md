@@ -2131,8 +2131,10 @@ package indirect enum RichInline: Sendable, Hashable {
     case colored(TextColors, [RichInline])
     /// `data-mx-spoiler` with its optional reason.
     case spoiler(SpoilerReason, [RichInline])
-    /// `img` with an `mxc` source (custom emoji): drawn at most two line heights tall.
-    case inlineImage(MxcUri, alt: UserText, size: DeclaredSize)
+    /// `img` with an `mxc` source: drawn at most two line heights tall; `kind` says whether it is a picture
+    /// with its declared size or a custom emote (`data-mx-emoticon` present, whatever its value, `title` kept,
+    /// no declared size, since it is always sent at height 32) (`image_packs.md`).
+    case inlineImage(MxcUri, alt: UserText, kind: InlineImageKind)
     /// `span data-mx-maths`.
     case maths(source: UserText, fallback: [RichInline])
     /// `br`.
@@ -2157,7 +2159,9 @@ package indirect enum RichInline: Sendable, Hashable {
   (`data-mx-maths`), `table`, `thead`, `tbody`, `tr`, `th`, `td`, `caption`,
   `pre`, `span` (`data-mx-color`, `data-mx-bg-color`, `data-mx-spoiler`,
   `data-mx-maths`), `img` (`src` with `mxc://` only, `width`, `height`, `alt`,
-  `title`), `details`, `summary`; deprecated `font` maps to `span`. `a href`
+  `title`, `data-mx-emoticon`: present, whatever its value, it makes the image
+  a custom emote, `InlineImageKind.customEmote(title:)`, whose declared size is dropped; absent, a picture, `.picture(DeclaredSize)`,
+  `image_packs.md`), `details`, `summary`; deprecated `font` maps to `span`. `a href`
   accepts `https`, `http`, `ftp`, `mailto`, `magnet` (spec) and `matrix:`
   URIs (the spec's own URI scheme, handled in-process). `mx-reply` is removed
   with its content. Unknown elements are unwrapped keeping their text. An `img`
@@ -2216,7 +2220,11 @@ without added isolates (RENDER-09).
 `ComposerSerializer.document(from:)` (main actor, O(length), composer text
 capped at 64 KiB) turns the composer's text storage into a `RichDocument`;
 `HTMLSerializer` emits only the allowlisted subset (no wrapping `p` for a single
-paragraph, `br` for newlines, `matrix.to` links for pills); `PlainProjection`
+paragraph, `br` for newlines, `matrix.to` links for pills, a custom emote as
+`<img data-mx-emoticon src alt title height="32">` with no `width`, as
+`image_packs.md` requires; `RichInline.customEmote(_:)` builds one from a pack
+image with the image's `body`, else its shortcode, as `alt` and the shortcode as
+`title`); `PlainProjection`
 gives `body` (pills as display names, quotes prefixed `> `, list items `- ` or
 `1. `). A document with no formatting omits `format` and `formatted_body`.
 `m.mentions` lists the pills' users and `room: true` for an `@room` pill. Fabric
@@ -3255,6 +3263,8 @@ log_colors = false
 | `media: .createRateLimited` | `media_rc_create_per_second = 1`, `media_rc_create_burst_count = 1` | real 429 with retry delay (E11) |
 | `previews: .localFixtures` | `ip_range_denylist = []`, `url_preview_domain_explicit_allowlist = ["127.0.0.1"]` | URL preview suite |
 | `bundling: .editsAndReferences` | `bundle_edit_relations`, `bundle_reference_relations` | relations (DC) |
+| `guests: .allowed` | `allow_guest_registration = true` | guest sign-in (`guestSignInBehavesAgainstTuwunel`) |
+| `appservice: .registered(registration)` | `appservice_dir = "<instance>/appservices"`; the launcher writes the registration YAML there (`id`, `url` of a `FixtureHTTP` started before the instance, `as_token`, `hs_token`, `sender_localpart`, `protocols`, empty namespaces), which tuwunel loads at startup as an operator-installed bridge | `third_party_lookup.yaml` (`thirdPartyLookupBehavesAgainstTuwunel`) |
 | `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API through the harness's registration: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, a recent message per room) and cached as `.tools/templates/large-account-<seed script SHA-256>/`, then cloned per run like every template; `seed_traffic(hours:events:rooms:)` adds the 48 h backlog of ES-B19 through nio | ES-B18, ES-B19 (1.10) |
 
 Lifecycle: `HarnessPool` caps concurrent instances at `FABRIC_MAX_SERVERS`
@@ -3359,7 +3369,11 @@ every answer through unfollowed, redirects and `Set-Cookie` included. The produc
 #### 1.13.5 Other helpers
 
 `DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests;
-`FixtureHTTP` (Python) serving OpenGraph pages for URL previews; a `Process`
+`FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL
+previews, and the answers of an application service under
+`/_matrix/app/v1/thirdparty/...` for a registered bridge (1.13.1); it reports
+every request it answers (path with query, `Authorization`) on its output, so a
+test checks what tuwunel forwarded; a `Process`
 controller in the harness for SIGKILL, SIGSTOP and SIGCONT of hosts at named
 crash points (backbone `CrashPoint`).
 
@@ -3659,7 +3673,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `receipts.yaml` | 1 | idempotentWrite (send) | Same |
 | `redaction.yaml` | 1 | idempotentWrite (send) | Send intents (DC); remove action (ES) |
 | `refresh.yaml` | 1 | nonIdempotent (authentication) | `TokenRefresher` (EI) under 1.4.4 |
-| `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); tuwunel ✗ MSISDN token |
+| `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor), and guest sign-in (`kind=guest`, `SignInFlows.signInAsGuest`); tuwunel ✗ MSISDN token |
 | `registration_tokens.yaml` | 1 | read (authentication) | Sign-up form validation (ES): `RegistrationModel` checks each token typed into the `m.login.registration_token` stage before it is sent (1.4.3 "Registration") |
 | `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC) |
 | `report_content.yaml` | 3 | nonIdempotent (send) | Intent kind `edge.report` and report sheets (ES) |
@@ -3676,7 +3690,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES) |
 | `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC) |
 | `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC); favourites and low priority (ES) |
-| `third_party_lookup.yaml` | 6 | read (fetch) | Directory protocol browser (ES); tested with an appservice registration served by `FixtureHTTP` |
+| `third_party_lookup.yaml` | 6 | read (fetch) | Directory protocol browser (ES); tested with an appservice registration served by `FixtureHTTP` (1.13.1): protocol list, single protocol, and locations and users by protocol with their fields against the bridge's answers; tuwunel answers the reverse lookups by third-party alias and user ID with empty lists (no namespace routing), so their non-empty answers are judged by the specification's examples (weaker oracle) |
 | `third_party_membership.yaml` | 1 | idempotentWrite (send) | Invite by email (DC intent, ES sheet); tuwunel rejects third-party invites (typed-error test) |
 | `threads_list.yaml` | 1 | read (pagination) | Threads panel (DC, ES UI) |
 | `to_device.yaml` | 1 | idempotentWrite (keys) | EI |
@@ -3704,17 +3718,17 @@ persisted metadata (1.2.1).
 | `event_annotations.md` | Reaction picker and rendering, byte-exact keys | DC aggregation |
 | `event_context.md` | Jump to event | DC |
 | `event_replacements.md` | Edit composer, lossless round trip | DC applies edits |
-| `guest_access.md` | Guest sign-in when the server allows guest registration; room settings | DC, EI |
+| `guest_access.md` | Guest sign-in when the server allows guest registration: `SignInFlows.signInAsGuest(on:deviceName:)` (FabricAccount) registers with `kind=guest` and returns a `GuestSession`, a server without guests ending as `SignInFailure.methodNotOffered` (discovery cannot tell, so the sheet offers it beside registration, W14.11); a `GuestSession` is deliberately not a `SignedInSession`, so it cannot become a stored account until the account runtime has a guest mode (open, CR-W12-16); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`) | DC, EI |
 | `history_visibility.md` | Room settings; "history may be shared" indicator | DC, EI |
 | `ignore_users.md` | Ignore actions and hidden rendering | DC |
-| `image_packs.md` | Composer autocomplete and sticker picker from packs; inline `img` rendering | DC account and room data |
+| `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2) | DC account and room data |
 | `instant_messaging.md` | `FabricRichText` (HTML subset, spoilers, maths fallback, captions), msgtype cells, Markdown shortcuts | DC content model |
 | `invite_permission.md` | Settings UI for `m.invite_permission_config` | DC enforcement in invites |
 | `mentions.md` | Composer pills and `m.mentions` | DC/PN highlight evaluation |
-| `moderation_policies.md` | Policy events rendered as state tiles | DC |
+| `moderation_policies.md` | Policy events rendered as state tiles: `StateChange.policyRule(target, ModerationPolicyOutcome)` from the timeline's classifier (an empty, undecodable or redacted rule is the removal form); W14.5 draws them as system events | DC |
 | `mutual_rooms.md` | Profile "rooms in common" | |
 | `openid.md` | Endpoint only | |
-| `policy_servers.md` | Endpoint only | DC renders related state |
+| `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer` | DC renders related state |
 | `presence.md` | Presence indicators, own presence setting (interface phase; see `presence.yaml` in 3.1) | DC latest-value map |
 | `push.md` | Notification settings UI | PN evaluator and ledger, DC rules editor |
 | `read_markers.md` | Read-marker line, `AttentionFacts` publication | DC, PN `ReceiptGate` |

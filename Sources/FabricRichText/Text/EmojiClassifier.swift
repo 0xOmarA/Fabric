@@ -43,6 +43,12 @@ package enum EmojiClassifier {
         return count == 0 ? .mixed : .emojiOnly(count: count)
     }
 
+    /// The grapheme clusters of `text` that are emoji, in order, repeats included: what a sent message used, for
+    /// `m.recent_emoji` (`recent_emoji.md`).
+    package static func emoji(in text: String) -> [String] {
+        text.filter(isEmoji).map(String.init)
+    }
+
     /// Whether one grapheme cluster is an emoji.
     static func isEmoji(_ character: Character) -> Bool {
         let scalars = Array(character.unicodeScalars)

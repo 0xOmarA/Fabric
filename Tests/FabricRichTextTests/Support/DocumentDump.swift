@@ -72,7 +72,9 @@ enum DocumentDump {
         case .spoiler(.unstated, let children): "spoiler(\(inlines(children)))"
         case .spoiler(.stated(let reason), let children):
             "spoiler<\(reason.revealForDisplay())>(\(inlines(children)))"
-        case .inlineImage(let source, let alt, let size): "img<\(source.rawValue)|\(alt.revealForDisplay())|\(self.size(size))>"
+        case .inlineImage(let source, let alt, .picture(let size)): "img<\(source.rawValue)|\(alt.revealForDisplay())|\(self.size(size))>"
+        case .inlineImage(let source, let alt, .customEmote(let title)):
+            "emote<\(source.rawValue)|\(alt.revealForDisplay())|\(title?.revealForDisplay() ?? "-")>"
         case .maths(let source, let fallback): "math\(quoted(source.revealForDisplay()))(\(inlines(fallback)))"
         case .lineBreak: "br"
         }

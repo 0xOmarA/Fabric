@@ -19,6 +19,8 @@ struct RoomSettingsView: View {
     @State private var history = RoomHistory.shared
     /// Whether the room is encrypted.
     @State private var encrypted = false
+    /// Whether guests may join.
+    @State private var guestsAllowed = false
 
     /// One screen per state.
     var body: some View {
@@ -50,7 +52,7 @@ struct RoomSettingsView: View {
 
     /// The settings as the fields hold them now.
     private var draft: RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guestsAllowed ? .allowed : .notAllowed)
     }
 
     /// Copies the settings shown into the fields.
@@ -60,6 +62,7 @@ struct RoomSettingsView: View {
         joinRule = settings.joinRule
         history = settings.history
         encrypted = settings.encrypted
+        guestsAllowed = settings.guests == .allowed
     }
 
     /// The fields and the save button.
@@ -82,6 +85,9 @@ struct RoomSettingsView: View {
                 }
             } label: {
                 Text(RoomCopy.historyField)
+            }
+            Toggle(isOn: $guestsAllowed) {
+                Text(RoomCopy.guestsField)
             }
             Toggle(isOn: $encrypted) {
                 Text(RoomCopy.encryptionField)

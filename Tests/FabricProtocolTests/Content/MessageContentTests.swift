@@ -213,5 +213,32 @@ extension FabricProtocolSuite {
                 #expect(Support.normalised(content) == (try Support.normalised(Support.parse(text).value())))
             }
         }
+
+        /// The pack image's content URI.
+        private static let partyURI = "mxc://example.org/party"
+        /// The sticker of a pack image with neither body nor info.
+        private static let bareSticker = #"{"body":"party","info":{},"url":"mxc://example.org/party"}"#
+
+        /// A sticker sent from a pack image takes the image's body, or its shortcode when the body is absent or empty,
+        /// the image's info, or an empty info object, and its URL (`image_packs.md`, "Sending stickers").
+        @Test func stickerFromAPackImageFallsBackToShortcodeAndEmptyInfo() throws {
+            // Arrange
+            let url = try MxcUri(Self.partyURI)
+            let info = MediaInfo(isAnimated: true)
+            let full = ImagePackImage(shortcode: "party", url: url, body: "Party parrot", info: info)
+            let bare = ImagePackImage(shortcode: "party", url: url)
+            let emptyBody = ImagePackImage(shortcode: "party", url: url, body: "")
+
+            // Act
+            let fromFull = StickerContent(packImage: full)
+            let fromBare = StickerContent(packImage: bare)
+            let fromEmptyBody = StickerContent(packImage: emptyBody)
+
+            // Assert
+            #expect(fromFull == StickerContent(body: "Party parrot", info: info, url: url))
+            #expect(fromBare == StickerContent(body: "party", info: MediaInfo(), url: url))
+            #expect(fromEmptyBody.body == "party")
+            #expect(Support.normalised(fromBare.jsonValue()) == (try Support.normalised(Support.parse(Self.bareSticker).value())))
+        }
     }
 }

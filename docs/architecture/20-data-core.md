@@ -1012,7 +1012,7 @@ registry.run(stages: [.crossRoom, .deferredMarks])  // ledger (PN), list order, 
 | `RelationsIndex` | perEvent | timeline, decryption, redactions, outgoing | relations | `event_relation`, `event_thread`, `event_effective`, `reaction_aggregate`, `thread_summary` | Section 8. |
 | `RoomSummary` | perRoom | roomState, membership, timeline, decryption, relations, redactions, outgoing, accountData, health | summary | `room_summary`, `member_display` | Section 10. |
 | `UnreadCounts` | perRoom | timeline, decryption, receipts, pushRules, membership, redactions, relations | unreadCounts | `room_unread` | Section 11 (needs `relations`, section 22, row 22.2). |
-| `RoomListOrder` | crossRoom | summary, unreadCounts, membership | roomListOrder | `room_list_entry` | Section 10.5. |
+| `RoomListOrder` | crossRoom | summary, unreadCounts, membership, accountData | roomListOrder | `room_list_entry` | Section 10.5. `accountData` at a room carries a change of the ignore list or of the invite permission to an invite whose summary it leaves unchanged. |
 | `SpaceGraph` | crossRoom | roomState, accountData, summary | spaceGraph | `space_edge`, `space_closure` | Section 9.6. |
 | `SearchIndex` | deferredMarks | timeline, decryption, relations, redactions, summary, membership | searchCoverage | `search_doc`, `search_fts`, `search_pending`, `search_coverage`, room and people FTS | Section 14.4. |
 
@@ -1023,6 +1023,7 @@ Account-scope changes:
 | Push rules (`pushRules` at `.account`) | UnreadCounts | No recount in the delivering transaction: every room with `unread > 0` gets `certainty |= rulesChanged` and a `recount` job mark (`anyOwner`, chunks under 50 ms, rooms with notifications first). Events evaluated after the change already use the new rules (backbone 2.2 step 4); only older unread events wait for the job (attack R1-P6). |
 | `m.ignored_user_list` | RoomSummary, RoomListOrder, UnreadCounts | `ignored_user` diff gives the changed users; their invites are hidden and their DM rooms re-summarised; timelines filter ignored senders at read time, so no event rows change. |
 | `m.direct` | RoomSummary (`directness`) | `direct_entry` diff gives the rooms whose directness changed. |
+| `m.invite_permission_config` | RoomListOrder, NotificationLedger (PN) | Only a change between blocking and not blocking marks `accountData` at the rooms with a `room_invite` row (a scan of `room_invite`, one row per pending invite or knock); the ledger reads the `.account` mark (PN 1.7.8). |
 | Global account data used by the list (`m.tag` is per room) | none | |
 
 ### 4.3 What DC marks on the change feed
@@ -2362,7 +2363,14 @@ avatar, canonical alias, encryption, join rule, topic, the inviter's member
 event and the commit it arrived in, with non-empty fallbacks (inviter display
 name, then inviter ID, then room ID). Invites from users in `ignored_user`, or
 blocked by `m.invite_permission_config`, are hidden from the list and the
-ledger (PN reads the same predicate). Accept and decline are intents that work
+ledger (PN reads the same predicate): `InviteVisibility.of(inviter:in:)`
+(FabricSync) answers `shown` or `hidden(.ignoredInviter | .invitesBlocked)`,
+`RoomListOrder` excludes a hidden invite (`ListExclusion.ignoredInviter`,
+`.invitesBlocked`) and PN suppresses or withdraws its candidate (PN 1.7.3,
+1.7.8). A blocking setting covers invites the server still delivers and
+invites already stored; when a newly synced `m.invite_permission_config` turns
+blocking on or off, the head writer marks `accountData` at every room with a
+`room_invite` row, so the list re-evaluates them (4.2). Accept and decline are intents that work
 offline (queued). A decline answered with `404 M_NOT_FOUND`/`M_UNKNOWN`, or an
 accept answered `403` after the inviting server forgot the invite, offers
 "dismiss locally", which writes `invite_dismissal` with the invite digest;
@@ -2770,6 +2778,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | (internal, EI) in-room verification event of a flow with another user: the request and every later `m.key.verification.*` event (EI 1.24) | `sync.sendRoomEvent` (payload version 2: `SendLane.verification(.request(to:) \| .flowEvent(peer:))`), queued by `VerificationRoomSends`, EI's `VerificationRoomTransport`, inside EI's transaction with an `outgoing` row of kind `verification` | `.serial(.verification(room))` (backbone 4.3): never behind a room message parked on the sharing policy, since verifying a user is one way to release it (EI 1.18) | `userVisible` | `response`; the request's recording hands its event ID to `VerificationService.recordInRoomRequest` (the flow's ID). Encrypted with `SendPurpose.verification(peer:)`. A request to a user without a direct chat (9.5's lookup) creates one through `sync.openDM` with the purpose `verificationRequest`, whose settle step queues the request; the request's prerequisites (12.4) hold it until the chat is confirmed in room state. A definitive failure (`notJoined`, a refusal, a local fault) never waits for the user, who has no echo to retry or cancel: `failing` hands it to `VerificationLaneFailures` in the failing transaction, which deletes the item's row and the rows of the flow's later events still queued (their intents are discarded with it, `FailureHandling.handledByOwner(discarding:)`) and tells EI (`report(.sendFailed(reason))` for a flow event, `recordUnsentInRoomRequest(to:chat: .room(room))` for a request); the lane moves on (CR-W7-9). A `sync.openDM` with the purpose `verificationRequest` that fails for good is handed to EI the same way by `OpenDMKind.failing` (CR-W7-10) |
 | send media | `sync.sendRoomEvent` with media steps | same | `userVisible` | same |
 | react, edit | `sync.sendRoomEvent` (relation) | same | `userVisible` | same |
+| (internal) record the emoji a send used (`recent_emoji.md`) | `sync.sharedDocumentEdit` `m.recent_emoji` `used(emoji)`, queued by `sync.sendRoomEvent`'s command import in the same transaction: a reaction's key when it is one emoji, each distinct emoji of a text, emote or notice body in order of first appearance (at most 10), none for an edit; source `internalWork` | `.serial(.sharedDocument(key))` | `userVisible` | as the edit row below |
 | redact | `sync.redact` | same | `userVisible` | `response` |
 | retry, cancel send | engine operations on the intent | | | |
 | set state (name, topic, avatar, join rules, history visibility, guest access, enable encryption; pinned events, power levels and server ACLs are shared documents, 13) | `sync.setState` | same | `userVisible` | `observation(10 s)`, then `readBack` (`GET /state/...`) |
@@ -3005,7 +3014,7 @@ and a sync of an older value does not clobber the user's in-progress edit
 | `m.room.server_acl` | add/remove allow, add/remove deny | Lists de-duplicated by exact string. |
 | `m.space.child` | set(via, order, suggested), remove | One document per child state key; removal writes empty content. |
 | Push rules | enable, disable, setActions, add, delete | Per-rule endpoints; ordering via `before`/`after` query parameters; read-back verifies placement. |
-| `m.recent_emoji` | used(emoji) | Move to front, increment count, cap per spec guidance (recent_emoji.md). |
+| `m.recent_emoji` | used(emoji) | Move to front, increment count, cap per spec guidance (recent_emoji.md); every element that does not conform to the schema (not an object, `emoji` not a string, `total` not a non-negative integer below 2^53) is dropped, as the spec asks, and an entry of the used emoji that does not conform starts again at 1; elements with an emoji Fabric does not recognise stay. |
 | `m.invite_permission_config` | setDefaultAction(block or none) | Writes the spec's shape; unknown keys kept. |
 | `m.image_pack.rooms` (image packs) | enable(room, stateKey), disable | Nested objects kept. |
 | room tags | add(tag, order), remove(tag) | Per-tag endpoints `PUT`/`DELETE`; read-back via `GET .../tags`. |

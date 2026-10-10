@@ -3,11 +3,15 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricRuntime
 import FabricSearch
+import FabricStore
+import FabricSync
 import FabricTestScratchTesting
 import FabricUI
+import FabricWork
 import Foundation
 import Testing
 
@@ -173,4 +177,60 @@ struct RoomFormsCompositionTests {
         #expect(state.children.map(\.id) == [open.rooms[0], try RoomId("!other:fabric.test")])
         #expect(state.children.map(\.joined) == [true, false])
     }
+    /// Room Info's settings read guest access from the room's `m.room.guest_access` (only `can_join` lets guests in), and
+    /// saving the guest-access switch queues the `m.room.guest_access` state event on the room's lane (`guest_access.md`).
+    @Test func roomSettingsReadGuestAccessAndQueueItsChange() async throws {
+        // Arrange
+        let guestRoom = try RoomId("!guests:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.join(
+                [SceneRoom(room: guestRoom, name: "Guests", state: [SceneState(type: "m.room.guest_access", content: #"{"guest_access":"can_join"}"#)])],
+                in: account.key)
+        }
+        let forms = open.session.surface.forms
+
+        // Act
+        let allowingRoom = await forms.currentSettings(of: guestRoom)
+        let closedRoom = await forms.currentSettings(of: open.rooms[0])
+        let outcome = await forms.settings.apply(.guests(.notAllowed), in: guestRoom)
+        try await open.scene.waitForIntent("sync.setState", of: open.account.key, feed: open.session.surface.feed)
+        let commands = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> [SetStateCommand] in
+            var found: [SetStateCommand] = []
+            for id in try snapshot.query(SetStateIntents.all, NoBindings()).compactMap({ try? IntentID(bytes: $0) }) {
+                if case .found(let payload) = try IntentRecords.payload(of: id, as: SetStateKind.self, in: snapshot) {
+                    found.append(payload.command)
+                }
+            }
+            return found
+        }
+        await open.close()
+
+        // Assert
+        guard case .settings(let allowing) = allowingRoom, case .settings(let refusing) = closedRoom else {
+            Issue.record("the settings were not read")
+            return
+        }
+        #expect(allowing.guests == .allowed)
+        #expect(refusing.guests == .notAllowed)
+        #expect(outcome == .applied)
+        #expect(commands.map(\.room) == [guestRoom])
+        #expect(commands.map(\.eventType.rawValue) == ["m.room.guest_access"])
+        #expect(commands.map(\.content) == [JSONObject(members: [JSONObject.Member(key: "guest_access", value: "forbidden")])])
+    }
+}
+
+/// The queued `sync.setState` intents, in creation order.
+private enum SetStateIntents: StoreQuery {
+    /// Every one.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The intent ID bytes.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = 'sync.setState' ORDER BY created_commit" }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
 }

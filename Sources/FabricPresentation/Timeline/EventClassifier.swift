@@ -55,6 +55,9 @@ nonisolated struct EventClassifier {
     private func classifyShown(_ event: SourceEvent) -> ClassifiedEvent {
         let header = header(of: event)
         guard event.redaction == .none else {
+            if let target = Self.policyTarget(event.type), Self.isStateLike(event) {
+                return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, .removed))))
+            }
             return Self.isMessageLike(event.type.rawValue) ? .visible(.redacted(header)) : .hidden
         }
         switch event.decryption {
@@ -69,8 +72,18 @@ nonisolated struct EventClassifier {
         }
     }
 
-    /// How content of `type` shows.
+    /// How content of `type` shows. A moderation policy rule shows as a state tile whatever its content: one that
+    /// names no entity, or does not decode, is a removed rule (`moderation_policies.md`).
     private func classify(type: EventType, raw: ContentBytes, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
+        if let target = Self.policyTarget(type), Self.isStateLike(event) {
+            let outcome: ModerationPolicyOutcome
+            if case .content(let bytes) = raw, let document = try? JSONDocument.parse(bytes) {
+                outcome = ModerationPolicyTile.of(target, content: document.root)
+            } else {
+                outcome = .removed
+            }
+            return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, outcome))))
+        }
         guard case .content(let bytes) = raw, let document = try? JSONDocument.parse(bytes) else {
             return Self.isStateLike(event) ? .hidden : .visible(.unsupported(header, .malformed))
         }
@@ -130,8 +143,12 @@ nonisolated struct EventClassifier {
             return .visible(.stateChange(StateChangeItem(header: header, change: .canonicalAlias)))
         case .tombstone(let tombstone):
             return .visible(.stateChange(StateChangeItem(header: header, change: .tombstone(tombstone.replacementRoom))))
+        case .roomPolicy(let policy):
+            return .visible(.stateChange(StateChangeItem(header: header, change: .policyServer(policy.via.isEmpty ? nil : UserText(policy.via)))))
+        case .policyRule(let target, let rule):
+            return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, ModerationPolicyTile.of(target, rule: rule)))))
         case .reaction, .redaction, .callCandidates, .callNegotiate, .callSelectAnswer, .callStreamMetadataChanged, .pollResponse, .pollEnd,
-            .encrypted, .guestAccess, .serverACL, .thirdPartyInvite, .imagePack, .roomPolicy, .policyRule, .spaceChild, .spaceParent, .direct,
+            .encrypted, .guestAccess, .serverACL, .thirdPartyInvite, .imagePack, .spaceChild, .spaceParent, .direct,
             .fullyRead, .ignoredUserList, .markedUnread, .tag, .pushRules, .receipt, .typing, .presence, .recentEmoji, .imagePackRooms,
             .invitePermissionConfig, .acceptedTerms, .identityServer, .keyBackup, .secretStorageDefaultKey, .secretStorageKey,
             .encryptedSecret, .dummy, .roomKey, .forwardedRoomKey, .roomKeyWithheld, .roomKeyRequest, .secretRequest, .secretSend,
@@ -289,6 +306,16 @@ nonisolated struct EventClassifier {
             return ""
         case .null, .bool, .number, .object:
             return ""
+        }
+    }
+
+    /// The kind of entity a moderation policy rule type is about, `nil` for any other type.
+    private static func policyTarget(_ type: EventType) -> PolicyRuleTarget? {
+        switch type.rawValue {
+        case "m.policy.rule.user": .user
+        case "m.policy.rule.room": .room
+        case "m.policy.rule.server": .server
+        default: nil
         }
     }
 

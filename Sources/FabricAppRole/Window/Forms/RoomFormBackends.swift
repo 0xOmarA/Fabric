@@ -78,8 +78,13 @@ nonisolated package struct RoomFormBackends: Sendable {
                     case .encrypted: true
                     case .unencrypted, .unknown: false
                     }
+                let guests: RoomGuests =
+                    switch try RoomGuestAccess.read(of: room, in: snapshot) {
+                    case .known(.canJoin): .allowed
+                    case .known(.forbidden), .known(.unrecognised), .confirmedAbsent, .unknown, .unavailable: .notAllowed
+                    }
                 return .settings(
-                    RoomSettings(name: name, topic: topic, joinRule: Self.joinRule(rule), history: history, encrypted: encrypted))
+                    RoomSettings(name: name, topic: topic, joinRule: Self.joinRule(rule), history: history, encrypted: encrypted, guests: guests))
             }.value
         } catch {
             Log.ui.error("a room's settings could not be read: \(String(describing: error), privacy: .public)")
@@ -213,26 +218,45 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         }
     }
 
-    /// The state event of `change`.
+    /// The state event of `change`; guest access is DC's own command (`RoomGuestAccess.command(in:)`).
     private static func state(of change: RoomSettingChange, in room: RoomId) throws(CommandSubmitFailure) -> SetStateCommand {
-        let (type, member, value): (String, JSONKey, JSONValue) =
-            switch change {
-            case .name(let name): ("m.room.name", "name", .string(name))
-            case .topic(let topic): ("m.room.topic", "topic", .string(topic))
-            case .joinRule(.invite): ("m.room.join_rules", "join_rule", "invite")
-            case .joinRule(.publicRoom): ("m.room.join_rules", "join_rule", "public")
-            case .joinRule(.knock): ("m.room.join_rules", "join_rule", "knock")
-            case .history(.invited): ("m.room.history_visibility", "history_visibility", "invited")
-            case .history(.joined): ("m.room.history_visibility", "history_visibility", "joined")
-            case .history(.shared): ("m.room.history_visibility", "history_visibility", "shared")
-            case .history(.worldReadable): ("m.room.history_visibility", "history_visibility", "world_readable")
-            case .enableEncryption: ("m.room.encryption", "algorithm", "m.megolm.v1.aes-sha2")
-            }
+        let type: String
+        let member: JSONKey
+        let value: JSONValue
+        switch change {
+        case .guests(let guests): return try guestAccess(guests, in: room)
+        case .name(let name): (type, member, value) = ("m.room.name", "name", .string(name))
+        case .topic(let topic): (type, member, value) = ("m.room.topic", "topic", .string(topic))
+        case .joinRule(.invite): (type, member, value) = ("m.room.join_rules", "join_rule", "invite")
+        case .joinRule(.publicRoom): (type, member, value) = ("m.room.join_rules", "join_rule", "public")
+        case .joinRule(.knock): (type, member, value) = ("m.room.join_rules", "join_rule", "knock")
+        case .history(.invited): (type, member, value) = ("m.room.history_visibility", "history_visibility", "invited")
+        case .history(.joined): (type, member, value) = ("m.room.history_visibility", "history_visibility", "joined")
+        case .history(.shared): (type, member, value) = ("m.room.history_visibility", "history_visibility", "shared")
+        case .history(.worldReadable): (type, member, value) = ("m.room.history_visibility", "history_visibility", "world_readable")
+        case .enableEncryption: (type, member, value) = ("m.room.encryption", "algorithm", "m.megolm.v1.aes-sha2")
+        }
         let content = JSONObject(members: [JSONObject.Member(key: member, value: value)])
         do {
             return SetStateCommand(room: room, eventType: try EventType(type), stateKey: StateKey(""), content: content)
         } catch {
             throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "\(type) is not a valid state type")))
+        }
+    }
+}
+
+extension CommandRoomSettings {
+    /// The `m.room.guest_access` command that lets guests join or keeps them out.
+    private static func guestAccess(_ guests: RoomGuests, in room: RoomId) throws(CommandSubmitFailure) -> SetStateCommand {
+        let access: RoomGuestAccess =
+            switch guests {
+            case .allowed: .canJoin
+            case .notAllowed: .forbidden
+            }
+        do {
+            return try access.command(in: room)
+        } catch {
+            throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "m.room.guest_access is not a valid state type")))
         }
     }
 }

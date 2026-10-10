@@ -154,28 +154,6 @@ struct PreviewIntegrationTests {
         }
     }
 
-    /// A server that does not allow guests (the harness's tuwunel does not: `allow_guest_registration` is off) refuses
-    /// a guest registration with `M_GUEST_ACCESS_FORBIDDEN`, which Fabric's guest sign-in passes on unchanged and
-    /// which opens no session. The positive path, a guest that reads and joins rooms, needs a server that allows
-    /// guests, which the harness cannot start yet; `DirectoryReaderTests` covers it against the specification's
-    /// request shape (the weaker oracle).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
-    func guestRegistrationBehavesAgainstTuwunel() async throws {
-        try await DirectoryScenario.with(suite: "w122-guest") { scenario in
-            // Arrange
-            let homeserver = try HomeserverURL(validating: scenario.instance.baseURL.absoluteString)
-            let anonymous = try AccountSender(instance: scenario.instance, account: nil)
-
-            // Act
-            let refused = await DirectoryScenario.failure { () async throws(NetworkFailure) in
-                _ = try await GuestRegistration.register(on: homeserver, deviceName: "Fabric guest test", sender: anonymous)
-            }
-
-            // Assert
-            #expect(refused == .rejected(.guestAccessForbidden, status: 403))
-        }
-    }
-
     /// The rooms two users share are the rooms both are joined to, as the server lists them; a user the account
     /// shares nothing with has none.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))

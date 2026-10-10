@@ -98,6 +98,7 @@ struct LedgerPass {
         }
         if marks.ignoredUsersChanged {
             try withdrawIgnoredSenders(in: &txn)
+            try withdrawHiddenInvites(in: &txn)
         }
         try finishCatchUp(in: &txn)
         try finish(in: &txn)

@@ -345,6 +345,12 @@ final class AppScene {
                     #"{"event_id":"$\#(local)-avatar","type":"m.room.avatar","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"url":"mxc://fabric.test/\#(avatar)"}}"#,
                     in: room.room))
         }
+        for (index, extra) in room.state.enumerated() {
+            state.append(
+                try event(
+                    #"{"event_id":"$\#(local)-state\#(index)","type":"\#(extra.type)","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":\#(extra.content)}"#,
+                    in: room.room))
+        }
         for (index, user) in ([me, alice] + room.others).enumerated() {
             state.append(
                 try event(
@@ -409,16 +415,27 @@ struct SceneRoom: Sendable {
     let others: [UserId]
     /// The media ID of the room's avatar on `fabric.test`, when it has one.
     let avatar: String?
+    /// Further state events of the room, set by Alice.
+    let state: [SceneState]
 
     /// A room, or a space of `children` when it names any, joined by the account's user, Alice and `others`, with the
-    /// avatar `avatar` when given.
-    init(room: RoomId, name: String, children: [RoomId] = [], others: [UserId] = [], avatar: String? = nil) {
+    /// avatar `avatar` when given and the further state `state`.
+    init(room: RoomId, name: String, children: [RoomId] = [], others: [UserId] = [], avatar: String? = nil, state: [SceneState] = []) {
         self.room = room
         self.name = name
         self.children = children
         self.others = others
         self.avatar = avatar
+        self.state = state
     }
+}
+
+/// One further state event of a scene room, with an empty state key.
+struct SceneState: Sendable {
+    /// Its event type.
+    let type: String
+    /// Its content as JSON text.
+    let content: String
 }
 
 /// One message a scene places.

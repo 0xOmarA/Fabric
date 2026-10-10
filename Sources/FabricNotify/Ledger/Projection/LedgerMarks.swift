@@ -16,7 +16,7 @@ struct LedgerMarks {
     let contextRooms: Set<RoomId>
     /// Rooms whose health records changed (quarantine).
     let healthRooms: Set<RoomId>
-    /// Whether the account-wide account data changed (the ignored-user list among it).
+    /// Whether the account-wide account data changed (the ignored-user list and the invite permission among it).
     let ignoredUsersChanged: Bool
 
     /// Reads `dirty`.
