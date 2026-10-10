@@ -87,6 +87,24 @@ package enum OwnMarkerKind: Int64, PersistedCode, CaseIterable {
     case fullyRead = 3
 }
 
+/// `typing_outbox.desired`: the typing state the user's composer last announced in a room (DC 12.1 `sync.typing`).
+package enum OwnTyping: Int64, PersistedCode, CaseIterable {
+    /// The user is typing.
+    case typing = 1
+    /// The user stopped (sent or cleared the message).
+    case stopped = 2
+}
+
+/// `presence_outbox.desired`: the presence the user chose for the account (DC 12.1 `sync.presence`, `presence.md`).
+package enum OwnPresence: Int64, PersistedCode, CaseIterable {
+    /// Online.
+    case online = 1
+    /// Away (`unavailable`).
+    case unavailable = 2
+    /// Shown offline, also while syncing.
+    case offline = 3
+}
+
 /// `event_fetch.outcome`: the cached result of a fetch by ID, negative ones included (DC 8.8).
 package enum FetchOutcome: Int64, PersistedCode, CaseIterable {
     /// The event is stored.

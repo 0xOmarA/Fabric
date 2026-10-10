@@ -40,6 +40,8 @@ struct SendRecording {
                 }
                 return uploads.withFile(.created(uri))
             }
+        case (.createMedia, .createUnrecognized):
+            return try uploads(payload, in: &txn) { $0.direct() }
         case (.uploadThumbnail, .uploaded(let uri)):
             return try uploads(payload, in: &txn) { uploads in
                 guard case .file(let thumbnail) = uploads.thumbnail else {

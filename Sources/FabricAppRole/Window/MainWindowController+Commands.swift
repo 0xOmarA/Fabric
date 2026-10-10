@@ -352,7 +352,10 @@ extension MainWindowController: MenuCommandHandling {
         let results = SearchResultsViewController(account: session.surface.key, scheduler: scheduler) { [weak self] destination in
             self?.navigate(to: destination)
         }
-        let pane = SearchPaneController(model: SearchModel(session: SearchSession(readers: session.surface.readers, damage: LoggedSearchDamage())), results: results)
+        let readers = session.surface.readers
+        let server = ServerSearchSession(readers: readers, source: session.surface.serverSearch)
+        let model = SearchModel(session: SearchSession(readers: readers, damage: LoggedSearchDamage()), server: .available(server))
+        let pane = SearchPaneController(model: model, results: results)
         inspect(.search, controller: pane)
         pane.focusField(in: window)
     }
