@@ -2634,6 +2634,8 @@ classification, used by counts, list, ledger (PN) and receipt targeting:
 | Unknown types | no |
 | `m.server_notice` messages in a room without the `m.server_notice` tag (9.9) | no |
 
+The last row governs counts, the ledger and the timeline. The room-list preview (10.3's latest-event pointer) and the search index still read such a message (CR-W7-14, "Not changed").
+
 ### 11.3 Counts
 
 ```swift
