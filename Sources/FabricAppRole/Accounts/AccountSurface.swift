@@ -10,7 +10,7 @@ internal import os
 
 /// One account as the window reads and writes it (backbone 3.4: any process reads the stores and submits commands):
 /// the UI's reader pool and change feed, which outlive every handover, the relay that keeps the feed moving, history
-/// through the current lease, echoes from this process's submissions, the inbox and the store, and the send path.
+/// and thread lists through the current lease, echoes from this process's submissions, the inbox and the store, and the send path.
 ///
 /// Opening it reads nothing from the network and decrypts nothing (C74, C83): the pool is query-only over the store
 /// the last owner wrote, so the first frame can be drawn from it before the runtime starts. It reads the store's version
@@ -35,6 +35,8 @@ nonisolated package struct AccountSurface: Sendable {
     package let events: LeaseEventLoading
     /// Server search through the current lease (DC 14.9).
     package let serverSearch: LeaseServerSearch
+    /// The threads panel's server thread lists through the current lease.
+    package let threads: LeaseThreads
     /// The outgoing items timelines render after their live end.
     package let echoes: any EchoSource
     /// The send path of composers: echo first, then the inbox.
@@ -82,6 +84,7 @@ nonisolated package struct AccountSurface: Sendable {
         let events = LeaseEventLoading(account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let serverSearch = LeaseServerSearch(
             account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
+        let threads = LeaseThreads(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)
         let directory = DirectoryReader(device: device, sender: environment.network.sender)
         let forms = RoomFormBackends(user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory)
@@ -97,7 +100,7 @@ nonisolated package struct AccountSurface: Sendable {
         return .opened(
             AccountSurface(
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
-                echoes: echoes,
+                threads: threads, echoes: echoes,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
                 links: links, media: AccountMedia(account: account, environment: environment, readers: readers, shared: process.media), admin: admin,
                 owner: owner))

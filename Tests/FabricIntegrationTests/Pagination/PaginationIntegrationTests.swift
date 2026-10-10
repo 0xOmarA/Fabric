@@ -247,6 +247,43 @@ struct PaginationIntegrationTests {
         }
     }
 
+    /// C23 (DC 7.4: pagination never writes current state): a room's 500-event history holds 400 state events
+    /// (names, topics, power levels, Carol's joins and leaves) that later state supersedes. Alice syncs to the live
+    /// end with a timeline of 10 (so at least 390 of them are reachable only through history), then pages the whole
+    /// history back through the pagination controller. Her live
+    /// state (the state map and every row derived from it) is the same before and after, and equals tuwunel's
+    /// `/state`; every historical state event is placed in main, which then holds the server's order.
+    @Test func backPaginating500LeavesLiveStateHashUnchanged() async throws {
+        try await HistoryFixture.with(suite: "w52-c23-history") { fixture in
+            // Arrange
+            let room = try await fixture.sharedRoom(name: "history")
+            let historical = try await fixture.writeStateHistory(rounds: 100, in: room).map(\.rawValue)
+            try await fixture.syncer.sync(limit: 10)
+            let before = try await fixture.liveStateDigest(of: room)
+            let unpaged = try await fixture.storedOrder(of: room)
+
+            // Act
+            let pages = try await fixture.paginateToRoomStart(room, rounds: 20)
+            let after = try await fixture.liveStateDigest(of: room)
+            let order = try await fixture.storedOrder(of: room)
+            let serverState = try await fixture.serverState(of: room)
+            let server = try await fixture.serverOrder(of: room)
+
+            // Assert
+            #expect(historical.count == 400)
+            #expect(unpaged.mainEvents.count <= 10)
+            #expect(Set(historical).subtracting(unpaged.mainEvents).count >= 390)
+            #expect(!pages.isEmpty)
+            #expect(after == before)
+            #expect(before.state == serverState)
+            let aliceMember = "room_member: \(fixture.alice.rawValue)|"
+            #expect(before.derived.contains { $0.hasPrefix(aliceMember) })
+            #expect(order.mainGaps.isEmpty)
+            #expect(order.mainEvents == server)
+            #expect(Set(historical).isSubset(of: order.mainEvents))
+        }
+    }
+
     /// Whether `events` appear in `server` as one contiguous run.
     private static func isContiguous(_ events: [String], in server: [String]) -> Bool {
         guard let first = events.first, let start = server.firstIndex(of: first), start + events.count <= server.count else {

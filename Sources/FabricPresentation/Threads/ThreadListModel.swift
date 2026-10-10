@@ -7,13 +7,19 @@ internal import Observation
 /// took part, most recently active first, rebuilt from DC's thread summaries through the per-frame pipeline. Opening
 /// one shows its timeline (`TimelineModel` with `.thread(root:)`).
 ///
+/// The store knows only the threads whose replies sync or pagination brought, so the model asks the server's thread
+/// list (`history`) when it starts, page after page until it fetched a page of rows (`pageRows`) or the server has no
+/// more; each page commits roots and their latest replies, and the live query shows them. A request that cannot be
+/// made (another process owns the account) or fails ends the fetch; the store's threads stay shown.
+///
 /// A thread exists once one reply is known, so a late joiner's thread can lack its root: the root shows as a
 /// placeholder and the model asks the account's `EventLoader` for it (C89, DC 8.8); the fetched root arrives as a
 /// commit and replaces the placeholder at the next frame, and a remembered `notFound` or `forbidden` says so.
 ///
 /// ```swift
 /// let threads = ThreadListModel(
-///     room: room, account: me, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, events: loader)
+///     room: room, account: me, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: surface.threads,
+///     events: surface.events)
 /// ```
 package final class ThreadListModel: Observable {
     /// The threads a page holds.
@@ -27,17 +33,19 @@ package final class ThreadListModel: Observable {
     private let events: any EventFetching
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// The fetch tasks.
+    /// The server thread-list fetch and the fetches of missing roots.
     private let tasks = ModelTasks()
     /// The threads shown.
     private var storedThreads: ThreadListContent = .loading
-    /// The roots whose fetch this model asked for and that have not answered yet.
+    /// How the server thread-list fetch stands.
+    private var storedFetch: ThreadFetch = .fetching
+    /// The roots whose fetch by ID this model asked for and that have not answered yet.
     private var fetching: Set<EventId> = []
 
-    /// The threads of `room`, fetching missing roots through `events`.
+    /// The threads of `room`, fetching the server's thread list through `history` and missing roots through `events`.
     package init(
         room: RoomId, account: UserId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
-        events: any EventFetching
+        history: any ThreadHistoryRequesting, events: any EventFetching
     ) {
         self.room = room
         self.events = events
@@ -48,6 +56,21 @@ package final class ThreadListModel: Observable {
         query.start { [weak self] application in
             self?.applied(application)
         }
+        tasks.spawn { [weak self] in
+            let ended = await Self.fetchServerThreads(of: room, through: history)
+            self?.fetched(ended)
+        }
+    }
+
+    /// How the server thread-list fetch stands.
+    package var fetch: ThreadFetch {
+        registrar.access(self, keyPath: \.fetch)
+        return storedFetch
+    }
+
+    /// The tasks the model owns (tests check none outlives it).
+    package var runningTasks: Int {
+        tasks.count + query.runningTasks
     }
 
     /// The threads shown.
@@ -61,9 +84,33 @@ package final class ThreadListModel: Observable {
         query.statistics
     }
 
-    /// The tasks the model owns (tests check none outlives it).
-    package var runningTasks: Int {
-        tasks.count + query.runningTasks
+    /// Fetches the server's thread list of `room` from its most recently active thread, one page at a time, until a
+    /// page of rows was fetched, the server has no further page, or a request ends without a page; returns how it
+    /// ended.
+    private static func fetchServerThreads(of room: RoomId, through history: any ThreadHistoryRequesting) async -> ThreadFetch {
+        var token: PaginationToken?
+        var roots = 0
+        var pages = 0
+        while !Task.isCancelled {
+            let result = await history.threadList(of: room, from: token)
+            guard case .stored(let page) = result else {
+                return .stopped(result)
+            }
+            pages += 1
+            roots += page.roots.count
+            guard let next = page.next, !page.roots.isEmpty, roots < pageRows else {
+                return .complete(pages: pages)
+            }
+            token = next
+        }
+        return .fetching
+    }
+
+    /// Records how the fetch ended.
+    private func fetched(_ ended: ThreadFetch) {
+        registrar.withMutation(of: self, keyPath: \.fetch) {
+            storedFetch = ended
+        }
     }
 
     /// Takes one application.
@@ -248,6 +295,17 @@ nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
         }
         self.root = root
     }
+}
+
+/// How a thread list's fetch of the server's threads stands.
+package enum ThreadFetch: Sendable, Equatable {
+    /// Requests are being made (or the fetch was cancelled with the model before it ended).
+    case fetching
+    /// It ended after `pages` stored pages: a page of rows was fetched, or the server had no further page.
+    case complete(pages: Int)
+    /// A request ended without a page (another process owns the account, or it failed); the store's threads stay
+    /// shown.
+    case stopped(ThreadHistoryResult)
 }
 
 /// What the thread list shows.

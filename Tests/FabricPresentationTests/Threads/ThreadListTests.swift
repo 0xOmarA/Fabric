@@ -5,6 +5,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import Foundation
+import Synchronization
 import Testing
 
 /// Threads over a real account store (ES 1.8.2; DC 8.5): the thread list from DC's summaries, and thread replies kept
@@ -32,7 +33,7 @@ struct ThreadListTests {
         // Act
         let threads = ThreadListModel(
             room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
-            events: RecordingFetches())
+            history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches())
         let main = TimelineModel(context: context, room: Self.room, thread: .main)
         await frames.run { threads.statistics.applications == 1 && main.statistics.applications == 1 }
         guard case .loaded(let list) = threads.content else {
@@ -69,7 +70,7 @@ struct ThreadListTests {
         // Act
         let threads = ThreadListModel(
             room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
-            events: store.loader(server: server))
+            history: ScriptedThreadHistory([.notOwned]), events: store.loader(server: server))
         await frames.run { threads.statistics.applications == 1 }
         let placeholder = Self.items(of: threads).first?.root
         await frames.run { if case .shown = Self.items(of: threads).first?.root { true } else { false } }
@@ -89,6 +90,81 @@ struct ThreadListTests {
         if case .loaded(let output) = threads.content { output.items } else { [] }
     }
 
+    /// DC 8.5 "Thread list": opening the list asks the server's thread list from the most recent thread and follows
+    /// `next_batch` until it fetched a page of rows (two pages of 50), never asking for the third page.
+    @Test func openingTheListFetchesServerPagesUntilAPageOfRows() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
+        let first = try PaginationToken("threads-1")
+        let second = try PaginationToken("threads-2")
+        let history = ScriptedThreadHistory([
+            .stored(FabricSync.ThreadListPage(roots: try Self.roots(50, from: 0), next: first)),
+            .stored(FabricSync.ThreadListPage(roots: try Self.roots(50, from: 50), next: second)),
+            .stored(FabricSync.ThreadListPage(roots: try Self.roots(1, from: 100), next: nil)),
+        ])
+        let frames = TestFrames()
+
+        // Act
+        let threads = ThreadListModel(
+            room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames,
+            formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches())
+        await untilChanged({ threads.fetch }, from: .fetching)
+
+        // Assert
+        #expect(threads.fetch == .complete(pages: 2))
+        #expect(history.requests == [nil, first])
+        await store.release()
+    }
+
+    /// The server's last page (no `next_batch`) ends the fetch after one request.
+    @Test func serverListEndsAtItsLastPage() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
+        let history = ScriptedThreadHistory([
+            .stored(FabricSync.ThreadListPage(roots: try Self.roots(3, from: 0), next: nil)), .stored(FabricSync.ThreadListPage(roots: try Self.roots(3, from: 3), next: nil)),
+        ])
+        let frames = TestFrames()
+
+        // Act
+        let threads = ThreadListModel(
+            room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames,
+            formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches())
+        await untilChanged({ threads.fetch }, from: .fetching)
+
+        // Assert
+        #expect(threads.fetch == .complete(pages: 1))
+        #expect(history.requests == [nil])
+        await store.release()
+    }
+
+    /// While another process owns the account the first request answers `notOwned` and the fetch stops there; the
+    /// list keeps showing the store's threads.
+    @Test func anotherOwnerStopsTheServerFetch() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
+        let history = ScriptedThreadHistory([.notOwned, .stored(FabricSync.ThreadListPage(roots: try Self.roots(3, from: 0), next: nil))])
+        let frames = TestFrames()
+
+        // Act
+        let threads = ThreadListModel(
+            room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames,
+            formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches())
+        await untilChanged({ threads.fetch }, from: .fetching)
+
+        // Assert
+        #expect(threads.fetch == .stopped(.notOwned))
+        #expect(history.requests == [nil])
+        await store.release()
+    }
+
+    /// `count` root IDs numbered from `start`.
+    static func roots(_ count: Int, from start: Int) throws -> [EventId] {
+        try (start..<(start + count)).map { try EventId("$root\($0)") }
+    }
+
     /// A thread reply of `$root`.
     static func reply(_ id: String, body: String, at timestamp: Int64) -> TestMessage {
         TestMessage(
@@ -105,5 +181,32 @@ struct ThreadListTests {
     /// The thread mark of a timeline row, if it is a message.
     static func thread(of content: TimelineItemContent) -> ThreadMark? {
         if case .message(let message) = content { message.header.thread } else { nil }
+    }
+}
+
+/// A server thread list that answers each request with the next scripted result and records the tokens asked for.
+final class ScriptedThreadHistory: ThreadHistoryRequesting {
+    /// The scripted results, in order.
+    private let results: [ThreadHistoryResult]
+    /// The tokens asked for so far.
+    private let asked = Mutex<[PaginationToken?]>([])
+
+    /// A list answering `results` in order (`notOwned` once they run out).
+    init(_ results: [ThreadHistoryResult]) {
+        self.results = results
+    }
+
+    /// The tokens asked for so far, in order.
+    var requests: [PaginationToken?] {
+        asked.withLock { $0 }
+    }
+
+    /// Records `token` and answers the next scripted result.
+    func threadList(of room: RoomId, from token: PaginationToken?) async -> ThreadHistoryResult {
+        let index = asked.withLock { asked in
+            asked.append(token)
+            return asked.count - 1
+        }
+        return index < results.count ? results[index] : .notOwned
     }
 }
