@@ -1,6 +1,8 @@
+internal import FabricSearch
 internal import SwiftUI
 
-/// The invite form (ES 1.8.1): the people to invite, then one line per person with how their invitation ended.
+/// The invite form (ES 1.8.1): the people to invite, with people suggested for the entry being typed (DC 14.6), then
+/// one line per person with how their invitation ended.
 ///
 /// ```swift
 /// InviteView(model: model) { dismiss() }
@@ -23,6 +25,8 @@ struct InviteView: View {
                 TextField(RoomCopy.peopleField, text: $people)
                     .accessibilityLabel(RoomCopy.peopleField)
                     .onSubmit { model.invite(people) }
+                    .onChange(of: people) { _, typed in model.suggestions.search(InviteModel.lastEntry(in: typed)) }
+                suggestions(model.suggestions.state)
                 ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
                     NoticeRow(text: RoomCopy.problem(problem))
                 }
@@ -46,6 +50,32 @@ struct InviteView: View {
         }
         .padding(24)
         .frame(width: 460)
+    }
+
+    /// The people suggested for the entry being typed; choosing one puts their Matrix ID in its place.
+    @ViewBuilder
+    private func suggestions(_ state: PeopleSuggestions) -> some View {
+        switch state {
+        case .none:
+            EmptyView()
+        case .searching:
+            BusyRow(text: RoomCopy.peopleSearching, cancelLabel: nil) {}
+        case .found(let found, let serverFailure):
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(found, id: \.user) { person in
+                    TextButton(title: RoomCopy.suggestion(person)) {
+                        people = InviteModel.completing(people, with: person.user)
+                    }
+                }
+                if let notice = RoomCopy.peopleServerFailure(serverFailure) {
+                    NoticeRow(text: notice)
+                }
+            }
+        case .unavailable:
+            NoticeRow(text: RoomCopy.peopleUnavailable)
+        case .timedOut:
+            NoticeRow(text: RoomCopy.timedOut)
+        }
     }
 
     /// One line per person invited so far.
